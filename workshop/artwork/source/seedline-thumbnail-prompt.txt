@@ -1,9 +1,40 @@
-Generated with the built-in imagegen tool.
-The upload export is resized to 512 x 512 without changing the composition.
+Seedline Workshop cover — retained generation brief
 
-Use case: ads-marketing.
-Create one polished square Steam Workshop thumbnail for Seedline, a Slay the Spire 2 mod. Its purpose is to keep same-seed rewards and challenges aligned even when players take different routes. This is symbolic cover art, not a gameplay screenshot.
-Composition: a bold central enchanted golden seed-shaped relic, with a subtle curling sprout motif, floating before a dark jagged spire silhouette. Two distinct luminous branching map paths rise around the central seed, with a few paired matching card-shaped reward nodes, communicating different paths and consistent luck. Keep the icon simple and striking at tiny thumbnail size, not a complex diagram. The seed and two curving paths form one unified recognizable emblem.
-Style: richly painted dark-fantasy deckbuilding game illustration, expressive inked contours, sculpted painterly shapes, restrained texture, warm gold light against deep midnight teal and charcoal, soft atmospheric depth. Crisp silhouette and strong contrast. No characters.
-Text: none. No letters, numbers, watermark, UI, border or additional logo. Leave safe breathing room around the central emblem.
-Deliver a square PNG, preferably 512 by 512 pixels, opaque background.
+Created and refined with the built-in imagegen tool. This consolidated brief describes the selected final artwork; it is not a verbatim record of the intermediate prompts. Generation is approximate, so the retained master image is the visual authority.
+
+Future edits
+Use seedline-thumbnail-original.png in this directory as the edit target, not the smaller upload export. Supply that image with the requested change and the preservation instruction below. No historical variants or temporary reference attachments are required.
+
+Edit prompt template
+Edit the supplied Seedline cover. Change only: [describe the requested change]. Preserve all other composition, text, colors, card geometry, characters and relic details. Keep the same square opaque format and painterly finish. Use the following final-artwork brief to resolve details, not as a request to redraw unaffected areas.
+
+Final-artwork brief
+Use case: ads-marketing / precise-object-edit.
+Create a square Steam Workshop cover for Seedline, a Slay the Spire 2 mod that keeps corresponding rewards and challenges aligned across different routes with the same seed. This is symbolic cover art, not a gameplay screenshot.
+
+Style and scene
+Polished hand-painted dark fantasy with clean expressive contours, atmospheric depth and readable thumbnail silhouettes. Deep blue-purple and charcoal shadows, warm amber light and restrained cyan accents. A massive narrow cylindrical purple stone tower rises above a waterfront city into swirling clouds lit orange at its summit. The tower has a blunt round top, diagonal winding bands, scattered orange slit windows and small bridges near its base. Do not replace it with a pointed mountain or conical castle.
+
+Titles
+Large gold calligraphic "Seedline" across the upper center, with a restrained gold vine-and-seed flourish beneath. Center the exact Chinese name "不歪种神器" below it in substantial, legible gold Chinese lettering. Preserve the master image's title scale and spacing. No other text except the white X on the relic bottle.
+
+Routes and offers
+Two luminous amber trails diverge from a small seed-like light in the lower center and curve toward matching card offers on either side of the tower. Exactly two offers, each containing three clearly separated cards, six cards total. Each offer is one horizontal row with aligned tops and bottoms. Cards face front, remain upright and parallel, and have flat rectangular bodies without fanning, rotation, perspective skew or curled edges.
+
+Card construction
+Use the selected master's compact proportions, approximately 0.83 width divided by height, rather than the taller cards from earlier drafts. Each card has a substantial muted brick-red/russet beveled outer frame. Short diagonal miter seams connect each outer corner to its nearest inner-frame corner, suggesting depth without crossing the card face.
+Full-width colored header banners span the cards and extend slightly beyond their sides. A blank light parchment upper panel meets a slightly darker blank lower panel near half the card's height. Repeat this sequence on both offers:
+- Gold banner with a broad V-shaped lower panel boundary.
+- Silver-gray banner with a straight horizontal lower panel boundary.
+- Cyan banner with a broad shallow U-shaped lower panel boundary.
+The internal divider trim is delicate, especially the cyan U, approximately 1–2 pixels at the master's 1254-pixel canvas width. The dividers are not thick raised bands or small hanging tabs. Keep the card faces blank, without icons, artwork, cost badges, letters or numbers.
+
+Foreground details
+Preserve three small, subdued Q-version/chibi monsters among the foreground rocks, with enlarged heads and compact bodies. They are discoveries, not protagonists:
+- Lower left: pale gold armored construct with a cyan curved visor and dark segmented joints.
+- Lower center-left: red one-eyed beetle with yellow mandibles and a large gray-brown rock on its back.
+- Lower center-right: blue hooded, long-beaked bird-like wanderer with gray feet, a staff/tool and two tan slabs strapped to its back.
+Place Chemical X discreetly on the lower-right ledge: a round pale blue-gray glass bottle with a short neck, tan cork, black liquid and white X. Do not enlarge or spotlight it. Keep bottom-right red foliage sparse and muted, leaving the rocks visible. Retain the other foliage and the master image's creature sizes and positions.
+
+Output
+Keep the full-resolution selected result at seedline-thumbnail-original.png. Export the same composition to ../image.png at 512 x 512, opaque PNG under 1 MiB. Inspect the export for readable titles, three cards per offer, thin dividers and unobtrusive foreground details.
