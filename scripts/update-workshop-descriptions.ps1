@@ -3,8 +3,13 @@ $ErrorActionPreference = 'Stop'
 $source = Join-Path (Split-Path -Parent $PSScriptRoot) 'workshop'
 $itemId = [ulong][IO.File]::ReadAllText("$source/mod_id.txt").Trim()
 if (!$itemId) { throw 'mod_id.txt must contain the existing Workshop item ID.' }
+$titles = Get-Content -Raw -LiteralPath "$source/titles.json" | ConvertFrom-Json -AsHashtable
 $descriptions = [ordered]@{}
 foreach ($language in 'english', 'schinese') {
+    $title = $titles[$language]
+    if ($title -isnot [string] -or [string]::IsNullOrWhiteSpace($title) -or $title.Contains([char]0)) {
+        throw "$language title must be a nonempty string with no NUL."
+    }
     $text = [IO.File]::ReadAllText("$source/descriptions/$language.bbcode").Trim()
     if (!$text -or $text.Contains([char]0) -or [Text.Encoding]::UTF8.GetByteCount($text) -ge 8000) {
         throw "$language description must contain 1–7999 UTF-8 bytes and no NUL."
@@ -28,8 +33,9 @@ try {
     foreach ($language in $descriptions.Keys) {
         $update = [Steamworks.SteamUGC]::StartItemUpdate([Steamworks.AppId_t]::new(2868840), [Steamworks.PublishedFileId_t]::new($itemId))
         if (![Steamworks.SteamUGC]::SetItemUpdateLanguage($update, $language) -or
+            ![Steamworks.SteamUGC]::SetItemTitle($update, $titles[$language]) -or
             ![Steamworks.SteamUGC]::SetItemDescription($update, $descriptions[$language])) {
-            throw "Steam rejected the $language description."
+            throw "Steam rejected the $language title or description."
         }
         $completion = @{ Done = $false; Failed = $false; Result = $null }
         $callback = [Steamworks.CallResult[Steamworks.SubmitItemUpdateResult_t]]::Create({
@@ -39,7 +45,7 @@ try {
             $completion.Done = $true
         }.GetNewClosure())
         try {
-            # No content, title, visibility or release-note changes.
+            # No content, visibility or release-note changes.
             $call = [Steamworks.SteamUGC]::SubmitItemUpdate($update, $null)
             if ($call -eq [Steamworks.SteamAPICall_t]::Invalid) { throw 'Steam rejected the update.' }
             $callback.Set($call, $null)
@@ -55,7 +61,7 @@ try {
             if ($completion.Result.m_bUserNeedsToAcceptWorkshopLegalAgreement) {
                 throw 'Accept the Workshop agreement in Steam before retrying.'
             }
-            Write-Output "Updated $language description for Workshop item $itemId."
+            Write-Output "Updated $language title and description for Workshop item $itemId."
         }
         finally { $callback.Dispose() }
     }
