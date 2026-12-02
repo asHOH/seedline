@@ -55,6 +55,7 @@ public static partial class Checks
             await CheckCardRewards();
             await CheckPermanentSelection();
             await CheckNonCombatPolicies();
+            await CheckCrystalSphere();
             await CheckPermanentGenerationPolicies();
             await CheckCombatStateFoundation();
             await CheckCombatOrdering();
