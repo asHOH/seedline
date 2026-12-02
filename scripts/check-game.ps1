@@ -1,22 +1,27 @@
 param(
     [Parameter(Mandatory = $true)][string]$GameDir,
     [string]$RitsuLibDir,
-    [switch]$RitsuFirst
+    [switch]$RitsuFirst,
+    [ValidateSet('Before', 'After', 'Disabled')][string]$HextechOrder,
+    [string]$HextechRunesDir
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
-$suite = if ($RitsuLibDir) { 'ritsu' } else { 'standalone' }
+$suite = if ($HextechOrder) { 'hextech' } elseif ($RitsuLibDir) { 'ritsu' } else { 'standalone' }
 $hostDir = Join-Path $repo ".cache/$suite-host"
 $runDir = Join-Path $repo (".cache/$suite-checks/" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
 $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 New-Item -ItemType Directory -Path $settingsDir -Force | Out-Null
 $modOrder = if ($RitsuFirst) { @('STS2-RitsuLib', 'Seedline', 'Seedline.Checks') } else { @('Seedline', 'STS2-RitsuLib', 'Seedline.Checks') }
+if ($HextechOrder) {
+    $modOrder = if ($HextechOrder -eq 'Before') { @('HextechRunes', 'Seedline', 'Seedline.Checks') } else { @('Seedline', 'HextechRunes', 'Seedline.Checks') }
+}
 $settings = @{
     schema_version = 8
     volume_master = 0
-    mod_settings = @{ mods_enabled = $true; mod_list = @($modOrder | ForEach-Object { @{ id = $_; source = 1; is_enabled = $true } }) }
+    mod_settings = @{ mods_enabled = $true; mod_list = @($modOrder | ForEach-Object { @{ id = $_; source = 1; is_enabled = !($_ -eq 'HextechRunes' -and $HextechOrder -eq 'Disabled') } }) }
     skip_intro_logo = $true
     seen_ea_disclaimer = $true
     language = 'eng'
@@ -35,6 +40,19 @@ foreach ($name in 'Seedline', 'Seedline.Checks') {
     New-Item -ItemType Directory -Path $modDir -Force | Out-Null
     $sourceDir = if ($name -eq 'Seedline') { 'src/Seedline' } else { 'tests/Seedline.Checks' }
     Copy-Item -LiteralPath (Join-Path $repo "$sourceDir/bin/Release/net9.0/$name.dll"), (Join-Path $repo "$sourceDir/$name.json") -Destination $modDir -Force
+}
+
+if ($HextechOrder) {
+    $hextechTarget = Join-Path $hostMods 'HextechRunes'
+    New-Item -ItemType Directory -Path $hextechTarget -Force | Out-Null
+    if ($HextechRunesDir) {
+        Get-ChildItem -LiteralPath $HextechRunesDir | Copy-Item -Destination $hextechTarget -Recurse -Force
+    }
+    else {
+        # Exercise the real loader without depending on HextechRunes gameplay or settings.
+        @{ id = 'HextechRunes'; name = 'HextechRunes loader fixture'; version = '1.0.0'; has_dll = $false; has_pck = $false } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $hextechTarget 'HextechRunes.json') -Encoding utf8
+    }
 }
 
 if ($RitsuLibDir) {
@@ -62,6 +80,7 @@ $start.Environment['SEEDLINE_CHECK_ROOT'] = $runDir
 $start.Environment['SEEDLINE_RITSU_CHECKS'] = if ($RitsuLibDir) { '1' } else { '0' }
 $start.Environment['SEEDLINE_RITSU_VERSION'] = if ($RitsuLibDir) { $manifest.version } else { '' }
 $start.Environment['SEEDLINE_RITSU_FIRST'] = if ($RitsuFirst) { '1' } else { '0' }
+$start.Environment['SEEDLINE_HEXTECH_ORDER'] = $HextechOrder
 foreach ($argument in '--headless', '--audio-driver', 'Dummy', '--force-steam=off', '--log-file', (Join-Path $runDir 'game.log')) {
     $start.ArgumentList.Add($argument)
 }

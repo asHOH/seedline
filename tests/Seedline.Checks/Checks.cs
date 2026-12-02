@@ -41,6 +41,16 @@ public static partial class Checks
             await (NGame.Instance ?? throw new InvalidOperationException("Game has not started.")).GameStartupComplete;
             Assert(SaveManager.Instance.SettingsSave.VolumeMaster == 0f,
                 "isolated test profile mutes master audio");
+            if (System.Environment.GetEnvironmentVariable("SEEDLINE_HEXTECH_ORDER") is { Length: > 0 } hextechOrder)
+            {
+                await CheckHextechDeactivation(hextechOrder);
+                if (hextechOrder != "Disabled")
+                {
+                    await System.IO.File.WriteAllTextAsync(Path.Combine(root, "result.json"), System.Text.Json.JsonSerializer.Serialize(new { success = true, checks = passed }));
+                    ((SceneTree)Engine.GetMainLoop()).Quit();
+                    return;
+                }
+            }
             CheckGameCompatibility();
             CheckEnvironmentDiagnostics();
             await CheckExportMenu();

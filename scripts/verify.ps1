@@ -35,6 +35,9 @@ try {
     & $Dotnet run --project tests/Seedline.Tests -c Release --no-build -- -noLogo
     if ($LASTEXITCODE) { throw 'Foundation tests failed.' }
     & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR
+    foreach ($order in 'Before', 'After', 'Disabled') {
+        & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -HextechOrder $order
+    }
     if ($RitsuLibDir) {
         & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -RitsuLibDir $RitsuLibDir
         & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -RitsuLibDir $RitsuLibDir -RitsuFirst

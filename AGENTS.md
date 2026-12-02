@@ -1,6 +1,7 @@
 # Agent rules
 
 - English is authoritative for all documents except Workshop pages, where Chinese is authoritative.
+- Update only relevant documents, concisely and without repetition.
 
 ## Design decisions
 

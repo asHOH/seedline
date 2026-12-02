@@ -23,6 +23,13 @@ public static class ModEntry
 
     public static void Initialize()
     {
+        // The loader marks disabled mods before any initializer runs, including mods later in load order.
+        if (ModManager.Mods.Any(m => m.manifest?.id == "HextechRunes" &&
+            m.state is not (ModLoadState.Disabled or ModLoadState.DisabledDuplicate)))
+        {
+            Log.Info("Seedline: inactive because HextechRunes (海克斯大乱斗) is enabled.");
+            return;
+        }
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Seedline requires Windows.");
         var release = ReleaseInfoManager.Instance.ReleaseInfo;
