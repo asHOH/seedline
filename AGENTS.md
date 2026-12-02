@@ -12,7 +12,8 @@
 
 ## Implementation constraints
 
-- `sts2-decompiled/` and `catfood-decompiled/` are reference-only; never modify their contents.
+- Regenerate game code references from the target build into dedicated gitignored `sts2-decompiled/`. Record version and DLL hash. Never hand-edit generated code.
+- Keep older local builds and code only for version comparisons. Label their versions and purpose, then delete them afterward.
 - Exclude compatibility work for older development saves.
 - Avoid redundant defensive checks and over-engineering; keep validation at real input boundaries.
 
