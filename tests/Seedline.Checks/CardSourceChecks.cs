@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Events;
@@ -17,6 +18,79 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static async Task CheckColorlessRewardOdds()
+    {
+        const string seed = "COLORLESSODDS";
+        var address = RandomAddress.For("card rarity", "colorless", "shared");
+        // Both sources start on a roll that is Rare at A6 and Uncommon at A7.
+        var positions = Enumerable.Range(0, 10000).Where(i =>
+        {
+            var roll = AddressRandom.Unit(AddressRandom.UInt64(seed, address.At(i)));
+            return roll > 0.0149 && roll < 0.03;
+        }).ToArray();
+        var starts = new[] { positions[0], positions.First(i => i >= positions[0] + 2) };
+        var previous = RewardsSet.testSelector;
+        try
+        {
+            foreach (var ascension in new[] { 6, 7 })
+            {
+                RunManager.Instance.CleanUp();
+                var run = StartGoldRun(ascension, seed: seed);
+                var player = run.Players[0];
+                var state = RunCheckpoints.Require(run);
+                state.Rewards.Rare.Offset = 0.25;
+                state.Rewards.Rare.Luck = 0.5;
+                state.Rewards.Rare.Threshold = 1;
+                foreach (var rip in new[] { false, true })
+                {
+                    var position = starts[rip ? 1 : 0];
+                    while (state.Random.Position(address) < position) state.Random.Advance(address);
+                    CardModel first;
+                    if (rip)
+                    {
+                        CardModel[] offered = [];
+                        RewardsSet.testSelector = set =>
+                        {
+                            offered = set.Rewards.OfType<CardReward>().Single().Cards.ToArray();
+                            RunManager.Instance.RewardsSetSynchronizer.SkipLocalRewardsSet();
+                            return Task.CompletedTask;
+                        };
+                        var source = ModelDb.Event<BrainLeech>().ToMutable();
+                        run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, source.Id);
+                        await source.BeginEvent(player, null, false);
+                        await (Task)AccessTools.Method(typeof(BrainLeech), "Rip").Invoke(source, [])!;
+                        Assert(offered.Length == 3 && offered.Select(c => c.Id).Distinct().Count() == 3,
+                            $"A{ascension} Brain Leech Rip retains three distinct colorless options");
+                        first = offered[0];
+                    }
+                    else
+                    {
+                        run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, ModelDb.Event<Neow>().Id);
+                        var before = player.Deck.Cards.ToArray();
+                        var selector = new TestCardSelector();
+                        using var selection = CardSelectorStack.SetTestSelector(selector);
+                        selector.PrepareToSelect(new[] { 0 });
+                        var source = ModelDb.Relic<LeadPaperweight>().ToMutable();
+                        player.AddRelicInternal(source);
+                        await source.AfterObtained();
+                        first = player.Deck.Cards.Except(before).Single();
+                    }
+                    var name = rip ? "Brain Leech Rip" : "Lead Paperweight";
+                    Assert(first.Pool is ColorlessCardPool && first.Rarity == (ascension == 6 ? CardRarity.Rare : CardRarity.Uncommon),
+                        $"A{ascension} {name} uses difficulty-specific base Rare odds for the shared colorless roll");
+                    Assert(state.Random.Position(address) == position + (rip ? 3 : 2) &&
+                        state.Rewards.Rare.Offset == 0.25 && state.Rewards.Rare.Luck == 0.5 && state.Rewards.Rare.Threshold == 1,
+                        $"A{ascension} {name} consumes one shared rarity roll per card without changing combat rarity state");
+                }
+            }
+        }
+        finally
+        {
+            RewardsSet.testSelector = previous;
+            RunManager.Instance.CleanUp();
+        }
+    }
+
     private static async Task CheckCardRewardSources()
     {
         var run = StartGoldRun();

@@ -257,6 +257,7 @@ public static partial class Checks
             await CheckTransformationReload();
             RunManager.Instance.CleanUp();
             await CheckCardRewardSources();
+            await CheckColorlessRewardOdds();
             CheckCardOfferPolicies();
             await CheckRugRewards();
             CheckWingCharmPolicies();

@@ -71,7 +71,7 @@ internal static class PermanentGeneration
             {
                 var roll = source == "Fried Eel" ? state.Random.NextUnit(RandomAddress.For("card rarity", source))
                     : CardRewards.EventRng(player).NextFloat();
-                var rare = player.RunState.AscensionLevel >= 7 ? 0.0149 : 0.03;
+                var rare = CardGeneration.RegularRareChance(player.RunState.AscensionLevel >= 7);
                 var rarity = roll < rare ? CardRarity.Rare : roll < rare + 0.37 ? CardRarity.Uncommon : CardRarity.Common;
                 while (!candidates.Any(c => c.Rarity == rarity))
                     rarity = rarity == CardRarity.Common ? CardRarity.Uncommon : rarity == CardRarity.Uncommon ? CardRarity.Rare : CardRarity.Common;

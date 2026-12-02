@@ -9,6 +9,10 @@ namespace Seedline;
 
 internal static class CardGeneration
 {
+    internal static double RegularRareChance(bool scarcity) => scarcity ? 0.0149 : 0.03;
+
+    internal static double EliteRareChance(bool scarcity) => scarcity ? 0.05 : 0.10;
+
     internal static CardModel Draw(Player player, RandomAddress supply, IEnumerable<CardModel> pool, IEnumerable<CardModel> eligible, bool sourceKey = true)
     {
         var state = RunCheckpoints.Require((RunState)player.RunState);

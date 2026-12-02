@@ -694,7 +694,7 @@ Own-character random-rarity offers share [luck and thresholds](#luck-and-rarity-
 |---|---|
 | Own-character fixed Rare | Separate Rare triple sequence; one triple per offer: non-final bosses, White Star, The Hunt's delivered boss rewards, Hefty Tablet, Glass Eye and Crystal Sphere. |
 | Own-character fixed Common / Uncommon | Separate triple sequence per rarity. Glass Eye consumes two triples per rarity; Crystal Sphere one. Common exceptions: [Room Full of Cheese](#supplementary-cards), [Scroll Boxes](#scroll-boxes). |
-| Colorless: Lead Paperweight / Brain Leech's Rip | Shared rarity-roll sequence at Uncommon/Rare odds **98.51% / 1.49%**, with shared Uncommon/Rare identity sequences. |
+| Colorless: Lead Paperweight / Brain Leech's Rip | Shared rarity-roll sequence using vanilla normal-fight [base Rare odds](#card-reward-offers-1), otherwise Uncommon, with shared Uncommon/Rare identity sequences. |
 | Other-character | Kaleidoscope uses event RNG for character and rarity; Colorful Philosophers / Sea Glass request fixed rarities. Share Common/Uncommon/Rare identity sequences per character. |
 
 Colorless and other-character rewards consume individual entries across batch sizes.

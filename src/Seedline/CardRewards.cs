@@ -68,7 +68,8 @@ internal static class CardRewards
         {
             var elite = options.RarityOdds == CardRarityOddsType.EliteEncounter;
             var combat = options.Source == CardCreationSource.Encounter || options.Flags.HasFlag(CardCreationFlags.ForceRarityOddsChange);
-            rareSlots = timing.Simulate(state.Random, cardCount, elite ? (scarcity ? 0.05 : 0.10) : (scarcity ? 0.0149 : 0.03), combat, scarcity);
+            rareSlots = timing.Simulate(state.Random, cardCount,
+                elite ? CardGeneration.EliteRareChance(scarcity) : CardGeneration.RegularRareChance(scarcity), combat, scarcity);
         }
         if (options.Source == CardCreationSource.Encounter && options.RarityOdds == CardRarityOddsType.BossEncounter)
             timing.Offset = -0.05;
@@ -166,7 +167,8 @@ internal static class CardRewards
                 {
                     var roll = other ? (options.RngOverride ?? EventRng(player)).NextFloat() :
                         state.Random.NextUnit(RandomAddress.For("card rarity", candy ? "Lasting Candy" : "colorless", candy ? options.RarityOdds.ToString() : "shared"));
-                    var rare = candy ? options.RarityOdds == CardRarityOddsType.EliteEncounter ? (scarcity ? 0.05 : 0.10) : (scarcity ? 0.0149 : 0.03) : other ? (scarcity ? 0.0149 : 0.03) : 0.0149;
+                    var rare = candy && options.RarityOdds == CardRarityOddsType.EliteEncounter
+                        ? CardGeneration.EliteRareChance(scarcity) : CardGeneration.RegularRareChance(scarcity);
                     rarity = roll < rare ? CardRarity.Rare : roll < rare + 0.37 ? CardRarity.Uncommon : CardRarity.Common;
                     if (!candy && !other)
                         rarity = roll < rare ? CardRarity.Rare : CardRarity.Uncommon;
@@ -271,7 +273,7 @@ internal static class CardRewards
         if (opening is 0 or 1)
         {
             var offset = -0.05 + (opening * 3 + slot) * (scarcity ? 0.005 : 0.01);
-            var threshold = (scarcity ? 0.0149 : 0.03) + offset;
+            var threshold = CardGeneration.RegularRareChance(scarcity) + offset;
             return (0.37 + Math.Min(0, threshold)) / (1 - Math.Max(0, threshold));
         }
         return scarcity ? rare ? 0.39 : 0.38 : rare ? 0.405 : 0.40;
