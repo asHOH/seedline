@@ -144,6 +144,7 @@ Unless stated otherwise, each policy aims to improve outcome consistency at corr
 |---|---|
 | Rooms and events | [Unknown rooms](#unknown-room-resolution); [ordinary events](#ordinary-event-selection); [Lantern Key](#lantern-key); [Ancient offerings](#ancient-offerings). |
 | Event selections and trades | [The Future of Potions](#the-future-of-potions-card-type-assignment); [Ranwid relic sacrifice](#ranwid-relic-sacrifice); [Relic Trader](#relic-trader); [Endless Conveyor](#endless-conveyor). |
+| Minigames | [Crystal Sphere](#crystal-sphere-minigame). |
 | Card and potion selection | [Wing Charm](#wing-charm); [persistent selection](#persistent-selection). |
 
 #### Combat
@@ -1039,6 +1040,20 @@ Fixed Seapunk Salad displays consume zero sequence entries.
 
 Baseline: [dish selection](#endless-conveyor-dishes).
 
+### Crystal Sphere minigame
+
+**Intent:** align discoveries from symmetry-equivalent clicks.
+
+Keep item artwork upright. Before each click, consider each reflection of the current board (`none`, `horizontal`, `vertical`, `both`) that preserves cleared cells and every cleared cell's player-visible content (item kind, cell offset, and rarity only where visible).
+
+Apply the candidate whose combined reflection from the initial board maps the leftmost, then uppermost initial-board cell to the clicked position; break ties by `none < horizontal < vertical < both`.
+
+Vertical reflection can therefore change whether a partially revealed card exposes its rarity banner.
+
+**Vanilla deviation — SL 4(↑):** fewer reward alternatives; reflections complicate probing and planning.
+
+Baseline: [Crystal Sphere minigame](#crystal-sphere-minigame-1).
+
 ### Wing Charm
 
 **Scope:** batches processed by Wing Charm's reward-options hook.
@@ -1571,6 +1586,12 @@ Dishes are generated on entry and after each purchase's effects, even when the n
 | Golden Fysh | 1 | After the first display. |
 
 Jelly Liver's transformation and Spicy Snappy's random upgrade also use event RNG.
+
+#### Crystal Sphere minigame
+
+Entry grants 3 divinations (51–99 gold) or 6 (Debt) on the same event-RNG `11×11` board, with 6 cells pre-cleared at each corner (`L1 ≤ 2`). Big divination clears `3×3`; small clears `1×1`.
+
+Items are placed sequentially at uniform valid positions with upright artwork: Relic (`4×4`), 2 Common Potions (`1×3`), Rare Potion (`2×2`), Common/Uncommon/Rare card rewards (`2×2`, rarity banner in top half only), Curse (`2×2`), 5 small gold (`1×1`) and 2 big gold (`2×1`).
 
 #### Combat setup and shuffles
 
