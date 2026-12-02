@@ -2,26 +2,31 @@ param(
     [Parameter(Mandatory = $true)][string]$GameDir,
     [string]$RitsuLibDir,
     [switch]$RitsuFirst,
-    [ValidateSet('Before', 'After', 'Disabled')][string]$HextechOrder,
-    [string]$HextechRunesDir
+    [ValidateSet('Before', 'After', 'Disabled')][string]$DeactivationOrder,
+    [ValidateSet('HextechRunes', 'CardAscension')][string]$DeactivationMod = 'HextechRunes',
+    [string]$DeactivationModDir,
+    [string[]]$DependencyDirs = @()
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
-$suite = if ($HextechOrder) { 'hextech' } elseif ($RitsuLibDir) { 'ritsu' } else { 'standalone' }
+$suite = if ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } else { 'standalone' }
 $hostDir = Join-Path $repo ".cache/$suite-host"
 $runDir = Join-Path $repo (".cache/$suite-checks/" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
 $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 New-Item -ItemType Directory -Path $settingsDir -Force | Out-Null
 $modOrder = if ($RitsuFirst) { @('STS2-RitsuLib', 'Seedline', 'Seedline.Checks') } else { @('Seedline', 'STS2-RitsuLib', 'Seedline.Checks') }
-if ($HextechOrder) {
-    $modOrder = if ($HextechOrder -eq 'Before') { @('HextechRunes', 'Seedline', 'Seedline.Checks') } else { @('Seedline', 'HextechRunes', 'Seedline.Checks') }
+if ($DeactivationOrder) {
+    $modOrder = if ($DeactivationOrder -eq 'Before') { @($DeactivationMod, 'Seedline', 'Seedline.Checks') } else { @('Seedline', $DeactivationMod, 'Seedline.Checks') }
 }
+$modOrder = @($DependencyDirs | ForEach-Object {
+    Get-ChildItem -LiteralPath $_ -Filter '*.json' | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).id } | Where-Object { $_ }
+}) + $modOrder
 $settings = @{
     schema_version = 8
     volume_master = 0
-    mod_settings = @{ mods_enabled = $true; mod_list = @($modOrder | ForEach-Object { @{ id = $_; source = 1; is_enabled = !($_ -eq 'HextechRunes' -and $HextechOrder -eq 'Disabled') } }) }
+    mod_settings = @{ mods_enabled = $true; mod_list = @($modOrder | ForEach-Object { @{ id = $_; source = 1; is_enabled = !($_ -eq $DeactivationMod -and $DeactivationOrder -eq 'Disabled') } }) }
     skip_intro_logo = $true
     seen_ea_disclaimer = $true
     language = 'eng'
@@ -42,16 +47,19 @@ foreach ($name in 'Seedline', 'Seedline.Checks') {
     Copy-Item -LiteralPath (Join-Path $repo "$sourceDir/bin/Release/net9.0/$name.dll"), (Join-Path $repo "$sourceDir/$name.json") -Destination $modDir -Force
 }
 
-if ($HextechOrder) {
-    $hextechTarget = Join-Path $hostMods 'HextechRunes'
-    New-Item -ItemType Directory -Path $hextechTarget -Force | Out-Null
-    if ($HextechRunesDir) {
-        Get-ChildItem -LiteralPath $HextechRunesDir | Copy-Item -Destination $hextechTarget -Recurse -Force
+foreach ($dependency in $DependencyDirs) {
+    Copy-Item -LiteralPath $dependency -Destination $hostMods -Recurse -Force
+}
+if ($DeactivationOrder) {
+    $modTarget = Join-Path $hostMods $DeactivationMod
+    New-Item -ItemType Directory -Path $modTarget -Force | Out-Null
+    if ($DeactivationModDir) {
+        Get-ChildItem -LiteralPath $DeactivationModDir | Copy-Item -Destination $modTarget -Recurse -Force
     }
     else {
-        # Exercise the real loader without depending on HextechRunes gameplay or settings.
-        @{ id = 'HextechRunes'; name = 'HextechRunes loader fixture'; version = '1.0.0'; has_dll = $false; has_pck = $false } |
-            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $hextechTarget 'HextechRunes.json') -Encoding utf8
+        # Exercise the real loader without depending on the incompatible mod's gameplay or settings.
+        @{ id = $DeactivationMod; name = "$DeactivationMod loader fixture"; version = '1.0.0'; has_dll = $false; has_pck = $false } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $modTarget "$DeactivationMod.json") -Encoding utf8
     }
 }
 
@@ -80,7 +88,8 @@ $start.Environment['SEEDLINE_CHECK_ROOT'] = $runDir
 $start.Environment['SEEDLINE_RITSU_CHECKS'] = if ($RitsuLibDir) { '1' } else { '0' }
 $start.Environment['SEEDLINE_RITSU_VERSION'] = if ($RitsuLibDir) { $manifest.version } else { '' }
 $start.Environment['SEEDLINE_RITSU_FIRST'] = if ($RitsuFirst) { '1' } else { '0' }
-$start.Environment['SEEDLINE_HEXTECH_ORDER'] = $HextechOrder
+$start.Environment['SEEDLINE_DEACTIVATION_ORDER'] = $DeactivationOrder
+$start.Environment['SEEDLINE_DEACTIVATION_MOD'] = $DeactivationMod
 foreach ($argument in '--headless', '--audio-driver', 'Dummy', '--force-steam=off', '--log-file', (Join-Path $runDir 'game.log')) {
     $start.ArgumentList.Add($argument)
 }
