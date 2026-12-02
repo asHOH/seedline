@@ -1462,7 +1462,7 @@ Alternatives to [non-Summon selection](#rat-sampling)
 
 Vanilla mechanics, with differences noted for [Catfood v1.1.2](#catfood-randomness-changes), a mod used in earlier same-seed competitions.
 
-The [event workbook](../docs/StS2_Events.xlsx) records v0.113.1 offers and eligibility for **61 ordinary events, forced War Historian Repy and 8 Ancients** (unchanged in v0.114.0).
+The [event workbook](../docs/StS2_Events.xlsx) records v0.114.0 offers and eligibility for **61 ordinary events, forced War Historian Repy and 8 Ancients**.
 
 ### Rooms, events and combat
 

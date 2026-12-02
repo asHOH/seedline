@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const runtimeRequire=createRequire(path.resolve(path.dirname(process.execPath),'../package.json'));
@@ -11,7 +12,12 @@ const out = `${root}/research/event-workbook`;
 const sourceRoot = `${root}/sts2-decompiled`;
 const sourceDir = `${sourceRoot}/MegaCrit.Sts2.Core.Models.Events`;
 const workbookPath = `${root}/docs/StS2_Events.xlsx`;
-const sourceCitation = id => `StS2 v0.113.1: MegaCrit.Sts2.Core.Models.Events.${id}`;
+const version = 'v0.114.0';
+const reference = JSON.parse(await fs.readFile(`${sourceRoot}/reference.json`, 'utf8'));
+assert.equal(reference.version, version, 'Review workbook data before changing the target build');
+assert.equal(createHash('sha256').update(await fs.readFile(reference.sourceAssembly)).digest('hex'),
+ reference.sha256.toLowerCase(), 'Reference DLL must match the recorded build');
+const sourceCitation = id => `StS2 ${version}: MegaCrit.Sts2.Core.Models.Events.${id}`;
 // Columns: source model, act override, entry conditions, content, deterministic, explanation.
 const data = [
  ['AbyssalBaths','Act 1 — Underdocks','None.','Immerse: +2 max HP, then 3 damage; repeat with damage increasing by 1 each time, or exit. Abstain: heal 10.',true,'Fixed choices and repeat-cost rule.'],
@@ -80,14 +86,17 @@ const data = [
 
 const actLabels = {Overgrowth:'Act 1 — Overgrowth',Underdocks:'Act 1 — Underdocks',Hive:'Act 2 — Hive',Glory:'Act 3 — Glory'};
 const pools = new Map();
+const ancientIds = new Set();
 for (const [act,label] of Object.entries(actLabels)) {
  const text = await fs.readFile(`${sourceRoot}/MegaCrit.Sts2.Core.Models.Acts/${act}.cs`,'utf8');
+ for (const match of text.matchAll(/ModelDb\.AncientEvent<(\w+)>/g)) ancientIds.add(match[1]);
  for (const match of text.matchAll(/ModelDb\.Event<(\w+)>/g)) {
   pools.set(match[1], [...(pools.get(match[1]) ?? []),label]);
  }
 }
 const db = await fs.readFile(`${sourceRoot}/MegaCrit.Sts2.Core.Models/ModelDb.cs`,'utf8');
 const shared = [...db.slice(db.indexOf('AllSharedEvents'),db.indexOf('AllSharedAncients')).matchAll(/\bEvent<(\w+)>/g)].map(x=>x[1]);
+for (const match of db.slice(db.indexOf('public static IEnumerable<AncientEventModel> AllSharedAncients'), db.indexOf('public static IEnumerable<EventModel> AllEvents')).matchAll(/\bAncientEvent<(\w+)>/g)) ancientIds.add(match[1]);
 const registered = new Set([...pools.keys(),...shared]);
 assert.deepEqual(new Set(data.map(x=>x[0])), registered, 'All registered ordinary/forced events must be covered');
 assert.equal(data.length,62);
@@ -106,7 +115,7 @@ assert.equal(rows.find(x=>x[7]==='WelcomeToWongos')[4],false);
 const ancientData = [
  ['Neow','Act 1 start','Normal run; modifiers can replace normal gifts. Gift eligibility uses IsAllowedAtNeow.','Choose 1 of 3 gifts: 2 positive and 1 drawback-bearing. Capsules, Lava Rock and Neow’s Bones can produce later relic rewards.','Random curated gifts; Catfood Mass Audition settings may alter this pool.'],
  ['Darv','Acts 2–3 start','Shared Ancient: must be unlocked and assigned to this act’s candidate subset; not repeated across both acts.','Choose 1 of 3 curated gifts, sometimes including Dusty Tome. Calling Bell produces fixed Common + Uncommon + Rare relics; Black Star grants extra elite relics.','Random gift selection. Ectoplasm/Sozu only Act 2; Pandora’s Box excluded by deck-clearing modifiers.'],
- ['Orobas','Act 2 start — Hive','Must be unlocked; act tutorial/discovery rules can affect Ancient availability.','Choose 1 of 3 curated gifts. Includes scripted starter-relic upgrades through Touch of Orobas and cross-character gifts.','One random eligible gift per pool; empty pools refill from combined remaining options. Sea Glass character also varies.'],
+ ['Orobas','Act 2 start — Hive','Must be unlocked. Touch of Orobas requires a starter relic; Archaic Tooth requires a supported starter card.','Choose 1 gift from three pool-specific options. The third option is locked if neither starter upgrade qualifies.','One random gift per pool. The first pool adds Prismatic Gem (1/3) or Sea Glass (2/3). Sea Glass’s featured other character is also random.'],
  ['Pael','Act 2 start — Hive','Must be unlocked. Claw requires ≥3 Goopy-eligible cards; Tooth ≥5 removable cards; Legion requires no event pet.','Choose 1 of 3 curated body-part gifts. Pael’s Wing later exchanges every 2 sacrificed card rewards for a random relic.','One random eligible gift per pool, filtered by deck and pet state; empty pools refill from combined remaining options.'],
  ['Tezcatara','Act 2 start — Hive','Must be unlocked. Nutritious Soup is eligible only with a Basic Strike.','Choose 1 of 3 curated gifts. Toy Box grants 5 temporary random wax relics; one melts every 3 combats.','One random eligible gift per pool; empty pools refill from combined remaining options.'],
  ['Nonupeipe','Act 3 start — Glory','Must be unlocked. Beautiful Bracelet requires ≥4 Swift-eligible cards.','Choose 1 of 3 curated gifts, e.g. Blessed Antler.','Shuffled eligible pool; Catfood Mass Audition settings may alter offers.'],
@@ -114,6 +123,7 @@ const ancientData = [
  ['Vakuu','Act 3 start — Glory','Must be unlocked.','Choose 1 of 3 curated gifts, including drawback-bearing options such as Sere Talon (max-HP cost).','One random eligible gift per pool; empty pools refill from combined remaining options.'],
 ];
 const ancientRows = ancientData.map(([id,act,cond,content,why])=>[id,act,cond,content,false,why,false,id,sourceCitation(id)]);
+assert.deepEqual(new Set(ancientData.map(row=>row[0])), ancientIds, 'All registered Ancients must be covered');
 const wb = await SpreadsheetFile.importXlsx(await FileBlob.load(workbookPath));
 function updateSheet(name, items) {
  const s=wb.worksheets.getItem(name);
@@ -131,6 +141,8 @@ function updateSheet(name, items) {
  const widths=[180,180,320,530,128,370,145,205,520];
  for(let i=0;i<items.length;i++) {
   const row=start+i+1;
+  const old=byId.get(items[i][7]);
+  if(old && items[i].slice(0,8).every((value,j)=>value===old[j])) continue;
   if(i>=previous.length) s.getRange(`A${row}:I${row}`).copyFrom(s.getRange('A9:I9'),'all');
   // Conservative wrapped line estimate keeps long research notes readable in Excel.
   const lines=Math.max(...items[i].map((v,j)=>Math.ceil(String(v).length/Math.max(12,Math.floor(widths[j]/6.7)))));
@@ -141,36 +153,36 @@ function updateSheet(name, items) {
   if(items[i][6]) s.getRange(`G${row}`).format={fill:'#E1EEE8',font:{bold:true,color:'#256548'}};
  }
  s.getRange(`A9:I${end}`).values=items;
- s.getRange('I8').values=[['source citation']];
- // Recreate the table so Excel's column metadata matches the renamed header.
- const table=s.tables.items[0], tableName=table.name, tableStyle=table.style;
- table.delete();
- s.tables.add(`A8:I${end}`,true,tableName).style=tableStyle;
  return s;
 }
 const events=updateSheet('Events',rows);
-events.getRange('A1').values=[['StS2 event reference • v0.113.1']];
+events.getRange('A1').values=[[`StS2 event reference • ${version}`]];
 events.getRange('A2').values=[['61 ordinary events and forced War Historian Repy. is_deterministic = TRUE means fixed event offers across seeds at equivalent player state and decision stage.']];
 events.getRange('A4').values=[['Entry conditions: solo, ordinary runs, permanent unlocks satisfied. Byrdonis’ Nest and Wuppy in Trouble assume no earlier event pet.']];
-events.getRange('A6').values=[['Sources: StS2 v0.113.1 event models, ModelDb and act pools. Offer classification is independent of EventModel.IsDeterministic.']];
+events.getRange('A6').values=[[`Sources: StS2 ${version} event models, ModelDb and act pools. Offer classification is independent of EventModel.IsDeterministic.`]];
 const ancients=updateSheet('Ancients',ancientRows);
-ancients.getRange('A5').values=[['Source context: StS2 v0.113.1. Catfood v1.1.2 can change Neow / Nonupeipe pools when Mass Audition is enabled.']];
+ancients.getRange('A5').values=[[`Source context: StS2 ${version}. Catfood v1.1.2 can change Neow / Nonupeipe pools when Mass Audition is enabled.`]];
 ancients.getRange('A6').values=[['Content is an event-level summary. The cited event model classes define the complete gift pools.']];
 assert.equal(ancientRows.length,8);
 assert.equal(rows.filter(row=>row[7]!=='WarHistorianRepy').length,61);
 for(const sheet of [events,ancients]) {
  const values=JSON.stringify(sheet.getUsedRange().values);
- assert(!values.includes('v0.111.0'));
+ assert(!/v0\.(?:111\.0|113\.1)/.test(values));
  assert(!/[A-Za-z]:[\\/]|\.(?:cache|tools)[\\/]|file:\/\//.test(values),'Published cells must use portable source citations');
 }
 wb.recalculate();
 console.log((await wb.inspect({kind:'table',range:'Events!A8:G12',include:'values',tableMaxRows:5,tableMaxCols:7,maxChars:3000})).ndjson);
 console.log((await wb.inspect({kind:'match',searchTerm:'#REF!|#DIV/0!|#VALUE!|#NAME\\?|#NUM!|#NULL!|#SPILL!|#CALC!',options:{useRegex:true,maxResults:20},summary:'Final error scan'})).ndjson);
 await fs.mkdir(out,{recursive:true});
-for(const [sheetName,range,file] of [['Events','A15:G25','event-early-preview.png'],['Events','A28:G34','event-new-preview.png'],['Events','A63:G70','event-late-preview.png']]) {
+for(const [sheetName,range,file] of [['Events','A1:G11','event-header-preview.png'],['Ancients','A1:G16','ancient-preview.png']]) {
  const blob=await wb.render({sheetName,range,scale:1});
  await fs.writeFile(`${out}/${file}`,new Uint8Array(await blob.arrayBuffer()));
 }
 await (await SpreadsheetFile.exportXlsx(wb)).save(`${out}/StS2_Events.xlsx`);
-await fs.writeFile(`${out}/event-data.json`,JSON.stringify({events:rows,ancients:ancientRows},null,2));
+const saved = await SpreadsheetFile.importXlsx(await FileBlob.load(`${out}/StS2_Events.xlsx`));
+for(const [name,items] of [['Events',rows],['Ancients',ancientRows]]) {
+ assert.deepEqual(saved.worksheets.getItem(name).getRange(`A9:I${8+items.length}`).values,items,
+  `${name} values and boolean types must survive export`);
+}
+await fs.writeFile(`${out}/event-data.json`,JSON.stringify({version,build:reference.commit,sha256:reference.sha256,events:rows,ancients:ancientRows},null,2));
 console.log(JSON.stringify({events:rows.length,ancients:ancientRows.length,paidShown:rows.filter(r=>r[6]).map(r=>r[0]),output:`${out}/StS2_Events.xlsx`}));

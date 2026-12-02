@@ -59,13 +59,13 @@ Scripts check assertions and write ignored `*-results.json` beside themselves. S
 
 ### Event workbook
 
-The [workbook](../docs/StS2_Events.xlsx) records v0.113.1. Regenerate it in a separate comparison workspace using that build, ILSpyCmd 9.1.0.7988 (.NET 8), and Codex's bundled Node runtime (`@oai/artifact-tool`).
+The [workbook](../docs/StS2_Events.xlsx) records v0.114.0. Regenerate it using the current extracted reference, ILSpyCmd 9.1.0.7988 (.NET 8), and Codex's bundled Node runtime (`@oai/artifact-tool`).
 
 ```powershell
-& '<Codex bundled Node executable>' '<comparison workspace>/scripts/build-events.mjs'
+& '<Codex bundled Node executable>' ./scripts/build-events.mjs
 ```
 
-The [generator](../scripts/build-events.mjs) uses the workbook as its template and checks event coverage against the extracted source. Review its export in `research/event-workbook/` before replacing `docs/StS2_Events.xlsx`. Game sources and previews stay local.
+The [generator](../scripts/build-events.mjs) uses the workbook as its template, verifies the reference version, and checks event and Ancient coverage against the extracted source. Review its export in `research/event-workbook/` before replacing `docs/StS2_Events.xlsx`. Game sources and previews stay local.
 
 ### Multi-Rare offers
 
