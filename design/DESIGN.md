@@ -4,7 +4,7 @@
 
 Find source policies in the [Architecture overview](#architecture-overview); compare rarity and identity sharing in [Generation sharing](#generation-sharing).
 
-See [Reference](#reference) for deviation grading, supporting analysis and rejected alternatives, [Research](../research/README.md) for methods, and [Appendix](#appendix-existing-mechanics) for existing mechanics.
+See [Reference](#reference) for deviation grading, supporting analysis and rejected alternatives, [Research](../research/README.md) for methods, and [Appendix](#appendix-vanilla-mechanics) for vanilla mechanics.
 
 ## Goals and principles
 
@@ -1458,9 +1458,7 @@ Alternatives to [non-Summon selection](#rat-sampling)
 - **Sequences per eligible move pair** lose cross-pair alignment without resolving selection-count differences.
 - **[Filtered draws](#filtered-draws)** retain filter-history differences after eligibility converges.
 
-## Appendix: existing mechanics
-
-Vanilla mechanics, with differences noted for [Catfood v1.1.2](#catfood-randomness-changes), a mod used in earlier same-seed competitions.
+## Appendix: vanilla mechanics
 
 The [event workbook](../docs/StS2_Events.xlsx) records v0.114.0 offers and eligibility for **61 ordinary events, forced War Historian Repy and 8 Ancients**.
 
@@ -1668,7 +1666,7 @@ Direct random effects and automatic enemy targeting share run-wide `CombatTarget
 
 **Two overlapping bags:** the player bag contains **122 ordinary relics** — 26 Common, 32 Uncommon, 38 Rare, 26 Shop (115 non-character-specific + 7 character-specific). The chest bag (`SharedRelicGrabBag`) contains only non-character-specific relics. Each bag shuffles its per-rarity lists separately.
 
-**Draws:** rarity is 50% Common / 33% Uncommon / 17% Rare, using player `Rewards` for ordinary rewards, event RNG for event rewards, `Shops` for shops and `TreasureRoomRelics` for chests. Fixed-rarity requests skip the roll, including in Catfood. Ordinary rewards and Wongos draw from the player bag's front; shops draw two random-rarity relics and one Shop relic from its back. Chests draw from the chest bag's front.
+**Draws:** rarity is 50% Common / 33% Uncommon / 17% Rare, using player `Rewards` for ordinary rewards, event RNG for event rewards, `Shops` for shops and `TreasureRoomRelics` for chests. Fixed-rarity requests skip the roll. Ordinary rewards and Wongos draw from the player bag's front; shops draw two random-rarity relics and one Shop relic from its back. Chests draw from the chest bag's front.
 
 **Consumption:** ordinary reward/shop generation removes the identity from both bags, even if declined or unbought. Chest generation removes it only from the chest bag. Acquiring a non-stackable relic removes it from both bags, preserving survivors' order; skipping the chest relic leaves the player bag unchanged.
 
@@ -1697,7 +1695,7 @@ Front bias can affect several later positions, depending on bag composition.
 
 **Floor eligibility:** these 17 relics require `TotalFloor < 41` in standard single-player or `< 38` in multiplayer (`RelicLists` and `RelicModel.IsAllowed`): Amethyst Aubergine, Book of Five Rings, Bowler Hat, Dragon Fruit, Frozen Egg, Girya, Juzu Bracelet, Lasting Candy, Lucky Fysh, Meal Ticket, Molten Egg, Old Coin, Planisphere, Shovel, Toxic Egg, White Beast Statue and White Star. The cutoff uses total floor, not whether a chest was visited.
 
-**Depletion:** single-player bags stay depleted; search from the requested rarity along Shop → Common → Uncommon → Rare, then Circlet. Multiplayer chest bags first refill empty requested rarities and can use a multiplayer fallback pool. Catfood inherits this behavior.
+**Depletion:** single-player bags stay depleted; search from the requested rarity along Shop → Common → Uncommon → Rare, then Circlet. Multiplayer chest bags first refill empty requested rarities and can use a multiplayer fallback pool.
 
 #### Shops, chests and relic events
 
@@ -1730,7 +1728,7 @@ Front bias can affect several later positions, depending on bag composition.
 
 **Player-selected batches outside combat:** deck selectors and reward grids collect an unordered selection before applying effects. Enumeration can affect acquisition order (e.g. Sea Glass).
 
-**Deck-selection operations:** upgrade (Smith), enchant (Gnarled Hammer), remove (Empty Cage), transform (Astrolabe, Claws, Wood Carvings), replace multiple cards with one (Amalgamator), store for return (Pael's Tooth), or copy (Dolly's Mirror). Wongos and Reflections downgrade randomly; reward selections acquire new occurrences. Inspected Catfood patches add no operation category.
+**Deck-selection operations:** upgrade (Smith), enchant (Gnarled Hammer), remove (Empty Cage), transform (Astrolabe, Claws, Wood Carvings), replace multiple cards with one (Amalgamator), store for return (Pael's Tooth), or copy (Dolly's Mirror). Wongos and Reflections downgrade randomly; reward selections acquire new occurrences.
 
 **Persistent card state:** `SerializableCard.Equals` compares identity, upgrade level and enchantment while omitting card-specific saved properties. Genetic Algorithm maintains `CurrentBlock = 1 + IncreasedBlock`; The Scythe maintains `CurrentDamage = 13 + IncreasedDamage`. Show Off saves `IncreasedAim` and writes gains through its linked deck card; its power retains the played copy until an enemy dies or the turn ends. Tinker Time grants one configured Mad Science; later copies inherit its type/rider configuration. Dolly's Mirror excludes Quest cards, including Spoils Map.
 
@@ -1774,7 +1772,7 @@ Metamorphosis generates own-character Attacks, free this combat. Splash offers t
 
 #### Random energy costs
 
-Confused, Slither and Snecko Oil share run-wide `CombatEnergyCosts`, rolling uniformly from **0–3**. Combat entry preserves its position. Confused/Slither rolls during Oil's draw shift its subsequent hand rerolls. These are the stream's only gameplay consumers; Catfood adds no cost-specific patch.
+Confused, Slither and Snecko Oil share run-wide `CombatEnergyCosts`, rolling uniformly from **0–3**. Combat entry preserves its position. Confused/Slither rolls during Oil's draw shift its subsequent hand rerolls. These are the stream's only gameplay consumers.
 
 | Source | Vanilla mechanics |
 |---|---|
@@ -1810,7 +1808,7 @@ Add the offset to the base Rare chance. Base Uncommon chances are 37%/40%/37% fo
 
 **Base-odds offers:** Orrery, Lost Coffer, Brain Leech's Share Knowledge and Trial's Nondescript Guilty roll each slot independently, leaving the offset unread and unchanged. Common/Uncommon/Rare odds are 61.51%/37%/1.49% (60%/37%/3% at A0–6). Three-card offers can contain three Rares. Share Knowledge and Trial suppress random upgrades.
 
-**Normal versus elite rewards:** both offer three distinct identities from the same character pool under the same upgrade rules. At A7+, normal offers have at most one Rare; elites can produce Rare → non-Rare → Rare, with a 0.5% final Rare chance after the intervening non-Rare. Catfood preserves these rules.
+**Normal versus elite rewards:** both offer three distinct identities from the same character pool under the same upgrade rules. At A7+, normal offers have at most one Rare; elites can produce Rare → non-Rare → Rare, with a 0.5% final Rare chance after the intervening non-Rare.
 
 | Source | Mechanics |
 |---|---|
@@ -1911,25 +1909,3 @@ Recovered stolen gold, Royalties and Amethyst Aubergine are separate fixed gold 
 | Normal, elite and boss combat | After victory hooks, before ordinary room-end reward generation and selection. Loading regenerates those rewards. |
 | Ancient | On completion; loading restores it as finished. |
 | Event-created combat | Victory saves the parent-event reconstruction data; starting combat adds no checkpoint. |
-
-### Catfood randomness changes
-
-**Room addressing:** uses cumulative normal-fight/elite/boss/shop/event/Ancient counters. Ancients increment both `eventEntered` and `ancientVisited`; menus keep vanilla seeds. Event card-reward overrides use `eventEntered`, or `ancientVisited` for Ancients. Room entry re-seeds player `Rewards` from run seed and room-type count, with different multipliers by type and a normal-fight fallback. Chests use that fallback for gold, without a chest ordinal. Gold ranges, rounding and Silver Crucible's suppression remain vanilla.
-
-**Ancient options:** `MassAuditionMode` removes Winged Boots from Neow's positive pool and Fur Coat from Nonupeipe's pool.
-
-**Shops:** use shop ordinal and separate card-rarity state. Card identities/prices and relic bags retain vanilla generators; relic rarity and potion batches follow the changes below.
-
-**Relic rarity:** consumes a precomputed list of 400 rolls; roll 401 would fail (source finding; unreproduced in gameplay).
-
-**Potions:** drop-check seeds depend on player seed and a cumulative index starting at 0, retaining vanilla's changing probability. Forced drops advance the index. Factories seed batches with a separate shared call index.
-
-**Combat card rewards:** identity/upgrade RNGs use room type, count and offer position. Rarity rolls precede identity draws, including for Rares; identities share one sequence across rarities. Rarity-offset resets and duplicate exclusion can change later identities. Initial and reroll options share one object, so assigning the reroll RNG overwrites the initial offer's RNG; gameplay impact remains unreproduced.
-
-**Card rarity:** normal fights and elites have separate offsets with vanilla base odds, growth and Rare resets. Shops keep a fixed offset, giving 0% Rare chance (4% at A0–6). Ancient entry, including Neow, resets all offsets to `-0.05`. Boss rewards neither use their stored offset nor reset normal/elite offsets. Combat rerolls update their room type's offset, potentially shifting later offers.
-
-**Direct/event generation:** card-factory seeds combine room/event count with a per-room options-call index. Equal sums collide, e.g. count 1/call 1 and count 2/call 0; harmful gameplay impact remains unverified. Transformations retain caller-supplied RNGs. Neither shares identity sequences by pool.
-
-**Combat setup:** event/encounter identities retain vanilla selection. Encounter ID + room-type ordinal controls variable composition/setup; ordinary HP is unchanged. Visible setup mismatch remains unreproduced. Lantern Key's forced event counts normally.
-
-**Shuffles:** re-seeds shuffle RNG at combat start; later shuffles continue it.

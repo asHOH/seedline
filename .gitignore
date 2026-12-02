@@ -7,13 +7,11 @@ node_modules/
 ~$*.xlsx
 
 # Local artifact workspaces and reproducible scratch results.
-/research/????????-????-????-????-????????????/
 /research/event-workbook/
 /research/event-overlap/*-results.json
 
 # Local reference code; never distribute with this repository.
 /sts2-decompiled/
-/catfood-decompiled/
 
 # Build outputs and local packages.
 **/bin/

@@ -113,12 +113,12 @@ assert.equal(rows.find(x=>x[7]==='PunchOff')[4],true);
 assert.equal(rows.find(x=>x[7]==='WelcomeToWongos')[4],false);
 
 const ancientData = [
- ['Neow','Act 1 start','Normal run; modifiers can replace normal gifts. Gift eligibility uses IsAllowedAtNeow.','Choose 1 of 3 gifts: 2 positive and 1 drawback-bearing. Capsules, Lava Rock and Neow’s Bones can produce later relic rewards.','Random curated gifts; Catfood Mass Audition settings may alter this pool.'],
+ ['Neow','Act 1 start','Normal run; modifiers can replace normal gifts. Gift eligibility uses IsAllowedAtNeow.','Choose 1 of 3 gifts: 2 positive and 1 drawback-bearing. Capsules, Lava Rock and Neow’s Bones can produce later relic rewards.','Random curated gifts.'],
  ['Darv','Acts 2–3 start','Shared Ancient: must be unlocked and assigned to this act’s candidate subset; not repeated across both acts.','Choose 1 of 3 curated gifts, sometimes including Dusty Tome. Calling Bell produces fixed Common + Uncommon + Rare relics; Black Star grants extra elite relics.','Random gift selection. Ectoplasm/Sozu only Act 2; Pandora’s Box excluded by deck-clearing modifiers.'],
  ['Orobas','Act 2 start — Hive','Must be unlocked. Touch of Orobas requires a starter relic; Archaic Tooth requires a supported starter card.','Choose 1 gift from three pool-specific options. The third option is locked if neither starter upgrade qualifies.','One random gift per pool. The first pool adds Prismatic Gem (1/3) or Sea Glass (2/3). Sea Glass’s featured other character is also random.'],
  ['Pael','Act 2 start — Hive','Must be unlocked. Claw requires ≥3 Goopy-eligible cards; Tooth ≥5 removable cards; Legion requires no event pet.','Choose 1 of 3 curated body-part gifts. Pael’s Wing later exchanges every 2 sacrificed card rewards for a random relic.','One random eligible gift per pool, filtered by deck and pet state; empty pools refill from combined remaining options.'],
  ['Tezcatara','Act 2 start — Hive','Must be unlocked. Nutritious Soup is eligible only with a Basic Strike.','Choose 1 of 3 curated gifts. Toy Box grants 5 temporary random wax relics; one melts every 3 combats.','One random eligible gift per pool; empty pools refill from combined remaining options.'],
- ['Nonupeipe','Act 3 start — Glory','Must be unlocked. Beautiful Bracelet requires ≥4 Swift-eligible cards.','Choose 1 of 3 curated gifts, e.g. Blessed Antler.','Shuffled eligible pool; Catfood Mass Audition settings may alter offers.'],
+ ['Nonupeipe','Act 3 start — Glory','Must be unlocked. Beautiful Bracelet requires ≥4 Swift-eligible cards.','Choose 1 of 3 curated gifts, e.g. Blessed Antler.','Shuffled eligible pool.'],
  ['Tanx','Act 3 start — Glory','Must be unlocked. Tri-Boomerang requires ≥3 Instinct-eligible cards.','Choose 1 of 3 curated gifts; Claws provides optional scripted transformations.','Random 3-gift subset of eligible pool.'],
  ['Vakuu','Act 3 start — Glory','Must be unlocked.','Choose 1 of 3 curated gifts, including drawback-bearing options such as Sere Talon (max-HP cost).','One random eligible gift per pool; empty pools refill from combined remaining options.'],
 ];
@@ -161,7 +161,8 @@ events.getRange('A2').values=[['61 ordinary events and forced War Historian Repy
 events.getRange('A4').values=[['Entry conditions: solo, ordinary runs, permanent unlocks satisfied. Byrdonis’ Nest and Wuppy in Trouble assume no earlier event pet.']];
 events.getRange('A6').values=[[`Sources: StS2 ${version} event models, ModelDb and act pools. Offer classification is independent of EventModel.IsDeterministic.`]];
 const ancients=updateSheet('Ancients',ancientRows);
-ancients.getRange('A5').values=[[`Source context: StS2 ${version}. Catfood v1.1.2 can change Neow / Nonupeipe pools when Mass Audition is enabled.`]];
+ancients.getRange('A2').values=[['8 Ancients. Offers and eligibility describe vanilla.']];
+ancients.getRange('A5').values=[[`Source context: StS2 ${version}.`]];
 ancients.getRange('A6').values=[['Content is an event-level summary. The cited event model classes define the complete gift pools.']];
 assert.equal(ancientRows.length,8);
 assert.equal(rows.filter(row=>row[7]!=='WarHistorianRepy').length,61);
