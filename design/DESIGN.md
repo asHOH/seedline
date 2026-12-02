@@ -1462,7 +1462,7 @@ Alternatives to [non-Summon selection](#rat-sampling)
 
 Vanilla mechanics, with differences noted for [Catfood v1.1.2](#catfood-randomness-changes), a mod used in earlier same-seed competitions.
 
-The [event workbook](../docs/StS2_Events.xlsx) covers v0.113.1 offers and eligibility for **61 ordinary events, forced War Historian Repy and 8 Ancients**.
+The [event workbook](../docs/StS2_Events.xlsx) records v0.113.1 offers and eligibility for **61 ordinary events, forced War Historian Repy and 8 Ancients** (unchanged in v0.114.0).
 
 ### Rooms, events and combat
 
@@ -1506,8 +1506,8 @@ Ancient menus use [event RNG](#event-and-encounter-identities). Matching seed, A
 | Ancient | Menu generation and relevant conditions |
 |---|---|
 | Neow | Two positive options and one curse option, with curse-dependent exclusions and random paired alternatives in the positive pool. |
-| Darv | Shuffles one choice from each eligible relic group; offers three, or two plus Dusty Tome with 50% probability. Ectoplasm and Sozu are Act 2 only. |
-| Orobas | One choice from each of three pools. Sea Glass's featured character uses event RNG. The third pool checks for the starter relic (Touch of Orobas) and supported starter card (Archaic Tooth), with a locked option if both are absent. |
+| Darv | Shuffles one choice from each eligible relic group; offers three, or two plus Dusty Tome with 50% probability. Ectoplasm and Sozu are Act 2 only; Pandora's Box is excluded under Draft. |
+| Orobas | One choice from each of three pools. Event RNG selects Sea Glass's featured character and adds Prismatic Gem (1/3) or Sea Glass (2/3) to the first pool. The third pool checks for the starter relic (Touch of Orobas) and supported starter card (Archaic Tooth), with a locked option if both are absent. |
 | Pael | One choice from each of three pools. Claw needs ≥3 Goopy-eligible cards; Tooth needs ≥5 removable cards; Legion requires no event pet. Second-pool weights: Growth 1; each other eligible option 2. |
 | Tezcatara | One choice from each of three pools; Nutritious Soup joins the first while a Basic Strike remains. |
 | Tanx | Three choices from a shuffled pool; Tri-Boomerang joins with ≥3 Instinct-eligible cards. |
@@ -1585,7 +1585,7 @@ Dishes are generated on entry and after each purchase's effects, even when the n
 | Clam Roll | 6 | Below full HP. |
 | Golden Fysh | 1 | After the first display. |
 
-Jelly Liver's transformation and Spicy Snappy's random upgrade also use event RNG.
+Jelly Liver's transformation and Spicy Snappy's and Observe Chef's random upgrades also use event RNG.
 
 #### Crystal Sphere minigame
 
@@ -1705,18 +1705,18 @@ Front bias can affect several later positions, depending on bag composition.
 
 | Source | Mechanics |
 |---|---|
-| Chests | Relics are generated on room entry; base gold uses `Rewards` on opening. The chest must be opened before leaving, but its relic can be skipped. Pool and consumption rules: [relic bags](#relic-bags). |
+| Chests | Relics are generated on room entry; base gold rolls 42–52 inclusive with `Rewards` on opening (multiplied by 0.75 and truncated to 31–39 with Poverty). The chest must be opened before leaving, but its relic can be skipped. Pool and consumption rules: [relic bags](#relic-bags). |
 | Neow — Silver Crucible | First treasure room is empty, with neither gold nor relics. |
 | Wongos | Act 2; all players have ≥100 gold. Featured Rare costs 200 gold and is removed from stock when offered, even when unaffordable or declined, weakening consistency of later relic outcomes. Hidden Common costs 100 gold and is generated on purchase. Both require `IsAllowedInShops`. Leaving downgrades a random upgraded card, if any. |
-| Wongos — Mystery Ticket | Pays three random relics after five combats. |
+| Wongos — Mystery Ticket | Costs 300 gold; pays three random relics after five combats. |
 | Ranwid — relic sacrifice | Offers one uniformly selected tradable owned relic using event RNG; sacrificing it grants two hidden random relics, generated after removal. |
 | Relic Trader | Shuffles tradable owned relics with event RNG to offer three trades. Generates and consumes all three replacements before choice, drawing from the player bag's front with event-RNG rarity rolls independent of outgoing rarity. Choose one; normally no leave. |
-| Courier | 20% discount; removal never restocks; sale clears on restock. Restocked character cards retain type, colorless cards retain rarity. Relics roll ordinary rarity even in the Shop slot. Potions use ordinary rarity odds. Restocking stays within the same shop ordinal. |
+| Courier | 20% discount; removal never restocks; sale clears on restock. Restocked character cards retain type, colorless cards retain rarity. Relics roll ordinary rarity even in the Shop slot. Potions use ordinary rarity odds and can repeat displayed or just-purchased potions. Restocking stays within the same shop ordinal. |
 | Trash Heap | Dive In costs 8 HP and grants a random relic from its special list; Grab grants 100 gold and directly adds a random card from its special ten-card list. |
 
 #### Shop and Courier RNG
 
-**Shared RNG:** initial stock and Courier restocks use player `Shops` for rarity, card/potion identity and prices. Any restock can change later stock across categories. Relic identities follow bag order within the selected rarity.
+**Shared RNG:** initial stock and Courier restocks use player `Shops` for rarity, card/potion identity and prices; setting the sale card rerolls its price before halving. Any restock can change later stock across categories. Relic identities follow bag order within the selected rarity.
 
 **Cards:** initial colorless slots request Uncommon/Rare; character cards fall back to the next available rarity. Generation excludes displayed cards, including the just-purchased card during restocking. Suppressed random upgrades still consume a check.
 
@@ -1757,7 +1757,7 @@ Front bias can affect several later positions, depending on bag composition.
 | Own character | Stoke, Call of the Void, Choices Paradox | Discovery, Mad Science's Chaos effect, Vexing Puzzlebox |
 | Own-character Attack | Calamity | Infernal Blade, Crossbow |
 | Own-character Skill | — | Distraction |
-| Fool Shoot, regardless of player character | — | Blot Out the Sky |
+| Fool Shoot | — | Blot Out the Sky |
 | Own-character Power | Creative AI | Abundance, White Noise |
 | Own-character Common | Hello World | — |
 | Own-character zero-cost non-X | Jackpot | — |
@@ -1824,9 +1824,9 @@ Add the offset to the base Rare chance. Base Uncommon chances are 37%/40%/37% fo
 | Kaleidoscope | Two three-card offers; each independently selects three distinct other characters and generates one card from each using base rarity odds. |
 | Colorful Philosophers | Choose another character's color, then receive one three-card offer per rarity (Common/Uncommon/Rare) from that pool. Ordinary upgrade rolls apply. |
 | Sea Glass | Three five-card batches (Common, Uncommon, Rare) from one featured other character, processed separately by Wing Charm. Take any number from the combined display. No random upgrades. |
-| Prismatic Gem / Dingy Rug | Gem adds unlocked character pools unless the original pools are all colorless; Rug adds colorless Uncommon/Rare cards. Both require the card-reward flag and permitted pool modification, preserving filters. After any rarity roll, selection is uniform over eligible identities. Share Knowledge and Room Full of Cheese lack the flag; The Future of Potions blocks pool modification. |
-| Lasting Candy | Adds a Power on alternating qualifying combat rewards from the parent reward's modified pool, using the combat source's base rarity odds without its offset. Excludes existing offer identities unless no eligible alternative remains. |
-| Wing Charm / earlier enchantments | Its late reward-options hook uses `Rewards` to select one Swift-eligible card per generation batch, including direct generation. Existing enchantments block Swift, including earlier Glitter's Glam and Fresnel Lens's Nimble on Block cards. Ordinary modifiers precede late modifiers; late modifiers follow relic-list order. |
+| Prismatic Gem / Dingy Rug | Gem adds unlocked character pools unless the original pools are all colorless; Rug adds colorless Uncommon/Rare cards. Both require the card-reward flag (set on `CardReward` offers; absent on direct factory offers such as Share Knowledge, Room Full of Cheese, Hefty Tablet, Scroll Boxes, Lead Paperweight, Sea Glass, Kaleidoscope's per-card draws and direct additions) and permitted pool modification (blocked on The Future of Potions, Colorful Philosophers, Brain Leech's Rip, Sea Glass, Kaleidoscope and Infested Automaton's Touch Core), preserving filters. After any rarity roll, selection is uniform over eligible identities. |
+| Lasting Candy | Adds a Power on alternating qualifying combat rewards (primary combat card rewards only, excluding Prayer Wheel, The Hunt, White Star and Dream Catcher) from the parent reward's modified pool, using the combat source's base rarity odds without its offset. Excludes existing offer identities unless no eligible alternative remains. |
+| Wing Charm / earlier enchantments | Its late reward-options hook uses `Rewards` to select one Swift-eligible card per generation batch, including direct generation. Existing enchantments block Swift, including earlier Glitter's Glam, Fresnel Lens's Nimble on Block cards and Silken Tress's one-time Glam on `IsCardReward` offers. Ordinary modifiers precede late modifiers; late modifiers follow relic-list order. |
 
 #### Permanent transformations and direct additions
 
@@ -1836,7 +1836,7 @@ Add the offset to the base Rare chance. Base Uncommon chances are 37%/40%/37% fo
 
 **Batch order:** Astrolabe, Morphic Grove and Trial use returned selection order; Pandora's Box uses deck order; Leafy Poultice uses Strike then Defend. `CardCmd.Transform` resolves results before sorting by recorded pile position. Different eligible lists can make the result multiset order-dependent, even when only one original can replace another. Identical ordered lists preserve the multiset, as with own-character Basic Strike/Defend batches such as Pandora's Box.
 
-**Inherited attributes:** Claws copies the original upgrade state and compatible enchantment to Maul (`Claws.CreateMaulFromOriginal`).
+**Fixed transformations and inherited attributes:** Claws copies the original upgrade state and compatible enchantment to Maul (`Claws.CreateMaulFromOriginal`); Byrdine transforms the Byrd Swoop into God Byrd, preserving upgrade; Dowsing transforms into Abundance on its fourth `?` room.
 
 **Direct additions:** use `Rewards`, `NonCombatGeneration` or event RNG. Infested Automaton and Fried Eel roll [base rarity odds](#card-reward-offers-1) before identity, independently of combat offsets. Unavailable rarities advance Common → Uncommon → Rare → Common. Arcane Scroll and random curse grants select uniformly from eligible identities.
 
