@@ -154,7 +154,7 @@ public static partial class Checks
             {
                 var drawn = RelicRewards.Draw(player, "generic", RelicRarity.Common);
                 if (i == 0)
-                    Assert((string?)DecisionRecords("relic-reward").Last()["data"]!["advancement"] == "remove",
+                    Assert((string?)LastDecisionRecord("relic-reward")["data"]!["advancement"] == "remove",
                         "ordinary relic diagnostics describe actual removal rather than the optional request flag");
                 if (drawn is Circlet)
                     break;

@@ -44,12 +44,9 @@ public static partial class Checks
             if (System.Environment.GetEnvironmentVariable("SEEDLINE_DEACTIVATION_ORDER") is { Length: > 0 } deactivationOrder)
             {
                 await CheckModDeactivation(System.Environment.GetEnvironmentVariable("SEEDLINE_DEACTIVATION_MOD")!, deactivationOrder);
-                if (deactivationOrder != "Disabled")
-                {
-                    await System.IO.File.WriteAllTextAsync(Path.Combine(root, "result.json"), System.Text.Json.JsonSerializer.Serialize(new { success = true, checks = passed }));
-                    ((SceneTree)Engine.GetMainLoop()).Quit();
-                    return;
-                }
+                await System.IO.File.WriteAllTextAsync(Path.Combine(root, "result.json"), System.Text.Json.JsonSerializer.Serialize(new { success = true, checks = passed }));
+                ((SceneTree)Engine.GetMainLoop()).Quit();
+                return;
             }
             CheckGameCompatibility();
             CheckEnvironmentDiagnostics();

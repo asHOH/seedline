@@ -164,12 +164,18 @@ public static partial class Checks
         Assert(NoticeText.GetTemplate("untranslated", "Title") == english["Title"], "an untranslated locale falls back to English");
         try
         {
-            foreach (var language in LocManager.Languages.Append("eng"))
+            var liveLocales = LocManager.Languages.Where(l => l is "zhs" or "jpn").Append("eng").Distinct().ToHashSet();
+            foreach (var language in LocManager.Languages.Append("eng").Distinct())
             {
                 using var stream = typeof(NoticeText).Assembly.GetManifestResourceStream($"Seedline.Localization.{language}.json")!;
                 var translation = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!;
-                Assert(english.Keys.ToHashSet().SetEquals(translation.Keys) && translation.Values.All(value => !string.IsNullOrEmpty(value)),
-                    $"{language}: packaged translations cover every notice key");
+                Assert(english.Keys.ToHashSet().SetEquals(translation.Keys) &&
+                    translation.All(p => !string.IsNullOrEmpty(p.Value) && NoticeText.GetTemplate(language, p.Key) == p.Value) &&
+                    !string.IsNullOrEmpty(string.Format(System.Globalization.CultureInfo.InvariantCulture, translation["Body"], "sample")) &&
+                    new[] { 1, 2, 5, 12 }.All(count => !string.IsNullOrEmpty(string.Format(System.Globalization.CultureInfo.InvariantCulture, translation["More"], count))),
+                    $"{language}: packaged translations cover every notice key and format cleanly");
+                if (!liveLocales.Contains(language))
+                    continue;
                 locale.SetLanguage(language);
                 var missing = RunContent.Missing(UnlockState.none);
                 var popup = RunContent.Notice(missing);

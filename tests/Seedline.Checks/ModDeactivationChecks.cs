@@ -26,8 +26,25 @@ public static partial class Checks
         var patched = Harmony.GetAllPatchedMethods().Any(method => Harmony.GetPatchInfo(method)!.Owners.Contains(ModEntry.Id));
         if (order == "Disabled")
         {
-            Assert(incompatible.state == ModLoadState.Disabled && patched,
+            Assert(incompatible.state == ModLoadState.Disabled && patched && ModEntry.GameBuild != "",
                 $"disabled {modId} does not deactivate Seedline");
+            var activePlayer = Player.CreateForNewRun<Ironclad>(UnlockState.all, 1);
+            var activeRun = RunState.CreateForNewRun([activePlayer], ActModel.GetDefaultList().Select(a => a.ToMutable()).ToList(),
+                [], GameMode.Standard, false, 7, "MODACTIVE");
+            var activeManager = RunManager.Instance;
+            activeManager.SetUpNewSingleplayer(activeRun, true);
+            Assert(RunCheckpoints.Find(activeRun) != null && activePlayer.Deck.Cards.All(card => CardOccurrences.Find(card) != null),
+                $"disabled {modId}: new run initializes Seedline state and card occurrences");
+            await SaveManager.Instance.SaveRun(null, saveProgress: false);
+            var activeLoaded = SaveManager.Instance.LoadRunSave();
+            Assert(activeLoaded.Success && activeLoaded.SaveData != null && RunCheckpoints.Find(activeLoaded.SaveData) != null,
+                $"disabled {modId}: Seedline checkpoint saves and loads");
+            activeManager.CleanUp();
+            var activeRestored = RunState.FromSerializable(activeLoaded.SaveData!);
+            await activeManager.SetUpSavedSingleplayer(activeRestored, activeLoaded.SaveData!);
+            Assert(RunCheckpoints.Find(activeRestored) != null,
+                $"disabled {modId}: Seedline checkpoint restores cleanly");
+            activeManager.CleanUp();
             return;
         }
 

@@ -15,18 +15,43 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static string[] ReadDecisionLines(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
     private static JsonNode[] DecisionRecords(string kind)
     {
         var directory = Path.Combine(OS.GetUserDataDir(), "logs", "seedline");
-        static string[] ReadLines(string path)
-        {
-            using var stream = new FileStream(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
-            using var reader = new StreamReader(stream);
-            return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        }
+        var marker = $"\"kind\":\"{kind}\"";
         return new[] { "decisions.previous.jsonl", "decisions.jsonl" }.Select(n => Path.Combine(directory, n))
-            .Where(System.IO.File.Exists).SelectMany(ReadLines)
+            .Where(System.IO.File.Exists).SelectMany(ReadDecisionLines)
+            .Where(line => line.Contains(marker, StringComparison.Ordinal))
             .Select(line => JsonNode.Parse(line)!).Where(r => (string?)r["kind"] == kind).ToArray();
+    }
+
+    private static JsonNode LastDecisionRecord(string kind)
+    {
+        var directory = Path.Combine(OS.GetUserDataDir(), "logs", "seedline");
+        var marker = $"\"kind\":\"{kind}\"";
+        foreach (var name in new[] { "decisions.jsonl", "decisions.previous.jsonl" })
+        {
+            var path = Path.Combine(directory, name);
+            if (!System.IO.File.Exists(path))
+                continue;
+            var lines = ReadDecisionLines(path);
+            for (var i = lines.Length - 1; i >= 0; i--)
+            {
+                if (!lines[i].Contains(marker, StringComparison.Ordinal))
+                    continue;
+                var parsed = JsonNode.Parse(lines[i])!;
+                if ((string?)parsed["kind"] == kind)
+                    return parsed;
+            }
+        }
+        throw new InvalidOperationException($"Missing decision record for kind '{kind}'.");
     }
 
     private static void CheckDecisionEvidence()
@@ -115,7 +140,7 @@ public static partial class Checks
                     measuringTrace = true;
                     try { CombatManager.Instance.SetUpCombat(combat); }
                     finally { measuringTrace = false; }
-                    var record = DecisionRecords("shuffle").Last();
+                    var record = LastDecisionRecord("shuffle");
                     Assert(warnings.Count == 0 && traceSamples.Count >= 2 &&
                         (string?)record["context"]!["run"] == RunCheckpoints.Require(run).RunId.ToString() &&
                         record["data"]!["order"]!.AsArray().Count == size,

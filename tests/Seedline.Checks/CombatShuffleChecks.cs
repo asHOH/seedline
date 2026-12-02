@@ -45,7 +45,7 @@ public static partial class Checks
             var scope = CombatStateScope.Require(combat);
             var large = size > 2000;
             if (!large)
-                Assert(DecisionRecords("shuffle").Last()["data"]!["order"]!.AsArray().Count == size,
+                Assert(LastDecisionRecord("shuffle")["data"]!["order"]!.AsArray().Count == size,
                     "large controlled shuffle diagnostics retain every logical occurrence and assigned key");
             Assert(CombatCards.UseVanilla(player) == large && scope.Random.Position(scope.For("shuffle")) == (large ? 0 : 1) &&
                 vanilla.Equals(run.Rng.Shuffle.ToSerializable()) == !large, $"a {size}-card deck opens with the policy's shuffle RNG");
@@ -248,6 +248,15 @@ public static partial class Checks
         var player = combat.Players[0];
         var pcs = player.PlayerCombatState!;
         var scope = CombatStateScope.Require(combat);
+        // Vanilla mode is latched at combat entry; trim excess filler Strikes so post-entry checks avoid O(N^2) pile hooks.
+        var keptStrikes = pcs.DrawPile.Cards.OfType<StrikeIronclad>()
+            .Where(c => player.Deck.Cards.Contains(c.DeckVersion!)).Take(7).Cast<CardModel>().ToHashSet();
+        for (var i = pcs.DrawPile.Cards.Count - 1; i >= 0; i--)
+        {
+            var card = pcs.DrawPile.Cards[i];
+            if (card is StrikeIronclad && !keptStrikes.Contains(card))
+                pcs.DrawPile.RemoveInternal(card, silent: true);
+        }
         CombatFixture.SetInProgress(true);
         var context = new ThrowingPlayerChoiceContext();
         foreach (var card in pcs.DrawPile.Cards.ToArray())

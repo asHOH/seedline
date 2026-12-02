@@ -31,15 +31,21 @@ $formatJob = Start-ThreadJob -ArgumentList $Dotnet, $repo -ScriptBlock {
     & $Dotnet format Seedline.slnx --verify-no-changes --no-restore
     if ($LASTEXITCODE) { throw 'Formatting check failed.' }
 }
+$standaloneJob = $null
 try {
     & $Dotnet run --project tests/Seedline.Tests -c Release --no-build -- -noLogo
     if ($LASTEXITCODE) { throw 'Foundation tests failed.' }
-    & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR
+    $standaloneJob = Start-ThreadJob -ArgumentList $PSScriptRoot, $env:STS2_GAME_DIR -ScriptBlock {
+        param($scripts, $gameDir)
+        $ErrorActionPreference = 'Stop'
+        & (Join-Path $scripts 'check-game.ps1') -GameDir $gameDir
+    }
     foreach ($mod in 'HextechRunes', 'CardAscension') {
         foreach ($order in 'Before', 'After', 'Disabled') {
             & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -DeactivationOrder $order -DeactivationMod $mod
         }
     }
+    $standaloneJob | Receive-Job -Wait -ErrorAction Stop
     if ($RitsuLibDir) {
         & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -RitsuLibDir $RitsuLibDir
         & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -RitsuLibDir $RitsuLibDir -RitsuFirst
@@ -47,8 +53,10 @@ try {
     $formatJob | Receive-Job -Wait -ErrorAction Stop
 }
 finally {
-    $formatJob | Stop-Job
-    $formatJob | Remove-Job
+    foreach ($job in @($standaloneJob, $formatJob) | Where-Object { $_ }) {
+        $job | Stop-Job
+        $job | Remove-Job
+    }
 }
 
 $package = Join-Path $repo 'artifacts/Seedline'

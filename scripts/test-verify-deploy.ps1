@@ -29,7 +29,9 @@ $global:LASTEXITCODE = if ($args[0] -eq $failure) { 1 } else { 0 }
 '@ | Set-Content -LiteralPath "$fixture/dotnet.ps1"
 @'
 param([string]$GameDir, [string]$RitsuLibDir, [switch]$RitsuFirst, [string]$DeactivationOrder, [string]$DeactivationMod)
-'started' | Set-Content -LiteralPath "$PSScriptRoot/../checks.signal"
+if (-not $DeactivationOrder) {
+    'started' | Set-Content -LiteralPath "$PSScriptRoot/../checks.signal"
+}
 $deadline = [DateTime]::UtcNow.AddSeconds(10)
 while (!(Test-Path -LiteralPath "$PSScriptRoot/../format-started.signal")) {
     if ([DateTime]::UtcNow -gt $deadline) { throw 'Game checks did not overlap formatting.' }
