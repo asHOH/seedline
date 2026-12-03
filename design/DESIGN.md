@@ -600,7 +600,7 @@ Draw the next eligible non-character-specific relic from the generic identity se
 
 Resolve the choice before expiry, including `x = 0`. Permanent ineligibility or acquisition elsewhere clears the carried entry, preserving the marker's lifetime.
 
-Circlet rewards bypass markers: skipping leaves stock unchanged; acquisition retains [baseline identity removal](#relic-bags).
+Circlet rewards bypass markers and leave stock unchanged whether acquired or skipped.
 
 ##### Finite-lifetime chest markers
 
@@ -666,7 +666,7 @@ Baseline: [shop mechanics](#shop-and-courier-rng).
 
 The featured Rare uses shop stock. Suppress generation when unaffordable.
 
-**Identity removal:** for the featured Rare and Common purchase, resolve encountered markers normally, then remove the first shop-eligible entry from its source without placing a new marker. This retains [vanilla's promotion of skipped identities](#relic-bags).
+**Identity removal:** for the featured Rare and Common purchase, resolve encountered markers normally, then remove the first shop-eligible entry from its source without placing a new marker. For the Common purchase, this retains [vanilla's promotion of skipped identities](#relic-bags) in generic stock.
 
 **Vanilla deviation — NoSL 2:** the featured Rare no longer increases shop-ineligible Rares' chances in later generic rewards.
 
@@ -708,7 +708,7 @@ Colorless and other-character rewards consume individual entries across batch si
 Lasting Candy and The Future of Potions share own-character Uncommon and Rare Power identity sequences, consuming individual entries.
 
 - **Lasting Candy:** separate normal-fight and elite rarity sequences at source base odds, with unavailable-rarity fallback; boss triggers request Rare.
-- **The Future of Potions:** request the option's rarity; Attack/Skill identities use draws derived from the vanilla event seed, partitioned by rarity and type.
+- **The Future of Potions:** request the option's rarity; Attack/Skill identities use sequences derived from the vanilla event seed, partitioned by rarity and type.
 
 #### Reward offer addresses
 
@@ -717,7 +717,7 @@ Address each card reward offer before presentation:
 | Reward offer | Offer address `O` |
 |---|---|
 | Backed by one shared triple | Triple sequence address + triple index. |
-| Other rewards starting with a shared generation entry | First offered entry's original address. |
+| Other rewards starting with a generation-sequence entry | First offered entry's original address. |
 | Event-only rewards, including Scroll Boxes' triple-Claw branch | Source opportunity address + reward-choice ordinal within it + reroll ordinal. |
 
 Scroll Boxes' ordinary bundles use their Common triple's offer address. Sea Glass's three batches form one offer; Lasting Candy joins its parent offer.
@@ -901,7 +901,7 @@ Baseline: [gold ranges and exceptions](#combat-gold-1).
 
 ### Event-specific rewards
 
-**Scope:** Trash Heap, Doll Room, Fake Merchant stock, Neow's Bones' Ancient relic pair, and other rewards exclusive to events.
+**Scope:** Trash Heap, Doll Room, Fake Merchant stock, Museum of Torture, Thermae Nonupeipe's Ancient relic, Neow's Bones' Ancient relic pair, and other rewards exclusive to events.
 
 Use [event RNG](#event-addresses) for reward identities and random rarities.
 
@@ -1392,7 +1392,7 @@ Support any combination of Flight, Murderous, Terminal, Night Terrors, Midas, Bi
 | Modifier | Strategy |
 |---|---|
 | Big Game Hunter | Qualifying elite offers use fixed-Rare triples without resetting the combat rarity offset. |
-| Character Cards | Use Prismatic Gem's expanded-pool addressing, sharing sequences for matching pools. |
+| Character Cards | Use Prismatic Gem's expanded-pool addressing for card rewards, sharing sequences for matching pools; apply the expanded character pool directly to shop and Courier character slots. |
 | Hoarder | Address copies by the triggering occurrence and copy index, preserving the enclosing acquisition batch. |
 | Draft | Ten three-card offers consume shared base-odds reward sequences and Rare-luck state, leaving the combat rarity offset unchanged. |
 
