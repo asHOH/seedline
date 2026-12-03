@@ -53,6 +53,7 @@ public static partial class Checks
             await CheckPotionRewardPolicies();
             await CheckShopPolicies();
             await CheckCardRewards();
+            await CheckNeowRelicRandom();
             await CheckPermanentSelection();
             await CheckNonCombatPolicies();
             await CheckCrystalSphere();

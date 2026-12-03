@@ -29,8 +29,16 @@ internal static class CardRewardPatches
         ];
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod) =>
-            RewardPatches.Replace(instructions, IsRewardFactory, AccessTools.Method(typeof(Offers), nameof(Create)),
+            RewardPatches.Replace(instructions, IsRewardFactory, AccessTools.Method(typeof(Offers),
+                __originalMethod.DeclaringType?.DeclaringType == typeof(Kaleidoscope) ? nameof(CreateKaleidoscope) : nameof(Create)),
                 __originalMethod.DeclaringType?.DeclaringType == typeof(SeaGlass) ? 3 : 1);
+
+        private static IEnumerable<CardCreationResult> CreateKaleidoscope(Player player, int cardCount, CardCreationOptions options)
+        {
+            if (!RunScope.Bypasses(player.RunState))
+                options.WithRngOverride(NeowRelicRandom.Get(player, ModelDb.GetId<Kaleidoscope>()));
+            return Create(player, cardCount, options);
+        }
 
         private static IEnumerable<CardCreationResult> Create(Player player, int cardCount, CardCreationOptions options)
         {

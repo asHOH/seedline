@@ -79,7 +79,7 @@ internal static class SpecialCardRewards
 
     internal static List<IReadOnlyList<CardModel>> GenerateBundles(Player player)
     {
-        var rng = CardRewards.EventRng(player);
+        var rng = NeowRelicRandom.Get(player, ModelDb.GetId<ScrollBoxes>());
         var claws = new[] { player.Character is Defect && rng.NextInt(100) < 1, player.Character is Defect && rng.NextInt(100) < 1 };
         var state = RunCheckpoints.Require((RunState)player.RunState);
         var address = RandomAddress.For("card offer", "SCROLL_BOXES");
@@ -126,6 +126,6 @@ internal static class SpecialCardRewards
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, m => m.Name == "get_NonCombatGeneration", AccessTools.Method(typeof(KaleidoscopeRng), nameof(Event)));
         private static Rng Event(PlayerRngSet rng) => RunScope.IsBypassed ? rng.NonCombatGeneration
-            : CardRewards.EventRng(RunManager.Instance.DebugOnlyGetState()!.Players[0]);
+            : NeowRelicRandom.Get(RunManager.Instance.DebugOnlyGetState()!.Players[0], ModelDb.GetId<Kaleidoscope>());
     }
 }

@@ -249,6 +249,7 @@ internal static class RelicRewards
             RewardPatches.Replace(instructions, m => m.Name == "UnstableShuffle" && m.IsGenericMethod &&
                 m.GetGenericArguments()[0] == typeof(RelicModel), AccessTools.Method(typeof(NeowPair), nameof(Shuffle)));
         private static List<RelicModel> Shuffle(List<RelicModel> relics, Rng rng) =>
-            relics.UnstableShuffle(RunScope.IsBypassed ? rng : CardRewards.EventRng(RunManager.Instance.DebugOnlyGetState()!.Players[0]));
+            relics.UnstableShuffle(RunScope.IsBypassed ? rng :
+                NeowRelicRandom.Get(RunManager.Instance.DebugOnlyGetState()!.Players[0], ModelDb.GetId<NeowsBones>()));
     }
 }

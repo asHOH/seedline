@@ -214,7 +214,8 @@ public static partial class Checks
                                 break;
                         }
                         Assert(clawSeed < 1000000, "found a deterministic substituted-and-ordinary Claw fixture");
-                        player.PlayerRng.NonCombatGeneration.LoadFromSerializable(new Rng(clawSeed).ToSerializable());
+                        NeowRelicRandom.Get(player, ModelDb.GetId<ScrollBoxes>())
+                            .LoadFromSerializable(new Rng(clawSeed).ToSerializable());
                         var clawBundles = SpecialCardRewards.GenerateBundles(player);
                         Assert(clawBundles[0].All(c => c is Claw) &&
                             RunCheckpoints.Require(run).Random.Position(RandomAddress.For("card triple", player.Character.CardPool.Id.Entry, "Common")) == 0,

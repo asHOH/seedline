@@ -351,6 +351,8 @@ These identifiers belong to the logical occurrence. [Routing](#routing) can asso
 
 Event ID defines event-local scope. Retained [event RNG](#event-and-encounter-identities) follows baseline seeding.
 
+**Exception:** Neow relics using event RNG derive independent streams from `purpose = Neow relic` + relic ID.
+
 ##### Combat addresses
 
 Ordinary combats use combat category + act-local combat ordinal + encounter ID, with separate normal-fight, elite and boss counters.
