@@ -95,8 +95,73 @@ public static partial class Checks
         Assert(RunCheckpoints.Require(run).Random.Position(skill) == 0,
             "checkpoint restoration retains the remaining Cauldron exemption and type ordinals");
         RunManager.Instance.CleanUp();
+        await CheckBlockedPotionRewards();
         await CheckPotionGeneration();
         await CheckPotionGenerationPolicy();
+    }
+
+    private static async Task CheckBlockedPotionRewards()
+    {
+        foreach (var cauldron in new[] { false, true })
+            foreach (var click in new[] { false, true })
+            {
+                var run = StartGoldRun();
+                var player = run.Players[0];
+                run.AppendToMapPointHistory(MapPointType.Monster, RoomType.Monster, ModelDb.Encounter<AxebotsNormal>().Id);
+                var state = RunCheckpoints.Require(run);
+                var held = ModelDb.Potion<AttackPotion>().ToMutable();
+                player.AddPotionInternal(held);
+                player.AddRelicInternal(ModelDb.Relic<Sozu>().ToMutable());
+                List<Reward> rewards;
+                if (cauldron)
+                {
+                    var relic = ModelDb.Relic<Cauldron>().ToMutable();
+                    player.AddRelicInternal(relic);
+                    rewards = (List<Reward>)AccessTools.Method(typeof(Cauldron), "GenerateRewards").Invoke(relic, null)!;
+                    for (var i = 0; i < rewards.Count; i++)
+                        AccessTools.Property(typeof(PotionReward), nameof(PotionReward.Potion)).SetValue(rewards[i],
+                            i == 0 ? ModelDb.Potion<AttackPotion>().ToMutable() : ModelDb.Potion<BlockPotion>().ToMutable());
+                }
+                else
+                    rewards = [new PotionReward(ModelDb.Potion<AttackPotion>().ToMutable(), player)];
+                var previous = RewardsSet.testSelector;
+                try
+                {
+                    RewardsSet.testSelector = async set =>
+                    {
+                        if (click)
+                            await RunManager.Instance.RewardsSetSynchronizer.SelectLocalReward(set.Rewards[0]);
+                        if (!set.AllRewardsSuccessfullySelected)
+                            RunManager.Instance.RewardsSetSynchronizer.SkipLocalRewardsSet();
+                    };
+                    await new RewardsSet(player).WithCustomRewards(rewards).Offer();
+                }
+                finally { RewardsSet.testSelector = previous; }
+                rewards[0].OnSkipped();
+                var expected = cauldron ? 0 : 1;
+                Assert(player.Potions.SequenceEqual([held]) &&
+                    state.Random.Position(PotionEffects.Counter(held.Id.Entry)) == expected &&
+                    (!cauldron || state.Random.Position(RandomAddress.For("Cauldron exemption consumed", held.Id.Entry)) == 1),
+                    $"Sozu/{cauldron}/{click}: clicking and skipping consume one reward opportunity, respecting Cauldron without acquiring or double-counting");
+                held.RemoveBeforeUse();
+                Assert(PotionEffects.EffectOrdinal(held) == expected,
+                    $"Sozu/{cauldron}/{click}: the held potion uses the same effect address after either reward action");
+                RunManager.Instance.CleanUp();
+            }
+
+        var fullRun = StartGoldRun();
+        var owner = fullRun.Players[0];
+        fullRun.AppendToMapPointHistory(MapPointType.Monster, RoomType.Monster, ModelDb.Encounter<AxebotsNormal>().Id);
+        while (owner.HasOpenPotionSlots) owner.AddPotionInternal(ModelDb.Potion<BlockPotion>().ToMutable());
+        var reward = new PotionReward(ModelDb.Potion<AttackPotion>().ToMutable(), owner);
+        var random = RunCheckpoints.Require(fullRun).Random;
+        var counter = PotionEffects.Counter(reward.Potion!.Id.Entry);
+        Assert(!await reward.SelectUnsynchronized() && random.Position(counter) == 0,
+            "full inventory leaves a clicked potion reward pending without advancing its effect ordinal");
+        owner.Potions.First().Discard();
+        Assert(await reward.SelectUnsynchronized() && owner.Potions.Contains(reward.Potion) && random.Position(counter) == 0,
+            "retrying a full-inventory reward after freeing a slot acquires it without advancing its effect ordinal");
+        RunManager.Instance.CleanUp();
     }
 
     private sealed class PotionChoice : ICardSelector

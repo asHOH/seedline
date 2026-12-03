@@ -1,8 +1,10 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
@@ -119,6 +121,24 @@ internal static class PotionEffects
                 return;
             Consume(__instance.Player, potion.Id.Entry);
             skippedRewards.Add(__instance, new());
+        }
+    }
+
+    [HarmonyPatch]
+    private static class BlockedReward
+    {
+        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(PotionReward), "OnSelect");
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+            RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(PotionCmd) && m.Name == nameof(PotionCmd.TryToProcure),
+                AccessTools.Method(typeof(BlockedReward), nameof(Procure)));
+        private static async Task<PotionProcureResult> Procure(PotionModel potion, Player player, int slotIndex)
+        {
+            var result = await PotionCmd.TryToProcure(potion, player, slotIndex);
+            // Vanilla dismisses blocked rewards as taken, so OnSkipped will not consume them.
+            if (result.failureReason == PotionProcureFailureReason.NotAllowed &&
+                !CharacterCompatibility.UseVanillaCards(player) && types.Contains(potion.GetType()))
+                Consume(player, potion.Id.Entry);
+            return result;
         }
     }
 

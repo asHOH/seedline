@@ -452,7 +452,7 @@ Each potion type has its own run-wide effect ordinal:
 |---|---|
 | Committed use, even when no rolls occur | Advance once. |
 | Discard or trade | Advance once. |
-| Skip a potion reward on the reward screen | Advance once per skipped reward. |
+| Skip a potion reward on the reward screen, or click one blocked by Sozu | Advance once per unacquired reward. |
 | Acquire | None. |
 
 **Cauldron exception:** Each potion offered by Cauldron grants one exemption for its type — any action that would advance that type's effect ordinal consumes one available exemption instead. Unused exemptions expire at next-room entry.
