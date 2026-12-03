@@ -98,7 +98,7 @@ public sealed class SupplyTests
         Assert.Equal(1, supply.Positions.Single(p => p.Eligible != null).Remaining);
         Assert.Equal("K", Draw()!.Identity);
         Assert.Equal(donorC, Draw());
-        Assert.Equal(0, supply.Positions.Single(p => p.Eligible != null).Remaining);
+        Assert.DoesNotContain(supply.Positions, p => p.Eligible != null);
         Assert.Equal(acquired ? null : offered, Draw());
         Assert.Null(Draw());
         Assert.Collection(donor.Positions,
@@ -123,6 +123,60 @@ public sealed class SupplyTests
         Assert.Null(Draw());
         Assert.Empty(supply.Positions);
         Assert.Equal("D", Assert.Single(donor.Positions).Entry!.Identity);
+    }
+
+    [Fact]
+    public void BorrowedEntryMovesTheMarkerLocallyWithoutMarkingTheDonor()
+    {
+        var supply = Supply("A", "K");
+        supply.Draw(["A", "B"], lifetime: 2);
+        var donor = Supply("B");
+        var borrowed = donor.Positions[0].Entry;
+
+        Assert.Equal("K", supply.Draw(["K"], borrow: donor.Tail, remove: true)!.Identity);
+        Assert.Collection(supply.Positions,
+            p => Assert.Equal(borrowed, p.Entry),
+            p => { Assert.Equal(1, p.Remaining); Assert.Equal("A", p.Carried!.Identity); });
+        Assert.Empty(donor.Positions);
+    }
+
+    [Fact]
+    public void TransferExpiryExposesTheCarriedEntryToTailDrawsImmediately()
+    {
+        var supply = Supply("A", "B");
+        var carried = supply.Draw(["A", "B"], lifetime: 1);
+        Assert.Equal("B", supply.Draw(["A", "B"], remove: true)!.Identity);
+        Assert.Equal(carried, supply.Tail(["A"]));
+        Assert.Empty(supply.Positions);
+    }
+
+    [Fact]
+    public void FailedDrawCompactsExpiredMarkersWithoutConsumingIneligibleEntries()
+    {
+        var supply = Supply("A", "B");
+        var survivor = supply.Positions[1].Entry;
+        supply.Draw(["A", "B"], lifetime: 1);
+        supply.Remove("A");
+
+        Assert.Null(supply.Draw(["C"], remove: true));
+        Assert.Equal(survivor, Assert.Single(supply.Positions).Entry);
+        Assert.Equal(survivor, supply.Tail(["B"]));
+    }
+
+    [Fact]
+    public void CarriedFallbackScansBackwardAndRemovesOnlyTheEligibleMarker()
+    {
+        var supply = Supply("A", "B", "C");
+        supply.Positions = supply.Positions.Select(p => new SupplyPosition
+        {
+            Eligible = [p.Entry!.Identity],
+            Remaining = 3,
+            Carried = p.Entry
+        }).ToList();
+        Assert.Equal("B", supply.TakeCarried(["A", "B"])!.Identity);
+        Assert.Equal("A", supply.TakeCarried(["A", "B"])!.Identity);
+        Assert.Null(supply.TakeCarried(["A", "B"]));
+        Assert.Equal("C", Assert.Single(supply.Positions).Carried!.Identity);
     }
 
     [Fact]

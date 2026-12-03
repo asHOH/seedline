@@ -37,7 +37,10 @@ internal sealed class ResultSupply
             {
                 var borrowed = borrow?.Invoke(eligible);
                 if (borrowed == null)
+                {
+                    Compact();
                     return null;
+                }
                 Positions.Add(new() { Entry = borrowed });
             }
             Resolve(i, generate, borrow);
@@ -81,6 +84,26 @@ internal sealed class ResultSupply
         Compact();
     }
 
+    internal void ExpireZero()
+    {
+        for (var i = 0; i < Positions.Count; i++)
+            if (Positions[i] is { Eligible: not null, Remaining: 0 } marker)
+                Positions[i] = new() { Entry = marker.Carried };
+        Compact();
+    }
+
+    internal SupplyEntry? TakeCarried(HashSet<string> eligible)
+    {
+        for (var i = Positions.Count - 1; i >= 0; i--)
+        {
+            if (Positions[i] is not { Eligible: not null, Carried: { } entry } || !eligible.Contains(entry.Identity))
+                continue;
+            Positions.RemoveAt(i);
+            return entry;
+        }
+        return null;
+    }
+
     private bool Ensure(int index, Func<long, SupplyEntry>? generate)
     {
         if (index < Positions.Count)
@@ -122,7 +145,7 @@ internal sealed class ResultSupply
             Positions[index] = new() { Entry = entry };
             if (marker.Remaining > 0)
                 marker.Remaining--;
-            Positions[next] = marker;
+            Positions[next] = marker.Remaining == 0 ? new() { Entry = marker.Carried } : marker;
             return;
         }
     }

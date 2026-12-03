@@ -53,4 +53,14 @@ internal static class ChestRewards
         private static int Amount(Rng rng, int minimum, int maximum) => RunScope.IsBypassed ? rng.NextInt(minimum, maximum)
             : Current(RunManager.Instance.DebugOnlyGetState()!).Gold;
     }
+
+    [HarmonyPatch(typeof(TreasureRoomRelicSynchronizer), nameof(TreasureRoomRelicSynchronizer.OnRoomExited))]
+    private static class Exit
+    {
+        private static void Postfix(IRunState ____runState)
+        {
+            if (____runState is RunState run && RunCheckpoints.Find(run) is { } state)
+                RelicRewards.ExpireZero(state.Rewards);
+        }
+    }
 }

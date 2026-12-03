@@ -165,6 +165,7 @@ public static partial class Checks
             await CheckRelicCompatibility();
             CheckChestDepletion();
             CheckChestFallbackLifetime();
+            CheckChestCommitmentAndCarriedFallback();
             await CheckUniformPotionEvents();
             foreach (var (source, firstDonor, secondDonor) in new[]
                 { ("generic", "Courier", "shop"), ("shop", "Courier", "generic"), ("Courier", "generic", "shop") })
@@ -248,6 +249,70 @@ public static partial class Checks
                     Assert(actual == expected, $"{requested} to {delivered}: fallback preserves the direct draw's entry address and marker state");
             }
         }
+    }
+
+    private static void CheckChestCommitmentAndCarriedFallback()
+    {
+        foreach (var acquire in new[] { false, true })
+        {
+            RunManager.Instance.CleanUp();
+            var run = StartGoldRun();
+            var player = run.Players[0];
+            var chest = RunManager.Instance.TreasureRoomRelicSynchronizer;
+            chest.BeginRelicPicking();
+            var offered = chest.CurrentRelics!.Single();
+            var rewards = RunCheckpoints.Require(run).Rewards;
+            var supply = rewards.Supply(RelicRewards.Address("generic", offered.Rarity));
+            var marker = supply.Positions.Single(p => p.Carried?.Identity == offered.Id.Entry);
+            marker.Remaining = 0;
+            var carried = marker.Carried;
+            chest.OnPicked(player, null, roundIndex: 0);
+            Assert(supply.Positions.Contains(marker) && marker.Carried == carried,
+                "re-openable singleplayer Skip preserves an initial zero-lifetime chest marker");
+            if (acquire)
+                player.AddRelicInternal(offered.ToMutable());
+            else
+                chest.OnRoomExited();
+            Assert(!supply.Positions.Contains(marker) && !supply.Positions.Any(p => p.Remaining == 0) &&
+                (acquire ? supply.Positions.All(p => p.Entry != carried) : supply.Tail([offered.Id.Entry]) == carried),
+                "chest commitment expires zero markers after acquisition retirement or exposes skipped entries to tail borrowing");
+        }
+
+        foreach (var rarity in new[] { RelicRarity.Common, RelicRarity.Rare })
+            foreach (var mismatched in new[] { false, true })
+            {
+                RunManager.Instance.CleanUp();
+                var run = StartGoldRun();
+                var player = run.Players[0];
+                RelicRewards.Initialize(player);
+                var rewards = RunCheckpoints.Require(run).Rewards;
+                foreach (var supply in rewards.Supplies.Values)
+                    supply.Positions.Clear();
+                var pool = RelicRewards.Pool(player).Where(r => r.Rarity == rarity && r.IsAllowed(run)).ToArray();
+                var eligible = pool.First(r => r.IsAllowedInShops);
+                var ineligible = pool.First(r => !r.IsAllowedInShops);
+                var carried = new SupplyEntry(eligible.Id.Entry, RandomAddress.For("carried fixture", rarity.ToString()).Key);
+                var generic = rewards.Supply(RelicRewards.Address("generic", rarity));
+                generic.Positions.Add(new() { Eligible = pool.Select(r => r.Id.Entry).ToArray(), Remaining = 4, Carried = carried });
+                var higher = rewards.Supply(RelicRewards.Address("generic", RelicRarity.Uncommon));
+                if (rarity == RelicRarity.Common)
+                    higher.Positions.Add(new()
+                    {
+                        Entry = new(RelicRewards.Pool(player).First(r => r.Rarity == RelicRarity.Uncommon && r.IsAllowed(run) && r.IsAllowedInShops).Id.Entry,
+                            RandomAddress.For("higher rarity fixture").Key)
+                    });
+                if (mismatched)
+                    rewards.Supply(RelicRewards.Address("shop", rarity)).Positions.Add(new()
+                    {
+                        Entry = new(ineligible.Id.Entry, RandomAddress.For("shop fixture").Key)
+                    });
+                var result = RelicRewards.Draw(player, mismatched ? "shop" : "Courier", rarity,
+                    mismatched ? r => r.IsAllowedInShops : null, tail: !mismatched);
+                Assert(result.Id == eligible.Id && RewardEntries.Find(result) == carried && generic.Positions.Count == 0 &&
+                    (rarity != RelicRarity.Common || higher.Positions.Count == 1) &&
+                    (string?)LastDecisionRecord("relic-reward")["data"]!["advancement"] == "carried fallback",
+                    $"{rarity}/{mismatched}: carried fallback claims and removes an eligible chest marker before rarity fallback or Circlet");
+            }
     }
 
     private static async Task CheckUniformPotionEvents()

@@ -97,9 +97,9 @@ internal static class RelicRewards
             !rewards.RetiredRelics.Contains(model.Id.Entry) && (filter == null || filter(model)) &&
             (!chest || (shared.Contains(model.Id.Entry) && !rewards.ChestOffers.Contains(model.Id.Entry))))
             .Select(model => model.Id.Entry).ToHashSet(StringComparer.Ordinal);
+        var donors = source == "Courier" ? new[] { "generic", "shop" } : new[] { "Courier", source == "generic" ? "shop" : "generic" };
         SupplyEntry? Borrow(RelicRarity r, HashSet<string> eligible)
         {
-            var donors = source == "Courier" ? new[] { "generic", "shop" } : new[] { "Courier", source == "generic" ? "shop" : "generic" };
             foreach (var donor in donors)
                 if (rewards.Supply(Address(donor, r)).Tail(eligible) is { } entry)
                     return entry;
@@ -132,6 +132,13 @@ internal static class RelicRewards
             });
             chosen = tail ? supply.Tail(eligible) ?? Borrow(candidateRarity, eligible)
                 : supply.Draw(eligible, borrow: e => Borrow(candidateRarity, e), remove: removeEntry, lifetime: lifetime);
+            if (chosen == null)
+                foreach (var allocation in new[] { source }.Concat(donors))
+                    if ((chosen = rewards.Supply(Address(allocation, candidateRarity)).TakeCarried(eligible)) != null)
+                    {
+                        advancement = "carried fallback";
+                        break;
+                    }
             if (chosen != null)
                 break;
         }
@@ -170,13 +177,23 @@ internal static class RelicRewards
                 supply.Remove(identity);
     }
 
+    internal static void ExpireZero(RewardState state)
+    {
+        foreach (var rarity in rarities)
+            if (state.Supplies.TryGetValue(Address("generic", rarity).Key, out var supply))
+                supply.ExpireZero();
+    }
+
     [HarmonyPatch(typeof(Player), nameof(Player.AddRelicInternal))]
     private static class Acquisition
     {
         private static void Postfix(Player __instance, RelicModel relic)
         {
             if (!relic.IsStackable && __instance.RunState is RunState run && RunCheckpoints.Find(run) is { } state)
+            {
                 Retire(state.Rewards, relic.Id.Entry);
+                ExpireZero(state.Rewards);
+            }
         }
     }
 
