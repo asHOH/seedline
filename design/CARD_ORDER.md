@@ -14,6 +14,8 @@ Other comparisons use lasting properties. Apply the [scope exclusions](#scope-ex
 
 For [transformation batches](DESIGN.md#transformation-batches), evaluate stages 1–3 using each identity's unupgraded, unenchanted base properties, excluding instance state and combat effects. Break remaining ties between distinct identities with stage 3's identity row.
 
+Treat Mad Science as unconfigured, with no draw effect. Deck and combat ranking evaluate its configured rider.
+
 ## Comparison order
 
 Compare stages 1–6 from top to bottom. The first difference decides rank; ties follow the [card processing order policy](DESIGN.md#card-processing-order).
@@ -54,7 +56,7 @@ Curses, Quests and Statuses use the [identity ranks](#identity-and-rarity-ranks)
 | 2 | Star cost | `(absent = 0) < X < 1 < 2 < ...` |
 | 3 | Rarity band | Below Rare < Rare or higher in the rarity rank. |
 | 4 | Energy cost | `0 < X < 1 < 2 < Slither < 3 < ...`; Slither uses this fixed tier. |
-| 5 | Draw effect | `absent < only delayed < present`; `present` covers immediate draws on play (including probable zero-amount draws, Mad Science's Wisdom rider and active Swift); `only delayed` also includes power-mediated draws. Pile reordering does not qualify. |
+| 5 | Draw effect | `absent < only delayed < present`. Present draws immediately on play, including zero-amount draws, Compile Driver, active Swift and Mad Science with Wisdom. Only delayed draws through a granted power or later trigger, with no immediate draw, including Machine Learning, Ennui, Predator and Dark Embrace. Absent has neither. Pile reordering and expired Swift contribute no draw. |
 | 6 | Rarity | [Rarity rank](#identity-and-rarity-ranks). |
 | 7 | Pool | character < colorless; Event and Token pools count as colorless. |
 | 8 | Identity | Fixed English alphabetical order, then card ID. |

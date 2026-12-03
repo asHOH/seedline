@@ -1,8 +1,11 @@
 using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Enchantments;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Enchantments;
+using MegaCrit.Sts2.Core.Models.Events;
 
 namespace Seedline.Checks;
 
@@ -14,6 +17,43 @@ public static partial class Checks
             CardOrder.Permanent.Compare(ModelDb.Card<DarkEmbrace>(), ModelDb.Card<Envenom>()) > 0 &&
             CardOrder.Permanent.Compare(ModelDb.Card<CalculatedGamble>(), ModelDb.Card<Rage>()) > 0,
             "immediate, power-mediated and discard-and-draw effects rank before alphabetical tie-breaks");
+
+        foreach (var (card, tier) in new (CardModel, int)[]
+        {
+            (ModelDb.Card<WahKi>(), 0), (ModelDb.Card<Ennui>(), 1), (ModelDb.Card<MachineLearning>(), 1),
+            (ModelDb.Card<Predator>(), 1), (ModelDb.Card<DarkEmbrace>(), 1), (ModelDb.Card<Glow>(), 2),
+            (ModelDb.Card<CompileDriver>(), 2), (ModelDb.Card<CalculatedGamble>(), 2)
+        })
+            Assert(CardOrder.Draws(card) == tier, $"{card.Id.Entry}: draw classification uses tier {tier}");
+
+        var absent = player.RunState.CreateCard<Royalties>(player);
+        var delayed = player.RunState.CreateCard<MachineLearning>(player);
+        var present = player.RunState.CreateCard<Ennui>(player);
+        CardCmd.Enchant<Swift>(present, 1);
+        Assert(CardOrder.Draws(present) == 2 && CardOrder.Permanent.Compare(absent, delayed) < 0 &&
+            CardOrder.Permanent.Compare(delayed, present) < 0,
+            "absent < only delayed < present outranks identity order for equal-cost Rare Powers");
+        present.Enchantment!.Status = EnchantmentStatus.Disabled;
+        Assert(CardOrder.Draws(present) == 1 && CardOrder.Permanent.Compare(present, delayed) < 0,
+            "expired Swift leaves delayed draw in its original tier");
+
+        var mad = (MadScience)player.RunState.CreateCard<MadScience>(player);
+        mad.TinkerTimeType = CardType.Skill;
+        foreach (var rider in Enum.GetValues<TinkerTime.RiderEffect>())
+        {
+            mad.TinkerTimeRider = rider;
+            Assert(CardOrder.Draws(mad) == (rider == TinkerTime.RiderEffect.Wisdom ? 2 : 0) &&
+                CardOrder.Draws(mad.CanonicalInstance) == 0 && CardOrder.Identity.Compare(mad, ModelDb.Card<MadScience>()) == 0,
+                $"Mad Science {rider}: only Wisdom draws, while identity order remains unconfigured");
+        }
+        mad.TinkerTimeRider = TinkerTime.RiderEffect.Chaos;
+        CardCmd.Enchant<Swift>(mad, 1);
+        Assert(CardOrder.Draws(mad) == 2, "active Swift promotes non-Wisdom Mad Science to immediate draw");
+        mad.Enchantment!.Status = EnchantmentStatus.Disabled;
+        Assert(CardOrder.Draws(mad) == 0, "expired Swift leaves non-Wisdom Mad Science without draw");
+        var zeroDraw = player.RunState.CreateCard<Glow>(player);
+        zeroDraw.DynamicVars.Cards.BaseValue = 0;
+        Assert(CardOrder.Draws(zeroDraw) == 2, "zero-amount immediate draw still ranks as present");
 
         var strikes = player.Deck.Cards.Where(c => c.Id.Entry == "STRIKE_IRONCLAD").Take(2).ToArray();
         Assert(CardOrder.Equivalence(strikes[0]) == CardOrder.Equivalence(strikes[1]) &&

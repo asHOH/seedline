@@ -9,6 +9,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Enchantments;
+using MegaCrit.Sts2.Core.Models.Events;
 
 namespace Seedline;
 
@@ -67,7 +68,7 @@ internal static partial class CardOrder
     private static readonly HashSet<string> eventA = Set("EXTERMINATE SQUASH ENLIGHTENMENT FEEDING_FRENZY");
     private static readonly Dictionary<Type, bool> drawEffects = new();
     // These draws resolve through powers, outside the card's own methods.
-    private static readonly HashSet<string> delayedDraws = Set("DARK_EMBRACE MACHINE_LEARNING TOOLS_OF_THE_TRADE DEMESNE GLOW GUIDING_STAR ITERATION MOTIF PAGESTORM PLOT PREDATOR RELAX THE_STAR TYRANNY VICIOUS WAH_KI");
+    private static readonly HashSet<string> delayedDraws = Set("DARK_EMBRACE MACHINE_LEARNING TOOLS_OF_THE_TRADE DEMESNE ENNUI GUIDING_STAR ITERATION MOTIF PAGESTORM PLOT PREDATOR RELAX THE_STAR TYRANNY VICIOUS");
     private static Dictionary<string, string>? english;
 
     private static int Compare(CardModel? left, CardModel? right, Func<CardModel, FrozenCardOrder> capture)
@@ -122,7 +123,7 @@ internal static partial class CardOrder
         var rank = new List<IComparable> {category, special, (strike || defend) && replay > 0 ? (replay - 1) / 2d : replay,
             category < 2 ? false : keywords.Contains(CardKeyword.Retain),
             category < 2 ? 0d : card.HasStarCostX ? 0.5 : Math.Max(0, inCombat ? CombatStars(card, listeners, false) : card.BaseStarCost), category < 2 ? false : rarity >= 10,
-            category < 2 ? 0d : energy, category < 2 ? false : Draws(card), category < 2 ? 0 : rarity,
+            category < 2 ? 0d : energy, category < 2 ? 0 : Draws(card), category < 2 ? 0 : rarity,
             category < 2 ? false : card.Pool is ColorlessCardPool || card.Pool.Id.Entry is "EVENT_CARD_POOL" or "TOKEN_CARD_POOL",
             title, id };
         if (inCombat)
@@ -168,10 +169,14 @@ internal static partial class CardOrder
         }
     };
 
-    private static bool Draws(CardModel card)
+    internal static int Draws(CardModel card)
     {
-        if (card.Enchantment is Swift { Status: EnchantmentStatus.Normal } || card.Id.Entry == "COMPILE_DRIVER" || delayedDraws.Contains(card.Id.Entry))
-            return true;
+        if (card.Enchantment is Swift { Status: EnchantmentStatus.Normal })
+            return 2;
+        if (card is MadScience mad)
+            return mad.TinkerTimeRider == TinkerTime.RiderEffect.Wisdom ? 2 : 0;
+        if (card.Id.Entry == "COMPILE_DRIVER")
+            return 2;
         var type = card.GetType();
         if (!drawEffects.TryGetValue(type, out var draws))
         {
@@ -183,7 +188,7 @@ internal static partial class CardOrder
                          method.DeclaringType == typeof(CardCmd) && method.Name == nameof(CardCmd.DiscardAndDraw))));
             drawEffects.Add(type, draws);
         }
-        return draws;
+        return draws ? 2 : delayedDraws.Contains(card.Id.Entry) ? 1 : 0;
     }
     private static HashSet<string> Set(string ids) => ids.Split(' ').ToHashSet(StringComparer.Ordinal);
 }
