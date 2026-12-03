@@ -124,7 +124,8 @@ public static partial class Checks
         PermanentSelection.DowngradeOne(eventRng, [upgraded]);
         CardCmd.Downgrade(upgraded);
         Assert(state.Random.Position(refill) == beforeRefill + 1 && state.Selection.Get(state.Seed, PermanentSelection.Upgrade, PermanentSelection.Key(upgraded)).Remaining > 0 &&
-            eventRng.ToSerializable().counter == 1, "random downgrade refills a consumed upgrade clock and renews downgrade with event RNG");
+            eventRng.ToSerializable().counter == 0 && !state.Selection.Clocks.ContainsKey(PermanentSelection.Downgrade.With(PermanentSelection.Key(upgraded)).Key),
+            "forced downgrade refills a consumed upgrade clock without creating a downgrade clock or consuming event RNG");
         var retained = state.Selection.Get(state.Seed, PermanentSelection.Upgrade, PermanentSelection.Key(upgraded)).Remaining;
         CardCmd.Upgrade(upgraded);
         PermanentSelection.DowngradeOne(eventRng, [upgraded]);
@@ -134,9 +135,77 @@ public static partial class Checks
             "random downgrade retains an unconsumed upgrade clock");
         var dagger = run.CreateCard<DingyDagger>(player);
         await CardPileCmd.Add(dagger, PileType.Deck, skipVisuals: true);
+        var beforeForced = Clocks(state);
         PermanentSelection.UpgradeBatch([dagger], 1).ToArray();
+        Assert(Clocks(state) == beforeForced && state.Random.Position(refill) == beforeRefill + 1,
+            "forced Dingy Dagger upgrade preserves clocks and skips upgrade refill");
+        state.Selection.Get(state.Seed, PermanentSelection.Upgrade, PermanentSelection.Key(dagger)).Remaining = 0;
+        beforeForced = Clocks(state);
+        PermanentSelection.UpgradeBatch([dagger, upgraded], 2).ToArray();
+        Assert(Clocks(state) == beforeForced && state.Random.Position(refill) == beforeRefill + 1,
+            "whole-set Dingy Dagger upgrade preserves its zero clock without refilling");
+        PermanentSelection.UpgradeBatch([dagger, upgraded], 1).ToArray();
         Assert(state.Selection.Get(state.Seed, PermanentSelection.Upgrade, PermanentSelection.Key(dagger)).Remaining > 0 &&
             state.Random.Position(refill) == beforeRefill + 2, "Dingy Dagger refills its consumed random-upgrade clock");
+
+        await Reset();
+        state = RunCheckpoints.Require(run);
+        var wongoCard = player.Deck.Cards.First(c => c.IsUpgradable);
+        CardCmd.Upgrade(wongoCard);
+        state.Selection.Get(state.Seed, PermanentSelection.Upgrade, PermanentSelection.Key(wongoCard)).Remaining = 0;
+        var wongos = ModelDb.Event<WelcomeToWongos>().ToMutable();
+        run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, wongos.Id);
+        await wongos.BeginEvent(player, null, false);
+        var wongoRng = wongos.Rng.ToSerializable();
+        await (Task)AccessTools.Method(typeof(WelcomeToWongos), "Leave").Invoke(wongos, [])!;
+        Assert(!wongoCard.IsUpgraded && wongos.Rng.ToSerializable().Equals(wongoRng) && state.Random.Position(refill) == 1 &&
+            !state.Selection.Clocks.ContainsKey(PermanentSelection.Downgrade.With(PermanentSelection.Key(wongoCard)).Key),
+            "Wongos forced downgrade refills the consumed upgrade clock without creating a downgrade clock or consuming event RNG");
+
+        foreach (var size in new[] { 1, 2 })
+        {
+            await Reset();
+            state = RunCheckpoints.Require(run);
+            var forced = player.Deck.Cards.Take(size).ToArray();
+            var ordered = forced.OrderBy(c => CardOccurrences.Info(c).Address, StringComparer.Ordinal).ToArray();
+            var previousTrace = LastDecisionRecord("permanent-selection")["sequence"]!.ToJsonString();
+            Assert(PermanentSelection.UpgradeBatch(forced.Reverse(), size).SequenceEqual(ordered) && state.Selection.Clocks.Count == 0,
+                "forced upgrades use occurrence order without materializing selection clocks");
+            var forcedTrace = LastDecisionRecord("permanent-selection");
+            Assert(forcedTrace["sequence"]!.ToJsonString() != previousTrace &&
+                (string?)forcedTrace["data"]!["scope"] == PermanentSelection.Upgrade.Key &&
+                forcedTrace["data"]!["candidates"]!.AsArray().Select(c => (string?)c!["occurrence"])
+                    .SequenceEqual(forced.Reverse().Select(c => CardOccurrences.Info(c).Address)),
+                "forced upgrades record the current selection's scope and candidates without materializing clocks");
+            foreach (var card in forced)
+                state.Selection.Get(state.Seed, PermanentSelection.Upgrade, PermanentSelection.Key(card)).Remaining = 0;
+            var unchangedClocks = Clocks(state);
+            Assert(PermanentSelection.UpgradeBatch(forced.Reverse(), size).SequenceEqual(ordered) && Clocks(state) == unchangedClocks &&
+                state.Random.Position(refill) == 0, "forced upgrades preserve already-consumed clocks and refill progression");
+
+            foreach (var card in forced)
+                CardCmd.Upgrade(card);
+            // Reverse deck order and clock priority relative to occurrence order.
+            foreach (var card in forced) card.RemoveFromCurrentPile();
+            foreach (var card in ordered.Reverse()) player.Deck.AddInternal(card);
+            for (var i = 0; i < ordered.Length; i++)
+                state.Selection.Get(state.Seed, PermanentSelection.Downgrade, PermanentSelection.Key(ordered[i])).Remaining = size - i;
+            var preview = state.Selection.Copy();
+            var previewRandom = state.Random.Copy();
+            foreach (var card in ordered)
+                preview.Get(state.Seed, PermanentSelection.Upgrade, PermanentSelection.Key(card)).Remaining = -Math.Log(previewRandom.NextOpenUnit(refill));
+            var expectedUp = preview.Select(state.Seed, PermanentSelection.Upgrade,
+                player.Deck.Cards.Where(c => c.IsUpgradable || forced.Contains(c)).Select(PermanentSelection.Key), 4);
+            var mirrors = ModelDb.Event<Reflections>().ToMutable();
+            run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, mirrors.Id);
+            await mirrors.BeginEvent(player, null, false);
+            var beforeRng = mirrors.Rng.ToSerializable();
+            await (Task)AccessTools.Method(typeof(Reflections), "TouchAMirror").Invoke(mirrors, [])!;
+            Assert(Clocks(state) == JsonSerializer.Serialize(preview) && mirrors.Rng.ToSerializable().Equals(beforeRng) &&
+                state.Random.Position(refill) == size &&
+                player.Deck.Cards.Where(c => c.IsUpgraded).Select(PermanentSelection.Key).ToHashSet().SetEquals(expectedUp),
+                $"Reflections with {size} upgraded cards preserves downgrade clocks and refills upgrades in occurrence order before selection");
+        }
 
         await Reset();
         state = RunCheckpoints.Require(run);

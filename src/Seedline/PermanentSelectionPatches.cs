@@ -95,7 +95,7 @@ internal static class PermanentSelectionPatches
                 throw new InvalidOperationException("Expected two Reflections selection batches.");
         }
         private static List<CardModel> Downgrades(IEnumerable<CardModel> cards) => RunScope.IsBypassed || CharacterCompatibility.IsModdedRun
-            ? cards.ToList() : PermanentSelection.Select(cards, 2, PermanentSelection.Downgrade).ToList();
+            ? cards.ToList() : PermanentSelection.Select(cards, 2, PermanentSelection.Downgrade, preserveForced: true).ToList();
         private static List<CardModel> Upgrades(IEnumerable<CardModel> cards) => RunScope.IsBypassed || CharacterCompatibility.IsModdedRun
             ? cards.ToList() : PermanentSelection.UpgradeBatch(cards, 4).ToList();
         private static CardModel? Downgrade(Rng rng, IEnumerable<CardModel> cards) => RunScope.IsBypassed || CharacterCompatibility.IsModdedRun

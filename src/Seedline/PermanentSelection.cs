@@ -13,13 +13,12 @@ internal static class PermanentSelection
     internal static CheckpointState State(CardModel card) => RunCheckpoints.Require((RunState)card.Owner.RunState);
     internal static string Key(CardModel card) => CardOccurrences.Info(card).Key;
 
-    internal static CardModel[] Select(IEnumerable<CardModel> eligible, int count, RandomAddress scope)
+    internal static CardModel[] Select(IEnumerable<CardModel> eligible, int count, RandomAddress scope, bool preserveForced = false)
     {
         var cards = eligible.ToArray();
         if (cards.Length == 0 || count <= 0)
             return [];
         var state = State(cards[0]);
-        var byKey = cards.ToDictionary(Key, StringComparer.Ordinal);
         DecisionTrace.Record("permanent-selection", () => new
         {
             seed = state.Seed,
@@ -27,15 +26,20 @@ internal static class PermanentSelection
             count,
             candidates = cards.Select(c => new { identity = c.Id.Entry, key = Key(c), occurrence = CardOccurrences.Info(c).Address })
         });
+        if (preserveForced && cards.Length <= count)
+            return cards.OrderBy(c => CardOccurrences.Info(c).Address, StringComparer.Ordinal).ToArray();
+        var byKey = cards.ToDictionary(Key, StringComparer.Ordinal);
         return state.Selection.Select(state.Seed, scope, byKey.Keys, count).Select(key => byKey[key]).ToArray();
     }
 
     internal static IEnumerable<CardModel> UpgradeBatch(IEnumerable<CardModel> cards, int count)
     {
         if (RunScope.IsBypassed || CharacterCompatibility.IsModdedRun) return cards.Take(count);
-        var selected = Select(cards, count, Upgrade);
-        foreach (var card in selected.OfType<DingyDagger>())
-            RefillUpgrade(card);
+        var eligible = cards.ToArray();
+        var selected = Select(eligible, count, Upgrade, preserveForced: true);
+        if (eligible.Length > count)
+            foreach (var card in selected.OfType<DingyDagger>())
+                RefillUpgrade(card);
         return selected;
     }
 
@@ -54,7 +58,7 @@ internal static class PermanentSelection
     }
 
     internal static CardModel? DowngradeOne(Rng rng, IEnumerable<CardModel> cards) =>
-        RunScope.IsBypassed || CharacterCompatibility.IsModdedRun ? rng.NextItem(cards) : RefillDowngrade(rng, Select(cards, 1, Downgrade).FirstOrDefault());
+        RunScope.IsBypassed || CharacterCompatibility.IsModdedRun ? rng.NextItem(cards) : RefillDowngrade(rng, Select(cards, 1, Downgrade, preserveForced: true).FirstOrDefault());
 
     internal static CardModel? RefillDowngrade(Rng rng, CardModel? card)
     {
@@ -62,10 +66,12 @@ internal static class PermanentSelection
             return null;
         RefillUpgrade(card);
         var state = State(card);
-        // Midpoints keep the retained event RNG's exponential draw strictly inside (0, 1).
-        state.Selection.Get(state.Seed, Downgrade, Key(card)).Remaining =
-            -Math.Log(AddressRandom.OpenUnit(rng.NextUnsignedLong()));
-        DecisionTrace.Record("selection-refill", () => new { seed = state.Seed, scope = Downgrade.Key, key = Key(card), after = state.Selection.Clocks[Downgrade.With(Key(card)).Key].Remaining, source = "event RNG" });
+        if (state.Selection.Clocks.TryGetValue(Downgrade.With(Key(card)).Key, out var clock) && clock.Remaining == 0)
+        {
+            // Midpoints keep the retained event RNG's exponential draw strictly inside (0, 1).
+            clock.Remaining = -Math.Log(AddressRandom.OpenUnit(rng.NextUnsignedLong()));
+            DecisionTrace.Record("selection-refill", () => new { seed = state.Seed, scope = Downgrade.Key, key = Key(card), after = clock.Remaining, source = "event RNG" });
+        }
         return card;
     }
 
