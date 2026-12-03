@@ -572,9 +572,9 @@ By default, hidden random relic rewards use the generic rewards source, includin
 
 When the requested rarity has no eligible local entry, borrow from another source's allocation of that rarity using a [tail draw](#relic-tail-draws). Courier borrows from generic rewards, then shop; generic rewards and shop borrow from Courier, then the remaining source.
 
-Apply borrowing during [marker resolution](#filtered-draws), but skip filtered-draw marker placement in the donor allocation.
+Apply borrowing during [marker resolution](#filtered-draws). Append borrowed entries locally before resolving the draw or marker, placing no marker in the donor allocation.
 
-**Final fallback:** from the requested rarity onward in Shop → Common → Uncommon → Rare, try local entries then same-rarity borrowing at each rarity. Return Circlet if all fail; make no additional rarity roll.
+**Final fallback:** from the requested rarity onward in Shop → Common → Uncommon → Rare, try local entries then same-rarity borrowing. Before advancing rarity or returning Circlet, scan local then donor allocations in borrowing order, backward within each, for chest markers carrying an entry eligible for the reward request, removing the marker. Return Circlet if all fail; make no additional rarity roll.
 
 Baseline: [relic bags](#relic-bags).
 
@@ -604,7 +604,7 @@ Circlet rewards bypass markers and leave stock unchanged whether acquired or ski
 
 ##### Finite-lifetime chest markers
 
-Use the [filtered-draw advancement and collision rules](#filtered-draws). A chest marker expires after `x` eligible-entry advances or when its resolution exhausts eligible supply after borrowing. Each transfer decrements `x` and moves the marker to the supplying position. Collisions preserve each marker's lifetime and carried entry.
+Use the [filtered-draw advancement and collision rules](#filtered-draws). A chest marker expires immediately at `x = 0` or when its resolution exhausts eligible supply after borrowing. Each transfer decrements `x` and moves the marker to the supplying position. Collisions preserve each marker's lifetime and carried entry.
 
 **Lifetime:** use `x = floor(u * S)`, with uniform `u` in `[0, 1)` addressed by `purpose = marker lifetime` + rarity + nonempty chest ordinal. Use the delivered rarity, including fallback.
 
@@ -707,7 +707,7 @@ Colorless and other-character rewards consume individual entries across batch si
 
 Lasting Candy and The Future of Potions share own-character Uncommon and Rare Power identity sequences, consuming individual entries.
 
-- **Lasting Candy:** separate normal-fight and elite rarity sequences at source base odds, with unavailable-rarity fallback; boss triggers request Rare.
+- **Lasting Candy:** separate normal-fight and elite rarity sequences at source base odds, with unavailable-rarity fallback; boss and qualifying Big Game Hunter elite triggers request Rare.
 - **The Future of Potions:** request the option's rarity; Attack/Skill identities use sequences derived from the vanilla event seed, partitioned by rarity and type.
 
 #### Reward offer addresses
@@ -1103,10 +1103,12 @@ Baseline: [potion sacrifice selection](#potions-1).
 **Upgrade sources:** Whetstone, War Paint, Fragrant Mushroom, Sand Castle, War Hammer, Fishing Rod, Battleworn Dummy, Endless Conveyor, Tablet of Truth, Reflections, and Mad Science's Improvement.
 **Downgrade sources:** Wongos and Reflections.
 
-- **Upgrade-clock refill:** after a random downgrade, refill a zero upgrade clock with the next entry from the run-wide `purpose = upgrade refill` sequence; retain nonzero clocks. Also refill Dingy Dagger after it is chosen by a random upgrade.
-- **Downgrade-clock refill:** renew the downgraded card's clock using event RNG.
+Forced-singleton and whole-set selections preserve the selecting scope's clocks. Process these batches in ascending occurrence-address order.
 
-Reflections processes downgrades and refills in ascending pre-selection downgrade-clock order, then determines upgrade candidates.
+- **Upgrade-clock refill:** after a random downgrade, including forced selections, refill a zero upgrade clock with the next entry from the run-wide `purpose = upgrade refill` sequence; retain nonzero clocks. Also refill Dingy Dagger after a non-forced random upgrade.
+- **Downgrade-clock refill:** renew consumed clocks using event RNG.
+
+Reflections processes non-forced downgrades and refills in ascending pre-selection downgrade-clock order. Determine upgrade candidates after all downgrades and refills.
 
 **[Reroll loss](#within-room-reroll-loss):** unrelated random effects no longer reroll upgrade targets, including buying Royal Stamp before Whetstone.
 

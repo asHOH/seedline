@@ -54,7 +54,7 @@ Curses, Quests and Statuses use the [identity ranks](#identity-and-rarity-ranks)
 | 2 | Star cost | `(absent = 0) < X < 1 < 2 < ...` |
 | 3 | Rarity band | Below Rare < Rare or higher in the rarity rank. |
 | 4 | Energy cost | `0 < X < 1 < 2 < Slither < 3 < ...`; Slither uses this fixed tier. |
-| 5 | Draw effect | absent < present; an effect with zero amount still qualifies. Compile Driver and active Swift qualify; expired Swift contributes no draw. |
+| 5 | Draw effect | `absent < only delayed < present`; `present` covers immediate draws on play (including probable zero-amount draws, Mad Science's Wisdom rider and active Swift); `only delayed` also includes power-mediated draws. Pile reordering does not qualify. |
 | 6 | Rarity | [Rarity rank](#identity-and-rarity-ranks). |
 | 7 | Pool | character < colorless; Event and Token pools count as colorless. |
 | 8 | Identity | Fixed English alphabetical order, then card ID. |
