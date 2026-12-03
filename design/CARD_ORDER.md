@@ -84,7 +84,7 @@ Carried values include Genetic Algorithm's Block, Show Off's Aim, and damage acc
 
 **Upgrade state:** unupgraded = currently unupgraded with no restoration pending; temporarily downgraded = currently downgraded with restoration pending. Exact current upgrade level breaks ties within the upgraded tier.
 
-Rows 12b–12c recalculate costs with turn-limited modifiers included, preserving modifier application order. Row 13 covers Expertise's temporary Retain and Hand Trick's temporary Sly.
+Rows 12b–12c recalculate costs with turn-limited modifiers included, preserving modifier application order. Row 13 covers Hand Trick's temporary Sly. Per-card temporary Retain has no source in v0.114.0, and whole-hand retention does not qualify.
 
 Row 14 uses Slither's resulting energy cost under [lasting properties](#property-scope), including before its first roll and after later overrides.
 
