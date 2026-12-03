@@ -57,7 +57,8 @@ internal static class CardRewards
         var rarities = pool.Select(c => c.Rarity).Distinct().ToArray();
         var types = pool.Select(c => c.Type).Distinct().ToArray();
         var typed = candy || (own && types.Length == 1 && options.CardPoolFilter != null);
-        var fixedRarity = options.RarityOdds == CardRarityOddsType.BossEncounter ? CardRarity.Rare :
+        var fixedRarity = options.RarityOdds == CardRarityOddsType.BossEncounter ||
+            (candy && options.RarityOdds == CardRarityOddsType.Uniform && rarities.Length == 1 && rarities[0] == CardRarity.Rare) ? CardRarity.Rare :
             !candy && rarities.Length == 1 ? rarities[0] : (CardRarity?)null;
         var randomTriple = own && !typed && fixedRarity == null;
         var triple = own && !typed;

@@ -36,6 +36,7 @@ public static partial class Checks
 {
     private static async Task CheckSupportedModifiers()
     {
+        CheckBigGameHunterCandy();
         await CheckHoarderCopySources();
         ModifierModel[] supported = [ModelDb.Modifier<Flight>(), ModelDb.Modifier<Murderous>(), ModelDb.Modifier<Terminal>(),
             ModelDb.Modifier<NightTerrors>(), ModelDb.Modifier<Midas>(), ModelDb.Modifier<BigGameHunter>(),
@@ -136,6 +137,45 @@ public static partial class Checks
                         "supported custom restore retains active state and Character Cards configuration");
                 }
         RunManager.Instance.CleanUp();
+    }
+
+    private static void CheckBigGameHunterCandy()
+    {
+        foreach (var rug in new[] { false, true })
+        {
+            var run = RunState.CreateForNewRun([Player.CreateForNewRun<Ironclad>(UnlockState.all, 1)],
+                ActModel.GetDefaultList().Select(a => a.ToMutable()).ToList(), [ModelDb.Modifier<BigGameHunter>().ToMutable()],
+                GameMode.Standard, true, 7, "HUNTERCANDY");
+            RunManager.Instance.SetUpNewSingleplayer(run, true);
+            LocalContext.NetId = RunManager.Instance.NetService.NetId;
+            run.AppendToMapPointHistory(MapPointType.Elite, RoomType.Elite, null);
+            var player = run.Players[0];
+            if (rug) player.AddRelicInternal(ModelDb.Relic<DingyRug>().ToMutable());
+            var candy = (LastingCandy)ModelDb.Relic<LastingCandy>().ToMutable();
+            candy.CombatRewardsSeen = 1;
+            player.AddRelicInternal(candy);
+            var state = RunCheckpoints.Require(run);
+            state.Rewards.Rare.Offset = 0.2;
+            var normal = RandomAddress.For("card rarity", "Lasting Candy", CardRarityOddsType.RegularEncounter.ToString());
+            var elite = RandomAddress.For("card rarity", "Lasting Candy", CardRarityOddsType.EliteEncounter.ToString());
+            state.Random.Advance(normal);
+            state.Random.Advance(elite);
+            var reward = new CardReward(CardCreationOptions.ForRoom(player, RoomType.Elite)
+                .WithFlags(CardCreationFlags.IsFromCombat), 3, player);
+            reward.Populate();
+            var power = reward.Cards.Single(c => CardOffers.Info(c).Candy);
+            Assert(reward.Cards.Count() == 4 && power.Type == CardType.Power && power.Rarity == CardRarity.Rare &&
+                state.Rewards.Rare.Offset == 0.2 && state.Random.Position(normal) == 1 && state.Random.Position(elite) == 1 &&
+                !RandomJson(state.Random).Contains("Uniform", StringComparison.Ordinal),
+                $"Big Game Hunter + Candy (Rug={rug}) delivers a Rare Power without consuming Candy rarity sequences or changing combat offset");
+            var filtered = new CardCreationOptions([player.Character.CardPool], CardCreationSource.Other,
+                CardRarityOddsType.RegularEncounter, c => c.Type == CardType.Power && c.Rarity == CardRarity.Rare)
+                .WithFlags(CardCreationFlags.NoModifyHooks | CardCreationFlags.NoCardPoolModifications);
+            CardRewards.Generate(player, 1, filtered, CardOfferKind.LastingCandy);
+            Assert(state.Random.Position(normal) == 2 && state.Random.Position(elite) == 1 && state.Rewards.Rare.Offset == 0.2,
+                "Rare-only Candy filtering without inherited fixed-Rare odds still consumes the source rarity roll");
+            RunManager.Instance.CleanUp();
+        }
     }
 
     private static async Task CheckHoarderCopySources()
