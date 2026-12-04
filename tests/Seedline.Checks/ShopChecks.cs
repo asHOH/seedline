@@ -33,6 +33,8 @@ public static partial class Checks
             run.AppendToMapPointHistory(MapPointType.Shop, RoomType.Shop, null);
             var vanilla = player.PlayerRng.Shops.ToSerializable();
             var shop = MerchantInventory.CreateForNormalMerchant(player);
+            Assert(shop.CardEntries.All(e => !CardOccurrences.Info(e.CreationResult!.Card).SourceKey),
+                "initial shop cards use acquisition-order combat keys rather than generation-entry keys");
             var state = RunCheckpoints.Require(run);
             var entries = shop.AllEntries.ToArray();
             var costs = entries.Select(e => e.Cost).ToArray();
@@ -64,6 +66,15 @@ public static partial class Checks
             var rarityPositions = Enum.GetValues<CardType>().Select(t => state.Random.Position(RandomAddress.For("Courier card rarity", t.ToString()))).ToArray();
             Assert(await shop.ColorlessCardEntries[0].OnTryPurchaseUnsynchronized(shop, ignoreCost: true), "Courier colorless purchase succeeds");
             var restocked = cardEntry.CreationResult!.Card;
+            Assert(shop.CardEntries.All(e => !CardOccurrences.Info(e.CreationResult!.Card).SourceKey),
+                "character and colorless Courier restocks use acquisition-order combat keys");
+            foreach (var act in new[] { 0, 1 })
+            {
+                var keys = CombatShuffle.Keys([originalColorless, original], act, false);
+                Assert(keys[original] == RandomAddress.For("shuffle key", "second").At(0).Key &&
+                    keys[originalColorless] == RandomAddress.For("shuffle key", "second").At(1).Key,
+                    $"act {act + 1}: purchased shop cards receive combat keys in acquisition order");
+            }
             Assert(player.Deck.Cards.Any(c => c.Id == original.Id) && player.Potions.Contains(originalPotion) &&
                 restocked.Type == original.Type && !cardEntry.IsOnSale && restocked.Id != original.Id &&
                 shop.ColorlessCardEntries[0].CreationResult!.Card.Rarity == originalColorless.Rarity,

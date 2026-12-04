@@ -96,7 +96,7 @@ internal static class ShopRewards
             if (initial != null)
             {
                 var identity = eligible[AddressRandom.IntInclusive(state.Seed, RandomAddress.For("shop card identity").With(initial.Key), 0, eligible.Length - 1)];
-                card = CardGeneration.Create(player, identity, initial.Key);
+                card = CardGeneration.Create(player, identity, initial.Key, sourceKey: false);
             }
             else
             {
@@ -105,7 +105,7 @@ internal static class ShopRewards
                     basePool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), type != null)
                     .Where(c => c.Rarity == rarity && (type == null || c.Type == type)).ToArray();
                 card = CardGeneration.Draw(player, RandomAddress.For("Courier card identity", type?.ToString() ?? "colorless", rarity.ToString()),
-                    full, eligible);
+                    full, eligible, sourceKey: false);
             }
             CardGeneration.Upgrade(player, card, -999999999m);
             __result = new(card);
