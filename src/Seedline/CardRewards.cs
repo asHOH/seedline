@@ -45,11 +45,6 @@ internal static class CardRewards
         var state = RunCheckpoints.Require((RunState)player.RunState);
         var timing = state.Rewards.Rare;
         var rarityBefore = timing.Copy();
-        if (timing.Act != player.RunState.CurrentActIndex)
-        {
-            timing.Act = player.RunState.CurrentActIndex;
-            timing.Offset = -0.05;
-        }
         var scarcity = player.RunState.AscensionLevel >= 7;
         var addressPool = candy ? basePools.SelectMany(p => p.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint))
             .Where(c => c.Type == CardType.Power && c.IsAllowedInRun(player.RunState)) : pool;

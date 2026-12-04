@@ -13,6 +13,7 @@ public static partial class Checks
 {
     private static void CheckCardOfferPolicies()
     {
+        CheckRarityAcrossActs();
         CardModel[]? control = null;
         foreach (var multiple in new[] { false, true })
         {
@@ -95,6 +96,27 @@ public static partial class Checks
                 vanilla.Equals(player.PlayerRng.Rewards.ToSerializable()),
                 $"{modifier?.Id.Entry ?? "unmodified"}: actual reroll consumes the next shared triple without mutating source options or vanilla reward RNG");
         }
+        RunManager.Instance.CleanUp();
+    }
+
+    private static void CheckRarityAcrossActs()
+    {
+        RunManager.Instance.CleanUp();
+        var run = StartGoldRun();
+        var player = run.Players[0];
+        var timing = RunCheckpoints.Require(run).Rewards.Rare;
+        timing.Offset = 0.25;
+        timing.Luck = timing.Threshold = 0.5;
+        timing.Pending = true;
+        var before = System.Text.Json.JsonSerializer.Serialize(timing);
+        run.CurrentActIndex = 1;
+        CardRewards.Generate(player, 3, CardCreationOptions.ForNonCombatWithUniformOdds([player.Character.CardPool],
+            c => c.Rarity == CardRarity.Common), CardOfferKind.OwnCharacter);
+        Assert(System.Text.Json.JsonSerializer.Serialize(timing) == before,
+            "changing act index does not independently reset rarity state on a fixed-rarity offer");
+        CardRewards.Generate(player, 3, CardCreationOptions.ForRoom(player, RoomType.Boss), CardOfferKind.OwnCharacter);
+        Assert(timing.Offset == -0.05 && timing.Luck == 0.5 && timing.Threshold == 0.5 && timing.Pending,
+            "boss rewards still reset the combat offset while preserving pending Rare luck");
         RunManager.Instance.CleanUp();
     }
 }

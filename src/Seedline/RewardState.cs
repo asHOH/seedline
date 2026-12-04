@@ -109,7 +109,6 @@ internal sealed class RareTiming
     [JsonRequired] public double Offset { get; set; } = -0.05;
     [JsonRequired] public double Threshold { get; set; }
     [JsonRequired] public bool Pending { get; set; }
-    [JsonRequired] public int Act { get; set; }
     [JsonRequired] public long NonRareTriples { get; set; }
 
     internal RareTiming Copy() => (RareTiming)MemberwiseClone();
@@ -117,7 +116,7 @@ internal sealed class RareTiming
     internal void Validate()
     {
         if (!double.IsFinite(Luck) || Luck < 0 || !double.IsFinite(Offset) || Offset < -0.05 || Offset > 0.40 ||
-            !double.IsFinite(Threshold) || Threshold < 0 || Act < 0 || NonRareTriples < 0 ||
+            !double.IsFinite(Threshold) || Threshold < 0 || NonRareTriples < 0 ||
             (Pending && (Threshold == 0 || Luck < Threshold)))
             throw new InvalidDataException("Invalid card rarity state.");
     }
