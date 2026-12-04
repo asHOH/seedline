@@ -16,7 +16,7 @@ See [Reference](#reference) for deviation grading, supporting analysis and rejec
 
 **Same-seed divergence (歪种):** outcome differences from uncontrolled randomness that make same-seed gameplay experiences diverge, often early or mid-game. Differences caused solely by unequal consumption of intentionally shared sequences are benign, including late-game divergence.
 
-**Batch-order neutrality:** changing click or enumeration order for the same batch must preserve which identities or statuses are affected and the subsequent random state, unless the effect is explicitly order-dependent. This should preserve presentation order and gameplay effects.
+**Batch-order neutrality:** changing click or enumeration order for the same batch must preserve which identities or statuses are affected and the subsequent random state, unless the effect is explicitly order-dependent. This should preserve presentation order and gameplay effects. Separate reward claims on one screen are sequential, not one batch.
 
 ### Vanilla deviations
 
@@ -418,7 +418,11 @@ Number acquisition batches across the run and creation batches within each comba
 
 Each committed unordered selection or grant forms one acquisition batch, including triggered copies; returning occurrences keep their original batch, while copies triggered by the return join the return batch.
 
-At permanent removal, freeze the card's ordering properties and retain its entry through run end. Include retained entries in combat-start and opening-shuffle key assignment, but not in the shuffled pile. This prevents removal alone from shifting survivors' assignments. Additions and rank changes can still shift sequence positions.
+On removal from the permanent deck, including transformation and Amalgamator's combining, freeze the card's own ordering properties and retain its entry through run end. Include retained entries in combat-start and opening-shuffle key assignment with the same shared combat-start modifiers as live cards, but not in the shuffled pile.
+
+**Rationale:** this prevents removal alone from shifting survivors' assignments. Additions and rank changes can still shift sequence positions.
+
+Retain Thieving Hopper's stolen-card entry until recovery, then replace it with the returning occurrence. Pael's Tooth's stored cards retain no entries.
 
 ##### Source-based assignment — Acts 1–2
 
