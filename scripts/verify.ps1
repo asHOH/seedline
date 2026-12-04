@@ -55,7 +55,8 @@ try {
 finally {
     foreach ($job in @($standaloneJob, $formatJob) | Where-Object { $_ }) {
         $job | Stop-Job
-        $job | Remove-Job
+        # ThreadJob can still report a nonterminal state after Stop-Job returns.
+        $job | Remove-Job -Force
     }
 }
 

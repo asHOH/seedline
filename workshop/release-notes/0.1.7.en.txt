@@ -1,0 +1,6 @@
+[b]v0.1.7[/b]
+
+Preserve other mods' deck-selection behavior, enabling SpireAdvisor compatibility.
+Fix and improve card-selection consistency.
+Shops and Courier restocks now include character-card pools added by custom-run modifiers.
+No longer include screenshots in diagnostics exported from the main menu.

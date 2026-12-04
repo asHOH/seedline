@@ -34,3 +34,4 @@
 ## Player-facing writing
 
 - Never include technical details or filler.
+- Release notes describe player-visible changes, one per line.
