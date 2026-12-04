@@ -26,7 +26,7 @@ Curses and Quests < Status < Strike < Mighty Weapon < Defend < Mighty Shield < O
 
 Strike/Defend means starter identities. With replay >= 1, they promote to Other Attack/Skill.
 
-Rank these Skills as **Other Attack**: Blade Dance, Bouncing Flask, Darkness, Deadly Poison, Death, End of Days, God Byrd, Knife Trap, No Escape, Oblivion, Outbreak, Snakebite, Tempest, The Bomb, The Moon, Zap.
+Rank these Skills as **Other Attack**: Blade Dance, Bouncing Flask, Darkness, Deadly Poison, Death, End of Days, God Byrd, Knife Trap, No Escape, Oblivion, Outbreak, Snakebite, Tempest, The Bomb, The Moon.
 
 **Conditionals:** setup-dependent payoffs, combo enablers and selected conditional discounts. Membership follows this fixed list, regardless of combat state:
 

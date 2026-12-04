@@ -13,6 +13,10 @@ public static partial class Checks
 {
     private static void CheckCardOrdering(Player player)
     {
+        Assert(CardOrder.CaptureIdentity(ModelDb.Card<Zap>()).Category == 6 &&
+            CardOrder.CapturePermanent(ModelDb.Card<Zap>()).Category == 6,
+            "Zap ranks as Other Basic rather than Other Attack");
+
         Assert(CardOrder.Permanent.Compare(ModelDb.Card<Backflip>(), ModelDb.Card<DodgeAndRoll>()) > 0 &&
             CardOrder.Permanent.Compare(ModelDb.Card<DarkEmbrace>(), ModelDb.Card<Envenom>()) > 0 &&
             CardOrder.Permanent.Compare(ModelDb.Card<CalculatedGamble>(), ModelDb.Card<Rage>()) > 0,
