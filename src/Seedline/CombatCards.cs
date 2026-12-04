@@ -9,6 +9,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Dread.Dominions;
 using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Potions;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 
@@ -185,7 +186,8 @@ internal static class CombatCards
             typeof(Noisebot), typeof(SoulFysh), typeof(TheInsatiable), typeof(Aeonglass), typeof(Myte), typeof(MechaKnight),
             typeof(HauntedShip), typeof(EyeWithTeeth), typeof(LeafSlimeS), typeof(LeafSlimeM), typeof(Wriggler),
             typeof(Vantom), typeof(TwigSlimeM), typeof(TestSubject), typeof(SlimedBerserker), typeof(PhrogParasite),
-            typeof(Chomper), typeof(SoulFyshDominion), typeof(PainfulStabsPower), typeof(WitheringPresencePower), typeof(TheSun)];
+            typeof(Chomper), typeof(SoulFyshDominion), typeof(PainfulStabsPower), typeof(WitheringPresencePower), typeof(TheSun),
+            typeof(CrystallineEuphoria)];
 
         private static IEnumerable<MethodBase> TargetMethods() => CombatGeneration.Sources.TargetMethods()
             .Concat(PotionEffects.Sources.TargetMethods()).Concat(

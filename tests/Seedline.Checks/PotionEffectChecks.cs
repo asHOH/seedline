@@ -25,6 +25,7 @@ public static partial class Checks
 {
     private static async Task CheckPotionEffects()
     {
+        await CheckCrystallineEuphoria();
         var run = StartGoldRun();
         var player = run.Players[0];
         run.AppendToMapPointHistory(MapPointType.Monster, RoomType.Monster, ModelDb.Encounter<AxebotsNormal>().Id);
@@ -98,6 +99,35 @@ public static partial class Checks
         await CheckBlockedPotionRewards();
         await CheckPotionGeneration();
         await CheckPotionGenerationPolicy();
+    }
+
+    private static async Task CheckCrystallineEuphoria()
+    {
+        var run = StartGoldRun();
+        var player = run.Players[0];
+        var combat = CombatFixture.CreateActiveCombat(run);
+        var scope = CombatStateScope.Require(combat);
+        for (var use = 0; use < 2; use++)
+        {
+            var potion = ModelDb.Potion<CrystallineEuphoria>().ToMutable();
+            player.AddPotionInternal(potion);
+            potion.RemoveBeforeUse();
+            await (Task)AccessTools.Method(typeof(CrystallineEuphoria), "OnUse").Invoke(potion,
+                [new ThrowingPlayerChoiceContext(), player.Creature])!;
+            var hand = player.PlayerCombatState!.Hand.Cards.ToArray();
+            var joy = hand.OfType<Joy>().ToArray();
+            var sadness = hand.OfType<Sadness>().ToArray();
+            var grant = scope.For("card grant", potion.Id.Entry).At(use);
+            var token = scope.For("token occurrence", ModelDb.GetId<Joy>().Entry);
+            Assert(joy.Length == 3 && sadness.Length == 7 &&
+                joy.Select((c, i) => CombatCards.Info(c).Key == token.At(use * 3 + i).Key).All(x => x) &&
+                sadness.Select((c, i) => CombatCards.Info(c).Key == grant.At(3 + i).Key).All(x => x) &&
+                hand.Select(c => CombatCards.Info(c).CreationBatch).Distinct().Count() == 1,
+                "each Crystalline Euphoria use shares one creation batch with token-addressed Joy and source-addressed Sadness");
+            foreach (var card in hand)
+                card.RemoveFromCurrentPile();
+        }
+        RunManager.Instance.CleanUp();
     }
 
     private static async Task CheckBlockedPotionRewards()
