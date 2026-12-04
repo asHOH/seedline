@@ -86,6 +86,7 @@ public static partial class Checks
             var loaded = SaveManager.Instance.LoadRunSave();
             Assert(loaded.Success && loaded.SaveData != null, "real Godot file checkpoint write/read");
             manager.CleanUp();
+            await CheckMenuDiagnosticExport();
             var restored = RunState.FromSerializable(loaded.SaveData!);
             await manager.SetUpSavedSingleplayer(restored, loaded.SaveData!);
             Assert(SameState(RunCheckpoints.Require(manager.ToSave(null)), provenance), "live run restoration retains state");

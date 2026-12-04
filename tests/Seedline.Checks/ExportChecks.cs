@@ -170,6 +170,50 @@ public static partial class Checks
         }
     }
 
+    private static async Task CheckMenuDiagnosticExport()
+    {
+        var screen = ExportSettings(false);
+        var patch = new Harmony("Seedline.Checks.MenuExport");
+        patch.Patch(AccessTools.Method(typeof(GetLogsConsoleCmd), nameof(GetLogsConsoleCmd.ZipFiles)),
+            prefix: new HarmonyMethod(typeof(Checks), nameof(MenuExportProbe)));
+        patch.Patch(AccessTools.Method(typeof(OS), nameof(OS.ShellShowInFileManager)),
+            prefix: new HarmonyMethod(typeof(Checks), nameof(ExportRevealProbe)));
+        try
+        {
+            var button = screen.GetNode<NSettingsPanel>("%GeneralSettings").Content
+                .GetNode<NButton>("SeedlineDiagnostics/ExportButton");
+            exportPaths.Clear();
+            await DiagnosticExport.Export(screen, button);
+            Assert(exportPaths.Count == 1 && screen.Visible && button.IsEnabled && NModalContainer.Instance!.OpenModal != null,
+                "main-menu export completes and reveals the report while retaining settings");
+            using var zip = ZipFile.OpenRead(exportPaths.Single());
+            Assert(zip.GetEntry("screenshot.png") == null && zip.GetEntry("release_info.json") != null &&
+                zip.GetEntry("logs/seedline-export-check.log") != null && zip.GetEntry("logs/seedline/decisions.jsonl") != null &&
+                zip.Entries.Any(e => e.FullName.EndsWith("/current_run.save")) &&
+                zip.Entries.Any(e => e.FullName.EndsWith("/current_run.save.backup")),
+                "main-menu export omits the screenshot but retains metadata, logs and the saved run checkpoint pair");
+        }
+        finally
+        {
+            patch.UnpatchAll(patch.Id);
+            NModalContainer.Instance!.Clear();
+            screen.Free();
+        }
+    }
+
+    private static void MenuExportProbe(byte[] screenshotBytes)
+    {
+        Assert(screenshotBytes.Length == 0 && NGame.Instance!.GetNode<NSettingsScreen>("SettingsScreen").Visible,
+            "main-menu collection receives no screenshot and does not hide settings");
+    }
+
+    private static bool ExportRevealProbe(string __0, ref Error __result)
+    {
+        exportPaths.Add(__0);
+        __result = Error.Ok;
+        return false;
+    }
+
     private static bool ExportProbe(string bugReportPath, ref Task __result)
     {
         Assert(!NGame.Instance!.GetNode<NSettingsScreen>("SettingsScreen").Visible,

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.DevConsole.ConsoleCommands;
@@ -10,6 +11,7 @@ using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.Capstones;
 using MegaCrit.Sts2.Core.Nodes.Screens.Settings;
+using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.addons.mega_text;
 
 namespace Seedline;
@@ -54,20 +56,35 @@ internal static class DiagnosticExport
             return;
         exporting = true;
         button.Disable();
+        var capture = RunManager.Instance.IsInProgress;
         string message;
         try
         {
-            // Match vanilla feedback capture: show the game, not the settings overlay.
-            screen.Visible = false;
-            NGame.Instance!.MainMenu?.DisableBackstopInstantly();
-            NCapstoneContainer.Instance?.DisableBackstopInstantly();
-            NRun.Instance?.GlobalUi.RelicInventory.ShowImmediately();
-            NRun.Instance?.GlobalUi.MultiplayerPlayerContainer.ShowImmediately();
-            await screen.AwaitProcessFrame();
-            await screen.AwaitProcessFrame();
-            await screen.AwaitProcessFrame();
             var path = GetLogsConsoleCmd.GetBugReportPath("-Seedline-" + Guid.NewGuid().ToString("N"));
-            await GetLogsConsoleCmd.GrabLogs(path);
+            if (capture)
+            {
+                // Match vanilla feedback capture: show the game, not the settings overlay.
+                screen.Visible = false;
+                NGame.Instance!.MainMenu?.DisableBackstopInstantly();
+                NCapstoneContainer.Instance?.DisableBackstopInstantly();
+                NRun.Instance?.GlobalUi.RelicInventory.ShowImmediately();
+                NRun.Instance?.GlobalUi.MultiplayerPlayerContainer.ShowImmediately();
+                await screen.AwaitProcessFrame();
+                await screen.AwaitProcessFrame();
+                await screen.AwaitProcessFrame();
+                await GetLogsConsoleCmd.GrabLogs(path);
+            }
+            else
+            {
+                using (var stream = new FileStream(path, FileMode.CreateNew))
+                    GetLogsConsoleCmd.ZipFiles(stream, []);
+                // The game collector always creates this entry, even without image data.
+                using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+                    zip.GetEntry("screenshot.png")!.Delete();
+                var error = OS.ShellShowInFileManager(ProjectSettings.GlobalizePath(path));
+                if (error != Error.Ok)
+                    Log.Error($"Error {error}: Cannot open OS file manager. Files zipped to '{path}'");
+            }
             message = NoticeText.Get("DiagnosticsSaved", path.Replace('\\', '/'));
         }
         catch (Exception error)
@@ -77,12 +94,15 @@ internal static class DiagnosticExport
         }
         finally
         {
-            if (GodotObject.IsInstanceValid(screen))
-                screen.Visible = true;
-            NRun.Instance?.GlobalUi.RelicInventory.HideImmediately();
-            NRun.Instance?.GlobalUi.MultiplayerPlayerContainer.HideImmediately();
-            NGame.Instance!.MainMenu?.EnableBackstopInstantly();
-            NCapstoneContainer.Instance?.EnableBackstopInstantly();
+            if (capture)
+            {
+                if (GodotObject.IsInstanceValid(screen))
+                    screen.Visible = true;
+                NRun.Instance?.GlobalUi.RelicInventory.HideImmediately();
+                NRun.Instance?.GlobalUi.MultiplayerPlayerContainer.HideImmediately();
+                NGame.Instance!.MainMenu?.EnableBackstopInstantly();
+                NCapstoneContainer.Instance?.EnableBackstopInstantly();
+            }
             exporting = false;
             if (GodotObject.IsInstanceValid(button))
                 button.Enable();
