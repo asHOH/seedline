@@ -1,14 +1,20 @@
 using System.Text.Json;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Merchant;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.CardPools;
+using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Events;
+using MegaCrit.Sts2.Core.Models.Modifiers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Unlocks;
 
 namespace Seedline.Checks;
 
@@ -16,6 +22,7 @@ public static partial class Checks
 {
     private static async Task CheckShopPolicies()
     {
+        await CheckCombinedCharacterShopPools();
         string? expected = null;
         foreach (var potionFirst in new[] { false, true })
         {
@@ -115,5 +122,65 @@ public static partial class Checks
                 "Wongos Common purchase removes the first eligible generic entry without a marker or rarity roll");
         }
         RunManager.Instance.CleanUp();
+    }
+
+    private static async Task CheckCombinedCharacterShopPools()
+    {
+        string? expected = null;
+        foreach (var reverse in new[] { false, true })
+        {
+            RunManager.Instance.CleanUp();
+            CharacterModel[] characters = [ModelDb.Character<Ironclad>(), ModelDb.Character<Silent>(), ModelDb.Character<Defect>()];
+            var modifiers = characters.Select(c =>
+            {
+                var modifier = (CharacterCards)ModelDb.Modifier<CharacterCards>().ToMutable();
+                modifier.CharacterModel = c.Id;
+                return modifier;
+            }).ToArray();
+            var run = RunState.CreateForNewRun([Player.CreateForNewRun<Ironclad>(UnlockState.all, 1)],
+                ActModel.GetDefaultList().Select(a => a.ToMutable()).ToList(), reverse ? modifiers.Reverse().ToArray() : modifiers,
+                GameMode.Standard, true, 7, "COMBINEDCHARACTERSHOP");
+            RunManager.Instance.SetUpNewSingleplayer(run, true);
+            LocalContext.NetId = RunManager.Instance.NetService.NetId;
+            var player = run.Players[0];
+            run.PushRoom(new MerchantRoom());
+            run.AppendToMapPointHistory(MapPointType.Shop, RoomType.Shop, null);
+            var state = RunCheckpoints.Require(run);
+            var shop = MerchantInventory.CreateForNormalMerchant(player);
+            var characterPool = characters.SelectMany(c => c.CardPool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint)).Distinct().ToArray();
+            var colorlessPool = ModelDb.CardPool<ColorlessCardPool>().GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint).ToArray();
+            var displayed = new HashSet<ModelId>();
+            foreach (var entry in shop.CardEntries)
+            {
+                var card = entry.CreationResult!.Card;
+                var character = shop.CharacterCardEntries.Contains(entry);
+                var eligible = (character ? characterPool : colorlessPool).Where(c => c.Rarity == card.Rarity &&
+                    (!character || c.Type == card.Type) && c.IsAllowedInRun(run) && !displayed.Contains(c.Id))
+                    .OrderBy(c => c.Id.Entry, StringComparer.Ordinal).ToArray();
+                var identity = eligible[AddressRandom.IntInclusive(state.Seed,
+                    RandomAddress.For("shop card identity").With(RewardEntries.Find(card)!.Address), 0, eligible.Length - 1)];
+                Assert(card.Id == identity.Id, "initial shop uses the union of all character pools without duplicating the player's pool or changing colorless slots");
+                displayed.Add(card.Id);
+            }
+            player.AddRelicInternal(ModelDb.Relic<TheCourier>().ToMutable());
+            var predicted = state.Rewards.Copy();
+            foreach (var entry in shop.CardEntries.ToArray())
+            {
+                displayed = shop.CardEntries.Select(e => e.CreationResult!.Card.Id).ToHashSet();
+                var character = shop.CharacterCardEntries.Contains(entry);
+                Assert(await entry.OnTryPurchaseUnsynchronized(shop, ignoreCost: true), "combined Character Cards Courier purchase succeeds");
+                var card = entry.CreationResult!.Card;
+                var pool = (character ? characterPool : colorlessPool).Where(c => c.Rarity == card.Rarity && (!character || c.Type == card.Type)).ToArray();
+                var supply = RandomAddress.For("Courier card identity", character ? card.Type.ToString() : "colorless", card.Rarity.ToString());
+                var predictedEntry = predicted.Draw(state.Seed, supply, pool.Select(c => c.Id.Entry),
+                    pool.Where(c => c.IsAllowedInRun(run) && !displayed.Contains(c.Id)).Select(c => c.Id.Entry));
+                Assert(RewardEntries.Find(card) == predictedEntry,
+                    "Courier uses the full combined character supply and unchanged colorless supply with displayed-card exclusions");
+            }
+            var actual = string.Join('|', shop.CardEntries.Select(e => $"{e.CreationResult!.Card.Id}/{RewardEntries.Find(e.CreationResult.Card)}/{e.Cost}"));
+            expected ??= actual;
+            Assert(actual == expected, "reversing Character Cards modifiers preserves shop/Courier results, addresses and prices");
+            RunManager.Instance.CleanUp();
+        }
     }
 }

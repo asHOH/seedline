@@ -11,6 +11,7 @@ using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Events;
+using MegaCrit.Sts2.Core.Models.Modifiers;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -42,6 +43,18 @@ internal static class ShopRewards
     }
     private static void Finalizer(Shop? __state) => current = __state;
 
+    private static IEnumerable<CardModel> MerchantPool(Player player, IEnumerable<CardModel> options, bool character)
+    {
+        if (!character)
+            return Hook.ModifyMerchantCardPool(player.RunState, player, options);
+        foreach (var model in player.RunState.IterateHookListeners(null))
+            options = model is CharacterCards modifier
+                ? options.Union(ModelDb.GetById<CharacterModel>(modifier.CharacterModel).CardPool
+                    .GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint))
+                : model.ModifyMerchantCardPool(player, options);
+        return options;
+    }
+
     [HarmonyPatch(typeof(MerchantInventory), nameof(MerchantInventory.Setup))]
     private static class Sale
     {
@@ -62,7 +75,7 @@ internal static class ShopRewards
             var state = RunCheckpoints.Require((RunState)player.RunState);
             var type = __args.OfType<CardType>().Cast<CardType?>().FirstOrDefault();
             var requested = __args.OfType<CardRarity>().Cast<CardRarity?>().FirstOrDefault();
-            var eligible = Hook.ModifyMerchantCardPool(player.RunState, player, options)
+            var eligible = MerchantPool(player, options, type != null)
                 .Where(c => c.Rarity != CardRarity.Basic && c.IsAllowedInRun(player.RunState)).Except(blacklist).ToArray();
             int? slot = current == null ? null : current.Slot++;
             var initial = slot.HasValue ? RandomAddress.For("shop card").At(current!.Ordinal).At(slot.Value) : null;
@@ -88,8 +101,8 @@ internal static class ShopRewards
             else
             {
                 var basePool = type == null ? ModelDb.CardPool<ColorlessCardPool>() : player.Character.CardPool;
-                var full = Hook.ModifyMerchantCardPool(player.RunState, player,
-                    basePool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint))
+                var full = MerchantPool(player,
+                    basePool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), type != null)
                     .Where(c => c.Rarity == rarity && (type == null || c.Type == type)).ToArray();
                 card = CardGeneration.Draw(player, RandomAddress.For("Courier card identity", type?.ToString() ?? "colorless", rarity.ToString()),
                     full, eligible);
