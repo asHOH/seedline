@@ -23,7 +23,8 @@ namespace Seedline;
 
 internal static class CombatRouting
 {
-    internal static bool IsChoicePatch(Type type) => type == typeof(HandChoice) || type == typeof(UpgradeChoice) || type == typeof(PileChoice);
+    internal static bool IsChoicePatch(Type type) => type == typeof(GeneratedChoice) || type == typeof(HandChoice) ||
+        type == typeof(UpgradeChoice) || type == typeof(PileChoice);
     private static readonly AsyncLocal<AbstractModel?> source = new();
     private static readonly ConditionalWeakTable<ThievingHopper, object> theftFinished = new();
 
@@ -127,6 +128,13 @@ internal static class CombatRouting
         var clicked = await task;
         if (clicked != null) choice?.Commit([clicked]);
         return clicked;
+    }
+
+    [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromChooseACardScreen))]
+    private static class GeneratedChoice
+    {
+        // Keep rewritten callers observable by mods that patch this entry point later.
+        private static void Prefix() { }
     }
 
     [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromHand))]

@@ -25,6 +25,7 @@ public static partial class Checks
 {
     private static async Task CheckPotionEffects()
     {
+        await CheckLatePotionChoiceHook();
         await CheckCrystallineEuphoria();
         var run = StartGoldRun();
         var player = run.Players[0];
@@ -198,13 +199,63 @@ public static partial class Checks
     {
         internal CardModel[] Options = [];
         internal bool Skip;
+        internal TaskCompletionSource<IEnumerable<CardModel>>? Pending;
         public Task<IEnumerable<CardModel>> GetSelectedCards(IEnumerable<CardModel> options, int minSelect, int maxSelect)
         {
             Options = options.ToArray();
-            return Task.FromResult<IEnumerable<CardModel>>(Skip ? [] : Options.Take(1));
+            return Pending?.Task ?? Task.FromResult<IEnumerable<CardModel>>(Skip ? [] : Options.Take(1));
         }
         public CardRewardSelection GetSelectedCardReward(IReadOnlyList<CardCreationResult> options,
             IReadOnlyList<CardRewardAlternative> alternatives) => throw new InvalidOperationException("Unexpected card reward.");
+    }
+
+    private static Task<CardModel?>? observedPotionChoice;
+    private static int observedPotionChoiceCalls;
+
+    private static void ObservePotionChoice(Task<CardModel?> __result)
+    {
+        observedPotionChoice = __result;
+        observedPotionChoiceCalls++;
+    }
+
+    private static async Task CheckLatePotionChoiceHook()
+    {
+        // Install after Seedline has rewritten the potion callers, like a later-loaded advisor.
+        var observer = new Harmony("Seedline.Checks.LatePotionChoice");
+        observer.Patch(AccessTools.Method(typeof(CardSelectCmd), nameof(CardSelectCmd.FromChooseACardScreen)),
+            postfix: new HarmonyMethod(typeof(Checks), nameof(ObservePotionChoice)));
+        try
+        {
+            foreach (var canonical in new PotionModel[] { ModelDb.Potion<PowerPotion>(), ModelDb.Potion<AttackPotion>(),
+                ModelDb.Potion<SkillPotion>(), ModelDb.Potion<ColorlessPotion>() })
+            {
+                var run = StartGoldRun();
+                var player = run.Players[0];
+                CombatFixture.CreateActiveCombat(run);
+                var potion = canonical.ToMutable();
+                player.AddPotionInternal(potion);
+                potion.RemoveBeforeUse();
+                var choice = new PotionChoice { Pending = new() };
+                using var selection = CardSelectorStack.SetTestSelector(choice);
+                observedPotionChoice = null;
+                observedPotionChoiceCalls = 0;
+                var action = (Task)AccessTools.Method(potion.GetType(), "OnUse").Invoke(potion,
+                    [new ThrowingPlayerChoiceContext(), player.Creature])!;
+                var observed = observedPotionChoice;
+                var sawPending = observed is { IsCompleted: false } && !action.IsCompleted;
+                choice.Pending.SetResult(choice.Options.Take(1));
+                await action.WaitAsync(TimeSpan.FromSeconds(10));
+                Assert(sawPending && observedPotionChoiceCalls == 1 && observed!.IsCompletedSuccessfully,
+                    $"late choice hook observes {potion.Id.Entry} exactly once from prompt to completion");
+                RunManager.Instance.CleanUp();
+            }
+        }
+        finally
+        {
+            observer.UnpatchAll(observer.Id);
+            observedPotionChoice = null;
+            RunManager.Instance.CleanUp();
+        }
     }
 
     private static async Task CheckPotionGeneration()
