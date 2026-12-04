@@ -162,10 +162,14 @@ internal static class CardOccurrences
         }
     }
 
-    [HarmonyPatch(typeof(Hoarder), nameof(Hoarder.AfterCardChangedPiles))]
-    private static class HoarderCopies
+    [HarmonyPatch]
+    private static class AcquisitionCopies
     {
-        private static void Prefix(Hoarder __instance, CardModel card, out CopyGrant? __state)
+        private static IEnumerable<MethodBase> TargetMethods() =>
+        [AccessTools.Method(typeof(Hoarder), nameof(Hoarder.AfterCardChangedPiles)),
+            AccessTools.Method(typeof(BingBong), nameof(BingBong.AfterCardChangedPiles))];
+
+        private static void Prefix(AbstractModel __instance, CardModel card, out CopyGrant? __state)
         {
             __state = copyGrant.Value;
             if (CharacterCompatibility.UseVanillaCards(card.Owner) || card.Pile?.Type != PileType.Deck)
@@ -181,7 +185,7 @@ internal static class CardOccurrences
     internal static class CopySources
     {
         internal static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(DollysMirror), "AfterObtained"), AccessTools.Method(typeof(BingBong), "AfterCardChangedPiles"),
+        [AccessTools.Method(typeof(DollysMirror), "AfterObtained"),
             AccessTools.Method(typeof(Reflections), "Shatter"), AccessTools.Method(typeof(CloneRestSiteOption), "OnSelect")];
         private static void Prefix(object __instance, out CopyGrant? __state)
         {

@@ -178,8 +178,9 @@ public static partial class Checks
             await (Task)AccessTools.Method(eventModel.GetType(), method).Invoke(eventModel, [])!;
             var acquired = player.Deck.Cards.Except(before).ToArray();
             Assert(acquired.Length == picks.Length && acquired.All(c => CardOffers.Find(c) is { KeyAssigned: true }) &&
+                acquired.Select(c => CardOccurrences.Info(c).Acquisition).Distinct().Count() == 1 &&
                 run.CurrentMapPointHistoryEntry!.GetEntry(player.NetId).CardChoices.Count == size - picks.Length,
-                $"{eventModel.Id.Entry}: source interception preserves offer size and committed grid picks");
+                $"{eventModel.Id.Entry}: source interception preserves offer size and one acquisition batch for committed grid picks");
         }
         var originals = player.Deck.Cards.Where(c => c.IsTransformable && c.IsUpgradable).Take(2).ToArray();
         CardCmd.Upgrade(originals[0]);

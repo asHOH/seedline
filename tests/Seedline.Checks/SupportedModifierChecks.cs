@@ -37,6 +37,7 @@ public static partial class Checks
     private static async Task CheckSupportedModifiers()
     {
         CheckBigGameHunterCandy();
+        await CheckAcquisitionCopies();
         await CheckHoarderCopySources();
         ModifierModel[] supported = [ModelDb.Modifier<Flight>(), ModelDb.Modifier<Murderous>(), ModelDb.Modifier<Terminal>(),
             ModelDb.Modifier<NightTerrors>(), ModelDb.Modifier<Midas>(), ModelDb.Modifier<BigGameHunter>(),
@@ -175,6 +176,90 @@ public static partial class Checks
             Assert(state.Random.Position(normal) == 2 && state.Random.Position(elite) == 1 && state.Rewards.Rare.Offset == 0.2,
                 "Rare-only Candy filtering without inherited fixed-Rare odds still consumes the source rarity roll");
             RunManager.Instance.CleanUp();
+        }
+    }
+
+    private static async Task CheckAcquisitionCopies()
+    {
+        foreach (var source in new[] { "Sea Glass", "Room Full of Cheese", "Morphic Grove" })
+        {
+            string[]? expected = null;
+            foreach (var reverse in new[] { false, true })
+            {
+                RunManager.Instance.CleanUp();
+                var run = RunState.CreateForNewRun([Player.CreateForNewRun<Ironclad>(UnlockState.all, 1)],
+                    ActModel.GetDefaultList().Select(a => a.ToMutable()).ToList(), [ModelDb.Modifier<Hoarder>().ToMutable()],
+                    GameMode.Standard, true, 7, "ACQUISITIONCOPIES");
+                RunManager.Instance.SetUpNewSingleplayer(run, true);
+                LocalContext.NetId = RunManager.Instance.NetService.NetId;
+                var player = run.Players[0];
+                player.AddRelicInternal(ModelDb.Relic<BingBong>().ToMutable());
+                var before = player.Deck.Cards.ToArray();
+                var selector = new TestCardSelector();
+                using (CardSelectorStack.SetTestSelector(selector))
+                {
+                    if (source == "Sea Glass")
+                    {
+                        run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, ModelDb.Event<Orobas>().Id);
+                        var glass = (SeaGlass)ModelDb.Relic<SeaGlass>().ToMutable();
+                        glass.CharacterId = ModelDb.GetId<Silent>();
+                        player.AddRelicInternal(glass);
+                        selector.PrepareToSelect(reverse ? new[] { 5, 0 } : [0, 5]);
+                        await glass.AfterObtained();
+                    }
+                    else
+                    {
+                        var model = source == "Morphic Grove" ? (EventModel)ModelDb.Event<MorphicGrove>() : ModelDb.Event<RoomFullOfCheese>();
+                        var eventModel = model.ToMutable();
+                        run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, eventModel.Id);
+                        await eventModel.BeginEvent(player, null, false);
+                        if (source == "Morphic Grove")
+                        {
+                            CardModel[] picks = [before.First(c => c is StrikeIronclad), before.First(c => c is DefendIronclad)];
+                            selector.PrepareToSelect(reverse ? picks.Reverse() : picks);
+                        }
+                        else selector.PrepareToSelect(reverse ? new[] { 1, 0 } : [0, 1]);
+                        await (Task)AccessTools.Method(eventModel.GetType(), source == "Morphic Grove" ? "Group" : "Gorge").Invoke(eventModel, [])!;
+                    }
+                }
+                var acquired = player.Deck.Cards.Except(before).ToArray();
+                Assert(acquired.Length == (source == "Morphic Grove" ? 4 : 8) &&
+                    acquired.Select(c => CardOccurrences.Info(c).Acquisition).Distinct().Count() == 1,
+                    $"{source}: originals and triggered copies share one batch; Hoarder does not copy transformations");
+                var records = acquired.Select(c => $"{c.Id}/{CardOccurrences.Info(c)}").Order(StringComparer.Ordinal).ToArray();
+                expected ??= records;
+                Assert(records.SequenceEqual(expected), $"{source}: reversing selections preserves Bing Bong/Hoarder addresses and acquisition batches");
+
+                if (source == "Sea Glass")
+                {
+                    var original = acquired.First(c => CardOccurrences.Info(c).SourceKey);
+                    var originalInfo = CardOccurrences.Info(original);
+                    var tooth = (PaelsTooth)ModelDb.Relic<PaelsTooth>().ToMutable();
+                    player.AddRelicInternal(tooth);
+                    tooth.DebugAddCard(original.ToSerializable());
+                    await CardPileCmd.RemoveFromDeck(original);
+                    var snapshot = RunManager.Instance.ToSave(null);
+                    var bytes = RunCheckpoints.Encode(snapshot);
+                    RunManager.Instance.CleanUp();
+                    var loaded = RunCheckpoints.Decode(System.Text.Encoding.UTF8.GetString(bytes), snapshot.SchemaVersion);
+                    run = RunState.FromSerializable(loaded);
+                    await RunManager.Instance.SetUpSavedSingleplayer(run, loaded);
+                    player = run.Players[0];
+                    before = player.Deck.Cards.ToArray();
+                    await player.Relics.OfType<PaelsTooth>().Single().AfterCombatEnd(null!);
+                    var returned = player.Deck.Cards.Except(before).ToArray();
+                    var copies = returned.Where(c => CardOccurrences.Info(c).Address != originalInfo.Address).ToArray();
+                    var expectedAddresses = new[] { ("BING_BONG", 1), ("HOARDER", 2) }.SelectMany(p => Enumerable.Range(0, p.Item2)
+                        .Select(i => RandomAddress.For("card copy", p.Item1).With(originalInfo.Address).At(1).At(i).Key));
+                    Assert(returned.Length == 4 && CardOccurrences.Info(returned.Single(c => CardOccurrences.Info(c).Address == originalInfo.Address)) == originalInfo &&
+                        copies.Select(c => CardOccurrences.Info(c).Address).Order().SequenceEqual(expectedAddresses.Order()),
+                        "Pael's Tooth reload retains the original occurrence and advances each copy source's per-occurrence trigger ordinal");
+                    Assert(copies.Select(c => CardOccurrences.Info(c).Acquisition).Distinct().Count() == 1 &&
+                        copies.All(c => CardOccurrences.Info(c).Acquisition > originalInfo.Acquisition),
+                        "return-triggered copies share a new batch rather than inheriting the original acquisition batch");
+                }
+                RunManager.Instance.CleanUp();
+            }
         }
     }
 

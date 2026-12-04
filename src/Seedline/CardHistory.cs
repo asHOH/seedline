@@ -100,6 +100,7 @@ internal sealed class CardHistory
             AccessTools.Method(typeof(CardCmd), nameof(CardCmd.Transform),
                 [typeof(IEnumerable<CardTransformation>), typeof(Rng), typeof(CardPreviewStyle)]),
             AccessTools.Method(typeof(CardReward), "OnSelect"),
+            AccessTools.Method(typeof(EventModel), "SelectCardsToAddToDeckFromGrid"),
             AccessTools.Method(typeof(Astrolabe), nameof(Astrolabe.AfterObtained)),
             AccessTools.Method(typeof(Dowsing), nameof(Dowsing.BeforeRoomEntered)),
             AccessTools.Method(typeof(ScrollBoxes), nameof(ScrollBoxes.AfterObtained)),
