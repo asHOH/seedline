@@ -84,6 +84,15 @@ public static partial class Checks
         sly.GiveSingleTurnSly();
         Assert(CardOrder.Combat.Compare(retained, sly) < 0 && !CardOrder.CombatEquivalent(retained, Card<Bash>()),
             "temporary Retain and Sly use the specified copy-state ordering");
+        foreach (var plain in new CardModel[] { Card<Wound>(), Card<Injury>(), Card<Dowsing>() })
+        {
+            var lastingRetain = combat.CreateCard(plain.CanonicalInstance, player);
+            player.PlayerCombatState!.Hand.AddInternal(lastingRetain);
+            CardCmd.ApplyKeyword(lastingRetain, CardKeyword.Retain);
+            lastingRetain.EndOfTurnCleanup();
+            Assert(CardOrder.Combat.Compare(plain, lastingRetain) < 0 && !CombatRouting.Equivalent(plain, lastingRetain),
+                $"{plain.Id.Entry}: Snap's lasting Retain survives turn cleanup and splits routing equivalence");
+        }
         var slitherA = Card<Bash>();
         var slitherB = Card<Bash>();
         CardCmd.Enchant<Slither>(slitherA, 1);
@@ -103,6 +112,15 @@ public static partial class Checks
         var rampageOther = Card<Rampage>();
         AccessTools.Property(typeof(Rampage), "ExtraDamageFromPlays").SetValue(rampage, 6m);
         Assert(CardOrder.Combat.Compare(rampage, rampageOther) > 0, "combat ordering includes card-owned accumulated damage");
+        var wither = Card<Wither>();
+        wither.FakeUpgrade();
+        var strongerWither = (Wither)wither.CreateClone();
+        player.PlayerCombatState!.Hand.AddInternal(strongerWither);
+        strongerWither.FakeUpgrade();
+        Assert(wither.CurrentUpgradeLevel == 0 && strongerWither.CurrentUpgradeLevel == 0 &&
+            wither.DynamicVars.Damage.BaseValue == 6 && strongerWither.DynamicVars.Damage.BaseValue == 9 &&
+            CardOrder.Combat.Compare(wither, strongerWither) < 0 && !CombatRouting.Equivalent(wither, strongerWither),
+            "Wither's carried damage distinguishes fake upgrades even when ordinary upgrade levels match");
         var permanent = player.PlayerCombatState!.DrawPile.Cards.First(c => c is Bash);
         var combatOnly = Card<Bash>();
         Assert(CardOrder.Combat.Compare(permanent, combatOnly) > 0 && CardOrder.CombatEquivalent(permanent, combatOnly),
@@ -165,8 +183,6 @@ public static partial class Checks
             "turn-only Tangled applies after local costs without changing primary energy rank");
         player.Creature.RemovePowerInternal(tangled);
 
-        var returning = Card<Bolas>();
-        var idle = Card<Bolas>();
         void Played(CardModel card)
         {
             var play = new CardPlay
@@ -193,26 +209,34 @@ public static partial class Checks
         Played(cho);
         Assert(CardOrder.CaptureCombat(coda).CompareTo(beforeMelody) != 0,
             "Coda's own cost hook still affects its turn rank after playing a melody");
-        Played(returning);
-        foreach (var candidate in new[] { permanent, retained, returning })
+        foreach (var candidate in new[] { permanent, retained })
             Assert(batch.ShuffleRank(candidate, combat).CompareTo(batch.ShuffleRank(candidate)) == 0,
                 "known combat pile and discovered pile produce the same origin, temporary effects, and play history rank");
-        combat.CurrentSide = CombatSide.Enemy;
-        Assert(CardOrder.Combat.Compare(returning, idle) > 0, "pending hand-draw return survives the enemy side");
-        player.PlayerCombatState!.IncrementTurnNumber();
-        combat.CurrentSide = CombatSide.Player;
-        combat.RoundNumber++;
-        Assert(CardOrder.Combat.Compare(returning, idle) > 0, "last-turn play remains pending before the next hand-draw hook");
-        await returning.BeforeHandDraw(player, new ThrowingPlayerChoiceContext(), combat);
-        Assert(CardOrder.CombatEquivalent(returning, idle), "resolved hand-draw return no longer counts as a future pending return");
-        var routingScope = CombatStateScope.Require(combat);
-        var returnRoute = routingScope.For("combat routing", "return check", returning.Id.Entry);
-        routingScope.Selection.Get(routingScope.Seed, returnRoute, CombatCards.Info(returning).Key).Remaining = 0.25;
-        routingScope.Selection.Get(routingScope.Seed, returnRoute, CombatCards.Info(idle).Key).Remaining = 1;
-        new CombatRouting.Choice([returning, idle], "return check").Commit([idle]);
-        Assert(CardOrder.CombatEquivalent(returning, idle), "routing transfers resolved return history without resurrecting a pending draw");
-        Played(returning);
-        Assert(!CardOrder.CombatEquivalent(returning, idle), "replaying a returned card makes the following hand-draw return pending again");
+        foreach (var returning in new CardModel[] { Card<Bolas>(), Card<ThrummingHatchet>(), Card<Bounce>() })
+        {
+            var idle = combat.CreateCard(returning.CanonicalInstance, player);
+            player.PlayerCombatState!.Hand.AddInternal(idle);
+            Played(returning);
+            Assert(!CombatRouting.Equivalent(returning, idle), $"{returning.Id.Entry}: pending return prevents routing to an unplayed copy");
+            Assert(batch.ShuffleRank(returning, combat).CompareTo(batch.ShuffleRank(returning)) == 0,
+                "known combat pile and discovered pile produce the same pending-return rank");
+            combat.CurrentSide = CombatSide.Enemy;
+            Assert(CardOrder.Combat.Compare(returning, idle) > 0, "pending hand-draw return survives the enemy side");
+            player.PlayerCombatState.IncrementTurnNumber();
+            combat.CurrentSide = CombatSide.Player;
+            combat.RoundNumber++;
+            Assert(CardOrder.Combat.Compare(returning, idle) > 0, "last-turn play remains pending before the next hand-draw hook");
+            await returning.BeforeHandDraw(player, new ThrowingPlayerChoiceContext(), combat);
+            Assert(CardOrder.CombatEquivalent(returning, idle), "resolved hand-draw return no longer counts as a future pending return");
+            var routingScope = CombatStateScope.Require(combat);
+            var returnRoute = routingScope.For("combat routing", "return check", returning.Id.Entry);
+            routingScope.Selection.Get(routingScope.Seed, returnRoute, CombatCards.Info(returning).Key).Remaining = 0.25;
+            routingScope.Selection.Get(routingScope.Seed, returnRoute, CombatCards.Info(idle).Key).Remaining = 1;
+            new CombatRouting.Choice([returning, idle], "return check").Commit([idle]);
+            Assert(CardOrder.CombatEquivalent(returning, idle), "routing transfers resolved return history without resurrecting a pending draw");
+            Played(returning);
+            Assert(!CardOrder.CombatEquivalent(returning, idle), "replaying a returned card makes the following hand-draw return pending again");
+        }
 
         var all = player.UnlockState.CardPools.SelectMany(p => p.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint))
             .Where(c => c.Rarity != CardRarity.None).Select(c => combat.CreateCard(c, player)).ToArray();

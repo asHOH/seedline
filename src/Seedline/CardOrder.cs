@@ -132,7 +132,8 @@ internal static partial class CardOrder
             inCombat ? card.IsUpgraded ? 2 : restoration > 0 ? 1 : 0 : persistent.UpgradeLevel]);
         if (inCombat)
             rank.Add(card.CurrentUpgradeLevel);
-        rank.AddRange([card is Guilty ? persistent.Progress : 0, keywords.Contains(CardKeyword.Ethereal), keywords.Contains(CardKeyword.Sly)]);
+        rank.AddRange([card is Guilty ? persistent.Progress : 0, keywords.Contains(CardKeyword.Retain),
+            keywords.Contains(CardKeyword.Ethereal), keywords.Contains(CardKeyword.Sly)]);
         if (inCombat)
             rank.AddRange([PendingUse(card, combat), restoration, turnEffects,
                 turnEffects ? card.HasStarCostX ? 0.5 : Math.Max(0, CombatStars(card, listeners, true)) : 0d,

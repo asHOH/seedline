@@ -168,7 +168,7 @@ internal static partial class CardOrder
         return card switch
         {
             Fetch => !plays.Any(e => e.HappenedThisTurn(combat)),
-            Bolas or ThrummingHatchet => plays.Any(e => playerTurns(e).GetValueOrDefault(card.Owner.NetId) == card.Owner.PlayerCombatState!.TurnNumber ||
+            Bolas or ThrummingHatchet or Bounce => plays.Any(e => playerTurns(e).GetValueOrDefault(card.Owner.NetId) == card.Owner.PlayerCombatState!.TurnNumber ||
                 (e.HappenedLastPlayerTurn(card.Owner) && (!returnDraws.TryGetValue(card, out var draw) || draw.Turn != card.Owner.PlayerCombatState!.TurnNumber))),
             _ => false
         };
@@ -178,7 +178,8 @@ internal static partial class CardOrder
     private static class ReturnDrawn
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(Bolas), nameof(Bolas.BeforeHandDraw)), AccessTools.Method(typeof(ThrummingHatchet), nameof(ThrummingHatchet.BeforeHandDraw))];
+        [AccessTools.Method(typeof(Bolas), nameof(Bolas.BeforeHandDraw)), AccessTools.Method(typeof(ThrummingHatchet), nameof(ThrummingHatchet.BeforeHandDraw)),
+            AccessTools.Method(typeof(Bounce), nameof(Bounce.BeforeHandDraw))];
         private static void Prefix(CardModel __instance, MegaCrit.Sts2.Core.Entities.Players.Player player)
         {
             if (player == __instance.Owner)
@@ -191,6 +192,7 @@ internal static partial class CardOrder
         GeneticAlgorithm c => c.CurrentBlock,
         TheScythe c => c.CurrentDamage,
         ShowOff c => c.CurrentAim,
+        Wither c => c.DynamicVars.Damage.BaseValue,
         SovereignBlade => PrivateValue(card, "CurrentDamage"),
         Rampage => PrivateValue(card, "ExtraDamageFromPlays"),
         Claw => PrivateValue(card, "ExtraDamageFromClawPlays"),
