@@ -72,17 +72,18 @@ Curses, Quests and Statuses use the [identity ranks](#identity-and-rarity-ranks)
 | 5 | Momentum's carried bonus | Lower bonus < higher. |
 | 6 | Upgrade state | `unupgraded < temporarily downgraded < upgraded`; definitions below. |
 | 7 | Guilty combat count | Guilty: fewer combats completed < more. Ignore Dowsing's room progress. |
-| 8 | Ethereal | `none < Ethereal`. |
+| 8a | Retain | `none < Retain`. |
+| 8b | Ethereal | `none < Ethereal`. |
 | 9 | Sly | `none < Sly`. |
-| 10 | Fetch / pending-return availability | Fetch's first-play draw this turn: spent < available. Bolas / Thrumming Hatchet's return at the next hand draw: none pending < pending. |
+| 10 | Fetch / pending-return availability | Fetch's first-play draw this turn: spent < available. Bolas / Thrumming Hatchet / Bounce's return at the next hand draw: none pending < pending. |
 | 11 | Dampen restoration level | Lower < higher; none = 0. |
 | 12a | Turn-effect presence | `none < turn effect`. |
 | 12b | Star cost with turn effects | If both have turn effects, compare resulting star costs: `(absent = 0) < X < 1 < 2 < ...`. |
 | 12c | Energy cost with turn effects | If both have turn effects, compare resulting energy costs: `0 < X < 1 < 2 < 3 < ...`, including Slither's actual cost. |
 | 13 | Temporary keywords | `none < temporary Retain < temporary Sly < both`. |
-| 14 | Lasting energy cost | Lower < higher (distinguishes Slither cards and Curses/Quests/Statuses skipped in stage 3). |
+| 14 | Lasting energy cost | Lower < higher. |
 
-Carried values include Genetic Algorithm's Block, Show Off's Aim, and damage accumulated by The Scythe, Sovereign Blade, Rampage, Claw, Maul, Kingly Punch and Thrash.
+Carried values include Genetic Algorithm's Block, Show Off's Aim, and damage accumulated by The Scythe, Sovereign Blade, Rampage, Claw, Maul, Kingly Punch, Thrash and Wither.
 
 **Upgrade state:** unupgraded = currently unupgraded with no restoration pending; temporarily downgraded = currently downgraded with restoration pending. Exact current upgrade level breaks ties within the upgraded tier.
 

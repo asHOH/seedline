@@ -377,6 +377,8 @@ Out-of-combat operations follow the [lifetime rules](#out-of-combat-card-lifetim
 
 Cards with generation entries use their [entry addresses](#entry-addresses). Other cards use source opportunity address + copy index. Assign indices in the [card processing order](#card-processing-order) after establishing gameplay properties, with a distinct index for each equivalent copy. Treat the starting deck as one initial source opportunity.
 
+Bing Bong and Hoarder copies use granting-source ID + triggering occurrence address + per-source, per-occurrence trigger ordinal + copy index.
+
 #### Card keys
 
 The `m` cards acquired from a card reward offer receive keys `O/1…O/m`, using its [offer address](#reward-offer-addresses) `O`.
@@ -413,6 +415,8 @@ Assign each logical occurrence either the [card key](#card-keys) or a priority-s
 **Rationale:** these directions anchor the least-useful cards in the first sequence and the most-useful cards in Act 3's second sequence.
 
 Number acquisition batches across the run and creation batches within each combat; order cards within each batch by [card processing order](#card-processing-order).
+
+Each committed unordered selection or grant forms one acquisition batch, including triggered copies; returning occurrences keep their original batch, while copies triggered by the return join the return batch.
 
 At permanent removal, freeze the card's ordering properties and retain its entry through run end. Include retained entries in combat-start and opening-shuffle key assignment, but not in the shuffled pile. This prevents removal alone from shifting survivors' assignments. Additions and rank changes can still shift sequence positions.
 
@@ -745,22 +749,22 @@ Baseline upgrade chances: [card rarity and upgrades](#card-reward-offers-1).
 
 - Non-Rare slots using normal-fight or elite rarity rules add `0.005` (`0.01` without Scarcity), capped at `0.40`. Zero-probability slots still grow the offset while adding no luck.
 - A delivered Rare in either group resets the offset to `-0.05`.
-- Boss rewards (including White Star and The Hunt's boss rewards) reset the offset to `-0.05`, preserving luck state and sequence state.
+- Boss rewards (including White Star and The Hunt's boss rewards) reset the offset to `-0.05`, preserving luck and sequence state.
 
 **Rationale:** before deferral, exponential thresholds preserve the supplied waiting probabilities: `P(no Rare through n slots) = exp(-sum(-ln(1 - p_i))) = product(1 - p_i)`.
 
-**Competition effect — luck coupling:** for three-card offers with equal starting luck state and offset, an elite leaves more luck than a normal fight if neither delivers a Rare. The lead survives boss rewards and act transitions; with equal later increments, the elite branch reaches the shared threshold no later. This guarantee ends when either branch delivers a Rare.
+**Competition effect — luck coupling:** for three-card offers with equal starting luck state and offset, an elite leaves more luck than a normal fight if neither delivers a Rare. The lead survives boss rewards; with equal later increments, the elite branch reaches the shared threshold no later. This guarantee ends when either branch delivers a Rare.
 
 ##### A7+: one Rare per offer and deferral
 
 Cap each offer at one Rare. If a later slot reaches the next threshold:
 
-- Set the pending-Rare flag; at most one Rare can remain pending.
+- Set the pending-Rare flag.
 - Treat suppressed slots as non-Rare for applicable offset updates.
 
 **Pending delivery:** in later offers, deliver the pending Rare at the first simulated slot with positive Rare probability instead of its ordinary check. Clear the flag and apply the [delivery and offset rules](#luck-and-rarity-offset), then process remaining slots normally. Zero-probability slots keep the flag and apply normal non-Rare offset growth.
 
-This excludes the first two three-card offers using normal-fight rarity rules after an offset reset without elite intervention, and delivers at the third slot when only that slot has positive Rare probability. Delivery follows offer generation order, including extra offers and rerolls, and can wait across acts.
+Delivery follows offer generation order, including extra offers and rerolls, and can wait across acts.
 
 **Vanilla deviation — NoSL 2:** elite and fixed-odds offers never contain multiple Rares. **Frequency:** about one multi-Rare offer per 500 runs in the [A7+ calibration](#rarity-calibration).
 
@@ -1388,8 +1392,8 @@ Support any combination of Flight, Murderous, Terminal, Night Terrors, Midas, Bi
 | Modifier | Strategy |
 |---|---|
 | Big Game Hunter | Qualifying elite offers use fixed-Rare triples without resetting the combat rarity offset. |
-| Character Cards | Use Prismatic Gem's expanded-pool addressing for card rewards, sharing sequences for matching pools; apply the expanded character pool directly to shop and Courier character slots. |
-| Hoarder | Address copies by the triggering occurrence and copy index, preserving the enclosing acquisition batch. |
+| Character Cards | Use Prismatic Gem's expanded-pool addressing for card rewards, sharing sequences for matching pools; shop and Courier character slots combine the player's and all enabled Character Cards pools. |
+| Hoarder | Copies follow [occurrence addressing](#card-occurrence-addresses) and [acquisition batches](#combat-card-key-assignment). |
 | Draft | Ten three-card offers consume shared base-odds reward sequences and [luck state](#luck-and-rarity-offset), leaving the combat rarity offset unchanged. |
 
 ### Rarity calibration
