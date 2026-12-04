@@ -26,6 +26,10 @@ Rewards, shops, chests, base-game rooms/events and base-game enemies remain alig
 
 ## Tested mods
 
+Tested on StS2 v0.114.0.
+
+- SpireAdvisor — AI 决策顾问 & 自动打牌
+
 The following were tested on StS2 v0.113.1, not revalidated for v0.114.0.
 
 - BaseLib
