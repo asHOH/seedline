@@ -80,7 +80,7 @@ Curses, Quests and Statuses use the [identity ranks](#identity-and-rarity-ranks)
 | 12b | Star cost with turn effects | If both have turn effects, compare resulting star costs: `(absent = 0) < X < 1 < 2 < ...`. |
 | 12c | Energy cost with turn effects | If both have turn effects, compare resulting energy costs: `0 < X < 1 < 2 < 3 < ...`, including Slither's actual cost. |
 | 13 | Temporary keywords | `none < temporary Retain < temporary Sly < both`. |
-| 14 | Slither card's lasting energy cost | Lower < higher. |
+| 14 | Lasting energy cost | Lower < higher (distinguishes Slither cards and Curses/Quests/Statuses skipped in stage 3). |
 
 Carried values include Genetic Algorithm's Block, Show Off's Aim, and damage accumulated by The Scythe, Sovereign Blade, Rampage, Claw, Maul, Kingly Punch and Thrash.
 
@@ -88,7 +88,7 @@ Carried values include Genetic Algorithm's Block, Show Off's Aim, and damage acc
 
 Rows 12b–12c recalculate costs with turn-limited modifiers included, preserving modifier application order. Row 13 covers Hand Trick's temporary Sly. Per-card temporary Retain has no source in v0.114.0, and whole-hand retention does not qualify.
 
-Row 14 uses Slither's resulting energy cost under [lasting properties](#property-scope), including before its first roll and after later overrides.
+Row 14 uses the resulting energy cost under [lasting properties](#property-scope), including Slither before its first roll and after later overrides.
 
 ### 5. Tie-breaks
 

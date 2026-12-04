@@ -179,7 +179,7 @@ Rules: [rarity and identity sequences](#rarity-and-identity-sequences).
 |---|---|---|
 | [Initial shop cards](#stock-and-prices) | Shop ordinal; fixed colorless rarities. | Shop ordinal. |
 | [Courier cards](#stock-and-prices) | Per-type sequences; fixed colorless rarities. | Character: per-type, per-rarity sequences. Colorless: per-rarity sequences. |
-| [Own-character random-rarity offers](#offer-groups), such as fight rewards and Orrery | Shared luck and thresholds; source Rare odds. | Shared triple sequences, split by offers with or without a Rare. |
+| [Own-character random-rarity offers](#offer-groups), such as fight rewards and Orrery | Shared luck and thresholds; source Rare odds. | Shared triple sequences, split by offers with or without a Rare; shared extra-Rare sequence for A0–6 replacements. |
 | [Own-character fixed-rarity offers](#other-offer-groups) | Requested rarity. | Separate triples per rarity. |
 | [Lasting Candy / The Future of Potions](#type-specific-offers) | Candy: source sequences or fixed Rare. Future of Potions: fixed rarity. | Shared own-character Power sequences per rarity (Uncommon/Rare); Future of Potions derives Attack/Skill draws from the vanilla event seed. |
 | [Colorless offers: Lead Paperweight / Brain Leech's Rip](#other-offer-groups) | Shared sequence at source odds. | Shared Uncommon/Rare identity sequences. |
@@ -455,7 +455,7 @@ Each potion type has its own run-wide effect ordinal:
 | Skip a potion reward on the reward screen, or click one blocked by Sozu | Advance once per unacquired reward. |
 | Acquire | None. |
 
-**Cauldron exception:** Each potion offered by Cauldron grants one exemption for its type — any action that would advance that type's effect ordinal consumes one available exemption instead. Unused exemptions expire at next-room entry.
+**Cauldron exception:** Each potion offered by Cauldron grants one exemption for its type. Each exemption prevents one advance of that type's effect ordinal. Unused exemptions expire at next-room entry.
 
 **Vanilla deviation — SL 4(↑):**  discarding, trading or skipping potions can reroll the next same-type potion's results. Preserving favorable randomness for later combats therefore requires picking up and keeping other same-type potions.
 
@@ -701,8 +701,6 @@ Own-character random-rarity offers share [luck and thresholds](#luck-and-rarity-
 
 Colorless and other-character rewards consume individual entries across batch sizes.
 
-**Crystal Sphere:** does not reset the combat rarity offset.
-
 ##### Type-specific offers
 
 Lasting Candy and The Future of Potions share own-character Uncommon and Rare Power identity sequences, consuming individual entries.
@@ -734,7 +732,7 @@ Baseline upgrade chances: [card rarity and upgrades](#card-reward-offers-1).
 
 ##### Luck and rarity offset
 
-**State:** luck `L` starts at zero; the combat offset `o` starts at `-0.05`. The threshold is `T = -ln(U)`, where `U` is uniform on `(0, 1)`. Derive each threshold from purpose + threshold renewal count.
+**Luck state:** consists of accumulated luck `L` (starting at zero), the threshold `T = -ln(U)`, and at A7+ a pending-Rare flag. Derive each uniform `U ∈ (0, 1)` from purpose + threshold renewal count. The combat offset `o` starts at `-0.05`.
 
 **Per slot:** process card slots in order. Each adds `-ln(1 - p)` to luck, where `p` is its Rare probability:
 
@@ -747,26 +745,22 @@ Baseline upgrade chances: [card rarity and upgrades](#card-reward-offers-1).
 
 - Non-Rare slots using normal-fight or elite rarity rules add `0.005` (`0.01` without Scarcity), capped at `0.40`. Zero-probability slots still grow the offset while adding no luck.
 - A delivered Rare in either group resets the offset to `-0.05`.
-- Boss rewards reset the combat offset, preserving luck and the threshold.
-- Between acts, reset the offset to `-0.05`; carry luck, the threshold and sequence state forward.
+- Boss rewards (including White Star and The Hunt's boss rewards) reset the offset to `-0.05`, preserving luck state and sequence state.
 
 **Rationale:** before deferral, exponential thresholds preserve the supplied waiting probabilities: `P(no Rare through n slots) = exp(-sum(-ln(1 - p_i))) = product(1 - p_i)`.
 
-**Competition effect — luck coupling:** for three-card offers with equal starting luck, threshold and offset, an elite leaves more luck than a normal fight if neither delivers a Rare. The lead survives boss rewards and act transitions; with equal later increments, the elite branch reaches the shared threshold no later. This guarantee ends when either branch delivers a Rare.
+**Competition effect — luck coupling:** for three-card offers with equal starting luck state and offset, an elite leaves more luck than a normal fight if neither delivers a Rare. The lead survives boss rewards and act transitions; with equal later increments, the elite branch reaches the shared threshold no later. This guarantee ends when either branch delivers a Rare.
 
 ##### A7+: one Rare per offer and deferral
 
 Cap each offer at one Rare. If a later slot reaches the next threshold:
 
-- Keep that threshold pending and continue accumulating luck until delivery; only one Rare can remain pending.
+- Set the pending-Rare flag; at most one Rare can remain pending.
 - Treat suppressed slots as non-Rare for applicable offset updates.
 
-An offer is **Rare-eligible** if at least one slot has positive Rare probability along its all-non-Rare progression, ignoring pending delivery.
+**Pending delivery:** in later offers, deliver the pending Rare at the first simulated slot with positive Rare probability instead of its ordinary check. Clear the flag and apply the [delivery and offset rules](#luck-and-rarity-offset), then process remaining slots normally. Zero-probability slots keep the flag and apply normal non-Rare offset growth.
 
-- **Next eligible offer:** replace its first simulated slot's ordinary check with the pending Rare. Clear pending and apply the [delivery and offset rules](#luck-and-rarity-offset), then process remaining slots normally.
-- **Ineligible offer:** retain the pending threshold and apply normal non-Rare offset growth.
-
-This excludes the first two three-card offers using normal-fight rarity rules after an offset reset without elite intervention. Delivery follows offer generation order, including extra offers and rerolls, and can wait across acts.
+This excludes the first two three-card offers using normal-fight rarity rules after an offset reset without elite intervention, and delivers at the third slot when only that slot has positive Rare probability. Delivery follows offer generation order, including extra offers and rerolls, and can wait across acts.
 
 **Vanilla deviation — NoSL 2:** elite and fixed-odds offers never contain multiple Rares. **Frequency:** about one multi-Rare offer per 500 runs in the [A7+ calibration](#rarity-calibration).
 
@@ -1075,7 +1069,7 @@ Apply [A0–6 replacement state](#a06-multiple-rares) and evaluate Swift eligibi
 | Share Knowledge: two supplementary positions | Event RNG. | Select uniformly among eligible supplementary positions, using `purpose = Wing Charm supplementary selection` + event ID when both qualify. |
 | Lasting Candy: added Power | `purpose = Wing Charm` + Power entry address, evaluated only when the Power is eligible. | Select the Power. |
 
-**Vanilla deviation — NoSL 2:** when Brain Leech consumes an opening non-Rare triple, its different rarity probabilities slightly change the enchanted card's rarity distribution.
+**Vanilla deviation — NoSL 2:** when Brain Leech consumes an opening non-Rare triple, its different rarity probabilities slightly change the enchanted card's rarity distribution. **Frequency:** rare (qualitative judgment).
 
 Baseline: [Wing Charm and earlier reward modifiers](#card-reward-offers-1).
 
@@ -1396,7 +1390,7 @@ Support any combination of Flight, Murderous, Terminal, Night Terrors, Midas, Bi
 | Big Game Hunter | Qualifying elite offers use fixed-Rare triples without resetting the combat rarity offset. |
 | Character Cards | Use Prismatic Gem's expanded-pool addressing for card rewards, sharing sequences for matching pools; apply the expanded character pool directly to shop and Courier character slots. |
 | Hoarder | Address copies by the triggering occurrence and copy index, preserving the enclosing acquisition batch. |
-| Draft | Ten three-card offers consume shared base-odds reward sequences and Rare-luck state, leaving the combat rarity offset unchanged. |
+| Draft | Ten three-card offers consume shared base-odds reward sequences and [luck state](#luck-and-rarity-offset), leaving the combat rarity offset unchanged. |
 
 ### Rarity calibration
 
