@@ -40,7 +40,7 @@ public static class ModEntry
         {
             // Install choice entry points before rewritten callers can inline their original async stubs.
             foreach (var patch in typeof(ModEntry).Assembly.GetTypes().Where(t => t.IsDefined(typeof(HarmonyPatch), false))
-                .OrderByDescending(CombatRouting.IsChoicePatch))
+                .OrderByDescending(t => CombatRouting.IsChoicePatch(t) || DeckRouting.IsChoicePatch(t)))
                 harmony.CreateClassProcessor(patch).Patch();
             DecisionTrace.Initialize(() => Path.Combine(Godot.OS.GetUserDataDir(), "logs", "seedline"), () =>
             {

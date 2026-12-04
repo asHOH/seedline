@@ -20,8 +20,66 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static Task<IEnumerable<CardModel>>? observedDeckSelection;
+    private static int observedDeckSelectionCalls;
+
+    private static void ObserveDeckSelection(Task<IEnumerable<CardModel>> __result)
+    {
+        observedDeckSelection = __result;
+        observedDeckSelectionCalls++;
+    }
+
+    private static async Task CheckLateDeckSelectionHook()
+    {
+        // Install after Seedline has rewritten the callers, like a later-loaded advisor mod.
+        var observer = new Harmony("Seedline.Checks.LateDeckSelection");
+        observer.Patch(AccessTools.Method(typeof(CardSelectCmd), nameof(CardSelectCmd.FromDeckGeneric)),
+            postfix: new HarmonyMethod(typeof(Checks), nameof(ObserveDeckSelection)));
+        try
+        {
+            foreach (var source in new[] { "Torus", "Bird", "PaelsTooth" })
+            {
+                RunManager.Instance.CleanUp();
+                var run = StartGoldRun();
+                var player = run.Players[0];
+                var selector = new TestCardSelector();
+                using var selection = CardSelectorStack.SetTestSelector(selector);
+                var pending = selector.SetupForAsyncCardSelection();
+                observedDeckSelection = null;
+                observedDeckSelectionCalls = 0;
+                Task action;
+                if (source == "PaelsTooth")
+                {
+                    var tooth = ModelDb.Relic<PaelsTooth>().ToMutable();
+                    player.AddRelicInternal(tooth);
+                    action = tooth.AfterObtained();
+                }
+                else
+                {
+                    var carvings = ModelDb.Event<WoodCarvings>().ToMutable();
+                    run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, carvings.Id);
+                    await carvings.BeginEvent(player, null, false);
+                    action = (Task)AccessTools.Method(typeof(WoodCarvings), source).Invoke(carvings, [])!;
+                }
+                var observed = observedDeckSelection;
+                var sawPending = observed is { IsCompleted: false } && !action.IsCompleted;
+                pending.SetResult(player.Deck.Cards.OfType<StrikeIronclad>().Take(source == "PaelsTooth" ? 5 : 1).ToArray());
+                await action.WaitAsync(TimeSpan.FromSeconds(10));
+                Assert(sawPending && observedDeckSelectionCalls == 1 && observed!.IsCompletedSuccessfully,
+                    $"late deck-selection hook observes {source} exactly once from prompt to completion");
+            }
+        }
+        finally
+        {
+            observer.UnpatchAll(observer.Id);
+            observedDeckSelection = null;
+            RunManager.Instance.CleanUp();
+        }
+    }
+
     private static async Task CheckPermanentSelection()
     {
+        await CheckLateDeckSelectionHook();
         var run = StartGoldRun();
         var player = run.Players[0];
         var snapshot = RunManager.Instance.ToSave(null);

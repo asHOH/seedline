@@ -12,6 +12,15 @@ namespace Seedline;
 
 internal static class DeckRouting
 {
+    internal static bool IsChoicePatch(Type type) => type == typeof(GenericSelection);
+
+    [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromDeckGeneric))]
+    private static class GenericSelection
+    {
+        // Keep rewritten callers observable by mods that patch this entry point later.
+        private static void Prefix() { }
+    }
+
     private static async Task<IEnumerable<CardModel>> Complete(Task<IEnumerable<CardModel>> task, CardModel[] eligible, string operation)
     {
         var clicked = (await task).ToArray();
