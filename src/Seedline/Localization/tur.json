@@ -14,5 +14,6 @@
   "DiagnosticsTitle": "Seedline tanılama",
   "ExportDiagnostics": "Tanılamayı dışa aktar",
   "DiagnosticsSaved": "Rapor kaydedildi:\n{0}\n\nBu ZIP dosyasını sorunun kısa bir açıklamasıyla birlikte gönderin.",
-  "DiagnosticsFailed": "Tanılama dışa aktarılamadı:\n{0}"
+  "DiagnosticsFailed": "Tanılama dışa aktarılamadı:\n{0}",
+  "HistorySeedPrefix": "[green]Seedline[/green] "
 }

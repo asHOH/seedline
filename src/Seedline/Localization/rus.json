@@ -14,5 +14,6 @@
   "DiagnosticsTitle": "Диагностика Seedline",
   "ExportDiagnostics": "Экспорт диагностики",
   "DiagnosticsSaved": "Отчёт сохранён:\n{0}\n\nОтправьте этот ZIP-файл с кратким описанием проблемы.",
-  "DiagnosticsFailed": "Не удалось экспортировать диагностику:\n{0}"
+  "DiagnosticsFailed": "Не удалось экспортировать диагностику:\n{0}",
+  "HistorySeedPrefix": "[green]Seedline[/green] "
 }

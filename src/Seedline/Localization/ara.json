@@ -14,5 +14,6 @@
   "DiagnosticsTitle": "تشخيصات Seedline",
   "ExportDiagnostics": "تصدير التشخيص",
   "DiagnosticsSaved": "تم حفظ التقرير:\n{0}\n\nأرسل ملف ZIP هذا مع وصف موجز للمشكلة.",
-  "DiagnosticsFailed": "تعذر تصدير التشخيصات:\n{0}"
+  "DiagnosticsFailed": "تعذر تصدير التشخيصات:\n{0}",
+  "HistorySeedPrefix": "[green]Seedline[/green] "
 }

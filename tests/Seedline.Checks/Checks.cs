@@ -111,6 +111,7 @@ public static partial class Checks
             manager.CleanUp();
 
             await CheckStores(snapshot, schema, original, provenance);
+            CheckHistory(snapshot);
             CheckRejections(snapshot, schema, original);
             await CheckCloud(snapshot, schema);
             await CheckDisk(snapshot, schema);

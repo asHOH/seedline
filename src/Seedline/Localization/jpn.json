@@ -14,5 +14,6 @@
   "DiagnosticsTitle": "Seedline 診断情報",
   "ExportDiagnostics": "診断情報をエクスポート",
   "DiagnosticsSaved": "レポートを保存しました：\n{0}\n\nこの ZIP ファイルと問題の簡単な説明を送ってください。",
-  "DiagnosticsFailed": "診断情報を出力できませんでした：\n{0}"
+  "DiagnosticsFailed": "診断情報を出力できませんでした：\n{0}",
+  "HistorySeedPrefix": "[green]Seedline[/green] "
 }

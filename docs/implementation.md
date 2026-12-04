@@ -20,6 +20,10 @@ Store vanilla, Seedline and required RitsuLib state in one checkpoint at the [mo
 
 Delegate discovery, deletion, completed-run cleanup and cloud operations to game facilities. Ordinary cloud writes exclude `.backup`. Single-file `CloudSaveStore.OverwriteCloudWithLocal` bypasses backup/repair filtering.
 
+### Run history
+
+Mark newly recorded Seedline histories with the optional `seedline` JSON boolean, using captured checkpoint state to identify activation.
+
 ## Mod integration
 
 Allow altered relic and card pool sizes.

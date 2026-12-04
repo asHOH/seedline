@@ -1,0 +1,163 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
+using Godot;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Migrations;
+using MegaCrit.Sts2.Core.Saves.Test;
+using MegaCrit.Sts2.addons.mega_text;
+
+namespace Seedline.Checks;
+
+public static partial class Checks
+{
+    private static RunHistory? recordedHistory;
+
+    private static bool CaptureHistory(RunHistory history)
+    {
+        recordedHistory = history;
+        return false;
+    }
+
+    private static void CheckHistory(SerializableRun snapshot)
+    {
+        var probe = new Harmony("Seedline.Checks.History");
+        probe.Patch(AccessTools.Method(typeof(SaveManager), nameof(SaveManager.SaveRunHistory)),
+            prefix: new HarmonyMethod(typeof(Checks), nameof(CaptureHistory)));
+        RunHistory history;
+        RunHistory ordinary;
+        try
+        {
+            RunHistoryUtilities.CreateRunHistoryEntry(snapshot, false, true, default);
+            history = recordedHistory!;
+            var unmarked = JsonSerializationUtility.FromJson<SerializableRun>(JsonSerializationUtility.ToJson(snapshot)).SaveData!;
+            RunHistoryUtilities.CreateRunHistoryEntry(unmarked, false, true, default);
+            ordinary = recordedHistory!;
+            Assert(RunHistoryLabels.IsSeedline(history) && !RunHistoryLabels.IsSeedline(ordinary),
+                "history activation follows the captured run, not the installed mod or existing card metadata");
+        }
+        finally { probe.UnpatchAll(probe.Id); }
+
+        var store = new MockGodotFileIo("history");
+        var manager = new RunHistorySaveManager(1, store, new MigrationManager(store));
+        manager.CreateRunHistoryDirectory();
+        manager.SaveHistory(history);
+        var path = RunHistorySaveManager.GetHistoryPath(1) + $"/{history.StartTime}.run";
+        var json = store.ReadFile(path)!;
+        var root = JsonNode.Parse(json)!.AsObject();
+        Assert(root[RunHistoryLabels.SavedName]!.GetValue<bool>() && history.Seed == snapshot.SerializableRng.Seed,
+            "new history stores an optional marker without changing the seed");
+        ordinary.SchemaVersion = history.SchemaVersion;
+        root.Remove(RunHistoryLabels.SavedName);
+        Assert(JsonNode.DeepEquals(root, JsonNode.Parse(JsonSerializationUtility.ToJson(ordinary))),
+            "the marker is the only history-format change and unmarked histories omit it");
+        var loaded = manager.LoadHistory($"{history.StartTime}.run").SaveData!;
+        Assert(RunHistoryLabels.IsSeedline(loaded) && loaded.Seed == history.Seed,
+            "the existing history manager restores the marker and original seed");
+        Assert(!RunHistoryLabels.IsSeedline(JsonSerializationUtility.FromJson<RunHistory>(root.ToJsonString()).SaveData!),
+            "old histories remain unmarked even when their cards contain Seedline metadata");
+
+        // Use a fresh, genuinely unpatched game serializer to verify removal of the mod.
+        var factory = AccessTools.Method(JsonSerializationUtility.DefaultResolver.GetType(), "Create_RunHistory");
+        var postfix = Harmony.GetPatchInfo(factory)!.Postfixes.Single(p => p.owner == ModEntry.Id).PatchMethod;
+        var harmony = new Harmony(ModEntry.Id);
+        harmony.Unpatch(factory, postfix);
+        try
+        {
+            var vanilla = (JsonTypeInfo<RunHistory>)JsonSerializationUtility.DefaultResolver.GetTypeInfo(
+                typeof(RunHistory), new JsonSerializerOptions(JsonSerializationUtility.Options))!;
+            var withoutMod = JsonSerializer.Deserialize(json, vanilla)!;
+            Assert(withoutMod.Seed == history.Seed && withoutMod.Players.Count == history.Players.Count &&
+                !RunHistoryLabels.IsSeedline(withoutMod), "vanilla reads marked histories without Seedline");
+        }
+        finally { harmony.Patch(factory, postfix: new HarmonyMethod(postfix)); }
+
+        var remote = new MockCloudGodotFileIo("history-cloud") { getCurrentTime = () => DateTimeOffset.UtcNow };
+        var cloud = new CloudSaveStore(new MockGodotFileIo("history-local") { getCurrentTime = () => DateTimeOffset.UtcNow }, remote);
+        new RunHistorySaveManager(1, cloud, new MigrationManager(cloud)).SaveHistory(history);
+        Assert(remote.ReadFile(path) == json, "the existing cloud path carries the history marker in the same file");
+
+        for (var index = 1; index < 2000; index++)
+            store.WriteFile(RunHistorySaveManager.GetHistoryPath(1) + $"/{index}.run", json);
+        store.Calls.Clear();
+        Assert(manager.LoadAllRunHistoryNames().Count == 2000 &&
+            !store.Calls.Any(call => call.Method is "ReadFile" or "ReadFileAsync"),
+            "listing 2000 histories reads no history contents");
+        store.Calls.Clear();
+        loaded = manager.LoadHistory("1999.run").SaveData!;
+        Assert(RunHistoryLabels.IsSeedline(loaded) && store.Calls.Count(call => call.Method == "ReadFile") == 1,
+            "opening one of 2000 histories reads exactly one file with no retrospective scan");
+
+        CheckHistoryLabel(loaded, ordinary);
+    }
+
+    private static void CheckHistoryLabel(RunHistory marked, RunHistory ordinary)
+    {
+        var screen = ResourceLoader.Load<PackedScene>(NRunHistory.AssetPaths[0]).Instantiate<NRunHistory>();
+        NGame.Instance!.AddChild(screen);
+        var label = screen.GetNode<MegaRichTextLabel>("%SeedLabel");
+        var display = AccessTools.Method(typeof(NRunHistory), "LoadTimeDetails");
+        var locale = LocManager.Instance;
+        var originalLanguage = locale.Language;
+        try
+        {
+            foreach (var language in LocManager.Languages.Append("eng").Distinct())
+            {
+                locale.SetLanguage(language);
+                var vanilla = new LocString("run_history", "INFO.SEED");
+                vanilla.Add("Seed", marked.Seed);
+                display.Invoke(screen, [marked]);
+                Assert(label.Text == NoticeText.Get("HistorySeedPrefix") + vanilla.GetFormattedText(),
+                    $"{language}: only the history prefix is green, preserving the localized seed label");
+                if (language is "zhs" or "zht")
+                    Assert(label.GetParsedText().StartsWith(language == "zhs" ? "不歪种子" : "不歪種子"),
+                        $"{language}: the history prefix joins the seed label without a space");
+                display.Invoke(screen, [marked]);
+                Assert(label.Text == NoticeText.Get("HistorySeedPrefix") + vanilla.GetFormattedText(),
+                    $"{language}: refreshing a marked history does not duplicate its prefix");
+                display.Invoke(screen, [ordinary]);
+                Assert(label.Text == vanilla.GetFormattedText(), $"{language}: switching to an unmarked history restores the ordinary label");
+            }
+
+            var histories = Enumerable.Range(0, 2000).Select(_ =>
+                JsonSerializationUtility.FromJson<RunHistory>(JsonSerializationUtility.ToJson(marked)).SaveData!).ToArray();
+            for (var index = 0; index < 10000; index++)
+                RunHistoryLabels.IsSeedline(histories[index % histories.Length]);
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            var start = Stopwatch.GetTimestamp();
+            var count = 0;
+            for (var index = 0; index < 200000; index++)
+                if (RunHistoryLabels.IsSeedline(histories[index % histories.Length])) count++;
+            var elapsed = Stopwatch.GetElapsedTime(start);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            Log.Info($"Seedline history lookup: {elapsed.TotalMilliseconds:F3} ms / 200000 checks across 2000 entries; {allocated} bytes allocated.");
+            Assert(count == 200000 && allocated == 0, "history marker lookups across 2000 entries allocate no memory");
+
+            locale.SetLanguage("eng");
+            var show = display.CreateDelegate<Action<RunHistory>>(screen);
+            double MeasureLabel(RunHistory entry)
+            {
+                for (var index = 0; index < 20; index++) show(entry);
+                var begin = Stopwatch.GetTimestamp();
+                for (var index = 0; index < 200; index++) show(entry);
+                return Stopwatch.GetElapsedTime(begin).TotalMilliseconds / 200;
+            }
+            var ordinaryMs = MeasureLabel(ordinary);
+            var markedMs = MeasureLabel(marked);
+            Log.Info($"Seedline history label: ordinary={ordinaryMs:F4} ms, marked={markedMs:F4} ms per display (200 samples each).");
+        }
+        finally
+        {
+            screen.Free();
+            locale.SetLanguage(originalLanguage);
+        }
+    }
+}
