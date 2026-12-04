@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Enchantments;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace Seedline.Checks;
@@ -14,6 +15,7 @@ public static partial class Checks
 {
     private static async Task CheckShufflePriorities()
     {
+        await CheckRemovedCardSharedModifiers();
         foreach (var act in new[] { 0, 1, 2 })
             foreach (var remove in new[] { false, true })
             {
@@ -117,5 +119,25 @@ public static partial class Checks
                     "reshuffling recomputes keys without retained removals or Innate separation, then applies Perfect Fit while preserving selection keys and vanilla RNG");
                 RunManager.Instance.CleanUp();
             }
+    }
+
+    private static async Task CheckRemovedCardSharedModifiers()
+    {
+        var run = StartGoldRun();
+        var player = run.Players[0];
+        run.CurrentActIndex = 2;
+        var buffer = run.CreateCard<MegaCrit.Sts2.Core.Models.Cards.Buffer>(player);
+        var machine = run.CreateCard<MachineLearning>(player);
+        await CardPileCmd.Add(new CardModel[] { buffer, machine }, PileType.Deck);
+        player.AddRelicInternal(ModelDb.Relic<SpikedGauntlets>().ToMutable());
+        await CardPileCmd.RemoveFromDeck(buffer, false);
+        CombatFixture.CreateActiveCombat(run);
+        var clone = player.PlayerCombatState!.DrawPile.Cards.Single(c => c.DeckVersion == machine);
+        var expected = RandomAddress.For("shuffle key", "second").At(1).Key;
+        var opening = LastDecisionRecord("shuffle")["data"]!["order"]!.AsArray()
+            .Single(c => c!["identity"]!.GetValue<string>() == machine.Id.Entry)!;
+        Assert(CombatCards.Info(clone).Key == expected && opening["key"]!.GetValue<string>() == expected,
+            "removed Buffer retains Spiked Gauntlets' shared cost so Machine Learning keeps its Act 3 selection and opening-shuffle keys");
+        RunManager.Instance.CleanUp();
     }
 }

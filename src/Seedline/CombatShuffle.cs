@@ -23,8 +23,7 @@ internal static class CombatShuffle
     private static RankedCard[] Capture(IEnumerable<CardModel> cards, ICombatState? pileCombat = null)
     {
         var batch = new CardOrder.CombatRankBatch();
-        // Removed snapshots point to themselves and have no live pile or combat hooks.
-        return cards.Select(c => new RankedCard(c, batch.ShuffleRank(c, c.DeckVersion == c ? null : pileCombat),
+        return cards.Select(c => new RankedCard(c, batch.ShuffleRank(c, pileCombat),
             CardOccurrences.Info(c))).ToArray();
     }
 
