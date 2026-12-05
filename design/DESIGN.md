@@ -291,6 +291,12 @@ Calculate each candidate's independent uniform priority `U_i ∈ (0, 1)` only at
 
 **Weighted single choice:** among candidates with weight `w_i`, select the lowest `-ln(U_i) / w_i`. Selection probability is `w_i / Σw`. Fixed relative weights preserve survivors' ranking when candidates are removed.
 
+**Coupling limit:** for single selections from nested sets of two and three selection keys, shared independent priorities select the same key with maximal probability `2/3`. Different selection keys can reduce agreement.
+
+### Opportunity-specific selection priorities
+
+Apply [fixed-priority sampling](#fixed-selection-priorities) afresh per opportunity. Derive priorities from purpose + opportunity address + selection key, excluding candidate sets and list positions.
+
 ### Pair-priority assignment
 
 Assign candidates to distinct slots.
@@ -333,12 +339,6 @@ Use [persistent clocks](#persistent-clocks) to select a logical occurrence, then
 3. Apply effects after selection is complete.
 
 Commit the association permutation and clock update with the action. Renew each selected routing clock once if its logical occurrence survives, using its per-occurrence renewal count. Singleton and whole-class player selections follow this rule.
-
-**Coupling limit:** for single selections from nested sets of two and three selection keys, shared independent priorities select the same key with probability `2/3`, maximal for uniform selection. Different selection keys or eligibility histories can reduce agreement.
-
-### Opportunity-specific selection priorities
-
-Apply [fixed-priority sampling](#fixed-selection-priorities) afresh per opportunity. Derive priorities from purpose + opportunity address + selection key, excluding candidate sets and list positions.
 
 ## Shared policies
 
@@ -448,7 +448,7 @@ Copies enter the remaining group.
 
 #### Combat-card selection state
 
-For combat [selection](#random-combat-card-selection) and [routing](#combat-card-routing), use combat-local [persistent clocks](#persistent-clocks) with one fixed selection key per occurrence. Use a separate per-occurrence renewal count within each sharing scope.
+For combat [selection](#random-combat-card-selection) and [routing](#combat-card-routing), except [large decks](#large-decks), use combat-local [persistent clocks](#persistent-clocks) with one fixed selection key per occurrence. Use a separate per-occurrence renewal count within each sharing scope.
 
 **At combat start:** before selection effects, initialize each card's selection key using [combat-card key assignment](#combat-card-key-assignment), treating Innate cards as ordinary.
 
@@ -462,7 +462,7 @@ For combat [selection](#random-combat-card-selection) and [routing](#combat-card
 
 Pile movement and status or eligibility changes themselves preserve keys, clocks and renewal counts. A copy starts fresh. A transformation retires the input's combat state and initializes the replacement under the rules above.
 
-#### Potion effect opportunities
+### Potion effect opportunities
 
 **Scope:** [potion-generated cards](#potion-generated-cards) and [Snecko Oil costs](#random-energy-costs).
 
@@ -494,6 +494,10 @@ Apply [filtered draws](#filtered-draws) to identity sequences, including shop-ba
 Triple sequences retain each slot's rarity while rejecting duplicate identity candidates within that triple during generation. Other card sequences apply source-required duplicate exclusions through filtered draws.
 
 ### Card selection and processing
+
+#### Large decks
+
+For decks exceeding 2,000 cards at combat entry, retain vanilla shuffling, random combat-card selection, and player-choice handling for that combat.
 
 #### Card equivalence
 
@@ -1136,8 +1140,6 @@ Baseline: [card selection](#card-state-and-selection) and [Wongos](#shops-chests
 
 ### Combat setup
 
-**Large decks:** for each player with more than 2,000 permanent cards at combat entry, use vanilla opening shuffles, reshuffles, random combat-card selection (including Thieving Hopper's theft), and manual play and choice routing for that combat.
-
 Use `purpose = setup` + [combat address](#combat-addresses) for encounter RNG, covering variable enemy composition and assigned starting states.
 
 Baseline: [combat setup](#combat-setup-and-shuffles).
@@ -1201,7 +1203,7 @@ Baseline: [enemy AI mechanics](#enemy-ai-1).
 
 **Intent:** align cards by source in Acts 1–2. By Act 3, decks may differ too much for source-based matching to remain useful, so align by usefulness rank instead.
 
-**Scope:** opening and later shuffles, using cards' current [logical associations](#routing). Results are independent of input pile order.
+**Scope:** opening and later shuffles, except [large decks](#large-decks), using cards' current [logical associations](#routing). Results are independent of input pile order.
 
 Assign independent uniform priorities on a common scale, sort cards by priority, then apply opening-hand and shuffle modifiers.
 
