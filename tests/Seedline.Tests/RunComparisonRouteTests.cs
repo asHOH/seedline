@@ -113,4 +113,69 @@ public class RunComparisonRouteTests
         Assert.Equal(0, RunComparisonData.WingedBootsUses(JsonNode.Parse("""{"players":[{"relics":[]}]}""")!.AsObject()));
         Assert.Equal(0, RunComparisonData.WingedBootsUses(JsonNode.Parse("""{"players":[{"relics":[{"id":"RELIC.WINGED_BOOTS"}]}]}""")!.AsObject()));
     }
+
+    private static JsonObject ActTwo(bool golden = false, bool spoils = false)
+    {
+        var ordinary = golden ? 16 : 14;
+        var h = History(Enumerable.Range(0, ordinary + 2).Select(i => (3,
+            i == 0 ? "event" : i == ordinary ? "rest_site" : i == ordinary + 1 ? "boss" : "monster")).ToArray());
+        h["map_point_history"]![0]![0]!["map_point_type"] = "ancient";
+        h["map_point_history"]!.AsArray().Insert(0, new JsonArray());
+        h["seedline_comparison"]!["map_coords"]!.AsArray().Insert(0, new JsonArray());
+        h["players"] = JsonNode.Parse("""[{"deck":[],"relics":[]}]""");
+        if (golden) h["players"]![0]!["relics"]!.AsArray().Add(JsonNode.Parse("""{"id":"RELIC.GOLDEN_COMPASS","props":{"ints":[{"name":"GoldenPathAct","value":1}]}}"""));
+        if (spoils) h["map_point_history"]![0]!.AsArray().Add(JsonNode.Parse("""{"player_stats":[{"cards_gained":[{"id":"CARD.SPOILS_MAP"}]}]}"""));
+        return h;
+    }
+
+    [Fact]
+    public void GoldenCompassAddsTwoEmptySlotsBeforeSharedCampfire()
+    {
+        var a = ActTwo(); var b = ActTwo(golden: true);
+        var cols = RunComparisonData.RouteColumns(a, b, 1);
+        Assert.Equal(18, cols.Length);
+        Assert.All(cols.Skip(14).Take(2), c => { Assert.Null(c.A); Assert.NotNull(c.B); });
+        Assert.Equal(14, cols[16].A); Assert.Equal(16, cols[16].B); Assert.True(cols[16].Shared);
+        Assert.Equal(15, cols[17].A); Assert.Equal(17, cols[17].B); Assert.True(cols[17].Shared);
+        var reversed = RunComparisonData.RouteColumns(b, a, 1);
+        Assert.Equal(cols.Select(c => (c.A, c.B, c.Shared)), reversed.Select(c => (c.B, c.A, c.Shared)));
+        Assert.All(RunComparisonData.RouteColumns(b, (JsonObject)b.DeepClone(), 1), c => Assert.True(c.Shared));
+    }
+
+    [Fact]
+    public void GoldenCompassPaddingDoesNotExtendAnEndedRun()
+    {
+        var a = ActTwo(); var b = ActTwo(golden: true);
+        while (b["map_point_history"]![1]!.AsArray().Count > 10) b["map_point_history"]![1]!.AsArray().RemoveAt(10);
+        var cols = RunComparisonData.RouteColumns(a, b, 1);
+        Assert.All(cols.Skip(10), c => Assert.False(c.HasB));
+        Assert.False(cols[14].HasA); Assert.False(cols[15].HasA);
+        Assert.Equal(14, cols[16].A);
+    }
+
+    [Fact]
+    public void SpoilsMapOnlySplitsDifferentLayoutsAndSurvivesQuestRemoval()
+    {
+        var a = ActTwo(); var b = ActTwo(spoils: true);
+        Assert.True(RunComparisonData.UsesSpoilsMap(b, 1));
+        Assert.False(RunComparisonData.UsesSpoilsMap(b, 2));
+        var cols = RunComparisonData.RouteColumns(a, b, 1);
+        Assert.True(cols[0].Shared); Assert.True(cols[^2].Shared); Assert.True(cols[^1].Shared);
+        Assert.All(cols.Skip(1).Take(cols.Length - 3), c => { Assert.False(c.Shared); Assert.False(c.DifferentResolution); });
+        Assert.All(RunComparisonData.RouteColumns(b, (JsonObject)b.DeepClone(), 1), c => Assert.True(c.Shared));
+        b["map_point_history"]![0]![0]!["player_stats"]![0]!["cards_removed"] = JsonNode.Parse("""[{"id":"CARD.SPOILS_MAP"}]""");
+        Assert.False(RunComparisonData.UsesSpoilsMap(b, 1));
+        var both = ActTwo(golden: true, spoils: true);
+        Assert.All(RunComparisonData.RouteColumns(ActTwo(golden: true), both, 1), c => Assert.True(c.Shared));
+    }
+
+    [Fact]
+    public void DoubleBossAddsOnlyTheSecondRunsFinalBoss()
+    {
+        var a = History((3, "event"), (3, "rest_site"), (3, "boss"));
+        var b = History((3, "event"), (3, "rest_site"), (3, "boss"), (3, "boss"));
+        var cols = RunComparisonData.RouteColumns(a, b, 0);
+        Assert.True(cols[2].Shared);
+        Assert.False(cols[3].HasA); Assert.True(cols[3].HasB); Assert.False(cols[3].Shared);
+    }
 }

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$GameDir)
+param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-prototype/histories', [string]$Scenario = 'standard')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
@@ -17,7 +17,7 @@ foreach ($name in 'Seedline', 'Seedline.Checks') {
 $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 $historyDir = Join-Path $settingsDir 'modded/profile1/saves/history'
 New-Item -ItemType Directory -Path $historyDir -Force | Out-Null
-Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-prototype/histories') -Filter '*.run' |
+Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' |
     Copy-Item -Destination $historyDir
 @{
     schema_version = 8; volume_master = 0
@@ -35,6 +35,7 @@ $start.RedirectStandardError = $true
 $start.Environment['APPDATA'] = $runDir
 $start.Environment['LOCALAPPDATA'] = $runDir
 $start.Environment['COMPAT_ROOT'] = $runDir
+$start.Environment['COMPARISON_SCENARIO'] = $Scenario
 foreach ($a in '--windowed','--resolution','1280x720','--position','100,100','--audio-driver','Dummy','--force-steam=off','--log-file',(Join-Path $runDir 'game.log')) { $start.ArgumentList.Add($a) }
 $p = [Diagnostics.Process]::Start($start)
 $stdout = $p.StandardOutput.ReadToEndAsync()

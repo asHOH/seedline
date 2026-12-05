@@ -33,6 +33,7 @@ internal sealed class RunComparisonScreen
     private readonly List<MapNode> maps = [];
     private readonly List<ItemNode> items = [];
     private readonly VBoxContainer body = new();
+    private readonly VBoxContainer routes = Column(8);
     private readonly HBoxContainer shared = Row(16);
     private readonly OptionButton left = new() { Name = "LeftRun" };
     private readonly OptionButton right = new() { Name = "RightRun" };
@@ -93,6 +94,9 @@ internal sealed class RunComparisonScreen
         swap.Pressed += () => { var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
         pickers.AddChild(swap);
         ConfigurePicker(right, rightSummary, "B", Blue, pickers);
+        var routeCenter = new CenterContainer { Name = "FrozenRoutes" };
+        page.AddChild(routeCenter);
+        routeCenter.AddChild(routes);
         var scroll = new ScrollContainer
         {
             Name = "ComparisonScroll",
@@ -172,6 +176,7 @@ internal sealed class RunComparisonScreen
         NHoverTipSet.Clear();
         foreach (var child in shared.GetChildren()) { shared.RemoveChild(child); child.QueueFree(); }
         foreach (var child in body.GetChildren()) { body.RemoveChild(child); child.QueueFree(); }
+        foreach (var child in routes.GetChildren()) { routes.RemoveChild(child); child.QueueFree(); }
         foreach (var summary in new[] { leftSummary, rightSummary })
         {
             foreach (var child in summary.GetChildren()) { summary.RemoveChild(child); child.QueueFree(); }
@@ -198,12 +203,15 @@ internal sealed class RunComparisonScreen
         if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : "Unknown modifier")), 21, Muted));
         Summary(a, b, Gold, left, leftSummary);
         Summary(b, a, Blue, right, rightSummary);
-        var slots = Math.Max(a.History.MapPointHistory.Select(p => p.Count).DefaultIfEmpty().Max(), b.History.MapPointHistory.Select(p => p.Count).DefaultIfEmpty().Max());
-        for (var act = 0; act < Math.Max(a.History.MapPointHistory.Count, b.History.MapPointHistory.Count); act++)
+        var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b.History.MapPointHistory.Count))
+            .Select(act => RunComparisonData.RouteColumns(a.Json, b.Json, act)).ToArray();
+        var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
+        routes.CustomMinimumSize = new(Math.Min(root.GetViewportRect().Size.X - 80, 182 + 54 + 68 * Math.Max(0, slots - 1)), 0);
+        for (var act = 0; act < routeColumns.Length; act++)
         {
             var title = act < a.History.Acts.Count ? SaveUtil.ActOrDeprecated(a.History.Acts[act]).Title.GetFormattedText() :
                 SaveUtil.ActOrDeprecated(b.History.Acts[act]).Title.GetFormattedText();
-            Route(a, b, act, title, slots);
+            Route(a, b, act, title, slots, routeColumns[act]);
         }
         var relics = Pair();
         body.AddChild(relics);
@@ -252,12 +260,11 @@ internal sealed class RunComparisonScreen
         return metric;
     }
 
-    private void Route(SavedRun a, SavedRun b, int act, string title, int slots)
+    private void Route(SavedRun a, SavedRun b, int act, string title, int slots, RunComparisonData.RouteColumn[] columns)
     {
-        var columns = RunComparisonData.RouteColumns(a.Json, b.Json, act);
         var singleRow = columns.All(c => c.Shared);
         var row = Row(12);
-        body.AddChild(row);
+        routes.AddChild(row);
         var label = Text(title, 22, Muted);
         label.CustomMinimumSize = new(170, 0);
         row.AddChild(label);
@@ -274,7 +281,7 @@ internal sealed class RunComparisonScreen
         canvas.AddChild(edges);
         var positions = new Dictionary<(int Side, int Index), Control>();
         var nodePositions = new Dictionary<(int Side, int Index), NMapPointHistoryEntry>();
-        NMapPointHistoryEntry Add(SavedRun run, int side, int index)
+        NMapPointHistoryEntry Add(SavedRun run, int side, int index, int slot)
         {
             var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1;
             var node = NMapPointHistoryEntry.Create(run.History, run.History.MapPointHistory[act][index], floor);
@@ -288,7 +295,7 @@ internal sealed class RunComparisonScreen
             maps.Add(map);
             node.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightMap(map)));
             node.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
-            nodePositions[(side, index)] = node;
+            nodePositions[(side, slot)] = node;
             return node;
         }
         foreach (var column in columns)
@@ -296,8 +303,8 @@ internal sealed class RunComparisonScreen
             var i = column.Index;
             if (column.Shared)
             {
-                var node = Add(a, 0, i);
-                maps.Add(new(1, act, b.History.MapPointHistory.Take(act).Sum(p => p.Count) + i + 1, node));
+                var node = Add(a, 0, column.A!.Value, i);
+                maps.Add(new(1, act, b.History.MapPointHistory.Take(act).Sum(p => p.Count) + column.B!.Value + 1, node));
                 nodePositions[(1, i)] = node;
                 node.MouseFilter = Control.MouseFilterEnum.Ignore;
                 node.FocusMode = Control.FocusModeEnum.None;
@@ -310,7 +317,7 @@ internal sealed class RunComparisonScreen
                 };
                 canvas.AddChild(hover);
                 positions[(0, i)] = positions[(1, i)] = hover;
-                void Focus() { HighlightMap(maps.First(m => m.Node == node)); ShowSharedRoom(hover, a, b, act, i); }
+                void Focus() { HighlightMap(maps.First(m => m.Node == node)); ShowSharedRoom(hover, a, b, act, column.A.Value, column.B.Value); }
                 void Unfocus() { ClearSharedRoom(); ResetHighlights(); }
                 hover.MouseEntered += Focus;
                 hover.FocusEntered += Focus;
@@ -319,8 +326,8 @@ internal sealed class RunComparisonScreen
             }
             else
             {
-                if (column.HasA) positions[(0, i)] = Add(a, 0, i);
-                if (column.HasB) positions[(1, i)] = Add(b, 1, i);
+                if (column.A is { } ai) positions[(0, i)] = Add(a, 0, ai, i);
+                if (column.B is { } bi) positions[(1, i)] = Add(b, 1, bi, i);
             }
         }
         void Arrange()
@@ -338,12 +345,15 @@ internal sealed class RunComparisonScreen
                 nodePositions[key].Position = control.Position;
             }
             for (var side = 0; side < 2; side++)
-                for (var i = 1; i < columns.Length; i++)
+            {
+                var visited = columns.Where(c => side == 0 ? c.HasA : c.HasB).Select(c => c.Index).ToArray();
+                for (var n = 1; n < visited.Length; n++)
                 {
-                    if (!positions.ContainsKey((side, i - 1)) || !positions.ContainsKey((side, i))) continue;
-                    var common = SharedPath(i - 1) && SharedPath(i);
+                    var previous = visited[n - 1];
+                    var i = visited[n];
+                    var common = i == previous + 1 && SharedPath(previous) && SharedPath(i);
                     if (side == 1 && common) continue;
-                    var start = Center(side, i - 1, true);
+                    var start = Center(side, previous, true);
                     var end = Center(side, i, true);
                     var middle = (start.X + end.X) / 2;
                     var line = new Line2D
@@ -356,6 +366,7 @@ internal sealed class RunComparisonScreen
                     };
                     edges.AddChild(line);
                 }
+            }
         }
         canvas.Resized += Arrange;
         Callable.From(Arrange).CallDeferred();
@@ -369,7 +380,7 @@ internal sealed class RunComparisonScreen
         sharedRoom = null;
     }
 
-    private void ShowSharedRoom(Control owner, SavedRun a, SavedRun b, int act, int index)
+    private void ShowSharedRoom(Control owner, SavedRun a, SavedRun b, int act, int indexA, int indexB)
     {
         ClearSharedRoom();
         NHoverTipSet.Clear();
@@ -380,6 +391,7 @@ internal sealed class RunComparisonScreen
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         foreach (var (run, side) in new[] { (a, 0), (b, 1) })
         {
+            var index = side == 0 ? indexA : indexB;
             var column = Column(3);
             tip.AddChild(column);
             column.AddChild(Text(side == 0 ? "A" : "B", 22, side == 0 ? Gold : Blue));
@@ -435,7 +447,7 @@ internal sealed class RunComparisonScreen
         row.AddChild(column);
         var saved = run.History.Players[0].Deck.ToArray();
         column.AddChild(Text($"Deck  ·  {saved.Length}", 23, color));
-        var grid = new GridContainer { Columns = 2 };
+        var grid = new GridContainer { Columns = 3 };
         grid.AddThemeConstantOverride("h_separation", 12);
         grid.AddThemeConstantOverride("v_separation", 0);
         column.AddChild(grid);
@@ -449,7 +461,7 @@ internal sealed class RunComparisonScreen
             var floors = group.Where(c => c.FloorAddedToDeck.HasValue).Select(c => c.FloorAddedToDeck!.Value).Distinct().ToArray();
             var entry = NDeckHistoryEntry.Create(model, group.Count(), floors);
             entry.Name = $"Card{side}_{models.Count}_{model.Id.Entry}";
-            var frame = new PanelContainer { CustomMinimumSize = new(440, 40), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            var frame = new PanelContainer { CustomMinimumSize = new(280, 40), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             frame.AddThemeStyleboxOverride("panel", ItemStyle());
             grid.AddChild(frame);
             frame.AddChild(entry);

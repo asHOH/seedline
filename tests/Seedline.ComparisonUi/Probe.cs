@@ -70,6 +70,17 @@ public static class Probe
             picks.Single(c => c.Name == "LeftRun").Select(1);
             picks.Single(c => c.Name == "RightRun").Select(0);
             picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, 1); await Delay(.5);
+            if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "double-boss")
+            {
+                var order = files.Select(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject())
+                    .OrderByDescending(h => h["start_time"]!.GetValue<long>()).ToArray();
+                picks.Single(c => c.Name == "LeftRun").Select(Array.FindIndex(order, h => h["ascension"]!.GetValue<int>() == 9));
+                picks.Single(c => c.Name == "RightRun").Select(Array.FindIndex(order, h => h["ascension"]!.GetValue<int>() == 10));
+                picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, picks[0].Selected); await Delay(.5);
+                await DoubleBoss(screen, files);
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
+                Write("passed"); Tree.Quit(); return;
+            }
             var swap = Descendants(screen).OfType<Button>().Single(c => c.Name == "SwapRuns");
             Check(swap.Text == "" && swap.Icon != null, "swap button is icon only");
             swap.EmitSignal(BaseButton.SignalName.Pressed); await Delay(.7);
@@ -88,6 +99,7 @@ public static class Probe
             Check(!all.Any(c => c.Name == "FloorLabel"), "route nodes have no floor labels");
             var frames = all.OfType<PanelContainer>().Where(c => c.GetChildren().Any(n => n is NDeckHistoryEntry or NRelicBasicHolder)).ToArray();
             Check(frames.All(c => c.GetThemeStylebox("panel") is StyleBoxFlat s && s.BgColor.A == 0 && s.BorderWidthLeft == 0), "cards and relics are borderless at rest");
+            Check(all.OfType<GridContainer>().All(c => c.Columns == 3), "each deck has three columns");
             var recorded = files.Order().Select(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
             var routeColumns = Enumerable.Range(0, 3).Select(act => RunComparisonData.RouteColumns(recorded[0], recorded[1], act)).ToArray();
             var expectedNodes = routeColumns.Sum(cols => cols.Sum(c => (c.HasA ? 1 : 0) + (c.HasB ? 1 : 0) - (c.Shared ? 1 : 0)));
@@ -111,6 +123,7 @@ public static class Probe
             File.WriteAllText(Path.Combine(root, "layout.json"), JsonSerializer.Serialize(all.OfType<Control>().Select(c => new { name = c.Name.ToString(), type = c.GetType().Name, rect = c.GetGlobalRect().ToString(), visible = c.IsVisibleInTree() })));
             Check(all.OfType<NMapPointHistoryEntry>().Count() > 20, "routes populated");
             await Screenshot("overview");
+            await CheckFrozen(screen);
             Move(summaries[0].GetGlobalRect().GetCenter());
             Tree.Root.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = true }, true);
             Tree.Root.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = false }, true);
@@ -164,6 +177,44 @@ public static class Probe
             Write("passed"); Tree.Quit();
         }
         catch (Exception e) { Write("failed", e.ToString()); Tree.Quit(1); }
+    }
+    private static async Task CheckFrozen(Control screen)
+    {
+        var all = Descendants(screen).ToArray();
+        var routes = all.OfType<Control>().Single(c => c.Name == "FrozenRoutes");
+        var routeBounds = routes.GetGlobalRect();
+        var firstNodes = all.OfType<NMapPointHistoryEntry>().Where(c => c.Name.ToString().EndsWith("_0")).ToArray();
+        Check(firstNodes.Select(c => c.GlobalPosition.X).Distinct().Count() == 1, "leftmost route columns align across acts");
+        var content = routes.GetChildren().OfType<Control>().Single();
+        Check(Math.Abs(content.GetGlobalRect().GetCenter().X - screen.GetViewportRect().GetCenter().X) < 2, "act titles and routes centered together");
+        var picker = all.OfType<OptionButton>().First();
+        var pickerPosition = picker.GlobalPosition;
+        var scroll = all.OfType<ScrollContainer>().Single(c => c.Name == "ComparisonScroll");
+        var card = all.OfType<NDeckHistoryEntry>().First();
+        var cardPosition = card.GlobalPosition;
+        scroll.ScrollVertical = 200;
+        await Delay(.3);
+        Check(scroll.ScrollVertical > 0 && routes.GetGlobalRect() == routeBounds && picker.GlobalPosition == pickerPosition && card.GlobalPosition.Y < cardPosition.Y,
+            "scroll moves inventories while routes and header stay fixed");
+        await Screenshot("frozen-scrolled");
+        scroll.ScrollVertical = 0;
+        await Delay(.3);
+    }
+
+    private static async Task DoubleBoss(Control screen, string[] files)
+    {
+        var records = files.Select(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject())
+            .OrderBy(h => h["ascension"]!.GetValue<int>()).ToArray();
+        Check(records[0]["ascension"]!.GetValue<int>() == 9 && records[1]["ascension"]!.GetValue<int>() == 10, "real A9 and A10 histories");
+        var cols = RunComparisonData.RouteColumns(records[0], records[1], 2);
+        Check(cols[^2].Shared && !cols[^1].HasA && cols[^1].HasB, "first Act 3 boss shared and second boss only belongs to A10");
+        var all = Descendants(screen).ToArray();
+        Check(all.OfType<GridContainer>().All(c => c.Columns == 3), "each deck has three columns");
+        await Screenshot("overview");
+        await CheckFrozen(screen);
+        await Hover(all.OfType<Control>().Single(c => c.Name == $"SharedMap_2_{cols.Length - 2}"), "first-boss-hover");
+        Check(Descendants(Tree.Root).OfType<NMapPointHistoryHoverTip>().Count(c => c.IsVisibleInTree()) == 2, "first boss hover preserves both histories");
+        await Hover(all.OfType<NMapPointHistoryEntry>().Single(c => c.Name == $"Map1_2_{cols[^1].B}"), "second-boss-hover");
     }
     private static void Write(string status, string? error = null) => File.WriteAllText(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new { status, error, checks }, new JsonSerializerOptions { WriteIndented = true }));
 }
