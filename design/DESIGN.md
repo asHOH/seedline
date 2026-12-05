@@ -458,10 +458,10 @@ Use [card keys](#card-keys) for:
 - Other starting Basics.
 - New reward cards, including supplementary cards and bundles.
 - Cards purchased from initial shop stock or Courier restocks.
-- Bing Bong and Hoarder copies triggered by the purchased card's initial addition to the deck.
+- Bing Bong and Hoarder copies triggered by the initial addition of new reward cards or purchased cards to the deck.
 - [Transformations and direct additions](#permanent-transformations-and-direct-card-additions) with shared generation entries, allowing only unfiltered, rarity-only or transformation-filter-only generation.
 
-Other copies, including copies triggered when Pael's Tooth returns a purchased card, enter the remaining group.
+Other copies, including copies triggered when Pael's Tooth returns a card, enter the remaining group.
 
 #### Combat-card selection state
 
