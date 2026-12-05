@@ -5,6 +5,8 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes.Screens.TreasureRoomRelic;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace Seedline;
@@ -12,6 +14,24 @@ namespace Seedline;
 internal static class ComparisonChests
 {
     private static readonly ConditionalWeakTable<TreasureRoomRelicSynchronizer, ComparisonRecorder.Offer> offers = new();
+
+    internal static RelicModel AcquisitionCopy(RelicModel relic)
+    {
+        var copy = relic.ToMutable();
+        if (offers.TryGetValue(RunManager.Instance.TreasureRoomRelicSynchronizer, out var offer) && offer.Open &&
+            ComparisonRecorder.Find(offer.Run.Players[0], relic) is { Resolved: false } item && item.Offer == offer)
+            ComparisonRecorder.Bind(copy, item);
+        return copy;
+    }
+
+    [HarmonyPatch]
+    private static class Pickup
+    {
+        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(NTreasureRoomRelicCollection), "AnimateRelicAwards");
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+            RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(RelicModel) && m.Name == nameof(RelicModel.ToMutable),
+                AccessTools.Method(typeof(ComparisonChests), nameof(AcquisitionCopy)));
+    }
 
     [HarmonyPatch(typeof(TreasureRoomRelicSynchronizer), nameof(TreasureRoomRelicSynchronizer.BeginRelicPicking))]
     private static class Relics

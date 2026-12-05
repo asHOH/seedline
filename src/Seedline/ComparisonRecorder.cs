@@ -171,7 +171,13 @@ internal static class ComparisonRecorder
             var save = card.ToSerializable();
             save.FloorAddedToDeck = null;
             save.Props?.strings?.RemoveAll(p => p.name == CardOccurrences.SavedName);
-            return JsonSerializer.SerializeToNode(save, JsonSerializationUtility.GetTypeInfo<MegaCrit.Sts2.Core.Saves.Runs.SerializableCard>())!.AsObject();
+            var snapshot = JsonSerializer.SerializeToNode(save, JsonSerializationUtility.GetTypeInfo<MegaCrit.Sts2.Core.Saves.Runs.SerializableCard>())!.AsObject();
+            if (snapshot["props"] is JsonObject props)
+            {
+                foreach (var name in props.Where(p => p.Value is JsonArray { Count: 0 }).Select(p => p.Key).ToArray()) props.Remove(name);
+                if (props.Count == 0) snapshot.Remove("props");
+            }
+            return snapshot;
         }
         if (model is RelicModel relic)
             return JsonSerializer.SerializeToNode(relic.ToSerializable(), JsonSerializationUtility.GetTypeInfo<MegaCrit.Sts2.Core.Saves.Runs.SerializableRelic>())!.AsObject();

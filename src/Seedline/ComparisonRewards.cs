@@ -44,7 +44,12 @@ internal static class ComparisonRewards
         if (reward is GoldReward gold)
             offer.Items.Add(new JsonObject { ["type"] = "gold", ["value"] = gold.Amount });
         if (reward is CardReward cardReward && alternatives.TryGetValue(cardReward, out var ids))
-            offer.Data["alternatives"] = new JsonArray(ids.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray());
+        {
+            // Driftwood changes CanReroll after Populate generated the alternatives.
+            var available = ids.Where(id => id != "REROLL").ToList();
+            if (cardReward.CanReroll) available.Insert(cardReward.CanSkip ? 1 : 0, "REROLL");
+            offer.Data["alternatives"] = new JsonArray(available.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray());
+        }
         offers.AddOrUpdate(reward, offer);
     }
 
@@ -130,7 +135,7 @@ internal static class ComparisonRewards
         private static void Postfix(CardReward cardReward, IReadOnlyList<CardRewardAlternative> __result)
         {
             alternatives.AddOrUpdate(cardReward, __result.Select(a => a.OptionId).ToArray());
-            if (offers.TryGetValue(cardReward, out var observed))
+            if (offers.TryGetValue(cardReward, out var observed) && observed.Open)
                 observed.Data["alternatives"] = new JsonArray(__result.Select(a => (JsonNode?)JsonValue.Create(a.OptionId)).ToArray());
             foreach (var alternative in __result)
             {

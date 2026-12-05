@@ -57,6 +57,7 @@ public static partial class Checks
             await CheckPermanentSelection();
             await CheckNonCombatPolicies();
             await CheckComparisonCapture();
+            await CheckComparisonRegressions();
             await CheckCrystalSphere();
             await CheckPermanentGenerationPolicies();
             await CheckCombatStateFoundation();
