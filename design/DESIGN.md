@@ -481,11 +481,13 @@ Each potion type has its own run-wide effect ordinal:
 
 **Scope:** relics, potions, cards, permanent transformations and covered direct additions.
 
-When a source rolls rarity, consume one value from its **rarity-roll sequence**; fixed-rarity requests consume identity only. Use [filtered draws](#filtered-draws) on the per-rarity **identity sequence** where present; otherwise filter the pool's sequence to the requested rarity, if any. Source policies specify sharing and RNG exceptions; [generation sharing](#generation-sharing) summarizes them.
+When a source rolls rarity, consume one value from its **rarity-roll sequence**; fixed-rarity requests consume identity only. Source policies specify sharing and RNG exceptions; [generation sharing](#generation-sharing) summarizes them.
+
+Use the per-rarity **identity sequence** when available. Otherwise, use the pool's sequence, filtering by rarity when requested.
+
+Use [filtered draws](#filtered-draws), including for shop-batch duplicate filtering. Exceptions are [relic tail draws](#relic-tail-draws) and [Wongos's identity removal](#wongos). Filtering consumes no additional rarity rolls. Skipped entries remain available to eligible draws and borrowing.
 
 **Generation and lifetime:** potion/card identity and rarity-roll sequences generate on demand indefinitely, using independent RNGs for the specified source and pool partitions. Each newly generated potion/card identity entry is an independent uniform draw with replacement from its sequence's pool unless the source specifies otherwise, such as weighted or grouped generation. Only finite relic allocations [borrow](#borrowing).
-
-Apply [filtered draws](#filtered-draws) to identity sequences, including shop-batch duplicate filtering, without additional rarity rolls, except for [relic tail draws](#relic-tail-draws) and [Wongos's identity removal](#wongos). Skipped entries remain available to eligible draws and borrowing.
 
 Triple sequences retain each slot's rarity while rejecting duplicate identity candidates within that triple during generation. Other card sequences apply source-required duplicate exclusions through filtered draws.
 
@@ -680,9 +682,7 @@ Derive each drop-check roll from the drop-check ordinal.
 
 **Vanilla deviation — NoSL 3B↓:** fixed shop rarity offsets remove recent combat rarities' influence on shop Rare odds and change Rare clustering.
 
-**[Reroll loss](#within-room-reroll-loss):** restocks through interleaved purchase categories and effects.
-
-**[Reroll loss](#within-room-reroll-loss):** prices through unrelated purchase order.
+**[Reroll loss](#within-room-reroll-loss):** restocks through interleaved purchase categories and effects, and prices through unrelated purchase order.
 
 Baseline: [shop mechanics](#shop-and-courier-rng).
 
@@ -1340,9 +1340,7 @@ Baseline: [combat generation and transformation mechanics](#combat-card-generati
 
 Apply [combat-card routing](#combat-card-routing) to Oil's hand-entry assignment.
 
-**[Reroll loss](#within-room-reroll-loss):** source/category partitions, X skipping and Confused/Slither overlap reuse.
-
-**[Reroll loss](#within-room-reroll-loss):** Oil's processing order within unordered hand-entry batches.
+**[Reroll loss](#within-room-reroll-loss):** source/category partitions, X skipping, Confused/Slither overlap reuse and Oil's processing order within unordered hand-entry batches.
 
 Baseline: [random energy costs](#random-energy-costs-1).
 
