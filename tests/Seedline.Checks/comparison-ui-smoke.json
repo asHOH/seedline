@@ -1,0 +1,60 @@
+{
+  "source": "Rendered game smoke test, isolated profile, TestMode disabled",
+  "date": "2026-12-06",
+  "seedline_commit": "719e71d16c8bd91cad1666017f5be3a9c53597b1",
+  "seedline_dll_sha256": "cf50b94ee012713b30ded59168ad8c1b8a0892fa3553e55da4a6a43a7cc85dc9",
+  "game_build": "v0.114.0/a7b9a9c0",
+  "seed": "SEEDLINEIRONCLADFAST3",
+  "character": "IRONCLAD",
+  "ascension": 7,
+  "interaction": "SpireAdvisor 1.2.0 plays; automation invokes enabled, visible UI controls through ForceClick for Save and Quit, Continue, Abandon Run and confirmation",
+  "status": "passed",
+  "process_exit_code": 0,
+  "checks": [
+    "rendered game with normal UI and test mode disabled",
+    "first preserves checkpoint",
+    "initial checkpoint contains complete comparison records",
+    "Continue preserves run identity and rewrites reload count to one",
+    "same-build resume preserves checkpoint offers and provenance in the reload-count rewrite",
+    "room reconstruction reproduces the pre-quit live comparison state",
+    "resumed play appends new comparison offers",
+    "second preserves checkpoint",
+    "menu abandonment saves one history with correct identity and reload count",
+    "menu abandonment preserves the full checkpoint comparison record",
+    "abandonment removes Continue and current checkpoint"
+  ],
+  "checkpoint_offers_before_reload": 5,
+  "checkpoint_offers_after_reload": 5,
+  "final_history_offers": 7,
+  "reloads": 1,
+  "abandoned": true,
+  "complete": true,
+  "environments": [
+    {
+      "reload": 0,
+      "from": 0,
+      "game_build": "v0.114.0/a7b9a9c0",
+      "seedline_version": "0.1.9",
+      "mods": [
+        {
+          "id": "Seedline.Checks",
+          "version": "0.1.0"
+        },
+        {
+          "id": "SpireAdvisor",
+          "version": "1.2.0"
+        }
+      ]
+    }
+  ],
+  "artifact_sha256": {
+    "before_reload": "5aa13f1cfa09fc8bbe988a59860bfae672178f6c579cda044b353573fd9e3c40",
+    "after_reload": "c81b3eb2bc914a9bb96b5b7de1f9c25454e13cdec3e53a63213ffed2ed0318a7",
+    "final_history": "13d341f89649e9755f59794d611e2455682ebe94a6236bc55328098a23e4cef0"
+  },
+  "notes": [
+    "Same-game-build resume. No process restart or cross-version change.",
+    "Checkpoint comparison state is checked separately from reconstructed live state, which includes the current room.",
+    "Inspected resumed-game and post-abandonment menu screenshots. No production changes were needed."
+  ]
+}
