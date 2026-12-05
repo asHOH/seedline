@@ -1,6 +1,6 @@
 # Run history comparison
 
-Comparison of completed local runs is planned for 0.2.0. Version 0.1.10 records the details needed for that feature. The layout remains to be designed.
+Comparison of completed local runs is planned for 0.2.0. Recording began in 0.1.10. The layout remains to be designed.
 
 ## Eligibility
 
@@ -20,6 +20,7 @@ Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Da
 - Show each run's date, result (victory, death or abandonment), floor reached and duration separately, including death cause where applicable.
 - Show exact Ascension, mode and Seedline version once when known and equal, otherwise separately.
 - Show each run's route, deck and relics separately, with its total card and relic counts.
+- On each run's route, show the Winged Boots icon beside the room icon on each recorded destination floor. Its tooltip reads “Winged Boots used to reach this floor.” Do not infer uses missing from the record.
 - Preserve differences in upgrades, enchantments and other gameplay-relevant saved card properties.
 - Omit final HP, gold and potions, and card/relic category counts. These omissions affect display only. Preserve saved data and room details.
 
@@ -31,4 +32,4 @@ Eligibility does not expand the [gameplay alignment scope](../design/DESIGN.md#s
 
 ## Recording contract
 
-See [Run history recording](history-recording.md) for the 0.1.10 storage contract, V1 JSON schema and source capture hooks.
+See [Run history recording](history-recording.md) for the storage contract, V1 JSON schema and source capture hooks.

@@ -1,6 +1,6 @@
 # Run history recording
 
-Version 0.1.10 records data for [run history comparison](history-comparison.md). This document defines storage, the V1 schema and capture hooks.
+Seedline records data for [run history comparison](history-comparison.md). This document defines storage, the V1 schema and capture hooks.
 
 ## Storage and checkpoints
 
@@ -25,6 +25,7 @@ Comparison = {
   schema_version: 1, complete: boolean,
   run_id?: uuid, reloads?: uint,
   environments: Environment[], map_coords: ([int,int]|null)[][],
+  winged_boots_floors?: uint[],
   offers: Offer[]
 }
 Environment = {
@@ -92,6 +93,11 @@ Action = {
 
 - Per-act, per-history-entry `[column,row]`; null for unavailable coordinates.
 - Capture `CurrentMapCoord` when `RunState.AppendToMapPointHistory` appends, not from the longer destination-coordinate list.
+
+**`winged_boots_floors`**
+
+- When `WingedBoots.AfterRoomEntered` spends a charge on travel, record the destination's `RunState.TotalFloor` (one-based across acts). Rebuilding the parent event on load is not travel.
+- Store each observed floor once, in ascending order. Omit the field when no use was recorded. Versions through 0.1.11 did not record these floors.
 
 ### Offers and items
 

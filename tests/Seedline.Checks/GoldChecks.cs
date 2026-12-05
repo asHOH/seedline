@@ -298,7 +298,15 @@ public static partial class Checks
         encounter.RanOutOfTime = ranOutOfTime;
         var room = new CombatRoom(encounter, run) { ParentEventId = ModelDb.Event<BattlewornDummy>().Id };
         room.MarkPreFinished();
-        run.AppendToMapPointHistory(MapPointType.Unknown, room.RoomType, room.ModelId);
+        // A checkpoint from before Boots floor recording: the relic spent a charge to reach the event.
+        var boots = (WingedBoots)ModelDb.Relic<WingedBoots>().ToMutable();
+        boots.TimesUsed = 1;
+        run.Players[0].AddRelicInternal(boots);
+        run.AddVisitedMapCoord(new MapCoord(0, 0));
+        run.AppendToMapPointHistory(MapPointType.RestSite, RoomType.RestSite, null);
+        run.AddVisitedMapCoord(new MapCoord(0, 1));
+        run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, room.ParentEventId);
+        run.CurrentMapPointHistoryEntry!.Rooms.Add(new() { RoomType = room.RoomType, ModelId = room.ModelId });
         await SaveManager.Instance.SaveRun(room, saveProgress: false);
         var save = SaveManager.Instance.LoadRunSave().SaveData!;
         manager.CleanUp();
@@ -307,7 +315,13 @@ public static partial class Checks
         LocalContext.NetId = manager.NetService.NetId;
         var restoredRoom = CombatRoom.FromSerializable(save.PreFinishedRoom!, run);
         RewardsSet.testSelector = _ => throw new Exception("Battleworn Dummy offered ordinary combat rewards.");
-        await manager.EnterMapPointInternal(1, MapPointType.Unknown, restoredRoom, false);
+        var map = new MockCraftedActMap(1, 2, new MapPoint(0, 0), new MapPoint(0, 2));
+        map.Put(0, 1, MapPointType.Unknown);
+        run.Map = map;
+        await manager.EnterMapPointInternal(2, MapPointType.Unknown, restoredRoom, false);
+        Assert(run.Players[0].GetRelic<WingedBoots>()!.TimesUsed == 2 &&
+            !RunCheckpoints.Require(run).Comparison.ToJson().ContainsKey("winged_boots_floors"),
+            "reconstructing the parent event preserves the vanilla Boots charge without recording new travel");
         Assert(run.CurrentRoomCount == 2 && ((BattlewornDummyEventV2Encounter)restoredRoom.Encounter).RanOutOfTime == ranOutOfTime &&
             RunCheckpoints.Require(run).Random.Position(normalGold) == 0,
             $"Battleworn Dummy ({ranOutOfTime}): reconstruction restores encounter state and suppresses ordinary gold");

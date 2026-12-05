@@ -26,6 +26,7 @@ public static partial class Checks
         using var selection = CardSelectorStack.SetTestSelector(selector);
         try
         {
+            await CheckWingedBootsFloors();
             await CheckComparisonSourceEdges(selector);
             foreach (var reroll in new[] { false, true })
             {
@@ -118,6 +119,41 @@ public static partial class Checks
             RewardsSet.testSelector = previous;
             RunManager.Instance.CleanUp();
         }
+    }
+
+    private static async Task CheckWingedBootsFloors()
+    {
+        RunManager.Instance.CleanUp();
+        var run = StartGoldRun();
+        var boots = (WingedBoots)ModelDb.Relic<WingedBoots>().ToMutable();
+        run.Players[0].AddRelicInternal(boots);
+        var records = RunCheckpoints.Require(run).Comparison;
+        var map = new MockCraftedActMap(1, 4, new MapPoint(0, 0), new MapPoint(0, 4));
+        map.Put(0, 1);
+        map.Put(0, 2);
+        map.Put(0, 3);
+        map.StartingMapPoint.AddChildPoint(map.GetPoint(0, 1)!);
+        run.Map = map;
+        var room = new RestSiteRoom();
+        run.PushRoom(room);
+        for (var act = 0; act < 2; act++)
+        {
+            run.CurrentActIndex = act;
+            for (var row = 0; row < 4; row++)
+            {
+                run.AddVisitedMapCoord(new MapCoord(0, row));
+                run.AppendToMapPointHistory(MapPointType.RestSite, RoomType.RestSite, null);
+                await boots.AfterRoomEntered(room);
+                if (act == 0 && row == 1)
+                    Assert(!records.ToJson().ContainsKey("winged_boots_floors"), "connected travel records no Boots use");
+            }
+            var nested = new RestSiteRoom();
+            run.PushRoom(nested);
+            await boots.AfterRoomEntered(nested);
+            run.PopCurrentRoom();
+        }
+        Assert(boots.IsUsedUp && records.ToJson()["winged_boots_floors"]!.ToJsonString() == "[3,4,7]",
+            "Winged Boots records charged floors across acts but not a fourth disconnected move after exhaustion");
     }
 
     private static async Task CheckComparisonSourceEdges(TestCardSelector selector)
