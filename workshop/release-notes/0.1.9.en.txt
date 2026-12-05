@@ -1,0 +1,4 @@
+[b]v0.1.9[/b]
+
+Fix delayed Rare cards appearing too early in card reward offers.
+Fix shuffle ordering for cards with combat-long cost changes.
