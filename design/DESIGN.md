@@ -404,7 +404,7 @@ Out-of-combat operations follow the [lifetime rules](#out-of-combat-card-lifetim
 
 Cards with generation entries use their [entry addresses](#entry-addresses). Other cards use source opportunity address + copy index. Assign indices in the [card processing order](#card-processing-order) after establishing gameplay properties, with a distinct index for each equivalent copy. Treat the starting deck as one initial source opportunity.
 
-Bing Bong and Hoarder copies use granting-source ID + triggering occurrence address + per-source, per-occurrence trigger ordinal + copy index.
+Bing Bong and Hoarder copies use granting-source ID + triggering card key + per-source, per-occurrence trigger ordinal + copy index.
 
 #### Card keys
 
@@ -458,10 +458,10 @@ Use [card keys](#card-keys) for:
 - Other starting Basics.
 - New reward cards, including supplementary cards and bundles.
 - Cards purchased from initial shop stock or Courier restocks.
-- Bing Bong and Hoarder copies triggered by the purchased card's initial addition to the deck.
 - [Transformations and direct additions](#permanent-transformations-and-direct-card-additions) with shared generation entries, allowing only unfiltered, rarity-only or transformation-filter-only generation.
+- Bing Bong and Hoarder copies triggered by the initial acquisition of any card above.
 
-Other copies, including copies triggered when Pael's Tooth returns a purchased card, enter the remaining group.
+Other copies, including return-triggered copies, enter the remaining group.
 
 #### Combat-card selection state
 
