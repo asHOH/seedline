@@ -1,6 +1,6 @@
 # Run history comparison
 
-Comparison of completed local runs is planned for 0.2.0. Version 0.1.10 records the details needed for that feature. The layout remains to be designed.
+Comparison of completed local runs is planned for 0.2.0. Version 0.1.10 records the details needed for that feature. A native, read-only [interface prototype](../tests/comparison-prototype/README.md) is available for layout review.
 
 ## Eligibility
 

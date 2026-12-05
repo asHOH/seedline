@@ -1,0 +1,24 @@
+{
+  "status": "passed",
+  "error": null,
+  "checks": [
+    "rendered game",
+    "two actual saved histories",
+    "history entry button visible",
+    "history-entry screenshot",
+    "routes populated",
+    "overview screenshot",
+    "map-hover screenshot",
+    "map-hover receives pointer hover at (392, 451), (42, 42)",
+    "relic-hover screenshot",
+    "relic-hover receives pointer hover at (171, 738), (68, 68)",
+    "relic click opens native inspector",
+    "card-hover screenshot",
+    "card-hover receives pointer hover at (72, 758), (416, 48)",
+    "card click opens native inspector",
+    "same-run selection rejected",
+    "Back closes comparison",
+    "Back hotkey closes only comparison",
+    "comparison does not modify histories"
+  ]
+}

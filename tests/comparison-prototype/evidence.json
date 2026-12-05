@@ -1,0 +1,58 @@
+{
+  "seedline_version": "0.1.10",
+  "model_sha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "model": "ironclad-4m-ema.pt",
+  "validation": {
+    "window": [
+      1280,
+      720
+    ],
+    "rendered": [
+      2560,
+      1440
+    ],
+    "rendered_ui_checks": 18,
+    "in_engine_checks": 7034,
+    "unit_tests": 114
+  },
+  "runs": [
+    {
+      "advisor_actions_failed": 1,
+      "run": "A",
+      "complete": true,
+      "advisor_actions_applied": 760,
+      "win": true,
+      "advisor_readonly_check": true,
+      "file": "histories/1796503033.run",
+      "advisor_invalid_replies": 0,
+      "offers": 82,
+      "cards": 41,
+      "sha256": "9F741942F5C82810068D1631A7F7282E07DC475B681CF525B68403800AC8F68A",
+      "reloads": 0,
+      "relics": 22,
+      "floors": 48
+    },
+    {
+      "advisor_actions_failed": 2,
+      "run": "B",
+      "complete": true,
+      "advisor_actions_applied": 919,
+      "win": true,
+      "advisor_readonly_check": true,
+      "file": "histories/1796503236.run",
+      "advisor_invalid_replies": 0,
+      "offers": 95,
+      "cards": 45,
+      "sha256": "5A875ED20166DD69717209CF685CEB4BDCD9A19D326CDAB459690B607F694CCB",
+      "reloads": 0,
+      "relics": 23,
+      "floors": 48
+    }
+  ],
+  "recording_dll_sha256": "B80CFEE5E53994AB77013751654598EB811E1B49B43B0DE7CFE3F14CEC4DE504",
+  "game_build": "v0.114.0/a7b9a9c0",
+  "game_dll_sha256": "DDCEB87905B6096DEB7BE975922E24A53992453675DF26DF545B1C46B1826C5D",
+  "advisor_dll_sha256": "9C0270DF71C877DE42362108821CAE112074AF17D591E3121C917D39E0CDF364",
+  "advisor_version": "1.2.0",
+  "prototype_commit": "23b6c3279d31e2e3a55d53989026b5fffb98977d"
+}
