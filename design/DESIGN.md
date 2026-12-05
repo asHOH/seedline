@@ -868,7 +868,7 @@ Rerolls of Kaleidoscope's Neow offers are unreachable.
 
 #### Prismatic Gem and Dingy Rug
 
-Preserve [vanilla pool-modification restrictions](#card-reward-offers-1). Changing pools preserves luck state and opening-triple progression.
+Preserve [vanilla pool-modification restrictions](#card-reward-pool-modification). Changing pools preserves luck state and opening-triple progression.
 
 **Prismatic Gem:** before Rug's additions, use independent sequences when Gem expands the eligible pool and existing sequences otherwise. Retain the source's triple or individual-entry draws, including Power sequences for Lasting Candy.
 
@@ -1828,9 +1828,20 @@ Add the offset to the base Rare chance. Base Uncommon chances are 37%/40%/37% fo
 | Kaleidoscope | Two three-card offers; each independently selects three distinct other characters and generates one card from each using base rarity odds. |
 | Colorful Philosophers | Choose another character's color, then receive one three-card offer per rarity (Common/Uncommon/Rare) from that pool. Ordinary upgrade rolls apply. |
 | Sea Glass | Three five-card batches (Common, Uncommon, Rare) from one featured other character, processed separately by Wing Charm. Take any number from the combined display. No random upgrades. |
-| Prismatic Gem / Dingy Rug | Gem adds unlocked character pools unless the original pools are all colorless; Rug adds colorless Uncommon/Rare cards. Both require the card-reward flag (set on `CardReward` offers; absent on direct factory offers such as Share Knowledge, Room Full of Cheese, Hefty Tablet, Scroll Boxes, Lead Paperweight, Sea Glass, Kaleidoscope's per-card draws and direct additions) and permitted pool modification (blocked on The Future of Potions, Colorful Philosophers, Brain Leech's Rip, Sea Glass, Kaleidoscope and Infested Automaton's Touch Core), preserving filters. After any rarity roll, selection is uniform over eligible identities. |
+| Prismatic Gem / Dingy Rug | [Pool modification](#card-reward-pool-modification). |
 | Lasting Candy | Adds a Power on alternating qualifying combat rewards (primary combat card rewards only, excluding Prayer Wheel, The Hunt, White Star and Dream Catcher) from the parent reward's modified pool, using the combat source's base rarity odds without its offset. Excludes existing offer identities unless no eligible alternative remains. |
 | Wing Charm / earlier enchantments | Its late reward-options hook uses `Rewards` to select one Swift-eligible card per generation batch, including direct generation. Existing enchantments block Swift, including earlier Glitter's Glam, Fresnel Lens's Nimble on Block cards and Silken Tress's one-time Glam on `IsCardReward` offers. Ordinary modifiers precede late modifiers; late modifiers follow relic-list order. |
+
+##### Card reward pool modification
+
+Gem adds unlocked character pools unless the original pools are all colorless. Rug adds colorless Uncommon/Rare cards.
+
+Both require the following.
+
+- **Card-reward flag.** Set on `CardReward` offers. Absent on direct factory offers such as Share Knowledge, Room Full of Cheese, Hefty Tablet, Scroll Boxes, Lead Paperweight, Sea Glass, Kaleidoscope's per-card draws and direct additions.
+- **Permitted pool modification.** Blocked on The Future of Potions, Colorful Philosophers, Brain Leech's Rip, Sea Glass, Kaleidoscope and Infested Automaton's Touch Core.
+
+Both preserve filters. After any rarity roll, selection is uniform over eligible identities.
 
 #### Permanent transformations and direct additions
 
