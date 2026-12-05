@@ -11,9 +11,9 @@
       2560,
       1440
     ],
-    "rendered_ui_checks": 18,
+    "rendered_ui_checks": 29,
     "in_engine_checks": 7034,
-    "unit_tests": 114
+    "unit_tests": 120
   },
   "runs": [
     {
@@ -54,5 +54,16 @@
   "game_dll_sha256": "DDCEB87905B6096DEB7BE975922E24A53992453675DF26DF545B1C46B1826C5D",
   "advisor_dll_sha256": "9C0270DF71C877DE42362108821CAE112074AF17D591E3121C917D39E0CDF364",
   "advisor_version": "1.2.0",
-  "prototype_commit": "23b6c3279d31e2e3a55d53989026b5fffb98977d"
+  "prototype_commit": "23b6c3279d31e2e3a55d53989026b5fffb98977d",
+  "layout_revision": {
+    "viewport_height_after": 884,
+    "scroll_before": 1465,
+    "viewport_height_before": 755,
+    "body_height_after": 1294,
+    "layout_units": "Godot viewport pixels at 1920x1080",
+    "scroll_after": 410,
+    "body_height_before": 2220,
+    "prototype_dll_sha256": "A3DD0FE68F7C1B340BABD8D227A2E1E3F6FE40AFDE3CBE39192A9424497163A6",
+    "previous_commit": "86ff4331ac0460a6088c0004e64f4c7f8579f20e"
+  }
 }

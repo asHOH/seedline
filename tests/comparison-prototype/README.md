@@ -1,6 +1,6 @@
 # Comparison UI prototype
 
-Open **Run History → Compare runs**. Choose two local Seedline histories. Shared settings appear above separate routes, relics and decks. Hover rooms for native history details, or items for descriptions and matching-identity highlights. Card upgrades and enchantments remain visible. Click items for native inspection. Back or Escape returns to history.
+Open **Run History → Compare runs**. Choose two histories and use the arrow icon to exchange A/B. Shared settings and merged routes sit above borderless relics and decks. Shared-node hover shows both histories. Item hover highlights matching identities without hiding upgrade or enchantment differences. Click items to inspect. Back or Escape returns to history.
 
 This prototype does not yet compare corresponding offers or explain reward differences. Localization, controller navigation and other aspect ratios still need work.
 
@@ -19,4 +19,4 @@ The histories are unchanged game output. [Evidence](evidence.json) records hashe
 
 Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the prototype, opens an isolated rendered game, loads these fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. It does not alter installed mods or player saves.
 
-[Overview](screenshots/overview.png) · [Room hover](screenshots/map-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)
+[Overview](screenshots/overview.png) · [Room hover](screenshots/map-hover.png) · [Shared room](screenshots/shared-room-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)

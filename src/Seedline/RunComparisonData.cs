@@ -5,6 +5,30 @@ namespace Seedline;
 // Eligibility reads recorded facts, never the currently installed game or mods.
 internal static class RunComparisonData
 {
+    internal sealed record RouteColumn(int Index, bool HasA, bool HasB, bool Shared);
+
+    internal static RouteColumn[] RouteColumns(JsonObject a, JsonObject b, int act)
+    {
+        var left = (a["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
+        var right = (b["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
+        string? Type(JsonArray points, int i) => (points.ElementAtOrDefault(i)?["rooms"] as JsonArray)?
+            .FirstOrDefault()?["room_type"]?.GetValue<string>();
+        return Enumerable.Range(0, Math.Max(left.Count, right.Count)).Select(i =>
+        {
+            var typeA = Type(left, i);
+            var typeB = Type(right, i);
+            var sameTypes = typeA != null && typeA == typeB &&
+                JsonNode.DeepEquals(left[i]?["map_point_type"], right[i]?["map_point_type"]);
+            var preBossRest = sameTypes && typeA == "rest_site" &&
+                (Type(left, i + 1) == "boss" || Type(right, i + 1) == "boss");
+            var coordinate = Coordinate(a, act, i);
+            return new RouteColumn(i, typeA != null, typeB != null, sameTypes &&
+                (preBossRest || coordinate != null && coordinate == Coordinate(b, act, i)));
+        }).ToArray();
+    }
+
+    internal static string DisplayBuild(JsonObject history) => PlayedBuild(history)?.Split('/')[0] ?? "Unknown";
+
     internal static int AscensionGroup(int value) => value switch { 0 => 0, >= 1 and <= 6 => 1, >= 7 and <= 10 => 2, _ => -1 };
 
     internal static string? PlayedBuild(JsonObject history)
