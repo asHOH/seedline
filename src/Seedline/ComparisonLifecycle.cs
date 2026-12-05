@@ -1,11 +1,57 @@
 using HarmonyLib;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace Seedline;
 
 internal static class ComparisonLifecycle
 {
+    private sealed class RoomRecord(JsonArray at, bool restoring)
+    {
+        internal JsonArray At { get; } = at;
+        internal bool Restoring = restoring;
+    }
+    private static readonly ConditionalWeakTable<AbstractRoom, RoomRecord> rooms = new();
+
+    internal static JsonArray? Location(RunState run, AbstractRoom? room = null)
+    {
+        room ??= run.CurrentRoom;
+        if (room != null && rooms.TryGetValue(room, out var saved)) return (JsonArray)saved.At.DeepClone();
+        if (run.MapPointHistory.Count <= run.CurrentActIndex || run.MapPointHistory[run.CurrentActIndex].Count == 0) return null;
+        var at = new JsonArray(run.CurrentActIndex, run.MapPointHistory[run.CurrentActIndex].Count - 1,
+            run.CurrentMapPointHistoryEntry!.Rooms.Count - 1);
+        if (room != null) rooms.AddOrUpdate(room, new((JsonArray)at.DeepClone(), false));
+        return at;
+    }
+
+    internal static bool IsReconstructing(RunState run) => run.CurrentRoom is { } room &&
+        rooms.TryGetValue(room, out var record) && record.Restoring;
+
+    [HarmonyPatch(typeof(RunManager), "EnterRoomInternal")]
+    private static class Room
+    {
+        private static void Prefix(RunManager __instance, AbstractRoom room, bool isRestoringRoomStackBase)
+        {
+            var run = __instance.DebugOnlyGetState();
+            if (run == null || RunCheckpoints.Find(run) == null || Location(run, room) is not { } at) return;
+            if (isRestoringRoomStackBase)
+            {
+                var index = run.CurrentMapPointHistoryEntry!.Rooms.FindLastIndex(r => r.RoomType == room.RoomType && r.ModelId == room.ModelId);
+                if (index >= 0) at[2] = index;
+            }
+            rooms.AddOrUpdate(room, new(at, isRestoringRoomStackBase));
+        }
+        private static void Postfix(AbstractRoom room, ref Task __result) => __result = Finish(__result, room);
+        private static async Task Finish(Task task, AbstractRoom room)
+        {
+            await task;
+            if (rooms.TryGetValue(room, out var record)) record.Restoring = false;
+        }
+    }
+
     internal static void EnterEnvironment(ComparisonState state, int reload)
     {
         var mods = ModManager.GetLoadedMods().Where(m => m.manifest != null).Select(m => m.manifest!).ToArray();

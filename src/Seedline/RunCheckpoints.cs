@@ -40,7 +40,10 @@ internal static class RunCheckpoints
         ModEntry.LogLoadedMods();
         CheckLiveScope(run);
         RunContent.Grant(run);
-        runs.Add(run, new CheckpointState(Guid.NewGuid(), run.Rng.StringSeed, new RandomState(run.Rng.StringSeed), RitsuBridge.Capture(run)));
+        runs.Add(run, new CheckpointState(Guid.NewGuid(), run.Rng.StringSeed, new RandomState(run.Rng.StringSeed), RitsuBridge.Capture(run))
+        {
+            Comparison = new(complete: true)
+        });
         ComparisonLifecycle.EnterEnvironment(Require(run).Comparison, 0);
         Log.Info($"Seedline: run state initialized; {Describe(run)}.");
         DecisionTrace.Record("run-start", () => new { run = Find(run)!.RunId, seed = run.Rng.StringSeed });

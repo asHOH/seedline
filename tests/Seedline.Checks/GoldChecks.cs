@@ -56,6 +56,7 @@ public static partial class Checks
             await CheckNeowRelicRandom();
             await CheckPermanentSelection();
             await CheckNonCombatPolicies();
+            await CheckComparisonCapture();
             await CheckCrystalSphere();
             await CheckPermanentGenerationPolicies();
             await CheckCombatStateFoundation();

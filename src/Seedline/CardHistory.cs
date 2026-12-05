@@ -54,6 +54,7 @@ internal sealed class CardHistory
 
     private sealed class AcquisitionBatch(AbstractModel? source = null)
     {
+        internal AbstractModel? Model => source;
         internal string? Source => source is CardModel card ? CardOccurrences.Info(card).Address : source?.Id.Entry;
         internal long? Ordinal;
         internal RandomAddress? Grant;
@@ -63,6 +64,7 @@ internal sealed class CardHistory
         internal int NextIndex(CardModel card) => source is Byrdine && card.IsUpgraded ? nextUpgradedIndex++ : nextIndex++;
     }
     private static readonly AsyncLocal<AcquisitionBatch?> batch = new();
+    internal static AbstractModel? AcquisitionSource => batch.Value?.Model;
 
     internal static void AddressGrant(CardModel[] cards, CheckpointState state, string fallbackSource)
     {

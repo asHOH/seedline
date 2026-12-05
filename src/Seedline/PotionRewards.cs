@@ -22,8 +22,9 @@ namespace Seedline;
 
 internal static class PotionRewards
 {
-    private sealed record Pending(CheckpointState Preview, string Source);
+    private sealed record Pending(CheckpointState Preview, string Source, string? Origin);
     private static readonly ConditionalWeakTable<PotionModel, Pending> pending = new();
+    internal static string? GrantOrigin(PotionModel potion) => pending.TryGetValue(potion, out var grant) ? grant.Origin : null;
 
     internal static PotionModel Draw(Player player, string source, IEnumerable<PotionModel> eligible,
         PotionRarity? fixedRarity = null, bool uniform = false, CheckpointState? preview = null)
@@ -69,7 +70,7 @@ internal static class PotionRewards
     }
 
     private static async Task<PotionProcureResult> Grant(Player player, string source, bool combat,
-        HashSet<string>? excluded = null, int slot = -1)
+        HashSet<string>? excluded = null, int slot = -1, string? origin = null)
     {
         var state = RunCheckpoints.Require((RunState)player.RunState);
         var rewards = new RewardState();
@@ -83,7 +84,7 @@ internal static class PotionRewards
         var eligible = PotionFactory.GetPotionOptions(player).Where(p => (!combat || p.CanBeGeneratedInCombat) &&
             (excluded == null || !excluded.Contains(p.Id.Entry)));
         var potion = Draw(player, source, eligible, preview: preview).ToMutable();
-        pending.Add(potion, new(preview, source));
+        pending.Add(potion, new(preview, source, origin));
         try
         {
             var result = await PotionCmd.TryToProcure(potion, player, slot);
@@ -162,31 +163,32 @@ internal static class PotionRewards
         private static bool Prefix(Alchemize __instance, ref Task __result)
         {
             if (RunScope.Bypasses(__instance.Owner.RunState)) return true;
-            __result = Play(__instance.Owner);
+            __result = Play(__instance);
             return false;
         }
-        private static async Task Play(Player player)
+        private static async Task Play(Alchemize source)
         {
+            var player = source.Owner;
             await CreatureCmd.TriggerAnim(player.Creature, "Cast", player.Character.CastAnimDelay);
-            await Grant(player, "effects", true);
+            await Grant(player, "effects", true, origin: source.Id.ToString());
         }
     }
 
-    private static async Task Fill(Player player)
+    private static async Task Fill(Player player, string origin)
     {
         while (player.HasOpenPotionSlots)
-            if (!(await Grant(player, "effects", false)).success)
+            if (!(await Grant(player, "effects", false, origin: origin)).success)
                 break;
     }
 
     [HarmonyPatch(typeof(EntropicBrew), "OnUse")]
     private static class BrewGrant
     {
-        private static bool Prefix(Creature? target, ref Task __result)
+        private static bool Prefix(EntropicBrew __instance, Creature? target, ref Task __result)
         {
             if (RunScope.IsBypassed) return true;
             ArgumentNullException.ThrowIfNull(target);
-            __result = Fill(target!.Player!);
+            __result = Fill(target!.Player!, __instance.Id.ToString());
             return false;
         }
     }
@@ -198,7 +200,7 @@ internal static class PotionRewards
         {
             if (RunScope.Bypasses(__instance.Owner.RunState)) return true;
             __instance.Flash();
-            __result = Fill(__instance.Owner);
+            __result = Fill(__instance.Owner, __instance.Id.ToString());
             return false;
         }
     }
@@ -222,7 +224,7 @@ internal static class PotionRewards
             var count = relic.DynamicVars[relic is AlchemicalCoffer ? "PotionSlots" : "Potions"].IntValue;
             var excluded = new HashSet<string>(StringComparer.Ordinal);
             for (var i = 0; i < count; i++)
-                await Grant(player, "generic", false, excluded, relic is AlchemicalCoffer ? originalSlots + i : -1);
+                await Grant(player, "generic", false, excluded, relic is AlchemicalCoffer ? originalSlots + i : -1, relic.Id.ToString());
         }
     }
 

@@ -47,6 +47,11 @@ public static partial class Checks
                     state.Random.Position(effects) == (blocked ? 0 : player.MaxPotionCount) &&
                     state.Random.Position(RandomAddress.For("potion rarity", "generic", "standard")) == 0,
                     $"{(brew ? "Brew" : "Frond")}/{blocked}: filling consumes only successful effects-source grants");
+                Assert(state.Comparison.Offers.All(o => o!["kind"]!.GetValue<string>() == "grant" &&
+                    o["source"]!.GetValue<string>() == (brew ? ModelDb.GetId<EntropicBrew>() : ModelDb.GetId<DelicateFrond>()).ToString() &&
+                    o["items"]![0]!["entry"]!.GetValue<string>().Contains("\"effects\"", StringComparison.Ordinal)) &&
+                    state.Comparison.Offers.Count == (blocked ? 1 : player.MaxPotionCount),
+                    "comparison records filling potions with their originating model and effects entry addresses");
                 if (blocked)
                     Assert(!player.Potions.Any() && JsonSerializer.Serialize(state.Rewards.Supplies) == before,
                         "Sozu-blocked filling preserves potion identity supplies");
@@ -76,6 +81,8 @@ public static partial class Checks
         await Play();
         Assert(live.Random.Position(effects) == 0 && JsonSerializer.Serialize(live.Rewards) == supplies,
             "Alchemize with full slots preserves effects rarity and identity progression");
+        Assert(live.Comparison.Offers.Last()!["actions"]![0]!["result"]!.GetValue<string>() == "failed",
+            "comparison records failed Alchemize acquisition without committing its preview");
         var preview = LastDecisionRecord("potion-generation");
         var grantResult = LastDecisionRecord("potion-grant-result");
         Assert((bool)preview["data"]!["preview"]! && !(bool)grantResult["data"]!["acquired"]! &&
@@ -85,6 +92,9 @@ public static partial class Checks
         var existing = owner.Potions.ToArray();
         await Play();
         var acquired = owner.Potions.Except(existing).Single();
+        Assert(live.Comparison.Offers.Last()!["source"]!.GetValue<string>() == ModelDb.GetId<Alchemize>().ToString() &&
+            live.Comparison.Offers.Last()!["actions"]![0]!["result"]!.GetValue<string>() == "success",
+            "comparison records successful durable Alchemize grants with the actual source");
         Assert(acquired.CanBeGeneratedInCombat && RewardEntries.Find(acquired) != null &&
             live.Random.Position(effects) == 1 && combatRng.Equals(combatRun.Rng.CombatPotionGeneration.ToSerializable()),
             "successful Alchemize grants an eligible addressed potion and preserves vanilla combat RNG");

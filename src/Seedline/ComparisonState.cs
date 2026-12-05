@@ -120,8 +120,7 @@ internal sealed class ComparisonState
                         _ = coord[0]!.GetValue<int>();
                         _ = coord[1]!.GetValue<int>();
                     }
-            if (offers.Any(o => o is not JsonObject))
-                throw new InvalidDataException("Invalid comparison offer.");
+            for (var index = 0; index < offers.Count; index++) ValidateOffer(offers[index], index);
             return new(root);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or NullReferenceException or FormatException)
@@ -130,4 +129,26 @@ internal sealed class ComparisonState
         }
     }
 
+    private static void ValidateOffer(JsonNode? node, int index)
+    {
+        if (node is not JsonObject offer || offer["items"] is not JsonArray items || offer["actions"] is not JsonArray actions ||
+            offer["kind"]?.GetValue<string>() is not ("reward" or "shop" or "shop_removal" or "fake_merchant" or "ancient" or "grant" or "transform" or "trade") ||
+            offer["state"]?.GetValue<string>() is not ("unresolved" or "closed" or "rerolled") ||
+            string.IsNullOrEmpty(offer["source"]?.GetValue<string>()) || string.IsNullOrEmpty(offer["address"]?.GetValue<string>()) ||
+            !offer.ContainsKey("at"))
+            throw new InvalidDataException("Invalid comparison offer.");
+        if (offer["at"] is { } at && (at.AsArray().Count != 3 || at.AsArray().Any(v => v!.GetValue<int>() < 0)))
+            throw new InvalidDataException("Invalid comparison location.");
+        foreach (var item in items)
+            if (item is not JsonObject value || !value.ContainsKey("value") ||
+                value["type"]?.GetValue<string>() is not ("card" or "relic" or "potion" or "gold" or "option" or "removal"))
+                throw new InvalidDataException("Invalid comparison item.");
+        foreach (var action in actions)
+            if (action is not JsonObject || action["order"]!.GetValue<int>() < 0 || action["items"] is not JsonArray selected ||
+                selected.Any(v => v!.GetValue<int>() < 0 || v.GetValue<int>() >= items.Count) ||
+                action["result"]?.GetValue<string>() is not ("success" or "skipped" or "failed" or "bought" or "combat_reward"))
+                throw new InvalidDataException("Invalid comparison action.");
+        if (offer["parent"] is { } parent && (parent["offer"]!.GetValue<int>() < 0 || parent["offer"]!.GetValue<int>() >= index))
+            throw new InvalidDataException("Invalid comparison parent.");
+    }
 }

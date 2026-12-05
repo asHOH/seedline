@@ -10,6 +10,8 @@ namespace Seedline;
 internal static class CombatGold
 {
     private static readonly ConditionalWeakTable<GoldReward, RandomAddress> sources = new();
+    private static readonly ConditionalWeakTable<GoldReward, RandomAddress> entries = new();
+    internal static string? Entry(GoldReward reward) => entries.TryGetValue(reward, out var entry) ? entry.Key : null;
     private static readonly AccessTools.FieldRef<GoldReward, int> amount =
         AccessTools.FieldRefAccess<GoldReward, int>("<Amount>k__BackingField");
 
@@ -31,8 +33,11 @@ internal static class CombatGold
                 return true;
             // A generated offer consumes once, whether collected or skipped.
             if (!__instance.IsPopulated)
-                amount(__instance) = RunCheckpoints.Require((RunState)__instance.Player.RunState).Random
-                    .NextIntInclusive(address, ____min, ____max);
+            {
+                var random = RunCheckpoints.Require((RunState)__instance.Player.RunState).Random;
+                entries.AddOrUpdate(__instance, address.At(random.Position(address)));
+                amount(__instance) = random.NextIntInclusive(address, ____min, ____max);
+            }
             return false;
         }
     }

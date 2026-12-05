@@ -123,4 +123,21 @@ public sealed class ComparisonTests
         json["environments"]![0]!["from"] = 1;
         Assert.Throws<InvalidDataException>(() => Read(json));
     }
+
+    [Theory]
+    [InlineData("kind", "\"unknown\"")]
+    [InlineData("state", "\"unknown\"")]
+    [InlineData("at", "[0,-1,0]")]
+    [InlineData("items", "[{\"type\":\"unknown\",\"value\":null}]")]
+    [InlineData("actions", "[{\"order\":0,\"items\":[1],\"result\":\"success\"}]")]
+    [InlineData("actions", "[{\"order\":-1,\"items\":[0],\"result\":\"success\"}]")]
+    [InlineData("parent", "{\"offer\":0}")]
+    public void InvalidOfferReferencesAreRejected(string field, string value)
+    {
+        var state = Started();
+        var offer = Offer();
+        offer[field] = JsonNode.Parse(value);
+        state.Offers.Add(offer);
+        Assert.Throws<InvalidDataException>(() => Read(state.ToJson()));
+    }
 }
