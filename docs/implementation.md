@@ -6,17 +6,38 @@ State and integration contracts for developers. See [Development](development.md
 
 ### State ownership
 
-`RunCheckpoints` snapshots counters, supplies, selection clocks, event state and removed-card history. `CombatStateScope` owns transient combat state rebuilt from checkpoints.
+| Owner | State |
+|---|---|
+| `RunCheckpoints` | Snapshots counters, supplies, selection clocks, event state and removed-card history. |
+| `CombatStateScope` | Transient combat state rebuilt from checkpoints. |
+| `CardOccurrences` | Binds logical card records to physical objects. |
+| `CardOffers` | Tracks offers and key assignment. |
+| `CardHistory` | Stores frozen removals. |
 
-`CardOccurrences` binds logical card records to physical objects. `CardOffers` tracks offers and key assignment. `CardHistory` stores frozen removals. Append saved card metadata after ordinary property IDs and before bit widths finalize so solo checksums and replays preserve it without shifting ordinary IDs. Exclude this local metadata from the multiplayer hash.
+Append saved card metadata after ordinary property IDs and before bit widths finalize so solo checksums and replays preserve it without shifting ordinary IDs. Exclude this local metadata from the multiplayer hash.
 
 ### Checkpoint contract
 
 Store vanilla, Seedline and required RitsuLib state in one checkpoint at the [modded save path](compatibility.md#saves), following the [saved-state guarantees](../design/DESIGN.md#saved-state).
 
-- Capture freezes all payloads. Restore independent state copies, preserving parent-event reconstruction. Reload-count rewrites preserve the loaded snapshot.
-- Load all payloads from the same primary or backup. Recover from a complete backup only when the primary is missing, empty or has malformed JSON syntax.
-- Reject missing/incompatible required state, invalid run data or incompatible game version/setup, preserving files. Required capture/write/restore failures abort, preserving prior checkpoints. Emit `Saved` only after successful writing.
+#### Capture and restore
+
+- Capture freezes all payloads.
+- Restore independent state copies, preserving parent-event reconstruction.
+- Reload-count rewrites preserve the loaded snapshot.
+
+#### Loading and recovery
+
+- Load all payloads from the same primary or backup.
+- Recover from a complete backup only when the primary is missing, empty or has malformed JSON syntax.
+
+#### Failure handling
+
+- Reject missing/incompatible required state, invalid run data or incompatible game version/setup, preserving files.
+- Required capture/write/restore failures abort, preserving prior checkpoints.
+- Emit `Saved` only after successful writing.
+
+#### Save files and cloud operations
 
 Delegate discovery, deletion, completed-run cleanup and cloud operations to game facilities. Ordinary cloud writes exclude `.backup`. Single-file `CloudSaveStore.OverwriteCloudWithLocal` bypasses backup/repair filtering.
 
@@ -24,23 +45,35 @@ Delegate discovery, deletion, completed-run cleanup and cloud operations to game
 
 Mark newly recorded Seedline histories with the optional `seedline` JSON boolean, using captured checkpoint state to identify activation.
 
+See [Run history recording](history-recording.md) for comparison data, its schema and capture hooks.
+
 ## Mod integration
 
 Allow altered relic and card pool sizes.
 
 Bypass multiplayer, Blitz, Daily and unsupported [custom-run modifiers](../design/DESIGN.md#custom-run-modifiers).
 
-Preserve save-only modifier payloads until their owning mod consumes them before run setup. Seedline envelopes require strict loading. Reject unsupported modifiers added mid-run at capture.
+- Preserve save-only modifier payloads until their owning mod consumes them before run setup.
+- Seedline envelopes require strict loading.
+- Reject unsupported modifiers added mid-run at capture.
 
 ### RitsuLib
 
-Support current-schema run/player `RunSavedData` slots. Exclude model-attached data, slot migrations, custom pile behavior and compatibility with other mods. Apply the [untested-version warning](compatibility.md#ritsulib) once per session. Activation and checkpoint validation remain required.
-
-- Envelope presence must match activation, including empty envelopes.
-- Write captured bytes before RitsuLib's injection context and reattach the selected payload after its primary reread.
-- Validate live slot values before setup because retained JSON can conceal failed imports.
+Support current-schema run/player `RunSavedData` slots. Exclude model-attached data, slot migrations, custom pile behavior and compatibility with other mods.
 
 RitsuLib does not change Seedline's RNG behavior or state format.
+
+#### Activation and validation
+
+- Apply the [untested-version warning](compatibility.md#ritsulib) once per session.
+- Activation and checkpoint validation remain required.
+- Envelope presence must match activation, including empty envelopes.
+- Validate live slot values before setup because retained JSON can conceal failed imports.
+
+#### Payload integration
+
+- Write captured bytes before RitsuLib's injection context.
+- Reattach the selected payload after its primary reread.
 
 ### Modded characters
 

@@ -2,9 +2,19 @@
 
 Ranking for the [card processing order policy](DESIGN.md#card-processing-order).
 
+## Applying the ranking
+
+1. Identify the comparisons required by the source policy. [Transformation batches](#identity-only-order) use identity-only order; [combat routing](DESIGN.md#combat-card-routing) uses state comparisons for equivalence, excluding origin.
+2. Establish the [property scope](#property-scope), including its exclusions.
+3. Follow the [comparison stages](#comparison-order). The source policy determines how the resulting rank is used, such as least-useful-first or most-useful-first [combat key assignment](DESIGN.md#combat-card-key-assignment).
+
 ## Property scope
 
-**Lasting properties** are current card properties with modifiers that survive turn boundaries until this instance's next play within the combat. Include card-specific effects such as Bookmark and upgraded Enlightenment, and persistent shared effects such as Spiked Gauntlets' +1 Power cost and Corruption's free Skills. Exclude shared charges another card can consume, including Pounce's next-Skill discount. Burst and Echo Form contribute no replay; Ringing Triangle contributes no Retain.
+**Lasting properties** are current card properties with modifiers that survive turn boundaries until this instance's next play within the combat.
+
+- Include card-specific effects such as Bookmark and upgraded Enlightenment, and persistent shared effects such as Spiked Gauntlets' +1 Power cost and Corruption's free Skills.
+- Exclude shared charges another card can consume, including Pounce's next-Skill discount.
+- Burst and Echo Form contribute no replay; Ringing Triangle contributes no Retain.
 
 **Turn effects** expire at a turn boundary, such as unupgraded Enlightenment. Stages 4–5 include them explicitly.
 
@@ -44,7 +54,13 @@ Rank these Skills as **Other Attack**: Blade Dance, Bouncing Flask, Darkness, De
 
 ### 2. Replay
 
-Replay `r` counts extra plays. For Curses, Quests and Statuses, compare [identity rank](#identity-and-rarity-ranks) first, then ascending replay count. Compare `r` normally for other cards and `(r - 1) / 2` for promoted starter Strikes/Defends. Preserve fractions: `1, 2, 3` becomes `0, 0.5, 1`.
+Replay `r` counts extra plays.
+
+| Cards | Comparison |
+|---|---|
+| Curses, Quests and Statuses | [Identity rank](#identity-and-rarity-ranks) first, then ascending replay count. |
+| Promoted starter Strikes/Defends | `(r - 1) / 2`. Preserve fractions, so `1, 2, 3` becomes `0, 0.5, 1`. |
+| Other cards | Compare `r` normally. |
 
 ### 3. Within-category order
 
@@ -56,10 +72,16 @@ Curses, Quests and Statuses use the [identity ranks](#identity-and-rarity-ranks)
 | 2 | Star cost | `(absent = 0) < X < 1 < 2 < ...` |
 | 3 | Rarity band | Below Rare < Rare or higher in the rarity rank. |
 | 4 | Energy cost | `0 < X < 1 < 2 < Slither < 3 < ...`; Slither uses this fixed tier. |
-| 5 | Draw effect | `absent < only delayed < present`. Present draws immediately on play, including zero-amount draws, Compile Driver, active Swift and Mad Science with Wisdom. Only delayed draws through a granted power or later trigger, with no immediate draw, including Machine Learning, Ennui, Predator and Dark Embrace. Absent has neither. Pile reordering and expired Swift contribute no draw. |
+| 5 | Draw effect | `absent < only delayed < present`; [definitions below](#draw-effect). |
 | 6 | Rarity | [Rarity rank](#identity-and-rarity-ranks). |
 | 7 | Pool | character < colorless; Event and Token pools count as colorless. |
 | 8 | Identity | Fixed English alphabetical order, then card ID. |
+
+#### Draw effect
+
+- **Present** draws immediately on play, including zero-amount draws, Compile Driver, active Swift and Mad Science with Wisdom.
+- **Only delayed** draws through a granted power or later trigger, with no immediate draw, including Machine Learning, Ennui, Predator and Dark Embrace.
+- **Absent** has neither. Pile reordering and expired Swift contribute no draw.
 
 ### 4. Copy state
 
@@ -85,11 +107,17 @@ Curses, Quests and Statuses use the [identity ranks](#identity-and-rarity-ranks)
 
 Carried values include Genetic Algorithm's Block, Show Off's Aim, and damage accumulated by The Scythe, Sovereign Blade, Rampage, Claw, Maul, Kingly Punch, Thrash and Wither.
 
-**Upgrade state:** unupgraded = currently unupgraded with no restoration pending; temporarily downgraded = currently downgraded with restoration pending. Exact current upgrade level breaks ties within the upgraded tier.
+**Upgrade state**
 
-Rows 12b–12c recalculate costs with turn-limited modifiers included, preserving modifier application order. Row 13 covers Hand Trick's temporary Sly. Per-card temporary Retain has no source in v0.114.0, and whole-hand retention does not qualify.
+- Unupgraded = currently unupgraded with no restoration pending.
+- Temporarily downgraded = currently downgraded with restoration pending.
+- Exact current upgrade level breaks ties within the upgraded tier.
 
-Row 14 uses the resulting energy cost under [lasting properties](#property-scope), including Slither before its first roll and after later overrides.
+**Turn effects and lasting costs**
+
+- Rows 12b–12c recalculate costs with turn-limited modifiers included, preserving modifier application order.
+- Row 13 covers Hand Trick's temporary Sly. Per-card temporary Retain has no source in v0.114.0, and whole-hand retention does not qualify.
+- Row 14 uses the resulting energy cost under [lasting properties](#property-scope), including Slither before its first roll and after later overrides.
 
 ### 5. Tie-breaks
 

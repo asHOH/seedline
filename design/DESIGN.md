@@ -2,7 +2,9 @@
 
 **Reading guide:**
 
-Find source policies in the [Architecture overview](#architecture-overview); compare rarity and identity sharing in [Generation sharing](#generation-sharing).
+Start with [Goals](#goals-and-principles), [Scope](#scope) and [Global rules](#global-rules), which apply across source policies. [Document hierarchy](#document-hierarchy) explains how the rule layers fit together.
+
+Find source policies in the [Architecture overview](#architecture-overview). Its [dependency paths](#dependency-paths) connect policies to their shared rules and mechanisms; [Generation sharing](#generation-sharing) compares rarity and identity sharing.
 
 See [Reference](#reference) for deviation grading, supporting analysis and rejected alternatives, [Research](../research/README.md) for methods, and [Appendix](#appendix-vanilla-mechanics) for vanilla mechanics.
 
@@ -165,6 +167,17 @@ The mod aligns corresponding opportunities across same-seed runs through address
 | Card piles | [Card shuffling](#card-shuffling); [random pile insertion](#random-pile-insertion). |
 | Random selection | [Combat cards](#random-combat-card-selection); [Thieving Hopper](#thieving-hopper); [enemy targets](#random-enemy-targets). |
 | Generation and effects | [Card generation and transformations](#combat-card-generation-and-transformations); [random energy costs](#random-energy-costs); [random orb types](#random-orb-types); [potion-generated cards](#potion-generated-cards). |
+
+### Dependency paths
+
+| Topic | Reading order |
+|---|---|
+| Sequence-backed rewards | [Entry addresses](#entry-addresses) → [filtered draws](#filtered-draws) → [rarity and identity sequences](#rarity-and-identity-sequences). |
+| Permanent card state | [Card identifiers](#card-identifiers) → [occurrence addresses](#card-occurrence-addresses) → [card keys](#card-keys) → [card lifetime](#out-of-combat-card-lifetime). |
+| Combat card state | [Card identifiers](#card-identifiers) → [card keys](#card-keys) → [processing order](#card-processing-order) → [key assignment](#combat-card-key-assignment) → [selection state](#combat-card-selection-state). |
+| Clock-based card selection | Permanent or combat card state above → [persistent clocks](#persistent-clocks) → [permanent selection](#persistent-selection) or [combat selection](#random-combat-card-selection). |
+| Player-selected cards | Permanent or combat card state above → [equivalence](#card-equivalence) → [persistent clocks](#persistent-clocks) → [routing](#routing) → [out-of-combat](#out-of-combat-card-routing) or [combat routing](#combat-card-routing). |
+| Card shuffling | [Card identifiers](#card-identifiers) → [card keys](#card-keys) → [processing order](#card-processing-order) → [key assignment](#combat-card-key-assignment) → [shuffling](#card-shuffling). |
 
 ### Generation sharing
 
