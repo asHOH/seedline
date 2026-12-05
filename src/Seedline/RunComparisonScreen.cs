@@ -215,12 +215,14 @@ internal sealed class RunComparisonScreen
         }
         var relics = Pair();
         body.AddChild(relics);
-        Relics(a, 0, Gold, relics);
-        Relics(b, 1, Blue, relics);
+        var relicSlots = RunComparisonInventory.Align(a.Json, b.Json, "relic");
+        Relics(a, 0, Gold, relics, relicSlots);
+        Relics(b, 1, Blue, relics, relicSlots);
         var decks = Pair();
         body.AddChild(decks);
-        Deck(a, 0, Gold, decks);
-        Deck(b, 1, Blue, decks);
+        var cardSlots = RunComparisonInventory.AlignCards(a.Json, b.Json);
+        Deck(a, 0, Gold, decks, cardSlots);
+        Deck(b, 1, Blue, decks, cardSlots);
     }
 
     private static void Summary(SavedRun run, SavedRun other, Color color, OptionButton picker, HBoxContainer metrics)
@@ -409,26 +411,28 @@ internal sealed class RunComparisonScreen
 
     private static Player Owner(SavedRun run) => Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character), UnlockState.all, run.History.Players[0].Id);
 
-    private void Relics(SavedRun run, int side, Color color, HBoxContainer row)
+    private void Relics(SavedRun run, int side, Color color, HBoxContainer row, RunComparisonInventory.Slot[] slots)
     {
         var column = Column(2);
         column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(column);
         var saved = run.History.Players[0].Relics.ToArray();
         column.AddChild(Text($"Relics  ·  {saved.Length}", 23, color));
-        var flow = new HFlowContainer();
+        var flow = new GridContainer { Name = $"RelicSlots{side}", Columns = 11 };
         flow.AddThemeConstantOverride("h_separation", 1);
         flow.AddThemeConstantOverride("v_separation", 0);
         column.AddChild(flow);
         var owner = Owner(run);
         var models = saved.Select(RelicModel.FromSerializable).ToList();
-        foreach (var model in models)
+        foreach (var (slot, slotIndex) in slots.Select((s, i) => (s, i)))
         {
-            model.Owner = owner;
-            var holder = NRelicBasicHolder.Create(model)!;
-            var frame = new PanelContainer { CustomMinimumSize = new(56, 56) };
+            var frame = new PanelContainer { Name = $"RelicSlot{side}_{slotIndex}", CustomMinimumSize = new(68, 68) };
             frame.AddThemeStyleboxOverride("panel", ItemStyle());
             flow.AddChild(frame);
+            if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame); continue; }
+            var model = models[index];
+            model.Owner = owner;
+            var holder = NRelicBasicHolder.Create(model)!;
             frame.AddChild(holder);
             holder.Name = $"Relic{side}_{model.Id.Entry}";
             var item = new ItemNode(side, model.Id.ToString(), frame, [model.FloorAddedToDeck]);
@@ -440,30 +444,34 @@ internal sealed class RunComparisonScreen
         }
     }
 
-    private void Deck(SavedRun run, int side, Color color, HBoxContainer row)
+    private void Deck(SavedRun run, int side, Color color, HBoxContainer row, RunComparisonInventory.CardSlot[] slots)
     {
         var column = Column(2);
         column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(column);
         var saved = run.History.Players[0].Deck.ToArray();
         column.AddChild(Text($"Deck  ·  {saved.Length}", 23, color));
-        var grid = new GridContainer { Columns = 3 };
-        grid.AddThemeConstantOverride("h_separation", 12);
+        var grid = new GridContainer { Name = $"CardSlots{side}", Columns = 3 };
+        grid.AddThemeConstantOverride("h_separation", 6);
         grid.AddThemeConstantOverride("v_separation", 0);
         column.AddChild(grid);
         var owner = Owner(run);
         var models = new List<CardModel>();
-        foreach (var group in saved.GroupBy(c => c))
+        foreach (var (slot, slotIndex) in slots.Select((s, i) => (s, i)))
         {
-            var model = CardModel.FromSerializable(group.Key);
+            var frame = new PanelContainer { Name = $"CardSlot{side}_{slotIndex}", CustomMinimumSize = new(270, 40), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            frame.AddThemeStyleboxOverride("panel", ItemStyle());
+            grid.AddChild(frame);
+            var indices = side == 0 ? slot.A : slot.B;
+            if (indices.Length == 0) { EmptySlot(frame); continue; }
+            var group = indices.Select(i => saved[i]).ToArray();
+            var card = group[0];
+            var model = CardModel.FromSerializable(card);
             model.Owner = owner;
             models.Add(model);
             var floors = group.Where(c => c.FloorAddedToDeck.HasValue).Select(c => c.FloorAddedToDeck!.Value).Distinct().ToArray();
-            var entry = NDeckHistoryEntry.Create(model, group.Count(), floors);
+            var entry = NDeckHistoryEntry.Create(model, group.Length, floors);
             entry.Name = $"Card{side}_{models.Count}_{model.Id.Entry}";
-            var frame = new PanelContainer { CustomMinimumSize = new(280, 40), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            frame.AddThemeStyleboxOverride("panel", ItemStyle());
-            grid.AddChild(frame);
             frame.AddChild(entry);
             var item = new ItemNode(side, model.Id.ToString(), frame, floors);
             items.Add(item);
@@ -490,6 +498,17 @@ internal sealed class RunComparisonScreen
             foreach (var item in items.Where(i => i.Side == map.Side && i.Floors.Contains(map.Floor))) Highlight(item);
     }
 
+    private static void EmptySlot(PanelContainer frame)
+    {
+        frame.MouseFilter = Control.MouseFilterEnum.Ignore;
+        frame.SetMeta("vacant", true);
+        var dot = Text("·", 24, new Color("66717d"));
+        dot.Name = "EmptySlotDot";
+        dot.HorizontalAlignment = HorizontalAlignment.Center;
+        dot.VerticalAlignment = VerticalAlignment.Center;
+        frame.AddChild(dot);
+    }
+
     private void HighlightItem(ItemNode selected)
     {
         ResetHighlights();
@@ -514,7 +533,7 @@ internal sealed class RunComparisonScreen
     private static string Date(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
     private static VBoxContainer Column(int gap) { var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Row(int gap) { var box = new HBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
-    private static HBoxContainer Pair() => Row(32);
+    private static HBoxContainer Pair() => Row(80);
 
     private static TextureRect Icon(Texture2D texture, string tooltip) => new()
     {

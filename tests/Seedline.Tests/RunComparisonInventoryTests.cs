@@ -1,0 +1,178 @@
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace Seedline.Tests;
+
+public class RunComparisonInventoryTests
+{
+    private static JsonObject History(string type, params JsonObject[] items) => new()
+    {
+        ["players"] = new JsonArray(new JsonObject { [type == "card" ? "deck" : "relics"] = new JsonArray(items.Select(i => (JsonNode)i).ToArray()) }),
+        ["map_point_history"] = new JsonArray(new JsonArray()),
+        ["seedline_comparison"] = new JsonObject { ["offers"] = new JsonArray() }
+    };
+
+    private static JsonObject Card(string entry, string id = "CARD.STRIKE", int floor = 2) => new()
+    {
+        ["id"] = id, ["floor_added_to_deck"] = floor,
+        ["props"] = new JsonObject { ["strings"] = new JsonArray(new JsonObject
+        { ["name"] = "SeedlineOccurrence", ["value"] = new JsonObject { ["Address"] = entry }.ToJsonString() }) }
+    };
+
+    private static void Offer(JsonObject h, string address, string kind, string type, params (string Entry, string Id, int Slot)[] items)
+    {
+        h["seedline_comparison"]!["offers"]!.AsArray().Add(new JsonObject
+        {
+            ["address"] = address, ["kind"] = kind, ["at"] = new JsonArray(0, 1, 0),
+            ["items"] = new JsonArray(items.Select(i => (JsonNode)new JsonObject
+            { ["type"] = type, ["entry"] = i.Entry, ["slot"] = i.Slot, ["value"] = new JsonObject { ["id"] = i.Id } }).ToArray()),
+            ["actions"] = new JsonArray(new JsonObject { ["order"] = 1, ["result"] = "success",
+                ["items"] = new JsonArray(items.Select((_, i) => (JsonNode)JsonValue.Create(i)!).ToArray()) })
+        });
+    }
+
+    [Fact]
+    public void StartingCardsStayStackedAndUpgradesStaySeparate()
+    {
+        var a = History("card", Card("start-0"), Card("start-1"), Card("start-2"), Card("start-3"), Card("start-4"));
+        a["players"]![0]!["deck"]![4]!["current_upgrade_level"] = 1;
+        var b = (JsonObject)a.DeepClone();
+        var slots = RunComparisonInventory.AlignCards(a, b);
+        Assert.Equal(2, slots.Length);
+        Assert.Equal(4, slots[0].A.Length); Assert.Equal(4, slots[0].B.Length);
+        Assert.Single(slots[1].A);
+    }
+
+    [Fact]
+    public void StacksTakePriorityOverConflictingRewardCorrespondences()
+    {
+        var a = History("card", Card("a"), Card("b"));
+        var b = History("card", Card("a"), Card("c", "CARD.OTHER"));
+        Offer(a, "reward-0", "reward", "card", ("a", "CARD.STRIKE", 0));
+        Offer(a, "reward-1", "reward", "card", ("b", "CARD.STRIKE", 0));
+        Offer(b, "reward-0", "reward", "card", ("a", "CARD.STRIKE", 0));
+        Offer(b, "reward-1", "reward", "card", ("c", "CARD.OTHER", 1));
+        var slots = RunComparisonInventory.AlignCards(a, b);
+        Assert.Equal(2, slots.Length);
+        Assert.Contains(slots, s => s.A.Length == 2 && s.B.SequenceEqual(new[] { 0 }));
+        Assert.Contains(slots, s => s.A.Length == 0 && s.B.SequenceEqual(new[] { 1 }));
+    }
+
+    [Fact]
+    public void DifferentRewardChoicesAlignDespiteDifferentFloorsAndIdentities()
+    {
+        var a = History("card", Card("entry-a", "CARD.A"));
+        var b = History("card", Card("entry-b", "CARD.B", 7));
+        Offer(a, "reward-0", "reward", "card", ("entry-a", "CARD.A", 0));
+        Offer(b, "reward-0", "reward", "card", ("entry-b", "CARD.B", 1));
+        var slot = Assert.Single(RunComparisonInventory.Align(a, b, "card"));
+        Assert.Equal(0, slot.A); Assert.Equal(0, slot.B);
+        var stack = Assert.Single(RunComparisonInventory.AlignCards(a, b));
+        Assert.Single(stack.A); Assert.Single(stack.B);
+    }
+
+    [Fact]
+    public void UnrelatedAddressesDoNotEstablishMatchesEvenWhenCardsStack()
+    {
+        var a = History("card", Card("a"), Card("b"));
+        var b = History("card", Card("c"));
+        Offer(a, "reward-0", "reward", "card", ("a", "CARD.STRIKE", 0));
+        Offer(a, "reward-1", "reward", "card", ("b", "CARD.STRIKE", 0));
+        Offer(b, "reward-2", "reward", "card", ("c", "CARD.STRIKE", 0));
+        var slots = RunComparisonInventory.Align(a, b, "card");
+        Assert.Equal(3, slots.Length);
+        Assert.All(slots, s => Assert.True(s.A == null || s.B == null));
+        var stacks = RunComparisonInventory.AlignCards(a, b);
+        Assert.Equal(2, stacks.Length);
+        Assert.Contains(stacks, s => s.A.Length == 2 && s.B.Length == 0);
+    }
+
+    [Fact]
+    public void ShopSlotsLeaveHolesAndRemovedCardsAreNotInvented()
+    {
+        var a = History("card", Card("a"), Card("b"));
+        var b = History("card", Card("b"), Card("c"));
+        foreach (var h in new[] { a, b }) Offer(h, "shop-0", "shop", "card",
+            ("a", "CARD.STRIKE", 0), ("b", "CARD.STRIKE", 1), ("c", "CARD.STRIKE", 2));
+        var slots = RunComparisonInventory.Align(a, b, "card");
+        Assert.Equal(3, slots.Length);
+        Assert.Single(slots, s => s.A != null && s.B != null);
+        Assert.Single(slots, s => s.A == null);
+        Assert.Single(slots, s => s.B == null);
+    }
+
+    [Fact]
+    public void MultiPickRewardsMatchSharedEntryBeforeOtherChoices()
+    {
+        var a = History("card", Card("a"), Card("b"));
+        var b = History("card", Card("b"), Card("c"));
+        foreach (var h in new[] { a, b }) Offer(h, "reward-0", "reward", "card",
+            ("a", "CARD.STRIKE", 0), ("b", "CARD.STRIKE", 1), ("c", "CARD.STRIKE", 2));
+        var slots = RunComparisonInventory.Align(a, b, "card");
+        Assert.Equal(2, slots.Length);
+        Assert.Contains(slots, s => s.A == 1 && s.B == 0);
+        Assert.Contains(slots, s => s.A == 0 && s.B == 1);
+    }
+
+    [Fact]
+    public void RelicsJoinTheirOwnAcquisitionsThenAlignRewardAddresses()
+    {
+        var a = History("relic", new JsonObject { ["id"] = "RELIC.A", ["floor_added_to_deck"] = 2 });
+        var b = History("relic", new JsonObject { ["id"] = "RELIC.B", ["floor_added_to_deck"] = 5 });
+        Offer(a, "chest-0", "reward", "relic", ("a", "RELIC.A", 0));
+        Offer(b, "chest-0", "reward", "relic", ("b", "RELIC.B", 0));
+        b["seedline_comparison"]!["offers"]![0]!["at"]![1] = 4;
+        var slot = Assert.Single(RunComparisonInventory.Align(a, b, "relic"));
+        Assert.Equal(0, slot.A); Assert.Equal(0, slot.B);
+    }
+
+    [Fact]
+    public void FailedPurchasesAndMissingProvenanceCannotCreateMatches()
+    {
+        var a = History("relic", new JsonObject { ["id"] = "RELIC.A", ["floor_added_to_deck"] = 2 });
+        var b = (JsonObject)a.DeepClone();
+        foreach (var h in new[] { a, b })
+        {
+            Offer(h, "shop-0", "shop", "relic", ("a", "RELIC.A", 0));
+            h["seedline_comparison"]!["offers"]![0]!["actions"]![0]!["result"] = "failed";
+        }
+        Assert.Equal(2, RunComparisonInventory.Align(a, b, "relic").Length);
+    }
+
+    [Theory]
+    [InlineData("RELIC.BURNING_BLOOD", 1)]
+    [InlineData("RELIC.UNKNOWN", 2)]
+    public void OnlyVerifiedStartingRelicsMatchWithoutOffers(string id, int slots)
+    {
+        var a = History("relic", new JsonObject { ["id"] = id, ["floor_added_to_deck"] = 1 });
+        a["players"]![0]!["character"] = "CHARACTER.IRONCLAD";
+        Assert.Equal(slots, RunComparisonInventory.Align(a, (JsonObject)a.DeepClone(), "relic").Length);
+    }
+
+    [Theory]
+    [InlineData("comparison-histories")]
+    [InlineData("a9-a10-histories")]
+    public void RealFixturesKeepEveryInventoryItemOnceAndSwapSymmetrically(string directory)
+    {
+        var h = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, directory), "*.run")
+            .Order().Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
+        foreach (var type in new[] { "card", "relic" })
+        {
+            var slots = RunComparisonInventory.Align(h[0], h[1], type);
+            var reverse = RunComparisonInventory.Align(h[1], h[0], type);
+            Assert.Equal(slots.Select(s => (s.A, s.B)), reverse.Select(s => (s.B, s.A)));
+            var field = type == "card" ? "deck" : "relics";
+            Assert.Equal(Enumerable.Range(0, h[0]["players"]![0]![field]!.AsArray().Count), slots.Where(s => s.A != null).Select(s => s.A!.Value).Order());
+            Assert.Equal(Enumerable.Range(0, h[1]["players"]![0]![field]!.AsArray().Count), slots.Where(s => s.B != null).Select(s => s.B!.Value).Order());
+            Assert.Contains(slots, s => s.A != null && s.B != null);
+            Assert.Contains(slots, s => s.A == null || s.B == null);
+            if (type != "card") continue;
+            var stacks = RunComparisonInventory.AlignCards(h[0], h[1]);
+            var reversedStacks = RunComparisonInventory.AlignCards(h[1], h[0]);
+            Assert.Equal(stacks.Select(s => (string.Join(',', s.A), string.Join(',', s.B))), reversedStacks.Select(s => (string.Join(',', s.B), string.Join(',', s.A))));
+            Assert.Equal(Enumerable.Range(0, h[0]["players"]![0]![field]!.AsArray().Count), stacks.SelectMany(s => s.A).Order());
+            Assert.Equal(Enumerable.Range(0, h[1]["players"]![0]![field]!.AsArray().Count), stacks.SelectMany(s => s.B).Order());
+            Assert.Contains(stacks, s => s.A.Length == 4);
+        }
+    }
+}

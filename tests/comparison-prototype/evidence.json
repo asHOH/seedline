@@ -11,9 +11,9 @@
       2560,
       1440
     ],
-    "rendered_ui_checks": 51,
+    "rendered_ui_checks": 63,
     "in_engine_checks": 7034,
-    "unit_tests": 130
+    "unit_tests": 143
   },
   "runs": [
     {
@@ -59,7 +59,9 @@
     "layout_units": "Godot viewport pixels at 1920x1080",
     "card_columns_per_run": 3,
     "frozen_routes": true,
-    "prototype_dll_sha256": "B4EFD46EA01F664906ACF7F21F3B2D2548558D1356E97CFC011B587BB62AEB7D",
-    "previous_commit": "4a9a34c0de47e801b22d1e5a7c0f87b72c552df8"
+    "prototype_dll_sha256": "D88231A22870F63426677A8E388FDE1F39736FA1B5017C5E96DEF119E2FB8ABB",
+    "previous_commit": "eaa81e649e24f05163dec882dcf0057dd675d976",
+    "inventory_alignment": "Reward-offer addresses and shop slots, preserving card stacks",
+    "empty_slots": "Muted dots"
   }
 }

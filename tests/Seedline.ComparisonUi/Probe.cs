@@ -40,9 +40,14 @@ public static class Probe
         await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         Check(Tree.Root.GetTexture().GetImage().SavePng(Path.Combine(root, name + ".png")) == Error.Ok, name + " screenshot");
     }
-    private static void Move(Vector2 point) => Tree.Root.PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
+    private static void Move(Vector2 point)
+    {
+        Tree.Root.WarpMouse(point);
+        Tree.Root.PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
+    }
     private static async Task Hover(Control control, string name)
     {
+        Tree.Root.GrabFocus(); await Delay(.2);
         Move(new(20, 20)); await Delay(.2);
         Move(control.GetGlobalRect().GetCenter()); await Delay(.8);
         await Screenshot(name);
@@ -99,8 +104,9 @@ public static class Probe
             Check(!all.Any(c => c.Name == "FloorLabel"), "route nodes have no floor labels");
             var frames = all.OfType<PanelContainer>().Where(c => c.GetChildren().Any(n => n is NDeckHistoryEntry or NRelicBasicHolder)).ToArray();
             Check(frames.All(c => c.GetThemeStylebox("panel") is StyleBoxFlat s && s.BgColor.A == 0 && s.BorderWidthLeft == 0), "cards and relics are borderless at rest");
-            Check(all.OfType<GridContainer>().All(c => c.Columns == 3), "each deck has three columns");
+            Check(all.OfType<GridContainer>().Where(c => c.Name.ToString().StartsWith("CardSlots")).All(c => c.Columns == 3), "each deck has three columns");
             var recorded = files.Order().Select(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
+            CheckInventorySlots(screen, recorded);
             var routeColumns = Enumerable.Range(0, 3).Select(act => RunComparisonData.RouteColumns(recorded[0], recorded[1], act)).ToArray();
             var expectedNodes = routeColumns.Sum(cols => cols.Sum(c => (c.HasA ? 1 : 0) + (c.HasB ? 1 : 0) - (c.Shared ? 1 : 0)));
             Check(all.OfType<NMapPointHistoryEntry>().Count() == expectedNodes, "shared nodes render once");
@@ -209,12 +215,51 @@ public static class Probe
         var cols = RunComparisonData.RouteColumns(records[0], records[1], 2);
         Check(cols[^2].Shared && !cols[^1].HasA && cols[^1].HasB, "first Act 3 boss shared and second boss only belongs to A10");
         var all = Descendants(screen).ToArray();
-        Check(all.OfType<GridContainer>().All(c => c.Columns == 3), "each deck has three columns");
+        Check(all.OfType<GridContainer>().Where(c => c.Name.ToString().StartsWith("CardSlots")).All(c => c.Columns == 3), "each deck has three columns");
+        CheckInventorySlots(screen, records);
         await Screenshot("overview");
         await CheckFrozen(screen);
         await Hover(all.OfType<Control>().Single(c => c.Name == $"SharedMap_2_{cols.Length - 2}"), "first-boss-hover");
         Check(Descendants(Tree.Root).OfType<NMapPointHistoryHoverTip>().Count(c => c.IsVisibleInTree()) == 2, "first boss hover preserves both histories");
         await Hover(all.OfType<NMapPointHistoryEntry>().Single(c => c.Name == $"Map1_2_{cols[^1].B}"), "second-boss-hover");
+    }
+
+    private static void CheckInventorySlots(Control screen, System.Text.Json.Nodes.JsonObject[] records)
+    {
+        var all = Descendants(screen).OfType<Control>().ToArray();
+        foreach (var (type, prefix) in new[] { ("card", "Card"), ("relic", "Relic") })
+        {
+            var expected = type == "card"
+                ? RunComparisonInventory.AlignCards(records[0], records[1]).Select(s => (HasA: s.A.Length > 0, HasB: s.B.Length > 0)).ToArray()
+                : RunComparisonInventory.Align(records[0], records[1], type).Select(s => (HasA: s.A != null, HasB: s.B != null)).ToArray();
+            var grids = Enumerable.Range(0, 2).Select(side => (GridContainer)all.Single(c => c.Name == $"{prefix}Slots{side}")).ToArray();
+            Check(grids.All(g => g.GetChildCount() == expected.Length), $"{type} grids reserve identical slot counts");
+            var blank = false;
+            for (var i = 0; i < expected.Length; i++)
+            {
+                var a = grids[0].GetChild<Control>(i); var b = grids[1].GetChild<Control>(i);
+                if (Math.Abs(a.GlobalPosition.Y - b.GlobalPosition.Y) > 1 || Math.Abs(a.Position.X - b.Position.X) > 1)
+                    throw new Exception($"{type} slot {i} is not aligned");
+                if ((!a.HasMeta("vacant")) != expected[i].HasA || (!b.HasMeta("vacant")) != expected[i].HasB)
+                    throw new Exception($"{type} slot {i} has incorrect vacancy");
+                foreach (var empty in new[] { a, b }.Where(c => c.HasMeta("vacant")))
+                    if (empty.GetNode<Label>("EmptySlotDot").Text != "·" || empty.MouseFilter != Control.MouseFilterEnum.Ignore)
+                        throw new Exception($"{type} empty slot is missing its noninteractive dot");
+                blank |= a.HasMeta("vacant") || b.HasMeta("vacant");
+            }
+            Check(true, $"{type} counterparts occupy corresponding positions");
+            Check(blank, $"{type} unmatched acquisitions leave vacant slots");
+            Check(blank, $"{type} vacancies display noninteractive dots");
+            Check(grids.All(g => g.GetGlobalRect().End.X <= screen.GetViewportRect().End.X), $"{type} grids fit inside viewport");
+        }
+        var cardsA = (GridContainer)all.Single(c => c.Name == "CardSlots0");
+        var cardsB = (GridContainer)all.Single(c => c.Name == "CardSlots1");
+        var inner = cardsA.GetChild<Control>(1).GlobalPosition.X - cardsA.GetChild<Control>(0).GetGlobalRect().End.X;
+        var between = cardsB.GlobalPosition.X - cardsA.GetGlobalRect().End.X;
+        Check(inner <= 6 && between >= 80, "card columns tightened and player gap enlarged");
+        var stack = Descendants(cardsA).OfType<NDeckHistoryEntry>().Where(c => c.Name.ToString().EndsWith("STRIKE_IRONCLAD")).ToArray();
+        Check(stack.Length <= 2 && stack.Any(c => Descendants(c).OfType<Control>().Any(n => n.GetType().Name == "MegaLabel" && n.Get("text").AsString().Contains("4"))),
+            "four starting Strikes remain one displayed stack");
     }
     private static void Write(string status, string? error = null) => File.WriteAllText(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new { status, error, checks }, new JsonSerializerOptions { WriteIndented = true }));
 }
