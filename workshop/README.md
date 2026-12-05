@@ -8,6 +8,8 @@ With Steam running, upload using `.tools/sts2-mod-uploader/v0.2.0/ModUploader.ex
 
 Save generated `mod_id.txt` here. Subsequent preparation uses `-Update`, preserving online text/visibility but resending thumbnail/dependencies.
 
+Each release targets only `public-beta` via `minBranch` and `maxBranch` in `workshop.json`. If the uploader logs `Failed to set required game versions!`, it still submits the update. Set both bounds on that release in Workshop Change Notes.
+
 `-IncludeGallery` synchronizes previews, deleting missing images.
 
 Uploader v0.2.0 writes English only. Change notes are bilingual.

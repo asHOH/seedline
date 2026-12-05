@@ -47,7 +47,12 @@ foreach ($file in $images) {
 # Official uploader v0.2.0 always reconciles dependencies, so keep them explicit.
 $metadata = Get-Content -Raw -LiteralPath "$source/workshop.json" | ConvertFrom-Json -AsHashtable
 if ($Update) {
-    $config = [ordered]@{ dependencies = @($metadata.dependencies) }
+    # Uploader v0.2.0 sends empty branch bounds when omitted.
+    $config = [ordered]@{
+        dependencies = @($metadata.dependencies)
+        minBranch = $metadata.minBranch
+        maxBranch = $metadata.maxBranch
+    }
 } else {
     $config = $metadata
     if ($config.visibility -ne 'private') { throw 'Initial Workshop preparation requires private visibility.' }
