@@ -423,7 +423,7 @@ Assign each logical occurrence either the [card key](#card-keys) or a priority-s
 | Cards | Acts 1–2 | Act 3 |
 |---|---|---|
 | Defend and earlier processing order categories | First sequence, least useful first. | Same. |
-| Other starting Basics; eligible rewards/direct additions | Source-based keys below. | Second sequence, most useful first. |
+| Cards eligible for source-based assignment below | Source-based keys below. | Second sequence, most useful first. |
 | Remaining cards | Second sequence: permanent cards in acquisition order, followed by new combat occurrences in creation order. | Both rows combined, most useful first. |
 
 **Rationale:** these directions anchor the least-useful cards in the first sequence and the most-useful cards in Act 3's second sequence.
@@ -444,9 +444,11 @@ Use [card keys](#card-keys) for:
 
 - Other starting Basics.
 - New reward cards, including supplementary cards and bundles.
+- Cards purchased from initial shop stock or Courier restocks.
+- Bing Bong and Hoarder copies triggered by the purchased card's initial addition to the deck.
 - [Transformations and direct additions](#permanent-transformations-and-direct-card-additions) with shared generation entries, allowing only unfiltered, rarity-only or transformation-filter-only generation.
 
-Copies enter the remaining group.
+Other copies, including copies triggered when Pael's Tooth returns a purchased card, enter the remaining group.
 
 #### Combat-card selection state
 
