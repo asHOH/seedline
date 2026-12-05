@@ -20,7 +20,19 @@ See [Reference](#reference) for deviation grading, supporting analysis and rejec
 
 ### Vanilla deviations
 
-Vanilla deviations are assessed separately for **NoSL** (no save/loading) and **SL** (save/load exploration). See [grading and notation](#deviation-grading) for presentation, noticeability and strategic impact, and [shared deviations](#shared-vanilla-deviations) for effects referenced across policies.
+Vanilla deviations are assessed separately for **NoSL** (no save/loading) and **SL** (save/load exploration). See [grading criteria](#deviation-grading) for presentation, noticeability and strategic impact, and [shared deviations](#shared-vanilla-deviations) for effects referenced across policies.
+
+| Grade | Impact |
+|---|---|
+| **1** | Presentation only. |
+| **2** | Unnoticeable and neutral gameplay changes. |
+| **3A** | Noticeable and neutral. |
+| **3B** | Unnoticeable and non-neutral. |
+| **4** | Noticeable and non-neutral. |
+
+Grade modes independently: `NoSL x, SL y` when they differ, `NoSL x` when equal, and `SL x` when only SL is affected.
+
+**Strategy-change notation:** on 3B/4, **↓** means simpler meaningful decisions, **↑** more complex ones; no direct arrow means altered tradeoffs. For SL, parenthesized arrows describe within-room exploration at any grade: `4(↓)` changes strategy while simplifying exploration.
 
 ## Scope
 
@@ -582,7 +594,11 @@ When the requested rarity has no eligible local entry, borrow from another sourc
 
 Apply borrowing during [marker resolution](#filtered-draws). Append borrowed entries locally before resolving the draw or marker, placing no marker in the donor allocation.
 
-**Final fallback:** from the requested rarity onward in Shop → Common → Uncommon → Rare, try local entries then same-rarity borrowing. Before advancing rarity or returning Circlet, scan local then donor allocations in borrowing order, backward within each, for chest markers carrying an entry eligible for the reward request, removing the marker. Return Circlet if all fail; make no additional rarity roll.
+**Final fallback:** from the requested rarity onward in Shop → Common → Uncommon → Rare, try local entries then same-rarity borrowing.
+
+Before advancing rarity or returning Circlet, scan local then donor allocations in borrowing order, backward within each, for [chest markers carrying an entry](#relic-advancement) eligible for the reward request, removing the marker.
+
+Return Circlet if all fail; make no additional rarity roll.
 
 Baseline: [relic bags](#relic-bags).
 
@@ -716,6 +732,16 @@ Lasting Candy and The Future of Potions share own-character Uncommon and Rare Po
 - **Lasting Candy:** separate normal-fight and elite rarity sequences at source base odds, with unavailable-rarity fallback; boss and qualifying Big Game Hunter elite triggers request Rare.
 - **The Future of Potions:** request the option's rarity; Attack/Skill identities use sequences derived from the vanilla event seed, partitioned by rarity and type.
 
+#### Offer procedure
+
+For own-character random-rarity offers, simulate Rare positions excluding cards added by modifiers such as Lasting Candy.
+
+1. Simulate three slots (all five for Brain Leech's Share Knowledge) under [Rare timing and delivery](#rare-timing-and-delivery), recording delivered Rare positions.
+2. Consume the next [rare-bearing triple](#offer-sequences) if a Rare was delivered, otherwise the next non-Rare triple. This supplies the initial card identities and Common/Uncommon rarities.
+3. Append any [supplementary cards](#supplementary-cards), then apply [A0–6 extra-Rare replacements](#a06-multiple-rares) where applicable.
+
+Apply reward enchantments after replacements, then [swap](#presentation) the Rares generated for the simulated slots into their recorded positions.
+
 #### Reward offer addresses
 
 Address each card reward offer before presentation:
@@ -833,16 +859,6 @@ Resolve Defect's two independent 1% [triple-Claw substitution checks](#card-rewa
 
 - **No substitution:** consume one Common triple. It supplies both Common cards in bundle one and the first Common card in bundle two; generate the remaining Common and both Uncommons with event RNG.
 - **Triple-Claw exception:** if either bundle is replaced, generate any remaining ordinary bundle entirely with event RNG.
-
-#### Offer procedure
-
-For own-character random-rarity offers, simulate Rare positions excluding cards added by modifiers such as Lasting Candy.
-
-1. Simulate three slots (all five for Brain Leech's Share Knowledge) under [Rare timing and delivery](#rare-timing-and-delivery), recording delivered Rare positions.
-2. Consume the next [rare-bearing triple](#offer-sequences) if a Rare was delivered, otherwise the next non-Rare triple. This supplies the initial card identities and Common/Uncommon rarities.
-3. Append any [supplementary cards](#supplementary-cards), then apply [A0–6 extra-Rare replacements](#a06-multiple-rares) where applicable.
-
-Apply reward enchantments after replacements, then [swap](#presentation) the Rares generated for the simulated slots into their recorded positions.
 
 #### Rerolls
 
@@ -1370,22 +1386,10 @@ Consistency fixes with no gameplay impact are ungraded.
 
 **Neutral:** an informed player would make no meaningful change to strategy.
 
-| Grade | Impact |
-|---|---|
-| **1** | Presentation only. |
-| **2** | Unnoticeable and neutral gameplay changes. |
-| **3A** | Noticeable and neutral. |
-| **3B** | Unnoticeable and non-neutral. |
-| **4** | Noticeable and non-neutral. |
-
 **Play modes:**
 
 - **NoSL:** no save/loading; assess within-room and upper-level strategy.
 - **SL:** explores every available action sequence from the current save before committing to the next saved state. Assess the best attainable room outcomes, upper-level decisions and within-room choices affecting later rooms, such as which potions to carry.
-
-Grade modes independently: `NoSL x, SL y` when they differ, `NoSL x` when equal, and `SL x` when only SL is affected.
-
-**Strategy-change notation:** on 3B/4, **↓** means simpler meaningful decisions, **↑** more complex ones; no direct arrow means altered tradeoffs. For SL, parenthesized arrows describe within-room exploration at any grade: `4(↓)` changes strategy while simplifying exploration.
 
 Rare deviations include a **Frequency:** field.
 
