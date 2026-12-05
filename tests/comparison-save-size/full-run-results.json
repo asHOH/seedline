@@ -109,12 +109,5 @@
     "One premature rest-site Proceed failed; SpireAdvisor retried successfully after 0.584 seconds.",
     "No Seedline exceptions or save failures. Isolated headless host emitted certificate-store, missing crashpad, dummy-renderer/resource warnings.",
     "Single winning run with no reloads; exceptional sources remain covered by recorder fixtures, not this route."
-  ],
-  "local_evidence": {
-    "observer_sha256": "891f5eafc0b58dbaa4230a334907dbe2cdc82ff762d9ae0f9f73146cd845816f",
-    "measure": ".cache/comparison-full-run/measure.ps1",
-    "observer": ".cache/comparison-full-run/probe/Probe.cs",
-    "directory": ".cache/comparison-full-run/runs/seedline-first-0359525e41b144c7a39d371383b63cf3",
-    "validate": ".cache/comparison-full-run/validate.cjs"
-  }
+  ]
 }
