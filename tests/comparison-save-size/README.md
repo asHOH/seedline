@@ -1,5 +1,18 @@
 # Comparison save-size study
 
+## Full-run measurement
+
+SpireAdvisor won an Ironclad A7 run at floor 48, recording 82 offers. All 73 checkpoints and the final history passed structural checks. [Measured results](full-run-results.json).
+
+| Save | Without comparison, compact | With comparison | Added |
+|---|---:|---:|---:|
+| Final history | 91,831 B | 134,924 B | 43,093 B (+46.93%) |
+| Largest checkpoint | 155,033 B | 198,057 B | 43,024 B (+27.75%) |
+
+The 42.1 KiB history addition exceeds the projection below. Compaction nevertheless saves 21,326 B (13.65%) against the equivalent old-format history without comparison (156,250 B). This is one run, not an upper bound.
+
+## Earlier projections
+
 Candidate records added **52–63 KiB per full-run history (+36–66%)**. Vanilla's **5 MiB / 100-file cloud limit** reduces homogeneous-workload retention from **33–53 to 24–32 runs**, without deleting local files.
 
 Compact JSON with identical fields reduces added data to **26–32 KiB**. Compacting whole histories would retain **46–67 runs** in these workloads.

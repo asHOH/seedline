@@ -1,0 +1,120 @@
+{
+  "source": "SpireAdvisor autoplay; actual final history and archived checkpoint encoder output",
+  "seed": "SEEDLINEIRONCLADFAST3",
+  "character": "IRONCLAD",
+  "ascension": 7,
+  "win": true,
+  "floor": 48,
+  "seconds": 273.7318436,
+  "readonly_passed": true,
+  "advisor_invalid_replies": 0,
+  "advisor_failed_actions": 1,
+  "game_build": "v0.114.0/a7b9a9c0",
+  "environments": [
+    {
+      "reload": 0,
+      "from": 0,
+      "game_build": "v0.114.0/a7b9a9c0",
+      "seedline_version": "0.1.9",
+      "mods": [
+        {
+          "id": "Seedline.Checks",
+          "version": "0.1.0"
+        },
+        {
+          "id": "SpireAdvisor",
+          "version": "1.2.0"
+        }
+      ]
+    }
+  ],
+  "complete": true,
+  "reloads": 0,
+  "map_points": [
+    17,
+    16,
+    15
+  ],
+  "offer_kinds": [
+    {
+      "kind": "ancient",
+      "count": 3
+    },
+    {
+      "kind": "grant",
+      "count": 8
+    },
+    {
+      "kind": "reward",
+      "count": 65
+    },
+    {
+      "kind": "shop",
+      "count": 3
+    },
+    {
+      "kind": "shop_removal",
+      "count": 3
+    }
+  ],
+  "checkpoint_count": 73,
+  "history": {
+    "file": "1796488183.run",
+    "sha256": "1cd394cd6f15170df088894415b44e7ebd088b6ffab382223f6715f943efa45f",
+    "offers": 82,
+    "bytes": 134924,
+    "without_comparison_bytes": 91831,
+    "added_bytes": 43093,
+    "added_percent": 46.93,
+    "legacy_indented_without_comparison_bytes": 156250,
+    "net_change_from_legacy_bytes": -21326
+  },
+  "largest_checkpoint": {
+    "file": "073.json",
+    "sha256": "e667e8d5e3dee215064d15c665c7af1c3af8e00413f073fa3839fa4703c73ba2",
+    "offers": 82,
+    "bytes": 198057,
+    "without_comparison_bytes": 155033,
+    "added_bytes": 43024,
+    "added_percent": 27.75
+  },
+  "measured_date": "2026-12-06",
+  "seedline_commit": "79bfed53f9a2f7a8d6c1643ffacdd6b42582c0e7",
+  "seedline_dll_sha256": "cf50b94ee012713b30ded59168ad8c1b8a0892fa3553e55da4a6a43a7cc85dc9",
+  "game_dll_sha256": "ddceb87905b6096deb7be975922e24a53992453675df26df545b1c46b1826c5d",
+  "advisor_dll_sha256": "9c0270df71c877de42362108821cae112074af17d591e3121c917d39e0cdf364",
+  "advisor_model": {
+    "file": "ironclad-4m-ema.pt",
+    "sha256": "843acad778268cac5f5c5afe5c0c412d9ae7fd4c30ac6397b58d4082a114fc17"
+  },
+  "method": {
+    "validation": {
+      "checks": [
+        "schema and complete provenance",
+        "same played game build",
+        "coordinate counts match room history",
+        "offer locations resolve to rooms",
+        "action, bundle and parent indices in range"
+      ],
+      "files_checked": 74,
+      "offer_snapshots_checked": 2994,
+      "passed": true
+    },
+    "runtime": "Isolated profile, headless, Ironclad A7 Standard, Instant animations, time scale 4; no gameplay edits",
+    "legacy_history_baseline": "Same history without comparison, two-space indentation, CRLF, UnsafeRelaxedJsonEscaping",
+    "checkpoints": "Read-only postfix archives every RunCheckpoints.Encode result; all 73 round-trip to identical byte counts",
+    "baseline": "Remove only seedline_comparison from history or seedline.comparison from checkpoint; compact System.Text.Json default encoder"
+  },
+  "observations": [
+    "One premature rest-site Proceed failed; SpireAdvisor retried successfully after 0.584 seconds.",
+    "No Seedline exceptions or save failures. Isolated headless host emitted certificate-store, missing crashpad, dummy-renderer/resource warnings.",
+    "Single winning run with no reloads; exceptional sources remain covered by recorder fixtures, not this route."
+  ],
+  "local_evidence": {
+    "observer_sha256": "891f5eafc0b58dbaa4230a334907dbe2cdc82ff762d9ae0f9f73146cd845816f",
+    "measure": ".cache/comparison-full-run/measure.ps1",
+    "observer": ".cache/comparison-full-run/probe/Probe.cs",
+    "directory": ".cache/comparison-full-run/runs/seedline-first-0359525e41b144c7a39d371383b63cf3",
+    "validate": ".cache/comparison-full-run/validate.cjs"
+  }
+}
