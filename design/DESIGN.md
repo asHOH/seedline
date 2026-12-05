@@ -314,7 +314,13 @@ Where renewal uses a per-occurrence count, derive each independent roll from pur
 
 Policies define when and how to renew consumed clocks from the same distribution.
 
-**Batches:** for an unordered uniform sample of `k` distinct occurrences from a fixed eligible set, select the `k` smallest pre-selection clocks and subtract the `k`-th smallest clock from every unselected eligible survivor once. Consume each selected clock once. Commit from one eligibility snapshot, independently of UI click/enumeration order. Effects with intentionally sequential eligibility changes retain that distinction.
+**Batches:** take an unordered uniform sample of `k` distinct occurrences from a fixed eligible set.
+
+1. Select the `k` smallest pre-selection clocks.
+2. Subtract the `k`-th smallest pre-selection clock from every unselected eligible survivor once.
+3. Consume each selected clock once.
+
+Commit from one eligibility snapshot, independently of UI click/enumeration order. Effects with intentionally sequential eligibility changes retain that distinction.
 
 A player action does not advance a gameplay selector's clocks merely because it changes membership; routing has its own scope. Fixed-target and explicit affect-all effects also consume no selection clocks.
 
@@ -1256,7 +1262,9 @@ Use [combat-card selection state](#combat-card-selection-state). Renew consumed 
 
 Thrash, Hidden Gem, Bookmark, Mummified Hand, Aggression, Catastrophe and Seeker Strike each use a separate scope.
 
-**Consumption exceptions:** preserve clocks and renewal counts for empty or forced-singleton selections, and whole-set selections by Anointed, Drain Power, Stone Cracker, Tune, Seeker Strike, Aggression, Power Cell, The World, Ecstasy and Punch of Joy. Whole-set hand returns qualify only when every selected card fits.
+**Consumption exceptions:** empty or forced-singleton selections preserve clocks and renewal counts.
+
+Whole-set selections by Anointed, Drain Power, Stone Cracker, Tune, Seeker Strike, Aggression, Power Cell, The World, Ecstasy and Punch of Joy also preserve them. Whole-set hand returns qualify only when every selected card fits.
 
 **Whole-set ordering:** for the whole-set cases above except Seeker Strike, order the batch by logical occurrence address, then uniformly shuffle it if it contains at least two cards. Use one shared RNG addressed by `purpose = incidental shuffle` + [combat address](#combat-addresses).
 
@@ -1603,7 +1611,9 @@ Items are placed sequentially at uniform valid positions with upright artwork: R
 
 **Shuffle RNG:** opening shuffles, reshuffles and random pile insertions share `Shuffle` across combats.
 
-**Shuffling:** opening shuffles start from deck-order clones. Reshuffles first sort combined discard/draw cards by identity and upgrade level (`StableShuffle`). Each shuffle, including empty/singleton lists, seeds a child RNG from one parent `NextUnsignedLong` call, then uses Fisher–Yates and applies modifiers. Candidate count changes leave parent consumption unchanged. Sorting leaves copies tied despite different enchantments, persistent progress or combat state, so input order can affect results.
+**Shuffling:** opening shuffles start from deck-order clones. Reshuffles first sort combined discard/draw cards by identity and upgrade level (`StableShuffle`). Sorting leaves copies tied despite different enchantments, persistent progress or combat state, so input order can affect results.
+
+Each shuffle, including empty/singleton lists, seeds a child RNG from one parent `NextUnsignedLong` call, then uses Fisher–Yates and applies modifiers. Candidate count changes leave parent consumption unchanged.
 
 **Ki Chant:** after shuffling to replenish a short draw pile, restores surviving pre-shuffle cards to the top in their original order.
 
@@ -1672,7 +1682,9 @@ Direct random effects and automatic enemy targeting share run-wide `CombatTarget
 
 **Two overlapping bags:** the player bag contains **122 ordinary relics** — 26 Common, 32 Uncommon, 38 Rare, 26 Shop (115 non-character-specific + 7 character-specific). The chest bag (`SharedRelicGrabBag`) contains only non-character-specific relics. Each bag shuffles its per-rarity lists separately.
 
-**Draws:** rarity is 50% Common / 33% Uncommon / 17% Rare, using player `Rewards` for ordinary rewards, event RNG for event rewards, `Shops` for shops and `TreasureRoomRelics` for chests. Fixed-rarity requests skip the roll. Ordinary rewards and Wongos draw from the player bag's front; shops draw two random-rarity relics and one Shop relic from its back. Chests draw from the chest bag's front.
+**Rarity:** 50% Common / 33% Uncommon / 17% Rare, using player `Rewards` for ordinary rewards, event RNG for event rewards, `Shops` for shops and `TreasureRoomRelics` for chests. Fixed-rarity requests skip the roll.
+
+**Identity draws:** ordinary rewards and Wongos draw from the player bag's front; shops draw two random-rarity relics and one Shop relic from its back. Chests draw from the chest bag's front.
 
 **Consumption:** ordinary reward/shop generation removes the identity from both bags, even if declined or unbought. Chest generation removes it only from the chest bag. Acquiring a non-stackable relic removes it from both bags, preserving survivors' order; skipping the chest relic leaves the player bag unchanged.
 
@@ -1736,7 +1748,13 @@ Front bias can affect several later positions, depending on bag composition.
 
 **Deck-selection operations:** upgrade (Smith), enchant (Gnarled Hammer), remove (Empty Cage), transform (Astrolabe, Claws, Wood Carvings), replace multiple cards with one (Amalgamator), store for return (Pael's Tooth), or copy (Dolly's Mirror). Wongos and Reflections downgrade randomly; reward selections acquire new occurrences.
 
-**Persistent card state:** `SerializableCard.Equals` compares identity, upgrade level and enchantment while omitting card-specific saved properties. Genetic Algorithm maintains `CurrentBlock = 1 + IncreasedBlock`; The Scythe maintains `CurrentDamage = 13 + IncreasedDamage`. Show Off saves `IncreasedAim` and writes gains through its linked deck card; its power retains the played copy until an enemy dies or the turn ends. Tinker Time grants one configured Mad Science; later copies inherit its type/rider configuration. Dolly's Mirror excludes Quest cards, including Spoils Map.
+**Persistent card state:** `SerializableCard.Equals` compares identity, upgrade level and enchantment while omitting card-specific saved properties.
+
+Genetic Algorithm maintains `CurrentBlock = 1 + IncreasedBlock`; The Scythe maintains `CurrentDamage = 13 + IncreasedDamage`. Show Off saves `IncreasedAim` and writes gains through its linked deck card; its power retains the played copy until an enemy dies or the turn ends.
+
+**Tinker Time** grants one configured Mad Science; later copies inherit its type/rider configuration.
+
+**Dolly's Mirror** excludes Quest cards, including Spoils Map.
 
 **Mad Science — Improvement:** after combat, permanently upgrades distinct eligible deck cards, one per power stack, using `CombatCardSelection`.
 
@@ -1754,7 +1772,9 @@ Front bias can affect several later positions, depending on bag composition.
 
 #### Combat card generation and transformations
 
-**Uniform identity draws:** these generators and the [seven card-generating potions](#potion-card-generation) share run-wide `CombatCardGeneration`, with no rarity roll. Factories retain unlock/player-count restrictions and exclude Basic/Ancient/Event rarities and cards disallowed by `CanBeGeneratedInCombat`. Mythic Form samples eligible identities from its 22-card Tarot pool through `CombatCardSelection`, allowing repeats and generating unupgraded cards.
+**Uniform identity draws:** these generators and the [seven card-generating potions](#potion-card-generation) share run-wide `CombatCardGeneration`, with no rarity roll. Factories retain unlock/player-count restrictions and exclude Basic/Ancient/Event rarities and cards disallowed by `CanBeGeneratedInCombat`.
+
+**Mythic Form** samples eligible identities from its 22-card Tarot pool through `CombatCardSelection`, allowing repeats and generating unupgraded cards.
 
 | Pool / filter | Ordinary costs | Free this turn |
 |---|---|---|

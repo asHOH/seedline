@@ -27,6 +27,7 @@
 
 - Write for implementers and design reviewers. Prefer brief gameplay wording. Never include filler or refer to git-untracked files.
 - Test every sentence for reader value. Cut obvious, implied or repeated information; keep only what changes meaning or use.
+- Split distinct requirements or exceptions into separate sentences or paragraphs when clearer.
 - Prefer established terms; define new names before use, only for distinct, reusable concepts. Review terminology and policies for necessity, propose clearer names, and retire redundancies.
 - Include edge cases affecting implementation or interpretation; name exceptional sources directly.
 - In address expressions, place purpose before sharing scope.
