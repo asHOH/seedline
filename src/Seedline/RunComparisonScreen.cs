@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
@@ -35,6 +36,8 @@ internal sealed class RunComparisonScreen
     private readonly HBoxContainer shared = Row(16);
     private readonly OptionButton left = new() { Name = "LeftRun" };
     private readonly OptionButton right = new() { Name = "RightRun" };
+    private readonly HBoxContainer leftSummary = Row(12);
+    private readonly HBoxContainer rightSummary = Row(12);
     private readonly Control parent;
 
     private RunComparisonScreen(Control parent) => this.parent = parent;
@@ -70,16 +73,17 @@ internal sealed class RunComparisonScreen
         var heading = Row(20);
         page.AddChild(heading);
         var title = Text("Run comparison", 32, Gold);
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         heading.AddChild(title);
+        shared.Name = "ComparisonMetadata";
+        shared.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        heading.AddChild(shared);
         var close = Button("Back", "CloseComparison");
         close.Pressed += Close;
         heading.AddChild(close);
         heading.AddChild(new Control { CustomMinimumSize = new(110, 0) });
-        page.AddChild(shared);
         var pickers = Row(16);
         page.AddChild(pickers);
-        ConfigurePicker(left, "A", Gold, pickers);
+        ConfigurePicker(left, leftSummary, "A", Gold, pickers);
         var swap = Button("", "SwapRuns");
         swap.CustomMinimumSize = new(46, 38);
         swap.Icon = SvgIcon("<path d='M5 10h22m-6-6 6 6-6 6M27 23H5m6-6-6 6 6 6'/>");
@@ -88,7 +92,7 @@ internal sealed class RunComparisonScreen
         swap.Disabled = runs.Count < 2;
         swap.Pressed += () => { var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
         pickers.AddChild(swap);
-        ConfigurePicker(right, "B", Blue, pickers);
+        ConfigurePicker(right, rightSummary, "B", Blue, pickers);
         var scroll = new ScrollContainer
         {
             Name = "ComparisonScroll",
@@ -136,7 +140,7 @@ internal sealed class RunComparisonScreen
         parent.GrabFocus();
     }
 
-    private void ConfigurePicker(OptionButton picker, string label, Color color, HBoxContainer row)
+    private void ConfigurePicker(OptionButton picker, HBoxContainer summary, string label, Color color, HBoxContainer row)
     {
         var column = Row(10);
         column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -149,6 +153,11 @@ internal sealed class RunComparisonScreen
         picker.FitToLongestItem = false;
         picker.AddThemeConstantOverride("icon_max_width", 28);
         column.AddChild(picker);
+        summary.Name = "RunSummary";
+        picker.AddChild(summary);
+        void ArrangeSummary() => summary.Position = new(picker.Size.X - summary.Size.X - 36, (picker.Size.Y - summary.Size.Y) / 2);
+        picker.Resized += ArrangeSummary;
+        summary.Resized += ArrangeSummary;
         foreach (var run in runs)
         {
             picker.AddItem(Date(run.History));
@@ -163,6 +172,12 @@ internal sealed class RunComparisonScreen
         NHoverTipSet.Clear();
         foreach (var child in shared.GetChildren()) { shared.RemoveChild(child); child.QueueFree(); }
         foreach (var child in body.GetChildren()) { body.RemoveChild(child); child.QueueFree(); }
+        foreach (var summary in new[] { leftSummary, rightSummary })
+        {
+            foreach (var child in summary.GetChildren()) { summary.RemoveChild(child); child.QueueFree(); }
+            summary.Visible = false;
+        }
+        left.TooltipText = right.TooltipText = "";
         maps.Clear();
         items.Clear();
         var a = runs[left.Selected];
@@ -180,12 +195,9 @@ internal sealed class RunComparisonScreen
         shared.AddChild(Text(RunComparisonData.DisplayBuild(a.Json), 21, Muted));
         if (a.History.Ascension == b.History.Ascension) shared.AddChild(Metric("top_bar_ascension", a.History.Ascension.ToString(), "Ascension", Gold));
         if (a.History.GameMode == b.History.GameMode) shared.AddChild(Text(a.History.GameMode.ToString(), 21, Muted));
-        if (RunComparisonData.Versions(a.Json) == RunComparisonData.Versions(b.Json)) shared.AddChild(Text("Seedline " + RunComparisonData.Versions(a.Json), 21, Muted));
         if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : "Unknown modifier")), 21, Muted));
-        var summaries = Pair();
-        body.AddChild(summaries);
-        Summary(a, b, Gold, summaries);
-        Summary(b, a, Blue, summaries);
+        Summary(a, b, Gold, left, leftSummary);
+        Summary(b, a, Blue, right, rightSummary);
         var slots = Math.Max(a.History.MapPointHistory.Select(p => p.Count).DefaultIfEmpty().Max(), b.History.MapPointHistory.Select(p => p.Count).DefaultIfEmpty().Max());
         for (var act = 0; act < Math.Max(a.History.MapPointHistory.Count, b.History.MapPointHistory.Count); act++)
         {
@@ -203,28 +215,41 @@ internal sealed class RunComparisonScreen
         Deck(b, 1, Blue, decks);
     }
 
-    private static void Summary(SavedRun run, SavedRun other, Color color, HBoxContainer row)
+    private static void Summary(SavedRun run, SavedRun other, Color color, OptionButton picker, HBoxContainer metrics)
     {
-        var box = Column(5);
-        box.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        row.AddChild(box);
-        var metrics = Row(18);
-        box.AddChild(metrics);
+        metrics.Visible = true;
         metrics.AddChild(Text(Result(run.History), 24, color));
         metrics.AddChild(Metric("top_bar_floor", Floors(run.History).ToString(), "Floor reached", color));
         metrics.AddChild(Metric("timer_icon", TimeSpan.FromSeconds(run.History.RunTime).ToString(@"h\:mm\:ss"), "Duration", color));
         var details = new List<string>();
         if (run.History.Ascension != other.History.Ascension) metrics.AddChild(Metric("top_bar_ascension", run.History.Ascension.ToString(), "Ascension", color));
-        if (run.History.GameMode != other.History.GameMode) details.Add(run.History.GameMode.ToString());
-        if (RunComparisonData.Versions(run.Json) != RunComparisonData.Versions(other.Json)) details.Add("Seedline " + RunComparisonData.Versions(run.Json));
+        if (run.History.GameMode != other.History.GameMode) metrics.AddChild(Text(run.History.GameMode.ToString(), 21, color));
+        if (WingedBootsUsage(run.Json, color) is { } boots)
+        {
+            metrics.AddChild(boots);
+            details.Add(boots.TooltipText);
+        }
         if (run.History.KilledByEncounter != ModelId.none) details.Add(SaveUtil.EncounterOrDeprecated(run.History.KilledByEncounter).GetLossMessageFor(SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character)).GetFormattedText());
         else if (run.History.KilledByEvent != ModelId.none) details.Add("Died in " + SaveUtil.EventOrDeprecated(run.History.KilledByEvent).Title.GetFormattedText());
-        if (details.Count > 0)
+        picker.TooltipText = string.Join("\n", details);
+        void IgnoreMouse(Control control)
         {
-            var detail = Text(string.Join("  ·  ", details), 21, Muted);
-            detail.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            box.AddChild(detail);
+            control.MouseFilter = Control.MouseFilterEnum.Ignore;
+            foreach (var child in control.GetChildren().OfType<Control>()) IgnoreMouse(child);
         }
+        IgnoreMouse(metrics);
+    }
+
+    internal static HBoxContainer? WingedBootsUsage(JsonObject history, Color color)
+    {
+        var uses = RunComparisonData.WingedBootsUses(history);
+        if (uses == 0) return null;
+        var metric = Row(5);
+        metric.Name = "WingedBootsUses";
+        metric.TooltipText = $"Winged Boots — used {uses} time{(uses == 1 ? "" : "s")}";
+        metric.AddChild(Icon(ModelDb.Relic<WingedBoots>().Icon, metric.TooltipText));
+        metric.AddChild(Text($"×{uses}", 23, color));
+        return metric;
     }
 
     private void Route(SavedRun a, SavedRun b, int act, string title, int slots)
@@ -239,7 +264,7 @@ internal sealed class RunComparisonScreen
         var canvas = new Control
         {
             Name = $"RouteAct{act}",
-            CustomMinimumSize = new(0, singleRow ? 50 : 102),
+            CustomMinimumSize = new(0, singleRow ? 58 : 104),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
@@ -257,7 +282,7 @@ internal sealed class RunComparisonScreen
             canvas.AddChild(node);
             node.SetPlayer(run.History.Players[0]);
             node.PivotOffset = Vector2.Zero;
-            node.Scale = Vector2.One * .75f;
+            node.Scale = Vector2.One * .9f;
             node.MouseDefaultCursorShape = Control.CursorShape.Help;
             var map = new MapNode(side, act, floor, node);
             maps.Add(map);
@@ -279,7 +304,7 @@ internal sealed class RunComparisonScreen
                 var hover = new Control
                 {
                     Name = $"SharedMap_{act}_{i}",
-                    Size = new(45, 45),
+                    Size = new(54, 54),
                     FocusMode = Control.FocusModeEnum.All,
                     MouseDefaultCursorShape = Control.CursorShape.Help
                 };
@@ -298,31 +323,32 @@ internal sealed class RunComparisonScreen
                 if (column.HasB) positions[(1, i)] = Add(b, 1, i);
             }
         }
-        var legendA = Text(singleRow ? "A/B" : "A", 16, singleRow ? Muted : Gold);
-        canvas.AddChild(legendA);
-        legendA.Position = new(0, 13);
-        if (!singleRow) { var legendB = Text("B", 16, Blue); canvas.AddChild(legendB); legendB.Position = new(0, 65); }
         void Arrange()
         {
             foreach (var child in edges.GetChildren()) { edges.RemoveChild(child); child.QueueFree(); }
-            var gap = Math.Min(88, (canvas.Size.X - 75) / Math.Max(1, slots - 1));
-            Vector2 Center(int side, int i) => new(32 + i * gap + 22, 24 + (side == 1 && !columns[i].Shared ? 52 : 0));
+            var gap = Math.Min(68, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
+            var middleY = singleRow ? 29 : 52;
+            bool SharedPath(int i) => columns[i].Shared || columns[i].DifferentResolution;
+            Vector2 Center(int side, int i, bool path = false) => new(27 + i * gap,
+                middleY + (columns[i].Shared || path && SharedPath(i) ? 0 :
+                    (side == 0 ? -1 : 1) * (columns[i].DifferentResolution ? 18 : 23)));
             foreach (var (key, control) in positions)
             {
-                control.Position = Center(key.Side, key.Index) - new Vector2(22, 24);
+                control.Position = Center(key.Side, key.Index) - new Vector2(27, 29);
                 nodePositions[key].Position = control.Position;
             }
             for (var side = 0; side < 2; side++)
                 for (var i = 1; i < columns.Length; i++)
                 {
                     if (!positions.ContainsKey((side, i - 1)) || !positions.ContainsKey((side, i))) continue;
-                    var common = columns[i - 1].Shared && columns[i].Shared;
+                    var common = SharedPath(i - 1) && SharedPath(i);
                     if (side == 1 && common) continue;
-                    var start = Center(side, i - 1);
-                    var end = Center(side, i);
+                    var start = Center(side, i - 1, true);
+                    var end = Center(side, i, true);
                     var middle = (start.X + end.X) / 2;
                     var line = new Line2D
                     {
+                        Name = $"RouteEdge{side}_{i}",
                         Width = 2,
                         DefaultColor = new Color(common ? Muted : side == 0 ? Gold : Blue, .6f),
                         Antialiased = true,

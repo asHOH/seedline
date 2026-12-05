@@ -5,7 +5,7 @@ namespace Seedline;
 // Eligibility reads recorded facts, never the currently installed game or mods.
 internal static class RunComparisonData
 {
-    internal sealed record RouteColumn(int Index, bool HasA, bool HasB, bool Shared);
+    internal sealed record RouteColumn(int Index, bool HasA, bool HasB, bool Shared, bool DifferentResolution);
 
     internal static RouteColumn[] RouteColumns(JsonObject a, JsonObject b, int act)
     {
@@ -22,8 +22,12 @@ internal static class RunComparisonData
             var preBossRest = sameTypes && typeA == "rest_site" &&
                 (Type(left, i + 1) == "boss" || Type(right, i + 1) == "boss");
             var coordinate = Coordinate(a, act, i);
+            var samePosition = coordinate != null && coordinate == Coordinate(b, act, i);
+            var differentResolution = samePosition && typeA != null && typeB != null && typeA != typeB &&
+                left[i]?["map_point_type"]?.GetValue<string>() == "unknown" &&
+                right[i]?["map_point_type"]?.GetValue<string>() == "unknown";
             return new RouteColumn(i, typeA != null, typeB != null, sameTypes &&
-                (preBossRest || coordinate != null && coordinate == Coordinate(b, act, i)));
+                (preBossRest || samePosition), differentResolution);
         }).ToArray();
     }
 
@@ -71,9 +75,10 @@ internal static class RunComparisonData
     private static JsonArray Modifiers(JsonObject history) => new((history["modifiers"]?.AsArray() ?? [])
         .OrderBy(m => m?["id"]?.ToJsonString(), StringComparer.Ordinal).Select(m => m?.DeepClone()).ToArray());
 
-    internal static string Versions(JsonObject history) => string.Join(" → ",
-        (history["seedline_comparison"]?["environments"]?.AsArray() ?? [])
-        .Select(e => e?["seedline_version"]?.GetValue<string>() ?? "Unknown"));
+    internal static int WingedBootsUses(JsonObject history) =>
+        ((history["players"]?[0]?["relics"] as JsonArray)?
+            .FirstOrDefault(r => r?["id"]?.GetValue<string>() == "RELIC.WINGED_BOOTS")?["props"]?["ints"] as JsonArray)?
+            .FirstOrDefault(p => p?["name"]?.GetValue<string>() == "TimesUsed")?["value"]?.GetValue<int>() ?? 0;
 
     internal static (int Column, int Row)? Coordinate(JsonObject history, int act, int point)
     {

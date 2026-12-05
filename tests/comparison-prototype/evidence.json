@@ -11,9 +11,9 @@
       2560,
       1440
     ],
-    "rendered_ui_checks": 29,
+    "rendered_ui_checks": 46,
     "in_engine_checks": 7034,
-    "unit_tests": 120
+    "unit_tests": 126
   },
   "runs": [
     {
@@ -56,14 +56,14 @@
   "advisor_version": "1.2.0",
   "prototype_commit": "23b6c3279d31e2e3a55d53989026b5fffb98977d",
   "layout_revision": {
-    "viewport_height_after": 884,
-    "scroll_before": 1465,
-    "viewport_height_before": 755,
-    "body_height_after": 1294,
+    "previous_commit": "7a9a4a7dd65461bfc1f65d3ea13c71248e879860",
+    "prototype_dll_sha256": "5BA4899B23D865E46AC3A1AA6C4E1E5B33B935AD4DEFFE7F5113393C2F873BDD",
+    "body_height_after": 1262,
+    "scroll_before": 410,
+    "body_height_before": 1294,
+    "viewport_height_after": 921,
+    "viewport_height_before": 884,
     "layout_units": "Godot viewport pixels at 1920x1080",
-    "scroll_after": 410,
-    "body_height_before": 2220,
-    "prototype_dll_sha256": "A3DD0FE68F7C1B340BABD8D227A2E1E3F6FE40AFDE3CBE39192A9424497163A6",
-    "previous_commit": "86ff4331ac0460a6088c0004e64f4c7f8579f20e"
+    "scroll_after": 341
   }
 }

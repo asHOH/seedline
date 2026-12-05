@@ -65,6 +65,18 @@ public class RunComparisonRouteTests
     }
 
     [Fact]
+    public void DifferentUnknownResolutionsKeepOnePathButDifferentMapNodesBranch()
+    {
+        var a = History((1, "event"), (1, "event"), (1, "event"));
+        var b = History((1, "monster"), (6, "monster"), (1, "shop"));
+        foreach (var point in b["map_point_history"]![0]!.AsArray()) point!["map_point_type"] = "unknown";
+        Assert.Equal(new[] { true, false, true }, RunComparisonData.RouteColumns(a, b, 0).Select(c => c.DifferentResolution));
+        Assert.All(RunComparisonData.RouteColumns(a, b, 0), c => Assert.False(c.Shared));
+        b["seedline_comparison"]!["map_coords"]![0]![0] = null;
+        Assert.False(RunComparisonData.RouteColumns(a, b, 0)[0].DifferentResolution);
+    }
+
+    [Fact]
     public void RealRoutesMergeBeforeEveryBossAndSwapSymmetrically()
     {
         var histories = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "comparison-histories"), "*.run")
@@ -79,5 +91,26 @@ public class RunComparisonRouteTests
         }
         Assert.Equal("v0.114.0", RunComparisonData.DisplayBuild(histories[0]));
         Assert.Contains("/a7b9a9c0", RunComparisonData.PlayedBuild(histories[0]));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void WingedBootsShowsSavedUsesNotRemainingCharges(int uses)
+    {
+        var history = JsonNode.Parse("""
+            {"players":[{"relics":[{"id":"RELIC.WINGED_BOOTS","props":{"ints":[{"name":"TimesUsed","value":0}]}}]}]}
+            """)!.AsObject();
+        history["players"]![0]!["relics"]![0]!["props"]!["ints"]![0]!["value"] = uses;
+        Assert.Equal(uses, RunComparisonData.WingedBootsUses(history));
+    }
+
+    [Fact]
+    public void AbsentOrUnusedWingedBootsHasNoUseMarker()
+    {
+        Assert.Equal(0, RunComparisonData.WingedBootsUses(JsonNode.Parse("""{"players":[{"relics":[]}]}""")!.AsObject()));
+        Assert.Equal(0, RunComparisonData.WingedBootsUses(JsonNode.Parse("""{"players":[{"relics":[{"id":"RELIC.WINGED_BOOTS"}]}]}""")!.AsObject()));
     }
 }

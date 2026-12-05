@@ -16,11 +16,12 @@ Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Da
 
 ## Display content
 
-- Show shared seed, character, game version (without commit), custom modifiers and act headings once. Prefer vanilla icons for character, Ascension, floor and duration.
-- Show each run's date, result (victory, death or abandonment), floor reached and duration separately, including death cause where applicable.
-- Show exact Ascension, mode and Seedline version once when known and equal, otherwise separately.
-- Align route columns across acts. Share nodes when map position and resolved room type match, otherwise branch into A/B rows. Merge pre-boss campfires regardless of position. Never extend a run past its recorded end. Identical act routes use one row. Omit per-node floor numbers and retain both histories on shared-node hover.
+- Fold shared seed, character, game version (without commit) and custom modifiers into the header. Show act headings once. Prefer vanilla icons for character, Ascension, floor and duration.
+- Put each run's date, result, floor reached and duration inside its selector. Keep death cause on hover.
+- Show exact Ascension and mode once when known and equal, otherwise separately. Hide Seedline versions.
+- Align compact columns across acts. Center shared nodes; branch for different positions. Put different outcomes of one `?` closer together on a straight route. Merge matching positions/types, plus pre-boss campfires regardless of position. Keep runs closer than acts. Stop at recorded ends. Identical act routes use one row. Omit floor numbers; show both histories on shared-node hover.
 - Show separate decks and relics with total counts, borderless except during interaction. Keep spacing compact and provide an icon-only A/B swap button.
+- Show Winged Boots' saved total uses beside the run summary when nonzero. Existing histories do not identify use floors.
 - Preserve differences in upgrades, enchantments and other gameplay-relevant saved card properties.
 - Omit final HP, gold and potions, and card/relic category counts. These omissions affect display only. Preserve saved data and room details.
 
