@@ -5,10 +5,10 @@
     {
       "name": "rewards-shop-transform-grid",
       "offers": 21,
-      "comparison_bytes": 13966,
-      "history_compact_bytes": 31975,
+      "comparison_bytes": 12963,
+      "history_compact_bytes": 30972,
       "history_without_comparison_compact_bytes": 17986,
-      "checkpoint_bytes": 82332,
+      "checkpoint_bytes": 81329,
       "checkpoint_without_comparison_bytes": 68412
     },
     {

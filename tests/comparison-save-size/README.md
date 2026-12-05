@@ -12,7 +12,7 @@ In-engine fixtures measure actual recorder output, not complete-run growth. Adde
 
 | Fixture | Offers | Added history bytes | Added checkpoint bytes |
 |---|---:|---:|---:|
-| Rewards, shop, transformations, grid and chest | 21 | 13,989 | 13,920 |
+| Rewards, shop, transformations, grid and chest | 21 | 12,986 | 12,917 |
 | Wongos bargain bin | 2 | 1,535 | 1,466 |
 | Wongos featured item | 2 | 1,519 | 1,450 |
 | Wongos mystery box | 2 | 1,568 | 1,499 |
