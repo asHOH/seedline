@@ -1,6 +1,6 @@
 # Run history comparison
 
-Planned comparison of completed local runs. Layout and save-format changes remain undecided.
+Planned comparison of completed local runs. Prepare comparison records for 0.1.10 before designing the layout.
 
 ## Eligibility
 
@@ -28,3 +28,13 @@ Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Da
 Diagnostics are best-effort, with missing data distinct from agreement.
 
 Eligibility does not expand the [gameplay alignment scope](DESIGN.md#scope). Difficulty and Seedline-rule differences can explain different outcomes.
+
+## Planned 0.1.10 records
+
+Add versioned comparison metadata to existing checkpoints and histories. Reuse vanilla setup, outcomes, inventories and room history, existing run IDs, reload counts and Seedline addresses.
+
+Record version/mod provenance, completeness and all-act coordinates when history entries are created. Keep self-contained snapshots with source/location, addresses, displayed properties, selections and outcomes, including bundles, rerolls, restocks and shop prices. Capture payment before acquisition effects.
+
+Observe available results without advancing RNG. Restore checkpoint records, discarding later observations. Persist resume provenance to both live state and the snapshot rewritten by the reload counter. Missing provenance cannot establish whole-run version agreement.
+
+Keep tracing in logging. Validate serialization, gameplay preservation and lifecycle behavior, then re-measure output. See the [size study](../tests/comparison-save-size/README.md).
