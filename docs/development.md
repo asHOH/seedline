@@ -31,7 +31,7 @@ Seedline automatically retains recent reward, shuffle, selection and enemy-inten
 
 ## Releases
 
-Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Add short release notes in `docs/releases/<version>.md`, then commit the changes.
+Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Synchronize relevant existing translations and add notes in `docs/releases/<version>.md` and `workshop/release-notes/<version>.{en,zh-CN}.txt`. Mirror the Chinese Workshop notes in both English versions. Run the validation above, then commit the changes.
 
 From a clean working tree, package against the supported game installation:
 
@@ -43,7 +43,7 @@ Packaging runs `verify.ps1` and creates `artifacts/Seedline-<version>.zip` and i
 
 When releasing with verified RitsuLib support, add `-RitsuLibDir '<complete RitsuLib package>'` to validate both load orders. Standalone releases do not require RitsuLib validation.
 
-For Steam Workshop, follow the [private publication workflow](../workshop/README.md). Page text and artwork sources live in `workshop/`; upload workspaces stay in ignored `artifacts/`.
+For Steam Workshop, follow the [publication workflow](../workshop/README.md). Page text and artwork sources live in `workshop/`; upload workspaces stay in ignored `artifacts/`.
 
 With GitHub CLI authenticated for repository write access, tag the tested commit and create a draft:
 
