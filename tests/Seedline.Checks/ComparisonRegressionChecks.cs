@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using HarmonyLib;
 using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
@@ -24,6 +26,7 @@ public static partial class Checks
         using var selection = CardSelectorStack.SetTestSelector(selector);
         try
         {
+            await CheckComparisonSourceEdges(selector);
             foreach (var reroll in new[] { false, true })
             {
                 RunManager.Instance.CleanUp();
@@ -115,5 +118,91 @@ public static partial class Checks
             RewardsSet.testSelector = previous;
             RunManager.Instance.CleanUp();
         }
+    }
+
+    private static async Task CheckComparisonSourceEdges(TestCardSelector selector)
+    {
+        RunManager.Instance.CleanUp();
+        var run = StartGoldRun();
+        var player = run.Players[0];
+        var state = RunCheckpoints.Require(run).Comparison;
+        var deckCount = player.Deck.Cards.Count;
+        await RelicCmd.Obtain<ScrollBoxes>(player);
+        var bundle = state.Offers.Single(o => o!["kind"]!.GetValue<string>() == "reward")!;
+        Assert(bundle["source"]!.GetValue<string>() == ModelDb.GetId<ScrollBoxes>().ToString() &&
+            bundle["items"]!.AsArray().Count == 6 && bundle["bundles"]!.ToJsonString() == "[[0,1,2],[3,4,5]]",
+            "comparison Scroll Boxes retains all six cards and both displayed bundles");
+        Assert(player.Deck.Cards.Count == deckCount + 3 && bundle["state"]!.GetValue<string>() == "closed" &&
+            bundle["actions"]!.AsArray().Count == 3 && bundle["actions"]!.AsArray().All(a => a!["result"]!.GetValue<string>() == "success") &&
+            bundle["actions"]!.AsArray().SelectMany(a => a!["items"]!.AsArray()).Select(i => i!.GetValue<int>()).SequenceEqual([0, 1, 2]) &&
+            state.Offers.Count == 2,
+            "comparison Scroll Boxes records only the selected bundle acquisitions without duplicate card grants");
+
+        RunManager.Instance.CleanUp();
+        run = StartGoldRun();
+        player = run.Players[0];
+        state = RunCheckpoints.Require(run).Comparison;
+        run.AppendToMapPointHistory(MapPointType.Monster, RoomType.Monster, null);
+        player.AddRelicInternal(ModelDb.Relic<PaelsWing>().ToMutable());
+        selector.PrepareToSelectCardReward((_, alternatives) => new CardRewardSelection
+        {
+            alternative = alternatives.Single(a => a.OptionId == "SACRIFICE")
+        });
+        RewardsSet.testSelector = async set =>
+        {
+            var offer = state.Offers.Last()!;
+            Assert(offer["alternatives"]!.AsArray().Any(a => a!.GetValue<string>() == "SACRIFICE"),
+                "comparison captures Pael's Wing SACRIFICE before selection");
+            await RunManager.Instance.RewardsSetSynchronizer.SelectLocalReward(set.Rewards.Single());
+        };
+        for (var i = 0; i < 2; i++)
+            await new RewardsSet(player).WithCustomRewards([new CardReward(CardCreationOptions.ForRoom(player, RoomType.Monster), 3, player)]).Offer();
+        var sacrificed = state.Offers.Where(o => o!["kind"]!.GetValue<string>() == "reward").ToArray();
+        Assert(sacrificed.Length == 2 && sacrificed.All(o => o!["state"]!.GetValue<string>() == "closed" &&
+            o["actions"]!.AsArray().Count == 1 && o["actions"]![0]!["alternative"]!.GetValue<string>() == "SACRIFICE" &&
+            o["actions"]![0]!["items"]!.AsArray().Count == 0),
+            "comparison keeps SACRIFICE on each original card offer with no selected card");
+        var grant = state.Offers.Single(o => o!["kind"]!.GetValue<string>() == "grant")!;
+        Assert(grant["source"]!.GetValue<string>() == ModelDb.GetId<PaelsWing>().ToString() &&
+            grant["items"]!.AsArray().Count == 1 && grant["actions"]![0]!["result"]!.GetValue<string>() == "success" &&
+            grant["actions"]![0]!["order"]!.GetValue<int>() > sacrificed[1]!["actions"]![0]!["order"]!.GetValue<int>(),
+            "comparison records the second sacrifice's relic once, after its originating action");
+
+        RunManager.Instance.CleanUp();
+        run = StartGoldRun();
+        player = run.Players[0];
+        state = RunCheckpoints.Require(run).Comparison;
+        var combat = CombatFixture.CreateActiveCombat(run);
+        var room = new CombatRoom(combat);
+        run.AppendToMapPointHistory(MapPointType.Monster, RoomType.Monster, room.ModelId);
+        run.PushRoom(room);
+        player.AddRelicInternal(ModelDb.Relic<PrayerWheel>().ToMutable());
+        var hunt = combat.CreateCard<TheHunt>(player);
+        player.PlayerCombatState!.PlayPile.AddInternal(hunt);
+        combat.Enemies[0].SetCurrentHpInternal(1);
+        await (Task)AccessTools.Method(typeof(TheHunt), "OnPlay").Invoke(hunt,
+            [new ThrowingPlayerChoiceContext(), new CardPlay
+            {
+                Card = hunt, Player = player, Target = combat.Enemies[0], ResultPile = PileType.Discard,
+                Resources = new() { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1
+            }])!;
+        Assert(room.ExtraRewards[player].Count == 1, "comparison fixture produces The Hunt reward through its fatal hit");
+        CombatFixture.SetInProgress(false);
+        selector.PrepareToSelectCardRewardAtIndex(0);
+        RewardsSet.testSelector = async set =>
+        {
+            foreach (var reward in set.Rewards) await RunManager.Instance.RewardsSetSynchronizer.SelectLocalReward(reward);
+        };
+        await new RewardsSet(player).WithRewardsFromRoom(room).Offer();
+        var cards = state.Offers.Where(o => o!["kind"]!.GetValue<string>() == "reward" &&
+            o["items"]![0]!["type"]!.GetValue<string>() == "card").ToArray();
+        Assert(cards.Length == 3 && cards.Select(o => o!["address"]!.GetValue<string>()).Distinct().Count() == 3 &&
+            cards.All(o => o!["items"]!.AsArray().Count == 3 && o["actions"]!.AsArray().Count == 1 &&
+                o["actions"]![0]!["result"]!.GetValue<string>() == "success" && o["state"]!.GetValue<string>() == "closed"),
+            "comparison keeps normal, Prayer Wheel and The Hunt card rewards as three independently acquired offers");
+        Assert(cards.Count(o => o!["source"]!.GetValue<string>() == ModelDb.GetId<PrayerWheel>().ToString()) == 1 &&
+            cards.Count(o => o!["source"]!.GetValue<string>() == ModelDb.GetId<TheHunt>().ToString()) == 1,
+            "comparison retains Prayer Wheel and The Hunt as distinct extra-reward sources");
     }
 }
