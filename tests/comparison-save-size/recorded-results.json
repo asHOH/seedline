@@ -1,0 +1,78 @@
+{
+  "game_build": "v0.114.0/a7b9a9c0",
+  "source": "in-engine recorder fixtures, not complete-run estimates",
+  "fixtures": [
+    {
+      "name": "rewards-shop-transform-grid",
+      "offers": 21,
+      "comparison_bytes": 13966,
+      "history_compact_bytes": 31975,
+      "history_without_comparison_compact_bytes": 17986,
+      "checkpoint_bytes": 82332,
+      "checkpoint_without_comparison_bytes": 68412
+    },
+    {
+      "name": "wongos-bargain_bin",
+      "offers": 2,
+      "comparison_bytes": 1512,
+      "history_compact_bytes": 6500,
+      "history_without_comparison_compact_bytes": 4965,
+      "checkpoint_bytes": 44996,
+      "checkpoint_without_comparison_bytes": 43530
+    },
+    {
+      "name": "wongos-featured_item",
+      "offers": 2,
+      "comparison_bytes": 1496,
+      "history_compact_bytes": 6472,
+      "history_without_comparison_compact_bytes": 4953,
+      "checkpoint_bytes": 45171,
+      "checkpoint_without_comparison_bytes": 43721
+    },
+    {
+      "name": "wongos-mystery_box",
+      "offers": 2,
+      "comparison_bytes": 1545,
+      "history_compact_bytes": 6642,
+      "history_without_comparison_compact_bytes": 5074,
+      "checkpoint_bytes": 45416,
+      "checkpoint_without_comparison_bytes": 43917
+    },
+    {
+      "name": "wongos-leave",
+      "offers": 1,
+      "comparison_bytes": 1081,
+      "history_compact_bytes": 5937,
+      "history_without_comparison_compact_bytes": 4833,
+      "checkpoint_bytes": 44620,
+      "checkpoint_without_comparison_bytes": 43585
+    },
+    {
+      "name": "fake-merchant-purchase-and-loot",
+      "offers": 2,
+      "comparison_bytes": 1815,
+      "history_compact_bytes": 7556,
+      "history_without_comparison_compact_bytes": 5718,
+      "checkpoint_bytes": 25436,
+      "checkpoint_without_comparison_bytes": 23667
+    },
+    {
+      "name": "ancient-with-sea-glass",
+      "offers": 1,
+      "comparison_bytes": 1407,
+      "history_compact_bytes": 6241,
+      "history_without_comparison_compact_bytes": 4811,
+      "checkpoint_bytes": 23949,
+      "checkpoint_without_comparison_bytes": 22588
+    },
+    {
+      "name": "relic-trader",
+      "offers": 1,
+      "comparison_bytes": 1326,
+      "history_compact_bytes": 6525,
+      "history_without_comparison_compact_bytes": 5176,
+      "checkpoint_bytes": 44129,
+      "checkpoint_without_comparison_bytes": 42849
+    }
+  ]
+}

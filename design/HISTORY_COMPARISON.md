@@ -112,4 +112,4 @@ Capture never re-runs generation. Acquisition hooks complete already represented
 | Permanent transformations | `CardCmd.Transform` before mutation and after completion | Original/result card occurrences; self-contained paired snapshots. |
 | Final closure | Source completion or normal departure through `RunManager.ExitCurrentRoom` / `RoomExited` | Close only offers belonging to the popped room instance/subroom, including untouched shops; returning from event combat must preserve parent-event offers. Temporary screen dismissal does not close them. Death/abandonment preserves unfinished offers as unresolved; cleanup alone is not a skip. |
 
-The [size study](../tests/comparison-save-size/README.md) remains a projection. Re-measure complete recorder output before release.
+The [size study](../tests/comparison-save-size/README.md) includes measured recorder fixtures. Validate full-run growth before release.
