@@ -1,11 +1,15 @@
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
 using MegaCrit.Sts2.addons.mega_text;
 
 namespace Seedline;
@@ -13,16 +17,39 @@ namespace Seedline;
 internal static class RunHistoryLabels
 {
     internal const string SavedName = "seedline";
+    internal const string ComparisonName = "seedline_comparison";
     private static readonly ConditionalWeakTable<RunHistory, object> marked = new();
+    private static readonly ConditionalWeakTable<RunHistory, JsonObject> comparisons = new();
     private static readonly object marker = new();
 
     internal static bool IsSeedline(RunHistory history) => marked.TryGetValue(history, out _);
 
     private static RunHistory Mark(RunHistory history, SerializableRun run)
     {
-        if (RunCheckpoints.Find(run) != null)
+        if (RunCheckpoints.Find(run) is { } state)
+        {
             marked.AddOrUpdate(history, marker);
+            comparisons.AddOrUpdate(history, state.Comparison.ToHistory(state.RunId, run.NumReloads));
+        }
         return history;
+    }
+
+    private static string SerializeHistory(RunHistory history)
+    {
+        if (!IsSeedline(history)) return JsonSerializationUtility.ToJson(history);
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+            JsonSerializer.Serialize(writer, history, JsonSerializationUtility.GetTypeInfo<RunHistory>());
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    [HarmonyPatch(typeof(RunHistorySaveManager), nameof(RunHistorySaveManager.SaveHistory))]
+    private static class Compact
+    {
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+            RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(JsonSerializationUtility) &&
+                m.Name == nameof(JsonSerializationUtility.ToJson),
+                AccessTools.Method(typeof(RunHistoryLabels), nameof(SerializeHistory)));
     }
 
     [HarmonyPatch(typeof(RunHistoryUtilities), nameof(RunHistoryUtilities.CreateRunHistoryEntry))]
@@ -62,6 +89,17 @@ internal static class RunHistoryLabels
             };
             property.ShouldSerialize = (_, value) => value is true;
             __result.Properties.Add(property);
+            var comparison = __result.CreateJsonPropertyInfo(typeof(JsonObject), ComparisonName);
+            comparison.Get = history => comparisons.TryGetValue((RunHistory)history, out var records) ? records : null;
+            comparison.Set = (history, value) =>
+            {
+                if (value is JsonObject records)
+                    comparisons.AddOrUpdate((RunHistory)history, (JsonObject)records.DeepClone());
+                else
+                    comparisons.Remove((RunHistory)history);
+            };
+            comparison.ShouldSerialize = (_, value) => value != null;
+            __result.Properties.Add(comparison);
         }
     }
 

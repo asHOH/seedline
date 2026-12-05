@@ -1,0 +1,126 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace Seedline.Tests;
+
+public sealed class ComparisonTests
+{
+    private static ComparisonState Started(bool complete = true)
+    {
+        var state = new ComparisonState(complete);
+        state.EnterEnvironment(0, "v0.114.0/first", "0.1.10", [("Z", null), ("A", "1")]);
+        return state;
+    }
+
+    private static JsonObject Offer() => JsonNode.Parse("""
+        {"kind":"grant","at":null,"source":"test","address":"test","state":"closed",
+         "items":[{"type":"gold","value":10}],"actions":[{"order":0,"items":[0],"result":"success"}]}
+        """)!.AsObject();
+
+    private static ComparisonState Read(JsonObject json)
+    {
+        using var document = JsonDocument.Parse(json.ToJsonString());
+        return ComparisonState.Read(document.RootElement);
+    }
+
+    [Fact]
+    public void RoundTripPreservesNestedRecordsAndRequiredEmptyArrays()
+    {
+        var state = Started();
+        state.Offers.Add(Offer());
+        state.RecordMapPoint(0, 0, 2, 3);
+        var json = state.ToJson();
+        Assert.True(JsonNode.DeepEquals(json, Read(json).ToJson()));
+        var empty = new ComparisonState().ToJson();
+        foreach (var name in new[] { "offers", "environments", "map_coords" })
+            Assert.Empty(empty[name]!.AsArray());
+        Assert.False(empty.ContainsKey("run_id"));
+        Assert.False(empty.ContainsKey("reloads"));
+    }
+
+    [Fact]
+    public void CheckpointsAndHistoryOwnIndependentDeepCopies()
+    {
+        var live = Started();
+        live.Offers.Add(Offer());
+        var checkpoint = live.Copy();
+        var frozen = checkpoint.ToJson();
+        live.Offers[0]!["items"]![0]!["value"] = 99;
+        live.Offers.Add(Offer());
+        live.RecordMapPoint(1, 0, 5, 2);
+        var restored = checkpoint.Copy();
+        Assert.True(JsonNode.DeepEquals(frozen, restored.ToJson()));
+        var id = Guid.NewGuid();
+        var history = restored.ToHistory(id, 3);
+        Assert.Equal(id.ToString(), history["run_id"]!.GetValue<string>());
+        Assert.Equal(3, history["reloads"]!.GetValue<int>());
+        history["offers"]![0]!["items"]![0]!["value"] = 123;
+        Assert.True(JsonNode.DeepEquals(frozen, checkpoint.ToJson()));
+        Assert.True(JsonNode.DeepEquals(frozen, restored.ToJson()));
+    }
+
+    [Fact]
+    public void EnvironmentsDeduplicateAdjacentValuesAndLocateChanges()
+    {
+        var state = Started();
+        state.EnterEnvironment(1, "v0.114.0/first", "0.1.10", [("A", "1"), ("Z", null)]);
+        Assert.Single(state.ToJson()["environments"]!.AsArray());
+        state.Offers.Add(Offer());
+        state.EnterEnvironment(2, "v0.114.0/first", "0.1.11", [("A", "1"), ("Z", null)]);
+        var second = state.ToJson()["environments"]![1]!;
+        Assert.Equal(2, second["reload"]!.GetValue<int>());
+        Assert.Equal(1, second["from"]!.GetValue<int>());
+        Assert.Equal("v0.114.0/first", state.SinglePlayedBuild);
+        state.EnterEnvironment(3, "v0.114.0/hotfix", "0.1.11", []);
+        state.EnterEnvironment(4, "v0.114.0/first", "0.1.10", [("Z", null), ("A", "1")]);
+        Assert.Equal(4, state.ToJson()["environments"]!.AsArray().Count);
+        Assert.Null(state.SinglePlayedBuild);
+        Assert.True(JsonNode.DeepEquals(state.ToJson(), Read(state.ToJson()).ToJson()));
+    }
+
+    [Fact]
+    public void MissingAndPartialProvenanceNeverEstablishWholeRunAgreement()
+    {
+        Assert.Null(new ComparisonState().SinglePlayedBuild);
+        var partial = Started(false);
+        Assert.Null(partial.SinglePlayedBuild);
+        partial.EnterEnvironment(4, "v0.114.0/first", "0.1.10", []);
+        Assert.Null(Read(partial.ToJson()).SinglePlayedBuild);
+        Assert.False(partial.Complete);
+    }
+
+    [Fact]
+    public void CoordinatesFollowHistoryIndicesAcrossActsWithoutInventingMissingPoints()
+    {
+        var state = Started();
+        state.RecordMapPoint(0, 0, 3, 0);
+        state.RecordMapPoint(2, 1, null, null);
+        state.RecordMapPoint(2, 2, 4, 7);
+        Assert.Equal("[[[3,0]],[],[null,null,[4,7]]]", state.ToJson()["map_coords"]!.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(state.ToJson(), Read(state.ToJson()).ToJson()));
+    }
+
+    [Theory]
+    [InlineData("schema_version", "2")]
+    [InlineData("complete", "null")]
+    [InlineData("offers", "{}")]
+    [InlineData("offers", "[null]")]
+    [InlineData("environments", "[]")]
+    [InlineData("map_coords", "[[[1]]]")]
+    [InlineData("map_coords", "[null]")]
+    public void InvalidInputIsRejectedAtReadBoundary(string field, string value)
+    {
+        var json = Started().ToJson();
+        json[field] = JsonNode.Parse(value);
+        Assert.Throws<InvalidDataException>(() => Read(json));
+    }
+
+    [Fact]
+    public void EnvironmentCannotStartBeyondRecordedOffers()
+    {
+        var json = Started().ToJson();
+        json["environments"]![0]!["from"] = 1;
+        Assert.Throws<InvalidDataException>(() => Read(json));
+    }
+}

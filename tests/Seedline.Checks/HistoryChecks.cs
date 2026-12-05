@@ -55,13 +55,26 @@ public static partial class Checks
         var root = JsonNode.Parse(json)!.AsObject();
         Assert(root[RunHistoryLabels.SavedName]!.GetValue<bool>() && history.Seed == snapshot.SerializableRng.Seed,
             "new history stores an optional marker without changing the seed");
+        Assert(!json.Contains('\n') && JsonSerializationUtility.Options.WriteIndented,
+            "only Seedline history output is compact; global serializer options remain unchanged");
+        var comparison = root[RunHistoryLabels.ComparisonName]!.AsObject();
+        Assert(JsonNode.DeepEquals(comparison, RunCheckpoints.Require(snapshot).Comparison.ToHistory(
+                RunCheckpoints.Require(snapshot).RunId, snapshot.NumReloads)),
+            "history and menu abandonment use captured comparison provenance without adding an environment");
         ordinary.SchemaVersion = history.SchemaVersion;
         root.Remove(RunHistoryLabels.SavedName);
+        root.Remove(RunHistoryLabels.ComparisonName);
         Assert(JsonNode.DeepEquals(root, JsonNode.Parse(JsonSerializationUtility.ToJson(ordinary))),
-            "the marker is the only history-format change and unmarked histories omit it");
+            "comparison and marker are the only history-format changes; unmarked histories omit both");
         var loaded = manager.LoadHistory($"{history.StartTime}.run").SaveData!;
         Assert(RunHistoryLabels.IsSeedline(loaded) && loaded.Seed == history.Seed,
             "the existing history manager restores the marker and original seed");
+        Assert(JsonNode.DeepEquals(JsonNode.Parse(JsonSerializationUtility.ToJson(loaded))![RunHistoryLabels.ComparisonName], comparison),
+            "history serializer round-trips comparison records");
+        manager.SaveHistory(ordinary);
+        Assert(store.ReadFile(path) == JsonSerializationUtility.ToJson(ordinary),
+            "non-Seedline history export remains byte-for-byte vanilla");
+        manager.SaveHistory(history);
         Assert(!RunHistoryLabels.IsSeedline(JsonSerializationUtility.FromJson<RunHistory>(root.ToJsonString()).SaveData!),
             "old histories remain unmarked even when their cards contain Seedline metadata");
 

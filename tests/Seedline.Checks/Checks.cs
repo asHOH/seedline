@@ -112,6 +112,7 @@ public static partial class Checks
 
             await CheckStores(snapshot, schema, original, provenance);
             CheckHistory(snapshot);
+            await CheckComparisonLifecycle(snapshot);
             CheckRejections(snapshot, schema, original);
             await CheckCloud(snapshot, schema);
             await CheckDisk(snapshot, schema);

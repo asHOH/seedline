@@ -14,6 +14,7 @@ internal sealed record CheckpointState(Guid RunId, string Seed, RandomState Rand
     internal SelectionState Selection { get; init; } = new();
     internal EventState Events { get; init; } = new();
     internal CardHistory Cards { get; init; } = new();
+    internal ComparisonState Comparison { get; init; } = new();
     internal CheckpointState Copy(bool copyRitsu = true) => this with
     {
         Random = Random.Copy(),
@@ -21,6 +22,7 @@ internal sealed record CheckpointState(Guid RunId, string Seed, RandomState Rand
         Selection = Selection.Copy(),
         Events = Events.Copy(),
         Cards = Cards.Copy(),
+        Comparison = Comparison.Copy(),
         Ritsu = copyRitsu ? Ritsu?.DeepClone().AsObject() : null
     };
 }
@@ -39,6 +41,7 @@ internal static class RunCheckpoints
         CheckLiveScope(run);
         RunContent.Grant(run);
         runs.Add(run, new CheckpointState(Guid.NewGuid(), run.Rng.StringSeed, new RandomState(run.Rng.StringSeed), RitsuBridge.Capture(run)));
+        ComparisonLifecycle.EnterEnvironment(Require(run).Comparison, 0);
         Log.Info($"Seedline: run state initialized; {Describe(run)}.");
         DecisionTrace.Record("run-start", () => new { run = Find(run)!.RunId, seed = run.Rng.StringSeed });
     }
@@ -73,6 +76,9 @@ internal static class RunCheckpoints
             if (run.Rng.StringSeed != state.Seed)
                 throw new InvalidDataException($"Seedline checkpoint seed mismatch: saved={state.Seed}, live={run.Rng.StringSeed}.");
             RitsuBridge.ValidateRestored(run, state.Ritsu);
+            // SetUpSavedSingleplayer immediately increments and rewrites this snapshot.
+            // Menu abandonment does not call Restore and must not add the installed build.
+            ComparisonLifecycle.EnterEnvironment(state.Comparison, checked(save.NumReloads + 1));
             runs.Add(run, state.Copy());
         }
         catch (Exception error)
@@ -123,6 +129,7 @@ internal static class RunCheckpoints
             state.Selection.Write(writer);
             state.Events.Write(writer);
             state.Cards.Write(writer);
+            state.Comparison.Write(writer);
             writer.WriteEndObject();
             if (state.Ritsu is { } ritsu)
             {
@@ -197,7 +204,8 @@ internal static class RunCheckpoints
             Rewards = RewardState.Read(rewards),
             Selection = SelectionState.Read(selection),
             Events = EventState.Read(events),
-            Cards = CardHistory.Read(cards)
+            Cards = CardHistory.Read(cards),
+            Comparison = state.TryGetProperty("comparison", out var comparison) ? ComparisonState.Read(comparison) : new()
         };
         Validate(save, restored);
         snapshots.Add(save, restored);
