@@ -132,8 +132,6 @@ A source policy may cover:
 
 The mod aligns corresponding opportunities across same-seed runs through addresses, shared state for related sources, and isolation of unrelated random operations. A source may use different sharing scopes and state for whether and when a result appears, and for its rarity, identity and attributes.
 
-Unless stated otherwise, each policy aims to improve outcome consistency at corresponding opportunities as available options change.
-
 ### Rewards
 
 | Decision area | Policies |
@@ -227,8 +225,6 @@ Run seed is implicit in local and candidate addresses for new or re-addressed ra
 In RNG addresses, a scoped ordinal denotes `(scope ID, count)`: act-local includes act number; event-local includes event ID.
 
 **Card selection keys:** use [card keys](#card-keys) for post-acquisition selection and routing, subject to [combat-card selection state](#combat-card-selection-state); never use current list position.
-
-**Selection tie-breaks:** tie-break extremely rare equal random-selection priorities by comparing the selection keys already used to generate them, in ascending order.
 
 ### Shared result supply
 
