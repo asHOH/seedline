@@ -13,9 +13,34 @@ public sealed class RareTimingTests
         Assert.Empty(state.Simulate(random, 3, 0.0149, true, true));
         Assert.Empty(state.Simulate(random, 3, 0.0149, true, true));
         Assert.True(state.Pending);
-        Assert.Equal(0, Assert.Single(state.Simulate(random, 3, 0.0149, true, true)));
+        Assert.Equal(2, Assert.Single(state.Simulate(random, 3, 0.0149, true, true)));
         Assert.False(state.Pending);
-        Assert.Equal(-0.04, state.Offset, 10);
+        Assert.Equal(-0.05, state.Offset, 10);
+    }
+
+    [Theory]
+    [InlineData(-0.02, 2, -0.05)]
+    [InlineData(-0.015, 1, -0.045)]
+    [InlineData(-0.01, 0, -0.04)]
+    public void PendingRareUsesFirstPositiveProbabilitySlot(double offset, int expectedSlot, double expectedOffset)
+    {
+        var state = new RareTiming { Threshold = 1, Luck = 1, Pending = true, Offset = offset };
+
+        var slots = state.Simulate(new RandomState("pending-positive-slot"), 3, 0.0149, true, true);
+
+        Assert.Equal(expectedSlot, Assert.Single(slots));
+        Assert.False(state.Pending);
+        Assert.Equal(expectedOffset, state.Offset, 10);
+    }
+
+    [Fact]
+    public void PendingRareDeliveryPreservesScarcityCap()
+    {
+        var state = new RareTiming { Threshold = 1, Luck = 1, Pending = true };
+
+        Assert.Equal(0, Assert.Single(state.Simulate(new RandomState("pending-cap"), 5, 0.999999, false, true)));
+        Assert.True(state.Pending);
+        Assert.Equal(-0.05, state.Offset);
     }
 
     [Fact]

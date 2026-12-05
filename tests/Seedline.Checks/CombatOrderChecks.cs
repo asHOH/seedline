@@ -243,6 +243,21 @@ public static partial class Checks
         var ordered = all.OrderBy(c => c, CardOrder.Combat).ToArray();
         Assert(ordered.Length > 500 && ordered.Zip(ordered.Skip(1)).All(pair => CardOrder.Combat.Compare(pair.First, pair.Second) <= 0),
             "full unlocked card pools admit a stable combat order without missing property accessors");
+        var costlierEscape = Card<FranticEscape>();
+        var cheaperEscape = Card<FranticEscape>();
+        // Confused draw, then play; the second copy was drawn at 3, played, then redrawn at 0.
+        costlierEscape.EnergyCost.SetThisCombat(0);
+        costlierEscape.EnergyCost.AddThisCombat(1);
+        cheaperEscape.EnergyCost.SetThisCombat(3);
+        cheaperEscape.EnergyCost.AddThisCombat(1);
+        cheaperEscape.EnergyCost.SetThisCombat(0);
+        Assert(costlierEscape.EnergyCost.GetWithModifiers(CostModifiers.All) == 1 &&
+            cheaperEscape.EnergyCost.GetWithModifiers(CostModifiers.All) == 0,
+            "Frantic Escape histories produce lasting costs 1 and 0");
+        var escapeKeys = CombatShuffle.Keys([costlierEscape, cheaperEscape], 0, false);
+        Assert(CardOrder.Combat.Compare(cheaperEscape, costlierEscape) < 0 &&
+            escapeKeys[cheaperEscape] == RandomAddress.For("shuffle key", "first").At(0).Key,
+            "Frantic Escape ranks by lasting cost before modifier history and assigns the cheaper copy the first shuffle key");
         RunManager.Instance.CleanUp();
     }
 }

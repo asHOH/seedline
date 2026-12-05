@@ -138,7 +138,7 @@ internal static partial class CardOrder
             rank.AddRange([PendingUse(card, combat), restoration, turnEffects,
                 turnEffects ? card.HasStarCostX ? 0.5 : Math.Max(0, CombatStars(card, listeners, true)) : 0d,
                 turnEffects ? card.EnergyCost.CostsX ? 0.5 : turnEnergy : 0d,
-                temporaryKeywords, enchantment is Slither ? lastingEnergy : 0]);
+                temporaryKeywords, lastingEnergy]);
         rank.AddRange([neutral ? neutralTie : 0, expired ? Array.IndexOf(enchantments, enchantId) : 0]);
         if (inCombat)
         {

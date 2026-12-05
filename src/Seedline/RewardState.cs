@@ -126,22 +126,12 @@ internal sealed class RareTiming
         if (Threshold == 0)
             NextThreshold(random);
         var rareSlots = new List<int>();
-        var offset = Offset;
-        var eligible = false;
         for (var i = 0; i < slots; i++)
         {
-            eligible |= !combat || baseChance + offset > 0;
-            if (combat)
-                offset = Math.Min(0.40, offset + (scarcity ? 0.005 : 0.01));
-        }
-        for (var i = 0; i < slots; i++)
-        {
-            var deliverPending = i == 0 && Pending && eligible;
+            var chance = Math.Max(0, baseChance + (combat ? Offset : 0));
+            var deliverPending = Pending && rareSlots.Count == 0 && chance > 0;
             if (!deliverPending)
-            {
-                var chance = Math.Max(0, baseChance + (combat ? Offset : 0));
                 Luck += -Math.Log(1 - chance);
-            }
             if (deliverPending || (Luck >= Threshold && (!scarcity || rareSlots.Count == 0) && !Pending))
             {
                 rareSlots.Add(i);
