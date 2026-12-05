@@ -2,7 +2,7 @@
 
 Open **Run History → Compare runs**. Selectors show result, floor and duration; the arrow swaps A/B. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
 
-Neither real fixture owns Winged Boots. A synthetic fixture tests its saved-use counter; use floors aren't recorded.
+None of the real fixtures owns Winged Boots. A synthetic fixture tests its saved-use counter; use floors aren't recorded.
 
 This prototype does not yet compare corresponding offers or explain reward differences. Localization, controller navigation and other aspect ratios still need work.
 
@@ -16,6 +16,14 @@ SpireAdvisor 1.2.0 played both Ironclad A7 runs on `SEEDLINEIRONCLADFAST3`, usin
 | B | 45 | 23 | 95 |
 
 The histories are unchanged game output. [Evidence](evidence.json) records hashes and checks. [Route interventions](route-interventions.jsonl) record the four substitutions.
+
+## A9 versus A10
+
+Same setup and seed. A9 used four same-room-type route substitutions and died at Test Subject, floor 48. A10 followed SpireAdvisor and won through Aeonglass, floor 49. Both had zero reloads. [Evidence](a9-a10/evidence.json) includes the earlier A9 attempt, which died in Act 2.
+
+Reproduce with `-FixtureDir tests/comparison-prototype/a9-a10/histories -Scenario double-boss`.
+
+[Overview](a9-a10/screenshots/overview.png) · [First boss](a9-a10/screenshots/first-boss-hover.png) · [Second boss](a9-a10/screenshots/second-boss-hover.png) · [Frozen routes while scrolling](a9-a10/screenshots/frozen-scrolled.png)
 
 ## Reproduce screenshots
 

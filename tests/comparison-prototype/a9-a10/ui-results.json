@@ -1,0 +1,23 @@
+{
+  "status": "passed",
+  "error": null,
+  "checks": [
+    "rendered game",
+    "two actual saved histories",
+    "history entry button visible",
+    "history-entry screenshot",
+    "real A9 and A10 histories",
+    "first Act 3 boss shared and second boss only belongs to A10",
+    "each deck has three columns",
+    "overview screenshot",
+    "leftmost route columns align across acts",
+    "act titles and routes centered together",
+    "scroll moves inventories while routes and header stay fixed",
+    "frozen-scrolled screenshot",
+    "first-boss-hover screenshot",
+    "first boss hover preserves both histories",
+    "second-boss-hover screenshot",
+    "second-boss-hover receives pointer hover at (1500, 382), (54, 54)",
+    "comparison does not modify histories"
+  ]
+}

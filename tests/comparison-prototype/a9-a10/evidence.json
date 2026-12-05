@@ -1,0 +1,78 @@
+{
+  "game_build": "v0.114.0/a7b9a9c0",
+  "game_dll_sha256": "DDCEB87905B6096DEB7BE975922E24A53992453675DF26DF545B1C46B1826C5D",
+  "seed": "SEEDLINEIRONCLADFAST3",
+  "seedline_version": "0.1.10",
+  "recording_commit": "4a9a34c",
+  "recording_dll_sha256": "5BA4899B23D865E46AC3A1AA6C4E1E5B33B935AD4DEFFE7F5113393C2F873BDD",
+  "advisor_version": "1.2.0",
+  "advisor_dll_sha256": "9C0270DF71C877DE42362108821CAE112074AF17D591E3121C917D39E0CDF364",
+  "model": "ironclad-4m-ema.pt",
+  "model_sha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "prototype_commit": "8c91115f094e2a975ea2ddac59390c0b72ccc343",
+  "prototype_dll_sha256": "B4EFD46EA01F664906ACF7F21F3B2D2548558D1356E97CFC011B587BB62AEB7D",
+  "validation": {
+    "rendered_ui_checks": 17,
+    "in_engine_checks": 7034,
+    "unit_tests": 131,
+    "window": [
+      1280,
+      720
+    ],
+    "rendered": [
+      2560,
+      1440
+    ]
+  },
+  "runs": [
+    {
+      "file": "histories/1796508426.run",
+      "sha256": "3839EC98720C7B4BEBB373DA3D030B63E51AB250A9126210A4F0D4A12B164FE7",
+      "ascension": 9,
+      "win": false,
+      "floors": 48,
+      "cards": 41,
+      "relics": 20,
+      "offers": 90,
+      "reloads": 0,
+      "complete": true,
+      "advisor_readonly_check": true,
+      "advisor_invalid_replies": 0,
+      "advisor_actions_applied": 953,
+      "advisor_actions_failed": 1,
+      "route_interventions": 4,
+      "act_3_bosses": [
+        "ENCOUNTER.TEST_SUBJECT_BOSS"
+      ]
+    },
+    {
+      "file": "histories/1796508184.run",
+      "sha256": "5A0BBA5919CF8B9F77ECCA800A4890B549B68EA94815508B438BFB51A8AD1005",
+      "ascension": 10,
+      "win": true,
+      "floors": 49,
+      "cards": 37,
+      "relics": 22,
+      "offers": 80,
+      "reloads": 0,
+      "complete": true,
+      "advisor_readonly_check": true,
+      "advisor_invalid_replies": 0,
+      "advisor_actions_applied": 782,
+      "advisor_actions_failed": 3,
+      "route_interventions": 0,
+      "act_3_bosses": [
+        "ENCOUNTER.TEST_SUBJECT_BOSS",
+        "ENCOUNTER.AEONGLASS_BOSS"
+      ]
+    }
+  ],
+  "prior_attempt": {
+    "scenario": "Advisor recommendations without route substitutions",
+    "floors": 33,
+    "ascension": 9,
+    "fixture_retained": false,
+    "status": "completed",
+    "win": false
+  }
+}

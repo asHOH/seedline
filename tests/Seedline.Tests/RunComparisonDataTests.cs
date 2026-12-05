@@ -6,6 +6,21 @@ namespace Seedline.Tests;
 public class RunComparisonDataTests
 {
     [Fact]
+    public void RealA9AndA10HistoriesShareFirstBossAndKeepSecondBossSeparate()
+    {
+        var histories = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "a9-a10-histories"), "*.run")
+            .Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).OrderBy(h => h["ascension"]!.GetValue<int>()).ToArray();
+        Assert.Equal(new[] { 9, 10 }, histories.Select(h => h["ascension"]!.GetValue<int>()));
+        Assert.Empty(RunComparisonData.Problems(histories[0], histories[1]));
+        var columns = RunComparisonData.RouteColumns(histories[0], histories[1], 2);
+        Assert.Equal(16, columns.Length);
+        Assert.True(columns[^2].Shared);
+        Assert.Null(columns[^1].A);
+        Assert.Equal(15, columns[^1].B);
+        var reversed = RunComparisonData.RouteColumns(histories[1], histories[0], 2);
+        Assert.Equal(columns.Select(c => (c.A, c.B, c.Shared)), reversed.Select(c => (c.B, c.A, c.Shared)));
+    }
+    [Fact]
     public void RealAdvisorHistoriesAreEligibleAndHaveDifferentRoutesAndDecks()
     {
         var histories = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "comparison-histories"), "*.run")
