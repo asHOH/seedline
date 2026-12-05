@@ -1,0 +1,6 @@
+# Mechanics clarifications
+
+v0.114.0/a7b9a9c0
+
+- `LastingCandy` requires positive odd `CombatRewardsSeen`, initially zero. Acquiring it cannot append to that combat's reward.
+- `RelicTrader` replacements cannot grant child relics. [Replacement rarities](../src/Seedline/RelicRewards.cs) exclude Shop/Ancient.

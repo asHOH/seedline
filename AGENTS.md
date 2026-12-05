@@ -6,7 +6,7 @@
 ## Design decisions
 
 - Read and fully understand the [design document](design/DESIGN.md) first. Use its goals and priorities to judge tradeoffs and ask about unresolved design choices.
-- Base claims about existing mechanics on code or reference evidence.
+- Base claims about existing mechanics on code or reference evidence. Check [mechanics clarifications](.agents/MECHANICS_CLARIFICATIONS.md).
 - When a verified mechanic gives a rule a surprising consequence, check it against the design intent and trace what else the rule governs. For ambiguities, show the smallest example that distinguishes them and ask which is intended before proposing an edit.
 - Assess deviations against [behavior preservation](design/DESIGN.md#goals-and-principles) and report policy conflicts.
 
