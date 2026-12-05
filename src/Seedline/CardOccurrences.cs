@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Hooks;
@@ -29,12 +30,13 @@ internal sealed record CardOccurrence(
 
 internal static class CardOccurrences
 {
-    private sealed record CopyGrant(RandomAddress Address, RandomState Random, Dictionary<CardModel, int>? Indices)
+    private sealed record CopyGrant(RandomAddress Address, RandomState Random, Dictionary<CardModel, int>? Indices, bool SourceKey = false)
     {
         internal long? Ordinal { get; set; }
         internal int NextIndex;
     }
     private static readonly AsyncLocal<CopyGrant?> copyGrant = new();
+    private static readonly AsyncLocal<string?> purchasedAddress = new();
     internal const string SavedName = "SeedlineOccurrence";
 
     [HarmonyPatch(typeof(ModelIdSerializationCache), nameof(ModelIdSerializationCache.Init))]
@@ -156,10 +158,22 @@ internal static class CardOccurrences
                 {
                     grant.Ordinal ??= grant.Random.Advance(grant.Address);
                     var address = grant.Address.At(grant.Ordinal.Value).At(grant.Indices?.GetValueOrDefault(mutableCard) ?? grant.NextIndex++).Key;
-                    Create(__result, address);
+                    Create(__result, address, grant.SourceKey);
                 }
             }
         }
+    }
+
+    [HarmonyPatch(typeof(MerchantCardEntry), "OnTryPurchaseInternal")]
+    private static class Purchase
+    {
+        private static void Prefix(MerchantCardEntry __instance, out string? __state)
+        {
+            __state = purchasedAddress.Value;
+            purchasedAddress.Value = RunScope.Bypasses(__instance.Player.RunState)
+                ? null : Info(__instance.CreationResult!.Card).Address;
+        }
+        private static void Finalizer(string? __state) => purchasedAddress.Value = __state;
     }
 
     [HarmonyPatch]
@@ -176,7 +190,9 @@ internal static class CardOccurrences
                 return;
             var state = RunCheckpoints.Require((RunState)card.Owner.RunState);
             // Keep the enclosing acquisition batch, but identify each trigger independently of traversal order.
-            copyGrant.Value = new(RandomAddress.For("card copy", __instance.Id.Entry).With(Info(card).Address), state.Random, null);
+            var address = Info(card).Address;
+            copyGrant.Value = new(RandomAddress.For("card copy", __instance.Id.Entry).With(address), state.Random, null,
+                purchasedAddress.Value == address);
         }
         private static void Finalizer(CopyGrant? __state) => copyGrant.Value = __state;
     }

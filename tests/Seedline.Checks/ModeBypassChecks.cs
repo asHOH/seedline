@@ -200,6 +200,10 @@ public static partial class Checks
         Assert(reward.Cards.Count() == 3 && reward.Cards.All(c => CardOccurrences.Find(c) == null) &&
             shop.CardEntries.All(c => CardOccurrences.Find(c.CreationResult!.Card) == null),
             $"{label}: reward and shop factories run without Seedline metadata");
+        var purchased = shop.CharacterCardEntries[0].CreationResult!.Card;
+        Assert(await shop.CharacterCardEntries[0].OnTryPurchaseUnsynchronized(shop, ignoreCost: true) &&
+            CardOccurrences.Find(purchased) == null && player.Deck.Cards.All(c => CardOccurrences.Find(c) == null),
+            $"{label}: purchasing an untracked shop card preserves the vanilla path without occurrence lookup");
         _ = RelicFactory.PullNextRelicFromFront(player, RelicRarity.Common);
         _ = PotionFactory.CreateRandomPotionsOutOfCombat(player, 2, player.PlayerRng.Rewards).ToArray();
         _ = run.Odds.UnknownMapPoint.Roll([], run);
