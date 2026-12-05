@@ -1,6 +1,6 @@
 # Run history comparison
 
-Comparison of completed local runs is planned for 0.2.0. Version 0.1.10 records the details needed for that feature. A native, read-only [interface prototype](../tests/comparison-prototype/README.md) is available for layout review.
+Comparison of completed local runs is planned for 0.2.0. Recording began in 0.1.10. A native, read-only [interface prototype](../tests/comparison-prototype/README.md) is available for layout review.
 
 ## Eligibility
 
@@ -26,7 +26,8 @@ Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Da
 - Show event choices before their rewards. Show saved card offers, including rerolls, with up to four card faces per row. Outline taken items and mark skips and alternatives, including Pael's Wing. Group relic and potion rewards in one row, relics first, using equal frames. Retain native choices absent from the offer records. Rebuild initial shop shelves, mark purchases and show Courier restocks in a separate row.
 - Freeze routes and everything above; scroll only inventories. Put neutral Relics/Deck headings on one continuous central divider, with colored counts below on either side. Keep items borderless at rest; use rounded highlights during interaction. Use three card columns per run, fixed-size gold/blue swap arrows and a vanilla Back banner. Replace Run History's disabled Share button with a larger green Compare runs button, retaining its artwork and position but removing the arrow. Omit the footer hint.
 - Preserve each run's relic acquisition order. Align as many identical relics as possible, then pair remaining choices by reward-offer address. Align cards by reward-offer address, keeping identical cards stacked even when correspondences conflict. Shop matches by address require the same stock position. Unknown provenance cannot establish an address match. Mark unmatched relic slots with round dots and card slots with left-aligned long dashes. Keep the player gap wider than card-column gaps, with a thin divider.
-- Show Winged Boots' saved total uses beside the run summary when nonzero. Existing histories do not identify use floors.
+- Show Winged Boots' saved total uses beside the run summary when nonzero.
+- On each run's route, show the Winged Boots icon beside the room icon on each recorded destination floor. Its tooltip reads “Winged Boots used to reach this floor.” Do not infer uses missing from the record.
 - Preserve differences in upgrades, enchantments and other gameplay-relevant saved card properties.
 - Omit final HP, gold and potions, and card/relic category counts. These omissions affect display only. Preserve saved data and room details.
 
@@ -38,4 +39,4 @@ Eligibility does not expand the [gameplay alignment scope](../design/DESIGN.md#s
 
 ## Recording contract
 
-See [Run history recording](history-recording.md) for the 0.1.10 storage contract, V1 JSON schema and source capture hooks.
+See [Run history recording](history-recording.md) for the storage contract, V1 JSON schema and source capture hooks.

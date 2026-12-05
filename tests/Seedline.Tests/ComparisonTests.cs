@@ -101,7 +101,29 @@ public sealed class ComparisonTests
         Assert.True(JsonNode.DeepEquals(state.ToJson(), Read(state.ToJson()).ToJson()));
     }
 
+    [Fact]
+    public void WingedBootsUsesFollowTheRestoredCheckpointIntoHistory()
+    {
+        var live = Started();
+        var before = live.ToJson();
+        live.RecordWingedBootsUse(13);
+        var after = live.ToJson();
+        live.RecordWingedBootsUse(27);
+
+        Assert.False(Read(before).ToJson().ContainsKey("winged_boots_floors"));
+        var resumed = Read(after);
+        resumed.RecordWingedBootsUse(13);
+        resumed.RecordWingedBootsUse(29);
+        Assert.Equal("[13,29]", resumed.ToHistory(Guid.NewGuid(), 1)["winged_boots_floors"]!.ToJsonString());
+    }
+
     [Theory]
+    [InlineData("winged_boots_floors", "null")]
+    [InlineData("winged_boots_floors", "[]")]
+    [InlineData("winged_boots_floors", "[0]")]
+    [InlineData("winged_boots_floors", "[13,13]")]
+    [InlineData("winged_boots_floors", "[13,12]")]
+    [InlineData("winged_boots_floors", "[\"13\"]")]
     [InlineData("schema_version", "2")]
     [InlineData("complete", "null")]
     [InlineData("offers", "{}")]

@@ -2,6 +2,7 @@ using HarmonyLib;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -70,6 +71,18 @@ internal static class ComparisonLifecycle
             var coord = __instance.CurrentMapCoord;
             state.Comparison.RecordMapPoint(__instance.CurrentActIndex,
                 __instance.MapPointHistory[__instance.CurrentActIndex].Count - 1, coord?.col, coord?.row);
+        }
+    }
+
+    [HarmonyPatch(typeof(WingedBoots), nameof(WingedBoots.AfterRoomEntered))]
+    private static class WingedBootsUse
+    {
+        private static void Prefix(WingedBoots __instance, out int __state) => __state = __instance.TimesUsed;
+
+        private static void Postfix(WingedBoots __instance, int __state)
+        {
+            if (__instance.TimesUsed > __state && __instance.Owner.RunState is RunState run && !IsReconstructing(run))
+                RunCheckpoints.Find(run)?.Comparison.RecordWingedBootsUse(run.TotalFloor);
         }
     }
 }

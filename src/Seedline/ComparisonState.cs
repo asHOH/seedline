@@ -75,6 +75,12 @@ internal sealed class ComparisonState
         }
     }
 
+    internal void RecordWingedBootsUse(int floor)
+    {
+        var floors = (data["winged_boots_floors"] ??= new JsonArray()).AsArray();
+        if (floors.Count == 0 || floors[^1]!.GetValue<int>() != floor) floors.Add(floor);
+    }
+
     internal void Write(Utf8JsonWriter writer)
     {
         writer.WritePropertyName("comparison");
@@ -120,6 +126,18 @@ internal sealed class ComparisonState
                         _ = coord[0]!.GetValue<int>();
                         _ = coord[1]!.GetValue<int>();
                     }
+            if (root.TryGetPropertyValue("winged_boots_floors", out var uses))
+            {
+                if (uses is not JsonArray { Count: > 0 } floors)
+                    throw new InvalidDataException("Expected recorded Winged Boots floors.");
+                var previous = 0;
+                foreach (var entry in floors)
+                {
+                    if (entry is not JsonValue value || !value.TryGetValue<int>(out var floor) || floor <= previous)
+                        throw new InvalidDataException("Winged Boots floors must be positive and strictly increasing.");
+                    previous = floor;
+                }
+            }
             for (var index = 0; index < offers.Count; index++) ValidateOffer(offers[index], index);
             return new(root);
         }
