@@ -58,6 +58,7 @@ internal sealed class CardHistory
         internal string? Source => source is CardModel card ? CardOccurrences.Info(card).Address : source?.Id.Entry;
         internal long? Ordinal;
         internal RandomAddress? Grant;
+        internal HashSet<string> SourceKeyAcquisitions { get; } = new(StringComparer.Ordinal);
         private int nextIndex;
         // Byrdine transforms in deck order. Its replacements differ only by inherited upgrade.
         private int nextUpgradedIndex = source is Byrdine byrdine ? byrdine.Owner.Deck.Cards.OfType<ByrdSwoop>().Count(c => !c.IsUpgraded) : 0;
@@ -65,6 +66,7 @@ internal sealed class CardHistory
     }
     private static readonly AsyncLocal<AcquisitionBatch?> batch = new();
     internal static AbstractModel? AcquisitionSource => batch.Value?.Model;
+    internal static bool IsInitialSourceAcquisition(string address) => batch.Value?.SourceKeyAcquisitions.Contains(address) == true;
 
     internal static void AddressGrant(CardModel[] cards, CheckpointState state, string fallbackSource)
     {
@@ -130,6 +132,8 @@ internal sealed class CardHistory
                 var current = batch.Value ?? new();
                 current.Ordinal ??= state.Random.Advance(RandomAddress.For("card acquisition"));
                 CardOccurrences.Acquire(card, current.Ordinal.Value);
+                if (info.SourceKey)
+                    current.SourceKeyAcquisitions.Add(info.Address);
             }
             state.Cards.Removed.Remove(info.Address);
         }

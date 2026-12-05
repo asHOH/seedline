@@ -36,6 +36,7 @@ public static partial class Checks
 {
     private static async Task CheckSupportedModifiers()
     {
+        await CheckRewardCopyKeys();
         CheckBigGameHunterCandy();
         await CheckAcquisitionCopies();
         await CheckHoarderCopySources();
@@ -223,6 +224,8 @@ public static partial class Checks
                     }
                 }
                 var acquired = player.Deck.Cards.Except(before).ToArray();
+                Assert(acquired.All(c => CardOccurrences.Info(c).SourceKey),
+                    $"{source}: acquired originals and immediate copies all receive source keys");
                 Assert(acquired.Length == (source == "Morphic Grove" ? 4 : 8) &&
                     acquired.Select(c => CardOccurrences.Info(c).Acquisition).Distinct().Count() == 1,
                     $"{source}: originals and triggered copies share one batch; Hoarder does not copy transformations");
@@ -250,7 +253,7 @@ public static partial class Checks
                     var returned = player.Deck.Cards.Except(before).ToArray();
                     var copies = returned.Where(c => CardOccurrences.Info(c).Address != originalInfo.Address).ToArray();
                     var expectedAddresses = new[] { ("BING_BONG", 1), ("HOARDER", 2) }.SelectMany(p => Enumerable.Range(0, p.Item2)
-                        .Select(i => RandomAddress.For("card copy", p.Item1).With(originalInfo.Address).At(1).At(i).Key));
+                        .Select(i => RandomAddress.For("card copy", p.Item1).With(originalInfo.Key).At(1).At(i).Key));
                     Assert(returned.Length == 4 && CardOccurrences.Info(returned.Single(c => CardOccurrences.Info(c).Address == originalInfo.Address)) == originalInfo &&
                         copies.Select(c => CardOccurrences.Info(c).Address).Order().SequenceEqual(expectedAddresses.Order()),
                         "Pael's Tooth reload retains the original occurrence and advances each copy source's per-occurrence trigger ordinal");
