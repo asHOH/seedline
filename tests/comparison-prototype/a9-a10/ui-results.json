@@ -5,6 +5,8 @@
     "rendered game",
     "two actual saved histories",
     "history entry button visible",
+    "comparison reuses the native Share button and label",
+    "comparison entry removes the disabled slash and label dimming, retaining native dark artwork",
     "history-entry screenshot",
     "real A9 and A10 histories",
     "first Act 3 boss shared and second boss only belongs to A10",
@@ -24,7 +26,13 @@
     "footer hint removed",
     "Back uses vanilla artwork",
     "Back label remains visible on the vanilla banner",
-    "thin aligned dividers separate both inventory sections",
+    "Back banner enlarged",
+    "section headings sit on the central separator",
+    "Relics uses one neutral heading with counts below on opposite sides",
+    "Relics counts preserve run colors",
+    "Deck uses one neutral heading with counts below on opposite sides",
+    "Deck counts preserve run colors",
+    "separator continues through the section gap",
     "selector-side A/B labels removed",
     "swap arrows use A gold and B blue",
     "overview screenshot",
@@ -35,7 +43,7 @@
     "first-boss-hover screenshot",
     "first boss hover preserves both histories",
     "second-boss-hover screenshot",
-    "second-boss-hover receives pointer hover at (1500, 386), (54, 54)",
+    "second-boss-hover receives pointer hover at (1500, 396), (54, 54)",
     "comparison does not modify histories"
   ]
 }

@@ -11,10 +11,12 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Relics;
+using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
+using MegaCrit.Sts2.addons.mega_text;
 
 namespace Seedline;
 
@@ -84,7 +86,7 @@ internal sealed class RunComparisonScreen
             TextureNormal = parent.GetNode<NBackButton>("BackButton").GetNode<TextureRect>("Image").Texture,
             IgnoreTextureSize = true,
             StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
-            CustomMinimumSize = new(82, 44),
+            CustomMinimumSize = new(120, 54),
             TooltipText = "Back",
             MouseDefaultCursorShape = Control.CursorShape.PointingHand
         };
@@ -92,7 +94,7 @@ internal sealed class RunComparisonScreen
         close.MouseExited += () => close.Modulate = Colors.White;
         close.Pressed += Close;
         heading.AddChild(close);
-        var backLabel = Text("Back", 22, new Color("ede7d9"));
+        var backLabel = Text("Back", 26, new Color("ede7d9"));
         backLabel.Name = "BackLabel";
         backLabel.HorizontalAlignment = HorizontalAlignment.Center;
         backLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -125,7 +127,14 @@ internal sealed class RunComparisonScreen
         };
         page.AddChild(scroll);
         body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        body.Name = "InventoryBody";
         body.AddThemeConstantOverride("separation", 8);
+        body.Draw += () =>
+        {
+            if (body.GetChildren().OfType<HBoxContainer>().Any())
+                body.DrawLine(new(body.Size.X / 2, 0), new(body.Size.X / 2, body.Size.Y), new Color("35414e"), 1);
+        };
+        body.Resized += body.QueueRedraw;
         scroll.AddChild(body);
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
@@ -203,6 +212,7 @@ internal sealed class RunComparisonScreen
         left.TooltipText = right.TooltipText = "";
         maps.Clear();
         items.Clear();
+        body.QueueRedraw();
         var a = runs[left.Selected];
         var b = runs[right.Selected];
         var problems = left.Selected == right.Selected ? new[] { "Choose two different runs." } : RunComparisonData.Problems(a.Json, b.Json);
@@ -235,13 +245,13 @@ internal sealed class RunComparisonScreen
         body.AddChild(relics);
         var relicSlots = RunComparisonInventory.Align(a.Json, b.Json, "relic");
         Relics(a, 0, Gold, relics, relicSlots);
-        relics.AddChild(InventoryDivider());
+        relics.AddChild(InventoryHeading("Relics", a.History.Players[0].Relics.Count(), b.History.Players[0].Relics.Count()));
         Relics(b, 1, Blue, relics, relicSlots);
         var decks = Pair();
         body.AddChild(decks);
         var cardSlots = RunComparisonInventory.AlignCards(a.Json, b.Json);
         Deck(a, 0, Gold, decks, cardSlots);
-        decks.AddChild(InventoryDivider());
+        decks.AddChild(InventoryHeading("Deck", a.History.Players[0].Deck.Count(), b.History.Players[0].Deck.Count()));
         Deck(b, 1, Blue, decks, cardSlots);
     }
 
@@ -437,7 +447,6 @@ internal sealed class RunComparisonScreen
         column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(column);
         var saved = run.History.Players[0].Relics.ToArray();
-        column.AddChild(Text($"Relics  ·  {saved.Length}", 23, color));
         var flow = new GridContainer { Name = $"RelicSlots{side}", Columns = 11 };
         flow.AddThemeConstantOverride("h_separation", 1);
         flow.AddThemeConstantOverride("v_separation", 0);
@@ -470,7 +479,6 @@ internal sealed class RunComparisonScreen
         column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(column);
         var saved = run.History.Players[0].Deck.ToArray();
-        column.AddChild(Text($"Deck  ·  {saved.Length}", 23, color));
         var grid = new GridContainer { Name = $"CardSlots{side}", Columns = 3 };
         grid.AddThemeConstantOverride("h_separation", 6);
         grid.AddThemeConstantOverride("v_separation", 0);
@@ -558,12 +566,27 @@ internal sealed class RunComparisonScreen
     private static string Date(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
     private static VBoxContainer Column(int gap) { var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Row(int gap) { var box = new HBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
-    private static HBoxContainer Pair() => Row(40);
-    private static ColorRect InventoryDivider() => new()
+    private static HBoxContainer Pair() => Row(0);
+    private static Control InventoryHeading(string title, int a, int b)
     {
-        Name = "InventoryDivider", Color = new Color("35414e"), CustomMinimumSize = new(1, 0),
-        SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore
-    };
+        var gutter = new Control { Name = title + "Heading", CustomMinimumSize = new(81, 60), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var heading = new PanelContainer { Position = new(0, 0), Size = new(81, 28), MouseFilter = Control.MouseFilterEnum.Ignore };
+        heading.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("0b111b") });
+        var label = Text(title, 22, Muted);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        heading.AddChild(label);
+        gutter.AddChild(heading);
+        foreach (var (count, side) in new[] { (a, 0), (b, 1) })
+        {
+            var value = Text(count.ToString(), 22, side == 0 ? Gold : Blue);
+            value.Name = title + "Count" + side;
+            value.Position = new(side == 0 ? 0 : 45, 29);
+            value.Size = new(36, 28);
+            value.HorizontalAlignment = HorizontalAlignment.Center;
+            gutter.AddChild(value);
+        }
+        return gutter;
+    }
 
     private static TextureRect Icon(Texture2D texture, string tooltip) => new()
     {
@@ -654,14 +677,18 @@ internal sealed class RunComparisonScreen
     {
         private static void Postfix(NRunHistory __instance)
         {
-            var button = Button("Compare runs", "CompareSeedlineRuns");
-            __instance.AddChild(button);
-            button.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
-            button.OffsetLeft = -330;
-            button.OffsetRight = -70;
-            button.OffsetTop = 30;
-            button.OffsetBottom = 82;
-            button.Pressed += () => Open(__instance, (RunHistory?)AccessTools.Field(typeof(NRunHistory), "_history").GetValue(__instance));
+            var button = __instance.FindChildren("*", "", true, false).OfType<NShareButton>().Single();
+            button.Name = "CompareSeedlineRuns";
+            button.GetNode<MegaLabel>("%Label").SetTextAutoSize("Compare runs");
+            button.GetNode<Control>("TextureRect").Hide(); // Native not-implemented slash.
+            var image = button.GetNode<Control>("ButtonImage");
+            var restingTint = image.Modulate;
+            button.GetNode<Control>("LabelContainer").Modulate = Colors.White;
+            button.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => image.Modulate = new Color(.15f, .15f, .15f, .9f)));
+            button.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => image.Modulate = restingTint));
+            button.Enable();
+            button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
+                Open(__instance, (RunHistory?)AccessTools.Field(typeof(NRunHistory), "_history").GetValue(__instance))));
         }
     }
 }

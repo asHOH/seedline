@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Relics;
+using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Saves;
 using Seedline;
@@ -66,10 +67,12 @@ public static class Probe
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
             await Delay(2);
             Move(new(20, 20)); await Delay(.2);
-            var button = history.GetNode<Button>("CompareSeedlineRuns");
+            var button = Descendants(history).OfType<NShareButton>().Single();
             Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
+            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == "Compare runs", "comparison reuses the native Share button and label");
+            Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate.R == 0 && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry removes the disabled slash and label dimming, retaining native dark artwork");
             await Screenshot("history-entry");
-            button.EmitSignal(BaseButton.SignalName.Pressed);
+            button.ForceClick();
             await Delay(2);
             var screen = history.GetNode<Control>("SeedlineComparison");
             Move(new(20, 20)); await Delay(.2);
@@ -93,7 +96,7 @@ public static class Probe
             swap.EmitSignal(BaseButton.SignalName.Pressed); await Delay(.7);
             Check(picks.Single(c => c.Name == "LeftRun").Selected == 0 && picks.Single(c => c.Name == "RightRun").Selected == 1,
                 "swap exchanges both run selections");
-            Check(Descendants(screen).OfType<Label>().First(c => c.Text.StartsWith("Deck")).Text.Contains("45"), "swap rebuilds the displayed decks");
+            Check(Descendants(screen).OfType<Label>().Single(c => c.Name == "DeckCount0").Text == "45", "swap rebuilds the displayed decks");
             swap.EmitSignal(BaseButton.SignalName.Pressed); await Delay(.7);
             Move(new(20, 20)); await Delay(.2);
             var all = Descendants(screen).ToArray();
@@ -267,9 +270,25 @@ public static class Probe
         var back = all.OfType<TextureButton>().Single(c => c.Name == "CloseComparison");
         Check(back.TextureNormal == screen.GetParent().GetNode<Control>("BackButton/Image").Get("texture").As<Texture2D>(), "Back uses vanilla artwork");
         Check(back.GetNode<Label>("BackLabel").Text == "Back" && back.GetNode<Label>("BackLabel").IsVisibleInTree(), "Back label remains visible on the vanilla banner");
-        var separators = all.OfType<ColorRect>().Where(c => c.Name == "InventoryDivider").ToArray();
-        Check(separators.Length == 2 && separators.All(c => c.Size.X == 1 && c.Size.Y > 60) && Math.Abs(separators[0].GlobalPosition.X - separators[1].GlobalPosition.X) < 1,
-            "thin aligned dividers separate both inventory sections");
+        Check(back.Size.X >= 120 && back.Size.Y >= 54, "Back banner enlarged");
+        var body = all.OfType<Control>().Single(c => c.Name == "InventoryBody");
+        var relicHeading = all.OfType<Control>().Single(c => c.Name == "RelicsHeading");
+        var deckHeading = all.OfType<Control>().Single(c => c.Name == "DeckHeading");
+        var middle = body.GetGlobalRect().GetCenter().X;
+        Check(new[] { relicHeading, deckHeading }.All(c => Math.Abs(c.GetGlobalRect().GetCenter().X - middle) < 1), "section headings sit on the central separator");
+        foreach (var title in new[] { "Relics", "Deck" })
+        {
+            var label = all.OfType<Label>().Single(c => c.Text == title);
+            var countA = all.OfType<Label>().Single(c => c.Name == title + "Count0");
+            var countB = all.OfType<Label>().Single(c => c.Name == title + "Count1");
+            Check(label.GetThemeColor("font_color") == new Color("aeb7c4") && countA.GetGlobalRect().End.X < middle && countB.GlobalPosition.X > middle && countA.GlobalPosition.Y >= label.GetGlobalRect().End.Y,
+                title + " uses one neutral heading with counts below on opposite sides");
+            Check(countA.GetThemeColor("font_color") == new Color("dfbb72") && countB.GetThemeColor("font_color") == new Color("82cbd8"), title + " counts preserve run colors");
+        }
+        var capture = Tree.Root.GetTexture().GetImage();
+        var scale = capture.GetWidth() / Tree.Root.GetVisibleRect().Size.X;
+        var gapY = (relicHeading.GetGlobalRect().End.Y + deckHeading.GlobalPosition.Y) / 2;
+        Check(Enumerable.Range(-2, 5).Any(dx => capture.GetPixel((int)(middle * scale) + dx, (int)(gapY * scale)).IsEqualApprox(new Color("35414e"))), "separator continues through the section gap");
         Check(all.OfType<OptionButton>().All(p => !p.GetParent().GetChildren().OfType<Label>().Any(l => l.Text is "A" or "B")), "selector-side A/B labels removed");
         var icon = all.OfType<Button>().Single(c => c.Name == "SwapRuns").Icon.GetImage();
         var pixels = Enumerable.Range(0, icon.GetWidth()).SelectMany(x => Enumerable.Range(0, icon.GetHeight()).Select(y => icon.GetPixel(x, y))).Where(c => c.A > .8f).ToArray();

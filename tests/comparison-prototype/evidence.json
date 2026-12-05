@@ -11,7 +11,7 @@
       2560,
       1440
     ],
-    "rendered_ui_checks": 69,
+    "rendered_ui_checks": 77,
     "in_engine_checks": 7034,
     "unit_tests": 143
   },
@@ -59,8 +59,8 @@
     "layout_units": "Godot viewport pixels at 1920x1080",
     "card_columns_per_run": 3,
     "frozen_routes": true,
-    "prototype_dll_sha256": "AAE5E687F2E9F2AD2E5B523D4AE62FEE160B4A8244AF26F46AD2F59C53CA7FC9",
-    "previous_commit": "3aaec6278ff47540ac34839cf94ff8d278549c5e",
+    "prototype_dll_sha256": "F470986285E1B1C6C46CD7E6C2952FFC2920CFDB5B6557806F1376A424826874",
+    "previous_commit": "b5632223a8e5a3dd5502bd9fee94153203289bb3",
     "inventory_alignment": "Reward-offer addresses and shop slots, preserving card stacks",
     "empty_slots": "Round relic dots and left-aligned card dashes"
   }

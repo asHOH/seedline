@@ -1,6 +1,6 @@
 # Comparison UI prototype
 
-Open **Run History → Compare runs**. Selectors show result, floor and duration; the arrows swap the runs. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Inventories align reward choices and shop slots by address, keeping card stacks and marking empty slots. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
+Open **Run History → Compare runs**, replacing the disabled Share button. Selectors show result, floor and duration; the arrows swap the runs. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Inventories align reward choices and shop slots by address, keeping card stacks and marking empty slots. Neutral section headings and colored counts share the continuous center divider. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
 
 None of the real fixtures owns Winged Boots. A synthetic fixture tests its saved-use counter; use floors aren't recorded.
 
@@ -29,4 +29,4 @@ Reproduce with `-FixtureDir tests/comparison-prototype/a9-a10/histories -Scenari
 
 Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the prototype, opens an isolated rendered game, loads these fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. It does not alter installed mods or player saves.
 
-[Overview](screenshots/overview.png) · [Room hover](screenshots/map-hover.png) · [Shared room](screenshots/shared-room-hover.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)
+[History entry](screenshots/history-entry.png) · [Overview](screenshots/overview.png) · [Room hover](screenshots/map-hover.png) · [Shared room](screenshots/shared-room-hover.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)
