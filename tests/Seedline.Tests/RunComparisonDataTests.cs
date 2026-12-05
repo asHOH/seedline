@@ -1,0 +1,123 @@
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace Seedline.Tests;
+
+public class RunComparisonDataTests
+{
+    [Fact]
+    public void RealAdvisorHistoriesAreEligibleAndHaveDifferentRoutesAndDecks()
+    {
+        var histories = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "comparison-histories"), "*.run")
+            .Order().Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
+        Assert.Equal(2, histories.Length);
+        Assert.Empty(RunComparisonData.Problems(histories[0], histories[1]));
+        Assert.False(JsonNode.DeepEquals(histories[0]["seedline_comparison"]!["map_coords"], histories[1]["seedline_comparison"]!["map_coords"]));
+        Assert.False(JsonNode.DeepEquals(histories[0]["players"]![0]!["deck"], histories[1]["players"]![0]!["deck"]));
+    }
+
+    private static JsonObject History() => JsonNode.Parse("""
+        {"seedline":true,"seed":"TEST","players":[{"character":"CHARACTER.IRONCLAD"}],
+         "ascension":7,"game_mode":"standard","modifiers":[],
+         "seedline_comparison":{"schema_version":1,"complete":true,
+           "environments":[{"game_build":"v0.114.0/a","seedline_version":"0.1.10"}],
+           "map_coords":[[[2,0],null]]}}
+        """)!.AsObject();
+
+    [Fact]
+    public void EligiblePairsAllowModesAndSeedlineVersionsToDiffer()
+    {
+        var a = History();
+        var b = History();
+        b["game_mode"] = "dread";
+        b["ascension"] = 10;
+        b["seedline_comparison"]!["environments"]![0]!["seedline_version"] = "0.2.0";
+        Assert.Empty(RunComparisonData.Problems(a, b));
+    }
+
+    [Theory]
+    [InlineData("seed", "OTHER")]
+    [InlineData("game_mode", "daily")]
+    [InlineData("game_mode", "blitz")]
+    public void RejectsDifferentSetup(string key, string value)
+    {
+        var b = History();
+        b[key] = value;
+        Assert.NotEmpty(RunComparisonData.Problems(History(), b));
+    }
+
+    [Fact]
+    public void PartialAndMixedBuildsCannotBeBackfilled()
+    {
+        foreach (var mode in new[] { "missing", "partial", "mixed" })
+        {
+            var b = History();
+            b["build_id"] = "v0.114.0/a";
+            if (mode == "missing") b.Remove("seedline_comparison");
+            else if (mode == "partial") b["seedline_comparison"]!["complete"] = false;
+            else b["seedline_comparison"]!["environments"]!.AsArray().Add(new JsonObject { ["game_build"] = "v0.114.0/b" });
+            Assert.Null(RunComparisonData.PlayedBuild(b));
+            Assert.NotEmpty(RunComparisonData.Problems(History(), b));
+        }
+    }
+
+    [Fact]
+    public void ChecksCharacterAscensionParticipationAndModifierSettings()
+    {
+        var mutations = new Action<JsonObject>[] {
+            h => h["players"]![0]!["character"] = "CHARACTER.SILENT",
+            h => h["players"]!.AsArray().Add(new JsonObject()),
+            h => h["ascension"] = 6,
+            h => h["seedline"] = false,
+            h => h["modifiers"]!.AsArray().Add(new JsonObject { ["id"] = "MODIFIER.HOARDER", ["value"] = 2 }),
+            h => h["seedline_comparison"]!["environments"]![0]!["game_build"] = "v0.114.0/b"
+        };
+        foreach (var change in mutations)
+        {
+            var b = History(); change(b);
+            Assert.NotEmpty(RunComparisonData.Problems(History(), b));
+        }
+    }
+
+    [Fact]
+    public void MalformedOrUnknownProvenanceCannotEstablishAgreement()
+    {
+        foreach (var payload in new[] {
+            "{\"schema_version\":2,\"complete\":true,\"environments\":[{\"game_build\":\"v0.114.0/a\"}]}",
+            "{\"schema_version\":\"1\",\"complete\":true}",
+            "{\"schema_version\":1,\"complete\":\"true\"}",
+            "{\"schema_version\":1,\"complete\":true,\"environments\":[null]}",
+            "{\"schema_version\":1,\"complete\":true,\"environments\":[{\"game_build\":42}]}"
+        })
+        {
+            var history = History();
+            history["seedline_comparison"] = JsonNode.Parse(payload);
+            Assert.Null(RunComparisonData.PlayedBuild(history));
+            Assert.NotEmpty(RunComparisonData.Problems(History(), history));
+        }
+    }
+
+    [Fact]
+    public void ModifierOrderDoesNotChangeEligibilityButSettingsDo()
+    {
+        var a = History();
+        var b = History();
+        a["modifiers"] = JsonNode.Parse("[{\"id\":\"A\",\"value\":1},{\"id\":\"B\",\"value\":2}]");
+        b["modifiers"] = JsonNode.Parse("[{\"value\":2,\"id\":\"B\"},{\"value\":1,\"id\":\"A\"}]");
+        Assert.Empty(RunComparisonData.Problems(a, b));
+        b["modifiers"]![0]!["value"] = 3;
+        Assert.NotEmpty(RunComparisonData.Problems(a, b));
+    }
+
+    [Fact]
+    public void MissingCoordinatesRemainUnknownAndReadsDoNotMutateHistory()
+    {
+        var h = History();
+        var before = h.ToJsonString();
+        Assert.Equal((2, 0), RunComparisonData.Coordinate(h, 0, 0));
+        Assert.Null(RunComparisonData.Coordinate(h, 0, 1));
+        Assert.Null(RunComparisonData.Coordinate(h, 2, 0));
+        Assert.Empty(RunComparisonData.Problems(h, History()));
+        Assert.Equal(before, h.ToJsonString());
+    }
+}
