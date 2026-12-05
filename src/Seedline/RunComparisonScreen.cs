@@ -78,22 +78,42 @@ internal sealed class RunComparisonScreen
         shared.Name = "ComparisonMetadata";
         shared.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         heading.AddChild(shared);
-        var close = Button("Back", "CloseComparison");
+        var close = new TextureButton
+        {
+            Name = "CloseComparison",
+            TextureNormal = parent.GetNode<NBackButton>("BackButton").GetNode<TextureRect>("Image").Texture,
+            IgnoreTextureSize = true,
+            StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
+            CustomMinimumSize = new(82, 44),
+            TooltipText = "Back",
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand
+        };
+        close.MouseEntered += () => close.Modulate = new Color(1.15f, 1.15f, 1.15f);
+        close.MouseExited += () => close.Modulate = Colors.White;
         close.Pressed += Close;
         heading.AddChild(close);
+        var backLabel = Text("Back", 22, new Color("ede7d9"));
+        backLabel.Name = "BackLabel";
+        backLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        backLabel.VerticalAlignment = VerticalAlignment.Center;
+        backLabel.AddThemeColorOverride("font_shadow_color", new Color("28100a"));
+        backLabel.AddThemeConstantOverride("shadow_offset_x", 1);
+        backLabel.AddThemeConstantOverride("shadow_offset_y", 1);
+        close.AddChild(backLabel);
+        backLabel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         heading.AddChild(new Control { CustomMinimumSize = new(110, 0) });
         var pickers = Row(16);
         page.AddChild(pickers);
-        ConfigurePicker(left, leftSummary, "A", Gold, pickers);
+        ConfigurePicker(left, leftSummary, pickers);
         var swap = Button("", "SwapRuns");
         swap.CustomMinimumSize = new(46, 38);
-        swap.Icon = SvgIcon("<path d='M5 10h22m-6-6 6 6-6 6M27 23H5m6-6-6 6 6 6'/>");
+        swap.Icon = SvgIcon("<path d='M5 10h22m-6-6 6 6-6 6'/><path stroke='#82cbd8' d='M27 23H5m6-6-6 6 6 6'/>");
         swap.ExpandIcon = true;
         swap.TooltipText = "Exchange A and B";
         swap.Disabled = runs.Count < 2;
         swap.Pressed += () => { var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
         pickers.AddChild(swap);
-        ConfigurePicker(right, rightSummary, "B", Blue, pickers);
+        ConfigurePicker(right, rightSummary, pickers);
         var routeCenter = new CenterContainer { Name = "FrozenRoutes" };
         page.AddChild(routeCenter);
         routeCenter.AddChild(routes);
@@ -107,7 +127,6 @@ internal sealed class RunComparisonScreen
         body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         body.AddThemeConstantOverride("separation", 8);
         scroll.AddChild(body);
-        page.AddChild(Text("Hover for details · Click cards and relics to inspect", 17, Muted));
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
         hotkeys.PushHotkeyPressedBinding(MegaInput.cancel, root, Close);
@@ -144,13 +163,12 @@ internal sealed class RunComparisonScreen
         parent.GrabFocus();
     }
 
-    private void ConfigurePicker(OptionButton picker, HBoxContainer summary, string label, Color color, HBoxContainer row)
+    private void ConfigurePicker(OptionButton picker, HBoxContainer summary, HBoxContainer row)
     {
         var column = Row(10);
         column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         column.SizeFlagsStretchRatio = 1;
         row.AddChild(column);
-        column.AddChild(Text(label, 23, color));
         StyleButton(picker);
         picker.CustomMinimumSize = new(0, 38);
         picker.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -217,11 +235,13 @@ internal sealed class RunComparisonScreen
         body.AddChild(relics);
         var relicSlots = RunComparisonInventory.Align(a.Json, b.Json, "relic");
         Relics(a, 0, Gold, relics, relicSlots);
+        relics.AddChild(InventoryDivider());
         Relics(b, 1, Blue, relics, relicSlots);
         var decks = Pair();
         body.AddChild(decks);
         var cardSlots = RunComparisonInventory.AlignCards(a.Json, b.Json);
         Deck(a, 0, Gold, decks, cardSlots);
+        decks.AddChild(InventoryDivider());
         Deck(b, 1, Blue, decks, cardSlots);
     }
 
@@ -429,7 +449,7 @@ internal sealed class RunComparisonScreen
             var frame = new PanelContainer { Name = $"RelicSlot{side}_{slotIndex}", CustomMinimumSize = new(68, 68) };
             frame.AddThemeStyleboxOverride("panel", ItemStyle());
             flow.AddChild(frame);
-            if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame); continue; }
+            if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame, false); continue; }
             var model = models[index];
             model.Owner = owner;
             var holder = NRelicBasicHolder.Create(model)!;
@@ -463,7 +483,7 @@ internal sealed class RunComparisonScreen
             frame.AddThemeStyleboxOverride("panel", ItemStyle());
             grid.AddChild(frame);
             var indices = side == 0 ? slot.A : slot.B;
-            if (indices.Length == 0) { EmptySlot(frame); continue; }
+            if (indices.Length == 0) { EmptySlot(frame, true); continue; }
             var group = indices.Select(i => saved[i]).ToArray();
             var card = group[0];
             var model = CardModel.FromSerializable(card);
@@ -498,15 +518,20 @@ internal sealed class RunComparisonScreen
             foreach (var item in items.Where(i => i.Side == map.Side && i.Floors.Contains(map.Floor))) Highlight(item);
     }
 
-    private static void EmptySlot(PanelContainer frame)
+    private static void EmptySlot(PanelContainer frame, bool card)
     {
         frame.MouseFilter = Control.MouseFilterEnum.Ignore;
         frame.SetMeta("vacant", true);
-        var dot = Text("·", 24, new Color("66717d"));
-        dot.Name = "EmptySlotDot";
-        dot.HorizontalAlignment = HorizontalAlignment.Center;
-        dot.VerticalAlignment = VerticalAlignment.Center;
-        frame.AddChild(dot);
+        var mark = new Control { Name = card ? "EmptyCardDash" : "EmptyRelicDot", MouseFilter = Control.MouseFilterEnum.Ignore };
+        frame.AddChild(mark);
+        mark.Draw += () =>
+        {
+            var center = mark.Size / 2;
+            var color = new Color("66717d");
+            if (card) mark.DrawLine(new(0, center.Y), new(64, center.Y), color, 2, true);
+            else mark.DrawCircle(center, 5, color, true, -1, true);
+        };
+        mark.Resized += mark.QueueRedraw;
     }
 
     private void HighlightItem(ItemNode selected)
@@ -533,7 +558,12 @@ internal sealed class RunComparisonScreen
     private static string Date(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
     private static VBoxContainer Column(int gap) { var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Row(int gap) { var box = new HBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
-    private static HBoxContainer Pair() => Row(80);
+    private static HBoxContainer Pair() => Row(40);
+    private static ColorRect InventoryDivider() => new()
+    {
+        Name = "InventoryDivider", Color = new Color("35414e"), CustomMinimumSize = new(1, 0),
+        SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore
+    };
 
     private static TextureRect Icon(Texture2D texture, string tooltip) => new()
     {

@@ -1,6 +1,6 @@
 # Comparison UI prototype
 
-Open **Run History → Compare runs**. Selectors show result, floor and duration; the arrow swaps A/B. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Inventories align reward choices and shop slots by address, keeping card stacks and marking empty slots with dots. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
+Open **Run History → Compare runs**. Selectors show result, floor and duration; the arrows swap the runs. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Inventories align reward choices and shop slots by address, keeping card stacks and marking empty slots. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
 
 None of the real fixtures owns Winged Boots. A synthetic fixture tests its saved-use counter; use floors aren't recorded.
 

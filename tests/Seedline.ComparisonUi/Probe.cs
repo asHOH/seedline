@@ -65,12 +65,14 @@ public static class Probe
             Check(files.Length == 2, "two actual saved histories");
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
             await Delay(2);
+            Move(new(20, 20)); await Delay(.2);
             var button = history.GetNode<Button>("CompareSeedlineRuns");
             Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
             await Screenshot("history-entry");
             button.EmitSignal(BaseButton.SignalName.Pressed);
             await Delay(2);
             var screen = history.GetNode<Control>("SeedlineComparison");
+            Move(new(20, 20)); await Delay(.2);
             var picks = Descendants(screen).OfType<OptionButton>().ToArray();
             picks.Single(c => c.Name == "LeftRun").Select(1);
             picks.Single(c => c.Name == "RightRun").Select(0);
@@ -93,6 +95,7 @@ public static class Probe
                 "swap exchanges both run selections");
             Check(Descendants(screen).OfType<Label>().First(c => c.Text.StartsWith("Deck")).Text.Contains("45"), "swap rebuilds the displayed decks");
             swap.EmitSignal(BaseButton.SignalName.Pressed); await Delay(.7);
+            Move(new(20, 20)); await Delay(.2);
             var all = Descendants(screen).ToArray();
             Check(!all.OfType<Label>().Any(c => c.Text.Contains("a7b9a9c0")), "build commit omitted from comparison labels");
             Check(!all.OfType<Label>().Any(c => c.Text.Contains("Seedline ")), "Seedline version omitted from display");
@@ -168,7 +171,7 @@ public static class Probe
             var right = all.OfType<OptionButton>().Single(c => c.Name == "RightRun");
             right.Select(left.Selected); right.EmitSignal(OptionButton.SignalName.ItemSelected, left.Selected); await Delay(.5);
             Check(Descendants(screen).OfType<Label>().Any(c => c.Text == "Choose two different runs."), "same-run selection rejected");
-            all.OfType<Button>().Single(c => c.Name == "CloseComparison").EmitSignal(BaseButton.SignalName.Pressed);
+            all.OfType<BaseButton>().Single(c => c.Name == "CloseComparison").EmitSignal(BaseButton.SignalName.Pressed);
             await Delay(.5);
             Check(!GodotObject.IsInstanceValid(screen), "Back closes comparison");
             button.EmitSignal(BaseButton.SignalName.Pressed); await Delay(.5);
@@ -243,13 +246,13 @@ public static class Probe
                 if ((!a.HasMeta("vacant")) != expected[i].HasA || (!b.HasMeta("vacant")) != expected[i].HasB)
                     throw new Exception($"{type} slot {i} has incorrect vacancy");
                 foreach (var empty in new[] { a, b }.Where(c => c.HasMeta("vacant")))
-                    if (empty.GetNode<Label>("EmptySlotDot").Text != "·" || empty.MouseFilter != Control.MouseFilterEnum.Ignore)
-                        throw new Exception($"{type} empty slot is missing its noninteractive dot");
+                    if (!empty.HasNode(type == "card" ? "EmptyCardDash" : "EmptyRelicDot") || empty.MouseFilter != Control.MouseFilterEnum.Ignore)
+                        throw new Exception($"{type} empty slot is missing its noninteractive marker");
                 blank |= a.HasMeta("vacant") || b.HasMeta("vacant");
             }
             Check(true, $"{type} counterparts occupy corresponding positions");
             Check(blank, $"{type} unmatched acquisitions leave vacant slots");
-            Check(blank, $"{type} vacancies display noninteractive dots");
+            Check(blank, type == "card" ? "card vacancies display left-aligned long dashes" : "relic vacancies display round dots");
             Check(grids.All(g => g.GetGlobalRect().End.X <= screen.GetViewportRect().End.X), $"{type} grids fit inside viewport");
         }
         var cardsA = (GridContainer)all.Single(c => c.Name == "CardSlots0");
@@ -260,6 +263,17 @@ public static class Probe
         var stack = Descendants(cardsA).OfType<NDeckHistoryEntry>().Where(c => c.Name.ToString().EndsWith("STRIKE_IRONCLAD")).ToArray();
         Check(stack.Length <= 2 && stack.Any(c => Descendants(c).OfType<Control>().Any(n => n.GetType().Name == "MegaLabel" && n.Get("text").AsString().Contains("4"))),
             "four starting Strikes remain one displayed stack");
+        Check(!all.OfType<Label>().Any(c => c.Text.StartsWith("Hover for details")), "footer hint removed");
+        var back = all.OfType<TextureButton>().Single(c => c.Name == "CloseComparison");
+        Check(back.TextureNormal == screen.GetParent().GetNode<Control>("BackButton/Image").Get("texture").As<Texture2D>(), "Back uses vanilla artwork");
+        Check(back.GetNode<Label>("BackLabel").Text == "Back" && back.GetNode<Label>("BackLabel").IsVisibleInTree(), "Back label remains visible on the vanilla banner");
+        var separators = all.OfType<ColorRect>().Where(c => c.Name == "InventoryDivider").ToArray();
+        Check(separators.Length == 2 && separators.All(c => c.Size.X == 1 && c.Size.Y > 60) && Math.Abs(separators[0].GlobalPosition.X - separators[1].GlobalPosition.X) < 1,
+            "thin aligned dividers separate both inventory sections");
+        Check(all.OfType<OptionButton>().All(p => !p.GetParent().GetChildren().OfType<Label>().Any(l => l.Text is "A" or "B")), "selector-side A/B labels removed");
+        var icon = all.OfType<Button>().Single(c => c.Name == "SwapRuns").Icon.GetImage();
+        var pixels = Enumerable.Range(0, icon.GetWidth()).SelectMany(x => Enumerable.Range(0, icon.GetHeight()).Select(y => icon.GetPixel(x, y))).Where(c => c.A > .8f).ToArray();
+        Check(pixels.Any(c => c.R > .8f && c.B < .6f) && pixels.Any(c => c.R < .6f && c.B > .7f), "swap arrows use A gold and B blue");
     }
     private static void Write(string status, string? error = null) => File.WriteAllText(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new { status, error, checks }, new JsonSerializerOptions { WriteIndented = true }));
 }
