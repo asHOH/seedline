@@ -1,0 +1,4 @@
+[b]v0.1.10[/b]
+
+Fix shuffle differences caused by shop card purchase order in Acts 1–2.
+Record more run details for the history comparison feature planned for 0.2.0.

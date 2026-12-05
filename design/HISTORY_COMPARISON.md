@@ -1,6 +1,6 @@
 # Run history comparison
 
-Planned comparison of completed local runs. Prepare comparison records for 0.1.10 before designing the layout.
+Comparison of completed local runs is planned for 0.2.0. Version 0.1.10 records the details needed for that feature. The layout remains to be designed.
 
 ## Eligibility
 
@@ -29,7 +29,7 @@ Diagnostics are best-effort, with missing data distinct from agreement.
 
 Eligibility does not expand the [gameplay alignment scope](DESIGN.md#scope). Difficulty and Seedline-rule differences can explain different outcomes.
 
-## Planned 0.1.10 records
+## 0.1.10 records
 
 Keep existing fields. Add independently versioned `seedline_comparison` to history and `seedline.comparison` to checkpoints. Compact only Seedline histories, without changing global serializer options. Reuse vanilla setup, outcomes, inventories and room history.
 

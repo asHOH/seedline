@@ -47,6 +47,7 @@ Seedline 通过减少无关操作对后续运气的影响来实现这一点。�
 ## 进一步了解
 
 - [玩法设计](design/DESIGN.zh-CN.md)——规则与取舍。
+- [对局历史对比](design/HISTORY_COMPARISON.md)——计划于 0.2.0 推出。
 - [开发](docs/development.md)——构建、测试与发布。
 - [研究](research/README.md)——证据与方法。
 
