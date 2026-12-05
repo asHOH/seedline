@@ -45,7 +45,7 @@ Comparison = {
   offers: Offer[]
 }
 Environment = {
-  reload: uint, game_build: string, seedline_version: string,
+  reload: uint, from: uint, game_build: string, seedline_version: string,
   mods: {id:string, version:string|null}[]
 }
 Location = [uint,uint,uint]|null
@@ -78,21 +78,21 @@ Action = {
 | `Location` | Act, map-point-history and room-list indices. Pre-map grants use null. |
 | `complete` | Covered recording and played-build provenance began at creation. Missing/partial recording cannot establish whole-run build agreement; never backfill. |
 | `run_id`, `reloads` | Required in histories; omitted in checkpoints, which already own both values. |
-| `environments` | Initial environment plus adjacent changes only; retain A→B→A. `reload` is the load count when activated. `mods` excludes Seedline, sorted by ID. |
+| `environments` | Initial environment plus adjacent changes only; retain A→B→A. `reload` is the load count when activated; `from` is the next offer index at that boundary. `mods` excludes Seedline, sorted by ID. |
 | `map_coords` | Per-act, per-history-entry `[column,row]`; null for unavailable coordinates. Capture `CurrentMapCoord` when `RunState.AppendToMapPointHistory` appends, not from the longer destination-coordinate list. |
 | `source`, `address` | Source model ID, otherwise originating qualified method name. Reuse existing offer address; otherwise encode `["history",kind,source,n]`, with a run-wide per-kind/source observation ordinal. This fallback is not a gameplay RNG address. |
 | `items` | Stable displayed positions; preserve copies. Values match type: Card, Relic, Potion, offered gold integer, Option, or removal Card/null. Refresh only still-available properties before selection; freeze resolved items. |
 | `entry`, `original_entry` | Existing result/input item addresses only; omit when absent. Do not manufacture a pool address for fixed event relics. |
-| `actions` | Completed selections and failed attempts. `items` indexes offered items; reserve run-wide `order` before action effects, including purchases. Split mixed batch outcomes with the same order. An alternative has an empty item list and its exact `CardRewardAlternative.OptionId`. |
+| `actions` | Completed selections and acquisition failures. Shop failures include `FailureSpace`, `FailureForbidden` and rejected card additions, not `FailureGold` or `FailureOutOfStock`. `items` indexes offered items; reserve run-wide `order` before action effects, including purchases. Split mixed batch outcomes with the same order. An alternative has an empty item list and its exact `CardRewardAlternative.OptionId`. |
 | Outcomes | Latest action determines each mentioned item's result. Otherwise unresolved/closed/rerolled offers mean unresolved/skipped/rerolled items. Closed Fake Merchant leftovers are unclaimed. Failure does not itself close an offer. Closing and reopening a reward screen is not final skipping. |
 | `bundles`, `alternatives` | Bundle members are item indices; alternative IDs retain case. Omit absent lists. Follow existing [offer grouping](DESIGN.md#reward-offer-addresses), including Sea Glass and Lasting Candy. |
-| `parent` | Earlier offer index for rerolls; earlier offer plus item index for Courier restocks or a grant revealed by an option. No second stock record when Fake Merchant's unsold relics become combat rewards. |
+| `parent` | Immediately preceding offer for rerolls; preceding offer plus item index for Courier restocks, forming a chain in each slot. Revealed grants link to their option. No second stock record when Fake Merchant's unsold relics become combat rewards. |
 | `slot`, `initial_price`, `paid` | `slot` is `MerchantEntry.Id`, omitted for event options. `initial_price` is displayed cost on first appearance, including restocks and priced event options. `paid` records successful spending, including zero, before acquisition effects. No intermediate unsold-price history. |
 | `Option` | Ancient/event `EventOption.TextKey` and offered Relic snapshot where available, preserving properties such as Sea Glass's character; no localized titles. |
 | `original` | Required for transforms and trades, paired with the resulting item. No vanilla-list index references. |
 | Removal | One `removal` item, value null until a card is selected, then its pre-removal Card snapshot. Cancellation leaves it unresolved. |
 | Fake Merchant | One stock record; actions use bought/combat_reward for successful acquisition. Record Fake Merchant's Rug separately. No ordinary shop ordinal or relic-pool advancement. |
-| Wongos | One `shop` record of options, including locked/leave choices. `_LOCKED` option IDs mean unavailable, not skipped. Attach the featured relic only when generated. Record the purchased relic as a child `grant` linked to its option; the independently earned Wongo badge is a separate grant. |
+| Wongos | One `shop` record of options, including locked/leave choices. `_LOCKED` option IDs mean unavailable, not skipped. Attach the featured relic only when generated. Each purchase, including the featured relic, produces exactly one child `grant` linked to its option; acquisition hooks must not duplicate it. The independently earned Wongo badge is a separate grant. |
 
 ### Source capture
 
@@ -100,7 +100,7 @@ Capture never re-runs generation. Acquisition hooks complete already represented
 
 | Source | Capture / completion | Address and refresh |
 |---|---|---|
-| Combat and other `RewardsSet` rewards | Inside `RewardsSet.Offer`, after `GenerateWithoutOffering`; concrete `CardReward`/`RelicReward`/`PotionReward`/`GoldReward.OnSelect`, `OnSkipped`; `CardReward.Reroll` | `CardOffers.Find(card).Offer` / `RewardEntries`; retain originating extra-reward source. Refresh after `CardReward.OnRelicObtained`. Use acquisition results, not `SuccessfullySelected`, for Sozu. |
+| Combat and other `RewardsSet` rewards | Inside `RewardsSet.Offer`, after `GenerateWithoutOffering`; concrete `CardReward`/`RelicReward`/`PotionReward`/`GoldReward.OnSelect`; `Reward.OnSkipped` and overrides; `CardReward.Reroll` | `CardOffers.Find(card).Offer` / `RewardEntries`; retain originating extra-reward source. Refresh after `CardReward.OnRelicObtained`. Use acquisition results, not `SuccessfullySelected`, for Sozu. Gold inherits base `OnSkipped`. |
 | Chests | `TreasureRoomRelicSynchronizer.BeginRelicPicking`, `AwardRelics`; gold at `OneOffSynchronizer.DoTreasureRoomRewards` → `PlayerCmd.GainGold` | Existing chest ordinal and reward entries. Relic take/skip; chest gold is an automatic grant, not a skippable reward. |
 | Shops, Courier, removal | `MerchantInventory.Setup`, `UpdateEntries`; `MerchantEntry.OnTryPurchaseUnsynchronized`; `MerchantCardRemovalEntry.DoCardRemoval` | Existing shop/item addresses; removal uses observation ordinal. Refresh cards after `MerchantCardEntry.UpdateEntry`. Capture spending at `PlayerCmd.LoseGold`, before relic acquisition. |
 | Fake Merchant | `FakeMerchant.BeforeEventStarted`, `FoulPotionThrown`, `OnEventFinished`; shared merchant/reward completion hooks | Observation ordinal; preserve stock-item association into combat rewards. |
@@ -110,6 +110,6 @@ Capture never re-runs generation. Acquisition hooks complete already represented
 | Event/relic card grids and bundles | `CardSelectCmd.FromSimpleGridForRewards`, `FromChooseABundleScreen`, including completion | `CardOffers` and `CardOccurrences`; preserve source and bundles, capture final modified choices. |
 | Direct grants, including generated potions | `CardPileCmd.Add`, `RelicCmd.Obtain`, `PotionCmd.TryToProcure`, scoped to the source call | Existing entries, otherwise observation ordinal. Alchemize, Entropic Brew and Delicate Frond are `grant` records using `effects` entries; distinguish failed acquisition. |
 | Permanent transformations | `CardCmd.Transform` before mutation and after completion | Original/result card occurrences; self-contained paired snapshots. |
-| Final closure | Source completion or normal departure through `RunManager.ExitCurrentRoom` / `RoomExited` | Close remaining offers for the departing room, including untouched shops. Temporary screen dismissal does not close them. Death/abandonment preserves unfinished offers as unresolved; cleanup alone is not a skip. |
+| Final closure | Source completion or normal departure through `RunManager.ExitCurrentRoom` / `RoomExited` | Close only offers belonging to the popped room instance/subroom, including untouched shops; returning from event combat must preserve parent-event offers. Temporary screen dismissal does not close them. Death/abandonment preserves unfinished offers as unresolved; cleanup alone is not a skip. |
 
 The [size study](../tests/comparison-save-size/README.md) remains a projection. Re-measure complete recorder output before release.
