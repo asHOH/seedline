@@ -30,6 +30,7 @@ Comparison = {
   floor_times_ms?: (int|[int,int]|null)[],
   elapsed_ms?: int,
   potion_belts?: ([floor: uint, checkpoint: Checkpoint]|[floor: uint, checkpoint: Checkpoint, slots: (string|null)[]])[],
+  inventories?: {states: (Card|Relic)[], rows: InventoryRow[]},
   combat_hp_loss?: {at: [uint,uint,uint], turns: Turn[]}[],
   event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint}[],
   reload_locations?: [floor: uint, checkpoint: Checkpoint, count: uint][],
@@ -40,6 +41,8 @@ Environment = {
   mods: {id:string, version:string|null}[]
 }
 Checkpoint = "entry"|"victory"|"ancient"
+InventoryRow = [floor, Checkpoint] | [floor, Checkpoint, deck: Edit] | [floor, Checkpoint, deck: Edit|null, relics: Edit]
+Edit = [start: uint, remove_count: uint, ...inserted_state_indices: uint[]]
 Turn = [player: Loss[]]|[player: Loss[], enemy: Loss[]]
 Loss = [cause: string|[monster ID, move ID]|null, hp: positive integer]
 Location = [uint,uint,uint]|null
@@ -80,7 +83,7 @@ Action = {
 **Snapshots**
 
 - Model IDs and Card/Relic/Potion saved properties use vanilla serialization.
-- Card snapshots omit acquisition-floor and duplicated Seedline occurrence metadata; `entry` preserves the address.
+- Offer card snapshots omit acquisition-floor and duplicated Seedline occurrence metadata; `entry` preserves the address.
 
 ### Run provenance
 
@@ -123,6 +126,13 @@ Action = {
 - At `RunSaveManager.SaveRun(AbstractRoom?)`, record one row per floor entry, combat victory (including event combat), or Ancient completion, in save order. Entry uses the upcoming one-based floor across acts; victory and Ancient completion use the visited floor. A reload rewrite adds no row. If a save write fails and play continues, the live history still shows the belt observed at that boundary.
 - From the checkpoint's player inventory, record one potion model ID or null per belt slot, in slot order. Array length is capacity. Include the array on the first row, even for an empty belt, and whenever it differs from the preceding checkpoint. A two-field row carries the preceding belt forward at that checkpoint only.
 - Omit the field until the first observation. A missing row means unknown, not an unchanged or empty belt. Released versions through 0.1.12 did not record checkpoint belts.
+
+**`inventories`**
+
+- Observe the serialized player's deck and relics at the same save boundaries as potion belts. Preserve list order, copies, acquisition floor, enchantments and saved properties, including cards held by relics. Remove only Seedline occurrence metadata from the comparison copy. This records saved inventory, not transient HUD effects.
+- Store each distinct serialized comparison value once in `states`. Each row edits the preceding observed deck and relic lists. From zero-based `start`, remove `remove_count` positions and insert the listed references in order. Leave the common prefix and suffix out of the edit.
+- The first observation edits two empty lists and includes both edits, even for an empty inventory. Later omitted edits (or null for the deck when only relics changed) carry the list forward at that row only. Keep repeated floor/checkpoint pairs in save order. A missing row means unknown.
+- Omit the field until first observed. A reload rewrite adds no observation. Restore the selected checkpoint's table and rows without later observations.
 
 **`reload_locations`**
 

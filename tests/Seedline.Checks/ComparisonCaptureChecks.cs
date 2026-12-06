@@ -308,11 +308,25 @@ public static partial class Checks
 
             var completedAncient = new EventRoom(ModelDb.AncientEvent<Orobas>());
             completedAncient.MarkPreFinished();
+            var storedCard = player.Deck.Cards[0];
+            var tooth = (PaelsTooth)ModelDb.Relic<PaelsTooth>().ToMutable();
+            player.AddRelicInternal(tooth);
+            tooth.DebugAddCard(storedCard.ToSerializable());
+            await CardPileCmd.RemoveFromDeck(storedCard);
             player.AddPotionInternal(ModelDb.Potion<BlockPotion>().ToMutable(), player.MaxPotionCount - 1);
             var expectedSlots = new JsonArray(player.PotionSlots.Select(p => (JsonNode?)p?.Id.ToString()).ToArray());
             state.Clock = new ComparisonClock(45678, new ManualClock());
             await SaveManager.Instance.SaveRun(completedAncient, saveProgress: false);
             var ancientSave = SaveManager.Instance.LoadRunSave().SaveData!;
+            var inventory = CheckpointInventories.ReadHistory(RunCheckpoints.Require(ancientSave).Comparison.ToJson()).Single();
+            var displayTooth = inventory.Relics.Single(r => (string?)r["id"] == tooth.Id.ToString());
+            var displayCard = displayTooth["props"]!["card_arrays"]![0]!["value"]![0]!;
+            Assert(inventory.Kind == "ancient" && inventory.Deck.Length == player.Deck.Cards.Count &&
+                (string?)displayCard["id"] == storedCard.Id.ToString() && (int?)displayCard["floor_added_to_deck"] == storedCard.FloorAddedToDeck &&
+                !displayCard.ToJsonString().Contains(CardOccurrences.SavedName, StringComparison.Ordinal) &&
+                ancientSave.Players[0].Relics.Single(r => r.Id == tooth.Id).Props!.cardArrays!.Single().value.Single()
+                    .Props!.strings!.Any(s => s.name == CardOccurrences.SavedName),
+                "Ancient inventory retains the stored card only inside Tooth, without stripping its playable occurrence");
             var ancientBelts = RunCheckpoints.Require(ancientSave).Comparison.ToJson()["potion_belts"];
             Assert(JsonNode.DeepEquals(ancientBelts, new JsonArray(new JsonArray(1, "ancient", expectedSlots))) &&
                 JsonNode.DeepEquals(ancientBelts, state.ToJson()["potion_belts"]),
