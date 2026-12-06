@@ -81,6 +81,19 @@ internal sealed class ComparisonState
         if (floors.Count == 0 || floors[^1]!.GetValue<int>() != floor) floors.Add(floor);
     }
 
+    internal void RecordFloorEntry(int index, long seconds)
+    {
+        var floors = (data["floor_times"] ??= new JsonArray()).AsArray();
+        while (floors.Count <= index) floors.Add(null);
+        floors[index] = seconds;
+    }
+
+    internal void RecordCombatVictory(int index, long seconds)
+    {
+        if (data["floor_times"] is JsonArray floors && index >= 0 && index < floors.Count && floors[index] is JsonValue entry)
+            floors[index] = new JsonArray(entry.GetValue<long>(), seconds);
+    }
+
     internal void Write(Utf8JsonWriter writer)
     {
         writer.WritePropertyName("comparison");
@@ -126,6 +139,12 @@ internal sealed class ComparisonState
                         _ = coord[0]!.GetValue<int>();
                         _ = coord[1]!.GetValue<int>();
                     }
+            if (root.TryGetPropertyValue("floor_times", out var times))
+            {
+                if (times is not JsonArray floors || floors.All(t => t is null) || floors.Any(t => t != null && !IsTime(t) &&
+                    !(t is JsonArray { Count: 2 } pair && pair.All(IsTime))))
+                    throw new InvalidDataException("Invalid floor checkpoint times.");
+            }
             if (root.TryGetPropertyValue("winged_boots_floors", out var uses))
             {
                 if (uses is not JsonArray { Count: > 0 } floors)
@@ -146,6 +165,8 @@ internal sealed class ComparisonState
             throw new InvalidDataException("Invalid comparison records.", error);
         }
     }
+
+    private static bool IsTime(JsonNode? node) => node is JsonValue value && value.TryGetValue<long>(out _);
 
     private static void ValidateOffer(JsonNode? node, int index)
     {

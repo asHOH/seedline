@@ -21,6 +21,8 @@ Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Da
 - Show exact Ascension, mode and Seedline version once when known and equal, otherwise separately.
 - Show each run's route, deck and relics separately, with its total card and relic counts.
 - On each run's route, show the Winged Boots icon beside the room icon on each recorded destination floor. Its tooltip reads “Winged Boots used to reach this floor.” Do not infer uses missing from the record.
+- Show each visited floor's time from entry to the next entry, or to the recorded run duration on the last floor. Omit timings with missing boundaries.
+- On ordinary combat floors with a recorded victory, show “Through victory” and “After victory” separately. “After victory” includes rewards and choosing the next map node.
 - Preserve differences in upgrades, enchantments and other gameplay-relevant saved card properties.
 - Omit final HP, gold and potions, and card/relic category counts. These omissions affect display only. Preserve saved data and room details.
 

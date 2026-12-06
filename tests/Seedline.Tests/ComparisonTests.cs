@@ -102,6 +102,22 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void FloorTimesKeepCheckpointBoundariesWithoutBackfillingOrStoringDurations()
+    {
+        var state = Started();
+        state.RecordCombatVictory(0, 11);
+        Assert.False(state.ToJson().ContainsKey("floor_times"));
+        state.RecordFloorEntry(1, 20);
+        var checkpoint = Read(state.ToJson());
+        state.RecordCombatVictory(1, 31);
+        state.RecordFloorEntry(2, 45);
+        Assert.Equal("[null,20]", checkpoint.ToJson()["floor_times"]!.ToJsonString());
+        checkpoint.RecordCombatVictory(1, 33);
+        var history = Read(checkpoint.ToJson()).ToHistory(Guid.NewGuid(), 1);
+        Assert.Equal("[null,[20,33]]", history["floor_times"]!.ToJsonString());
+    }
+
+    [Fact]
     public void WingedBootsUsesFollowTheRestoredCheckpointIntoHistory()
     {
         var live = Started();
@@ -118,6 +134,11 @@ public sealed class ComparisonTests
     }
 
     [Theory]
+    [InlineData("floor_times", "null")]
+    [InlineData("floor_times", "[]")]
+    [InlineData("floor_times", "[null]")]
+    [InlineData("floor_times", "[[1]]")]
+    [InlineData("floor_times", "[[1,\"2\"]]")]
     [InlineData("winged_boots_floors", "null")]
     [InlineData("winged_boots_floors", "[]")]
     [InlineData("winged_boots_floors", "[0]")]
