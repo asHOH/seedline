@@ -2,9 +2,9 @@
 
 Open **Run History → Compare runs**, replacing the disabled Share button. Selectors show result, floor and duration; the arrows swap the runs. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Hovering a card reward highlights its matching offer in the other run, unless both received it at that node. Relics stay in acquisition order, matching identical relics first and remaining reward choices or shop slots by address. Cards align by address and retain identical stacks. Neutral section headings and colored counts share the continuous center divider. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
 
-Winged Boots marks only recorded destinations. Earlier saves can show the total uses without locating them on the route.
+Winged Boots marks the incoming route edge for each recorded use. Earlier saves can show the total uses without locating them on the route.
 
-Room details show entry HP and gold, signed changes and exit totals. Event choices precede rewards. Relics and potions share a row, followed by card offers. Shops show their recorded shelves. Green outlines mark taken items, blue marks rerolls, and red marks failed acquisitions. Courier replacements share a separate row. Explanations of reward differences remain deferred. Localization, controller navigation and other aspect ratios still need work.
+Room details show entry HP and gold, signed changes and exit totals. Event choices precede rewards. Relics and potions share a row, followed by card offers. Shops show their recorded shelves. Ordinary relic rewards have no outline when taken and a red outline when skipped. Other offers retain their choice marks. Courier replacements share a separate row. Explanations of reward differences remain deferred. Localization, controller navigation and other aspect ratios still need work.
 
 ## Real records
 
@@ -40,12 +40,14 @@ Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -
 
 Run the UI check with `-Scenario observations -KeepOpen` to compare a [real enhanced A7 capture](observations/1796546499.run) against the original Run B. Both used `SEEDLINEIRONCLADFAST3`. The enhanced capture came from pre-release validation of recorder commit `448acd5`; its environment still reports 0.1.12. Its SHA-256 is `c02f85fc74dcfacea003d2b1326942d1fb560c4f56551a7f85ecdb7d2767b14e`.
 
-Hover floor 8 of the enhanced run to see [entry and victory belts](observations/checkpoint-belts.png) and split timing. Select **HP loss by turn** for the [damage breakdown](observations/turn-losses.png). Floor 9 shows the [entry reload](observations/reload-checkpoint.png). The older run has no checkpoint observations. Synthetic cases cover randomized menu choices, Winged Boots destinations and abandonment before the first visit, without altering the fixtures.
+Hover floor 8 of the enhanced run to see [entry and victory belts](observations/checkpoint-belts.png) and split timing. Select the disclosure beside the HP change for the [damage breakdown](observations/turn-losses.png). Floor 9 shows the [entry reload](observations/reload-checkpoint.png). The older run has no checkpoint observations. Synthetic cases cover randomized menu choices, Winged Boots destinations and abandonment before the first visit, without altering the fixtures.
 
 ## Reproduce screenshots
 
 Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the prototype, opens an isolated rendered game, loads these fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. It does not alter installed mods or player saves.
 
 Add `-KeepOpen` to leave the comparison open after the checks for manual inspection.
+
+For the map swipe benchmark, use `-FixtureDir tests/comparison-prototype/boots-compass/histories -Scenario sweep`. It sends 51 pointer moves across shared Act 1 nodes, one per rendered frame, and checks that the last node opens both panels. On the same host, synchronous pointer handling went from 37.75 to 0.82 ms at the median and from 102.04 to 1.67 ms at p95. These timings exclude the final settled panel build.
 
 [History entry](screenshots/history-entry.png) · [Overview](screenshots/overview.png) · [Selector menu](screenshots/selector-menu.png) · [Swap hover](screenshots/swap-hover.png) · [Native Back hover](screenshots/back-hover.png) · [Room hover](screenshots/map-hover.png) · [The Obscura](screenshots/obscura-room-hover.png) · [Elite rewards](screenshots/elite-room-hover.png) · [Neow](screenshots/neow-room-hover.png) · [Event choice and rewards](screenshots/event-room-hover.png) · [Shop shelves](screenshots/shop-hover.png) · [Four-card reroll and Pael's Wing (synthetic)](screenshots/synthetic-reroll.png) · [Shared room](screenshots/shared-room-hover.png) · [Shared fight with different offers](screenshots/shared-card-rewards.png) · [Shared boss with the same offer](screenshots/shared-same-reward.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)

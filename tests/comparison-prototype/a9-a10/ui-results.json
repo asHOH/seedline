@@ -51,7 +51,7 @@
     "floor 49 and translucent resolved node icon lead run 1 history",
     "floor 49 room icon is slightly larger than the floor icon",
     "floor 49 title and turns share a text baseline",
-    "floor 49 retains the saved exit HP and gold",
+    "floor 49 shows the saved exit values without repeating an unchanged stat beside a changed one",
     "floor 49 starts from the preceding snapshot",
     "floor 49 has aligned entry, icon-free change and exit rows",
     "floor 49 column 0 changes are smaller and centered on the numbers alone",

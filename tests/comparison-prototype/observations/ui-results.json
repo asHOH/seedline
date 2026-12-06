@@ -13,15 +13,17 @@
     "reload-checkpoint screenshot",
     "floor nine shows the entry reload",
     "checkpoint-belts screenshot",
-    "floor eight splits fight and post-victory time including a recorded zero",
+    "floor eight splits fight and post-victory time without inventing tenths",
     "entry and victory preserve both belt slots and their order",
     "native potion slots fit inside their scaled belt backgrounds",
+    "turn disclosure is in the vitals grid and has no opaque hover fill",
     "expanded turn losses distinguish damage, zero and a side that never began",
     "turn-losses screenshot",
     "turn losses label the active side and use the native monster name",
+    "new records show tenths for both elapsed intervals",
     "randomized page marks its chosen option once and keeps duplicate unchosen offers",
     "first unvisited checkpoint exposes its belt without a route node",
-    "only the recorded destination carries the run\u0027s Boots marker",
+    "only the used edge carries a Boots marker at its midpoint",
     "comparison does not modify either generation of history"
   ]
 }
