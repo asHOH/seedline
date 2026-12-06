@@ -23,7 +23,18 @@ internal sealed class ComparisonState
 
     private ComparisonState(JsonObject data) => this.data = data;
 
-    internal ComparisonState Copy() => new((JsonObject)data.DeepClone());
+    internal ComparisonClock? Clock { get; set; }
+    internal long? CheckpointMilliseconds
+    {
+        get => data["elapsed_ms"]?.GetValue<long>();
+        set
+        {
+            if (value.HasValue) data["elapsed_ms"] = value.Value;
+            else data.Remove("elapsed_ms");
+        }
+    }
+
+    internal ComparisonState Copy() => new(ToJson());
     internal JsonObject ToJson() => (JsonObject)data.DeepClone();
 
     internal JsonObject ToHistory(Guid runId, int reloads)
@@ -81,17 +92,29 @@ internal sealed class ComparisonState
         if (floors.Count == 0 || floors[^1]!.GetValue<int>() != floor) floors.Add(floor);
     }
 
-    internal void RecordFloorEntry(int index, long seconds)
+    internal void RecordFloorEntry(int index, long seconds, long? milliseconds)
     {
-        var floors = (data["floor_times"] ??= new JsonArray()).AsArray();
-        while (floors.Count <= index) floors.Add(null);
-        floors[index] = seconds;
+        RecordEntry("floor_times", index, seconds);
+        if (milliseconds.HasValue) RecordEntry("floor_times_ms", index, milliseconds.Value);
     }
 
-    internal void RecordCombatVictory(int index, long seconds)
+    private void RecordEntry(string field, int index, long time)
     {
-        if (data["floor_times"] is JsonArray floors && index >= 0 && index < floors.Count && floors[index] is JsonValue entry)
-            floors[index] = new JsonArray(entry.GetValue<long>(), seconds);
+        var floors = (data[field] ??= new JsonArray()).AsArray();
+        while (floors.Count <= index) floors.Add(null);
+        floors[index] = time;
+    }
+
+    internal void RecordCombatVictory(int index, long seconds, long? milliseconds)
+    {
+        RecordVictory("floor_times", index, seconds);
+        if (milliseconds.HasValue) RecordVictory("floor_times_ms", index, milliseconds.Value);
+    }
+
+    private void RecordVictory(string field, int index, long time)
+    {
+        if (data[field] is JsonArray floors && index >= 0 && index < floors.Count && floors[index] is JsonValue entry)
+            floors[index] = new JsonArray(entry.GetValue<long>(), time);
     }
 
     internal void RecordPotionBelt(int floor, string checkpoint, string?[] slots)
@@ -186,8 +209,11 @@ internal sealed class ComparisonState
                         _ = coord[0]!.GetValue<int>();
                         _ = coord[1]!.GetValue<int>();
                     }
-            if (root.TryGetPropertyValue("floor_times", out var times))
+            if (root.TryGetPropertyValue("elapsed_ms", out var elapsed) && !IsTime(elapsed))
+                throw new InvalidDataException("Invalid comparison clock.");
+            foreach (var field in new[] { "floor_times", "floor_times_ms" })
             {
+                if (!root.TryGetPropertyValue(field, out var times)) continue;
                 if (times is not JsonArray floors || floors.All(t => t is null) || floors.Any(t => t != null && !IsTime(t) &&
                     !(t is JsonArray { Count: 2 } pair && pair.All(IsTime))))
                     throw new InvalidDataException("Invalid floor checkpoint times.");

@@ -22,6 +22,7 @@ Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Da
 - Show each run's route, deck and relics separately, with its total card and relic counts.
 - On each run's route, show the Winged Boots icon beside the room icon on each recorded destination floor. Its tooltip reads “Winged Boots used to reach this floor.” Do not infer uses missing from the record.
 - Show each visited floor's time from entry to the next entry, or to the recorded run duration on the last floor. Omit timings with missing boundaries.
+- Use millisecond times when all boundaries shown for a floor have them, including the history's `elapsed_ms` if it ends the floor. Otherwise use whole seconds for the entire floor so the combat splits sum to the total.
 - On ordinary combat floors with a recorded victory, show “Through victory” and “After victory” separately. “After victory” includes rewards and choosing the next map node.
 - For each recorded combat turn, show player HP lost on each side and the amount from each cause. Label unattributed loss “Unknown cause”. Distinguish a side with no loss from a side that never started; leave unrecorded fights unknown.
 - For recorded randomized event menus, show the choices offered and mark the chosen one, if known.

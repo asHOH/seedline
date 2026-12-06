@@ -47,6 +47,8 @@ public static partial class Checks
                     AccessTools.Field(typeof(NMainMenu), "_readRunSaveResult").SetValue(menu, SaveManager.Instance.LoadRunSave());
                     menu.AbandonRun();
                     var history = JsonNode.Parse(JsonSerializationUtility.ToJson(recordedHistory!))!;
+                    Assert(history[RunHistoryLabels.ComparisonName]!["elapsed_ms"]!.GetValue<long>() == before["elapsed_ms"]!.GetValue<long>(),
+                        "main-menu abandonment ends at the saved checkpoint time");
                     Assert(JsonNode.DeepEquals(history[RunHistoryLabels.ComparisonName]!["environments"], before["environments"]) &&
                         history[RunHistoryLabels.ComparisonName]!["reload_locations"] == null,
                         "main-menu abandon preserves played environments and records no resume");
@@ -62,9 +64,11 @@ public static partial class Checks
                 Assert(live.ToJson()["reload_locations"]?.ToJsonString() == (mode == "missing" ? null : """[[1,"entry",1]]"""),
                     $"{mode}: resume counts the upcoming floor only when the save has a destination");
                 var persisted = SaveManager.Instance.LoadRunSave().SaveData!;
-                Assert(JsonNode.DeepEquals(live.ToJson(), RunCheckpoints.Require(persisted).Comparison.ToJson()) &&
-                    JsonNode.DeepEquals(live.ToJson(), RunCheckpoints.Require(loaded).Comparison.ToJson()),
-                    $"{mode}: resume environment reaches live state and IncrementNumReloads rewrite");
+                var rewritten = RunCheckpoints.Require(persisted).Comparison.ToJson();
+                Assert(JsonNode.DeepEquals(rewritten, RunCheckpoints.Require(loaded).Comparison.ToJson()) &&
+                    JsonNode.DeepEquals(rewritten["elapsed_ms"], before["elapsed_ms"]), $"{mode}: reload rewrite preserves the clock sample");
+                rewritten.Remove("elapsed_ms");
+                Assert(JsonNode.DeepEquals(live.ToJson(), rewritten), $"{mode}: live state consumes only the checkpoint clock sample");
                 var environment = live.ToJson()["environments"]!.AsArray().Last()!;
                 Assert(environment["reload"]!.GetValue<int>() == loaded.NumReloads &&
                     environment["game_build"]!.GetValue<string>() == ModEntry.GameBuild &&

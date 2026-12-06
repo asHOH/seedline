@@ -108,16 +108,25 @@ public sealed class ComparisonTests
     public void FloorTimesKeepCheckpointBoundariesWithoutBackfillingOrStoringDurations()
     {
         var state = Started();
-        state.RecordCombatVictory(0, 11);
+        state.RecordCombatVictory(0, 11, 11250);
         Assert.False(state.ToJson().ContainsKey("floor_times"));
-        state.RecordFloorEntry(1, 20);
+        Assert.False(state.ToJson().ContainsKey("floor_times_ms"));
+        state.RecordFloorEntry(1, 20, 20125);
         var checkpoint = Read(state.ToJson());
-        state.RecordCombatVictory(1, 31);
-        state.RecordFloorEntry(2, 45);
+        state.RecordCombatVictory(1, 31, 31600);
+        state.RecordFloorEntry(2, 45, 45600);
         Assert.Equal("[null,20]", checkpoint.ToJson()["floor_times"]!.ToJsonString());
-        checkpoint.RecordCombatVictory(1, 33);
+        checkpoint.RecordCombatVictory(1, 33, 33900);
         var history = Read(checkpoint.ToJson()).ToHistory(Guid.NewGuid(), 1);
         Assert.Equal("[null,[20,33]]", history["floor_times"]!.ToJsonString());
+        Assert.Equal("[null,[20125,33900]]", history["floor_times_ms"]!.ToJsonString());
+        var legacy = state.ToJson();
+        legacy.Remove("floor_times_ms");
+        var resumed = Read(legacy);
+        resumed.RecordCombatVictory(2, 46, 46400);
+        Assert.False(resumed.ToJson().ContainsKey("floor_times_ms"));
+        resumed.RecordFloorEntry(3, 47, 47700);
+        Assert.Equal("[null,null,null,47700]", resumed.ToJson()["floor_times_ms"]!.ToJsonString());
     }
 
     [Fact]
@@ -206,6 +215,8 @@ public sealed class ComparisonTests
     [InlineData("floor_times", "null")]
     [InlineData("floor_times", "[]")]
     [InlineData("floor_times", "[null]")]
+    [InlineData("floor_times_ms", "[[0,0.1]]")]
+    [InlineData("elapsed_ms", "null")]
     [InlineData("floor_times", "[[1]]")]
     [InlineData("floor_times", "[[1,\"2\"]]")]
     [InlineData("winged_boots_floors", "null")]

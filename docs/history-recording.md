@@ -27,6 +27,8 @@ Comparison = {
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
   floor_times?: (int|[int,int]|null)[],
+  floor_times_ms?: (int|[int,int]|null)[],
+  elapsed_ms?: int,
   potion_belts?: ([floor: uint, checkpoint: Checkpoint]|[floor: uint, checkpoint: Checkpoint, slots: (string|null)[]])[],
   combat_hp_loss?: {at: [uint,uint,uint], turns: Turn[]}[],
   event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint}[],
@@ -107,11 +109,14 @@ Action = {
 - When `WingedBoots.AfterRoomEntered` spends a charge on travel, record the destination's `RunState.TotalFloor` (one-based across acts). Rebuilding the parent event on load is not travel.
 - Store each observed floor once, in ascending order. Omit the field when no use was recorded. Versions through 0.1.11 did not record these floors.
 
-**`floor_times`**
+**`floor_times` and `floor_times_ms`**
 
 - One slot per floor across acts. At floor entry, capture the checkpoint's `run_time` in seconds from `RunSaveManager.SaveRun(AbstractRoom?)`. At an ordinary combat victory checkpoint, replace that floor's entry time with `[entry,victory]`.
 - The entry checkpoint precedes the route entry. A checkpoint or a history created by main-menu abandonment can therefore contain a trailing time for a floor not on the recorded route.
 - Omit the field until an entry is recorded. Use null for earlier unrecorded floors. Versions through 0.1.12 did not record floor times.
+- `floor_times_ms` uses the same boundaries and shape, in milliseconds of active play. Its monotonic clock excludes pauses and freezes at final victory. Versions through 0.1.13 recorded only whole seconds. Do not backfill missing millisecond entries.
+- Each checkpoint stores the clock's `elapsed_ms`, including event-combat victory and Ancient completion. Resume from that value, or from vanilla `run_time` in seconds if it is absent. A reload rewrite preserves the checkpoint time.
+- History retains `elapsed_ms` from the end-of-run snapshot, or from the last checkpoint for main-menu abandonment. If no clock sample was available, omit it.
 
 **`potion_belts`**
 

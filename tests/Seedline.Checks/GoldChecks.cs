@@ -47,6 +47,7 @@ public static partial class Checks
             await CheckGoldReload(ModelDb.Encounter<AxebotsNormal>(), null);
             await CheckGoldReload(ModelDb.Encounter<BygoneEffigyElite>(), null);
             await CheckGoldReload(ModelDb.Encounter<DenseVegetationEventEncounter>(), ModelDb.Event<DenseVegetation>());
+            await CheckPostWinClock();
             await CheckDummyReload(false);
             await CheckDummyReload(true);
             await CheckRewardSupplies();
@@ -217,6 +218,13 @@ public static partial class Checks
             "reordered routes, floors, acts and Dread preserve per-category payouts and Bowler Hat totals");
     }
 
+    private sealed class ManualClock : TimeProvider
+    {
+        internal long NowMs { get; set; }
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => NowMs;
+    }
+
     private static async Task CheckGoldReload(EncounterModel encounter, EventModel? parent)
     {
         var run = StartGoldRun();
@@ -231,10 +239,23 @@ public static partial class Checks
         room.MarkPreFinished();
         run.AddVisitedMapCoord(new MapCoord(0, 0));
         run.AppendToMapPointHistory(mapType, room.RoomType, room.ModelId);
-        RunCheckpoints.Require(run).Comparison.RecordFloorEntry(0, 0);
+        var live = RunCheckpoints.Require(run).Comparison;
+        var time = new ManualClock();
+        live.Clock = new ComparisonClock(12125, time);
+        manager.IsPaused = false;
+        live.RecordFloorEntry(0, 0, live.Clock.Milliseconds);
+        time.NowMs += 250;
+        manager.IsPaused = true;
+        time.NowMs += 5000;
+        manager.IsPaused = false;
+        time.NowMs += 500;
         await SaveManager.Instance.SaveRun(room, saveProgress: false);
         var checkpoint = SaveManager.Instance.LoadRunSave().SaveData!;
         var firstTiming = parent == null ? $"[0,{checkpoint.RunTime}]" : "0";
+        var firstMs = parent == null ? "[[12125,12875]]" : "[12125]";
+        var savedComparison = RunCheckpoints.Require(checkpoint).Comparison;
+        Assert(savedComparison.CheckpointMilliseconds == 12875 && savedComparison.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs &&
+            live.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs, "victory saves one precise active-time sample, excluding pauses");
         var belts = RunCheckpoints.Require(checkpoint).Comparison.ToJson()["potion_belts"]!.AsArray();
         Assert(belts.Count == 1 && belts[0]![0]!.GetValue<int>() == 1 && belts[0]![1]!.GetValue<string>() == "victory" &&
             belts[0]![2]!.AsArray().Count == run.Players[0].MaxPotionCount,
@@ -249,6 +270,7 @@ public static partial class Checks
             $"{encounter.Id}: victory checkpoint freezes pre-generation gold and player balance");
         if (parent == null)
         {
+            time.NowMs += 15500;
             var end = manager.ToSave(null);
             end.RunTime = checkpoint.RunTime + 15;
             var probe = new Harmony("Seedline.Checks.FloorTimeHistory");
@@ -259,6 +281,9 @@ public static partial class Checks
                 RunHistoryUtilities.CreateRunHistoryEntry(end, false, true, default);
                 var history = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializationUtility.ToJson(recordedHistory!))!;
                 var times = history[RunHistoryLabels.ComparisonName]!["floor_times"]!.AsArray();
+                Assert(history[RunHistoryLabels.ComparisonName]!["floor_times_ms"]!.ToJsonString() == firstMs &&
+                    history[RunHistoryLabels.ComparisonName]!["elapsed_ms"]!.GetValue<long>() == 28375,
+                    "the last floor retains the run-end sample, including 15500 ms after victory");
                 Assert(System.Text.Json.Nodes.JsonNode.DeepEquals(history[RunHistoryLabels.ComparisonName]!["potion_belts"], belts),
                     "history creation preserves the victory belt without recording a new checkpoint");
                 Assert(times.Count == 1 && history["run_time"]!.GetValue<float>() - times[0]![1]!.GetValue<long>() == 15,
@@ -273,6 +298,11 @@ public static partial class Checks
             var save = SaveManager.Instance.LoadRunSave().SaveData!;
             run = RunState.FromSerializable(save);
             await manager.SetUpSavedSingleplayer(run, save);
+            var resumed = RunCheckpoints.Require(run).Comparison;
+            Assert(resumed.CheckpointMilliseconds == null && resumed.Clock!.Milliseconds >= 12875 &&
+                resumed.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs &&
+                RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.CheckpointMilliseconds == 12875,
+                "ordinary and event combat reloads restore the precise clock without advancing the checkpoint");
             LocalContext.NetId = manager.NetService.NetId;
             var restoredRoom = CombatRoom.FromSerializable(save.PreFinishedRoom!, run);
             Assert(RunCheckpoints.Require(run).Comparison.ToJson()["reload_locations"]![0]![1]!.GetValue<string>() == "victory",
@@ -303,6 +333,8 @@ public static partial class Checks
             Assert(run.CurrentRoom == restoredRoom, $"{encounter.Id}: terminal rewards preserve the no-resume event flag");
             if (reload == 1)
             {
+                // Exercise a registered run without an initialized comparison clock.
+                if (parent != null) resumed.Clock = null;
                 await manager.EnterMapPointInternal(2, MapPointType.RestSite, null, true);
                 var next = SaveManager.Instance.LoadRunSave().SaveData!;
                 var nextBelts = RunCheckpoints.Require(next).Comparison.ToJson()["potion_belts"]!.AsArray();
@@ -311,6 +343,13 @@ public static partial class Checks
                 Assert(RunCheckpoints.Require(next).Comparison.ToJson()["floor_times"]!.ToJsonString() ==
                     $"[{firstTiming},{next.RunTime}]" && next.MapPointHistory.Sum(act => act.Count) == 1,
                     $"{encounter.Id}: reload preserves timing and the next entry checkpoint times the upcoming floor");
+                var nextComparison = RunCheckpoints.Require(next).Comparison;
+                if (parent == null)
+                    Assert(nextComparison.ToJson()["floor_times_ms"]![1]!.GetValue<long>() == nextComparison.CheckpointMilliseconds &&
+                        nextComparison.CheckpointMilliseconds >= 12875, "new floor entry continues the restored millisecond clock");
+                else
+                    Assert(nextComparison.CheckpointMilliseconds == null && nextComparison.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs,
+                        "a clockless capture saves whole seconds and the belt without reusing the reload timestamp");
                 Assert(RunCheckpoints.Require(next).Random.Position(address) == 1 && next.Players[0].Gold == before + expected,
                     $"{encounter.Id}: next-room checkpoint commits gold consumption and collected balance");
                 manager.CleanUp();
@@ -325,6 +364,41 @@ public static partial class Checks
             }
             manager.CleanUp();
         }
+    }
+
+    private static async Task CheckPostWinClock()
+    {
+        var run = StartGoldRun();
+        var manager = RunManager.Instance;
+        var time = new ManualClock();
+        var live = RunCheckpoints.Require(run).Comparison;
+        live.Clock = new ComparisonClock(1800123, time);
+        manager.IsPaused = false;
+        var room = new CombatRoom(ModelDb.Encounter<CeremonialBeastBoss>().ToMutable(), run);
+        room.MarkPreFinished();
+        run.AddVisitedMapCoord(new MapCoord(0, 0));
+        run.AppendToMapPointHistory(MapPointType.Boss, room.RoomType, room.ModelId);
+        live.RecordFloorEntry(0, 1800, live.Clock.Milliseconds);
+        time.NowMs += 120753;
+        manager.WinTime = 1920;
+        time.NowMs += 2000;
+        await SaveManager.Instance.SaveRun(room, saveProgress: false);
+        var won = SaveManager.Instance.LoadRunSave().SaveData!;
+        Assert(won.WinTime == 1920 && RunCheckpoints.Require(won).Comparison.CheckpointMilliseconds == 1920876,
+            "the final victory checkpoint stops at the precise win time");
+        manager.CleanUp();
+        run = RunState.FromSerializable(won);
+        await manager.SetUpSavedSingleplayer(run, won);
+        await Task.Delay(20);
+        var end = RunCheckpoints.Require(manager.ToSave(null));
+        var history = end.Comparison.ToHistory(end.RunId, won.NumReloads);
+        var times = history["floor_times_ms"]![0]!;
+        var entry = times[0]!.GetValue<long>();
+        var victory = times[1]!.GetValue<long>();
+        var duration = history["elapsed_ms"]!.GetValue<long>();
+        Assert(!manager.IsPaused && victory - entry == 120753 && duration == victory && duration - entry == 120753,
+            "unpaused post-win reload stays frozen: 120753 ms through victory, zero after, 120753 ms total");
+        manager.CleanUp();
     }
 
     private static async Task CheckDummyReload(bool ranOutOfTime)

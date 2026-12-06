@@ -310,6 +310,7 @@ public static partial class Checks
             completedAncient.MarkPreFinished();
             player.AddPotionInternal(ModelDb.Potion<BlockPotion>().ToMutable(), player.MaxPotionCount - 1);
             var expectedSlots = new JsonArray(player.PotionSlots.Select(p => (JsonNode?)p?.Id.ToString()).ToArray());
+            state.Clock = new ComparisonClock(45678, new ManualClock());
             await SaveManager.Instance.SaveRun(completedAncient, saveProgress: false);
             var ancientSave = SaveManager.Instance.LoadRunSave().SaveData!;
             var ancientBelts = RunCheckpoints.Require(ancientSave).Comparison.ToJson()["potion_belts"];
@@ -319,10 +320,25 @@ public static partial class Checks
             RunManager.Instance.CleanUp();
             run = RunState.FromSerializable(ancientSave);
             await RunManager.Instance.SetUpSavedSingleplayer(run, ancientSave);
+            var resumedAncient = RunCheckpoints.Require(run).Comparison;
+            Assert(resumedAncient.Clock!.Milliseconds >= 45678 && !resumedAncient.ToJson().ContainsKey("floor_times_ms") &&
+                RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.CheckpointMilliseconds == 45678,
+                "Ancient completion restores precise elapsed time without adding a floor timing");
             Assert(RunCheckpoints.Require(run).Comparison.ToJson()["reload_locations"]!.ToJsonString() == """[[1,"ancient",1]]""",
                 "resuming the completed Ancient counts the visited floor, not the next floor");
             Assert(JsonNode.DeepEquals(ancientBelts, RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.ToJson()["potion_belts"]),
                 "rewriting a resumed Ancient checkpoint does not append a second belt");
+            RunManager.Instance.CleanUp();
+            var legacy = JsonNode.Parse(RunCheckpoints.Encode(ancientSave))!.AsObject();
+            legacy["seedline"]!["comparison"]!.AsObject().Remove("elapsed_ms");
+            legacy["run_time"] = 73;
+            var secondsOnly = RunCheckpoints.Decode(legacy.ToJsonString(), ancientSave.SchemaVersion);
+            run = RunState.FromSerializable(secondsOnly);
+            RunManager.Instance.IsPaused = true;
+            await RunManager.Instance.SetUpSavedSingleplayer(run, secondsOnly);
+            Assert(RunCheckpoints.Require(run).Comparison.Clock!.Milliseconds == 73000,
+                "a released checkpoint without a millisecond clock resumes at its vanilla elapsed time");
+            RunManager.Instance.IsPaused = false;
             RunManager.Instance.CleanUp();
             run = StartGoldRun();
             player = run.Players[0];

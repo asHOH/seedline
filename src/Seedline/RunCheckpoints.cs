@@ -57,8 +57,11 @@ internal static class RunCheckpoints
         {
             try
             {
+                var milliseconds = state.Comparison.Clock?.Milliseconds;
                 CheckLiveScope(run);
-                snapshots.Add(save, state.Copy(copyRitsu: false) with { Ritsu = RitsuBridge.Capture(run) });
+                var snapshot = state.Copy(copyRitsu: false) with { Ritsu = RitsuBridge.Capture(run) };
+                snapshot.Comparison.CheckpointMilliseconds = milliseconds;
+                snapshots.Add(save, snapshot);
                 DecisionTrace.Record("checkpoint-capture", () => new { run = state.RunId, seed = state.Seed, floor = run.TotalFloor, reloads = save.NumReloads });
             }
             catch (Exception error)
