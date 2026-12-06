@@ -54,7 +54,7 @@ internal sealed partial class RunComparisonScreen
             box.GetChild<Label>(0).AddThemeColorOverride("font_color", side == 0 ? Gold : Blue);
     }
 
-    private static Dictionary<string, string> FloorTimes(SavedRun run, int floor)
+    private static Dictionary<string, string> FloorTimes(SavedRun run, int floor, bool finalBoss)
     {
         var spans = new Dictionary<string, string>();
         var records = run.Json["seedline_comparison"];
@@ -78,7 +78,7 @@ internal sealed partial class RunComparisonScreen
         if (current is JsonArray victory)
         {
             Span("entry", start, (long)victory[1]!);
-            Span("victory", (long)victory[1]!, end);
+            if (!finalBoss) Span("victory", (long)victory[1]!, end);
         }
         else Span("floor", start, end);
         return spans;

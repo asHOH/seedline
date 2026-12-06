@@ -127,6 +127,8 @@ public static class Probe
             Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == "Compare runs", "comparison reuses the native Share button and label");
             Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate == new Color("285b3b") && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry uses a green native button with no disabled slash");
             Check(!button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Visible && button.Size.X >= 240 && button.Size.Y >= 70, "comparison entry enlarged and share arrow removed");
+            Check(button.Scale.IsEqualApprox(Vector2.One * 1.2f) && button.PivotOffset.IsEqualApprox(button.Size),
+                "the comparison button and label scale up 20% from the bottom right");
             if (!manual) await Screenshot("history-entry");
             button.ForceClick();
             await Delay(2);
@@ -154,6 +156,14 @@ public static class Probe
             {
                 if (scenario == "observations")
                     Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
+                if (scenario == "millisecond-replay")
+                {
+                    var picker = picks.Single(c => c.Name == "LeftRun");
+                    picker.EmitSignal(Button.SignalName.Pressed);
+                    await Delay(.3);
+                    Check(picker.Menu.Visible && picker.Rows.GetChildCount() == 2, "A10 inspection dropdown open");
+                    CheckPickerRows(picker);
+                }
                 Check(screen.IsVisibleInTree(), "manual comparison visible");
                 File.WriteAllText(Path.Combine(root, "inspection.ready"), "");
                 return;
@@ -197,6 +207,11 @@ public static class Probe
                     await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == id), shot);
                     return Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
                 }
+                var mapNodes = Descendants(screen).ToArray();
+                await Visit(7, "third-chest");
+                CheckMapHighlights(mapNodes, "Map1_2_7", ("Map0_1_10", "dfbb72"));
+                await Visit(13, "smith-pyre");
+                CheckMapHighlights(mapNodes, "Map0_2_13", ("Map0_2_9", "dfbb72"));
                 var trader = await Visit(11, "relic-trader");
                 var exchanges = Descendants(trader).OfType<HBoxContainer>().Where(c => c.Name.ToString().StartsWith("RelicExchange")).ToArray();
                 Check(exchanges.Length == 3 && exchanges.Select(r => r.GetChild<Label>(0).Text).SequenceEqual(new[] { "✓", "×", "×" }) &&
@@ -207,7 +222,15 @@ public static class Probe
                 Check(exchanges.Select(r => ((StyleBoxFlat)r.GetChild<PanelContainer>(3).GetThemeStylebox("panel")).BorderColor)
                     .SequenceEqual(new[] { new Color("99df9e"), Colors.Transparent, Colors.Transparent }) &&
                     !Descendants(trader).Any(c => c.Name == "SkippedReward"), "only the acquired outcome has an outline, with no skip crosses on relics");
-                await Visit(ordered[1]["map_point_history"]![2]!.AsArray().Count - 1, "final-boss-potions");
+                int finalIndex = ordered[1]["map_point_history"]![2]!.AsArray().Count - 1;
+                var firstBoss = await Visit(finalIndex - 1, "first-boss-timers");
+                string[] TimerHints(Control panel) => Descendants(panel).OfType<TextureRect>().Select(t => t.TooltipText)
+                    .Where(h => h is "Combat duration" or "Time from victory to leaving the floor").ToArray();
+                Check(TimerHints(firstBoss).SequenceEqual(new[] { "Combat duration", "Time from victory to leaving the floor" }),
+                    "the first A10 boss keeps its post-victory timer");
+                var lastBoss = await Visit(finalIndex, "final-boss-potions");
+                Check(TimerHints(lastBoss).SequenceEqual(new[] { "Combat duration" }), "the final boss shows only combat duration");
+                CheckCompactHp(lastBoss, maxOnly: false);
                 var boss = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
                 Check(!Descendants(boss).OfType<TextureRect>().Any(t => t.TooltipText == "Blood Potion") &&
                     Descendants(boss).OfType<NPotionHolder>().Any(h => h.Potion?.Model.Title.GetFormattedText() == "Blood Potion"),
@@ -288,12 +311,26 @@ public static class Probe
             await CheckFrozen(screen);
             var pickerArrow = ((RunPicker)summaries[0].GetParent()).GetNode<TextureRect>("SelectorDisclosure");
             var closedArrow = pickerArrow.Texture;
-            Move(summaries[0].GetGlobalRect().GetCenter());
-            PointerViewport.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = true }, true);
-            PointerViewport.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = false }, true);
+            void Click(Vector2 position)
+            {
+                Move(position);
+                foreach (var pressed in new[] { true, false })
+                    PointerViewport.PushInput(new InputEventMouseButton { Position = position, ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+            }
+            var selectorCenter = summaries[0].GetGlobalRect().GetCenter();
+            Click(selectorCenter);
             await Delay(.3);
             var selector = (RunPicker)summaries[0].GetParent();
             Check(selector.Menu.Visible && selector.GetGlobalRect().Encloses(pickerArrow.GetGlobalRect()) && pickerArrow.Texture != closedArrow, "opening the selector switches to the down triangle");
+            int transitions = 0;
+            selector.Menu.VisibilityChanged += () => transitions++;
+            Click(selectorCenter); await Delay(.2);
+            Check(!selector.Menu.Visible && transitions == 1, "clicking the open selector closes it exactly once");
+            Click(selectorCenter); await Delay(.2);
+            Check(selector.Menu.Visible && transitions == 2, "the third click reopens the selector");
+            Click(new Vector2(20, 20)); await Delay(.2);
+            Check(!selector.Menu.Visible && transitions == 3, $"an outside click dismisses the selector (visible={selector.Menu.Visible}, transitions={transitions})");
+            Click(selectorCenter); await Delay(.2);
             var options = selector.Rows.GetChildren().Cast<Button>().ToArray();
             var activeResult = Descendants(summaries[0]).OfType<Label>().Single(l => l.Text == "Victory");
             Check(options.Length == 2 && options.All(o => Descendants(o).OfType<Label>().Any(l => l.Text == "Victory" &&
@@ -303,21 +340,26 @@ public static class Probe
             Check(options.All(o => Descendants(o).Any(c => c.Name == "AscensionBadge") &&
                 Descendants(o).OfType<Label>().Any(l => l.Text == "NoSL")) && options.Count(o => o.Disabled) == 1,
                 "dropdown rows show ascension and reload count and disable the opposite run");
+            CheckPickerRows(selector);
             await Screenshot("selector-menu");
-            options.Single(o => !o.Disabled).EmitSignal(Button.SignalName.Pressed);
+            Click(options.Single(o => !o.Disabled).GetGlobalRect().GetCenter());
             await Delay(.2);
             Check(!selector.Menu.Visible && pickerArrow.Texture == closedArrow, "choosing a row closes the menu and restores the right triangle");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_1_5"), "different-resolution-hover");
+            var fightIcon = upper.GetNode<TextureRect>("%Icon").GetGlobalRect();
+            var fightOutline = upper.GetNode<TextureRect>("%Outline").GetGlobalRect();
+            Check(fightOutline.Size.X > fightIcon.Size.X * 1.15f && fightOutline.GetCenter().DistanceTo(fightIcon.GetCenter()) < 2,
+                "the highlighted unknown fight has a larger centered outline");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_6"), "map-hover");
             CheckRoomDetails((recorded[0], 0, 0, 6));
-            CheckMapRewardHighlights(all, "Map0_0_6", ("Map1_0_4", "82cbd8"));
+            CheckMapHighlights(all, "Map0_0_6", ("Map1_0_4", "82cbd8"));
             var offerCards = Descendants(Tree.Root).OfType<GridContainer>().Single(c => c.HasMeta("offer_items") && c.IsVisibleInTree() && c.GetChildCount() == 3);
             Check(offerCards.GetChildren().Count(c => c.GetMeta("outcome").AsString() == "success") == 1,
                 "fight shows the three offered cards with the picked one outlined");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_1_7"), "shared-card-rewards");
-            CheckMapRewardHighlights(all, "Map0_1_7", ("Map0_1_11", "dfbb72"), ("Map1_1_2", "82cbd8"));
+            CheckMapHighlights(all, "Map0_1_7", ("Map0_1_11", "dfbb72"), ("Map1_1_2", "82cbd8"));
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_16"), "shared-same-reward");
-            CheckMapRewardHighlights(all, "Map0_0_16");
+            CheckMapHighlights(all, "Map0_0_16");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover1_1_3"), "obscura-room-hover");
             CheckRoomDetails((recorded[1], 1, 1, 3));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_13"), "elite-room-hover");
@@ -335,6 +377,7 @@ public static class Probe
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-room-hover");
             CheckRoomDetails((recorded[0], 0, 0, 0), (recorded[1], 1, 0, 0));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_2_2"), "event-room-hover");
+            CheckMapHighlights(all, "Map0_2_2", ("Map1_2_3", "82cbd8"));
             var shrine = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
             var choice = Descendants(shrine).OfType<Label>().Single(c => c.Text == "Take the Wings");
             var relicReward = Descendants(shrine).OfType<GridContainer>().Single(c => c.Name == "RoomRewards");
@@ -343,6 +386,7 @@ public static class Probe
                 choice.GetGlobalRect().End.Y <= Math.Min(relicReward.GlobalPosition.Y, cardReward.GlobalPosition.Y),
                 "Shrine of the Warlord shows the selected option above both the relic and card it granted");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_3"), "shop-hover");
+            CheckMapHighlights(all, "Map0_0_3", ("Map1_0_14", "82cbd8"));
             var shop = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
             Check(Descendants(shop).Count(c => c.HasMeta("outcome") && c.GetMeta("outcome").AsString() == "bought") == 2,
                 "shop marks both purchases from the saved stock");
@@ -381,9 +425,10 @@ public static class Probe
             await Delay(.2);
             Check(right.Rows.GetChild<Button>(left.Selected).Disabled && !right.Rows.GetChild<Button>(right.Selected).Disabled,
                 "right selector disables the opposite run");
+            CheckPickerRows(right);
             Check(right.GetThemeStylebox("hover") is StyleBoxFlat rightHover && rightHover.BorderColor == new Color("82cbd8") &&
-                right.Rows.GetChild<Button>(0).GetThemeStylebox("hover") is StyleBoxFlat rightMenu && rightMenu.BorderColor == rightHover.BorderColor,
-                "right selector and its popup outline hover in blue");
+                right.Rows.GetChild<Button>(0).GetThemeStylebox("hover") is StyleBoxFlat rightMenu &&
+                rightMenu.BgColor == new Color(rightHover.BorderColor, .16f), "right selector has a blue outline and its rows a blue hover fill");
             right.Menu.Hide();
             var close = all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison");
             await Hover(close, "back-hover");
@@ -433,13 +478,27 @@ public static class Probe
         Write("passed");
         Tree.Quit();
     }
-    private static void CheckMapRewardHighlights(Node[] all, string hovered, params (string Name, string Color)[] matches)
+    private static void CheckPickerRows(RunPicker picker)
+    {
+        var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
+        var dots = rows.Select(row => Descendants(row).OfType<TextureRect>().Single(t => t.Name == "SelectionDot")).ToArray();
+        Check(dots.All(dot => dot.GetParent().GetChild(1) is TextureRect character &&
+            dot.GetParent().GetChild(2) is Label date && DateTime.TryParse(date.Text, out _) &&
+            date.GetGlobalRect().Position.X - character.GetGlobalRect().End.X <= 10), "the date sits directly after the character icon");
+        Check(dots.Count(t => t.Texture != null) == 1 && dots[picker.Selected].Texture == picker.GetThemeIcon("radio_checked", "PopupMenu") &&
+            dots.All(t => t.Size == dots[0].Size), "only the selected run shows the radio dot in a fixed-width column");
+        Check(rows.All(row => new[] { "normal", "disabled", "hover", "pressed", "focus" }.All(state =>
+            row.GetThemeStylebox(state) is StyleBoxEmpty or StyleBoxFlat { BorderWidthTop: 0, BorderWidthBottom: 0, BorderWidthLeft: 0, BorderWidthRight: 0 })),
+            "dropdown rows have no nested borders, including on hover and keyboard focus");
+    }
+
+    private static void CheckMapHighlights(Node[] all, string hovered, params (string Name, string Color)[] matches)
     {
         var active = all.OfType<NMapPointHistoryEntry>().Where(n => n.GetNode<TextureRect>("%Outline").Modulate.R > .9f)
             .ToDictionary(n => n.Name.ToString(), n => n.GetNode<TextureRect>("%Outline").SelfModulate);
         Check(active.Count == matches.Length + 1 && active.GetValueOrDefault(hovered) == Colors.White &&
             matches.All(m => active.GetValueOrDefault(m.Name) == new Color(m.Color)),
-            $"{hovered} highlights exactly {matches.Length} other-run card reward nodes in their run colors");
+            $"{hovered} highlights exactly {matches.Length} counterpart nodes in their run colors");
     }
 
     private static void CheckRunOutlines(Node[] all, string leftNode, string rightNode, string item)
@@ -744,6 +803,11 @@ public static class Probe
         await Delay(.2);
         left.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed);
         await Delay(.5);
+        left.EmitSignal(Button.SignalName.Pressed);
+        await Delay(.2);
+        Check(left.Selected == 1 && left.Rows.GetChild<Button>(right.Selected).Disabled, "reopening keeps the new choice and disables the opposite run");
+        CheckPickerRows(left);
+        left.Menu.Hide();
         var cocoa = histories.Single(r => RunComparisonData.GoldenCompassAct(r) != 1);
         var cols = RunComparisonData.RouteColumns(records[1], cocoa, 1);
         Check((int)cocoa["ascension"]! == 10 && cols.Count(c => c.HasA && !c.HasB) == 2 &&
@@ -787,8 +851,11 @@ public static class Probe
         void CheckTrashCorner(PanelContainer frame)
         {
             var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
-            Check(trash.Size == new Vector2(18, 18) && trash.GetGlobalRect().GetCenter().DistanceTo(trash.GetParent<Control>().GetGlobalRect().End) <= 1,
-                "small trash icon overlaps the item's lower-right corner");
+            var corner = trash.GetParent<Control>().GetGlobalRect().End;
+            var isCard = Descendants(frame).OfType<NCard>().Any();
+            var expected = isCard ? corner - new Vector2(0, 9) : corner;
+            Check(trash.Size == new Vector2(18, 18) && trash.GetGlobalRect().GetCenter().DistanceTo(expected) <= 1,
+                "the trash icon overlaps the right border and stays above a removed card's bottom edge");
         }
         foreach (var frame in discards.Append(shopRemoval)) CheckTrashCorner(frame);
         var hopper = await CocoaRoom(1, 1, "hopper-removals");
@@ -856,7 +923,8 @@ public static class Probe
             }
             var vitals = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
             var cells = vitals.GetChildren().Cast<Control>().Where((_, i) => i % vitals.Columns < 2).ToArray();
-            string Values(Control cell) => string.Join(" ", Descendants(cell).OfType<Label>().Select(c => c.Text).Where(t => t != "")).Replace(" / ", "/");
+            string Values(Control cell) => string.Join(" ", Descendants(cell).OfType<Label>().Select(c => c.Text).Where(t => t != ""))
+                .Replace(" / ", "/").Replace("+ ", "+").Replace("− ", "−");
             var hpMoved = cells.Length == 6 && (Values(cells[2]) is not ("" or "0") || Values(cells[0]) != $"{stats["current_hp"]}/{stats["max_hp"]}");
             var goldMoved = cells.Length == 6 && (Values(cells[3]) != "" || Values(cells[1]) != stats["current_gold"]!.ToString());
             var exitHp = !hpMoved && goldMoved ? "" : $"{stats["current_hp"]}/{stats["max_hp"]}";
@@ -865,6 +933,7 @@ public static class Probe
                 $"floor {floor} shows the saved exit values without repeating an unchanged stat beside a changed one");
             if (cells.Length == 6)
             {
+                Check(!Descendants(cells[2]).OfType<Label>().Any(l => l.Text == "0"), "zero HP variation is omitted");
                 var previous = acts.SelectMany(a => a!.AsArray()).Take(floor - 1).LastOrDefault()?["player_stats"]?[0];
                 if (previous != null)
                     Check(Values(cells[0]) == $"{previous["current_hp"]}/{previous["max_hp"]}" && Values(cells[1]) == previous["current_gold"]!.ToString(),
@@ -878,6 +947,10 @@ public static class Probe
                 {
                     var changes = Descendants(cells[column + 2]).OfType<Label>().Where(l => l.Text != "").ToArray();
                     if (changes.Length == 0) continue;
+                    if (column == 1)
+                        Check(changes.All(l => l.GetThemeColor("font_color") == new Color(l.Text switch
+                            { "+" => "99df9e", "−" => "ff8a84", _ => "dfbb72" })),
+                            $"floor {floor} gold changes color the sign by direction and keep the amount gold");
                     var center = (changes[0].GlobalPosition.X + changes[^1].GetGlobalRect().End.X) / 2;
                     var total = Descendants(cells[column]).OfType<Label>().First();
                     Check(Math.Abs(center - total.GetGlobalRect().GetCenter().X) <= 1 && changes.All(l => l.GetThemeFontSize("font_size") < total.GetThemeFontSize("font_size")),
@@ -896,6 +969,17 @@ public static class Probe
             Check(style.BgColor.IsEqualApprox(new Color(fill, .7f)) && style.BorderWidthLeft == 4 &&
                 style.BorderColor.IsEqualApprox(fill.Lerp(runColor, .48f)), $"run {entry.Side} floor {floor} uses a translucent box and muted run-colored edge");
         }
+    }
+
+    private static void CheckCompactHp(Control panel, bool maxOnly)
+    {
+        var totals = Descendants(panel).OfType<TextureRect>().Where(t => t.TooltipText == "HP")
+            .Select(t => t.GetParent().GetChild(1).GetChildren().OfType<Label>().ToArray()).ToArray();
+        var reason = maxOnly ? "Max HP gained" : "Damage";
+        var changes = Descendants(panel).OfType<Label>().First(l => l.TooltipText == reason).GetParent<Control>();
+        Check(totals.Length == 2 && totals.All(parts => parts.Length == 3 && parts.All(l => l.Size.X == l.GetMinimumSize().X)
+            && Math.Abs(parts[maxOnly ? 2 : 0].GetGlobalRect().GetCenter().X - changes.GetGlobalRect().GetCenter().X) <= 1),
+            $"{reason} alone keeps both HP fractions compact and the changes centered below their value");
     }
 
     private static async Task CheckRareRoomContents(Control screen, JsonObject record)
@@ -941,8 +1025,16 @@ public static class Probe
         var bought = purchases.Count(a => (string?)a!["result"] == "bought");
         foreach (var slot in Enumerable.Range(0, shop["items"]!.AsArray().Count))
             purchases.Add(new JsonObject { ["items"] = new JsonArray(slot), ["order"] = 1000 + slot, ["result"] = "failed" });
-        panel = RunComparisonScreen.RoomPanel(run, 0, 0, (int)shop["at"]![1]!, 960);
+        int shopIndex = (int)shop["at"]![1]!;
+        var shopStats = history.MapPointHistory[0][shopIndex].GetEntry(history.Players[0].Id);
+        shopStats.DamageTaken = shopStats.HpHealed = 0;
+        shopStats.CurrentHp = history.MapPointHistory[0][shopIndex - 1].GetEntry(history.Players[0].Id).CurrentHp;
+        shopStats.MaxHpLost = 10;
+        shopStats.MaxHpGained = 20;
+        shopStats.MaxHp = history.MapPointHistory[0][shopIndex - 1].GetEntry(history.Players[0].Id).MaxHp + 10;
+        panel = RunComparisonScreen.RoomPanel(run, 0, 0, shopIndex, 960);
         screen.AddChild(panel); await Delay(.3);
+        CheckCompactHp(panel, maxOnly: true);
         var stockCells = Descendants(panel).OfType<PanelContainer>().Where(c => c.HasMeta("outcome")).ToArray();
         Check(stockCells.Count(c => c.GetMeta("outcome").AsString() == "bought") == bought &&
             stockCells.All(c => !c.TooltipText.Contains("failed")), "failed attempts neither mark stock nor hide a successful purchase");

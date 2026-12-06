@@ -11,11 +11,70 @@ internal static class RunComparisonData
         internal bool HasB => B.HasValue;
     }
 
-    internal static ILookup<int, string> CardRewardsByPoint(JsonObject history, int act) =>
-        (history["seedline_comparison"]?["offers"] as JsonArray ?? []).OfType<JsonObject>()
-            .Where(o => (string?)o["kind"] is "reward" or "grant" && o["at"] is JsonArray at && (int)at[0]! == act &&
-                o["address"] != null && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "card"))
-            .ToLookup(o => (int)o["at"]![1]!, o => (string)o["address"]!);
+    internal static ILookup<(int Act, int Point), string> HoverMatches(JsonObject history)
+    {
+        var matches = new List<((int, int) Point, string Key)>();
+        var offers = (history["seedline_comparison"]?["offers"] as JsonArray ?? []).OfType<JsonObject>()
+            .Where(o => o["at"] is JsonArray && (string?)o["kind"] is "reward" or "grant")
+            .ToLookup(o => ((int)o["at"]![0]!, (int)o["at"]![1]!));
+
+        var acts = history["map_point_history"]!.AsArray();
+        int shops = 0;
+        int chests = 0;
+        int lifts = 0;
+        for (int act = 0; act < acts.Count; act++)
+        {
+            var points = acts[act]!.AsArray();
+            for (int i = 0; i < points.Count; i++)
+            {
+                var room = (points[i]?["rooms"] as JsonArray)?.FirstOrDefault();
+                var point = (act, i);
+                var stats = points[i]?["player_stats"]?[0];
+                switch ((string?)room?["room_type"])
+                {
+                    case "shop":
+                        matches.Add((point, $"shop:{++shops}"));
+                        break;
+                    case "event" when (string?)room["model_id"] is { } id:
+                        matches.Add((point, id));
+                        break;
+                    case "treasure":
+                        var chest = offers[point].FirstOrDefault(o => (string?)o["source"] == "TreasureRoomRelicSynchronizer.BeginRelicPicking");
+                        if (chest != null || offers[point].Any(o => (string?)o["source"] == "OneOffSynchronizer.DoTreasureRoomRewards") ||
+                            stats?["relic_choices"] is JsonArray { Count: > 0 })
+                        {
+                            var address = (string?)chest?["address"] ?? RandomAddress.For("chest").At(chests).Key;
+                            matches.Add((point, address));
+                            chests++;
+                        }
+                        break;
+                    case "rest_site":
+                        foreach (var key in RestSiteMatches(stats, ref lifts)) matches.Add((point, key));
+                        continue;
+                }
+                foreach (var offer in offers[point])
+                    if ((string?)offer["address"] is { } address && offer["items"]!.AsArray().Any(item => (string?)item?["type"] == "card"))
+                        matches.Add((point, address));
+            }
+        }
+        return matches.ToLookup(m => m.Point, m => m.Key);
+    }
+
+    private static List<string> RestSiteMatches(JsonNode? stats, ref int lifts)
+    {
+        var choices = stats?["rest_site_choices"] as JsonArray ?? [];
+        var keys = new List<string>();
+        foreach (var choice in choices)
+            if ((string?)choice == "LIFT") keys.Add($"lift:{++lifts}");
+        // Native history totals the whole floor. Don't attribute another action's relic or upgrade to Dig or Smith.
+        var upgrades = stats?["upgraded_cards"] as JsonArray ?? [];
+        if (upgrades.Count == choices.Count(c => (string?)c == "SMITH"))
+            keys.AddRange(upgrades.Select(card => $"smith:{card}"));
+        var relics = (stats?["relic_choices"] as JsonArray ?? []).Where(r => (bool?)r?["was_picked"] == true).ToArray();
+        if (relics.Length == choices.Count(c => (string?)c == "DIG"))
+            keys.AddRange(relics.Select(r => $"dig:{r!["choice"]}"));
+        return keys;
+    }
 
     internal static RouteColumn[] RouteColumns(JsonObject a, JsonObject b, int act)
     {

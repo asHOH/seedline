@@ -97,7 +97,8 @@ internal sealed partial class RunComparisonScreen
         }
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
         var player = Owner(run);
-        var rows = CheckpointRows(records, floor, player, beltBackground, FloorTimes(run, floor)).ToArray();
+        var finalBoss = run.History.Win && floor == Floors(run.History) && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
+        var rows = CheckpointRows(records, floor, player, beltBackground, FloorTimes(run, floor, finalBoss)).ToArray();
         var checkpoints = rows.ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
         var potionChanges = rows.Any(r => r.Kind == "entry" && r.HasBelt) && rows.Any(r => r.Kind == "victory" && r.HasBelt)
             ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
@@ -147,7 +148,6 @@ internal sealed partial class RunComparisonScreen
                 combatUses.AddRange(Enumerable.Repeat(id, Math.Max(0, entry.Count(v => (string?)v == id) - victory.Count(v => (string?)v == id))));
         }
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
-        var finalBoss = run.History.Win && floor == Floors(run.History) && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
         RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, finalBoss);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
@@ -266,22 +266,38 @@ internal sealed partial class RunComparisonScreen
             number.HorizontalAlignment = HorizontalAlignment.Center;
             grid.AddChild(metric);
         }
-        var hpColumns = new[] { new List<Control>(), new List<Control>(), new List<Control>() };
+        var hpRows = new List<Control[]>();
         void HpParts(HBoxContainer row, params Control[] parts)
         {
-            for (int i = 0; i < parts.Length; i++)
-            {
-                row.AddChild(parts[i]);
-                hpColumns[i].Add(parts[i]);
-
-            }
+            foreach (var part in parts) row.AddChild(part);
+            hpRows.Add(parts);
         }
         void AlignHpColumns()
         {
-            foreach (var cells in hpColumns.Where(c => c.Count > 0))
+            if (hpRows.Count < 2) return;
+            bool maxChanged = stats.MaxHpLost != 0 || stats.MaxHpGained != 0;
+            if (maxChanged && (stats.DamageTaken != 0 || healed != 0))
             {
-                var width = cells.Max(c => c.GetCombinedMinimumSize().X);
-                foreach (var cell in cells) cell.CustomMinimumSize = new(width, 0);
+                for (int i = 0; i < 3; i++)
+                {
+                    var width = hpRows.Max(parts => parts[i].GetCombinedMinimumSize().X);
+                    foreach (var parts in hpRows) parts[i].CustomMinimumSize = new(width, 0);
+                }
+                return;
+            }
+            // Align only the changing value. Put any needed space before the fraction, never inside it.
+            int anchor = maxChanged ? 2 : 0;
+            float Center(Control[] parts) => parts.Take(anchor).Sum(c => c.GetCombinedMinimumSize().X)
+                + parts[anchor].GetCombinedMinimumSize().X / 2;
+            var center = hpRows.Max(Center);
+            foreach (var parts in hpRows)
+            {
+                var offset = Mathf.RoundToInt(center - Center(parts));
+                if (offset == 0) continue;
+                var row = parts[0].GetParent<HBoxContainer>();
+                var spacer = new Control { CustomMinimumSize = new(offset, 0) };
+                row.AddChild(spacer);
+                row.MoveChild(spacer, 0);
             }
         }
         grid.Ready += AlignHpColumns;
@@ -344,27 +360,36 @@ internal sealed partial class RunComparisonScreen
             var maxChanges = Row(5);
             hpChanges.Alignment = maxChanges.Alignment = BoxContainer.AlignmentMode.Center;
             var goldChanges = ChangesBelow(grid.GetChild<HBoxContainer>(1));
-            void Change(HBoxContainer row, int amount, string reason, Color color)
+            void Change(HBoxContainer row, int amount, string reason)
             {
                 if (amount == 0) return;
-                var label = Text(amount < 0 ? $"−{-amount}" : $"+{amount}", 17, color);
-                label.MouseFilter = Control.MouseFilterEnum.Pass;
-                label.TooltipText = reason;
-                row.AddChild(label);
+                var sign = amount < 0 ? "−" : "+";
+                var color = amount < 0 ? Loss : Gain;
+                var digits = Math.Abs(amount).ToString();
+                Control change;
+                if (row == goldChanges)
+                {
+                    var pair = Row(0);
+                    pair.AddChild(Text(sign, 17, color));
+                    pair.AddChild(Text(digits, 17, Gold));
+                    change = pair;
+                }
+                else change = Text(sign + digits, 17, color);
+                change.MouseFilter = Control.MouseFilterEnum.Pass;
+                change.TooltipText = reason;
+                row.AddChild(change);
             }
-            Change(hpChanges, -stats.DamageTaken, "Damage", Loss);
-            if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) && stats.DamageTaken == 0 && healed == 0)
-                hpChanges.AddChild(Text("0", 17, Muted));
-            Change(hpChanges, healed, "Healing", Gain);
-            Change(maxChanges, -stats.MaxHpLost, "Max HP lost", Loss);
-            Change(maxChanges, stats.MaxHpGained, "Max HP gained", Gain);
+            Change(hpChanges, -stats.DamageTaken, "Damage");
+            Change(hpChanges, healed, "Healing");
+            Change(maxChanges, -stats.MaxHpLost, "Max HP lost");
+            Change(maxChanges, stats.MaxHpGained, "Max HP gained");
             var slash = Text(maxChanges.GetChildCount() == 0 ? "" : "/", 17, Muted);
             slash.HorizontalAlignment = HorizontalAlignment.Center;
             HpParts(hpLine, hpChanges, slash, maxChanges);
-            Change(goldChanges, -stats.GoldSpent, "Spent", Gold);
-            Change(goldChanges, -stats.GoldLost, "Lost", Gold);
-            Change(goldChanges, -stats.GoldStolen, "Stolen", Gold);
-            Change(goldChanges, stats.GoldGained, "Gained", Gold);
+            Change(goldChanges, -stats.GoldSpent, "Spent");
+            Change(goldChanges, -stats.GoldLost, "Lost");
+            Change(goldChanges, -stats.GoldStolen, "Stolen");
+            Change(goldChanges, stats.GoldGained, "Gained");
             if (grid.Columns == 3) grid.AddChild((Control?)potionChanges ?? new Control());
             Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold, hpChanged || !goldChanged, goldChanged || !hpChanged);
             AddCheckpoints(atEntry: false);
@@ -637,16 +662,18 @@ internal sealed partial class RunComparisonScreen
     private static Control RemovedCard(SerializableCard card, Player player, int width)
     {
         var face = MiniCard(card, player, width);
-        return Trashed(face, CardModel.FromSerializable(card).Title);
+        return Trashed(face, CardModel.FromSerializable(card).Title, raiseMark: true);
     }
 
-    private static Control Trashed(Control visual, string title)
+    private static Control Trashed(Control visual, string title, bool raiseMark = false)
     {
         var trash = TrashIcon();
         CornerMark(visual, trash, "TrashMark");
         // Straddle the corner rather than placing a separate icon beyond the item.
-        trash.OffsetLeft = trash.OffsetTop = -9;
-        trash.OffsetRight = trash.OffsetBottom = 9;
+        trash.OffsetLeft = -9;
+        trash.OffsetRight = 9;
+        trash.OffsetTop = raiseMark ? -18 : -9;
+        trash.OffsetBottom = raiseMark ? 0 : 9;
         return Marked(visual, "trashed", $"{title} · removed");
     }
 

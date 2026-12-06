@@ -4,6 +4,7 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes;
@@ -13,6 +14,7 @@ using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Relics;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
@@ -24,7 +26,7 @@ namespace Seedline;
 internal sealed partial class RunComparisonScreen
 {
     internal sealed record SavedRun(RunHistory History, JsonObject Json);
-    private sealed record MapNode(int Side, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> CardRewards);
+    private sealed record MapNode(int Side, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> MatchKeys);
     private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null);
     private static readonly Color Gold = new("dfbb72");
     private static readonly Color Blue = new("82cbd8");
@@ -39,6 +41,7 @@ internal sealed partial class RunComparisonScreen
     private readonly HBoxContainer shared = Row(16);
     private readonly RunPicker left = new() { Name = "LeftRun" };
     private readonly RunPicker right = new() { Name = "RightRun" };
+    private readonly Control menuBackdrop = new() { Visible = false, MouseFilter = Control.MouseFilterEnum.Stop };
     private readonly HBoxContainer leftSummary = Row(12);
     private readonly HBoxContainer rightSummary = Row(12);
     private readonly Control parent;
@@ -71,6 +74,18 @@ internal sealed partial class RunComparisonScreen
         background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         var margin = new MarginContainer();
         root.AddChild(margin);
+        root.AddChild(menuBackdrop);
+        menuBackdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        menuBackdrop.GuiInput += input =>
+        {
+            if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } mouse) return;
+            var open = left.Menu.Visible ? left : right;
+            var other = open == left ? right : left;
+            menuBackdrop.AcceptEvent();
+            open.Menu.Hide();
+            if (mouse.ButtonIndex == MouseButton.Left && other.GetGlobalRect().HasPoint(mouse.GlobalPosition))
+                other.EmitSignal(Godot.Button.SignalName.Pressed);
+        };
         margin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         foreach (var edge in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + edge, edge is "top" or "bottom" ? 18 : 40);
         var page = Column(8);
@@ -165,6 +180,11 @@ internal sealed partial class RunComparisonScreen
 
     private void Close()
     {
+        if (menuBackdrop.Visible)
+        {
+            (left.Menu.Visible ? left : right).Menu.Hide();
+            return;
+        }
         ClearRoomDetails();
         NHoverTipSet.Clear();
         root.QueueFree();
@@ -184,34 +204,35 @@ internal sealed partial class RunComparisonScreen
         picker.Alignment = HorizontalAlignment.Left;
         picker.AddThemeConstantOverride("icon_max_width", 28);
         picker.Menu.AddThemeStyleboxOverride("panel", Panel(Ink, new Color("526170")));
-        picker.AddChild(picker.Menu);
+        root.AddChild(picker.Menu);
         picker.Menu.AddChild(picker.Scroll);
         picker.Scroll.AddChild(picker.Rows);
         picker.Pressed += () =>
         {
+            if (picker.Menu.Visible) { picker.Menu.Hide(); return; }
             if (runs.Count < 2) return;
+            (picker == left ? right : left).Menu.Hide();
             var opposite = picker == left ? right.Selected : left.Selected;
             foreach (var (run, i) in runs.Select((run, i) => (run, i)))
             {
-                var option = new Godot.Button { Text = Date(run.History), Icon = CharacterIcon(run.History),
-                    Alignment = HorizontalAlignment.Left, Disabled = i == opposite, CustomMinimumSize = new(0, 38) };
-                StyleButton(option, accent);
-                option.AddThemeConstantOverride("icon_max_width", 28);
-                if (i == picker.Selected) option.AddThemeStyleboxOverride("normal", Panel(new Color("29394a"), accent));
-                picker.Rows.AddChild(option);
-                var details = Row(12);
-                AttachSummary(option, details);
-                Summary(run, runs[opposite], accent, details, showAscension: true);
-                if (option.Disabled) option.Modulate = new Color(.65f, .65f, .65f);
-                option.Pressed += () => { picker.Menu.Hide(); if (picker.Selected != i) picker.Choose(i); };
+                var details = picker.AddOption(i, $"{Date(run.History)} · {Result(run.History)}", i == opposite, accent);
+                if (CharacterIcon(run.History) is { } character) details.AddChild(Icon(character, ""));
+                details.AddChild(Text(Date(run.History), 22, new Color("ede7d9")));
+                details.AddChild(AscensionBadge(run.History.Ascension.ToString()));
+                Summary(run, runs[opposite], new Color("ede7d9"), details, menuRow: true);
             }
             var height = Math.Min(picker.Rows.GetCombinedMinimumSize().Y + 12, root.Size.Y / 2);
-            picker.Menu.Popup(new Rect2I((Vector2I)(picker.GetScreenPosition() + new Vector2(0, picker.Size.Y)),
-                new((int)picker.Size.X, (int)height)));
+            picker.Menu.GlobalPosition = picker.GlobalPosition + new Vector2(0, picker.Size.Y);
+            picker.Menu.Size = new(picker.Size.X, height);
+            menuBackdrop.MoveToFront();
+            menuBackdrop.Show();
+            picker.Menu.MoveToFront();
+            picker.Menu.Show();
             picker.Scroll.EnsureControlVisible(picker.Rows.GetChild<Control>(picker.Selected));
         };
-        picker.Menu.PopupHide += () =>
+        picker.Menu.Hidden += () =>
         {
+            menuBackdrop.Hide();
             foreach (var child in picker.Rows.GetChildren()) { picker.Rows.RemoveChild(child); child.QueueFree(); }
         };
         column.AddChild(picker);
@@ -283,12 +304,13 @@ internal sealed partial class RunComparisonScreen
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b.History.MapPointHistory.Count))
             .Select(act => RunComparisonData.RouteColumns(a.Json, b.Json, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
+        var matches = new[] { RunComparisonData.HoverMatches(a.Json), RunComparisonData.HoverMatches(b.Json) };
         routes.CustomMinimumSize = new(Math.Min(root.GetViewportRect().Size.X - 80, 182 + 54 + 68 * Math.Max(0, slots - 1)), 0);
         for (var act = 0; act < routeColumns.Length; act++)
         {
             var title = act < a.History.Acts.Count ? SaveUtil.ActOrDeprecated(a.History.Acts[act]).Title.GetFormattedText() :
                 SaveUtil.ActOrDeprecated(b.History.Acts[act]).Title.GetFormattedText();
-            Route(a, b, act, title, slots, routeColumns[act]);
+            Route(a, b, act, title, slots, routeColumns[act], matches);
         }
         if (Floors(a.History) == 0 || Floors(b.History) == 0)
         {
@@ -320,7 +342,7 @@ internal sealed partial class RunComparisonScreen
         yield return ("timer_icon", duration.ToString(ms.HasValue ? @"h\:mm\:ss\.f" : @"h\:mm\:ss"), "Duration");
         if ((int?)run.Json["seedline_comparison"]?["reloads"] is { } count)
             yield return ("", count == 0 ? "NoSL" : $"SL {count}", "");
-        if (showAscension || run.History.Ascension != other.History.Ascension)
+        if (showAscension)
             yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");
         if (run.History.GameMode != other.History.GameMode) yield return ("", run.History.GameMode.ToString(), "");
     }
@@ -331,11 +353,11 @@ internal sealed partial class RunComparisonScreen
         picker.Icon = CharacterIcon(runs[picker.Selected].History);
     }
 
-    private static void Summary(SavedRun run, SavedRun other, Color color, HBoxContainer metrics, bool showAscension = false)
+    private static void Summary(SavedRun run, SavedRun other, Color color, HBoxContainer metrics, bool menuRow = false)
     {
         metrics.Visible = true;
         metrics.AddChild(ResultLabel(run.History));
-        foreach (var (icon, value, hint) in SelectorMetrics(run, other, showAscension))
+        foreach (var (icon, value, hint) in SelectorMetrics(run, other, !menuRow && run.History.Ascension != other.History.Ascension))
             metrics.AddChild(icon switch
             {
                 "" => Text(value, 22, color),
@@ -350,7 +372,8 @@ internal sealed partial class RunComparisonScreen
         IgnoreMouse(metrics);
     }
 
-    private void Route(SavedRun a, SavedRun b, int act, string title, int slots, RunComparisonData.RouteColumn[] columns)
+    private void Route(SavedRun a, SavedRun b, int act, string title, int slots, RunComparisonData.RouteColumn[] columns,
+        ILookup<(int Act, int Point), string>[] matches)
     {
         var singleRow = columns.All(c => c.Shared);
         var row = Row(12);
@@ -370,12 +393,12 @@ internal sealed partial class RunComparisonScreen
         var edges = new Node2D();
         canvas.AddChild(edges);
         var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node)>();
-        var rewards = new[] { RunComparisonData.CardRewardsByPoint(a.Json, act), RunComparisonData.CardRewardsByPoint(b.Json, act) };
         void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
         {
             var (run, side, index) = entries[0];
             int Floor(SavedRun r, int i) => r.History.MapPointHistory.Take(act).Sum(p => p.Count) + i + 1;
-            var node = NMapPointHistoryEntry.Create(run.History, run.History.MapPointHistory[act][index], Floor(run, index));
+            var point = run.History.MapPointHistory[act][index];
+            var node = NMapPointHistoryEntry.Create(run.History, point, Floor(run, index));
             node.Name = $"Map{side}_{act}_{index}";
             node.MouseFilter = Control.MouseFilterEnum.Ignore;
             node.FocusMode = Control.FocusModeEnum.None;
@@ -383,8 +406,16 @@ internal sealed partial class RunComparisonScreen
             node.SetPlayer(run.History.Players[0]);
             node.PivotOffset = Vector2.Zero;
             node.Scale = Vector2.One * .9f;
+            if (point.MapPointType == MapPointType.Unknown && point.Rooms[0].RoomType == RoomType.Monster)
+            {
+                var outline = node.GetNode<TextureRect>("%Outline");
+                var center = outline.GetTransform() * (outline.Size / 2);
+                outline.PivotOffset = outline.Size / 2;
+                outline.Position = center - outline.PivotOffset;
+                outline.Scale *= 1.25f;
+            }
             foreach (var entry in entries)
-                maps.Add(new(entry.Side, Floor(entry.Run, entry.Index), node, rewards[entry.Side][entry.Index]));
+                maps.Add(new(entry.Side, Floor(entry.Run, entry.Index), node, matches[entry.Side][(act, entry.Index)]));
             var hover = new Control
             {
                 Name = entries.Length == 2 ? $"SharedMap_{act}_{slot}" : $"MapHover{side}_{act}_{index}",
@@ -638,9 +669,9 @@ internal sealed partial class RunComparisonScreen
         {
             foreach (var item in items.Where(i => i.Side == map.Side && i.Floors.Contains(map.Floor))) Highlight(item);
             var otherHere = entries.FirstOrDefault(m => m.Side != map.Side);
-            var addresses = map.CardRewards.Except(otherHere?.CardRewards ?? []).ToHashSet();
-            if (addresses.Count > 0)
-                counterparts.AddRange(maps.Where(m => m.Side != map.Side && m.CardRewards.Any(addresses.Contains)));
+            var keys = map.MatchKeys.Except(otherHere?.MatchKeys ?? []).ToHashSet();
+            if (keys.Count > 0)
+                counterparts.AddRange(maps.Where(m => m.Side != map.Side && m.MatchKeys.Any(keys.Contains)));
         }
         HighlightNodes(counterparts);
     }
@@ -862,6 +893,8 @@ internal sealed partial class RunComparisonScreen
             button.Name = "CompareSeedlineRuns";
             button.OffsetLeft -= 70;
             button.OffsetTop -= 16;
+            button.PivotOffset = button.Size;
+            button.Scale *= 1.2f;
             button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Hide();
             button.GetNode<MegaLabel>("%Label").SetTextAutoSize("Compare runs");
             button.GetNode<MegaLabel>("%Label").AddThemeFontSizeOverride("font_size", 26);

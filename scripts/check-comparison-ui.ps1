@@ -75,6 +75,16 @@ try {
 }
 
 if ($KeepOpen) {
+    # A PID can be reused. Only replace an inspection running from its own recorded host.
+    $checksDir = Split-Path -Parent $runDir
+    foreach ($record in Get-ChildItem -Path (Join-Path $checksDir '*/game.pid') -File) {
+        $old = Get-Process -Id ([int](Get-Content -Raw -LiteralPath $record.FullName)) -ErrorAction SilentlyContinue
+        if ($old -and $old.Path -eq [IO.Path]::Combine($record.DirectoryName, 'host', 'SlayTheSpire2.exe')) {
+            $old.Kill()
+            $old.WaitForExit()
+            Write-Output "Closed previous inspection (PID $($old.Id))."
+        }
+    }
     $settings = Join-Path $settingsDir 'settings.save'
     $manual = Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json -AsHashtable
     # The private renderer can save a client origin of (0, 0), leaving the title bar offscreen.

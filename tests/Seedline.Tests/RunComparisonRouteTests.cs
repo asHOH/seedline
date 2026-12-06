@@ -19,6 +19,57 @@ public class RunComparisonRouteTests
     };
 
     [Fact]
+    public void ShopVisitNumbersSpanActsAndIncludeUnknownShopsButNotEvents()
+    {
+        var a = History((0, "event"), (1, "shop"));
+        var firstAct = a["map_point_history"]![0]!;
+        firstAct[0]!["rooms"]![0]!["model_id"] = "EVENT.FAKE_MERCHANT";
+        firstAct[1]!["map_point_type"] = "unknown";
+        a["map_point_history"]!.AsArray().Add(History((2, "shop"))["map_point_history"]![0]!.DeepClone());
+        var b = History((3, "shop"), (3, "shop"));
+        var left = RunComparisonData.HoverMatches(a);
+        var right = RunComparisonData.HoverMatches(b);
+        Assert.Equal(left[(0, 1)].Single(), right[(0, 0)].Single());
+        Assert.Equal(left[(1, 0)].Single(), right[(0, 1)].Single());
+        Assert.NotEqual(left[(0, 0)].Single(), right[(0, 0)].Single());
+        Assert.NotEqual(left[(0, 1)].Single(), left[(1, 0)].Single());
+    }
+
+    [Fact]
+    public void ChestOrdinalSkipsEmptyTreasuresAndCountsUnknownTreasures()
+    {
+        var run = History((0, "treasure"), (1, "treasure"), (2, "treasure"));
+        var points = run["map_point_history"]![0]!;
+        points[1]!["map_point_type"] = "unknown";
+        points[0]!["player_stats"] = JsonNode.Parse("""[{"gold_gained":12}]"""); // Maw Bank, not a chest reward.
+        run["seedline_comparison"]!["offers"] = JsonNode.Parse("""[{"kind":"grant","source":"OneOffSynchronizer.DoTreasureRoomRewards","at":[0,1,0],"items":[{"type":"gold"}]}]""");
+        points[2]!["player_stats"] = JsonNode.Parse("""[{"relic_choices":[{"choice":"RELIC.GIRYA","was_picked":false}]}]""");
+        var matches = RunComparisonData.HoverMatches(run);
+        Assert.Empty(matches[(0, 0)]);
+        Assert.Equal("""["chest",0]""", matches[(0, 1)].Single());
+        Assert.Equal("""["chest",1]""", matches[(0, 2)].Single());
+    }
+
+    [Fact]
+    public void RestSitesMatchOnlySmithTargetsLiftOrdinalsAndDugRelics()
+    {
+        var run = History((0, "rest_site"), (1, "rest_site"), (2, "rest_site"), (3, "rest_site"));
+        var points = run["map_point_history"]![0]!;
+        points[0]!["player_stats"] = JsonNode.Parse("""[{"rest_site_choices":["SMITH","LIFT"],"upgraded_cards":["CARD.BASH"]}]""");
+        points[1]!["player_stats"] = JsonNode.Parse("""[{"rest_site_choices":["LIFT"]}]""");
+        points[2]!["player_stats"] = JsonNode.Parse("""[{"rest_site_choices":["DIG"],"relic_choices":[{"choice":"RELIC.ANCHOR","was_picked":true}]}]""");
+        points[3]!["player_stats"] = JsonNode.Parse("""[{"rest_site_choices":["HEAL"]}]""");
+        run["seedline_comparison"]!["offers"] = JsonNode.Parse("""[{"kind":"reward","address":"rest-card","at":[0,3,0],"items":[{"type":"card"}]}]""");
+        var matches = RunComparisonData.HoverMatches(run);
+        Assert.Equal(new[] { "lift:1", "smith:CARD.BASH" }, matches[(0, 0)].Order());
+        Assert.Equal("lift:2", matches[(0, 1)].Single());
+        Assert.Equal("dig:RELIC.ANCHOR", matches[(0, 2)].Single());
+        Assert.Empty(matches[(0, 3)]);
+        points[0]!["player_stats"]![0]!["upgraded_cards"]!.AsArray().Add("CARD.STRIKE");
+        Assert.Equal("lift:1", RunComparisonData.HoverMatches(run)[(0, 0)].Single());
+    }
+
+    [Fact]
     public void IdenticalRoutesHaveOneSharedNodePerColumn()
     {
         var a = History((3, "event"), (2, "monster"), (1, "rest_site"), (3, "boss"));
