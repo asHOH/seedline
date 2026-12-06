@@ -239,7 +239,7 @@ internal sealed partial class RunComparisonScreen
         shared.AddChild(Icon(character.IconTexture, character.Title.GetFormattedText()));
         shared.AddChild(Text(a.History.Seed, 21, Muted));
         shared.AddChild(Text(RunComparisonData.DisplayBuild(a.Json), 21, Muted));
-        if (a.History.Ascension == b.History.Ascension) shared.AddChild(Metric("top_bar_ascension", a.History.Ascension.ToString(), "Ascension", Gold));
+        if (a.History.Ascension == b.History.Ascension) shared.AddChild(AscensionBadge(a.History.Ascension.ToString()));
         if (a.History.GameMode == b.History.GameMode) shared.AddChild(Text(a.History.GameMode.ToString(), 21, Muted));
         if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : "Unknown modifier")), 21, Muted));
         Summary(a, b, Gold, leftSummary);
@@ -309,7 +309,12 @@ internal sealed partial class RunComparisonScreen
     {
         metrics.Visible = true;
         foreach (var (icon, value, hint) in SelectorMetrics(run, other))
-            metrics.AddChild(icon == "" ? Text(value, 22, color) : Metric(icon, value, hint, color));
+            metrics.AddChild(icon switch
+            {
+                "" => Text(value, 22, color),
+                "top_bar_ascension" => AscensionBadge(value),
+                _ => Metric(icon, value, hint, color)
+            });
         void IgnoreMouse(Control control)
         {
             control.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -705,6 +710,25 @@ internal sealed partial class RunComparisonScreen
         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
         MouseFilter = Control.MouseFilterEnum.Pass
     };
+
+    private static TextureRect AscensionBadge(string level)
+    {
+        var flame = Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_ascension.tres"), "");
+        flame.Name = "AscensionBadge";
+        flame.CustomMinimumSize = new(34, 34);
+        flame.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        flame.MouseFilter = Control.MouseFilterEnum.Ignore;
+        var number = Text(level, 16, new Color("fff6e2"));
+        number.HorizontalAlignment = HorizontalAlignment.Center;
+        number.VerticalAlignment = VerticalAlignment.Center;
+        number.MouseFilter = Control.MouseFilterEnum.Ignore;
+        number.AddThemeConstantOverride("outline_size", 3);
+        number.AddThemeColorOverride("font_outline_color", new Color("593400"));
+        flame.AddChild(number);
+        number.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        number.OffsetTop = number.OffsetBottom = 5;
+        return flame;
+    }
 
     private static HBoxContainer Metric(string icon, string value, string tooltip, Color color)
     {

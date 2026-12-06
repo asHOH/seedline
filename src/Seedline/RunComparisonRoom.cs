@@ -353,7 +353,7 @@ internal sealed partial class RunComparisonScreen
                 var texture = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Icon : SaveUtil.PotionOrDeprecated(choice.choice).Image;
                 var title = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Title : SaveUtil.PotionOrDeprecated(choice.choice).Title;
                 var outcome = choice.wasPicked ? "success" : "skipped";
-                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}", type == "relic", potionReward: type == "potion"));
+                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}", reward: true));
             }
         }
         row.Visible = row.GetChildCount() != 0;
@@ -375,9 +375,9 @@ internal sealed partial class RunComparisonScreen
             var match = representedSkips.FindIndex(c => (string?)c["id"] == choice.Card.Id?.ToString() &&
                 ((int?)c["current_upgrade_level"] ?? 0) == choice.Card.CurrentUpgradeLevel);
             if (match >= 0) representedSkips.RemoveAt(match);
-            else skipped.AddChild(Marked(MiniCard(choice.Card, player, 82), "skipped", "Skipped"));
+            else skipped.AddChild(Marked(MiniCard(choice.Card, player, 82), "skipped", "Skipped", reward: true));
         }
-        if (skipped.GetChildCount() > 0) { body.AddChild(skipped); body.AddChild(Text("Cards not taken", 17, Muted)); }
+        if (skipped.GetChildCount() > 0) body.AddChild(skipped);
         else skipped.Free();
         var actions = new HFlowContainer();
         body.AddChild(actions);
@@ -413,6 +413,8 @@ internal sealed partial class RunComparisonScreen
 
     private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<JsonObject> menus)
     {
+        var eventKey = point.FirstRoomOfType(RoomType.Event)?.ModelId?.Entry;
+        bool repeat = eventKey is "SLIPPERY_BRIDGE" or "ENDLESS_CONVEYOR";
         var groups = Column(3);
         body.AddChild(groups);
         if (point.MapPointType == MapPointType.Ancient)
@@ -438,11 +440,12 @@ internal sealed partial class RunComparisonScreen
                 var match = menus.FindIndex(menu => ChosenTitleKey(menu) == choice.Title.LocEntryKey);
                 if (match >= 0)
                 {
-                    foreach (var prior in menus.Take(match)) RecordedMenu(groups, prior);
-                    RecordedMenu(groups, menus[match], title);
+                    foreach (var prior in menus.Take(match)) RecordedMenu(groups, prior, repeat);
+                    RecordedMenu(groups, menus[match], repeat, title);
                     menus.RemoveRange(0, match + 1);
                     continue;
                 }
+                if (NavigationOption(choice.Title.LocEntryKey)) continue;
                 var page = Column(2);
                 AddChoice(page, title, true);
                 // For older histories, these initial pages always offered the same alternatives.
@@ -453,9 +456,9 @@ internal sealed partial class RunComparisonScreen
                     foreach (var option in SaveUtil.EventOrDeprecated(eventId).GameInfoOptions.Where(o =>
                         o.LocEntryKey.EndsWith(".title", StringComparison.Ordinal) && o.LocEntryKey != choice.Title.LocEntryKey))
                         AddChoice(page, option.GetFormattedText(), false);
-                AddChoiceGroup(groups, page);
+                AddChoiceGroup(groups, page, separate: !repeat);
             }
-        foreach (var menu in menus) RecordedMenu(groups, menu);
+        foreach (var menu in menus) RecordedMenu(groups, menu, repeat);
         groups.Visible = groups.GetChildCount() > 0;
         foreach (var offer in offers) DrawOffer(body, offer, player);
     }
@@ -463,15 +466,15 @@ internal sealed partial class RunComparisonScreen
     private static JsonObject? LastAction(JsonObject offer, int index) => offer["actions"]!.AsArray().OfType<JsonObject>()
         .Where(a => (!IsStock(offer) || (string?)a["result"] != "failed") && a["items"]!.AsArray().Any(i => (int)i! == index)).MaxBy(a => (int)a["order"]!);
 
-    private static Control Marked(Control content, string outcome, string hint, bool ordinaryRelic = false, bool potionReward = false)
+    private static Control Marked(Control content, string outcome, string hint, bool reward = false)
     {
         var frame = new PanelContainer { TooltipText = hint, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
         frame.SetMeta("outcome", outcome);
         frame.MouseFilter = Control.MouseFilterEnum.Pass;
-        var stroke = ordinaryRelic ? (outcome == "skipped" ? Loss : Colors.Transparent) : outcome switch
+        var stroke = outcome switch
         {
             "bought" or "success" or "combat_reward" => Gain,
-            "skipped" when potionReward => Loss,
+            "skipped" when reward => Loss,
             "failed" => Loss,
             "rerolled" => Blue,
             _ => Colors.Transparent
@@ -482,6 +485,16 @@ internal sealed partial class RunComparisonScreen
         style.ContentMarginLeft = style.ContentMarginRight = 4;
         frame.AddThemeStyleboxOverride("panel", style);
         frame.AddChild(content);
+        if (reward && outcome == "skipped")
+        {
+            var cross = Text("×", 24, Muted);
+            cross.Name = "SkippedReward";
+            cross.MouseFilter = Control.MouseFilterEnum.Ignore;
+            cross.AddThemeConstantOverride("outline_size", 4);
+            cross.AddThemeColorOverride("font_outline_color", Ink);
+            content.AddChild(cross);
+            cross.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize);
+        }
         return frame;
     }
 
@@ -535,9 +548,9 @@ internal sealed partial class RunComparisonScreen
             visual = type == "removal" ? TrashIcon() : Text(title, 18, Muted);
         }
         if (price && action == null) outcome = "stock";
-        var reward = (string?)offer["kind"] is "reward" or "grant";
+        var reward = !price && (type is "card" or "relic" or "potion" || type == "option" && value?["relic"] != null);
         var marked = Marked(visual, outcome, price && action == null ? title : $"{title} · {outcome}",
-            ordinaryRelic: reward && type == "relic", potionReward: reward && type == "potion");
+            reward: reward);
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);
         column.AddChild(marked);
@@ -570,10 +583,9 @@ internal sealed partial class RunComparisonScreen
         Control? mark = state == "rerolled" ? RoomIcon(SvgIcon("<path d='M24 14a9 9 0 1 0-1 9m1-16v8h-8'/>"), "Rerolled", 28) : alternative?.ToUpperInvariant() switch
         {
             "SACRIFICE" => RoomIcon(ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.PaelsWing>().Icon, "Sacrificed to Pael’s Wing", 32),
-            "SKIP" => Text("Card reward skipped", 17, Muted),
+            "SKIP" => null,
             not null => Text(alternative, 17, Muted),
             _ when state == "unresolved" => Text("Unresolved", 17, Muted),
-            _ when !actions.Any(a => (string?)a["result"] is "success" or "bought" or "combat_reward") => Text("Card reward skipped", 17, Muted),
             _ => null
         };
         if (mark != null)

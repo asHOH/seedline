@@ -286,16 +286,20 @@ internal sealed partial class RunComparisonScreen
         return (key.StartsWith("RELIC.", StringComparison.Ordinal) ? key[6..] : key) + ".title";
     }
 
-    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, string? chosenTitle = null)
+    private static bool NavigationOption(string key) =>
+        key.StartsWith("SLIPPERY_BRIDGE.", StringComparison.Ordinal) && key.Contains(".options.HOLD_ON_", StringComparison.Ordinal) ||
+        key.StartsWith("ENDLESS_CONVEYOR.", StringComparison.Ordinal) && key.Contains(".options.LEAVE", StringComparison.Ordinal);
+
+    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, bool repeat, string? chosenTitle = null)
     {
         var options = menu["options"]!.AsArray();
         var locked = menu["locked"]?.AsArray().Select(v => (int)v!).ToHashSet() ?? [];
         var selectable = Enumerable.Range(0, options.Count).Where(i =>
         {
             var key = (string)(options[i] is JsonArray pair ? pair[0]! : options[i]!)!;
-            return !locked.Contains(i) && !key.EndsWith("_LOCKED", StringComparison.Ordinal) && !key.EndsWith(".LOCKED", StringComparison.Ordinal);
+            return !NavigationOption(key) && !locked.Contains(i) && !key.EndsWith("_LOCKED", StringComparison.Ordinal) && !key.EndsWith(".LOCKED", StringComparison.Ordinal);
         }).ToArray();
-        if (selectable.Length < 2) return;
+        if (selectable.Length < (repeat ? 1 : 2)) return;
         var list = Column(2);
 
         string Option(string key) => LocString.GetIfExists("events", key + ".title") is { } title &&
@@ -308,7 +312,7 @@ internal sealed partial class RunComparisonScreen
                 name = chosenTitle;
             AddChoice(list, name, menu["chosen"] == null ? null : chosen);
         }
-        AddChoiceGroup(groups, list);
+        AddChoiceGroup(groups, list, separate: !repeat);
     }
 
     private static void AddChoice(VBoxContainer page, string name, bool? chosen)
@@ -323,10 +327,10 @@ internal sealed partial class RunComparisonScreen
         page.AddChild(row);
     }
 
-    private static void AddChoiceGroup(VBoxContainer groups, VBoxContainer page)
+    private static void AddChoiceGroup(VBoxContainer groups, VBoxContainer page, bool separate = true)
     {
         if (page.GetChildCount() == 0) { page.Free(); return; }
-        if (groups.GetChildCount() > 0)
+        if (separate && groups.GetChildCount() > 0)
             groups.AddChild(new ColorRect { Name = "ChoiceDivider", Color = new Color(Muted, .25f),
                 CustomMinimumSize = new(0, 1), MouseFilter = Control.MouseFilterEnum.Ignore });
         groups.AddChild(page);

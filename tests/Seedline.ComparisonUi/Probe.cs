@@ -285,7 +285,7 @@ public static class Probe
             var portrait = Descendants(elite).OfType<TextureRect>().Single(t => t.Name == "MonsterPortrait");
             Check(portrait.Texture is ImageTexture && !portrait.Texture.GetImage().IsInvisible() &&
                 !Descendants(elite).OfType<NCreatureVisuals>().Any(), "Phrog is a visible still; its summoned Wriggler is not displayed");
-            Check(((StyleBoxFlat)rewardCells[0].GetThemeStylebox("panel")).BorderColor.A == 0, "ordinary taken relic has no outline");
+            Check(((StyleBoxFlat)rewardCells[0].GetThemeStylebox("panel")).BorderColor == new Color("99df9e"), "ordinary taken relic has the green reward outline");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-room-hover");
             CheckRoomDetails((recorded[0], 0, 0, 0), (recorded[1], 1, 0, 0));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_2_2"), "event-room-hover");
@@ -522,6 +522,21 @@ public static class Probe
         Check(!Descendants(panel).OfType<Label>().Any(l => l.Text.Equals("✓") || l.Text.Equals("×")),
             "forced event page omits the entire choice including the native history duplicate");
         panel.QueueFree();
+        point["rooms"]![0]!["model_id"] = "EVENT.ENDLESS_CONVEYOR";
+        point["player_stats"]![0]!["event_choices"] = new JsonArray();
+        const string dish = "ENDLESS_CONVEYOR.pages.ALL.options.";
+        const string leave = "ENDLESS_CONVEYOR.pages.GRAB_SOMETHING_OFF_THE_BELT.options.LEAVE";
+        obs["event_menus"] = new JsonArray(new[] { "CLAM_ROLL", "CAVIAR", "CLAM_ROLL" }.Select((id, i) => (JsonNode)new JsonObject
+        {
+            ["at"] = new JsonArray(0, 2, 0), ["options"] = new JsonArray(dish + id, i == 0 ?
+                "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF" : leave), ["chosen"] = i == 2 ? 1 : 0
+        }).ToArray());
+        panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
+        screen.AddChild(panel);
+        var beltChoices = Descendants(panel).OfType<Label>().Select(l => l.Text).ToArray();
+        Check(beltChoices.Count(l => l == "✓") == 2 && beltChoices.Count(l => l == "×") == 2 && !beltChoices.Contains("Leave") &&
+            !Descendants(panel).Any(c => c.Name == "ChoiceDivider"), "Endless Conveyor retains dishes and the initial alternative without repeated Leave rows or dividers");
+        panel.QueueFree();
         var fight = obs["combat_hp_loss"]!.AsArray().Single(f => (int)f!["at"]![0]! == 0 && (int)f["at"]![1]! == 7)!;
         fight["hp_changes"] = JsonNode.Parse("[[-1,2,-1],[4],[-2],[],[],[]]");
         panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 7, 800);
@@ -615,6 +630,16 @@ public static class Probe
         var upgrade = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("↑ "));
         Check(choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCovered && choice.Size.X == choice.Size.Y && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
             "campfire shows the native square option before the upgraded card");
+        var flames = nodes.OfType<TextureRect>().Where(t => t.Name == "AscensionBadge").ToArray();
+        Check(flames.Length == 2 && flames.All(t => t.MouseFilter == Control.MouseFilterEnum.Ignore && t.TooltipText == "") &&
+            flames.Select(t => t.GetChild<Label>(0).Text).Order().SequenceEqual(new[] { "10", "9" }),
+            "A9 and A10 appear inside tooltip-free selector flames");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_1_7"), "slippery-bridge");
+        var bridge = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var bridgeLabels = Descendants(bridge).OfType<Label>().Select(l => l.Text).ToArray();
+        Check(bridgeLabels.Count(l => l.Contains(" · ") && l.Contains("Iron Wave")) == 1 &&
+            bridgeLabels.Count(l => l is "×" or "✓") == 2 && !bridgeLabels.Any(l => l.Contains("Hold On", StringComparison.OrdinalIgnoreCase)) &&
+            !Descendants(bridge).Any(c => c.Name == "ChoiceDivider"), "Slippery Bridge shows only the two actual card offers, with no divider");
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_9"), "doll-room");
         var doll = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
         var marks = Descendants(doll).OfType<Label>().Where(l => l.Text is "×" or "✓").ToArray();
@@ -661,17 +686,19 @@ public static class Probe
             return ((StyleBoxFlat)reward.GetThemeStylebox("panel")).BorderColor;
         }
         var prism = await CocoaRoom(1, 12, "prism-potion");
-        Check(RewardBorder(prism, "Strength Potion") == new Color("99df9e") && RewardBorder(prism, "Vambrace").A == 0,
-            "Infested Prism marks the taken potion green and leaves the taken relic plain");
+        Check(RewardBorder(prism, "Strength Potion") == new Color("99df9e") && RewardBorder(prism, "Vambrace") == new Color("99df9e"),
+            "Infested Prism marks the taken potion green and marks the taken relic green");
         var future = await CocoaRoom(1, 13, "future-potions");
-        Check(Descendants(future).OfType<Label>().Count(l => l.Text == "Card reward skipped") == 1 &&
+        Check(!Descendants(future).OfType<Label>().Any(l => l.Text == "Card reward skipped") &&
+            Descendants(future).OfType<Label>().Count(l => l.Name == "SkippedReward" && l.GetThemeColor("font_color") == new Color("aeb7c4") &&
+                l.AnchorRight == 1 && l.AnchorBottom == 1 && l.AnchorLeft == 1 && l.AnchorTop == 1) == 3 &&
             Descendants(future).OfType<Label>().Single(l => l.Text == "Traded").GetParent().GetChildren()
                 .OfType<TextureRect>().Single().TooltipText == "Strength Potion" &&
             !Descendants(future).OfType<Control>().Any(c => c.TooltipText == "Discard / remove"),
             "The Future of Potions distinguishes the actual trade from the skipped card reward");
         var nexus = await CocoaRoom(2, 12, "nexus-potion");
-        Check(RewardBorder(nexus, "Flex Potion") == new Color("ff8a84") && RewardBorder(nexus, "Red Skull").A == 0,
-            "Soul Nexus marks the skipped Flex Potion red and leaves the taken Red Skull plain");
+        Check(RewardBorder(nexus, "Flex Potion") == new Color("ff8a84") && RewardBorder(nexus, "Red Skull") == new Color("99df9e"),
+            "Soul Nexus marks the skipped Flex Potion red and the taken Red Skull green");
         await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0"), "alternate-ancient");
         var path = Descendants(Tree.Root).OfType<Control>().Where(c => (c.Name == "RoomPanel0" || c.Name == "RoomPanel1") && c.IsVisibleInTree()).ToArray();
         Check(path.Length == 2 && new[] { "Golden Compass", "Very Hot Cocoa" }.Select((relic, side) =>
