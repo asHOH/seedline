@@ -111,8 +111,8 @@ internal sealed class RunComparisonScreen
         var swap = Button("", "SwapRuns");
         swap.CustomMinimumSize = new(46, 38);
         swap.Icon = SvgIcon("<path d='M5 10h22m-6-6 6 6-6 6'/><path stroke='#82cbd8' d='M27 23H5m6-6-6 6 6 6'/>");
-        swap.ExpandIcon = true;
-        swap.TooltipText = "Exchange A and B";
+        swap.IconAlignment = HorizontalAlignment.Center;
+        swap.ExpandIcon = false;
         swap.Disabled = runs.Count < 2;
         swap.Pressed += () => { var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
         pickers.AddChild(swap);
@@ -184,6 +184,14 @@ internal sealed class RunComparisonScreen
         picker.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         picker.FitToLongestItem = false;
         picker.AddThemeConstantOverride("icon_max_width", 28);
+        var popup = picker.GetPopup();
+        popup.AddThemeFontOverride("font", GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres"));
+        popup.AddThemeFontSizeOverride("font_size", 22);
+        popup.AddThemeColorOverride("font_color", new Color("ede7d9"));
+        popup.AddThemeColorOverride("font_hover_color", new Color("ede7d9"));
+        popup.AddThemeStyleboxOverride("panel", Panel(Ink, new Color("526170")));
+        popup.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), Gold, 2));
+        popup.AddThemeConstantOverride("v_separation", 10);
         column.AddChild(picker);
         summary.Name = "RunSummary";
         picker.AddChild(summary);
@@ -195,6 +203,7 @@ internal sealed class RunComparisonScreen
             picker.AddItem(Date(run.History));
             if (run.History.Players.Count == 1)
                 picker.SetItemIcon(picker.ItemCount - 1, SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character).IconTexture);
+            popup.SetItemIconMaxWidth(picker.ItemCount - 1, 28);
         }
     }
 
@@ -454,7 +463,7 @@ internal sealed class RunComparisonScreen
         var models = saved.Select(RelicModel.FromSerializable).ToList();
         foreach (var (slot, slotIndex) in slots.Select((s, i) => (s, i)))
         {
-            var frame = new PanelContainer { Name = $"RelicSlot{side}_{slotIndex}", CustomMinimumSize = new(68, 68) };
+            var frame = new PanelContainer { Name = $"RelicSlot{side}_{slotIndex}", CustomMinimumSize = new(72, 68) };
             frame.AddThemeStyleboxOverride("panel", ItemStyle());
             flow.AddChild(frame);
             if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame, false); continue; }
@@ -621,10 +630,14 @@ internal sealed class RunComparisonScreen
     {
         BgColor = Colors.Transparent,
         BorderColor = edge ?? Colors.Transparent,
-        BorderWidthLeft = edge.HasValue ? 1 : 0,
-        BorderWidthRight = edge.HasValue ? 1 : 0,
-        BorderWidthTop = edge.HasValue ? 1 : 0,
-        BorderWidthBottom = edge.HasValue ? 1 : 0,
+        BorderWidthLeft = edge.HasValue ? 2 : 0,
+        BorderWidthRight = edge.HasValue ? 2 : 0,
+        BorderWidthTop = edge.HasValue ? 2 : 0,
+        BorderWidthBottom = edge.HasValue ? 2 : 0,
+        CornerRadiusTopLeft = 6,
+        CornerRadiusTopRight = 6,
+        CornerRadiusBottomLeft = 6,
+        CornerRadiusBottomRight = 6,
         ContentMarginLeft = 2,
         ContentMarginRight = 2,
         ContentMarginTop = 0,
@@ -667,6 +680,13 @@ internal sealed class RunComparisonScreen
         button.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), Gold, 2));
         button.AddThemeStyleboxOverride("pressed", Panel(new Color("344c5d"), Gold));
         button.AddThemeStyleboxOverride("focus", Panel(new Color(0, 0, 0, 0), Gold, 2));
+        if (button is not OptionButton)
+            foreach (var state in new[] { "normal", "hover", "pressed", "focus" })
+            {
+                var style = button.GetThemeStylebox(state);
+                style.ContentMarginLeft = style.ContentMarginRight = 4;
+                style.ContentMarginTop = style.ContentMarginBottom = 4;
+            }
     }
 
     internal static Godot.Button Button(string text, string name)
@@ -683,12 +703,17 @@ internal sealed class RunComparisonScreen
         {
             var button = __instance.FindChildren("*", "", true, false).OfType<NShareButton>().Single();
             button.Name = "CompareSeedlineRuns";
+            button.OffsetLeft -= 70;
+            button.OffsetTop -= 16;
+            button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Hide();
             button.GetNode<MegaLabel>("%Label").SetTextAutoSize("Compare runs");
+            button.GetNode<MegaLabel>("%Label").AddThemeFontSizeOverride("font_size", 26);
             button.GetNode<Control>("TextureRect").Hide(); // Native not-implemented slash.
             var image = button.GetNode<Control>("ButtonImage");
-            var restingTint = image.Modulate;
+            var restingTint = new Color("285b3b");
+            image.Modulate = restingTint;
             button.GetNode<Control>("LabelContainer").Modulate = Colors.White;
-            button.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => image.Modulate = new Color(.15f, .15f, .15f, .9f)));
+            button.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => image.Modulate = new Color("387b51")));
             button.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => image.Modulate = restingTint));
             button.Enable();
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>

@@ -70,7 +70,8 @@ public static class Probe
             var button = Descendants(history).OfType<NShareButton>().Single();
             Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
             Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == "Compare runs", "comparison reuses the native Share button and label");
-            Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate.R == 0 && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry removes the disabled slash and label dimming, retaining native dark artwork");
+            Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate == new Color("285b3b") && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry uses a green native button with no disabled slash");
+            Check(!button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Visible && button.Size.X >= 240 && button.Size.Y >= 70, "comparison entry enlarged and share arrow removed");
             await Screenshot("history-entry");
             button.ForceClick();
             await Delay(2);
@@ -93,6 +94,11 @@ public static class Probe
             }
             var swap = Descendants(screen).OfType<Button>().Single(c => c.Name == "SwapRuns");
             Check(swap.Text == "" && swap.Icon != null, "swap button is icon only");
+            Check(swap.TooltipText == "" && swap.IconAlignment == HorizontalAlignment.Center, "swap arrows centered without a tooltip");
+            var swapBounds = swap.GetGlobalRect();
+            await Hover(swap, "swap-hover");
+            Check(swap.GetGlobalRect() == swapBounds && !swap.ExpandIcon && new[] { "normal", "hover", "pressed", "focus" }.All(s =>
+                swap.GetThemeStylebox(s).ContentMarginLeft == 4 && swap.GetThemeStylebox(s).ContentMarginTop == 4), "swap icon keeps its size and padding on hover");
             swap.EmitSignal(BaseButton.SignalName.Pressed); await Delay(.7);
             Check(picks.Single(c => c.Name == "LeftRun").Selected == 0 && picks.Single(c => c.Name == "RightRun").Selected == 1,
                 "swap exchanges both run selections");
@@ -141,6 +147,11 @@ public static class Probe
             Tree.Root.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = false }, true);
             await Delay(.3);
             Check(((OptionButton)summaries[0].GetParent()).GetPopup().Visible, "selector details preserve click-through to the run menu");
+            var menu = ((OptionButton)summaries[0].GetParent()).GetPopup();
+            Check(menu.GetThemeStylebox("panel") is StyleBoxFlat menuStyle && menuStyle.BgColor == new Color("121b26") && menu.GetThemeFontSize("font_size") == 22,
+                "selector popup uses matching dark panel and font");
+            Check(Enumerable.Range(0, menu.ItemCount).All(i => menu.GetItemIconMaxWidth(i) == 28) && menu.Size.Y < 150, "selector popup icons and rows remain compact");
+            await Screenshot("selector-menu");
             ((OptionButton)summaries[0].GetParent()).GetPopup().Hide();
             await Hover(upper, "different-resolution-hover");
             await Hover(all.OfType<NMapPointHistoryEntry>().First(c => c.Name.ToString() == "Map0_0_6"), "map-hover");
@@ -151,6 +162,7 @@ public static class Probe
             var relic = all.OfType<NClickableControl>().First(c => c.Name.ToString().StartsWith("Relic0_") && !c.Name.ToString().Contains("BURNING_BLOOD"));
             scroll.EnsureControlVisible(relic); await Delay(.5);
             await Hover(relic, "relic-hover");
+            CheckRoundedHighlight(relic);
             relic.ForceClick(); await Delay(.5);
             Check(NGame.Instance.GetInspectRelicScreen().IsVisibleInTree(), "relic click opens native inspector");
             NGame.Instance.GetInspectRelicScreen().Close(); await Delay(.5);
@@ -158,6 +170,7 @@ public static class Probe
             var card = all.OfType<NDeckHistoryEntry>().First(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("RAMPAGE"));
             scroll.EnsureControlVisible(card); await Delay(.5);
             await Hover(card, "card-hover");
+            CheckRoundedHighlight(card);
             card.ForceClick(); await Delay(.5);
             Check(NGame.Instance.GetInspectCardScreen().IsVisibleInTree(), "card click opens native inspector");
             NGame.Instance.GetInspectCardScreen().Close(); await Delay(.5);
@@ -215,6 +228,12 @@ public static class Probe
         Write("passed");
         Tree.Quit();
     }
+    private static void CheckRoundedHighlight(Control item)
+    {
+        var style = (StyleBoxFlat)((PanelContainer)item.GetParent()).GetThemeStylebox("panel");
+        Check(style.BorderWidthLeft == 2 && style.BorderWidthTop == 2 && style.CornerRadiusTopLeft == 6 && style.CornerRadiusBottomRight == 6,
+            item is NDeckHistoryEntry ? "card highlight has rounded thicker edges" : "relic highlight has rounded thicker edges");
+    }
     private static async Task CheckFrozen(Control screen)
     {
         var all = Descendants(screen).ToArray();
@@ -270,7 +289,7 @@ public static class Probe
             {
                 var a = grids[0].GetChild<Control>(i); var b = grids[1].GetChild<Control>(i);
                 if (Math.Abs(a.GlobalPosition.Y - b.GlobalPosition.Y) > 1 || Math.Abs(a.Position.X - b.Position.X) > 1)
-                    throw new Exception($"{type} slot {i} is not aligned");
+                    throw new Exception($"{type} slot {i} is not aligned: {a.Position}/{b.Position}");
                 if ((!a.HasMeta("vacant")) != expected[i].HasA || (!b.HasMeta("vacant")) != expected[i].HasB)
                     throw new Exception($"{type} slot {i} has incorrect vacancy");
                 foreach (var empty in new[] { a, b }.Where(c => c.HasMeta("vacant")))
@@ -282,6 +301,11 @@ public static class Probe
             Check(blank, $"{type} unmatched acquisitions leave vacant slots");
             Check(blank, type == "card" ? "card vacancies display left-aligned long dashes" : "relic vacancies display round dots");
             Check(grids.All(g => g.GetGlobalRect().End.X <= screen.GetViewportRect().End.X), $"{type} grids fit inside viewport");
+            if (type == "relic")
+                for (var side = 0; side < 2; side++)
+                    Check(Descendants(grids[side]).OfType<NRelicBasicHolder>().Select(c => c.Name.ToString()).SequenceEqual(
+                        records[side]["players"]![0]!["relics"]!.AsArray().Select(r => $"Relic{side}_" + r!["id"]!.GetValue<string>().Split('.')[1])),
+                        $"run {side} relics retain saved acquisition order");
         }
         var cardsA = (GridContainer)all.Single(c => c.Name == "CardSlots0");
         var cardsB = (GridContainer)all.Single(c => c.Name == "CardSlots1");

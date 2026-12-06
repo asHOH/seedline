@@ -1,6 +1,6 @@
 # Comparison UI prototype
 
-Open **Run History → Compare runs**, replacing the disabled Share button. Selectors show result, floor and duration; the arrows swap the runs. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Inventories align reward choices and shop slots by address, keeping card stacks and marking empty slots. Neutral section headings and colored counts share the continuous center divider. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
+Open **Run History → Compare runs**, replacing the disabled Share button. Selectors show result, floor and duration; the arrows swap the runs. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Inventories align reward choices and shop slots by address, preserving relic acquisition order and card stacks. Conflicting relic orders leave gaps. Neutral section headings and colored counts share the continuous center divider. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
 
 None of the real fixtures owns Winged Boots. A synthetic fixture tests its saved-use counter; use floors aren't recorded.
 
@@ -31,4 +31,4 @@ Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checko
 
 Add `-KeepOpen` to leave the comparison open after the checks for manual inspection.
 
-[History entry](screenshots/history-entry.png) · [Overview](screenshots/overview.png) · [Room hover](screenshots/map-hover.png) · [Shared room](screenshots/shared-room-hover.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)
+[History entry](screenshots/history-entry.png) · [Overview](screenshots/overview.png) · [Selector menu](screenshots/selector-menu.png) · [Swap hover](screenshots/swap-hover.png) · [Room hover](screenshots/map-hover.png) · [Shared room](screenshots/shared-room-hover.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)
