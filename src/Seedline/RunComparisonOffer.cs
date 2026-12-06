@@ -5,6 +5,8 @@ namespace Seedline;
 // Read one item's recorded outcome, not the last action on the offer as a whole.
 internal static class RunComparisonOffer
 {
+    internal static bool IsReturnedCard(JsonObject offer) => (string?)offer["source"] == "POWER.SWIPE_POWER";
+
     internal readonly record struct ItemOutcome(string State, int? AcquisitionOrder, int? Paid)
     {
         internal bool Taken => AcquisitionOrder.HasValue;

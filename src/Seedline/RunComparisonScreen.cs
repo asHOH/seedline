@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using HarmonyLib;
@@ -17,6 +18,7 @@ using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Runs;
 using MegaCrit.Sts2.Core.Unlocks;
 using MegaCrit.Sts2.addons.mega_text;
 
@@ -27,9 +29,11 @@ internal sealed partial class RunComparisonScreen
 {
     internal sealed record SavedRun(RunHistory History, JsonObject Json);
     private sealed record MapNode(int Side, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> MatchKeys);
-    private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null);
+    private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null, int[]? UpgradeFloors = null);
     private static readonly Color Gold = new("dfbb72");
     private static readonly Color Blue = new("82cbd8");
+    private static readonly Color LeftOutline = new("dfb35c");
+    private static readonly Color RightOutline = new("67c7d8");
     private static readonly Color Ink = new("121b26");
     private static readonly Color Muted = new("aeb7c4");
     private readonly Control root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
@@ -581,13 +585,13 @@ internal sealed partial class RunComparisonScreen
     private void Relics(SavedRun run, int side, Color color, HBoxContainer row, RunComparisonInventory.Slot[] slots)
     {
         var column = InventoryColumn(row);
-        var saved = run.History.Players[0].Relics.ToArray();
+        var saved = RunComparisonInventory.Inventory(run.Json, "relic");
         var flow = new GridContainer { Name = $"RelicSlots{side}", Columns = 11 };
         flow.AddThemeConstantOverride("h_separation", 1);
         flow.AddThemeConstantOverride("v_separation", 0);
         column.AddChild(flow);
         var owner = Owner(run);
-        var models = saved.Select(RelicModel.FromSerializable).ToList();
+        var models = saved.Select(c => RelicModel.FromSerializable(c.Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!)).ToList();
         var ancientChoices = run.History.MapPointHistory.SelectMany((points, act) => points
             .Where(point => act > 0 && point.MapPointType == MegaCrit.Sts2.Core.Map.MapPointType.Ancient)
             .SelectMany(point => point.GetEntry(run.History.Players[0].Id).AncientChoices.Where(c => c.WasChosen)
@@ -602,12 +606,15 @@ internal sealed partial class RunComparisonScreen
             var model = models[index];
             model.Owner = owner;
             var holder = NRelicBasicHolder.Create(model)!;
+            if (saved[index].Lost != null) holder.Modulate = new Color(1, 1, 1, .2f);
             holder.AddToGroup(NoComparisonHoverTip);
             frame.AddChild(holder);
             holder.Name = $"Relic{side}_{model.Id.Entry}";
             var ancientAct = ancientChoices.Where(c => c.TextKey == model.Id.Entry && c.Floor == model.FloorAddedToDeck)
                 .Select(c => (int?)c.Act).FirstOrDefault();
-            var item = new ItemNode(side, model.Id.ToString(), frame, [model.FloorAddedToDeck], ancientAct);
+            var acquired = model.FloorAddedToDeck;
+            if (acquired == 0 && owner.Character.StartingRelics.Any(r => r.Id == model.Id)) acquired = 1;
+            var item = new ItemNode(side, model.Id.ToString(), frame, saved[index].Lost is int loss ? [acquired, loss] : [acquired], ancientAct);
             items.Add(item);
             holder.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightItem(item)));
             holder.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
@@ -619,7 +626,8 @@ internal sealed partial class RunComparisonScreen
     private void Deck(SavedRun run, int side, Color color, HBoxContainer row, RunComparisonInventory.CardSlot[] slots)
     {
         var column = InventoryColumn(row);
-        var saved = run.History.Players[0].Deck.ToArray();
+        var saved = RunComparisonInventory.Inventory(run.Json, "card");
+        var cardHistory = RunComparisonInventory.DeckHistory(run.Json, saved);
         var grid = new GridContainer { Name = $"CardSlots{side}", Columns = 3 };
         grid.AddThemeConstantOverride("h_separation", 6);
         grid.AddThemeConstantOverride("v_separation", 0);
@@ -634,15 +642,19 @@ internal sealed partial class RunComparisonScreen
             var indices = side == 0 ? slot.A : slot.B;
             if (indices.Length == 0) { EmptySlot(frame, true); continue; }
             var group = indices.Select(i => saved[i]).ToArray();
-            var card = group[0];
+            var card = group[0].Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
             var model = CardModel.FromSerializable(card);
             model.Owner = owner;
             models.Add(model);
-            var floors = group.Where(c => c.FloorAddedToDeck.HasValue).Select(c => c.FloorAddedToDeck!.Value).Distinct().ToArray();
-            var entry = NDeckHistoryEntry.Create(model, group.Length, floors);
+            var histories = indices.Select(i => cardHistory[i]).ToArray();
+            var floors = histories.Select(h => h.AcquisitionFloor).OfType<int>().Distinct().ToArray();
+            var remaining = group.Count(c => c.Lost == null);
+            var entry = NDeckHistoryEntry.Create(model, remaining == 0 ? group.Length : remaining, floors);
             entry.Name = $"Card{side}_{models.Count}_{model.Id.Entry}";
             frame.AddChild(entry);
-            var item = new ItemNode(side, model.Id.ToString(), frame, floors);
+            if (remaining < group.Length) MarkCardLoss(entry, remaining, group.Length - remaining);
+            var tracedFloors = floors.Concat(group.Select(c => c.Lost).OfType<int>()).Distinct().ToArray();
+            var item = new ItemNode(side, model.Id.ToString(), frame, tracedFloors, UpgradeFloors: histories.SelectMany(h => h.UpgradeFloors).Distinct().ToArray());
             items.Add(item);
             entry.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightItem(item)));
             entry.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
@@ -651,22 +663,43 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
+    private static void MarkCardLoss(NDeckHistoryEntry entry, int remaining, int lost)
+    {
+        var gray = new Color("78828d");
+        var title = entry.GetNode<MegaLabel>("%Label");
+        if (remaining == 0)
+        {
+            title.AddThemeColorOverride("font_color", gray);
+            entry.GetNode<Control>("%Card").Modulate = gray;
+            entry.GetNode<Control>("%Enchantment").Modulate = gray;
+            return;
+        }
+        var line = Row(5);
+        line.MouseFilter = Control.MouseFilterEnum.Ignore;
+        var font = title.GetThemeFont("font");
+        var size = title.GetThemeFontSize("font_size");
+        title.CustomMinimumSize = new(Mathf.Ceil(font.GetStringSize(title.Text, fontSize: size).X), 0);
+        title.GetParent().AddChild(line);
+        title.Reparent(line, false);
+        var count = Text($"(-{lost})", size, gray);
+        count.AddThemeFontOverride("font", font);
+        line.AddChild(count);
+    }
+
     private void HighlightMap(NMapPointHistoryEntry selected)
     {
         ResetHighlights();
-        selected.Highlight();
-        litNodes.Add(selected);
         var entries = maps.Where(m => m.Node == selected).ToArray();
-        var counterparts = new List<MapNode>();
+        var highlighted = new List<MapNode>(entries);
         foreach (var map in entries)
         {
-            foreach (var item in items.Where(i => i.Side == map.Side && i.Floors.Contains(map.Floor))) Highlight(item);
+            foreach (var item in items.Where(i => i.Side == map.Side && (i.Floors.Contains(map.Floor) || i.UpgradeFloors?.Contains(map.Floor) == true))) Highlight(item);
             var otherHere = entries.FirstOrDefault(m => m.Side != map.Side);
             var keys = map.MatchKeys.Except(otherHere?.MatchKeys ?? []).ToHashSet();
             if (keys.Count > 0)
-                counterparts.AddRange(maps.Where(m => m.Side != map.Side && m.MatchKeys.Any(keys.Contains)));
+                highlighted.AddRange(maps.Where(m => m.Side != map.Side && m.MatchKeys.Any(keys.Contains)));
         }
-        HighlightNodes(counterparts);
+        HighlightNodes(highlighted);
     }
 
     private static void EmptySlot(PanelContainer frame, bool card)
@@ -701,7 +734,7 @@ internal sealed partial class RunComparisonScreen
         foreach (var group in nodes.GroupBy(m => m.Node))
         {
             var side = group.First().Side;
-            group.Key.GetNode<TextureRect>("%Outline").SelfModulate = group.Any(m => m.Side != side) ? Colors.White : side == 0 ? Gold : Blue;
+            group.Key.GetNode<TextureRect>("%Outline").SelfModulate = group.Any(m => m.Side != side) ? Colors.White : side == 0 ? LeftOutline : RightOutline;
             group.Key.Highlight();
             litNodes.Add(group.Key);
         }
@@ -709,7 +742,7 @@ internal sealed partial class RunComparisonScreen
 
     private void Highlight(ItemNode item)
     {
-        item.Frame.AddThemeStyleboxOverride("panel", ItemStyle(item.Side == 0 ? Gold : Blue));
+        item.Frame.AddThemeStyleboxOverride("panel", ItemStyle(item.Side == 0 ? LeftOutline : RightOutline));
         litItems.Add(item);
     }
 
@@ -717,7 +750,6 @@ internal sealed partial class RunComparisonScreen
     {
         foreach (var node in litNodes)
         {
-            node.GetNode<TextureRect>("%Outline").SelfModulate = Colors.White;
             node.Unhighlight();
         }
         foreach (var item in litItems) item.Frame.AddThemeStyleboxOverride("panel", ItemStyle());

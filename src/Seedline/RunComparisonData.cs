@@ -15,7 +15,7 @@ internal static class RunComparisonData
     {
         var matches = new List<((int, int) Point, string Key)>();
         var offers = (history["seedline_comparison"]?["offers"] as JsonArray ?? []).OfType<JsonObject>()
-            .Where(o => o["at"] is JsonArray && (string?)o["kind"] is "reward" or "grant")
+            .Where(o => o["at"] is JsonArray && (string?)o["kind"] is "reward" or "grant" && !RunComparisonOffer.IsReturnedCard(o))
             .ToLookup(o => ((int)o["at"]![0]!, (int)o["at"]![1]!));
 
         var acts = history["map_point_history"]!.AsArray();

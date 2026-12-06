@@ -32,6 +32,26 @@ public class RunComparisonInventoryTests
     }
 
     [Fact]
+    public void TransformedAndRemovedCopiesTraceLossWithoutSplittingTheSurvivingStack()
+    {
+        var h = History("card", Card("kept"));
+        var upgraded = Card("transformed");
+        upgraded["current_upgrade_level"] = 1;
+        var points = h["map_point_history"]![0]!.AsArray();
+        points.Add(new JsonObject());
+        points.Add(new JsonObject());
+        points.Add(new JsonObject { ["player_stats"] = new JsonArray(new JsonObject {
+            ["cards_transformed"] = new JsonArray(new JsonObject { ["original_card"] = upgraded }),
+            ["cards_removed"] = new JsonArray(Card("removed"), Card("gone", "CARD.BASH")) }) });
+        var copies = RunComparisonInventory.Inventory(h, "card");
+        Assert.Equal(new int?[] { null, 3, 3, 3 }, copies.Select(c => c.Lost));
+        Assert.Equal(2, (int?)copies[3].Value["floor_added_to_deck"]);
+        var slots = RunComparisonInventory.AlignCards(h, (JsonObject)h.DeepClone());
+        Assert.Contains(slots, s => s.A.SequenceEqual(new[] { 0, 1, 3 }));
+        Assert.Contains(slots, s => s.A.SequenceEqual(new[] { 2 }));
+    }
+
+    [Fact]
     public void StartingCardsStayStackedAndUpgradesStaySeparate()
     {
         var a = History("card", Card("start-0"), Card("start-1"), Card("start-2"), Card("start-3"), Card("start-4"));
@@ -211,23 +231,23 @@ public class RunComparisonInventoryTests
             var slots = RunComparisonInventory.Align(h[0], h[1], type);
             var reverse = RunComparisonInventory.Align(h[1], h[0], type);
             Assert.Equal(slots.Select(s => (s.A, s.B)), reverse.Select(s => (s.B, s.A)));
-            var field = type == "card" ? "deck" : "relics";
-            Assert.Equal(Enumerable.Range(0, h[0]["players"]![0]![field]!.AsArray().Count), slots.Where(s => s.A != null).Select(s => s.A!.Value).Order());
-            Assert.Equal(Enumerable.Range(0, h[1]["players"]![0]![field]!.AsArray().Count), slots.Where(s => s.B != null).Select(s => s.B!.Value).Order());
+            var inventories = h.Select(run => RunComparisonInventory.Inventory(run, type)).ToArray();
+            Assert.Equal(Enumerable.Range(0, inventories[0].Length), slots.Where(s => s.A != null).Select(s => s.A!.Value).Order());
+            Assert.Equal(Enumerable.Range(0, inventories[1].Length), slots.Where(s => s.B != null).Select(s => s.B!.Value).Order());
             Assert.Contains(slots, s => s.A != null && s.B != null);
             Assert.Contains(slots, s => s.A == null || s.B == null);
             if (type != "card")
             {
-                Assert.Equal(Enumerable.Range(0, h[0]["players"]![0]![field]!.AsArray().Count), slots.Where(s => s.A != null).Select(s => s.A!.Value));
-                Assert.Equal(Enumerable.Range(0, h[1]["players"]![0]![field]!.AsArray().Count), slots.Where(s => s.B != null).Select(s => s.B!.Value));
+                Assert.Equal(Enumerable.Range(0, inventories[0].Length), slots.Where(s => s.A != null).Select(s => s.A!.Value));
+                Assert.Equal(Enumerable.Range(0, inventories[1].Length), slots.Where(s => s.B != null).Select(s => s.B!.Value));
                 continue;
             }
             var stacks = RunComparisonInventory.AlignCards(h[0], h[1]);
             var reversedStacks = RunComparisonInventory.AlignCards(h[1], h[0]);
             Assert.Equal(stacks.Select(s => (string.Join(',', s.A), string.Join(',', s.B))), reversedStacks.Select(s => (string.Join(',', s.B), string.Join(',', s.A))));
-            Assert.Equal(Enumerable.Range(0, h[0]["players"]![0]![field]!.AsArray().Count), stacks.SelectMany(s => s.A).Order());
-            Assert.Equal(Enumerable.Range(0, h[1]["players"]![0]![field]!.AsArray().Count), stacks.SelectMany(s => s.B).Order());
-            Assert.Contains(stacks, s => s.A.Length == 4);
+            Assert.Equal(Enumerable.Range(0, inventories[0].Length), stacks.SelectMany(s => s.A).Order());
+            Assert.Equal(Enumerable.Range(0, inventories[1].Length), stacks.SelectMany(s => s.B).Order());
+            Assert.Contains(stacks, s => s.A.Count(i => inventories[0][i].Lost == null) == 4);
         }
     }
 }

@@ -103,25 +103,37 @@ internal sealed partial class RunComparisonScreen
 
     private static void UnvisitedCheckpoint(VBoxContainer body, JsonNode? records, int floor, Player owner, NinePatchRect? background)
     {
-        var rows = CheckpointRows(records, floor, owner, background).ToArray();
+        var rows = CheckpointRows(Checkpoints(records, floor), owner, background).ToArray();
         if (rows.Length == 0) return;
         body.AddChild(Text($"Last checkpoint · Floor {floor} (not visited)", 17, Muted));
-        foreach (var (_, line, _) in rows) body.AddChild(line);
+        foreach (var (_, line) in rows) body.AddChild(line);
     }
 
-    private static IEnumerable<(string Kind, Control Line, bool HasBelt)> CheckpointRows(JsonNode? records, int floor, Player owner,
-        NinePatchRect? background, Dictionary<string, string>? times = null)
+    private static IEnumerable<(string Kind, Control Line)> CheckpointRows(IEnumerable<(string Kind, JsonArray? Slots, int Reloads)> snapshots,
+        Player owner, NinePatchRect? background, Dictionary<string, string>? times = null, bool hasCombatChanges = false)
     {
-        foreach (var (kind, slots, reloads) in Checkpoints(records, floor))
+        JsonArray? previousSlots = null;
+        float beltWidth = 0;
+        foreach (var (kind, slots, reloads) in snapshots)
         {
+            var showBelt = slots != null && (!JsonNode.DeepEquals(previousSlots, slots) || kind == "victory" && hasCombatChanges);
+            var span = kind == "entry" && times?.ContainsKey("floor") == true ? "floor" : kind;
+            string? duration = null;
+            times?.Remove(span, out duration);
+            if (!showBelt && reloads == 0 && duration == null) continue;
             var line = Row(12);
             line.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-            if (slots is { Count: > 0 }) line.AddChild(PotionBelt(slots, owner, background));
-            else if (slots != null) line.AddChild(Text("No slots", 16, Muted));
+            if (showBelt)
+            {
+                var belt = slots!.Count > 0 ? PotionBelt(slots, owner, background) : Text("No slots", 16, Muted);
+                line.AddChild(belt);
+                previousSlots = slots;
+                beltWidth = belt.GetCombinedMinimumSize().X;
+            }
+            else if (slots != null) line.AddChild(new Control { CustomMinimumSize = new(beltWidth, 0) });
             if (reloads > 0) line.AddChild(Text($"↻ {reloads}", 17, Gold));
-            var span = kind == "entry" && times?.ContainsKey("floor") == true ? "floor" : kind;
-            if (times != null && times.Remove(span, out var duration)) line.AddChild(Duration(duration, span));
-            yield return (kind, line, slots != null);
+            if (duration != null) line.AddChild(Duration(duration, span));
+            yield return (kind, line);
         }
         if (times != null)
             foreach (var (kind, duration) in times)
@@ -129,7 +141,7 @@ internal sealed partial class RunComparisonScreen
                 var line = Row(12);
                 if (kind == "floor") line.AddChild(Text("Floor", 17, Muted));
                 line.AddChild(Duration(duration, kind));
-                yield return (kind, line, false);
+                yield return (kind, line);
             }
     }
     private static Control Duration(string value, string kind)

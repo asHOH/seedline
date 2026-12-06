@@ -196,6 +196,10 @@ public static class Probe
                     r["seedline_comparison"]!["floor_times_ms"]!.AsArray().Count == r["map_point_history"]!.AsArray().Sum(a => a!.AsArray().Count)),
                     "both new A10 histories have native millisecond timing for every floor");
                 await Screenshot("overview");
+                await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-potion-slots");
+                var neow = Descendants(Tree.Root).OfType<PanelContainer>().Where(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel")).ToArray();
+                Check(neow.Length == 2 && neow.All(p => Descendants(p).OfType<NPotionHolder>().Count() == 2),
+                    "Neow shows the two unchanged empty slots once in each run");
                 var room = Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0");
                 await Hover(room, "act-two-ancient");
                 var ordered = records.OrderBy(r => (long)r["start_time"]!).ToArray();
@@ -209,9 +213,23 @@ public static class Probe
                 }
                 var mapNodes = Descendants(screen).ToArray();
                 await Visit(7, "third-chest");
-                CheckMapHighlights(mapNodes, "Map1_2_7", ("Map0_1_10", "dfbb72"));
+                CheckMapHighlights(mapNodes, "Map1_2_7", "67c7d8", ("Map0_1_10", "dfb35c"));
                 await Visit(13, "smith-pyre");
-                CheckMapHighlights(mapNodes, "Map0_2_13", ("Map0_2_9", "dfbb72"));
+                CheckMapHighlights(mapNodes, "Map0_2_13", "ffffff", ("Map0_2_9", "dfb35c"));
+                Check(mapNodes.OfType<NDeckHistoryEntry>().Where(c => c.Name.ToString().StartsWith("Card1_") && c.Name.ToString().EndsWith("_PYRE"))
+                    .Any(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0),
+                    "hovering Smith highlights Pyre in the deck");
+                var hopperKeys = RunComparisonData.HoverMatches(ordered[1])[(1, 1)].ToArray();
+                var hopperOffers = ordered[1]["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>()
+                    .Where(o => o["at"] is JsonArray at && (int)at[0]! == 1 && (int)at[1]! == 1).ToArray();
+                Check(!hopperKeys.Contains((string)hopperOffers.Single(RunComparisonOffer.IsReturnedCard)["address"]!) &&
+                    hopperKeys.Contains((string)hopperOffers.Single(o => (string?)o["source"] == "CardReward.OnSelect")["address"]!),
+                    "Hopper matches the ordinary card offer, not the recovered Stampede's original offer");
+                var deck = RunComparisonInventory.Inventory(ordered[1], "card");
+                var stampedes = RunComparisonInventory.DeckHistory(ordered[1], deck).Where((_, i) => (string?)deck[i].Value["id"] == "CARD.STAMPEDE").ToArray();
+                Check(stampedes.Length == 2 && stampedes.Any(c => c.AcquisitionFloor == 14 && c.UpgradeFloors.SequenceEqual(new[] { 16 })) &&
+                    stampedes.Any(c => c.AcquisitionFloor == 46 && c.UpgradeFloors.Length == 0),
+                    "returned Stampede keeps its original acquisition and Smith floors, separate from the later shop copy");
                 var trader = await Visit(11, "relic-trader");
                 var exchanges = Descendants(trader).OfType<HBoxContainer>().Where(c => c.Name.ToString().StartsWith("RelicExchange")).ToArray();
                 Check(exchanges.Length == 3 && exchanges.Select(r => r.GetChild<Label>(0).Text).SequenceEqual(new[] { "✓", "×", "×" }) &&
@@ -229,6 +247,26 @@ public static class Probe
                     "only the relic paid to Relic Trader has the discard frame and trash mark");
                 CheckTrashCorner(costs[0]);
                 Check(Descendants(trader).OfType<Control>().All(c => c.TooltipText == ""), "room controls expose no text tooltips");
+                var hat = mapNodes.OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic1_BOWLER_HAT");
+                Check(Mathf.IsEqualApprox(hat.Modulate.A, .2f) && ((StyleBoxFlat)hat.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0,
+                    "the traded Bowler Hat is 80% transparent and highlighted by its loss floor");
+                await Hover(hat, "lost-relic-hover");
+                bool RightFloorLit(int act, int index)
+                {
+                    var col = RunComparisonData.RouteColumns(ordered[0], ordered[1], act).Single(c => c.B == index);
+                    var name = col.Shared ? $"Map0_{act}_{col.A}" : $"Map1_{act}_{index}";
+                    return mapNodes.OfType<NMapPointHistoryEntry>().Single(n => n.Name == name).GetNode<TextureRect>("%Outline").Modulate.R > .9f;
+                }
+                Check(RightFloorLit(0, 10) && RightFloorLit(2, 11), "hovering the lost Bowler Hat traces its acquisition and trade");
+                var strike = mapNodes.OfType<NDeckHistoryEntry>().Single(c => c.Name.ToString().StartsWith("Card1_") && c.Card.Id.Entry == "STRIKE_IRONCLAD");
+                var strikeTitle = strike.GetNode<Label>("%Label");
+                Check(strikeTitle.Text == "2x Strike" && strikeTitle.Size.X >= strikeTitle.GetThemeFont("font").GetStringSize(strikeTitle.Text,
+                    fontSize: strikeTitle.GetThemeFontSize("font_size")).X, "the surviving count and full Strike title fit before the loss count");
+                Check(Descendants(strike).OfType<Label>().Any(l => l.Text == "(-3)" && l.GetThemeColor("font_color") == new Color("78828d")),
+                    "three removed Strikes share their surviving stack with a gray loss count");
+                await Hover(strike, "removed-card-hover");
+                Check(RightFloorLit(0, 0) && RightFloorLit(1, 2) && RightFloorLit(1, 3) && RightFloorLit(2, 4),
+                    "hovering the Strike stack traces acquisition and all three removals");
                 int finalIndex = ordered[1]["map_point_history"]![2]!.AsArray().Count - 1;
                 var firstBoss = await Visit(finalIndex - 1, "first-boss-timers");
                 string[] TimerHints(Control panel) => Descendants(panel).OfType<TextureRect>().Select(t => t.AccessibilityName)
@@ -359,14 +397,14 @@ public static class Probe
                 "the highlighted unknown fight has a larger centered outline");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_6"), "map-hover");
             CheckRoomDetails((recorded[0], 0, 0, 6));
-            CheckMapHighlights(all, "Map0_0_6", ("Map1_0_4", "82cbd8"));
+            CheckMapHighlights(all, "Map0_0_6", "dfb35c", ("Map1_0_4", "67c7d8"));
             var offerCards = Descendants(Tree.Root).OfType<GridContainer>().Single(c => c.HasMeta("offer_items") && c.IsVisibleInTree() && c.GetChildCount() == 3);
             Check(offerCards.GetChildren().Count(c => c.GetMeta("outcome").AsString() == "success") == 1,
                 "fight shows the three offered cards with the picked one outlined");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_1_7"), "shared-card-rewards");
-            CheckMapHighlights(all, "Map0_1_7", ("Map0_1_11", "dfbb72"), ("Map1_1_2", "82cbd8"));
+            CheckMapHighlights(all, "Map0_1_7", "ffffff", ("Map0_1_11", "dfb35c"), ("Map1_1_2", "67c7d8"));
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_16"), "shared-same-reward");
-            CheckMapHighlights(all, "Map0_0_16");
+            CheckMapHighlights(all, "Map0_0_16", "ffffff");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover1_1_3"), "obscura-room-hover");
             CheckRoomDetails((recorded[1], 1, 1, 3));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_13"), "elite-room-hover");
@@ -381,10 +419,15 @@ public static class Probe
             Check(portrait.CustomMinimumSize == new Vector2(97.5f, 80) && portrait.Texture is ImageTexture && !portrait.Texture.GetImage().IsInvisible() &&
                 !Descendants(elite).OfType<NCreatureVisuals>().Any(), "Phrog is a visible still; its summoned Wriggler is not displayed");
             Check(((StyleBoxFlat)rewardCells[0].GetThemeStylebox("panel")).BorderColor == new Color("99df9e"), "ordinary taken relic has the green reward outline");
+            var bashEvent = RunComparisonData.RouteColumns(recorded[0], recorded[1], 0).Single(c => c.A == 2);
+            await Hover(all.OfType<Control>().Single(c => c.Name == (bashEvent.Shared ? $"SharedMap_0_{bashEvent.Index}" : "MapHover0_0_2")), "event-upgrade-hover");
+            Check(all.OfType<NDeckHistoryEntry>().Where(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("_BASH"))
+                .Any(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0),
+                "hovering the upgrade event highlights Bash in the acquiring run's deck");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-room-hover");
             CheckRoomDetails((recorded[0], 0, 0, 0), (recorded[1], 1, 0, 0));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_2_2"), "event-room-hover");
-            CheckMapHighlights(all, "Map0_2_2", ("Map1_2_3", "82cbd8"));
+            CheckMapHighlights(all, "Map0_2_2", "dfb35c", ("Map1_2_3", "67c7d8"));
             var shrine = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
             var choice = Descendants(shrine).OfType<Label>().Single(c => c.Text == "Take the Wings");
             var relicReward = Descendants(shrine).OfType<GridContainer>().Single(c => c.Name == "RoomRewards");
@@ -393,7 +436,7 @@ public static class Probe
                 choice.GetGlobalRect().End.Y <= Math.Min(relicReward.GlobalPosition.Y, cardReward.GlobalPosition.Y),
                 "Shrine of the Warlord shows the selected option above both the relic and card it granted");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_3"), "shop-hover");
-            CheckMapHighlights(all, "Map0_0_3", ("Map1_0_14", "82cbd8"));
+            CheckMapHighlights(all, "Map0_0_3", "dfb35c", ("Map1_0_14", "67c7d8"));
             var shop = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
             Check(Descendants(shop).Count(c => c.HasMeta("outcome") && c.GetMeta("outcome").AsString() == "bought") == 2,
                 "shop marks both purchases from the saved stock");
@@ -501,18 +544,18 @@ public static class Probe
             "dropdown rows have no nested borders, including on hover and keyboard focus");
     }
 
-    private static void CheckMapHighlights(Node[] all, string hovered, params (string Name, string Color)[] matches)
+    private static void CheckMapHighlights(Node[] all, string hovered, string hoveredColor, params (string Name, string Color)[] matches)
     {
         var active = all.OfType<NMapPointHistoryEntry>().Where(n => n.GetNode<TextureRect>("%Outline").Modulate.R > .9f)
             .ToDictionary(n => n.Name.ToString(), n => n.GetNode<TextureRect>("%Outline").SelfModulate);
-        Check(active.Count == matches.Length + 1 && active.GetValueOrDefault(hovered) == Colors.White &&
+        Check(active.Count == matches.Length + 1 && active.GetValueOrDefault(hovered) == new Color(hoveredColor) &&
             matches.All(m => active.GetValueOrDefault(m.Name) == new Color(m.Color)),
             $"{hovered} highlights exactly {matches.Length} counterpart nodes in their run colors");
     }
 
     private static void CheckRunOutlines(Node[] all, string leftNode, string rightNode, string item)
     {
-        foreach (var (name, color) in new[] { (leftNode, "dfbb72"), (rightNode, "82cbd8") })
+        foreach (var (name, color) in new[] { (leftNode, "dfb35c"), (rightNode, "67c7d8") })
         {
             var node = all.OfType<NMapPointHistoryEntry>().Single(n => n.Name == name);
             var outline = node.GetNode<TextureRect>("%Outline");
@@ -658,11 +701,14 @@ public static class Probe
         panel.QueueFree();
         var fight = obs["combat_hp_loss"]!.AsArray().Single(f => (int)f!["at"]![0]! == 0 && (int)f["at"]![1]! == 7)!;
         fight["hp_changes"] = JsonNode.Parse("[[-1,2,-1],[4],[-2],[],[],[]]");
+        fight["potion_uses"] = new JsonArray("POTION.RADIANT_TINCTURE");
+        obs["potion_belts"] = JsonNode.Parse("""[[8,"entry",["POTION.RADIANT_TINCTURE",null]],[8,"victory",["POTION.RADIANT_TINCTURE",null]]]""");
         var generated = obs["offers"]!.AsArray().OfType<JsonObject>().First(o => o["items"]!.AsArray().Any(i => (string?)i?["type"] == "potion")).DeepClone().AsObject();
         generated["at"] = new JsonArray(0, 7, 0);
         generated["kind"] = "grant";
         var potionItem = generated["items"]!.AsArray().First(i => (string?)i?["type"] == "potion")!.DeepClone();
         potionItem["in_combat"] = true;
+        potionItem["value"]!["id"] = "POTION.RADIANT_TINCTURE";
         generated["items"] = new JsonArray(potionItem);
         generated["actions"] = new JsonArray(new JsonObject { ["order"] = 1000, ["result"] = "success", ["items"] = new JsonArray(0) });
         obs["offers"]!.AsArray().Add(generated);
@@ -670,6 +716,9 @@ public static class Probe
         screen.AddChild(panel);
         Descendants(panel).OfType<Button>().Single(b => b.Name == "HpHistoryToggle").EmitSignal(BaseButton.SignalName.Pressed);
         var potionDelta = Descendants(panel).Single(c => c.Name == "PotionChanges");
+        Check(Descendants(panel).OfType<NPotionHolder>().Count() == 4 &&
+            Descendants(potionDelta).OfType<Label>().Select(l => l.Text).SequenceEqual(new[] { "−", "+" }),
+            "using and replacing the same potion retains both belts and both changes");
         Check(Descendants(potionDelta).OfType<Label>().Any(l => l.Text == "+") &&
             !Descendants(Descendants(panel).Single(c => c.Name == "RoomRewards")).OfType<TextureRect>()
                 .Any(t => t.AccessibilityName == Descendants(potionDelta).OfType<Label>().Single(l => l.Text == "+").GetParent().GetChild<TextureRect>(1).AccessibilityName),
@@ -981,8 +1030,8 @@ public static class Probe
     {
         var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
         var corner = trash.GetParent<Control>().GetGlobalRect().End;
-        Check(trash.Size == new Vector2(18, 18) && trash.GetGlobalRect().GetCenter().DistanceTo(corner - new Vector2(0, 9)) <= 1,
-            "the trash icon overlaps the right border without extending below the item");
+        Check(trash.Size == new Vector2(18, 18) && trash.GetGlobalRect().GetCenter().DistanceTo(corner - new Vector2(9, 9)) <= 1,
+            "the trash icon has equal right and bottom margins inside the frame");
     }
 
     private static void CheckCompactHp(Control panel, bool maxOnly)
@@ -1086,7 +1135,7 @@ public static class Probe
             Check(grids.All(g => g.GetGlobalRect().End.X <= screen.GetViewportRect().End.X), $"{type} grids fit inside viewport");
             if (type == "relic")
                 for (var side = 0; side < 2; side++)
-                    Check(Descendants(grids[side]).OfType<NRelicBasicHolder>().Select(c => c.Name.ToString()).SequenceEqual(
+                    Check(Descendants(grids[side]).OfType<NRelicBasicHolder>().Where(c => c.Modulate.A == 1).Select(c => c.Name.ToString()).SequenceEqual(
                         records[side]["players"]![0]!["relics"]!.AsArray().Select(r => $"Relic{side}_" + r!["id"]!.GetValue<string>().Split('.')[1])),
                         $"run {side} relics retain saved acquisition order");
         }

@@ -33,6 +33,7 @@
     "randomized page marks its chosen option once and keeps duplicate unchosen offers",
     "forced event page omits the entire choice including the native history duplicate",
     "Endless Conveyor retains dishes and the initial alternative without repeated Leave rows or dividers",
+    "using and replacing the same potion retains both belts and both changes",
     "a successful in-combat potion grant appears with the belt changes, not as a reward",
     "HP history shows healing-only turns and signed colors in hit order",
     "first unvisited checkpoint exposes its belt without a route node",

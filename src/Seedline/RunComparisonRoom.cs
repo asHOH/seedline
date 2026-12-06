@@ -99,12 +99,25 @@ internal sealed partial class RunComparisonScreen
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
         var player = Owner(run);
         var finalBoss = run.History.Win && floor == Floors(run.History) && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
-        var rows = CheckpointRows(records, floor, player, beltBackground, FloorTimes(run, floor, finalBoss)).ToArray();
-        var checkpoints = rows.ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
-        var potionChanges = rows.Any(r => r.Kind == "entry" && r.HasBelt) && rows.Any(r => r.Kind == "victory" && r.HasBelt)
-            ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
-        var hpCell = RoomVitals(body, stats, previous, run.History, point, checkpoints, potionChanges);
+        var snapshots = Checkpoints(records, floor).ToArray();
+        var entry = snapshots.FirstOrDefault(c => c.Kind == "entry").Slots;
+        var victory = snapshots.LastOrDefault(c => c.Kind == "victory").Slots;
         var fights = Enumerable.Range(0, point.Rooms.Count).SelectMany(i => AtRoom(records, "combat_hp_loss", act, index, i)).ToArray();
+        var combatUses = fights.SelectMany(f => (f["potion_uses"] as JsonArray ?? []).Select(v => (string)v!)).ToList();
+        if (entry != null && victory != null && !fights.Any(f => f["potion_uses"] != null))
+        {
+            // Legacy native history totals the whole floor. Fold only uses backed by a loss between belts.
+            foreach (var id in stats.PotionUsed.Select(id => id.ToString()).Distinct())
+                combatUses.AddRange(Enumerable.Repeat(id, Math.Max(0, entry.Count(v => (string?)v == id) - victory.Count(v => (string?)v == id))));
+        }
+        var combatGrants = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
+            (bool?)item?["in_combat"] == true && (string?)item["type"] == "potion" && RunComparisonOffer.ForItem(o, i).Taken)
+            .Select(item => (string)item!["value"]!["id"]!)).ToArray();
+        var potionChanges = entry != null && victory != null && (combatUses.Count > 0 || combatGrants.Length > 0)
+            ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
+        var checkpoints = CheckpointRows(snapshots, player, beltBackground, FloorTimes(run, floor, finalBoss), potionChanges != null)
+            .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
+        var hpCell = RoomVitals(body, stats, previous, run.History, point, checkpoints, potionChanges);
         if (hpCell != null && fights.Length > 0) HpHistory(body, hpCell, fights, stats.HpHealed);
         if (floor == Floors(run.History)) UnvisitedCheckpoint(body, records, floor + 1, player, beltBackground);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
@@ -136,20 +149,8 @@ internal sealed partial class RunComparisonScreen
         RoomRewards(rewards, offers, stats, player);
         foreach (var offer in offers.Except(eventOffers).Where(o => !RunComparisonOffer.IsStock(o) && !IsItemReward(o)))
             DrawOffer(body, offer, player);
-        var combatUses = fights.Any(f => f["potion_uses"] != null)
-            ? fights.SelectMany(f => (f["potion_uses"] as JsonArray ?? []).Select(v => (string)v!)).ToList()
-            : new List<string>();
-        if (!fights.Any(f => f["potion_uses"] != null) && potionChanges != null)
-        {
-            // Legacy native history totals the whole floor. Fold only uses backed by a loss between belts.
-            var belts = Checkpoints(records, floor).Where(c => c.Slots != null).ToArray();
-            var entry = belts.First(c => c.Kind == "entry").Slots!;
-            var victory = belts.Last(c => c.Kind == "victory").Slots!;
-            foreach (var id in stats.PotionUsed.Select(id => id.ToString()).Distinct())
-                combatUses.AddRange(Enumerable.Repeat(id, Math.Max(0, entry.Count(v => (string?)v == id) - victory.Count(v => (string?)v == id))));
-        }
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
-        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, finalBoss);
+        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
             Math.Min(body.GetCombinedMinimumSize().Y, maxHeight));
@@ -439,7 +440,7 @@ internal sealed partial class RunComparisonScreen
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, bool finalBoss)
+    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, string[] combatGrants, bool finalBoss)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
@@ -482,15 +483,10 @@ internal sealed partial class RunComparisonScreen
             var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), folded ? PotionChangeSize : RewardIconSize);
             AddAction(Text("−", 20, Loss), icon, folded ? potionChanges : actions);
         }
-        foreach (var offer in offers)
+        foreach (var id in combatGrants)
         {
-            var entries = offer["items"]!.AsArray();
-            for (var i = 0; i < entries.Count; i++)
-                if ((bool?)entries[i]?["in_combat"] == true && (string?)entries[i]?["type"] == "potion" && RunComparisonOffer.ForItem(offer, i).Taken)
-                {
-                    var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)entries[i]!["value"]!["id"]!));
-                    AddAction(Text("+", 20, Gain), RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : PotionChangeSize), potionChanges);
-                }
+            var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize(id));
+            AddAction(Text("+", 20, Gain), RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : PotionChangeSize), potionChanges);
         }
         foreach (var id in stats.PotionDiscarded)
         {
@@ -671,9 +667,9 @@ internal sealed partial class RunComparisonScreen
     {
         var trash = TrashIcon();
         CornerMark(visual, trash, "TrashMark");
-        // Overlap the right border without extending below a clipped row.
-        trash.OffsetLeft = -9;
-        trash.OffsetRight = 9;
+        // Align the icon's right and bottom edges with the item's inner corner.
+        trash.OffsetLeft = -18;
+        trash.OffsetRight = 0;
         trash.OffsetTop = -18;
         trash.OffsetBottom = 0;
         return Marked(visual, "trashed", $"{title} · removed");
