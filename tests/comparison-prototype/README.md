@@ -38,6 +38,12 @@ A third run repeated A10 with the same Act 1 route and took Very Hot Cocoa in Ac
 
 Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -Scenario boots-compass -KeepOpen`. Manual inspection opens on the two A10s, with the A9 also available in the selectors. [Run evidence](boots-compass/evidence.json) · [Comparison](boots-compass/screenshots/overview.png) · [Boots destination](boots-compass/screenshots/boots-combat.png) · [Tezcatara](boots-compass/screenshots/golden-compass.png) · [A10 extra boss](boots-compass/screenshots/extra-boss.png)
 
+## Millisecond replay
+
+Two new Ironclad A10 runs on `BOOTSCOMPASS197` took Winged Boots at Neow. The Golden Compass run followed the advisor otherwise and won at floor 51. The Very Hot Cocoa run took alternate same-room-type paths after floors 18, 34 and 40 and won at floor 49. Both defeated Aeonglass without reloading. Their histories store milliseconds; the comparison displays tenths. [Choices, times and fixture hashes](millisecond-replay/evidence.json)
+
+Open the pair with `-Scenario millisecond-replay -FixtureDir tests/comparison-prototype/millisecond-replay/histories -KeepOpen`.
+
 ## Experimental checkpoint view
 
 Run the UI check with `-Scenario observations -KeepOpen` to compare a [real enhanced A7 capture](observations/1796546499.run) against the original Run B. Both used `SEEDLINEIRONCLADFAST3`. The enhanced capture came from pre-release validation of recorder commit `448acd5`; its environment still reports 0.1.12. Its SHA-256 is `c02f85fc74dcfacea003d2b1326942d1fb560c4f56551a7f85ecdb7d2767b14e`.

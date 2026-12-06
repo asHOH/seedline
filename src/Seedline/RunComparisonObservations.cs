@@ -24,13 +24,12 @@ internal sealed partial class RunComparisonScreen
         if (sharedEndpoints && side == 1 && edge.GetNodeOrNull<PanelContainer>("BootsUse0") is { } shared)
         {
             shared.Name = "SharedBootsUse";
-            shared.AddThemeStyleboxOverride("panel", ItemStyle(Muted));
             shared.TooltipText = "Both runs used Winged Boots to reach this floor.";
             return;
         }
         const string hint = "Winged Boots used to reach this floor.";
         var badge = new PanelContainer { Name = $"BootsUse{side}", TooltipText = hint, MouseFilter = Control.MouseFilterEnum.Ignore };
-        badge.AddThemeStyleboxOverride("panel", ItemStyle(side == 0 ? Gold : Blue));
+        badge.AddThemeStyleboxOverride("panel", ItemStyle());
         var icon = RoomIcon(ModelDb.Relic<WingedBoots>().Icon, hint, 17);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         badge.AddChild(icon);
@@ -59,18 +58,22 @@ internal sealed partial class RunComparisonScreen
     {
         var spans = new Dictionary<string, string>();
         var records = run.Json["seedline_comparison"];
-        var precise = (long?)records?["run_time_ds"];
-        if (records?[precise.HasValue ? "floor_times_ds" : "floor_times"] is not JsonArray times) return spans;
+        var ms = records?["floor_times_ms"] as JsonArray;
+        var ds = records?["floor_times_ds"] as JsonArray;
+        var times = ms ?? ds ?? records?["floor_times"] as JsonArray;
+        if (times == null) return spans;
+        var units = ms != null ? 1000 : ds != null ? 10 : 1;
+        long? final = units == 1 ? (long)run.History.RunTime : (long?)records?[ms != null ? "elapsed_ms" : "run_time_ds"];
         static long? Entry(JsonNode? time) => (long?)(time is JsonArray pair ? pair[0] : time);
         var current = times.ElementAtOrDefault(floor - 1);
         if (Entry(current) is not { } start) return spans;
-        long? end = floor < times.Count ? Entry(times[floor]) : floor == Floors(run.History) ? precise ?? (long)run.History.RunTime : null;
+        long? end = floor < times.Count ? Entry(times[floor]) : floor == Floors(run.History) ? final : null;
         void Span(string name, long from, long? to)
         {
             if (to is not { } t || t < from) return;
             var delta = t - from;
-            long seconds = precise.HasValue ? delta / 10 : delta;
-            spans[name] = $"{seconds / 60}:{seconds % 60:00}" + (precise.HasValue ? $".{delta % 10}" : "");
+            long seconds = delta / units;
+            spans[name] = $"{seconds / 60}:{seconds % 60:00}" + (units > 1 ? $".{delta % units / (units / 10)}" : "");
         }
         if (current is JsonArray victory)
         {

@@ -1,39 +1,13 @@
-using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using HarmonyLib;
-using MegaCrit.Sts2.Core.Runs;
-
 namespace Seedline;
 
-// The native timer truncates each active interval to seconds. Measure active time
-// separately; menu time is excluded and reload resumes the saved checkpoint.
-internal sealed class ComparisonClock(long saved, bool stopped)
+// Elapsed run time for comparison records, including time in the pause menu.
+internal sealed class ComparisonClock(long checkpointMilliseconds, TimeProvider time, bool won = false)
 {
-    private static readonly ConditionalWeakTable<RunState, ComparisonClock> clocks = new();
-    private readonly Stopwatch session = stopped ? new() : Stopwatch.StartNew();
-    internal long Deciseconds => saved + session.Elapsed.Ticks / (TimeSpan.TicksPerSecond / 10);
+    private readonly long started = time.GetTimestamp();
+    private long? victoryMilliseconds = won ? checkpointMilliseconds : null;
 
-    internal static void Start(RunState run, long saved = 0, bool stopped = false) =>
-        clocks.Add(run, new(saved, stopped));
+    internal long Milliseconds => victoryMilliseconds ??
+        checkpointMilliseconds + time.GetElapsedTime(started).Ticks / TimeSpan.TicksPerMillisecond;
 
-    internal static ComparisonClock? For(RunState run) => clocks.TryGetValue(run, out var clock) ? clock : null;
-
-    [HarmonyPatch(typeof(RunManager), nameof(RunManager.IsPaused), MethodType.Setter)]
-    private static class Pause
-    {
-        private static void Postfix(RunManager __instance, bool value)
-        {
-            if (__instance.DebugOnlyGetState() is not { } run || For(run) is not { } clock || __instance.WinTime > 0) return;
-            if (value) clock.session.Stop(); else clock.session.Start();
-        }
-    }
-
-    [HarmonyPatch(typeof(RunManager), nameof(RunManager.WinTime), MethodType.Setter)]
-    private static class Victory
-    {
-        private static void Postfix(RunManager __instance, long value)
-        {
-            if (value > 0 && __instance.DebugOnlyGetState() is { } run) For(run)?.session.Stop();
-        }
-    }
+    internal void FreezeAtVictory() => victoryMilliseconds ??= Milliseconds;
 }

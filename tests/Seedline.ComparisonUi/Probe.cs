@@ -178,6 +178,19 @@ public static class Probe
                 Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 2, "last shared node settles to two room panels");
                 await Finish(history); return;
             }
+            if (scenario == "millisecond-replay")
+            {
+                var records = files.Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
+                Check(records.All(r => (int)r["ascension"]! == 10 && (string)r["seed"]! == "BOOTSCOMPASS197" &&
+                    r["seedline_comparison"]!["elapsed_ms"] != null && r["seedline_comparison"]!["run_time_ds"] == null &&
+                    r["seedline_comparison"]!["floor_times_ms"]!.AsArray().Count == r["map_point_history"]!.AsArray().Sum(a => a!.AsArray().Count)),
+                    "both new A10 histories have native millisecond timing for every floor");
+                await Screenshot("overview");
+                var room = Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0");
+                await Hover(room, "act-two-ancient");
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves the millisecond replay histories");
+                await Finish(history); return;
+            }
             if (scenario == "boots-compass")
             {
                 await BootsCompass(screen, files);
@@ -510,8 +523,8 @@ public static class Probe
     private static async Task ObservationEdges(Control screen, JsonObject record)
     {
         var obs = record["seedline_comparison"]!;
-        obs["run_time_ds"] = 787L;
-        obs["floor_times_ds"] = JsonNode.Parse("[null,null,[134,167],190]");
+        obs["elapsed_ms"] = 78767L;
+        obs["floor_times_ms"] = JsonNode.Parse("[null,null,[13413,16744],19051]");
         var point = record["map_point_history"]![0]![2]!;
         point["rooms"]![0]!["model_id"] = "EVENT.COLORFUL_PHILOSOPHERS";
         const string prefix = "COLORFUL_PHILOSOPHERS.pages.INITIAL.options.";
@@ -551,9 +564,22 @@ public static class Probe
         panel.QueueFree();
         var fight = obs["combat_hp_loss"]!.AsArray().Single(f => (int)f!["at"]![0]! == 0 && (int)f["at"]![1]! == 7)!;
         fight["hp_changes"] = JsonNode.Parse("[[-1,2,-1],[4],[-2],[],[],[]]");
+        var generated = obs["offers"]!.AsArray().OfType<JsonObject>().First(o => o["items"]!.AsArray().Any(i => (string?)i?["type"] == "potion")).DeepClone().AsObject();
+        generated["at"] = new JsonArray(0, 7, 0);
+        generated["kind"] = "grant";
+        var potionItem = generated["items"]!.AsArray().First(i => (string?)i?["type"] == "potion")!.DeepClone();
+        potionItem["in_combat"] = true;
+        generated["items"] = new JsonArray(potionItem);
+        generated["actions"] = new JsonArray(new JsonObject { ["order"] = 1000, ["result"] = "success", ["items"] = new JsonArray(0) });
+        obs["offers"]!.AsArray().Add(generated);
         panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 7, 800);
         screen.AddChild(panel);
         Descendants(panel).OfType<Button>().Single(b => b.Name == "HpHistoryToggle").EmitSignal(BaseButton.SignalName.Pressed);
+        var potionDelta = Descendants(panel).Single(c => c.Name == "PotionChanges");
+        Check(Descendants(potionDelta).OfType<Label>().Any(l => l.Text == "+") &&
+            !Descendants(Descendants(panel).Single(c => c.Name == "RoomRewards")).OfType<TextureRect>()
+                .Any(t => t.TooltipText == Descendants(potionDelta).OfType<Label>().Single(l => l.Text == "+").GetParent().GetChild<TextureRect>(1).TooltipText),
+            "a successful in-combat potion grant appears with the belt changes, not as a reward");
         var hpRows = Descendants(panel).OfType<Label>().Where(l => l.Text.StartsWith("Turn ")).ToDictionary(l => l.Text,
             l => l.GetParent().GetChildren().OfType<Label>().Skip(1).ToArray());
         Check(hpRows["Turn 1"].Select(l => l.Text).SequenceEqual(new[] { "−1", "+2", "−1" }) &&
@@ -616,7 +642,7 @@ public static class Probe
             }
             var uses = r["seedline_comparison"]!["winged_boots_floors"]!.AsArray().Select(f => (int)f!).ToArray();
             var badges = nodes.Where(c => c.Name == $"BootsUse{side}" || c.Name == "SharedBootsUse").ToArray();
-            Check(uses.SequenceEqual(new[] { 7, 14, 15 }) && badges.Select(c => c.GetParent<Line2D>().Name.ToString()).SequenceEqual(uses.Select(f => $"RouteEdge0_{f - 1}")),
+            Check(badges.Cast<PanelContainer>().All(b => ((StyleBoxFlat)b.GetThemeStylebox("panel")).BorderWidthLeft == 0) && uses.SequenceEqual(new[] { 7, 14, 15 }) && badges.Select(c => c.GetParent<Line2D>().Name.ToString()).SequenceEqual(uses.Select(f => $"RouteEdge0_{f - 1}")),
                 $"run {side} marks all three recorded Boots transitions");
             Check(RunComparisonData.GoldenCompassAct(r) == 1 && r["map_point_history"]![1]!.AsArray().Count == 18, $"run {side} took the Golden Path in act two");
         }
@@ -636,11 +662,11 @@ public static class Probe
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_0"), "golden-compass");
         await Hover(nodes.Single(c => c.Name == "SharedMap_2_4"), "max-hp-change");
         var maxLoss = Descendants(Tree.Root).OfType<Label>().First(l => l.IsVisibleInTree() && l.TooltipText == "Max HP lost");
-        var changes = maxLoss.GetParent().GetChildren().OfType<Control>().ToArray();
-        var slash = changes.OfType<Label>().Single(l => l.Text == "/");
-        var previousDelta = changes.TakeWhile(c => c != slash).OfType<Label>().Last();
-        Check(maxLoss.Text == "−2" && slash.GlobalPosition.X - previousDelta.GetGlobalRect().End.X >= 10,
-            "a spaced slash separates current-HP changes from max-HP loss");
+        var segments = maxLoss.GetParent().GetParent().GetChildren().OfType<Control>().ToArray();
+        var totals = maxLoss.GetParent().GetParent().GetParent().GetParent().GetChild(0).GetChild(1).GetChildren().OfType<Label>().ToArray();
+        Check(maxLoss.Text == "−2" && segments.Length == 3 && totals.Length == 3 &&
+            segments.Zip(totals).All(pair => Math.Abs(pair.First.GetGlobalRect().GetCenter().X - pair.Second.GetGlobalRect().GetCenter().X) <= 1),
+            $"current HP, slash and max HP changes center under their own total segments ({string.Join(", ", segments.Zip(totals).Select(p => $"{p.First.GetGlobalRect().GetCenter().X}/{p.Second.GetGlobalRect().GetCenter().X}"))})");
         await Hover(nodes.Single(c => c.Name == "SharedMap_2_14"), "queen");
         var queenRoom = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
         var cast = Descendants(queenRoom).First(c => c.Name == "MonsterPortrait").GetParent().GetChildren().OfType<TextureRect>().ToArray();
@@ -796,7 +822,7 @@ public static class Probe
             }
             var vitals = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
             var cells = vitals.GetChildren().Cast<Control>().Where((_, i) => i % vitals.Columns < 2).ToArray();
-            string Values(Control cell) => string.Join(" ", Descendants(cell).OfType<Label>().Select(c => c.Text));
+            string Values(Control cell) => string.Join(" ", Descendants(cell).OfType<Label>().Select(c => c.Text).Where(t => t != "")).Replace(" / ", "/");
             var hpMoved = cells.Length == 6 && (Values(cells[2]) is not ("" or "0") || Values(cells[0]) != $"{stats["current_hp"]}/{stats["max_hp"]}");
             var goldMoved = cells.Length == 6 && (Values(cells[3]) != "" || Values(cells[1]) != stats["current_gold"]!.ToString());
             var exitHp = !hpMoved && goldMoved ? "" : $"{stats["current_hp"]}/{stats["max_hp"]}";
@@ -816,12 +842,12 @@ public static class Probe
                     $"floor {floor} has aligned entry, icon-free change and exit rows");
                 for (int column = 0; column < 2; column++)
                 {
-                    var changes = Descendants(cells[column + 2]).OfType<Label>().ToArray();
+                    var changes = Descendants(cells[column + 2]).OfType<Label>().Where(l => l.Text != "").ToArray();
                     if (changes.Length == 0) continue;
                     var center = (changes[0].GlobalPosition.X + changes[^1].GetGlobalRect().End.X) / 2;
-                    var total = Descendants(cells[column]).OfType<Label>().Single();
+                    var total = Descendants(cells[column]).OfType<Label>().First();
                     Check(Math.Abs(center - total.GetGlobalRect().GetCenter().X) <= 1 && changes.All(l => l.GetThemeFontSize("font_size") < total.GetThemeFontSize("font_size")),
-                        $"floor {floor} column {column} changes are smaller and centered on the numbers alone");
+                        $"floor {floor} column {column} changes are smaller and centered on the numbers alone ({center}, {total.GetGlobalRect().GetCenter().X})");
                 }
                 if (floor == 1)
                     Check(Values(cells[0]) == "64/80" && Values(cells[2]) == "" && Values(cells[3]) == "+150",

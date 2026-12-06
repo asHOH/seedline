@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Potions;
@@ -49,10 +50,26 @@ internal static class ComparisonAcquisitions
         }
     }
 
+    [HarmonyPatch(typeof(PotionModel), nameof(PotionModel.RemoveBeforeUse))]
+    private static class PotionUse
+    {
+        private static void Prefix(PotionModel __instance)
+        {
+            if (ComparisonRecorder.Run(__instance.Owner) is { } run && CombatManager.Instance.IsInProgress &&
+                ComparisonLifecycle.Location(run) is { } at)
+                RunCheckpoints.Require(run).Comparison.RecordCombatPotionUse(at, __instance.Id.ToString());
+        }
+    }
+
     [HarmonyPatch(typeof(PotionCmd), nameof(PotionCmd.TryToProcure), [typeof(PotionModel), typeof(Player), typeof(int)])]
     private static class Potions
     {
-        private static void Prefix(PotionModel potion, Player player, out Attempt? __state) => __state = Begin(player, potion);
+        private static void Prefix(PotionModel potion, Player player, out Attempt? __state)
+        {
+            __state = Begin(player, potion);
+            if (__state != null && CombatManager.Instance.IsInProgress && (string?)__state.Item.Offer.Data["kind"] == "grant")
+                __state.Item.Data["in_combat"] = true;
+        }
         private static void Postfix(ref Task<PotionProcureResult> __result, Attempt? __state) => __result = Finish(__result, __state);
         private static async Task<PotionProcureResult> Finish(Task<PotionProcureResult> task, Attempt? attempt)
         {

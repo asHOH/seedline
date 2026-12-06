@@ -307,9 +307,10 @@ internal sealed partial class RunComparisonScreen
     private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, SavedRun other, bool showAscension)
     {
         if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
-        var ds = (long?)run.Json["seedline_comparison"]?["run_time_ds"];
-        var duration = TimeSpan.FromSeconds(ds is { } ticks ? ticks / 10d : run.History.RunTime);
-        yield return ("timer_icon", duration.ToString(ds.HasValue ? @"h\:mm\:ss\.f" : @"h\:mm\:ss"), "Duration");
+        var record = run.Json["seedline_comparison"];
+        var ms = (long?)record?["elapsed_ms"] ?? (long?)record?["run_time_ds"] * 100;
+        var duration = ms.HasValue ? TimeSpan.FromMilliseconds(ms.Value) : TimeSpan.FromSeconds(run.History.RunTime);
+        yield return ("timer_icon", duration.ToString(ms.HasValue ? @"h\:mm\:ss\.f" : @"h\:mm\:ss"), "Duration");
         if ((int?)run.Json["seedline_comparison"]?["reloads"] is { } count)
             yield return ("", count == 0 ? "NoSL" : $"SL {count}", "");
         if (showAscension || run.History.Ascension != other.History.Ascension)

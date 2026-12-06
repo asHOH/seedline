@@ -27,9 +27,9 @@ Comparison = {
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
   floor_times?: (int|[int,int]|null)[],
-  run_time_ds?: uint, floor_times_ds?: (uint|[uint,uint]|null)[],
+  elapsed_ms?: uint, floor_times_ms?: (uint|[uint,uint]|null)[],
   potion_belts?: ([floor: uint, checkpoint: Checkpoint]|[floor: uint, checkpoint: Checkpoint, slots: (string|null)[]])[],
-  combat_hp_loss?: {at: [uint,uint,uint], initial_count?: uint, turns: Turn[], hp_changes?: int[][]}[],
+  combat_hp_loss?: {at: [uint,uint,uint], initial_count?: uint, turns: Turn[], hp_changes?: int[][], potion_uses?: string[]}[],
   event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint, history_key?: string, locked?: uint[]}[],
   reload_locations?: [floor: uint, checkpoint: Checkpoint, count: uint][],
   offers: Offer[]
@@ -54,7 +54,7 @@ Item = {
   type: "card"|"relic"|"potion"|"gold"|"option"|"removal",
   value: Card|Relic|Potion|uint|Option|null,
   entry?: string, slot?: uint, initial_price?: uint,
-  original?: Card|Relic, original_entry?: string
+  original?: Card|Relic, original_entry?: string, in_combat?: true
 }
 Option = {option_id:string, relic?:Relic}
 Action = {
@@ -108,12 +108,14 @@ Action = {
 - When `WingedBoots.AfterRoomEntered` spends a charge on travel, record the destination's `RunState.TotalFloor` (one-based across acts). Rebuilding the parent event on load is not travel.
 - Store each observed floor once, in ascending order. Omit the field when no use was recorded. Versions through 0.1.11 did not record these floors.
 
-**`floor_times_ds`, `run_time_ds` and `floor_times`**
+**`floor_times` and `floor_times_ms`**
 
-- One slot per floor across acts. At floor entry, capture active run time at the checkpoint. At an ordinary combat victory checkpoint, replace that floor's entry time with `[entry,victory]`.
-- For new runs, `run_time_ds` is the checkpoint or final active duration in tenths of a second. Exclude pauses and time outside the run, resume from the saved duration, and stop at victory. Store floor boundaries in the same units in `floor_times_ds`. Histories and resumed checkpoints without this clock use the native whole-second `floor_times`.
+- One slot per floor across acts. At floor entry, capture the checkpoint's `run_time` in seconds from `RunSaveManager.SaveRun(AbstractRoom?)`. At an ordinary combat victory checkpoint, replace that floor's entry time with `[entry,victory]`.
 - The entry checkpoint precedes the route entry. A checkpoint or a history created by main-menu abandonment can therefore contain a trailing time for a floor not on the recorded route.
 - Omit the field until an entry is recorded. Use null for earlier unrecorded floors. Versions through 0.1.12 did not record floor times.
+- `floor_times_ms` uses the same boundaries and shape, in elapsed milliseconds. Time in the pause menu counts. The clock freezes at final victory. Version 0.1.14 excluded pauses; versions through 0.1.13 recorded only whole seconds. Do not backfill missing time.
+- Each checkpoint stores the clock's `elapsed_ms`, including event-combat victory and Ancient completion. Resume from that value, or from vanilla `run_time` in seconds if it is absent. A reload rewrite preserves the checkpoint time.
+- History retains `elapsed_ms` from the end-of-run snapshot, or from the last checkpoint for main-menu abandonment. If no clock sample was available, omit it.
 
 **`potion_belts`**
 
@@ -298,6 +300,7 @@ Inside `RewardsSet.Offer`, after `GenerateWithoutOffering`; concrete `CardReward
 `CardPileCmd.Add`, `RelicCmd.Obtain`, `PotionCmd.TryToProcure`, scoped to the source call
 
 - Existing entries, otherwise observation ordinal.
+- Mark direct potion grants started during active combat with `in_combat`. Combat records list potions consumed during that fight in `potion_uses`; an empty list means none. Native floor totals can also include post-victory use.
 - Alchemize, Entropic Brew and Delicate Frond are `grant` records using `effects` entries; distinguish failed acquisition.
 
 ### Permanent transformations

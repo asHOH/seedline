@@ -134,7 +134,19 @@ internal sealed partial class RunComparisonScreen
         RoomRewards(rewards, offers, stats, player);
         foreach (var offer in offers.Except(eventOffers).Where(o => !RunComparisonOffer.IsStock(o) && !IsItemReward(o)))
             DrawOffer(body, offer, player);
-        RoomActions(body, stats, offers, player, tradedPotions, potionChanges);
+        var combatUses = fights.Any(f => f["potion_uses"] != null)
+            ? fights.SelectMany(f => (f["potion_uses"] as JsonArray ?? []).Select(v => (string)v!)).ToList()
+            : new List<string>();
+        if (!fights.Any(f => f["potion_uses"] != null) && potionChanges != null)
+        {
+            // Legacy native history totals the whole floor. Fold only uses backed by a loss between belts.
+            var belts = Checkpoints(records, floor).Where(c => c.Slots != null).ToArray();
+            var entry = belts.First(c => c.Kind == "entry").Slots!;
+            var victory = belts.Last(c => c.Kind == "victory").Slots!;
+            foreach (var id in stats.PotionUsed.Select(id => id.ToString()).Distinct())
+                combatUses.AddRange(Enumerable.Repeat(id, Math.Max(0, entry.Count(v => (string?)v == id) - victory.Count(v => (string?)v == id))));
+        }
+        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
             Math.Min(body.GetCombinedMinimumSize().Y, maxHeight));
@@ -252,9 +264,44 @@ internal sealed partial class RunComparisonScreen
             number.HorizontalAlignment = HorizontalAlignment.Center;
             grid.AddChild(metric);
         }
+        var hpColumns = new[] { new List<Control>(), new List<Control>(), new List<Control>() };
+        void HpParts(HBoxContainer row, params Control[] parts)
+        {
+            for (int i = 0; i < parts.Length; i++)
+            {
+                row.AddChild(parts[i]);
+                hpColumns[i].Add(parts[i]);
+
+            }
+        }
+        void AlignHpColumns()
+        {
+            foreach (var cells in hpColumns.Where(c => c.Count > 0))
+            {
+                var width = cells.Max(c => c.GetCombinedMinimumSize().X);
+                foreach (var cell in cells) cell.CustomMinimumSize = new(width, 0);
+            }
+        }
+        grid.Ready += AlignHpColumns;
+        Label HpText(string text)
+        {
+            var label = Text(text, 23, Muted);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            return label;
+        }
         void Totals(int current, int max, int coins, bool showHp = true, bool showGold = true)
         {
-            AddTotal(showHp, "heart", $"{current}/{max}", "HP", Muted);
+            if (showHp)
+            {
+                var hpMetric = Row(5);
+                hpMetric.AddChild(Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_heart.tres"), "HP"));
+                hpMetric.GetChild<TextureRect>(0).SelfModulate = ImageTint;
+                var parts = Row(0);
+                hpMetric.AddChild(parts);
+                HpParts(parts, HpText(current.ToString()), HpText("/"), HpText(max.ToString()));
+                grid.AddChild(hpMetric);
+            }
+            else grid.AddChild(new Control());
             AddTotal(showGold, "gold", coins.ToString(), "Gold", Gold);
         }
 
@@ -288,7 +335,12 @@ internal sealed partial class RunComparisonScreen
                 inset.AddChild(changes);
                 return changes;
             }
-            var hpChanges = ChangesBelow(grid.GetChild<HBoxContainer>(0));
+            var hpLine = ChangesBelow(grid.GetChild<HBoxContainer>(0));
+            hpLine.AddThemeConstantOverride("separation", 0);
+            hpLine.Alignment = BoxContainer.AlignmentMode.Begin;
+            var hpChanges = Row(5);
+            var maxChanges = Row(5);
+            hpChanges.Alignment = maxChanges.Alignment = BoxContainer.AlignmentMode.Center;
             var goldChanges = ChangesBelow(grid.GetChild<HBoxContainer>(1));
             void Change(HBoxContainer row, int amount, string reason, Color color)
             {
@@ -302,13 +354,11 @@ internal sealed partial class RunComparisonScreen
             if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) && stats.DamageTaken == 0 && healed == 0)
                 hpChanges.AddChild(Text("0", 17, Muted));
             Change(hpChanges, healed, "Healing", Gain);
-            if (stats.MaxHpGained + stats.MaxHpLost != 0)
-            {
-                if (hpChanges.GetChildCount() > 0) hpChanges.AddChild(new Control { CustomMinimumSize = new(5, 0) });
-                hpChanges.AddChild(Text("/", 17, Muted));
-            }
-            Change(hpChanges, -stats.MaxHpLost, "Max HP lost", Loss);
-            Change(hpChanges, stats.MaxHpGained, "Max HP gained", Gain);
+            Change(maxChanges, -stats.MaxHpLost, "Max HP lost", Loss);
+            Change(maxChanges, stats.MaxHpGained, "Max HP gained", Gain);
+            var slash = Text(maxChanges.GetChildCount() == 0 ? "" : "/", 17, Muted);
+            slash.HorizontalAlignment = HorizontalAlignment.Center;
+            HpParts(hpLine, hpChanges, slash, maxChanges);
             Change(goldChanges, -stats.GoldSpent, "Spent", Gold);
             Change(goldChanges, -stats.GoldLost, "Lost", Gold);
             Change(goldChanges, -stats.GoldStolen, "Stolen", Gold);
@@ -316,7 +366,7 @@ internal sealed partial class RunComparisonScreen
             if (grid.Columns == 3) grid.AddChild((Control?)potionChanges ?? new Control());
             Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold, hpChanged || !goldChanged, goldChanged || !hpChanged);
             AddCheckpoints(atEntry: false);
-            return hpChanges.GetParent<MarginContainer>();
+            return hpLine.GetParent<MarginContainer>();
         }
         Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold);
         AddCheckpoints(atEntry: checkpoints.Contains(true));
@@ -346,7 +396,7 @@ internal sealed partial class RunComparisonScreen
                         type == "relic" && (string?)item["type"] == "option" ? item["value"]?["relic"] : null;
                     if (value?["id"] == null) continue;
                     represented.Add(((string)value["id"]!, RunComparisonOffer.ForItem(offer, i).Taken));
-                    if (IsItemReward(offer)) row.AddChild(OfferItem(offer, i, player, 0));
+                    if (IsItemReward(offer) && (bool?)item["in_combat"] != true) row.AddChild(OfferItem(offer, i, player, 0));
                 }
             }
             foreach (var choice in type == "relic" ? stats.RelicChoices : stats.PotionChoices)
@@ -361,7 +411,7 @@ internal sealed partial class RunComparisonScreen
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges)
+    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
@@ -398,8 +448,19 @@ internal sealed partial class RunComparisonScreen
         foreach (var id in stats.PotionUsed)
         {
             var potion = SaveUtil.PotionOrDeprecated(id);
-            var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : 30);
-            AddAction(Text("−", 20, Loss), icon, potionChanges);
+            var folded = combatUses.Remove(id.ToString()) && potionChanges != null;
+            var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), folded ? 30 : RewardIconSize);
+            AddAction(Text("−", 20, Loss), icon, folded ? potionChanges : actions);
+        }
+        foreach (var offer in offers)
+        {
+            var entries = offer["items"]!.AsArray();
+            for (var i = 0; i < entries.Count; i++)
+                if ((bool?)entries[i]?["in_combat"] == true && (string?)entries[i]?["type"] == "potion" && RunComparisonOffer.ForItem(offer, i).Taken)
+                {
+                    var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)entries[i]!["value"]!["id"]!));
+                    AddAction(Text("+", 20, Gain), RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : 30), potionChanges);
+                }
         }
         foreach (var id in stats.PotionDiscarded)
         {

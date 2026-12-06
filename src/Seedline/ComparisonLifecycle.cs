@@ -89,6 +89,29 @@ internal static class ComparisonLifecycle
         }
     }
 
+    [HarmonyPatch(typeof(RunManager), "InitializeShared")]
+    private static class StartClock
+    {
+        private static void Postfix(RunManager __instance, long runTime)
+        {
+            if (CurrentComparison(__instance) is not { } state) return;
+            state.Clock = new ComparisonClock(state.CheckpointMilliseconds ?? runTime * 1000, TimeProvider.System, __instance.WinTime > 0);
+            state.CheckpointMilliseconds = null;
+        }
+    }
+
+    private static ComparisonState? CurrentComparison(RunManager manager) =>
+        manager.DebugOnlyGetState() is { } run ? RunCheckpoints.Find(run)?.Comparison : null;
+
+    [HarmonyPatch(typeof(RunManager), nameof(RunManager.WinTime), MethodType.Setter)]
+    private static class FinalVictory
+    {
+        private static void Postfix(RunManager __instance)
+        {
+            if (__instance.WinTime > 0) CurrentComparison(__instance)?.Clock?.FreezeAtVictory();
+        }
+    }
+
     [HarmonyPatch]
     private static class FloorCheckpoint
     {
@@ -107,14 +130,14 @@ internal static class ComparisonLifecycle
             var run = manager.DebugOnlyGetState()!;
             var live = RunCheckpoints.Require(run).Comparison;
             var player = save.Players[0];
-            var time = snapshot.Comparison.RunTimeDs ?? save.RunTime;
+            var milliseconds = snapshot.Comparison.CheckpointMilliseconds;
             var slots = new string?[player.MaxPotionSlotCount];
             foreach (var potion in player.Potions) slots[potion.SlotIndex] = potion.Id!.ToString();
             foreach (var state in new[] { live, snapshot.Comparison })
             {
                 state.RecordPotionBelt(location.Floor, location.Kind, slots);
-                if (room == null) state.RecordFloorEntry(location.Floor - 1, time);
-                else if (room is CombatRoom { ParentEventId: null }) state.RecordCombatVictory(location.Floor - 1, time);
+                if (room == null) state.RecordFloorEntry(location.Floor - 1, save.RunTime, milliseconds);
+                else if (room is CombatRoom { ParentEventId: null }) state.RecordCombatVictory(location.Floor - 1, save.RunTime, milliseconds);
             }
             return save;
         }
