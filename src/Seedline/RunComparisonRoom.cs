@@ -85,13 +85,16 @@ internal sealed partial class RunComparisonScreen
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
         RoomVitals(body, stats, previous, run.History, point);
         var player = Owner(run);
+        var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
+            (string?)o["kind"] == "shop" && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "option")).ToArray();
+        EventChoices(body, point, stats, eventOffers, player);
         if (shop) Shop(body, offers, player);
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
         RoomRewards(rewards, offers, stats, player);
-        foreach (var offer in offers.Where(o => !IsStock(o) && !IsItemReward(o)))
+        foreach (var offer in offers.Except(eventOffers).Where(o => !IsStock(o) && !IsItemReward(o)))
             DrawOffer(body, offer, player);
-        RoomActions(body, point, stats, offers, player);
+        RoomActions(body, stats, offers, player);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
             Math.Min(body.GetCombinedMinimumSize().Y, maxHeight));
@@ -208,7 +211,7 @@ internal sealed partial class RunComparisonScreen
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player)
+    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
@@ -258,23 +261,28 @@ internal sealed partial class RunComparisonScreen
         foreach (var rest in stats.RestSiteChoices)
             Symbol(new LocString("rest_site_ui", $"OPTION_{rest}.name").GetFormattedText(), Muted);
         if (stats.IsAffectedByFurCoat) Symbol(MegaCrit.Sts2.Core.Models.Relics.FurCoat.HistoryEntry.GetFormattedText(), Muted);
+        actions.Visible = actions.GetChildCount() > 0;
+    }
+
+    private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player)
+    {
         if (point.MapPointType == MapPointType.Ancient)
         {
             var represented = offers.Where(o => (string?)o["kind"] == "ancient").SelectMany(o => o["items"]!.AsArray())
                 .Select(i => ((string?)i?["value"]?["option_id"])?.Split('.').Last()).ToList();
             foreach (var choice in stats.AncientChoices)
                 if (!represented.Remove(choice.TextKey))
-                    Symbol((choice.WasChosen ? "✓ " : "Skipped · ") + choice.Title.GetFormattedText(), choice.WasChosen ? Gain : Muted);
+                    body.AddChild(Text((choice.WasChosen ? "✓ " : "Skipped · ") + choice.Title.GetFormattedText(), 20, choice.WasChosen ? Gain : Muted));
         }
-        if (point.MapPointType != MapPointType.Ancient && point.FirstRoomOfType(RoomType.Event)?.ModelId is { } eventId)
+        else if (point.FirstRoomOfType(RoomType.Event)?.ModelId is { } eventId)
             foreach (var choice in stats.EventChoices)
             {
                 SaveUtil.EventOrDeprecated(eventId).DynamicVars.AddTo(choice.Title);
                 if (choice.Variables != null)
                     foreach (var (key, value) in choice.Variables) choice.Title.AddObj(key, value);
-                Symbol(choice.Title.GetFormattedText(), Muted);
+                body.AddChild(Text("✓ " + choice.Title.GetFormattedText(), 20, Gain));
             }
-        actions.Visible = actions.GetChildCount() > 0;
+        foreach (var offer in offers) DrawOffer(body, offer, player);
     }
 
     private static JsonObject? LastAction(JsonObject offer, int index) => offer["actions"]!.AsArray().OfType<JsonObject>()

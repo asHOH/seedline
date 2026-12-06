@@ -175,6 +175,14 @@ public static class Probe
                 Descendants(elite).OfType<Label>().Any(c => c.Text.Contains("Wriggler")), "actual elite monster names are visible without hovering");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-room-hover");
             CheckRoomDetails((recorded[0], 0, 0, 0), (recorded[1], 1, 0, 0));
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_2_2"), "event-room-hover");
+            var shrine = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+            var choice = Descendants(shrine).OfType<Label>().Single(c => c.Text.StartsWith("✓ "));
+            var relicReward = Descendants(shrine).OfType<GridContainer>().Single(c => c.Name == "RoomRewards");
+            var cardReward = Descendants(shrine).OfType<GridContainer>().Single(c => c.HasMeta("offer_items"));
+            Check(choice.Text == "✓ Take the Wings" && relicReward.GetChildCount() == 1 &&
+                choice.GetGlobalRect().End.Y <= Math.Min(relicReward.GlobalPosition.Y, cardReward.GlobalPosition.Y),
+                "Shrine of the Warlord shows the selected option above both the relic and card it granted");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_3"), "shop-hover");
             var shop = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
             Check(Descendants(shop).Count(c => c.HasMeta("outcome") && c.GetMeta("outcome").AsString() == "bought") == 2,
