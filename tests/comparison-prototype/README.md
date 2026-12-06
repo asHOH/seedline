@@ -4,7 +4,7 @@ Open **Run History → Compare runs**, replacing the disabled Share button. Sele
 
 Winged Boots marks the incoming route edge for each recorded use. Both runs share one icon when they used Boots between the same shared nodes.
 
-Room details show entry HP and gold, signed changes and exit totals. Event and campfire choices precede rewards. Relics and potions share a row, followed by card offers. Shops show their recorded shelves. Ordinary relic rewards have no outline when taken and a red outline when skipped. Other offers retain their choice marks. Courier replacements share a separate row. Explanations of reward differences remain deferred. Localization, controller navigation and other aspect ratios still need work.
+Room details show entry HP and gold, signed changes and exit totals. Event and campfire choices precede rewards. Relics and potions share a row, followed by card offers. Shops show their recorded shelves. Ordinary relic rewards have no outline when taken and a red outline when skipped. Potion rewards have a [green outline when taken](boots-compass/screenshots/prism-potion.png) and a [red outline when skipped](boots-compass/screenshots/nexus-potion.png). [The Future of Potions](boots-compass/screenshots/future-potions.png) shows the traded potion separately from the skipped card reward. Other offers retain their choice marks. Courier replacements share a separate row. Explanations of reward differences remain deferred. Localization, controller navigation and other aspect ratios still need work.
 
 ## Real records
 

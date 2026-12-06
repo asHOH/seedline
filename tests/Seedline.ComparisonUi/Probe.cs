@@ -647,6 +647,31 @@ public static class Probe
             restEdge.Skip(1).Zip(restEdge.Skip(2)).All(p => p.First.Y >= p.Second.Y),
             "Cocoa stays on its lane across the Compass-only columns and curves up on the final approach");
         await Screenshot("alternate-a10");
+        async Task<PanelContainer> CocoaRoom(int act, int index, string screenshot)
+        {
+            var column = RunComparisonData.RouteColumns(records[1], cocoa, act).Single(c => c.B == index);
+            var name = column.Shared ? $"SharedMap_{act}_{column.Index}" : $"MapHover1_{act}_{index}";
+            await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == name), screenshot);
+            return Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.IsVisibleInTree() && c.Name == "RoomPanel1");
+        }
+        Color RewardBorder(PanelContainer room, string title)
+        {
+            var reward = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomRewards")
+                .GetChildren().OfType<PanelContainer>().Single(c => c.TooltipText.StartsWith(title + " · "));
+            return ((StyleBoxFlat)reward.GetThemeStylebox("panel")).BorderColor;
+        }
+        var prism = await CocoaRoom(1, 12, "prism-potion");
+        Check(RewardBorder(prism, "Strength Potion") == new Color("99df9e") && RewardBorder(prism, "Vambrace").A == 0,
+            "Infested Prism marks the taken potion green and leaves the taken relic plain");
+        var future = await CocoaRoom(1, 13, "future-potions");
+        Check(Descendants(future).OfType<Label>().Count(l => l.Text == "Card reward skipped") == 1 &&
+            Descendants(future).OfType<Label>().Single(l => l.Text == "Traded").GetParent().GetChildren()
+                .OfType<TextureRect>().Single().TooltipText == "Strength Potion" &&
+            !Descendants(future).OfType<Control>().Any(c => c.TooltipText == "Discard / remove"),
+            "The Future of Potions distinguishes the actual trade from the skipped card reward");
+        var nexus = await CocoaRoom(2, 12, "nexus-potion");
+        Check(RewardBorder(nexus, "Flex Potion") == new Color("ff8a84") && RewardBorder(nexus, "Red Skull").A == 0,
+            "Soul Nexus marks the skipped Flex Potion red and leaves the taken Red Skull plain");
         await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0"), "alternate-ancient");
         var path = Descendants(Tree.Root).OfType<Control>().Where(c => (c.Name == "RoomPanel0" || c.Name == "RoomPanel1") && c.IsVisibleInTree()).ToArray();
         Check(path.Length == 2 && new[] { "Golden Compass", "Very Hot Cocoa" }.Select((relic, side) =>

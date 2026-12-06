@@ -104,6 +104,10 @@ internal sealed partial class RunComparisonScreen
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
             (string?)o["kind"] == "shop" && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "option")).ToArray();
         var menus = Enumerable.Range(0, point.Rooms.Count).SelectMany(room => AtRoom(records, "event_menus", act, index, room)).ToList();
+        // This trade goes through PotionCmd.Discard, but the potion paid for the card offer.
+        var tradedPotions = menus.Where(m => point.Rooms[(int)m["at"]![2]!].ModelId?.Entry == "THE_FUTURE_OF_POTIONS" &&
+                m["chosen"] != null && m["options"]![(int)m["chosen"]!] is JsonArray)
+            .Select(m => (string)m["options"]![(int)m["chosen"]!]![0]!).ToList();
         EventChoices(body, point, stats, eventOffers, player, menus);
         foreach (var rest in stats.RestSiteChoices)
         {
@@ -126,7 +130,7 @@ internal sealed partial class RunComparisonScreen
         RoomRewards(rewards, offers, stats, player);
         foreach (var offer in offers.Except(eventOffers).Where(o => !IsStock(o) && !IsItemReward(o)))
             DrawOffer(body, offer, player);
-        RoomActions(body, stats, offers, player);
+        RoomActions(body, stats, offers, player, tradedPotions);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
             Math.Min(body.GetCombinedMinimumSize().Y, maxHeight));
@@ -349,13 +353,13 @@ internal sealed partial class RunComparisonScreen
                 var texture = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Icon : SaveUtil.PotionOrDeprecated(choice.choice).Image;
                 var title = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Title : SaveUtil.PotionOrDeprecated(choice.choice).Title;
                 var outcome = choice.wasPicked ? "success" : "skipped";
-                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}", type == "relic"));
+                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}", type == "relic", potionReward: type == "potion"));
             }
         }
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player)
+    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
@@ -373,7 +377,7 @@ internal sealed partial class RunComparisonScreen
             if (match >= 0) representedSkips.RemoveAt(match);
             else skipped.AddChild(Marked(MiniCard(choice.Card, player, 82), "skipped", "Skipped"));
         }
-        if (skipped.GetChildCount() > 0) { body.AddChild(skipped); body.AddChild(SkipMark()); }
+        if (skipped.GetChildCount() > 0) { body.AddChild(skipped); body.AddChild(Text("Cards not taken", 17, Muted)); }
         else skipped.Free();
         var actions = new HFlowContainer();
         body.AddChild(actions);
@@ -388,7 +392,8 @@ internal sealed partial class RunComparisonScreen
             {
                 var change = Row(0);
                 var potion = SaveUtil.PotionOrDeprecated(id);
-                change.AddChild(discard ? TrashIcon() : Text("−", 24, Loss));
+                if (discard && tradedPotions.Remove(id.ToString())) change.AddChild(Text("Traded", 17, Muted));
+                else change.AddChild(discard ? TrashIcon() : Text("−", 24, Loss));
                 change.AddChild(RoomIcon(potion.Image, potion.Title.GetFormattedText(), RewardIconSize));
                 actions.AddChild(change);
             }
@@ -458,7 +463,7 @@ internal sealed partial class RunComparisonScreen
     private static JsonObject? LastAction(JsonObject offer, int index) => offer["actions"]!.AsArray().OfType<JsonObject>()
         .Where(a => (!IsStock(offer) || (string?)a["result"] != "failed") && a["items"]!.AsArray().Any(i => (int)i! == index)).MaxBy(a => (int)a["order"]!);
 
-    private static Control Marked(Control content, string outcome, string hint, bool ordinaryRelic = false)
+    private static Control Marked(Control content, string outcome, string hint, bool ordinaryRelic = false, bool potionReward = false)
     {
         var frame = new PanelContainer { TooltipText = hint, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
         frame.SetMeta("outcome", outcome);
@@ -466,6 +471,7 @@ internal sealed partial class RunComparisonScreen
         var stroke = ordinaryRelic ? (outcome == "skipped" ? Loss : Colors.Transparent) : outcome switch
         {
             "bought" or "success" or "combat_reward" => Gain,
+            "skipped" when potionReward => Loss,
             "failed" => Loss,
             "rerolled" => Blue,
             _ => Colors.Transparent
@@ -529,7 +535,9 @@ internal sealed partial class RunComparisonScreen
             visual = type == "removal" ? TrashIcon() : Text(title, 18, Muted);
         }
         if (price && action == null) outcome = "stock";
-        var marked = Marked(visual, outcome, price && action == null ? title : $"{title} · {outcome}", type == "relic" && (string?)offer["kind"] is "reward" or "grant");
+        var reward = (string?)offer["kind"] is "reward" or "grant";
+        var marked = Marked(visual, outcome, price && action == null ? title : $"{title} · {outcome}",
+            ordinaryRelic: reward && type == "relic", potionReward: reward && type == "potion");
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);
         column.AddChild(marked);
@@ -562,10 +570,10 @@ internal sealed partial class RunComparisonScreen
         Control? mark = state == "rerolled" ? RoomIcon(SvgIcon("<path d='M24 14a9 9 0 1 0-1 9m1-16v8h-8'/>"), "Rerolled", 28) : alternative?.ToUpperInvariant() switch
         {
             "SACRIFICE" => RoomIcon(ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.PaelsWing>().Icon, "Sacrificed to Pael’s Wing", 32),
-            "SKIP" => SkipMark(),
+            "SKIP" => Text("Card reward skipped", 17, Muted),
             not null => Text(alternative, 17, Muted),
             _ when state == "unresolved" => Text("Unresolved", 17, Muted),
-            _ when !actions.Any(a => (string?)a["result"] is "success" or "bought" or "combat_reward") => SkipMark(),
+            _ when !actions.Any(a => (string?)a["result"] is "success" or "bought" or "combat_reward") => Text("Card reward skipped", 17, Muted),
             _ => null
         };
         if (mark != null)
@@ -574,8 +582,6 @@ internal sealed partial class RunComparisonScreen
             body.AddChild(mark);
         }
     }
-
-    private static TextureRect SkipMark() => RoomIcon(SvgIcon("<path d='M5 16h16m-7-7 7 7-7 7M26 7v18'/>"), "Skipped", 28);
 
     private static void Shop(VBoxContainer body, JsonObject[] offers, Player player)
     {
