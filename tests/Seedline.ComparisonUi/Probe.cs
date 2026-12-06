@@ -99,7 +99,10 @@ public static class Probe
             await Hover(swap, "swap-hover");
             Check(swap.GetGlobalRect() == swapBounds && !swap.ExpandIcon && new[] { "normal", "hover", "pressed", "focus" }.All(s =>
                 swap.GetThemeStylebox(s).ContentMarginLeft == 4 && swap.GetThemeStylebox(s).ContentMarginTop == 4), "swap icon keeps its size and padding on hover");
-            swap.EmitSignal(BaseButton.SignalName.Pressed); await Delay(.7);
+            foreach (var pressed in new[] { true, false })
+                Tree.Root.PushInput(new InputEventMouseButton { Position = swapBounds.GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+            Move(new(20, 20)); await Delay(.7);
+            Check(swap.GetDrawMode() == BaseButton.DrawMode.Normal && !swap.HasFocus(), "swap returns to rest after a mouse click and pointer exit");
             Check(picks.Single(c => c.Name == "LeftRun").Selected == 0 && picks.Single(c => c.Name == "RightRun").Selected == 1,
                 "swap exchanges both run selections");
             Check(Descendants(screen).OfType<Label>().Single(c => c.Name == "DeckCount0").Text == "45", "swap rebuilds the displayed decks");

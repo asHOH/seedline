@@ -114,6 +114,11 @@ internal sealed class RunComparisonScreen
         swap.IconAlignment = HorizontalAlignment.Center;
         swap.ExpandIcon = false;
         swap.Disabled = runs.Count < 2;
+        swap.GuiInput += input =>
+        {
+            if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+                Callable.From(swap.ReleaseFocus).CallDeferred();
+        };
         swap.Pressed += () => { var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
         pickers.AddChild(swap);
         ConfigurePicker(right, rightSummary, pickers);
