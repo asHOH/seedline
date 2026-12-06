@@ -75,6 +75,7 @@ public static partial class Checks
             await CheckOilCosts();
             await CheckCombatRouting();
             await CheckCombatSerialization();
+            await CheckCombatHpLoss();
         }
         finally
         {

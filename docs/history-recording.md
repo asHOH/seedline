@@ -28,6 +28,7 @@ Comparison = {
   winged_boots_floors?: uint[],
   floor_times?: (int|[int,int]|null)[],
   potion_belts?: ([floor: uint, checkpoint: Checkpoint]|[floor: uint, checkpoint: Checkpoint, slots: (string|null)[]])[],
+  combat_hp_loss?: {at: [uint,uint,uint], turns: Turn[]}[],
   event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint}[],
   reload_locations?: [floor: uint, checkpoint: Checkpoint, count: uint][],
   offers: Offer[]
@@ -37,6 +38,8 @@ Environment = {
   mods: {id:string, version:string|null}[]
 }
 Checkpoint = "entry"|"victory"|"ancient"
+Turn = [player: Loss[]]|[player: Loss[], enemy: Loss[]]
+Loss = [cause: string|[monster ID, move ID]|null, hp: positive integer]
 Location = [uint,uint,uint]|null
 Offer = {
   kind: "reward"|"shop"|"shop_removal"|"fake_merchant"|"ancient"|"grant"|"transform"|"trade",
@@ -121,6 +124,15 @@ Action = {
 - On `RunManager.SetUpSavedSingleplayer`, count one resume per recognized floor and checkpoint. Reading a save, abandoning from the main menu and reconstructing a room do not count.
 - Floors are one-based across acts. Use the upcoming floor (`FloorReached + 1`) for `entry` and the visited floor (`FloorReached`) for `victory` (including event combat) or a completed `ancient`.
 - Omit the field until a location is known. The run total includes resumes without a destination or recognizable checkpoint. Released versions through 0.1.12 did not record reload locations.
+
+### Combat HP loss
+
+**`combat_hp_loss`**
+
+- At `Hook.BeforeCombatStart`, start one record per observed combat room, including event subrooms. At `Hook.BeforeSideTurnStart`, append a turn for each player side (including extra turns) or add the enemy list to the current turn. An empty list means no loss on the observed side; a missing fight is unknown.
+- At `Creature.CurrentHpChanged`, sum actual decreases in the player's current HP by immediate cause on each side, in first-seen order. Healing does not offset loss. Exclude pets, pre-turn setup, post-combat effects and the forced kill on abandonment. Keep the observed part of an interrupted turn.
+- Use the responsible model ID, the monster ID and executing move ID for a direct monster move, or null for an unknown cause. Do not infer a cause from a displayed intent.
+- Omit the field until a fight is observed. Released versions through 0.1.12 did not record combat HP loss by turn.
 
 ### Randomized event choices
 
