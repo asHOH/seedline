@@ -89,7 +89,7 @@ public static class Probe
                 picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, picks[0].Selected); await Delay(.5);
                 await DoubleBoss(screen, files);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
-                Write("passed"); Tree.Quit(); return;
+                await Finish(history); return;
             }
             var swap = Descendants(screen).OfType<Button>().Single(c => c.Name == "SwapRuns");
             Check(swap.Text == "" && swap.Icon != null, "swap button is icon only");
@@ -177,7 +177,8 @@ public static class Probe
             all.OfType<BaseButton>().Single(c => c.Name == "CloseComparison").EmitSignal(BaseButton.SignalName.Pressed);
             await Delay(.5);
             Check(!GodotObject.IsInstanceValid(screen), "Back closes comparison");
-            button.EmitSignal(BaseButton.SignalName.Pressed); await Delay(.5);
+            button.ForceClick(); await Delay(.5);
+            Check(history.GetNodeOrNull<Control>("SeedlineComparison") != null, "native entry reopens comparison before testing Back hotkey");
             Tree.Root.GrabFocus(); await Delay(.4);
             Check(NGame.IsGameFocusedWindow(), "game window focused for Back hotkey");
             Tree.Root.PushInput(new InputEventAction { Action = MegaInput.pauseAndBack, Pressed = true }, true);
@@ -186,9 +187,33 @@ public static class Probe
             Check(history.GetNodeOrNull<Control>("SeedlineComparison") == null && history.IsVisibleInTree(),
                 $"Back hotkey closes only comparison (comparison exists={history.GetNodeOrNull<Control>("SeedlineComparison") != null}, history visible={history.IsVisibleInTree()})");
             Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
-            Write("passed"); Tree.Quit();
+            await Finish(history);
         }
         catch (Exception e) { Write("failed", e.ToString()); Tree.Quit(1); }
+    }
+    private static async Task Finish(NRunHistory history)
+    {
+        if (System.Environment.GetEnvironmentVariable("COMPARISON_KEEP_OPEN") == "1")
+        {
+            if (history.GetNodeOrNull<Control>("SeedlineComparison") == null)
+            {
+                Descendants(history).OfType<NShareButton>().Single().ForceClick();
+                await Delay(.5);
+                var picks = Descendants(history.GetNode("SeedlineComparison")).OfType<OptionButton>().ToArray();
+                picks.Single(c => c.Name == "LeftRun").Select(1);
+                picks.Single(c => c.Name == "RightRun").Select(0);
+                picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, picks[0].Selected);
+            }
+            Move(new(20, 20));
+            Tree.Root.GrabFocus();
+            await Delay(.5);
+            Check(history.GetNode<Control>("SeedlineComparison").IsVisibleInTree(), "comparison left open for manual inspection");
+            await Screenshot("interactive");
+            Write("passed");
+            return;
+        }
+        Write("passed");
+        Tree.Quit();
     }
     private static async Task CheckFrozen(Control screen)
     {
@@ -268,9 +293,10 @@ public static class Probe
             "four starting Strikes remain one displayed stack");
         Check(!all.OfType<Label>().Any(c => c.Text.StartsWith("Hover for details")), "footer hint removed");
         var back = all.OfType<TextureButton>().Single(c => c.Name == "CloseComparison");
-        Check(back.TextureNormal == screen.GetParent().GetNode<Control>("BackButton/Image").Get("texture").As<Texture2D>(), "Back uses vanilla artwork");
+        var nativeBack = screen.GetParent().GetNode<Control>("BackButton/Image").Get("texture").As<AtlasTexture>();
+        Check(back.TextureNormal is AtlasTexture crop && crop.Atlas == nativeBack.Atlas && crop.Region == nativeBack.Region && crop.Margin == default, "Back reuses the full native banner region without its offset margins");
         Check(back.GetNode<Label>("BackLabel").Text == "Back" && back.GetNode<Label>("BackLabel").IsVisibleInTree(), "Back label remains visible on the vanilla banner");
-        Check(back.Size.X >= 120 && back.Size.Y >= 54, "Back banner enlarged");
+        Check(back.Size.X >= 104 && back.Size.Y >= 44 && back.TextureNormal.GetSize().Aspect() > 1.9f, "Back banner keeps its native proportions around the label");
         var body = all.OfType<Control>().Single(c => c.Name == "InventoryBody");
         var relicHeading = all.OfType<Control>().Single(c => c.Name == "RelicsHeading");
         var deckHeading = all.OfType<Control>().Single(c => c.Name == "DeckHeading");
@@ -283,9 +309,11 @@ public static class Probe
             var countB = all.OfType<Label>().Single(c => c.Name == title + "Count1");
             Check(label.GetThemeColor("font_color") == new Color("aeb7c4") && countA.GetGlobalRect().End.X < middle && countB.GlobalPosition.X > middle && countA.GlobalPosition.Y >= label.GetGlobalRect().End.Y,
                 title + " uses one neutral heading with counts below on opposite sides");
+            Check(label.GetThemeFontSize("font_size") == 26, title + " heading enlarged");
             Check(countA.GetThemeColor("font_color") == new Color("dfbb72") && countB.GetThemeColor("font_color") == new Color("82cbd8"), title + " counts preserve run colors");
         }
         var capture = Tree.Root.GetTexture().GetImage();
+        Check(all.OfType<GridContainer>().Where(c => c.Name.ToString().StartsWith("CardSlots") || c.Name.ToString().StartsWith("RelicSlots")).All(c => c.GetParent() is MarginContainer m && m.GetThemeConstant("margin_left") == 40), "both inventories shift right equally inside their comparison halves");
         var scale = capture.GetWidth() / Tree.Root.GetVisibleRect().Size.X;
         var gapY = (relicHeading.GetGlobalRect().End.Y + deckHeading.GlobalPosition.Y) / 2;
         Check(Enumerable.Range(-2, 5).Any(dx => capture.GetPixel((int)(middle * scale) + dx, (int)(gapY * scale)).IsEqualApprox(new Color("35414e"))), "separator continues through the section gap");

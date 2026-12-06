@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-prototype/histories', [string]$Scenario = 'standard')
+param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-prototype/histories', [string]$Scenario = 'standard', [switch]$KeepOpen)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
@@ -30,23 +30,32 @@ $start.WorkingDirectory = $hostDir
 $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
 $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Normal
-$start.RedirectStandardOutput = $true
-$start.RedirectStandardError = $true
+$start.RedirectStandardOutput = !$KeepOpen
+$start.RedirectStandardError = !$KeepOpen
 $start.Environment['APPDATA'] = $runDir
 $start.Environment['LOCALAPPDATA'] = $runDir
 $start.Environment['COMPAT_ROOT'] = $runDir
 $start.Environment['COMPARISON_SCENARIO'] = $Scenario
+$start.Environment['COMPARISON_KEEP_OPEN'] = if ($KeepOpen) { '1' } else { '0' }
 foreach ($a in '--windowed','--resolution','1280x720','--position','100,100','--audio-driver','Dummy','--force-steam=off','--log-file',(Join-Path $runDir 'game.log')) { $start.ArgumentList.Add($a) }
 $p = [Diagnostics.Process]::Start($start)
-$stdout = $p.StandardOutput.ReadToEndAsync()
-$stderr = $p.StandardError.ReadToEndAsync()
+if (!$KeepOpen) {
+    $stdout = $p.StandardOutput.ReadToEndAsync()
+    $stderr = $p.StandardError.ReadToEndAsync()
+}
 Write-Output "Rendering comparison in isolated profile $runDir"
 $deadline = [DateTime]::UtcNow.AddMinutes(3)
 while (!$p.WaitForExit(1000)) {
+    if ($KeepOpen -and (Test-Path -LiteralPath (Join-Path $runDir 'result.json'))) { break }
     if ([DateTime]::UtcNow -gt $deadline) { $p.Kill(); $p.WaitForExit(); throw "UI checks timed out. Inspect $runDir" }
 }
-[IO.File]::WriteAllText((Join-Path $runDir 'stdout.log'), $stdout.GetAwaiter().GetResult())
-[IO.File]::WriteAllText((Join-Path $runDir 'stderr.log'), $stderr.GetAwaiter().GetResult())
+if (!$KeepOpen) { [IO.File]::WriteAllText((Join-Path $runDir 'stdout.log'), $stdout.GetAwaiter().GetResult()) }
+if (!$KeepOpen) { [IO.File]::WriteAllText((Join-Path $runDir 'stderr.log'), $stderr.GetAwaiter().GetResult()) }
 $result = Get-Content -Raw -LiteralPath (Join-Path $runDir 'result.json') | ConvertFrom-Json
-if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "UI checks failed. $($result.error)" }
+if (($p.HasExited -and $p.ExitCode -ne 0) -or $result.status -ne 'passed') { throw "UI checks failed. $($result.error)" }
 Write-Output "$($result.checks.Count) rendered UI checks passed. Screenshots and results in $runDir"
+if ($KeepOpen) {
+    if ($p.HasExited) { throw 'Manual inspection window closed before handoff' }
+    Set-Content -LiteralPath (Join-Path $runDir 'game.pid') -Value $p.Id
+    Write-Output "Comparison left open for manual inspection (PID $($p.Id))."
+}

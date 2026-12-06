@@ -9,9 +9,9 @@
   "advisor_dll_sha256": "9C0270DF71C877DE42362108821CAE112074AF17D591E3121C917D39E0CDF364",
   "model": "ironclad-4m-ema.pt",
   "model_sha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
-  "prototype_dll_sha256": "F470986285E1B1C6C46CD7E6C2952FFC2920CFDB5B6557806F1376A424826874",
+  "prototype_dll_sha256": "F17AE5260EF77069FC51AF64FAB0EA3BA895D42A579BAC6334F11BB3961C001E",
   "validation": {
-    "rendered_ui_checks": 43,
+    "rendered_ui_checks": 46,
     "in_engine_checks": 7034,
     "unit_tests": 143,
     "window": [
@@ -74,5 +74,5 @@
     "status": "completed",
     "win": false
   },
-  "prototype_base_commit": "b5632223a8e5a3dd5502bd9fee94153203289bb3"
+  "prototype_base_commit": "a20357f6d10d22e1054e296f12d2706596df388f"
 }

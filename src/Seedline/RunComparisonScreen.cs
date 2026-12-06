@@ -80,13 +80,14 @@ internal sealed class RunComparisonScreen
         shared.Name = "ComparisonMetadata";
         shared.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         heading.AddChild(shared);
+        var backTexture = (AtlasTexture)parent.GetNode<NBackButton>("BackButton").GetNode<TextureRect>("Image").Texture;
         var close = new TextureButton
         {
             Name = "CloseComparison",
-            TextureNormal = parent.GetNode<NBackButton>("BackButton").GetNode<TextureRect>("Image").Texture,
+            TextureNormal = new AtlasTexture { Atlas = backTexture.Atlas, Region = backTexture.Region },
             IgnoreTextureSize = true,
             StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
-            CustomMinimumSize = new(120, 54),
+            CustomMinimumSize = new(104, 44),
             TooltipText = "Back",
             MouseDefaultCursorShape = Control.CursorShape.PointingHand
         };
@@ -443,9 +444,7 @@ internal sealed class RunComparisonScreen
 
     private void Relics(SavedRun run, int side, Color color, HBoxContainer row, RunComparisonInventory.Slot[] slots)
     {
-        var column = Column(2);
-        column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        row.AddChild(column);
+        var column = InventoryColumn(row);
         var saved = run.History.Players[0].Relics.ToArray();
         var flow = new GridContainer { Name = $"RelicSlots{side}", Columns = 11 };
         flow.AddThemeConstantOverride("h_separation", 1);
@@ -475,9 +474,7 @@ internal sealed class RunComparisonScreen
 
     private void Deck(SavedRun run, int side, Color color, HBoxContainer row, RunComparisonInventory.CardSlot[] slots)
     {
-        var column = Column(2);
-        column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        row.AddChild(column);
+        var column = InventoryColumn(row);
         var saved = run.History.Players[0].Deck.ToArray();
         var grid = new GridContainer { Name = $"CardSlots{side}", Columns = 3 };
         grid.AddThemeConstantOverride("h_separation", 6);
@@ -567,12 +564,19 @@ internal sealed class RunComparisonScreen
     private static VBoxContainer Column(int gap) { var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Row(int gap) { var box = new HBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Pair() => Row(0);
+    private static MarginContainer InventoryColumn(HBoxContainer row)
+    {
+        var column = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        column.AddThemeConstantOverride("margin_left", 40);
+        row.AddChild(column);
+        return column;
+    }
     private static Control InventoryHeading(string title, int a, int b)
     {
         var gutter = new Control { Name = title + "Heading", CustomMinimumSize = new(81, 60), MouseFilter = Control.MouseFilterEnum.Ignore };
-        var heading = new PanelContainer { Position = new(0, 0), Size = new(81, 28), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var heading = new PanelContainer { Position = new(0, 0), Size = new(81, 34), MouseFilter = Control.MouseFilterEnum.Ignore };
         heading.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("0b111b") });
-        var label = Text(title, 22, Muted);
+        var label = Text(title, 26, Muted);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         heading.AddChild(label);
         gutter.AddChild(heading);
@@ -580,7 +584,7 @@ internal sealed class RunComparisonScreen
         {
             var value = Text(count.ToString(), 22, side == 0 ? Gold : Blue);
             value.Name = title + "Count" + side;
-            value.Position = new(side == 0 ? 0 : 45, 29);
+            value.Position = new(side == 0 ? 0 : 45, 35);
             value.Size = new(36, 28);
             value.HorizontalAlignment = HorizontalAlignment.Center;
             gutter.AddChild(value);

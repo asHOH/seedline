@@ -29,4 +29,6 @@ Reproduce with `-FixtureDir tests/comparison-prototype/a9-a10/histories -Scenari
 
 Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the prototype, opens an isolated rendered game, loads these fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. It does not alter installed mods or player saves.
 
+Add `-KeepOpen` to leave the comparison open after the checks for manual inspection.
+
 [History entry](screenshots/history-entry.png) · [Overview](screenshots/overview.png) · [Room hover](screenshots/map-hover.png) · [Shared room](screenshots/shared-room-hover.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)

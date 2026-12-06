@@ -24,14 +24,17 @@
     "card columns tightened and player gap enlarged",
     "four starting Strikes remain one displayed stack",
     "footer hint removed",
-    "Back uses vanilla artwork",
+    "Back reuses the full native banner region without its offset margins",
     "Back label remains visible on the vanilla banner",
-    "Back banner enlarged",
+    "Back banner keeps its native proportions around the label",
     "section headings sit on the central separator",
     "Relics uses one neutral heading with counts below on opposite sides",
+    "Relics heading enlarged",
     "Relics counts preserve run colors",
     "Deck uses one neutral heading with counts below on opposite sides",
+    "Deck heading enlarged",
     "Deck counts preserve run colors",
+    "both inventories shift right equally inside their comparison halves",
     "separator continues through the section gap",
     "selector-side A/B labels removed",
     "swap arrows use A gold and B blue",
@@ -43,7 +46,7 @@
     "first-boss-hover screenshot",
     "first boss hover preserves both histories",
     "second-boss-hover screenshot",
-    "second-boss-hover receives pointer hover at (1500, 396), (54, 54)",
+    "second-boss-hover receives pointer hover at (1500, 386), (54, 54)",
     "comparison does not modify histories"
   ]
 }
