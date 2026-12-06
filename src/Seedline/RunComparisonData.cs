@@ -11,6 +11,12 @@ internal static class RunComparisonData
         internal bool HasB => B.HasValue;
     }
 
+    internal static ILookup<int, string> CardRewardsByPoint(JsonObject history, int act) =>
+        (history["seedline_comparison"]?["offers"] as JsonArray ?? []).OfType<JsonObject>()
+            .Where(o => (string?)o["kind"] is "reward" or "grant" && o["at"] is JsonArray at && (int)at[0]! == act &&
+                o["address"] != null && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "card"))
+            .ToLookup(o => (int)o["at"]![1]!, o => (string)o["address"]!);
+
     internal static RouteColumn[] RouteColumns(JsonObject a, JsonObject b, int act)
     {
         var left = (a["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];

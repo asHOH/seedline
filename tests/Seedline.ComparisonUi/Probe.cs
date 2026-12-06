@@ -160,9 +160,16 @@ public static class Probe
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_1_5"), "different-resolution-hover");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_6"), "map-hover");
             CheckRoomDetails((recorded[0], 0, 0, 6));
+            CheckMapRewardHighlights(all, "Map0_0_6", ("Map1_0_4", "82cbd8"));
             var offerCards = Descendants(Tree.Root).OfType<GridContainer>().Single(c => c.HasMeta("offer_items") && c.IsVisibleInTree() && c.GetChildCount() == 3);
             Check(offerCards.GetChildren().Count(c => c.GetMeta("outcome").AsString() == "success") == 1,
                 "fight shows the three offered cards with the picked one outlined");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_1_7"), "shared-card-rewards");
+            CheckMapRewardHighlights(all, "Map0_1_7", ("Map0_1_11", "dfbb72"), ("Map1_1_2", "82cbd8"));
+            await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_16"), "shared-same-reward");
+            CheckMapRewardHighlights(all, "Map0_0_16");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover1_1_3"), "obscura-room-hover");
+            CheckRoomDetails((recorded[1], 1, 1, 3));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_13"), "elite-room-hover");
             CheckRoomDetails((recorded[0], 0, 0, 13));
             var elite = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
@@ -267,6 +274,15 @@ public static class Probe
         Write("passed");
         Tree.Quit();
     }
+    private static void CheckMapRewardHighlights(Node[] all, string hovered, params (string Name, string Color)[] matches)
+    {
+        var active = all.OfType<NMapPointHistoryEntry>().Where(n => n.GetNode<TextureRect>("%Outline").Modulate.R > .9f)
+            .ToDictionary(n => n.Name.ToString(), n => n.GetNode<TextureRect>("%Outline").SelfModulate);
+        Check(active.Count == matches.Length + 1 && active.GetValueOrDefault(hovered) == Colors.White &&
+            matches.All(m => active.GetValueOrDefault(m.Name) == new Color(m.Color)),
+            $"{hovered} highlights exactly {matches.Length} other-run card reward nodes in their run colors");
+    }
+
     private static void CheckRunOutlines(Node[] all, string leftNode, string rightNode, string item)
     {
         foreach (var (name, color) in new[] { (leftNode, "dfbb72"), (rightNode, "82cbd8") })

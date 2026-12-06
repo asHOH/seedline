@@ -24,7 +24,7 @@ namespace Seedline;
 internal sealed partial class RunComparisonScreen
 {
     internal sealed record SavedRun(RunHistory History, JsonObject Json);
-    private sealed record MapNode(int Side, int Act, int Floor, NMapPointHistoryEntry Node);
+    private sealed record MapNode(int Side, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> CardRewards);
     private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors);
     private static readonly Color Gold = new("dfbb72");
     private static readonly Color Blue = new("82cbd8");
@@ -327,6 +327,7 @@ internal sealed partial class RunComparisonScreen
         var edges = new Node2D();
         canvas.AddChild(edges);
         var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node)>();
+        var rewards = new[] { RunComparisonData.CardRewardsByPoint(a.Json, act), RunComparisonData.CardRewardsByPoint(b.Json, act) };
         void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
         {
             var (run, side, index) = entries[0];
@@ -340,7 +341,7 @@ internal sealed partial class RunComparisonScreen
             node.PivotOffset = Vector2.Zero;
             node.Scale = Vector2.One * .9f;
             foreach (var entry in entries)
-                maps.Add(new(entry.Side, act, Floor(entry.Run, entry.Index), node));
+                maps.Add(new(entry.Side, Floor(entry.Run, entry.Index), node, rewards[entry.Side][entry.Index]));
             var hover = new Control
             {
                 Name = entries.Length == 2 ? $"SharedMap_{act}_{slot}" : $"MapHover{side}_{act}_{index}",
@@ -536,8 +537,17 @@ internal sealed partial class RunComparisonScreen
     {
         ResetHighlights();
         selected.Highlight();
-        foreach (var map in maps.Where(m => m.Node == selected))
+        var entries = maps.Where(m => m.Node == selected).ToArray();
+        var counterparts = new List<MapNode>();
+        foreach (var map in entries)
+        {
             foreach (var item in items.Where(i => i.Side == map.Side && i.Floors.Contains(map.Floor))) Highlight(item);
+            var otherHere = entries.FirstOrDefault(m => m.Side != map.Side);
+            var addresses = map.CardRewards.Except(otherHere?.CardRewards ?? []).ToHashSet();
+            if (addresses.Count > 0)
+                counterparts.AddRange(maps.Where(m => m.Side != map.Side && m.CardRewards.Any(addresses.Contains)));
+        }
+        HighlightNodes(counterparts);
     }
 
     private static void EmptySlot(PanelContainer frame, bool card)
@@ -562,7 +572,12 @@ internal sealed partial class RunComparisonScreen
         var matching = items.Where(i => i.Id == selected.Id).ToArray();
         foreach (var item in matching) Highlight(item);
         var acquisitions = maps.Where(m => matching.Any(i => i.Side == m.Side && i.Floors.Contains(m.Floor)));
-        foreach (var group in acquisitions.GroupBy(m => m.Node))
+        HighlightNodes(acquisitions);
+    }
+
+    private static void HighlightNodes(IEnumerable<MapNode> nodes)
+    {
+        foreach (var group in nodes.GroupBy(m => m.Node))
         {
             var side = group.First().Side;
             group.Key.GetNode<TextureRect>("%Outline").SelfModulate = group.Any(m => m.Side != side) ? Colors.White : side == 0 ? Gold : Blue;
