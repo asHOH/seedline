@@ -137,6 +137,13 @@ internal static class RunComparisonData
 
     internal static string DisplayBuild(JsonObject history) => PlayedBuild(history)?.Split('/')[0] ?? "Unknown";
 
+    internal static string? VersionWarning(JsonObject left, JsonObject right)
+    {
+        var versions = new[] { left, right }.SelectMany(h => h["seedline_comparison"]?["environments"] as JsonArray ?? [])
+            .Select(env => (string?)env?["seedline_version"]).Where(v => !string.IsNullOrWhiteSpace(v)).Distinct().ToArray();
+        return versions.Length > 1 ? $"Seedline version mismatch ({string.Join(", ", versions)})" : null;
+    }
+
     internal static int AscensionGroup(int value) => value switch { 0 => 0, >= 1 and <= 6 => 1, >= 7 and <= 10 => 2, _ => -1 };
 
     internal static string? PlayedBuild(JsonObject history)

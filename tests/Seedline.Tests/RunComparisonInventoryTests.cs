@@ -32,6 +32,22 @@ public class RunComparisonInventoryTests
     }
 
     [Fact]
+    public void EntryDeckFoldsEqualCopiesInFirstSeenOrderButKeepsSavedVariants()
+    {
+        var upgraded = Card("upgraded");
+        upgraded["current_upgrade_level"] = 1;
+        var progressing = Card("progressing");
+        progressing["props"]!["ints"] = new JsonArray(new JsonObject { ["name"] = "Progress", ["value"] = 2 });
+        var slots = RunComparisonInventory.EntryCardSlots(
+            [Card("a"), Card("bash", "CARD.BASH"), Card("b", floor: 5), upgraded, progressing], [Card("c"), Card("d")]);
+        Assert.Equal(4, slots.Length);
+        Assert.Equal(new[] { 0, 2 }, slots[0].A);
+        Assert.Equal(new[] { 0, 1 }, slots[0].B);
+        Assert.Equal(new[] { 1, 3, 4 }, slots.Skip(1).Select(s => Assert.Single(s.A)));
+        Assert.All(slots.Skip(1), s => Assert.Empty(s.B));
+    }
+
+    [Fact]
     public void TransformedAndRemovedCopiesTraceLossWithoutSplittingTheSurvivingStack()
     {
         var h = History("card", Card("kept"));

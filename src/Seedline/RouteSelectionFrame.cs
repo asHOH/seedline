@@ -5,12 +5,17 @@ namespace Seedline;
 internal sealed partial class RouteSelectionFrame : Control
 {
     private Tween? motion;
-    private Color upper, lower;
+    private Rect2 destination;
+    private Color upper, lower, targetTop, targetBottom;
 
     public RouteSelectionFrame() => Draw += DrawFrame;
 
     internal void MoveTo(Rect2 bounds, Color top, Color bottom)
     {
+        if (Visible && destination.IsEqualApprox(bounds) && top == targetTop && bottom == targetBottom) return;
+        destination = bounds;
+        targetTop = top;
+        targetBottom = bottom;
         motion?.Kill();
         if (!Visible)
         {
@@ -25,7 +30,7 @@ internal sealed partial class RouteSelectionFrame : Control
         var from = new Rect2(Position, Size);
         var fromTop = upper;
         var fromBottom = lower;
-        motion = CreateTween().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+        motion = CreateTween().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.InOut);
         motion.TweenMethod(Callable.From<float>(t =>
         {
             Position = from.Position.Lerp(bounds.Position, t);
@@ -33,7 +38,7 @@ internal sealed partial class RouteSelectionFrame : Control
             upper = fromTop.Lerp(top, t);
             lower = fromBottom.Lerp(bottom, t);
             QueueRedraw();
-        }), 0f, 1f, .18);
+        }), 0f, 1f, .72);
     }
 
     internal void Clear()
@@ -44,8 +49,18 @@ internal sealed partial class RouteSelectionFrame : Control
 
     private void DrawFrame()
     {
-        var half = Size.Y / 2;
-        DrawPolyline([new(0, half), Vector2.Zero, new(Size.X, 0), new(Size.X, half)], upper, 3, true);
-        DrawPolyline([new(0, half), new(0, Size.Y), Size, new(Size.X, half)], lower, 3, true);
+        const float radius = 9;
+        const int segments = 6;
+        var points = new List<Vector2> { new(0, Size.Y / 2) };
+        void Corner(Vector2 center, float angle)
+        {
+            for (int i = 0; i <= segments; i++)
+                points.Add(center + Vector2.FromAngle(angle + Mathf.Pi / 2 * i / segments) * radius);
+        }
+        Corner(new(radius, radius), Mathf.Pi);
+        Corner(new(Size.X - radius, radius), -Mathf.Pi / 2);
+        points.Add(new(Size.X, Size.Y / 2));
+        DrawPolyline(points.ToArray(), upper, 3, true);
+        DrawPolyline(points.Select(p => new Vector2(p.X, Size.Y - p.Y)).ToArray(), lower, 3, true);
     }
 }

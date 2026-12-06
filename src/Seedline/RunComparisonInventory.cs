@@ -133,6 +133,16 @@ internal static class RunComparisonInventory
         return slots.OrderBy(Position).ToArray();
     }
 
+    internal static CardSlot[] EntryCardSlots(JsonObject[] left, JsonObject[] right)
+    {
+        int[][] Groups(JsonObject[] deck) => deck.Select((card, index) => (card, index))
+            .GroupBy(c => CardVariant(c.card)).Select(g => g.Select(c => c.index).ToArray()).ToArray();
+        var a = Groups(left);
+        var b = Groups(right);
+        return Enumerable.Range(0, Math.Max(a.Length, b.Length))
+            .Select(i => new CardSlot(a.ElementAtOrDefault(i) ?? [], b.ElementAtOrDefault(i) ?? [])).ToArray();
+    }
+
     private static int[][] CardGroups(Copy[] cards)
     {
         var groups = new Dictionary<string, List<int>>();

@@ -146,8 +146,8 @@ internal sealed partial class RunComparisonScreen
         body.AddThemeConstantOverride("separation", 8);
         body.Draw += () =>
         {
-            if (body.GetChildren().OfType<HBoxContainer>().Any())
-                body.DrawLine(new(body.Size.X / 2, 0), new(body.Size.X / 2, body.Size.Y), new Color("35414e"), 1);
+            if (body.GetChildren().OfType<HBoxContainer>().FirstOrDefault() is { } firstRow)
+                body.DrawLine(new(body.Size.X / 2, firstRow.Position.Y), new(body.Size.X / 2, body.Size.Y), new Color("35414e"), 1);
         };
         body.Resized += body.QueueRedraw;
         scroll.AddChild(body);
@@ -343,6 +343,7 @@ internal sealed partial class RunComparisonScreen
         shared.AddChild(Text(RunComparisonData.DisplayBuild(a.Json), 21, Muted));
         if (a.History.Ascension == b.History.Ascension) shared.AddChild(AscensionBadge(a.History.Ascension.ToString()));
         if (a.History.GameMode == b.History.GameMode) shared.AddChild(Text(a.History.GameMode.ToString(), 21, Muted));
+        if (RunComparisonData.VersionWarning(a.Json, b.Json) is { } warning) shared.AddChild(Text(warning, 21, Gold));
         if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : "Unknown modifier")), 21, Muted));
         Summary(a, b, Gold, leftSummary);
         Summary(b, a, Blue, rightSummary);
@@ -369,20 +370,42 @@ internal sealed partial class RunComparisonScreen
         if (!atEntry) selectionFrame.Clear();
         var first = a.Entry(floorA);
         var second = b.Entry(floorB);
-        if (atEntry)
+        if (!atEntry)
         {
-            var bar = Row(14);
-            body.AddChild(bar);
-            string Caption(int? floor, CheckpointInventory? inventory) => floor == null ? "No node" :
-                inventory == null ? $"Floor {floor} · entry not recorded" : $"Entering floor {floor}";
-            bar.AddChild(Text(Caption(floorA, first), 22, Gold));
-            bar.AddChild(Text(Caption(floorB, second), 22, Blue));
-            var reset = new Godot.Button { Name = "FinalInventory", Text = "Final inventory" };
-            StyleButton(reset, Muted);
-            reset.Pressed += () => { selectedRoom = null; RenderInventory(a, b); };
-            bar.AddChild(reset);
+            var final = Text("Final", 34, Colors.White);
+            final.HorizontalAlignment = HorizontalAlignment.Center;
+            body.AddChild(final);
         }
-        else if (Floors(a.History) == 0 || Floors(b.History) == 0)
+        else
+        {
+            var floors = string.Join(" / ", new[] { floorA, floorB }.OfType<int>().Distinct());
+            var heading = new Godot.Button
+            {
+                Name = "InventoryFloor", Text = floors, AccessibilityName = $"Floor {floors}, show final inventory",
+                Icon = GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_floor.tres"),
+                SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter, MouseDefaultCursorShape = Control.CursorShape.PointingHand
+            };
+            StyleButton(heading);
+            heading.AddThemeConstantOverride("icon_max_width", 34);
+            heading.AddThemeFontSizeOverride("font_size", 34);
+            heading.AddThemeColorOverride("font_color", Colors.White);
+            heading.Pressed += () => { selectedRoom = null; RenderInventory(a, b); };
+            body.AddChild(heading);
+
+            if (first == null || second == null)
+            {
+                var notes = Row(0);
+                body.AddChild(notes);
+                foreach (var (floor, entry, color) in new[] { (floorA, first, Gold), (floorB, second, Blue) })
+                {
+                    var note = Text(floor == null ? "No node" : entry == null ? "Entry not recorded" : "", 22, color);
+                    note.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                    note.HorizontalAlignment = HorizontalAlignment.Center;
+                    notes.AddChild(note);
+                }
+            }
+        }
+        if (!atEntry && (Floors(a.History) == 0 || Floors(b.History) == 0))
         {
             var last = Pair();
             body.AddChild(last);
@@ -398,8 +421,7 @@ internal sealed partial class RunComparisonScreen
         Relics(b, 1, Blue, relics, relicSlots, atEntry ? second?.Relics ?? [] : null);
         var decks = Pair();
         body.AddChild(decks);
-        var cardSlots = atEntry ? Positions(first?.Deck.Length ?? 0, second?.Deck.Length ?? 0)
-            .Select(s => new RunComparisonInventory.CardSlot(s.A is int x ? [x] : [], s.B is int y ? [y] : [])).ToArray() : RunComparisonInventory.AlignCards(a.Json, b.Json);
+        var cardSlots = atEntry ? RunComparisonInventory.EntryCardSlots(first?.Deck ?? [], second?.Deck ?? []) : RunComparisonInventory.AlignCards(a.Json, b.Json);
         Deck(a, 0, Gold, decks, cardSlots, atEntry ? first?.Deck ?? [] : null);
         decks.AddChild(InventoryHeading("Deck", atEntry ? first?.Deck.Length : a.History.Players[0].Deck.Count(), atEntry ? second?.Deck.Length : b.History.Players[0].Deck.Count()));
         Deck(b, 1, Blue, decks, cardSlots, atEntry ? second?.Deck ?? [] : null);

@@ -187,7 +187,7 @@ public static class Probe
                 await Hover(map, "boots-branch");
                 await CheckRoomDrag();
                 Click(map.GetGlobalRect().GetCenter()); await Delay(.3);
-                Check(Descendants(screen).OfType<Label>().Count(l => l.Text.Contains("entry not recorded")) == 2 &&
+                Check(Descendants(screen).OfType<Label>().Count(l => l.Text == "Entry not recorded") == 2 &&
                     !Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "legacy histories never show a final deck as a checkpoint deck");
                 Click(map.GetGlobalRect().GetCenter()); await Delay(.3);
                 Check(Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "clicking the selected floor again restores the final deck");
@@ -206,17 +206,22 @@ public static class Probe
                 Control Named(string name) => Descendants(screen).OfType<Control>().Single(n => n.Name == name);
                 async Task Visit(string name, int floor)
                 {
-                    ClickControl(Named(name)); await Delay(.35);
+                    ClickControl(Named(name)); await Delay(.9);
+                    var heading = (Button)Named("InventoryFloor");
+                    var relicHeading = Named("RelicsHeading").GetGlobalRect();
+                    Check(heading.Text == floor.ToString() && heading.Icon != null && heading.GetGlobalRect().End.Y <= relicHeading.Position.Y &&
+                        Math.Abs(heading.GetGlobalRect().GetCenter().X - relicHeading.GetCenter().X) < 1, $"floor {floor} heading centered above relics");
                     foreach (var side in new[] { 0, 1 })
                     {
                         var saved = CheckpointInventories.ReadHistory(histories[side]["seedline_comparison"]!.AsObject())
                             .Last(s => s.Floor == floor && s.Kind == "entry");
-                        var deck = Descendants(Named($"CardSlots{side}")).OfType<NDeckHistoryEntry>().Select(c => c.Card).ToArray();
-                        Check(deck.Select(c => (c.Id.ToString(), c.CurrentUpgradeLevel)).SequenceEqual(
-                            saved.Deck.Select(c => ((string)c["id"]!, (int?)c["current_upgrade_level"] ?? 0))), $"floor {floor} run {side} shows the entry deck in saved order");
+                        var deck = Descendants(Named($"CardSlots{side}")).OfType<NDeckHistoryEntry>().ToArray();
+                        var expected = saved.Deck.GroupBy(c => ((string)c["id"]!, (int?)c["current_upgrade_level"] ?? 0));
+                        Check(deck.Select(c => ((c.Card.Id.ToString(), c.Card.CurrentUpgradeLevel), c.Get("_amount").AsInt32()))
+                            .SequenceEqual(expected.Select(g => (g.Key, g.Count()))), $"floor {floor} run {side} folds equal cards in saved order");
                         var relics = Descendants(Named($"RelicSlots{side}")).OfType<NRelic>().Select(r => r.Model).ToArray();
                         Check(relics.Select(r => r.Id.ToString()).SequenceEqual(saved.Relics.Select(r => (string)r["id"]!)) &&
-                            ((Label)Named($"DeckCount{side}")).Text == deck.Length.ToString() && ((Label)Named($"RelicsCount{side}")).Text == relics.Length.ToString(),
+                            ((Label)Named($"DeckCount{side}")).Text == saved.Deck.Length.ToString() && ((Label)Named($"RelicsCount{side}")).Text == relics.Length.ToString(),
                             $"floor {floor} run {side} shows entry relics and counts");
                         var boots = relics.OfType<MegaCrit.Sts2.Core.Models.Relics.WingedBoots>().SingleOrDefault();
                         if (boots != null)
@@ -241,8 +246,8 @@ public static class Probe
                 bool Edge(float y, string color) => Enumerable.Range(-2, 5).Any(dy =>
                     pixels.GetPixel((int)(rect.GetCenter().X * scale), (int)(y * scale) + dy).IsEqualApprox(new Color(color)));
                 Check(Edge(rect.Position.Y, "dfb35c") && Edge(rect.End.Y, "67c7d8"), "the rendered frame has a gold upper edge and a blue lower edge");
-                ClickControl(Named("FinalInventory")); await Delay(.3);
-                Check(!marker.Visible && !Descendants(screen).Any(n => n.Name == "FinalInventory") &&
+                ClickControl(Named("InventoryFloor")); await Delay(.3);
+                Check(!marker.Visible && Descendants(screen).OfType<Label>().Count(l => l.Text == "Final") == 1 &&
                     ((Label)Named("DeckCount0")).Text == histories[0]["players"]![0]!["deck"]!.AsArray().Count.ToString(), "final inventory resets the checkpoint view");
                 await Finish(history); return;
             }
@@ -373,6 +378,11 @@ public static class Probe
             }
             if (scenario == "observations")
             {
+                var header = screen.FindChild("ComparisonMetadata", true, false)!.GetChildren().OfType<Label>().ToList();
+                var mode = header.Single(l => l.Text == "Standard");
+                var warning = header.Single(l => l.Text == "Seedline version mismatch (0.1.12, 0.1.10)");
+                Check(warning.GetIndex() == mode.GetIndex() + 1 && warning.GlobalPosition.X >= mode.GetGlobalRect().End.X,
+                    "the played Seedline version mismatch appears just right of Standard");
                 var inspect = await Observations(screen, files);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify either generation of history");
                 await Finish(history, inspect); return;
