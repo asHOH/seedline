@@ -120,6 +120,26 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void PotionBeltsPreserveSlotsAndCarryForwardOnlyAtRecordedCheckpoints()
+    {
+        var live = Started();
+        Assert.False(live.ToJson().ContainsKey("potion_belts"));
+        live.RecordPotionBelt(3, "entry", [null, null]);
+        live.RecordPotionBelt(3, "ancient", [null, null, null]);
+        live.RecordPotionBelt(4, "entry", ["POTION.A", null, "POTION.A"]);
+        var checkpoint = Read(live.ToJson());
+        live.RecordPotionBelt(4, "victory", ["POTION.A", null, null]);
+        checkpoint.RecordPotionBelt(4, "victory", [null, null, "POTION.A"]);
+        var restored = Read(checkpoint.ToJson());
+        restored.RecordPotionBelt(5, "entry", [null, null, "POTION.A"]);
+        restored.RecordPotionBelt(5, "victory", [null, null, "POTION.A"]);
+        restored.RecordPotionBelt(6, "entry", ["POTION.A", null, "POTION.A"]);
+        var history = restored.ToHistory(Guid.NewGuid(), 1);
+        Assert.Equal("""[[3,"entry",[null,null]],[3,"ancient",[null,null,null]],[4,"entry",["POTION.A",null,"POTION.A"]],[4,"victory",[null,null,"POTION.A"]],[5,"entry"],[5,"victory"],[6,"entry",["POTION.A",null,"POTION.A"]]]""",
+            history["potion_belts"]!.ToJsonString());
+    }
+
+    [Fact]
     public void WingedBootsUsesFollowTheRestoredCheckpointIntoHistory()
     {
         var live = Started();
@@ -157,6 +177,14 @@ public sealed class ComparisonTests
     }
 
     [Theory]
+    [InlineData("potion_belts", "null")]
+    [InlineData("potion_belts", "[]")]
+    [InlineData("potion_belts", """[[0,"entry",[]]]""")]
+    [InlineData("potion_belts", """[[2,"victory"]]""")]
+    [InlineData("potion_belts", """[[1,"entry",[""]]]""")]
+    [InlineData("potion_belts", """[[1,"entry",[false]]]""")]
+    [InlineData("potion_belts", """[[1,"shop",[]]]""")]
+    [InlineData("potion_belts", """[[2,"victory",[]],[1,"entry"]]""")]
     [InlineData("reload_locations", "null")]
     [InlineData("reload_locations", "[]")]
     [InlineData("reload_locations", "[[0,\"entry\",1]]")]

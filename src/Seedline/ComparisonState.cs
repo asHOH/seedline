@@ -94,6 +94,16 @@ internal sealed class ComparisonState
             floors[index] = new JsonArray(entry.GetValue<long>(), seconds);
     }
 
+    internal void RecordPotionBelt(int floor, string checkpoint, string?[] slots)
+    {
+        var rows = (data["potion_belts"] ??= new JsonArray()).AsArray();
+        var previous = rows.LastOrDefault(r => r is JsonArray { Count: 3 })?[2];
+        var belt = new JsonArray(slots.Select(s => (JsonNode?)s).ToArray());
+        var row = new JsonArray(floor, checkpoint);
+        if (!JsonNode.DeepEquals(belt, previous)) row.Add(belt);
+        rows.Add(row);
+    }
+
     internal JsonObject RecordMenu(JsonArray at, JsonArray options)
     {
         var menu = new JsonObject { ["at"] = at, ["options"] = options };
@@ -187,13 +197,27 @@ internal sealed class ComparisonState
                         (page.TryGetPropertyValue("chosen", out var chosen) && (uint)chosen!.GetValue<int>() >= options.Count))
                         throw new InvalidDataException("Invalid event menu.");
             }
+            if (root.TryGetPropertyValue("potion_belts", out var belts))
+            {
+                if (belts is not JsonArray { Count: > 0 } rows || rows[0] is not JsonArray { Count: 3 })
+                    throw new InvalidDataException("Expected an initial potion belt.");
+                var minimumFloor = 1;
+                foreach (var row in rows)
+                {
+                    if (row is not JsonArray { Count: 2 or 3 } record || record[0]!.GetValue<int>() < minimumFloor ||
+                        !IsCheckpointKind(record[1]) ||
+                        (record.Count == 3 && (record[2] is not JsonArray slots || slots.Any(s => s != null && !IsName(s)))))
+                        throw new InvalidDataException("Invalid potion belt checkpoint.");
+                    minimumFloor = record[0]!.GetValue<int>();
+                }
+            }
             if (root.TryGetPropertyValue("reload_locations", out var reloads))
             {
                 if (reloads is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected reload locations.");
                 var locations = new HashSet<(int, string)>();
                 foreach (var row in rows)
                     if (row is not JsonArray { Count: 3 } || row[0]!.GetValue<int>() < 1 || row[2]!.GetValue<int>() < 1 ||
-                        row[1]!.GetValue<string>() is not ("entry" or "victory" or "ancient") ||
+                        !IsCheckpointKind(row[1]) ||
                         !locations.Add((row[0]!.GetValue<int>(), row[1]!.GetValue<string>())))
                         throw new InvalidDataException("Invalid reload location.");
             }
@@ -206,6 +230,7 @@ internal sealed class ComparisonState
     }
 
     private static bool IsTime(JsonNode? node) => node is JsonValue value && value.TryGetValue<long>(out _);
+    private static bool IsCheckpointKind(JsonNode? node) => node?.GetValue<string>() is "entry" or "victory" or "ancient";
     private static bool IsName(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var name) && !string.IsNullOrEmpty(name);
 
     private static void ValidateOffer(JsonNode? node, int index)
