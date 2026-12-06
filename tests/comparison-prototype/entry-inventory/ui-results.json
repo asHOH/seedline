@@ -1,0 +1,28 @@
+{
+  "status": "passed",
+  "error": null,
+  "checks": [
+    "rendered game",
+    "loaded the real histories for this scenario",
+    "history entry button visible",
+    "comparison reuses the native Share button and label",
+    "comparison entry uses a green native button with no disabled slash",
+    "comparison entry enlarged and share arrow removed",
+    "the comparison button and label scale up 20% from the bottom right",
+    "history-entry screenshot",
+    "floor 1 run 0 shows the entry deck in saved order",
+    "floor 1 run 0 shows entry relics and counts",
+    "floor 1 run 1 shows the entry deck in saved order",
+    "floor 1 run 1 shows entry relics and counts",
+    "floor 7 run 0 shows the entry deck in saved order",
+    "floor 7 run 0 shows entry relics and counts",
+    "floor 7 run 0 restores the recorded Boots counter",
+    "floor 7 run 1 shows the entry deck in saved order",
+    "floor 7 run 1 shows entry relics and counts",
+    "floor 7 run 1 restores the recorded Boots counter",
+    "entry-floor-seven screenshot",
+    "final inventory resets the checkpoint view",
+    "comparison left open for manual inspection",
+    "interactive screenshot"
+  ]
+}

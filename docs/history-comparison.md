@@ -34,6 +34,8 @@ Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Da
 - Show each run's total reload count and the recorded counts by floor and checkpoint. Leave unlocated reloads in the total.
 - Align native potion slots to the right of gold on the corresponding HP/gold total row, above or below the signed changes. Omit the Entry, Victory and Ancient checkpoint labels. Show an unchanged belt once. Keep both belts if capacity, contents or slot order changes, or if a recorded combat use or grant occurs between them. Keep each timer and reload count on its own checkpoint row. Leave unrecorded checkpoint belts unknown.
 - If main-menu abandonment leaves an entry checkpoint beyond the recorded route, show its belt as the last checkpoint without marking the destination visited. If no room was visited, show it above that run's inventory.
+- Click a map node to compare both runs on entering that route position, before room effects or rewards. Click the same position again or choose Final inventory to return. For each recorded entry, show the ordered permanent deck and relics and their counts, including saved progress and relic counters. Keep copies with different saved properties separately inspectable. Count cards held by a relic only in that relic, not in the deck.
+- Leave unrecorded checkpoints unknown. If the inventory timeline is unreadable, omit all checkpoint inventories for that run and keep the final inventory from vanilla history.
 - Preserve differences in upgrades, enchantments and other gameplay-relevant saved card properties.
 - Omit final HP, gold and potions, and card/relic category counts. These omissions affect display only. Preserve saved data and room details.
 

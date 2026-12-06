@@ -186,6 +186,52 @@ public static class Probe
                     "the selected runs branched in Act 1");
                 await Hover(map, "boots-branch");
                 await CheckRoomDrag();
+                Click(map.GetGlobalRect().GetCenter()); await Delay(.3);
+                Check(Descendants(screen).OfType<Label>().Count(l => l.Text.Contains("entry not recorded")) == 2 &&
+                    !Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "legacy histories never show a final deck as a checkpoint deck");
+                Click(map.GetGlobalRect().GetCenter()); await Delay(.3);
+                Check(Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "clicking the selected floor again restores the final deck");
+                await Finish(history); return;
+            }
+            if (scenario == "entry-inventory")
+            {
+                var histories = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
+                void ClickControl(Control control)
+                {
+                    var at = control.GetGlobalRect().GetCenter();
+                    Move(at);
+                    foreach (var down in new[] { true, false }) PointerViewport.PushInput(new InputEventMouseButton {
+                        Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down }, true);
+                }
+                Control Named(string name) => Descendants(screen).OfType<Control>().Single(n => n.Name == name);
+                async Task Visit(string name, int floor)
+                {
+                    ClickControl(Named(name)); await Delay(.35);
+                    foreach (var side in new[] { 0, 1 })
+                    {
+                        var saved = CheckpointInventories.ReadHistory(histories[side]["seedline_comparison"]!.AsObject())
+                            .Last(s => s.Floor == floor && s.Kind == "entry");
+                        var deck = Descendants(Named($"CardSlots{side}")).OfType<NDeckHistoryEntry>().Select(c => c.Card).ToArray();
+                        Check(deck.Select(c => (c.Id.ToString(), c.CurrentUpgradeLevel)).SequenceEqual(
+                            saved.Deck.Select(c => ((string)c["id"]!, (int?)c["current_upgrade_level"] ?? 0))), $"floor {floor} run {side} shows the entry deck in saved order");
+                        var relics = Descendants(Named($"RelicSlots{side}")).OfType<NRelic>().Select(r => r.Model).ToArray();
+                        Check(relics.Select(r => r.Id.ToString()).SequenceEqual(saved.Relics.Select(r => (string)r["id"]!)) &&
+                            ((Label)Named($"DeckCount{side}")).Text == deck.Length.ToString() && ((Label)Named($"RelicsCount{side}")).Text == relics.Length.ToString(),
+                            $"floor {floor} run {side} shows entry relics and counts");
+                        var boots = relics.OfType<MegaCrit.Sts2.Core.Models.Relics.WingedBoots>().SingleOrDefault();
+                        if (boots != null)
+                            Check(boots.TimesUsed == ((int?)saved.Relics.Single(r => (string)r["id"]! == "RELIC.WINGED_BOOTS")["props"]?["ints"]?
+                                .AsArray().FirstOrDefault(x => (string?)x?["name"] == "TimesUsed")?["value"] ?? 0),
+                                $"floor {floor} run {side} restores the recorded Boots counter");
+                    }
+                }
+                await Visit("SharedMap_0_0", 1);
+                await Visit("MapHover0_0_6", 7);
+                Move(new(20, 20)); await Delay(.5);
+                await Screenshot("entry-floor-seven");
+                ClickControl(Named("FinalInventory")); await Delay(.3);
+                Check(!Descendants(screen).Any(n => n.Name == "FinalInventory") &&
+                    ((Label)Named("DeckCount0")).Text == histories[0]["players"]![0]!["deck"]!.AsArray().Count.ToString(), "final inventory resets the checkpoint view");
                 await Finish(history); return;
             }
             if (scenario == "sweep")

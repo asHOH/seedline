@@ -8,6 +8,7 @@ internal sealed class ComparisonState
 {
     internal const int SchemaVersion = 1;
     private readonly JsonObject data;
+    private CheckpointInventories? inventories;
     internal JsonArray Offers => data["offers"]!.AsArray();
     internal bool Complete => data["complete"]!.GetValue<bool>();
 
@@ -133,6 +134,10 @@ internal sealed class ComparisonState
         rows.Add(row);
     }
 
+    internal void RecordInventory(int floor, string checkpoint, IEnumerable<JsonObject> deck, IEnumerable<JsonObject> relics,
+        ComparisonState snapshot) =>
+        (inventories ??= new CheckpointInventories(data)).Record(floor, checkpoint, deck, relics, snapshot.data);
+
     internal JsonObject RecordMenu(JsonArray at, JsonArray options)
     {
         var menu = new JsonObject { ["at"] = at, ["options"] = options };
@@ -239,6 +244,7 @@ internal sealed class ComparisonState
                 }
             }
             for (var index = 0; index < offers.Count; index++) ValidateOffer(offers[index], index);
+            if (root.TryGetPropertyValue("inventories", out var inventory)) CheckpointInventories.Validate(inventory);
             if (root.TryGetPropertyValue("event_menus", out var menus))
             {
                 if (menus is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected event menus.");

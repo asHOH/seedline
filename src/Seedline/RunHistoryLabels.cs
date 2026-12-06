@@ -24,6 +24,9 @@ internal static class RunHistoryLabels
 
     internal static bool IsSeedline(RunHistory history) => marked.TryGetValue(history, out _);
 
+    internal static CheckpointInventory[] Inventories(RunHistory history) =>
+        comparisons.TryGetValue(history, out var data) ? CheckpointInventories.ReadHistory(data) : [];
+
     private static RunHistory Mark(RunHistory history, SerializableRun run)
     {
         if (RunCheckpoints.Find(run) is { } state)

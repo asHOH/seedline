@@ -1,6 +1,7 @@
 using HarmonyLib;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models.Relics;
@@ -133,6 +134,8 @@ internal static class ComparisonLifecycle
             var milliseconds = snapshot.Comparison.CheckpointMilliseconds;
             var slots = new string?[player.MaxPotionSlotCount];
             foreach (var potion in player.Potions) slots[potion.SlotIndex] = potion.Id!.ToString();
+            live.RecordInventory(location.Floor, location.Kind, player.Deck.Select(InventoryItem),
+                player.Relics.Select(InventoryItem), snapshot.Comparison);
             foreach (var state in new[] { live, snapshot.Comparison })
             {
                 state.RecordPotionBelt(location.Floor, location.Kind, slots);
@@ -141,5 +144,8 @@ internal static class ComparisonLifecycle
             }
             return save;
         }
+
+        private static JsonObject InventoryItem<T>(T item) where T : class =>
+            InventoryProjection.Clean(JsonSerializer.SerializeToNode(item, JsonSerializationUtility.GetTypeInfo<T>())!.AsObject());
     }
 }
