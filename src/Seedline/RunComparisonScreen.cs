@@ -148,7 +148,7 @@ internal sealed class RunComparisonScreen
         hotkeys.PushHotkeyPressedBinding(MegaInput.pauseAndBack, root, Close);
         root.TreeExiting += () =>
         {
-            ClearSharedRoom();
+            ClearRoomDetails();
             hotkeys.RemoveHotkeyPressedBinding(MegaInput.cancel, root, Close);
             hotkeys.RemoveHotkeyPressedBinding(MegaInput.pauseAndBack, root, Close);
             hotkeys.RemoveBlockingScreen(root);
@@ -172,7 +172,7 @@ internal sealed class RunComparisonScreen
 
     private void Close()
     {
-        ClearSharedRoom();
+        ClearRoomDetails();
         NHoverTipSet.Clear();
         root.QueueFree();
         parent.GrabFocus();
@@ -214,7 +214,7 @@ internal sealed class RunComparisonScreen
 
     private void Refresh()
     {
-        ClearSharedRoom();
+        ClearRoomDetails();
         NHoverTipSet.Clear();
         foreach (var child in shared.GetChildren()) { shared.RemoveChild(child); child.QueueFree(); }
         foreach (var child in body.GetChildren()) { body.RemoveChild(child); child.QueueFree(); }
@@ -326,55 +326,45 @@ internal sealed class RunComparisonScreen
         canvas.SetMeta("single_row", singleRow);
         var edges = new Node2D();
         canvas.AddChild(edges);
-        var positions = new Dictionary<(int Side, int Index), Control>();
-        var nodePositions = new Dictionary<(int Side, int Index), NMapPointHistoryEntry>();
-        NMapPointHistoryEntry Add(SavedRun run, int side, int index, int slot)
+        var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node)>();
+        void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
         {
-            var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1;
-            var node = NMapPointHistoryEntry.Create(run.History, run.History.MapPointHistory[act][index], floor);
+            var (run, side, index) = entries[0];
+            int Floor(SavedRun r, int i) => r.History.MapPointHistory.Take(act).Sum(p => p.Count) + i + 1;
+            var node = NMapPointHistoryEntry.Create(run.History, run.History.MapPointHistory[act][index], Floor(run, index));
             node.Name = $"Map{side}_{act}_{index}";
+            node.MouseFilter = Control.MouseFilterEnum.Ignore;
+            node.FocusMode = Control.FocusModeEnum.None;
             canvas.AddChild(node);
             node.SetPlayer(run.History.Players[0]);
             node.PivotOffset = Vector2.Zero;
             node.Scale = Vector2.One * .9f;
-            node.MouseDefaultCursorShape = Control.CursorShape.Help;
-            var map = new MapNode(side, act, floor, node);
-            maps.Add(map);
-            node.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightMap(map)));
-            node.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
-            nodePositions[(side, slot)] = node;
-            return node;
+            foreach (var entry in entries)
+                maps.Add(new(entry.Side, act, Floor(entry.Run, entry.Index), node));
+            var hover = new Control
+            {
+                Name = entries.Length == 2 ? $"SharedMap_{act}_{slot}" : $"MapHover{side}_{act}_{index}",
+                Size = new(54, 54),
+                FocusMode = Control.FocusModeEnum.All,
+                MouseDefaultCursorShape = Control.CursorShape.Help
+            };
+            canvas.AddChild(hover);
+            positions.Add((side, slot, hover, node));
+            void Focus() { HighlightMap(node); ShowRoomDetails(hover, act, entries); }
+            void Unfocus() { ClearRoomDetails(); ResetHighlights(); }
+            hover.MouseEntered += Focus;
+            hover.FocusEntered += Focus;
+            hover.MouseExited += Unfocus;
+            hover.FocusExited += Unfocus;
         }
         foreach (var column in columns)
         {
-            var i = column.Index;
             if (column.Shared)
-            {
-                var node = Add(a, 0, column.A!.Value, i);
-                maps.Add(new(1, act, b.History.MapPointHistory.Take(act).Sum(p => p.Count) + column.B!.Value + 1, node));
-                nodePositions[(1, i)] = node;
-                node.MouseFilter = Control.MouseFilterEnum.Ignore;
-                node.FocusMode = Control.FocusModeEnum.None;
-                var hover = new Control
-                {
-                    Name = $"SharedMap_{act}_{i}",
-                    Size = new(54, 54),
-                    FocusMode = Control.FocusModeEnum.All,
-                    MouseDefaultCursorShape = Control.CursorShape.Help
-                };
-                canvas.AddChild(hover);
-                positions[(0, i)] = positions[(1, i)] = hover;
-                void Focus() { HighlightMap(maps.First(m => m.Node == node)); ShowSharedRoom(hover, a, b, act, column.A.Value, column.B.Value); }
-                void Unfocus() { ClearSharedRoom(); ResetHighlights(); }
-                hover.MouseEntered += Focus;
-                hover.FocusEntered += Focus;
-                hover.MouseExited += Unfocus;
-                hover.FocusExited += Unfocus;
-            }
+                Add(column.Index, (a, 0, column.A!.Value), (b, 1, column.B!.Value));
             else
             {
-                if (column.A is { } ai) positions[(0, i)] = Add(a, 0, ai, i);
-                if (column.B is { } bi) positions[(1, i)] = Add(b, 1, bi, i);
+                if (column.A is { } ai) Add(column.Index, (a, 0, ai));
+                if (column.B is { } bi) Add(column.Index, (b, 1, bi));
             }
         }
         void Arrange()
@@ -386,10 +376,10 @@ internal sealed class RunComparisonScreen
             Vector2 Center(int side, int i, bool path = false) => new(27 + i * gap,
                 middleY + (columns[i].Shared || path && SharedPath(i) ? 0 :
                     (side == 0 ? -1 : 1) * (columns[i].DifferentResolution ? 18 : 23)));
-            foreach (var (key, control) in positions)
+            foreach (var (side, slot, hover, node) in positions)
             {
-                control.Position = Center(key.Side, key.Index) - new Vector2(27, 29);
-                nodePositions[key].Position = control.Position;
+                hover.Position = Center(side, slot) - new Vector2(27, 29);
+                node.Position = hover.Position;
             }
             for (var side = 0; side < 2; side++)
             {
@@ -419,33 +409,48 @@ internal sealed class RunComparisonScreen
         Callable.From(Arrange).CallDeferred();
     }
 
-    private Control? sharedRoom;
+    private Control? roomDetails;
 
-    private void ClearSharedRoom()
+    private void ClearRoomDetails()
     {
-        sharedRoom?.QueueFree();
-        sharedRoom = null;
+        roomDetails?.QueueFree();
+        roomDetails = null;
     }
 
-    private void ShowSharedRoom(Control owner, SavedRun a, SavedRun b, int act, int indexA, int indexB)
+    private void ShowRoomDetails(Control owner, int act, (SavedRun Run, int Side, int Index)[] entries)
     {
-        ClearSharedRoom();
+        ClearRoomDetails();
         NHoverTipSet.Clear();
         var tip = Row(12);
-        tip.Name = "SharedRoomDetails";
+        tip.Name = "RoomDetails";
         tip.MouseFilter = Control.MouseFilterEnum.Ignore;
-        sharedRoom = tip;
+        roomDetails = tip;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
-        foreach (var (run, side) in new[] { (a, 0), (b, 1) })
+        foreach (var (run, side, index) in entries)
         {
-            var index = side == 0 ? indexA : indexB;
-            var room = NMapPointHistoryHoverTip.Create(run.History.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1,
-                run.History.Players[0].Id, run.History.MapPointHistory[act][index], run.History.GameMode);
+            var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1;
+            var point = run.History.MapPointHistory[act][index];
+            var playerId = run.History.Players[0].Id;
+            var room = NMapPointHistoryHoverTip.Create(floor, playerId, point, run.History.GameMode);
             room.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
             tip.AddChild(room);
+            var stats = point.GetEntry(playerId);
+            var metrics = Row(14);
+            metrics.Name = "RoomMetrics";
+            metrics.AddChild(Metric("top_bar_floor", floor.ToString(), "Floor", Muted));
+            metrics.AddChild(Metric("top_bar_heart", $"{stats.CurrentHp}/{stats.MaxHp}", "HP", new Color("ff8a84")));
+            metrics.AddChild(Metric("top_bar_gold", stats.CurrentGold.ToString(), "Gold", Gold));
+            var title = room.GetNode<Control>("%Title");
+            title.GetParent().AddChild(metrics);
+            title.GetParent().MoveChild(metrics, title.GetIndex());
+            title.Hide();
+            room.GetNode<Control>("%PlayerStats").Hide();
+
             var color = side == 0 ? Gold : Blue;
+            var fill = Ink.Lerp(color, .17f);
             var backdrop = new Godot.Panel { MouseFilter = Control.MouseFilterEnum.Ignore };
-            backdrop.AddThemeStyleboxOverride("panel", Panel(Ink.Lerp(color, .17f), color, 2));
+            backdrop.AddThemeStyleboxOverride("panel", Panel(new Color(fill, .7f), fill.Lerp(color, .48f), 4));
+            room.GetNode<Control>("Shadow").Hide();
             var nativeBg = room.GetNode<Control>("Bg");
             nativeBg.Hide();
             room.AddChild(backdrop);
@@ -535,11 +540,11 @@ internal sealed class RunComparisonScreen
         }
     }
 
-    private void HighlightMap(MapNode selected)
+    private void HighlightMap(NMapPointHistoryEntry selected)
     {
         ResetHighlights();
-        selected.Node.Highlight();
-        foreach (var map in maps.Where(m => m.Node == selected.Node))
+        selected.Highlight();
+        foreach (var map in maps.Where(m => m.Node == selected))
             foreach (var item in items.Where(i => i.Side == map.Side && i.Floors.Contains(map.Floor))) Highlight(item);
     }
 

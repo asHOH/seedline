@@ -156,15 +156,11 @@ public static class Probe
             Check(Enumerable.Range(0, menu.ItemCount).All(i => menu.GetItemIconMaxWidth(i) == 28) && menu.Size.Y < 150, "selector popup icons and rows remain compact");
             await Screenshot("selector-menu");
             ((OptionButton)summaries[0].GetParent()).GetPopup().Hide();
-            await Hover(upper, "different-resolution-hover");
-            await Hover(all.OfType<NMapPointHistoryEntry>().First(c => c.Name.ToString() == "Map0_0_6"), "map-hover");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_1_5"), "different-resolution-hover");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_6"), "map-hover");
+            CheckRoomDetails((recorded[0], 0, 0, 6));
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_15"), "shared-room-hover");
-            var rooms = Descendants(Tree.Root).OfType<NMapPointHistoryHoverTip>().Where(c => c.IsVisibleInTree()).OrderBy(c => c.GlobalPosition.X).ToArray();
-            Check(rooms.Length == 2, "shared campfire hover preserves both room histories");
-            var backgrounds = rooms.Select(r => (StyleBoxFlat)r.GetChildren().OfType<Panel>().Single(p => p.IsVisibleInTree()).GetThemeStylebox("panel")).ToArray();
-            Check(backgrounds[0].BorderColor == new Color("dfbb72") && backgrounds[1].BorderColor == new Color("82cbd8") &&
-                backgrounds[0].BgColor.R > backgrounds[0].BgColor.B && backgrounds[1].BgColor.B > backgrounds[1].BgColor.R &&
-                !Descendants(rooms[0].GetParent()).OfType<Label>().Any(l => l.Text is "A" or "B"), "room details distinguish runs by background and border without letter labels");
+            CheckRoomDetails((recorded[0], 0, 0, 15), (recorded[1], 1, 0, 15));
             Move(new(20, 20));
             var scroll = all.OfType<ScrollContainer>().Single(c => c.Name == "ComparisonScroll");
             var relic = all.OfType<NClickableControl>().Single(c => c.Name == "Relic0_BOOK_OF_FIVE_RINGS");
@@ -291,7 +287,33 @@ public static class Probe
         await CheckFrozen(screen);
         await Hover(all.OfType<Control>().Single(c => c.Name == $"SharedMap_2_{cols.Length - 2}"), "first-boss-hover");
         Check(Descendants(Tree.Root).OfType<NMapPointHistoryHoverTip>().Count(c => c.IsVisibleInTree()) == 2, "first boss hover preserves both histories");
-        await Hover(all.OfType<NMapPointHistoryEntry>().Single(c => c.Name == $"Map1_2_{cols[^1].B}"), "second-boss-hover");
+        await Hover(all.OfType<Control>().Single(c => c.Name == $"MapHover1_2_{cols[^1].B}"), "second-boss-hover");
+        CheckRoomDetails((records[1], 1, 2, cols[^1].B!.Value));
+    }
+
+    private static void CheckRoomDetails(params (System.Text.Json.Nodes.JsonObject Run, int Side, int Act, int Index)[] expected)
+    {
+        var rooms = Descendants(Tree.Root).OfType<NMapPointHistoryHoverTip>().Where(c => c.IsVisibleInTree()).OrderBy(c => c.GlobalPosition.X).ToArray();
+        Check(rooms.Length == expected.Length, $"hover shows exactly {expected.Length} room histories");
+        foreach (var (room, entry) in rooms.Zip(expected))
+        {
+            var acts = entry.Run["map_point_history"]!.AsArray();
+            var floor = acts.Take(entry.Act).Sum(a => a!.AsArray().Count) + entry.Index + 1;
+            var stats = acts[entry.Act]![entry.Index]!["player_stats"]![0]!;
+            var row = Descendants(room).OfType<HBoxContainer>().Single(c => c.Name == "RoomMetrics");
+            var labels = Descendants(row).OfType<Label>().ToArray();
+            var icons = Descendants(row).OfType<TextureRect>().Select(t => t.Texture.ResourcePath.Split('/').Last()).ToArray();
+            Check(icons.SequenceEqual(new[] { "top_bar_floor.tres", "top_bar_heart.tres", "top_bar_gold.tres" }) &&
+                labels.Select(c => c.GlobalPosition.Y).Distinct().Count() == 1 &&
+                labels.Select(c => c.Text).SequenceEqual(new[] { floor.ToString(), $"{stats["current_hp"]}/{stats["max_hp"]}", stats["current_gold"]!.ToString() }) &&
+                !room.GetNode<Control>("%Title").Visible && !room.GetNode<Control>("%PlayerStats").Visible,
+                $"run {entry.Side} floor {floor} shows the saved floor, HP and gold in one icon row");
+            var style = (StyleBoxFlat)room.GetChildren().OfType<Panel>().Single(p => p.IsVisibleInTree()).GetThemeStylebox("panel");
+            var runColor = new Color(entry.Side == 0 ? "dfbb72" : "82cbd8");
+            var fill = new Color("121b26").Lerp(runColor, .17f);
+            Check(style.BgColor.IsEqualApprox(new Color(fill, .7f)) && style.BorderWidthLeft == 4 &&
+                style.BorderColor.IsEqualApprox(fill.Lerp(runColor, .48f)), $"run {entry.Side} floor {floor} uses a translucent box and muted run-colored edge");
+        }
     }
 
     private static void CheckInventorySlots(Control screen, System.Text.Json.Nodes.JsonObject[] records)
