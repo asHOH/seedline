@@ -54,8 +54,10 @@ internal sealed partial class RunComparisonScreen
         header.Name = "RoomHeader";
         body.AddChild(header);
         header.AddChild(RoomMetric("floor", floor.ToString(), "Floor", Muted));
-        foreach (var room in point.Rooms)
+        var records = run.Json["seedline_comparison"];
+        for (int subroom = 0; subroom < point.Rooms.Count; subroom++)
         {
+            var room = point.Rooms[subroom];
             var special = point.MapPointType is MapPointType.Ancient or MapPointType.Boss;
             var path = ImageHelper.GetRoomIconPath(point.MapPointType, room.RoomType, special ? room.ModelId : null);
             var name = room.RoomType switch
@@ -82,10 +84,15 @@ internal sealed partial class RunComparisonScreen
                     return g.Count() > 1 ? $"{title} ×{g.Count()}" : title;
                 }).Where(monster => monster != name);
                 foreach (var monster in monsters) body.AddChild(Text(monster, 18, Muted));
+                foreach (var fight in AtRoom(records, "combat_hp_loss", act, index, subroom)) TurnLosses(body, fight);
             }
+            foreach (var menu in AtRoom(records, "event_menus", act, index, subroom)) RecordedMenus(body, menu);
         }
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
         RoomVitals(body, stats, previous, run.History, point);
+        FloorTiming(body, run, floor);
+        FloorCheckpoints(body, records, floor);
+        if (floor == Floors(run.History)) FloorCheckpoints(body, records, floor + 1, unvisited: true);
         var player = Owner(run);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
             (string?)o["kind"] == "shop" && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "option")).ToArray();

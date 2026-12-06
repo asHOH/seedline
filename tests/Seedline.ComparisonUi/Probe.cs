@@ -82,6 +82,15 @@ public static class Probe
             picks.Single(c => c.Name == "LeftRun").Select(1);
             picks.Single(c => c.Name == "RightRun").Select(0);
             picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, 1); await Delay(.5);
+            if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "observations")
+            {
+                picks.Single(c => c.Name == "LeftRun").Select(0);
+                picks.Single(c => c.Name == "RightRun").Select(1);
+                picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, 0); await Delay(.5);
+                await Observations(screen);
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify either generation of history");
+                await Finish(history); return;
+            }
             if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "double-boss")
             {
                 var order = files.Select(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject())
@@ -320,6 +329,30 @@ public static class Probe
         await Screenshot("frozen-scrolled");
         scroll.ScrollVertical = 0;
         await Delay(.3);
+    }
+
+    private static async Task Observations(Control screen)
+    {
+        var nodes = Descendants(screen).OfType<Control>().ToArray();
+        Control Floor(int i) => nodes.Single(c => c.Name == $"MapHover0_0_{i}" || c.Name == $"SharedMap_0_{i}");
+        PanelContainer Room() => Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        Check(nodes.OfType<OptionButton>().Single(c => c.Name == "LeftRun").TooltipText.Contains("Floor 9 · Entry · ↻ 1"), "selector includes the recorded reload location");
+        await Hover(Floor(8), "reload-checkpoint");
+        Check(Descendants(Room()).OfType<Label>().Any(l => l.Text == "↻ 1"), "floor nine shows the entry reload");
+        await Hover(Floor(7), "checkpoint-belts");
+        var room = Room();
+        var labels = Descendants(room).OfType<Label>().Select(l => l.Text).ToArray();
+        Check(labels.Contains("Through victory 0:04") && labels.Contains("After victory 0:00"), "floor eight splits fight and post-victory time including a recorded zero");
+        var slots = Descendants(room).OfType<PanelContainer>().Where(c => c.TooltipText is "Empty potion slot" or "Radiant Tincture").Select(c => c.TooltipText).ToArray();
+        Check(slots.SequenceEqual(new[] { "Radiant Tincture", "Empty potion slot", "Empty potion slot", "Empty potion slot" }), "entry and victory preserve both belt slots and their order");
+        var toggle = Descendants(room).OfType<Button>().Single(c => c.Name == "TurnLossToggle");
+        Move(toggle.GetGlobalRect().GetCenter()); await Delay(.2);
+        foreach (var pressed in new[] { true, false })
+            Tree.Root.PushInput(new InputEventMouseButton { Position = toggle.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+        await Delay(.4);
+        Check(Descendants(room).OfType<Label>().Any(c => c.Text.Contains("−2") && c.IsVisibleInTree()) &&
+            Descendants(room).OfType<Label>().Any(c => c.Text == "Not started" && c.IsVisibleInTree()), "expanded turn losses distinguish damage, zero and a side that never began");
+        await Screenshot("turn-losses");
     }
 
     private static async Task DoubleBoss(Control screen, string[] files)

@@ -277,6 +277,15 @@ internal sealed partial class RunComparisonScreen
         metrics.AddChild(Metric("top_bar_floor", Floors(run.History).ToString(), "Floor reached", color));
         metrics.AddChild(Metric("timer_icon", TimeSpan.FromSeconds(run.History.RunTime).ToString(@"h\:mm\:ss"), "Duration", color));
         var details = new List<string>();
+        var records = run.Json["seedline_comparison"];
+        if ((int?)records?["reloads"] is { } count)
+        {
+            var label = $"↻ {count}";
+            metrics.AddChild(Text(label, 20, color));
+            details.Add($"{count} reload{(count == 1 ? "" : "s")}");
+            foreach (var row in (records?["reload_locations"] as JsonArray ?? []).OfType<JsonArray>())
+                details.Add($"Floor {row[0]} · {Words((string)row[1]!)} · ↻ {row[2]}");
+        }
         if (run.History.Ascension != other.History.Ascension) metrics.AddChild(Metric("top_bar_ascension", run.History.Ascension.ToString(), "Ascension", color));
         if (run.History.GameMode != other.History.GameMode) metrics.AddChild(Text(run.History.GameMode.ToString(), 21, color));
         if (WingedBootsUsage(run.Json, color) is { } boots)
@@ -350,6 +359,10 @@ internal sealed partial class RunComparisonScreen
                 MouseDefaultCursorShape = Control.CursorShape.Help
             };
             canvas.AddChild(hover);
+            foreach (var entry in entries)
+                if (entry.Run.Json["seedline_comparison"]?["winged_boots_floors"] is JsonArray used &&
+                    used.Any(f => (int)f! == Floor(entry.Run, entry.Index)))
+                    hover.AddChild(BootsMarker(entry.Side));
             positions.Add((side, slot, hover, node));
             void Focus() { HighlightMap(node); ShowRoomDetails(hover, act, entries); }
             void Unfocus() { LeaveRoomDetails(hover); ResetHighlights(); }

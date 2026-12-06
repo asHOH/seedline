@@ -17,8 +17,11 @@ foreach ($name in 'Seedline', 'Seedline.Checks') {
 $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 $historyDir = Join-Path $settingsDir 'modded/profile1/saves/history'
 New-Item -ItemType Directory -Path $historyDir -Force | Out-Null
-Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' |
-    Copy-Item -Destination $historyDir
+if ($Scenario -eq 'observations') {
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-prototype/histories/1796503236.run') -Destination $historyDir
+} else {
+    Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
+}
 @{
     schema_version = 8; volume_master = 0
     mod_settings = @{ mods_enabled = $true; mod_list = @('Seedline','Seedline.Checks' | ForEach-Object { @{id=$_;source=1;is_enabled=$true} }) }
