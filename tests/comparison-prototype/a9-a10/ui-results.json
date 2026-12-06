@@ -51,7 +51,10 @@
     "second-boss-hover screenshot",
     "hover shows exactly 1 room histories",
     "floor 49 and translucent resolved node icon lead run 1 history",
-    "floor 49 shows signed changes above the saved totals",
+    "floor 49 room icon matches the floor icon size",
+    "floor 49 retains the saved exit HP and gold",
+    "floor 49 starts from the preceding snapshot",
+    "floor 49 has aligned entry, icon-free change and exit rows",
     "run 1 floor 49 uses a translucent box and muted run-colored edge",
     "comparison does not modify histories"
   ]
