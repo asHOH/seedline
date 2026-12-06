@@ -5,12 +5,13 @@ param(
     [ValidateSet('Before', 'After', 'Disabled')][string]$DeactivationOrder,
     [ValidateSet('HextechRunes', 'CardAscension')][string]$DeactivationMod = 'HextechRunes',
     [string]$DeactivationModDir,
-    [string[]]$DependencyDirs = @()
+    [string[]]$DependencyDirs = @(),
+    [string]$IntelMacGameAssembly
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
-$suite = if ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } else { 'standalone' }
+$suite = if ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } else { 'standalone' }
 $hostDir = Join-Path $repo ".cache/$suite-host"
 $runDir = Join-Path $repo (".cache/$suite-checks/" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
@@ -36,6 +37,9 @@ $settings | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $setti
 # Keep the installed game and its saves outside the test host.
 if ($game -ne $hostDir) {
     & (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $hostDir
+}
+if ($IntelMacGameAssembly) {
+    Copy-Item -LiteralPath $IntelMacGameAssembly -Destination (Join-Path $hostDir 'data_sts2_windows_x86_64/sts2.dll') -Force
 }
 # Rebuild the isolated host's mod set so previous installations cannot load alongside this build.
 $hostMods = Join-Path $hostDir 'mods'
