@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
@@ -256,8 +257,8 @@ public static class Probe
             var menu = ((OptionButton)summaries[0].GetParent()).GetPopup();
             Check(menu.GetThemeStylebox("panel") is StyleBoxFlat menuStyle && menuStyle.BgColor == new Color("121b26") && menu.GetThemeFontSize("font_size") == 22,
                 "selector popup uses matching dark panel and font");
-            Check(Enumerable.Range(0, menu.ItemCount).All(i => menu.GetItemIconMaxWidth(i) == 28) && menu.Size.Y < 150, "selector popup icons and rows remain compact");
-            Check(Enumerable.Range(0, menu.ItemCount).All(i => menu.GetItemText(i).Contains("Victory") &&
+            Check(Enumerable.Range(0, menu.ItemCount).All(i => menu.GetItemIcon(i) is ViewportTexture badge && !badge.GetImage().IsInvisible()) && menu.Size.Y < 150, "selector popup icons and rows remain compact");
+            Check(Enumerable.Range(0, menu.ItemCount).All(i => menu.GetItemIcon(i) is ViewportTexture &&
                 menu.GetItemText(i).Contains("NoSL") && !menu.GetItemText(i).Contains("Floor")), "victory dropdown rows include results, duration and reload status without floor counts");
             await Screenshot("selector-menu");
             ((OptionButton)summaries[0].GetParent()).GetPopup().Hide();
@@ -283,7 +284,7 @@ public static class Probe
                 rewardCells[0].Position.Y == rewardCells[1].Position.Y,
                 "real elite relic and potion share one row with equal frames and relic first");
             var portrait = Descendants(elite).OfType<TextureRect>().Single(t => t.Name == "MonsterPortrait");
-            Check(portrait.Texture is ImageTexture && !portrait.Texture.GetImage().IsInvisible() &&
+            Check(portrait.CustomMinimumSize == new Vector2(97.5f, 80) && portrait.Texture is ImageTexture && !portrait.Texture.GetImage().IsInvisible() &&
                 !Descendants(elite).OfType<NCreatureVisuals>().Any(), "Phrog is a visible still; its summoned Wriggler is not displayed");
             Check(((StyleBoxFlat)rewardCells[0].GetThemeStylebox("panel")).BorderColor == new Color("99df9e"), "ordinary taken relic has the green reward outline");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-room-hover");
@@ -618,6 +619,13 @@ public static class Probe
         Check(phrogs.Length == 2 && phrogs[0].Texture is ImageTexture && phrogs[0].Texture == phrogs[1].Texture,
             "both shared elite boxes show the same cached opening Phrog still");
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_0"), "golden-compass");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_2_4"), "max-hp-change");
+        var maxLoss = Descendants(Tree.Root).OfType<Label>().First(l => l.IsVisibleInTree() && l.TooltipText == "Max HP lost");
+        var changes = maxLoss.GetParent().GetChildren().OfType<Control>().ToArray();
+        var slash = changes.OfType<Label>().Single(l => l.Text == "/");
+        var previousDelta = changes.TakeWhile(c => c != slash).OfType<Label>().Last();
+        Check(maxLoss.Text == "−2" && slash.GlobalPosition.X - previousDelta.GetGlobalRect().End.X >= 10,
+            "a spaced slash separates current-HP changes from max-HP loss");
         await Hover(nodes.Single(c => c.Name == "SharedMap_2_14"), "queen");
         var queenRoom = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
         var cast = Descendants(queenRoom).First(c => c.Name == "MonsterPortrait").GetParent().GetChildren().OfType<TextureRect>().ToArray();
@@ -631,7 +639,7 @@ public static class Probe
         Check(choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCovered && choice.Size.X == choice.Size.Y && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
             "campfire shows the native square option before the upgraded card");
         var flames = nodes.OfType<TextureRect>().Where(t => t.Name == "AscensionBadge").ToArray();
-        Check(flames.Length == 2 && flames.All(t => t.MouseFilter == Control.MouseFilterEnum.Ignore && t.TooltipText == "") &&
+        Check(flames.Length == 2 && flames.All(t => t.GetChild<Label>(0).GetThemeConstant("outline_size") == 8 && t.MouseFilter == Control.MouseFilterEnum.Ignore && t.TooltipText == "") &&
             flames.Select(t => t.GetChild<Label>(0).Text).Order().SequenceEqual(new[] { "10", "9" }),
             "A9 and A10 appear inside tooltip-free selector flames");
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_7"), "slippery-bridge");
@@ -685,16 +693,19 @@ public static class Probe
                 .GetChildren().OfType<PanelContainer>().Single(c => c.TooltipText.StartsWith(title + " · "));
             return ((StyleBoxFlat)reward.GetThemeStylebox("panel")).BorderColor;
         }
+        var unusedShop = await CocoaRoom(0, 4, "unused-shop-removal");
+        var service = Descendants(unusedShop).OfType<TextureRect>().Single(t => t.TooltipText == "Removal");
+        Check(service.Texture.ResourcePath.EndsWith("reward_screen/reward_icon_card_removal.png") && service.Size.X == service.Size.Y &&
+            service.Size.X == 92, "an unused shop removal uses the square card-removal icon at shop-card width");
+        var paidShop = await CocoaRoom(2, 3, "purchased-shop-removal");
+        var shopRemoval = Descendants(paidShop).OfType<PanelContainer>().Single(c => c.TooltipText == "Strike · removed");
+        Check(Descendants(shopRemoval).OfType<NCard>().Count() == 1 && Descendants(shopRemoval).Any(c => c.Name == "RemovedCardIcon") &&
+            ((StyleBoxFlat)shopRemoval.GetThemeStylebox("panel")).BorderColor == new Color("aeb7c4"), "a purchased shop removal shows the card once with a gray frame and trash icon");
         var hopper = await CocoaRoom(1, 1, "hopper-removals");
-        var removals = Descendants(hopper).OfType<HBoxContainer>()
-            .Where(r => r.GetChildCount() == 2 && r.GetChild(0) is Label { Text: "−" }).ToArray();
-        var signs = removals.Select(r => r.GetChild<Label>(0)).ToArray();
-        Check(signs.Length == 2 && removals.Any(r => r.GetChild(1) is TextureRect { TooltipText: "Skill Potion" }) &&
-            removals.Any(r => r.GetChild(1) is Label { Text: "Stampede+" }) &&
-            signs.All(l => l.GetThemeFontSize("font_size") == 20 && l.GetThemeFont("font") == signs[0].GetThemeFont("font") &&
-                l.GetThemeColor("font_color") == signs[0].GetThemeColor("font_color") &&
-                Math.Abs(l.GetGlobalRect().GetCenter().Y - signs[0].GetGlobalRect().GetCenter().Y) <= 1),
-            "the used potion and removed Stampede+ have matching minus signs on the same centerline");
+        var removed = Descendants(hopper).OfType<PanelContainer>().Single(c => c.TooltipText == "Stampede+ · removed");
+        Check(Descendants(removed).OfType<NCard>().Single().Model!.Title == "Stampede+" &&
+            ((StyleBoxFlat)removed.GetThemeStylebox("panel")).BorderColor == new Color("aeb7c4") &&
+            Descendants(removed).Any(c => c.Name == "RemovedCardIcon"), "Hopper shows the removed upgraded card with a gray border and trash icon");
         var prism = await CocoaRoom(1, 12, "prism-potion");
         Check(RewardBorder(prism, "Strength Potion") == new Color("99df9e") && RewardBorder(prism, "Vambrace") == new Color("99df9e"),
             "Infested Prism marks the taken potion green and marks the taken relic green");
@@ -706,6 +717,10 @@ public static class Probe
                 .OfType<TextureRect>().Single().TooltipText == "Strength Potion" &&
             !Descendants(future).OfType<Control>().Any(c => c.TooltipText == "Discard / remove"),
             "The Future of Potions distinguishes the actual trade from the skipped card reward");
+        Check(Descendants(future).OfType<Control>().Where(c => c.HasMeta("outcome") && c.GetMeta("outcome").AsString() == "skipped" && Descendants(c).OfType<NCard>().Any())
+            .All(c => ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor.A == 0 &&
+                Descendants(c).Any(n => n is Control f && f.Scale.IsEqualApprox(new Vector2(.9f, .9f)))),
+            "skipped reward faces shrink inside their original slots without red outlines");
         var nexus = await CocoaRoom(2, 12, "nexus-potion");
         Check(RewardBorder(nexus, "Flex Potion") == new Color("ff8a84") && RewardBorder(nexus, "Red Skull") == new Color("99df9e"),
             "Soul Nexus marks the skipped Flex Potion red and the taken Red Skull green");

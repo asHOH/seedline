@@ -39,6 +39,8 @@ internal sealed partial class RunComparisonScreen
     private readonly HBoxContainer shared = Row(16);
     private readonly OptionButton left = new() { Name = "LeftRun" };
     private readonly OptionButton right = new() { Name = "RightRun" };
+    // PopupMenu has one texture slot per item. Render its rich prefix once per distinct badge.
+    private readonly Dictionary<(Texture2D?, int, string), ViewportTexture> menuBadges = [];
     private readonly HBoxContainer leftSummary = Row(12);
     private readonly HBoxContainer rightSummary = Row(12);
     private readonly Control parent;
@@ -192,6 +194,7 @@ internal sealed partial class RunComparisonScreen
         popup.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), accent, 2));
         popup.AddThemeColorOverride("font_disabled_color", new Color("77818c"));
         popup.AddThemeConstantOverride("v_separation", 10);
+        popup.AddThemeConstantOverride("h_separation", 9);
         column.AddChild(picker);
         summary.Name = "RunSummary";
         picker.AddChild(summary);
@@ -201,11 +204,38 @@ internal sealed partial class RunComparisonScreen
         foreach (var run in runs)
         {
             picker.AddItem(Date(run.History));
-            if (run.History.Players.Count == 1)
-                picker.SetItemIcon(picker.ItemCount - 1, SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character).IconTexture);
-            popup.SetItemIconMaxWidth(picker.ItemCount - 1, 28);
+            picker.SetItemIcon(picker.ItemCount - 1, CharacterIcon(run.History));
         }
+        popup.AboutToPopup += () =>
+        {
+            for (var i = 0; i < runs.Count; i++) popup.SetItemIcon(i, MenuBadge(runs[i].History));
+        };
     }
+
+    private ViewportTexture MenuBadge(RunHistory run)
+    {
+        var character = CharacterIcon(run);
+        var key = (character, run.Ascension, Result(run));
+        if (menuBadges.TryGetValue(key, out var badge)) return badge;
+        var row = Row(6);
+        if (character != null) row.AddChild(Icon(character, ""));
+        row.AddChild(AscensionBadge(run.Ascension.ToString()));
+        row.AddChild(ResultLabel(run));
+        var view = new SubViewport
+        {
+            TransparentBg = true, Disable3D = true, GuiDisableInput = true,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Once
+        };
+        root.AddChild(view);
+        view.AddChild(row);
+        view.Size = (Vector2I)row.GetCombinedMinimumSize().Ceil();
+        return menuBadges[key] = view.GetTexture();
+    }
+
+    private static Texture2D? CharacterIcon(RunHistory run) => run.Players.Count == 1
+        ? SaveUtil.CharacterOrDeprecated(run.Players[0].Character).IconTexture : null;
+
+    private static Label ResultLabel(RunHistory run) => Text(Result(run), 22, run.Win ? Gain : Loss);
 
     private void Refresh()
     {
@@ -277,7 +307,6 @@ internal sealed partial class RunComparisonScreen
 
     private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, SavedRun other)
     {
-        yield return ("", Result(run.History), "");
         if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
         var ds = (long?)run.Json["seedline_comparison"]?["run_time_ds"];
         var duration = TimeSpan.FromSeconds(ds is { } ticks ? ticks / 10d : run.History.RunTime);
@@ -293,21 +322,23 @@ internal sealed partial class RunComparisonScreen
     {
         for (var i = 0; i < runs.Count; i++)
         {
-            var metrics = SelectorMetrics(runs[i], opposite).Select(m => m.Icon switch
+            var metrics = SelectorMetrics(runs[i], opposite).Where(m => m.Icon != "top_bar_ascension").Select(m => m.Icon switch
             {
                 "top_bar_floor" => "Floor " + m.Value,
-                "top_bar_ascension" => "A" + m.Value,
                 _ => m.Value
             });
             picker.SetItemText(i, Date(runs[i].History) + "    " + string.Join("  ·  ", metrics));
             picker.SetItemDisabled(i, i == oppositeIndex);
+            picker.GetPopup().SetItemIconModulate(i, i == oppositeIndex ? new Color(1, 1, 1, .48f) : Colors.White);
         }
         picker.Text = Date(runs[picker.Selected].History);
+        picker.Icon = CharacterIcon(runs[picker.Selected].History);
     }
 
     private static void Summary(SavedRun run, SavedRun other, Color color, HBoxContainer metrics)
     {
         metrics.Visible = true;
+        metrics.AddChild(ResultLabel(run.History));
         foreach (var (icon, value, hint) in SelectorMetrics(run, other))
             metrics.AddChild(icon switch
             {
@@ -722,7 +753,11 @@ internal sealed partial class RunComparisonScreen
         number.HorizontalAlignment = HorizontalAlignment.Center;
         number.VerticalAlignment = VerticalAlignment.Center;
         number.MouseFilter = Control.MouseFilterEnum.Ignore;
-        number.AddThemeConstantOverride("outline_size", 3);
+        // Character select uses an 18 px outline on a 36 px number.
+        number.AddThemeConstantOverride("outline_size", 8);
+        number.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, .25f));
+        number.AddThemeConstantOverride("shadow_offset_x", 2);
+        number.AddThemeConstantOverride("shadow_offset_y", 2);
         number.AddThemeColorOverride("font_outline_color", new Color("593400"));
         flame.AddChild(number);
         number.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);

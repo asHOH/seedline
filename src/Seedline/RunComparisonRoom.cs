@@ -164,6 +164,7 @@ internal sealed partial class RunComparisonScreen
         _ => recorded
     };
 
+    private static readonly Vector2 PortraitSize = new(97.5f, 80);
     private sealed record Portrait(ImageTexture Texture, float Zoom);
     private static readonly Dictionary<(ModelId, bool), Task<Portrait>> portraits = [];
 
@@ -174,7 +175,7 @@ internal sealed partial class RunComparisonScreen
         var cells = new List<TextureRect>();
         foreach (var monster in monsters)
         {
-            var cell = new TextureRect { Name = "MonsterPortrait", CustomMinimumSize = new(78, 64), SelfModulate = ImageTint,
+            var cell = new TextureRect { Name = "MonsterPortrait", CustomMinimumSize = PortraitSize, SelfModulate = ImageTint,
                 SizeFlagsVertical = Control.SizeFlags.ShrinkEnd, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TooltipText = monster.Title.GetFormattedText() };
             row.AddChild(cell);
@@ -192,7 +193,7 @@ internal sealed partial class RunComparisonScreen
         var roomZoom = stills.Min(p => p.Zoom);
         for (int i = 0; i < stills.Length; i++)
         {
-            cells[i].CustomMinimumSize = new Vector2(78, 64) * (roomZoom / stills[i].Zoom);
+            cells[i].CustomMinimumSize = PortraitSize * (roomZoom / stills[i].Zoom);
             cells[i].Texture = stills[i].Texture;
         }
     }
@@ -297,7 +298,11 @@ internal sealed partial class RunComparisonScreen
             if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) && stats.DamageTaken == 0 && healed == 0)
                 hpChanges.AddChild(Text("0", 17, Muted));
             Change(hpChanges, healed, "Healing", Gain);
-            if (stats.MaxHpGained + stats.MaxHpLost != 0) hpChanges.AddChild(Text("Max", 17, Muted));
+            if (stats.MaxHpGained + stats.MaxHpLost != 0)
+            {
+                if (hpChanges.GetChildCount() > 0) hpChanges.AddChild(new Control { CustomMinimumSize = new(5, 0) });
+                hpChanges.AddChild(Text("/", 17, Muted));
+            }
             Change(hpChanges, -stats.MaxHpLost, "Max HP lost", Loss);
             Change(hpChanges, stats.MaxHpGained, "Max HP gained", Gain);
             Change(goldChanges, -stats.GoldSpent, "Spent", Gold);
@@ -368,7 +373,7 @@ internal sealed partial class RunComparisonScreen
             var match = representedSkips.FindIndex(c => (string?)c["id"] == choice.Card.Id?.ToString() &&
                 ((int?)c["current_upgrade_level"] ?? 0) == choice.Card.CurrentUpgradeLevel);
             if (match >= 0) representedSkips.RemoveAt(match);
-            else skipped.AddChild(Marked(MiniCard(choice.Card, player, 82), "skipped", "Skipped", reward: true));
+            else skipped.AddChild(CardReward(choice.Card, player, 82, "skipped", "Skipped"));
         }
         if (skipped.GetChildCount() > 0) body.AddChild(skipped);
         else skipped.Free();
@@ -406,7 +411,7 @@ internal sealed partial class RunComparisonScreen
         foreach (var id in stats.DowngradedCards) Symbol("↓ " + SaveUtil.CardOrDeprecated(id).Title, Loss);
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
-                Removed(Text(CardModel.FromSerializable(card).Title, 20, Loss));
+                actions.AddChild(RemovedCard(card, player, 82));
         foreach (var card in stats.CardsTransformed)
             Symbol($"{CardModel.FromSerializable(card.OriginalCard).Title} → {CardModel.FromSerializable(card.FinalCard).Title}", Muted);
         foreach (var card in stats.CardsEnchanted) Symbol($"{CardModel.FromSerializable(card.Card).Title} · {SaveUtil.EnchantmentOrDeprecated(card.Enchantment).Title.GetFormattedText()}", Blue);
@@ -476,6 +481,7 @@ internal sealed partial class RunComparisonScreen
         {
             "bought" or "success" or "combat_reward" => Gain,
             "skipped" when reward => Loss,
+            "removed_card" => Muted,
             "failed" => Loss,
             "rerolled" => Blue,
             _ => Colors.Transparent
@@ -487,16 +493,44 @@ internal sealed partial class RunComparisonScreen
         frame.AddThemeStyleboxOverride("panel", style);
         frame.AddChild(content);
         if (reward && outcome == "skipped")
-        {
-            var cross = Text("×", 24, Muted);
-            cross.Name = "SkippedReward";
-            cross.MouseFilter = Control.MouseFilterEnum.Ignore;
-            cross.AddThemeConstantOverride("outline_size", 4);
-            cross.AddThemeColorOverride("font_outline_color", Ink);
-            content.AddChild(cross);
-            cross.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize);
-        }
+            CornerMark(content, Text("×", 24, Muted), "SkippedReward");
         return frame;
+    }
+
+    private static Control CardReward(SerializableCard card, Player player, int width, string state, string hint)
+    {
+        var face = MiniCard(card, player, width);
+        if (state == "skipped")
+        {
+            CornerMark(face, Text("×", 24, Muted), "SkippedReward");
+            var slot = new Control { CustomMinimumSize = face.CustomMinimumSize, MouseFilter = Control.MouseFilterEnum.Ignore };
+            slot.AddChild(face);
+            face.Size = face.CustomMinimumSize;
+            face.PivotOffset = face.Size / 2;
+            face.Scale = new(.9f, .9f);
+            return Marked(slot, state, hint);
+        }
+        return Marked(face, state, hint);
+    }
+
+    private static Control RemovedCard(SerializableCard card, Player player, int width)
+    {
+        var face = MiniCard(card, player, width);
+        CornerMark(face, TrashIcon(), "RemovedCardIcon");
+        return Marked(face, "removed_card", $"{CardModel.FromSerializable(card).Title} · removed");
+    }
+
+    private static void CornerMark(Control content, Control mark, string name)
+    {
+        mark.Name = name;
+        mark.MouseFilter = Control.MouseFilterEnum.Ignore;
+        if (mark is Label label)
+        {
+            label.AddThemeConstantOverride("outline_size", 4);
+            label.AddThemeColorOverride("font_outline_color", Ink);
+        }
+        content.AddChild(mark);
+        mark.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize);
     }
 
     private static Control MiniCard(SerializableCard saved, Player player, int width)
@@ -528,7 +562,9 @@ internal sealed partial class RunComparisonScreen
         {
             var card = value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
             title = CardModel.FromSerializable(card).Title;
-            visual = MiniCard(card, player, cardWidth);
+            if (!price && type == "card")
+                return CardReward(card, player, cardWidth, outcome.State, $"{title} · {outcome.State}");
+            visual = type == "removal" ? RemovedCard(card, player, cardWidth) : MiniCard(card, player, cardWidth);
         }
         else if (type == "relic" || type == "option" && value?["relic"] != null)
         {
@@ -545,10 +581,10 @@ internal sealed partial class RunComparisonScreen
         else
         {
             title = type switch { "option" => ((string)value!["option_id"]!).Split('.').Last().Replace('_', ' '), "gold" => value!.ToString(), _ => "Removal" };
-            visual = type == "removal" ? TrashIcon() : Text(title, 18, Muted);
+            visual = type == "removal" ? RoomIcon(GD.Load<Texture2D>("res://images/ui/reward_screen/reward_icon_card_removal.png"), title, cardWidth) : Text(title, 18, Muted);
         }
         var reward = !price && (type is "card" or "relic" or "potion" || type == "option" && value?["relic"] != null);
-        var marked = Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {outcome.State}",
+        var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {outcome.State}",
             reward: reward);
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);
