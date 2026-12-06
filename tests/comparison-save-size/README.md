@@ -11,6 +11,18 @@ SpireAdvisor won an Ironclad A7 run at floor 48, recording 82 offers. All 73 che
 
 The 42.1 KiB history addition exceeds the projection below. Compaction nevertheless saves 21,326 B (13.65%) against the equivalent old-format history without comparison (156,250 B). This is one run, not an upper bound.
 
+### Checkpoint deck and relic history
+
+Re-encoding the 73 inventories above added **9,161 B** to the final history (134,924 → 144,085 B) and the largest checkpoint (198,057 → 207,218 B). Every decoded inventory matched its ordered comparison projection.
+
+| Inventory workload | Extra inventory-history bytes in final history / largest checkpoint |
+|---|---:|
+| Recorded run, 11–41 cards | 9,161 B |
+| 200 additional identical Strikes carried throughout | 9,602 B |
+| Same 200, alternating the first and last extra card's upgrade at every boundary | 40,646 B |
+
+The synthetic cases measure only the comparison field, excluding the extra cards' ordinary save data. Separated changes include the intervening unchanged references in the edit. To repeat the [optional archive study](../Seedline.Tests/InventoryArchiveStudy.cs), set `SEEDLINE_INVENTORY_ARCHIVE` to the full-run archive containing the numbered `checkpoints` directory and its final history. Run `dotnet run --project tests/Seedline.Tests -c Release -- -explicit only -showLiveOutput` with the normal build environment.
+
 ## Earlier projections
 
 Candidate records added **52–63 KiB per full-run history (+36–66%)**. Vanilla's **5 MiB / 100-file cloud limit** reduces homogeneous-workload retention from **33–53 to 24–32 runs**, without deleting local files.

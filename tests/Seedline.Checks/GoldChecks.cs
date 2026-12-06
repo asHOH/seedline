@@ -280,6 +280,8 @@ public static partial class Checks
             try
             {
                 RunHistoryUtilities.CreateRunHistoryEntry(end, false, true, default);
+                Assert(RunHistoryLabels.Inventories(recordedHistory!) is [{ Kind: "victory", Floor: 1 }],
+                    "completed history exposes the recorded inventory without a phantom final checkpoint");
                 var history = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializationUtility.ToJson(recordedHistory!))!;
                 var times = history[RunHistoryLabels.ComparisonName]!["floor_times"]!.AsArray();
                 Assert(history[RunHistoryLabels.ComparisonName]!["floor_times_ms"]!.ToJsonString() == firstMs &&
@@ -443,6 +445,14 @@ public static partial class Checks
             run.Players[0].Deck.Cards.Sum(c => c.CurrentUpgradeLevel) == upgrades + (ranOutOfTime ? 0 : 2) &&
             RunCheckpoints.Require(run).Random.Position(normalGold) == 0,
             $"Battleworn Dummy ({ranOutOfTime}): resumed parent resolves the saved outcome without consuming gold");
+        await manager.EnterMapPointInternal(3, MapPointType.RestSite, null, true);
+        var next = SaveManager.Instance.LoadRunSave().SaveData!;
+        var inventories = CheckpointInventories.ReadHistory(RunCheckpoints.Require(next).Comparison.ToJson());
+        Assert(inventories is [{ Floor: 2, Kind: "victory" }, { Floor: 3, Kind: "entry" }] &&
+            inventories[0].Deck.Sum(c => (int?)c["current_upgrade_level"] ?? 0) == upgrades &&
+            inventories[1].Deck.Sum(c => (int?)c["current_upgrade_level"] ?? 0) == upgrades + (ranOutOfTime ? 0 : 2) &&
+            next.FloorReached == 2,
+            "resumed Dummy victory precedes its upgrades; the next entry records them before the route advances");
         manager.CleanUp();
     }
 }

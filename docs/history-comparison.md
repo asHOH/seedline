@@ -29,7 +29,9 @@ Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Da
 - For recorded randomized event menus, show the choices offered and mark the chosen one, if known.
 - Show each run's total reload count and the recorded counts by floor and checkpoint. Leave unlocated reloads in the total.
 - Show the potion belt at each recorded checkpoint, preserving capacity, empty slots and potion order. Leave unrecorded checkpoint belts unknown.
-- If main-menu abandonment leaves an entry checkpoint beyond the recorded route, show its belt as the last checkpoint without marking the destination visited.
+- At each recorded inventory checkpoint, show the ordered permanent deck and relics and their counts, including saved progress and relic counters. Keep copies with different saved properties separately inspectable. Count cards held by a relic only in that relic, not in the deck.
+- Leave unrecorded checkpoints unknown. If the inventory timeline is unreadable, omit all checkpoint inventories for that run and keep the final inventory from vanilla history.
+- If main-menu abandonment leaves an entry checkpoint beyond the recorded route, show its recorded inventories as the last checkpoint without marking the destination visited.
 - Preserve differences in upgrades, enchantments and other gameplay-relevant saved card properties.
 - Omit final HP, gold and potions, and card/relic category counts. These omissions affect display only. Preserve saved data and room details.
 
