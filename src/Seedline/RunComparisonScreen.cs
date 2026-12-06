@@ -25,7 +25,7 @@ internal sealed partial class RunComparisonScreen
 {
     internal sealed record SavedRun(RunHistory History, JsonObject Json);
     private sealed record MapNode(int Side, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> CardRewards);
-    private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors);
+    private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null);
     private static readonly Color Gold = new("dfbb72");
     private static readonly Color Blue = new("82cbd8");
     private static readonly Color Ink = new("121b26");
@@ -37,10 +37,8 @@ internal sealed partial class RunComparisonScreen
     private readonly VBoxContainer body = new();
     private readonly VBoxContainer routes = Column(8);
     private readonly HBoxContainer shared = Row(16);
-    private readonly OptionButton left = new() { Name = "LeftRun" };
-    private readonly OptionButton right = new() { Name = "RightRun" };
-    // PopupMenu has one texture slot per item. Render its rich prefix once per distinct badge.
-    private readonly Dictionary<(Texture2D?, int, string), ViewportTexture> menuBadges = [];
+    private readonly RunPicker left = new() { Name = "LeftRun" };
+    private readonly RunPicker right = new() { Name = "RightRun" };
     private readonly HBoxContainer leftSummary = Row(12);
     private readonly HBoxContainer rightSummary = Row(12);
     private readonly Control parent;
@@ -160,8 +158,8 @@ internal sealed partial class RunComparisonScreen
         left.Select(initial);
         var match = runs.FindIndex(r => r != runs[initial] && RunComparisonData.Problems(runs[initial].Json, r.Json).Length == 0);
         right.Select(match >= 0 ? match : initial == 0 ? 1 : 0);
-        left.ItemSelected += _ => Refresh();
-        right.ItemSelected += _ => Refresh();
+        left.ChoiceMade += Refresh;
+        right.ChoiceMade += Refresh;
         Refresh();
     }
 
@@ -173,7 +171,7 @@ internal sealed partial class RunComparisonScreen
         parent.GrabFocus();
     }
 
-    private void ConfigurePicker(OptionButton picker, HBoxContainer summary, HBoxContainer row)
+    private void ConfigurePicker(RunPicker picker, HBoxContainer summary, HBoxContainer row)
     {
         var column = Row(10);
         column.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -183,53 +181,54 @@ internal sealed partial class RunComparisonScreen
         StyleButton(picker, accent);
         picker.CustomMinimumSize = new(0, 38);
         picker.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        picker.FitToLongestItem = false;
+        picker.Alignment = HorizontalAlignment.Left;
         picker.AddThemeConstantOverride("icon_max_width", 28);
-        var popup = picker.GetPopup();
-        popup.AddThemeFontOverride("font", GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres"));
-        popup.AddThemeFontSizeOverride("font_size", 22);
-        popup.AddThemeColorOverride("font_color", new Color("ede7d9"));
-        popup.AddThemeColorOverride("font_hover_color", new Color("ede7d9"));
-        popup.AddThemeStyleboxOverride("panel", Panel(Ink, new Color("526170")));
-        popup.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), accent, 2));
-        popup.AddThemeColorOverride("font_disabled_color", new Color("77818c"));
-        popup.AddThemeConstantOverride("v_separation", 10);
-        popup.AddThemeConstantOverride("h_separation", 9);
+        picker.Menu.AddThemeStyleboxOverride("panel", Panel(Ink, new Color("526170")));
+        picker.AddChild(picker.Menu);
+        picker.Menu.AddChild(picker.Scroll);
+        picker.Scroll.AddChild(picker.Rows);
+        picker.Pressed += () =>
+        {
+            if (runs.Count < 2) return;
+            var opposite = picker == left ? right.Selected : left.Selected;
+            foreach (var (run, i) in runs.Select((run, i) => (run, i)))
+            {
+                var option = new Godot.Button { Text = Date(run.History), Icon = CharacterIcon(run.History),
+                    Alignment = HorizontalAlignment.Left, Disabled = i == opposite, CustomMinimumSize = new(0, 38) };
+                StyleButton(option, accent);
+                option.AddThemeConstantOverride("icon_max_width", 28);
+                if (i == picker.Selected) option.AddThemeStyleboxOverride("normal", Panel(new Color("29394a"), accent));
+                picker.Rows.AddChild(option);
+                var details = Row(12);
+                AttachSummary(option, details);
+                Summary(run, runs[opposite], accent, details, showAscension: true);
+                if (option.Disabled) option.Modulate = new Color(.65f, .65f, .65f);
+                option.Pressed += () => { picker.Menu.Hide(); if (picker.Selected != i) picker.Choose(i); };
+            }
+            var height = Math.Min(picker.Rows.GetCombinedMinimumSize().Y + 12, root.Size.Y / 2);
+            picker.Menu.Popup(new Rect2I((Vector2I)(picker.GetScreenPosition() + new Vector2(0, picker.Size.Y)),
+                new((int)picker.Size.X, (int)height)));
+            picker.Scroll.EnsureControlVisible(picker.Rows.GetChild<Control>(picker.Selected));
+        };
+        picker.Menu.PopupHide += () =>
+        {
+            foreach (var child in picker.Rows.GetChildren()) { picker.Rows.RemoveChild(child); child.QueueFree(); }
+        };
         column.AddChild(picker);
         summary.Name = "RunSummary";
-        picker.AddChild(summary);
-        void ArrangeSummary() => summary.Position = new(picker.Size.X - summary.Size.X - 36, (picker.Size.Y - summary.Size.Y) / 2);
-        picker.Resized += ArrangeSummary;
-        summary.Resized += ArrangeSummary;
-        foreach (var run in runs)
-        {
-            picker.AddItem(Date(run.History));
-            picker.SetItemIcon(picker.ItemCount - 1, CharacterIcon(run.History));
-        }
-        popup.AboutToPopup += () =>
-        {
-            for (var i = 0; i < runs.Count; i++) popup.SetItemIcon(i, MenuBadge(runs[i].History));
-        };
+        AttachSummary(picker, summary);
+        var arrow = Text("⌄", 18, Muted);
+        picker.AddChild(arrow);
+        arrow.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterRight, Control.LayoutPresetMode.Minsize);
+        arrow.Position -= new Vector2(10, 0);
     }
 
-    private ViewportTexture MenuBadge(RunHistory run)
+    private static void AttachSummary(Godot.Button button, HBoxContainer summary)
     {
-        var character = CharacterIcon(run);
-        var key = (character, run.Ascension, Result(run));
-        if (menuBadges.TryGetValue(key, out var badge)) return badge;
-        var row = Row(6);
-        if (character != null) row.AddChild(Icon(character, ""));
-        row.AddChild(AscensionBadge(run.Ascension.ToString()));
-        row.AddChild(ResultLabel(run));
-        var view = new SubViewport
-        {
-            TransparentBg = true, Disable3D = true, GuiDisableInput = true,
-            RenderTargetUpdateMode = SubViewport.UpdateMode.Once
-        };
-        root.AddChild(view);
-        view.AddChild(row);
-        view.Size = (Vector2I)row.GetCombinedMinimumSize().Ceil();
-        return menuBadges[key] = view.GetTexture();
+        button.AddChild(summary);
+        void Arrange() => summary.Position = new(button.Size.X - summary.Size.X - 36, (button.Size.Y - summary.Size.Y) / 2);
+        button.Resized += Arrange;
+        summary.Resized += Arrange;
     }
 
     private static Texture2D? CharacterIcon(RunHistory run) => run.Players.Count == 1
@@ -256,8 +255,8 @@ internal sealed partial class RunComparisonScreen
         body.QueueRedraw();
         var a = runs[left.Selected];
         var b = runs[right.Selected];
-        RefreshPicker(left, b, right.Selected);
-        RefreshPicker(right, a, left.Selected);
+        RefreshPicker(left);
+        RefreshPicker(right);
         var problems = left.Selected == right.Selected ? new[] { "Choose two different runs." } : RunComparisonData.Problems(a.Json, b.Json);
         if (problems.Length > 0)
         {
@@ -305,7 +304,7 @@ internal sealed partial class RunComparisonScreen
         Deck(b, 1, Blue, decks, cardSlots);
     }
 
-    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, SavedRun other)
+    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, SavedRun other, bool showAscension)
     {
         if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
         var ds = (long?)run.Json["seedline_comparison"]?["run_time_ds"];
@@ -313,33 +312,22 @@ internal sealed partial class RunComparisonScreen
         yield return ("timer_icon", duration.ToString(ds.HasValue ? @"h\:mm\:ss\.f" : @"h\:mm\:ss"), "Duration");
         if ((int?)run.Json["seedline_comparison"]?["reloads"] is { } count)
             yield return ("", count == 0 ? "NoSL" : $"SL {count}", "");
-        if (run.History.Ascension != other.History.Ascension)
+        if (showAscension || run.History.Ascension != other.History.Ascension)
             yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");
         if (run.History.GameMode != other.History.GameMode) yield return ("", run.History.GameMode.ToString(), "");
     }
 
-    private void RefreshPicker(OptionButton picker, SavedRun opposite, int oppositeIndex)
+    private void RefreshPicker(RunPicker picker)
     {
-        for (var i = 0; i < runs.Count; i++)
-        {
-            var metrics = SelectorMetrics(runs[i], opposite).Where(m => m.Icon != "top_bar_ascension").Select(m => m.Icon switch
-            {
-                "top_bar_floor" => "Floor " + m.Value,
-                _ => m.Value
-            });
-            picker.SetItemText(i, Date(runs[i].History) + "    " + string.Join("  ·  ", metrics));
-            picker.SetItemDisabled(i, i == oppositeIndex);
-            picker.GetPopup().SetItemIconModulate(i, i == oppositeIndex ? new Color(1, 1, 1, .48f) : Colors.White);
-        }
         picker.Text = Date(runs[picker.Selected].History);
         picker.Icon = CharacterIcon(runs[picker.Selected].History);
     }
 
-    private static void Summary(SavedRun run, SavedRun other, Color color, HBoxContainer metrics)
+    private static void Summary(SavedRun run, SavedRun other, Color color, HBoxContainer metrics, bool showAscension = false)
     {
         metrics.Visible = true;
         metrics.AddChild(ResultLabel(run.History));
-        foreach (var (icon, value, hint) in SelectorMetrics(run, other))
+        foreach (var (icon, value, hint) in SelectorMetrics(run, other, showAscension))
             metrics.AddChild(icon switch
             {
                 "" => Text(value, 22, color),
@@ -561,6 +549,11 @@ internal sealed partial class RunComparisonScreen
         column.AddChild(flow);
         var owner = Owner(run);
         var models = saved.Select(RelicModel.FromSerializable).ToList();
+        var ancientChoices = run.History.MapPointHistory.SelectMany((points, act) => points
+            .Where(point => act > 0 && point.MapPointType == MegaCrit.Sts2.Core.Map.MapPointType.Ancient)
+            .SelectMany(point => point.GetEntry(run.History.Players[0].Id).AncientChoices.Where(c => c.WasChosen)
+                .Select(c => (c.TextKey, Act: act, Floor: run.History.MapPointHistory.Take(act).Sum(a => a.Count) + points.IndexOf(point) + 1))))
+            .ToArray();
         foreach (var (slot, slotIndex) in slots.Select((s, i) => (s, i)))
         {
             var frame = new PanelContainer { Name = $"RelicSlot{side}_{slotIndex}", CustomMinimumSize = new(72, 68) };
@@ -572,7 +565,9 @@ internal sealed partial class RunComparisonScreen
             var holder = NRelicBasicHolder.Create(model)!;
             frame.AddChild(holder);
             holder.Name = $"Relic{side}_{model.Id.Entry}";
-            var item = new ItemNode(side, model.Id.ToString(), frame, [model.FloorAddedToDeck]);
+            var ancientAct = ancientChoices.Where(c => c.TextKey == model.Id.Entry && c.Floor == model.FloorAddedToDeck)
+                .Select(c => (int?)c.Act).FirstOrDefault();
+            var item = new ItemNode(side, model.Id.ToString(), frame, [model.FloorAddedToDeck], ancientAct);
             items.Add(item);
             holder.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightItem(item)));
             holder.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
@@ -661,7 +656,7 @@ internal sealed partial class RunComparisonScreen
     private void HighlightItem(ItemNode selected)
     {
         ResetHighlights();
-        var matching = items.Where(i => i.Id == selected.Id).ToArray();
+        var matching = items.Where(i => i.Id == selected.Id || selected.AncientAct != null && i.Side != selected.Side && i.AncientAct == selected.AncientAct).ToArray();
         foreach (var item in matching) Highlight(item);
         var acquisitions = maps.Where(m => matching.Any(i => i.Side == m.Side && i.Floors.Contains(m.Floor)));
         HighlightNodes(acquisitions);
@@ -830,11 +825,11 @@ internal sealed partial class RunComparisonScreen
         button.AddThemeFontOverride("font", GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres"));
         button.AddThemeFontSizeOverride("font_size", 22);
         button.AddThemeColorOverride("font_color", new Color("ede7d9"));
-        button.AddThemeStyleboxOverride("normal", button is OptionButton ? Panel(Ink, new Color("526170")) : ItemStyle());
+        button.AddThemeStyleboxOverride("normal", button is RunPicker ? Panel(Ink, new Color("526170")) : ItemStyle());
         button.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), accent ?? Gold, 2));
         button.AddThemeStyleboxOverride("pressed", Panel(new Color("344c5d"), accent ?? Gold));
         button.AddThemeStyleboxOverride("focus", Panel(new Color(0, 0, 0, 0), accent ?? Gold, 2));
-        if (button is not OptionButton)
+        if (button is not RunPicker)
             foreach (var state in new[] { "normal", "hover", "pressed", "focus" })
             {
                 var style = button.GetThemeStylebox(state);

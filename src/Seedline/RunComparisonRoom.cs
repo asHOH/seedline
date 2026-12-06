@@ -95,9 +95,11 @@ internal sealed partial class RunComparisonScreen
         }
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
         var player = Owner(run);
-        var checkpoints = CheckpointRows(records, floor, player, beltBackground, FloorTimes(run, floor))
-            .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
-        var hpCell = RoomVitals(body, stats, previous, run.History, point, checkpoints);
+        var rows = CheckpointRows(records, floor, player, beltBackground, FloorTimes(run, floor)).ToArray();
+        var checkpoints = rows.ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
+        var potionChanges = rows.Any(r => r.Kind == "entry" && r.HasBelt) && rows.Any(r => r.Kind == "victory" && r.HasBelt)
+            ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
+        var hpCell = RoomVitals(body, stats, previous, run.History, point, checkpoints, potionChanges);
         var fights = Enumerable.Range(0, point.Rooms.Count).SelectMany(i => AtRoom(records, "combat_hp_loss", act, index, i)).ToArray();
         if (hpCell != null && fights.Length > 0) HpHistory(body, hpCell, fights, stats.HpHealed);
         if (floor == Floors(run.History)) UnvisitedCheckpoint(body, records, floor + 1, player, beltBackground);
@@ -127,10 +129,10 @@ internal sealed partial class RunComparisonScreen
         if (shop) Shop(body, offers, player);
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
-        RoomRewards(rewards, offers, stats, player);
+        RoomRewards(rewards, offers, stats, player, potionChanges);
         foreach (var offer in offers.Except(eventOffers).Where(o => !RunComparisonOffer.IsStock(o) && !IsItemReward(o)))
             DrawOffer(body, offer, player);
-        RoomActions(body, stats, offers, player, tradedPotions);
+        RoomActions(body, stats, offers, player, tradedPotions, potionChanges);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
             Math.Min(body.GetCombinedMinimumSize().Y, maxHeight));
@@ -222,7 +224,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static MarginContainer? RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats,
-        PlayerMapPointHistoryEntry? previous, RunHistory history, MapPointHistoryEntry point, ILookup<bool, Control> checkpoints)
+        PlayerMapPointHistoryEntry? previous, RunHistory history, MapPointHistoryEntry point, ILookup<bool, Control> checkpoints, HBoxContainer? potionChanges)
     {
         var maxHp = previous?.MaxHp ?? stats.MaxHp - stats.MaxHpGained + stats.MaxHpLost;
         var healed = stats.HpHealed;
@@ -270,7 +272,7 @@ internal sealed partial class RunComparisonScreen
         bool hpChanged = stats.DamageTaken != 0 || healed != 0 || stats.MaxHpLost != 0 || stats.MaxHpGained != 0 ||
             (hp, maxHp) != (stats.CurrentHp, stats.MaxHp);
         bool goldChanged = lostGold != 0 || stats.GoldGained != 0 || gold != stats.CurrentGold;
-        if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) || hpChanged || goldChanged)
+        if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) || hpChanged || goldChanged || potionChanges != null)
         {
             Totals(hp, maxHp, gold);
             AddCheckpoints(atEntry: true);
@@ -309,7 +311,7 @@ internal sealed partial class RunComparisonScreen
             Change(goldChanges, -stats.GoldLost, "Lost", Gold);
             Change(goldChanges, -stats.GoldStolen, "Stolen", Gold);
             Change(goldChanges, stats.GoldGained, "Gained", Gold);
-            if (grid.Columns == 3) grid.AddChild(new Control());
+            if (grid.Columns == 3) grid.AddChild((Control?)potionChanges ?? new Control());
             Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold, hpChanged || !goldChanged, goldChanged || !hpChanged);
             AddCheckpoints(atEntry: false);
             return hpChanges.GetParent<MarginContainer>();
@@ -327,7 +329,7 @@ internal sealed partial class RunComparisonScreen
     private static bool IsItemReward(JsonObject offer) => (string?)offer["kind"] is "reward" or "grant" &&
         offer["items"]!.AsArray().All(i => (string?)i?["type"] is "relic" or "potion");
 
-    private static void RoomRewards(GridContainer row, JsonObject[] offers, PlayerMapPointHistoryEntry stats, Player player)
+    private static void RoomRewards(GridContainer row, JsonObject[] offers, PlayerMapPointHistoryEntry stats, Player player, HBoxContainer? potionChanges)
     {
         foreach (var type in new[] { "relic", "potion" })
         {
@@ -342,7 +344,11 @@ internal sealed partial class RunComparisonScreen
                         type == "relic" && (string?)item["type"] == "option" ? item["value"]?["relic"] : null;
                     if (value?["id"] == null) continue;
                     represented.Add(((string)value["id"]!, RunComparisonOffer.ForItem(offer, i).Taken));
-                    if (IsItemReward(offer)) row.AddChild(OfferItem(offer, i, player, 0));
+                    if (IsItemReward(offer))
+                    {
+                        var target = type == "potion" && RunComparisonOffer.ForItem(offer, i).Taken ? (Container?)potionChanges ?? row : row;
+                        target.AddChild(OfferItem(offer, i, player, 0, iconSize: target == potionChanges ? 30 : RewardIconSize));
+                    }
                 }
             }
             foreach (var choice in type == "relic" ? stats.RelicChoices : stats.PotionChoices)
@@ -351,13 +357,14 @@ internal sealed partial class RunComparisonScreen
                 var texture = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Icon : SaveUtil.PotionOrDeprecated(choice.choice).Image;
                 var title = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Title : SaveUtil.PotionOrDeprecated(choice.choice).Title;
                 var outcome = choice.wasPicked ? "success" : "skipped";
-                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}", reward: true));
+                var target = type == "potion" && choice.wasPicked ? (Container?)potionChanges ?? row : row;
+                target.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), target == potionChanges ? 30 : RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}", reward: true));
             }
         }
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions)
+    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
@@ -380,27 +387,31 @@ internal sealed partial class RunComparisonScreen
         var actions = new HFlowContainer();
         body.AddChild(actions);
         void Symbol(string text, Color color) => actions.AddChild(Text(text, 20, color));
-        void AddAction(Control marker, Control item)
+        void AddAction(Control marker, Control item, Container? destination = null)
         {
             var change = Row(4);
             marker.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             change.AddChild(marker);
             change.AddChild(item);
-            actions.AddChild(change);
+            (destination ?? actions).AddChild(change);
         }
         void Removed(Control item) => AddAction(Text("−", 20, Loss), item);
 
+        var usedCount = 0;
         foreach (var id in stats.PotionUsed)
         {
             var potion = SaveUtil.PotionOrDeprecated(id);
-            Removed(RoomIcon(potion.Image, potion.Title.GetFormattedText(), RewardIconSize));
+            var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : 30);
+            AddAction(Text("−", 20, Loss), icon, potionChanges);
+            if (potionChanges != null) potionChanges.MoveChild(potionChanges.GetChild(-1), usedCount++);
         }
         foreach (var id in stats.PotionDiscarded)
         {
             var potion = SaveUtil.PotionOrDeprecated(id);
             var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), RewardIconSize);
-            AddAction(tradedPotions.Remove(id.ToString()) ? Text("Traded", 17, Muted) : TrashIcon(), icon);
+            if (tradedPotions.Remove(id.ToString())) AddAction(Text("Traded", 17, Muted), icon);
+            else actions.AddChild(Trashed(icon, potion.Title.GetFormattedText()));
         }
         foreach (var id in stats.RelicsRemoved)
         {
@@ -481,7 +492,7 @@ internal sealed partial class RunComparisonScreen
         {
             "bought" or "success" or "combat_reward" => Gain,
             "skipped" when reward => Loss,
-            "removed_card" => Muted,
+            "trashed" => Muted,
             "failed" => Loss,
             "rerolled" => Blue,
             _ => Colors.Transparent
@@ -516,8 +527,13 @@ internal sealed partial class RunComparisonScreen
     private static Control RemovedCard(SerializableCard card, Player player, int width)
     {
         var face = MiniCard(card, player, width);
-        CornerMark(face, TrashIcon(), "RemovedCardIcon");
-        return Marked(face, "removed_card", $"{CardModel.FromSerializable(card).Title} · removed");
+        return Trashed(face, CardModel.FromSerializable(card).Title);
+    }
+
+    private static Control Trashed(Control visual, string title)
+    {
+        CornerMark(visual, TrashIcon(), "TrashMark");
+        return Marked(visual, "trashed", $"{title} · removed");
     }
 
     private static void CornerMark(Control content, Control mark, string name)
@@ -550,7 +566,7 @@ internal sealed partial class RunComparisonScreen
         return holder;
     }
 
-    private static Control OfferItem(JsonObject offer, int index, Player player, int cardWidth, bool price = false)
+    private static Control OfferItem(JsonObject offer, int index, Player player, int cardWidth, bool price = false, int iconSize = RewardIconSize)
     {
         var item = offer["items"]![index]!;
         var value = item["value"];
@@ -576,12 +592,12 @@ internal sealed partial class RunComparisonScreen
         {
             var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)value!["id"]!));
             title = potion.Title.GetFormattedText();
-            visual = RoomIcon(potion.Image, title, RewardIconSize);
+            visual = RoomIcon(potion.Image, title, iconSize);
         }
         else
         {
             title = type switch { "option" => ((string)value!["option_id"]!).Split('.').Last().Replace('_', ' '), "gold" => value!.ToString(), _ => "Removal" };
-            visual = type == "removal" ? RoomIcon(GD.Load<Texture2D>("res://images/ui/reward_screen/reward_icon_card_removal.png"), title, cardWidth) : Text(title, 18, Muted);
+            visual = type == "removal" ? RoomIcon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), title, cardWidth) : Text(title, 18, Muted);
         }
         var reward = !price && (type is "card" or "relic" or "potion" || type == "option" && value?["relic"] != null);
         var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {outcome.State}",

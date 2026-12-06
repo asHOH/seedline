@@ -103,10 +103,10 @@ internal sealed partial class RunComparisonScreen
         var rows = CheckpointRows(records, floor, owner, background).ToArray();
         if (rows.Length == 0) return;
         body.AddChild(Text($"Last checkpoint · Floor {floor} (not visited)", 17, Muted));
-        foreach (var (_, line) in rows) body.AddChild(line);
+        foreach (var (_, line, _) in rows) body.AddChild(line);
     }
 
-    private static IEnumerable<(string Kind, Control Line)> CheckpointRows(JsonNode? records, int floor, Player owner,
+    private static IEnumerable<(string Kind, Control Line, bool HasBelt)> CheckpointRows(JsonNode? records, int floor, Player owner,
         NinePatchRect? background, Dictionary<string, string>? times = null)
     {
         foreach (var (kind, slots, reloads) in Checkpoints(records, floor))
@@ -119,7 +119,7 @@ internal sealed partial class RunComparisonScreen
             if (reloads > 0) line.AddChild(Text($"↻ {reloads}", 17, Gold));
             var span = kind == "entry" && times?.ContainsKey("floor") == true ? "floor" : kind;
             if (times != null && times.Remove(span, out var duration)) line.AddChild(Duration(duration, span));
-            yield return (kind, line);
+            yield return (kind, line, slots != null);
         }
         if (times != null)
             foreach (var (kind, duration) in times)
@@ -127,7 +127,7 @@ internal sealed partial class RunComparisonScreen
                 var line = Row(12);
                 if (kind == "floor") line.AddChild(Text("Floor", 17, Muted));
                 line.AddChild(Duration(duration, kind));
-                yield return (kind, line);
+                yield return (kind, line, false);
             }
     }
     private static Control Duration(string value, string kind)
