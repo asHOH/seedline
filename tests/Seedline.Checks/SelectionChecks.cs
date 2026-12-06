@@ -338,10 +338,16 @@ public static partial class Checks
         var offeredKey = PermanentSelection.Key(offered);
         Assert(state.Selection.Get(state.Seed, PermanentSelection.Bridge, offeredKey).Remaining == 0,
             "Slippery Bridge commits its offered target's clock");
-        AccessTools.Method(typeof(SlipperyBridge), "GetNewRandomCard").Invoke(bridge, []);
+        await bridge.CurrentOptions[1].Chosen();
         var next = (CardModel)AccessTools.Field(typeof(SlipperyBridge), "_randomCardToLose").GetValue(bridge)!;
         Assert(state.Selection.Get(state.Seed, PermanentSelection.Bridge, offeredKey).Renewals == 1 && next.Id != offered.Id,
             "Bridge renews the declined occurrence once and preserves vanilla identity exclusions");
+        var bridgeMenus = state.Comparison.ToJson()["event_menus"]!.AsArray();
+        Assert(bridgeMenus.Count == 2 && bridgeMenus[0]!["chosen"]!.GetValue<int>() == 1 &&
+            bridgeMenus[0]!["options"]![0]![1]!.GetValue<string>() == offered.Id.ToString() &&
+            bridgeMenus[1]!["options"]![0]![0]!.GetValue<string>() == bridge.CurrentOptions[0].TextKey &&
+            bridgeMenus[1]!["options"]![0]![1]!.GetValue<string>() == next.Id.ToString(),
+            "Slippery Bridge records the declined card and the different card displayed after Hold On");
 
         await Reset();
         state = RunCheckpoints.Require(run);
@@ -385,6 +391,10 @@ public static partial class Checks
         run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, stone.Id);
         await stone.BeginEvent(player, null, false);
         var sacrifice = (PotionModel)AccessTools.Field(typeof(StoneOfAllTime), "_drinkAndLiftPotion").GetValue(stone)!;
+        var stoneOptions = state.Comparison.ToJson()["event_menus"]!.AsArray().Last()!["options"]!;
+        Assert(stoneOptions[0]![1]!.GetValue<string>() == sacrifice.Id.ToString() &&
+            stoneOptions[1]!.GetValue<string>() == stone.CurrentOptions[1].TextKey,
+            "Stone of All Time records the LIFT potion but not the fixed PUSH enchantment");
         Assert(ReferenceEquals(sacrifice, expectedPotionCopy) && state.Selection.Get(state.Seed, sacrificeScope, sacrifice.Id.Entry).Renewals == 1 &&
             Math.Abs(state.Selection.Get(state.Seed, sacrificeScope, ModelDb.Potion<StrengthPotion>().Id.Entry).Remaining - 0.2) < 1e-12,
             "Stone weights types by owned count, chooses the slot copy with its pre-renewal count, and corrects survivors");

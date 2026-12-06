@@ -37,6 +37,8 @@ public sealed class ComparisonTests
             Assert.Empty(empty[name]!.AsArray());
         Assert.False(empty.ContainsKey("run_id"));
         Assert.False(empty.ContainsKey("reloads"));
+        Assert.False(empty.ContainsKey("reload_locations"));
+        Assert.False(empty.ContainsKey("event_menus"));
     }
 
     [Fact]
@@ -133,7 +135,40 @@ public sealed class ComparisonTests
         Assert.Equal("[13,29]", resumed.ToHistory(Guid.NewGuid(), 1)["winged_boots_floors"]!.ToJsonString());
     }
 
+    [Fact]
+    public void MenuChoicesAndReloadLocationsFollowTheRestoredCheckpoint()
+    {
+        var live = Started();
+        var menu = live.RecordMenu(new JsonArray(0, 11, 0), new JsonArray("leave", new JsonArray("trade", "POTION.A"), "leave"));
+        live.RecordReload(12, "entry");
+        live.RecordReload(12, "victory");
+        var checkpoint = live.Copy();
+        menu["chosen"] = 2;
+        live.RecordReload(12, "entry");
+        live.RecordReload(13, "entry");
+
+        var history = Read(live.ToJson()).ToHistory(Guid.NewGuid(), 5);
+        var expectedMenu = JsonNode.Parse("""[{"at":[0,11,0],"options":["leave",["trade","POTION.A"],"leave"],"chosen":2}]""");
+        Assert.True(JsonNode.DeepEquals(expectedMenu, history["event_menus"]));
+        Assert.Equal("""[[12,"entry",2],[12,"victory",1],[13,"entry",1]]""", history["reload_locations"]!.ToJsonString());
+        Assert.Equal(5, history["reloads"]!.GetValue<int>()); // Includes one unlocated resume.
+        Assert.Null(checkpoint.ToJson()["event_menus"]![0]!["chosen"]);
+        Assert.Equal("""[[12,"entry",1],[12,"victory",1]]""", checkpoint.ToJson()["reload_locations"]!.ToJsonString());
+    }
+
     [Theory]
+    [InlineData("reload_locations", "null")]
+    [InlineData("reload_locations", "[]")]
+    [InlineData("reload_locations", "[[0,\"entry\",1]]")]
+    [InlineData("event_menus", "null")]
+    [InlineData("event_menus", "[]")]
+    [InlineData("event_menus", "[{\"at\":[0,0,0],\"options\":[\"one\"],\"chosen\":-1}]")]
+    [InlineData("event_menus", "[{\"at\":[0,0,0],\"options\":[\"one\"],\"chosen\":null}]")]
+    [InlineData("reload_locations", "[[2,\"victory\",0]]")]
+    [InlineData("reload_locations", "[[2,\"entry\",1],[2,\"entry\",1]]")]
+    [InlineData("reload_locations", "[[2,\"unknown\",1]]")]
+    [InlineData("event_menus", "[{\"at\":[0,0,0],\"options\":[\"one\"],\"chosen\":1}]")]
+    [InlineData("event_menus", "[{\"at\":[0,0,0],\"options\":[[\"one\"]]}]")]
     [InlineData("floor_times", "null")]
     [InlineData("floor_times", "[]")]
     [InlineData("floor_times", "[null]")]

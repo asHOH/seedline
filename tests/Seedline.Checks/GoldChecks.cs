@@ -228,6 +228,7 @@ public static partial class Checks
             ShouldResumeParentEventAfterCombat = false
         };
         room.MarkPreFinished();
+        run.AddVisitedMapCoord(new MapCoord(0, 0));
         run.AppendToMapPointHistory(mapType, room.RoomType, room.ModelId);
         RunCheckpoints.Require(run).Comparison.RecordFloorEntry(0, 0);
         await SaveManager.Instance.SaveRun(room, saveProgress: false);
@@ -267,6 +268,8 @@ public static partial class Checks
             await manager.SetUpSavedSingleplayer(run, save);
             LocalContext.NetId = manager.NetService.NetId;
             var restoredRoom = CombatRoom.FromSerializable(save.PreFinishedRoom!, run);
+            Assert(RunCheckpoints.Require(run).Comparison.ToJson()["reload_locations"]![0]![1]!.GetValue<string>() == "victory",
+                $"{encounter.Id}: resuming a prefinished combat counts as a victory reload, including event combat");
             var offered = new TaskCompletionSource();
             RewardsSet.testSelector = async set =>
             {

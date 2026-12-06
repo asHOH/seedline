@@ -28,6 +28,7 @@ public static partial class Checks
                 records["environments"]![0]!["seedline_version"] = "0.1.8";
             }
             var loaded = RunCheckpoints.Decode(root.ToJsonString(), snapshot.SchemaVersion);
+            if (mode != "missing") loaded.VisitedMapCoords.Add(new MapCoord(0, 0));
             var before = RunCheckpoints.Require(loaded).Comparison.ToJson();
             Assert(RunCheckpoints.Require(loaded).Comparison.SinglePlayedBuild ==
                 (mode == "changed" ? "v0.114.0/previous-commit" : null),
@@ -46,8 +47,9 @@ public static partial class Checks
                     AccessTools.Field(typeof(NMainMenu), "_readRunSaveResult").SetValue(menu, SaveManager.Instance.LoadRunSave());
                     menu.AbandonRun();
                     var history = JsonNode.Parse(JsonSerializationUtility.ToJson(recordedHistory!))!;
-                    Assert(JsonNode.DeepEquals(history[RunHistoryLabels.ComparisonName]!["environments"], before["environments"]),
-                        "actual main-menu abandon on another build preserves played environments");
+                    Assert(JsonNode.DeepEquals(history[RunHistoryLabels.ComparisonName]!["environments"], before["environments"]) &&
+                        history[RunHistoryLabels.ComparisonName]!["reload_locations"] == null,
+                        "main-menu abandon preserves played environments and records no resume");
                 }
                 finally { probe.UnpatchAll(probe.Id); }
             }
@@ -57,6 +59,8 @@ public static partial class Checks
             try
             {
                 var live = RunCheckpoints.Require(run).Comparison;
+                Assert(live.ToJson()["reload_locations"]?.ToJsonString() == (mode == "missing" ? null : """[[1,"entry",1]]"""),
+                    $"{mode}: resume counts the upcoming floor only when the save has a destination");
                 var persisted = SaveManager.Instance.LoadRunSave().SaveData!;
                 Assert(JsonNode.DeepEquals(live.ToJson(), RunCheckpoints.Require(persisted).Comparison.ToJson()) &&
                     JsonNode.DeepEquals(live.ToJson(), RunCheckpoints.Require(loaded).Comparison.ToJson()),
@@ -85,6 +89,18 @@ public static partial class Checks
                     RunCheckpoints.Require(frozen).Comparison.ToJson()), $"{mode}: checkpoint restore discards later observations");
             }
             finally { manager.CleanUp(); }
+            if (mode == "changed")
+            {
+                var persisted = SaveManager.Instance.LoadRunSave().SaveData!;
+                await manager.SetUpSavedSingleplayer(RunState.FromSerializable(persisted), persisted);
+                try
+                {
+                    var twice = SaveManager.Instance.LoadRunSave().SaveData!;
+                    Assert(RunCheckpoints.Require(twice).Comparison.ToJson()["reload_locations"]!.ToJsonString() == """[[1,"entry",2]]""",
+                        "two resumes of the same entry checkpoint persist one row with count two");
+                }
+                finally { manager.CleanUp(); }
+            }
         }
     }
 }

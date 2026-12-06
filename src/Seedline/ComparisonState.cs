@@ -94,6 +94,25 @@ internal sealed class ComparisonState
             floors[index] = new JsonArray(entry.GetValue<long>(), seconds);
     }
 
+    internal JsonObject RecordMenu(JsonArray at, JsonArray options)
+    {
+        var menu = new JsonObject { ["at"] = at, ["options"] = options };
+        (data["event_menus"] ??= new JsonArray()).AsArray().Add(menu);
+        return menu;
+    }
+
+    internal void RecordReload(int floor, string checkpoint)
+    {
+        var locations = (data["reload_locations"] ??= new JsonArray()).AsArray();
+        foreach (var row in locations)
+            if (row![0]!.GetValue<int>() == floor && row[1]!.GetValue<string>() == checkpoint)
+            {
+                row[2] = checked(row[2]!.GetValue<int>() + 1);
+                return;
+            }
+        locations.Add(new JsonArray(floor, checkpoint, 1));
+    }
+
     internal void Write(Utf8JsonWriter writer)
     {
         writer.WritePropertyName("comparison");
@@ -158,6 +177,26 @@ internal sealed class ComparisonState
                 }
             }
             for (var index = 0; index < offers.Count; index++) ValidateOffer(offers[index], index);
+            if (root.TryGetPropertyValue("event_menus", out var menus))
+            {
+                if (menus is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected event menus.");
+                foreach (var menu in rows)
+                    if (menu is not JsonObject page || page["at"] is not JsonArray { Count: 3 } at ||
+                        at.Any(v => v!.GetValue<int>() < 0) || page["options"] is not JsonArray { Count: > 0 } options ||
+                        options.Any(o => !IsName(o) && !(o is JsonArray { Count: 2 } pair && pair.All(IsName))) ||
+                        (page.TryGetPropertyValue("chosen", out var chosen) && (uint)chosen!.GetValue<int>() >= options.Count))
+                        throw new InvalidDataException("Invalid event menu.");
+            }
+            if (root.TryGetPropertyValue("reload_locations", out var reloads))
+            {
+                if (reloads is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected reload locations.");
+                var locations = new HashSet<(int, string)>();
+                foreach (var row in rows)
+                    if (row is not JsonArray { Count: 3 } || row[0]!.GetValue<int>() < 1 || row[2]!.GetValue<int>() < 1 ||
+                        row[1]!.GetValue<string>() is not ("entry" or "victory" or "ancient") ||
+                        !locations.Add((row[0]!.GetValue<int>(), row[1]!.GetValue<string>())))
+                        throw new InvalidDataException("Invalid reload location.");
+            }
             return new(root);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or NullReferenceException or FormatException)
@@ -167,6 +206,7 @@ internal sealed class ComparisonState
     }
 
     private static bool IsTime(JsonNode? node) => node is JsonValue value && value.TryGetValue<long>(out _);
+    private static bool IsName(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var name) && !string.IsNullOrEmpty(name);
 
     private static void ValidateOffer(JsonNode? node, int index)
     {

@@ -15,7 +15,7 @@ Seedline records data for [run history comparison](history-comparison.md). This 
 
 - Capture available results before acquisition changes, without advancing RNG.
 - Restore checkpoint observations and discard later ones.
-- Persist resume environment changes in both live state and the rewritten snapshot.
+- Persist resume observations in both live state and the rewritten snapshot.
 - Keep detailed tracing in logging.
 
 ## V1 JSON contract
@@ -27,6 +27,8 @@ Comparison = {
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
   floor_times?: (int|[int,int]|null)[],
+  event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint}[],
+  reload_locations?: [floor: uint, checkpoint: "entry"|"victory"|"ancient", count: uint][],
   offers: Offer[]
 }
 Environment = {
@@ -105,6 +107,22 @@ Action = {
 - One slot per floor across acts. At floor entry, capture the checkpoint's `run_time` in seconds from `RunSaveManager.SaveRun(AbstractRoom?)`. At an ordinary combat victory checkpoint, replace that floor's entry time with `[entry,victory]`.
 - The entry checkpoint precedes the route entry. A checkpoint or a history created by main-menu abandonment can therefore contain a trailing time for a floor not on the recorded route.
 - Omit the field until an entry is recorded. Use null for earlier unrecorded floors. Versions through 0.1.12 did not record floor times.
+
+**`reload_locations`**
+
+- On `RunManager.SetUpSavedSingleplayer`, count one resume per recognized floor and checkpoint. Reading a save, abandoning from the main menu and reconstructing a room do not count.
+- Floors are one-based across acts. Use the upcoming floor (`FloorReached + 1`) for `entry` and the visited floor (`FloorReached`) for `victory` (including event combat) or a completed `ancient`.
+- Omit the field until a location is known. The run total includes resumes without a destination or recognizable checkpoint. Released versions through 0.1.12 did not record reload locations.
+
+### Randomized event choices
+
+**`event_menus`**
+
+- At `EventModel.SetEventState`, record each new randomized menu at its room location in display order, including duplicate options. Exclude redraws, reconstructed rooms, fixed menus, changes to numeric amounts alone and menus already in `offers`. Omit the field until a menu is recorded. Released versions through 0.1.12 did not record it.
+- Set `chosen` to the option index at `EventOption.Chosen`, even if its reward is later skipped. Leave it absent until a choice is made.
+- Option keys alone identify Endless Conveyor’s displayed dish or locked option, Colorful Philosophers’ colors, Tinker Time’s card types and riders, and Trial’s court choices.
+- Use `[option key, visible model ID]` for Ranwid’s potion and relic, Stone of All Time’s potion, Thermae Nonupeipe’s relic, the Museum of Torture display relic, and Slippery Bridge’s card. Other options on those menus use their key alone. The card ID does not distinguish upgrades, enchantments or deck copies.
+- Doll Room’s two reveal pages use relic IDs instead of localized doll titles. The Future of Potions uses only the displayed `[potion model ID, card type]` pairs. Reward rarity follows from the potion.
 
 ### Offers and items
 
