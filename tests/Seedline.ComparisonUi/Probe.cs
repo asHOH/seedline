@@ -577,9 +577,29 @@ public static class Probe
     {
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         var dots = rows.Select(row => Descendants(row).OfType<TextureRect>().Single(t => t.Name == "SelectionDot")).ToArray();
-        Check(dots.All(dot => dot.GetParent().GetChild(1) is TextureRect character &&
-            dot.GetParent().GetChild(2) is Label date && DateTime.TryParse(date.Text, out _) &&
-            date.GetGlobalRect().Position.X - character.GetGlobalRect().End.X <= 10), "the date sits directly after the character icon");
+        string? previousYear = null;
+        var columns = new Dictionary<string, float>();
+        foreach (var row in rows)
+        {
+            var cells = row.GetChild<HBoxContainer>(0);
+            var year = row.AccessibilityName[..5];
+            var prefix = cells.GetNode<Label>("RunDate/Year");
+            var suffix = cells.GetNode<Label>("RunDate/MonthAndTime");
+            Check(prefix.Text == (year == previousYear ? "" : year) && year + suffix.Text == row.AccessibilityName[..16] &&
+                prefix.GlobalPosition.X - cells.GetNode<Control>("Character").GetGlobalRect().End.X <= 10,
+                "the date follows the character and shows the year only when it changes");
+            previousYear = year;
+            void Aligned(string column, Control cell)
+            {
+                columns.TryAdd(column, cell.GlobalPosition.X);
+                Check(Math.Abs(cell.GlobalPosition.X - columns[column]) <= 1, $"dropdown {column} column aligns across runs");
+            }
+            Aligned("month and day", suffix);
+            Aligned("ascension", cells.GetNode<Control>("AscensionBadge"));
+            Aligned("clock", cells.GetNode<Control>("Duration").GetChild<Control>(0));
+            if (cells.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text == "NoSL" || l.Text.StartsWith("SL ")) is { } reloads)
+                Aligned("SL status", reloads);
+        }
         Check(dots.Count(t => t.Texture != null) == 1 && dots[picker.Selected].Texture == picker.GetThemeIcon("radio_checked", "PopupMenu") &&
             dots.All(t => t.Size == dots[0].Size), "only the selected run shows the radio dot in a fixed-width column");
         Check(rows.All(row => new[] { "normal", "disabled", "hover", "pressed", "focus" }.All(state =>

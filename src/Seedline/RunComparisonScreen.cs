@@ -217,13 +217,36 @@ internal sealed partial class RunComparisonScreen
             if (runs.Count < 2) return;
             (picker == left ? right : left).Menu.Hide();
             var opposite = picker == left ? right.Selected : left.Selected;
+            string? previousYear = null;
+            var rows = new List<HBoxContainer>();
             foreach (var (run, i) in runs.Select((run, i) => (run, i)))
             {
-                var details = picker.AddOption(i, $"{Date(run.History)} · {Result(run.History)}", i == opposite, accent);
-                if (CharacterIcon(run.History) is { } character) details.AddChild(Icon(character, ""));
-                details.AddChild(Text(Date(run.History), 22, new Color("ede7d9")));
+                var date = Date(run.History);
+                var details = picker.AddOption(i, $"{date} · {Result(run.History)}", i == opposite, accent);
+                rows.Add(details);
+                Control portrait = CharacterIcon(run.History) is { } character ? Icon(character, "") : new Control();
+                portrait.Name = "Character";
+                details.AddChild(portrait);
+                var dateCell = Row(0);
+                dateCell.Name = "RunDate";
+                details.AddChild(dateCell);
+                var year = date[..5]; // Include the separator in the reserved prefix.
+                var color = new Color("ede7d9");
+                var prefix = Text(year == previousYear ? "" : year, 22, color);
+                prefix.Name = "Year";
+                dateCell.AddChild(prefix);
+                previousYear = year;
+                var timestamp = Text(date[5..], 22, color);
+                timestamp.Name = "MonthAndTime";
+                dateCell.AddChild(timestamp);
                 details.AddChild(AscensionBadge(run.History.Ascension.ToString()));
-                Summary(run, runs[opposite], new Color("ede7d9"), details, menuRow: true);
+                Summary(run, runs[opposite], color, details, menuRow: true);
+            }
+            foreach (var path in new[] { "Character", "RunDate/Year", "RunDate/MonthAndTime", "Outcome", "Duration" })
+            {
+                var cells = rows.Select(row => row.GetNode<Control>(path)).ToArray();
+                var width = cells.Max(cell => cell.GetCombinedMinimumSize().X);
+                foreach (var cell in cells) cell.CustomMinimumSize = new(width, cell.CustomMinimumSize.Y);
             }
             var height = Math.Min(picker.Rows.GetCombinedMinimumSize().Y + 12, root.Size.Y / 2);
             picker.Menu.GlobalPosition = picker.GlobalPosition + new Vector2(0, picker.Size.Y);
@@ -360,14 +383,25 @@ internal sealed partial class RunComparisonScreen
     private static void Summary(SavedRun run, SavedRun other, Color color, HBoxContainer metrics, bool menuRow = false)
     {
         metrics.Visible = true;
-        metrics.AddChild(ResultLabel(run.History));
+        var outcome = metrics;
+        if (menuRow)
+        {
+            outcome = Row(metrics.GetThemeConstant("separation"));
+            outcome.Name = "Outcome";
+            metrics.AddChild(outcome);
+        }
+        outcome.AddChild(ResultLabel(run.History));
         foreach (var (icon, value, hint) in SelectorMetrics(run, other, !menuRow && run.History.Ascension != other.History.Ascension))
-            metrics.AddChild(icon switch
+        {
+            Control cell = icon switch
             {
                 "" => Text(value, 22, color),
                 "top_bar_ascension" => AscensionBadge(value),
                 _ => Metric(icon, value, hint, color)
-            });
+            };
+            if (icon == "timer_icon") cell.Name = "Duration";
+            (icon == "top_bar_floor" ? outcome : metrics).AddChild(cell);
+        }
         void IgnoreMouse(Control control)
         {
             control.MouseFilter = Control.MouseFilterEnum.Ignore;
