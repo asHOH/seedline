@@ -308,6 +308,11 @@ public static partial class Checks
         var future = (TheFutureOfPotions)await Begin(ModelDb.Event<TheFutureOfPotions>());
         var typeProperty = AccessTools.Property(typeof(TheFutureOfPotions), "PotionToCardType");
         var types = (Dictionary<PotionModel, CardType>)typeProperty.GetValue(future)!;
+        var futureMenu = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Single()!;
+        Assert(futureMenu["chosen"] == null && futureMenu["at"]!.ToJsonString() == "[0,0,0]" &&
+            futureMenu["options"]!.AsArray().Select(o => (o![0]!.GetValue<string>(), o[1]!.GetValue<string>()))
+                .SequenceEqual(player.Potions.Take(3).Select(p => (p.Id.ToString(), types[p].ToString()))),
+            "Future of Potions records the three displayed potions and card types in slot order before selection");
         Assert(types.Count == 3 && types.Keys.ToHashSet().SetEquals(player.Potions.Take(3)) &&
             types.Values.All(t => t is CardType.Attack or CardType.Skill) && ReferenceEquals(types, typeProperty.GetValue(future)),
             "Future of Potions caches assignments for the first three occupied slots with Common reward types");
@@ -346,6 +351,8 @@ public static partial class Checks
             await future.CurrentOptions[0].Chosen();
         }
         finally { RewardsSet.testSelector = previousSelector; }
+        Assert(RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Single()!["chosen"]!.GetValue<int>() == 0,
+            "skipping a rerolled card reward preserves the chosen potion trade");
         Assert(offeredCards.SequenceEqual(expectedCards),
             "Future of Potions offers the first distinct event-seeded identities with their original entry addresses");
         Assert(expectedCards[1].Address != partition.At(1).Key && rerolledFirst == (expectedCards[0].Id, partition.At(1).Key),
@@ -373,10 +380,15 @@ public static partial class Checks
             var rarityAddress = RandomAddress.For("relic rarity", "generic");
             ranwid = await Begin(ModelDb.Event<RanwidTheElder>());
             var sacrifice = ranwid.CurrentOptions.Single(o => o.TextKey.EndsWith(".RELIC", StringComparison.Ordinal));
+            var sacrificeIndex = ranwid.CurrentOptions.ToList().IndexOf(sacrifice);
             Assert(!sacrifice.IsLocked && RunCheckpoints.Require(run).Random.Position(rarityAddress) == 0,
                 $"Ranwid relic order {reverse}: nonempty sacrifice offer defers reward generation until choice");
             using var selection = CardSelectorStack.SetTestSelector(new TestCardSelector());
             await sacrifice.Chosen();
+            var menu = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Single()!;
+            Assert(menu["chosen"]!.GetValue<int>() == sacrificeIndex &&
+                menu["options"]![sacrificeIndex]![1]!.GetValue<string>() == expectedSacrifice.Id.ToString(),
+                "Ranwid records the displayed relic and selected option");
             Assert(!player.Relics.Contains(expectedSacrifice) && before.Where(r => r != expectedSacrifice).All(player.Relics.Contains) &&
                 player.Relics.Except(before).Count() == 2 && RunCheckpoints.Require(run).Random.Position(rarityAddress) == 2 && ranwid.IsFinished,
                 $"Ranwid relic order {reverse}: the displayed choice sacrifices the fixed-priority relic and grants two generic rewards");
@@ -494,9 +506,68 @@ public static partial class Checks
             }
         }
         finally { RewardsSet.testSelector = conveyorRewardSelector; }
+        var menus = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray();
+        Assert(menus.Count == 6 && menus.Take(5).All(menu => menu!["chosen"]!.GetValue<int>() == 0) &&
+            menus[5]!["chosen"] == null && menus[5]!["options"]![0]!.GetValue<string>() == purchasedConveyor.CurrentOptions[0].TextKey,
+            "Conveyor records each displayed menu once and preserves the visible locked key on the last menu");
         Assert(player.Gold == 6 && purchasedConveyor.CurrentOptions[0].IsLocked &&
             (string)lastDish.GetValue(purchasedConveyor)! == "CLAM_ROLL" && RunCheckpoints.Require(run).Random.Position(dishAddress) == 5,
             "Conveyor purchases generate the unaffordable sixth dish while the fifth, fixed Salad consumes no sequence entry");
+        await Reset();
+        var tinker = await Begin(ModelDb.Event<TinkerTime>());
+        Assert(RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"] == null,
+            "Tinker Time does not record the fixed opening page");
+        await tinker.CurrentOptions[0].Chosen();
+        var cardTypes = tinker.CurrentOptions.Select(o => o.TextKey).ToArray();
+        await tinker.CurrentOptions[1].Chosen();
+        var tinkerMenus = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray();
+        Assert(tinkerMenus.Count == 2 && tinkerMenus[0]!["chosen"]!.GetValue<int>() == 1 && tinkerMenus[1]!["chosen"] == null &&
+            tinkerMenus[0]!["options"]!.AsArray().Select(o => o!.GetValue<string>()).SequenceEqual(cardTypes) &&
+            tinkerMenus[1]!["options"]!.AsArray().Select(o => o!.GetValue<string>()).SequenceEqual(tinker.CurrentOptions.Select(o => o.TextKey)),
+            "Tinker Time records both randomized pages in display order");
+
+        var dollsByTitle = new RelicModel[] { ModelDb.Relic<DaughterOfTheWind>(), ModelDb.Relic<MrStruggles>(), ModelDb.Relic<BingBong>() }
+            .ToDictionary(r => r.Title.GetRawText(), r => r.Id.ToString());
+        foreach (var reveal in new[] { 1, 2 })
+        {
+            await Reset();
+            var dolls = await Begin(ModelDb.Event<DollRoom>());
+            await dolls.CurrentOptions[reveal].Chosen();
+            var savedDolls = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Single()!["options"]!.AsArray();
+            Assert(savedDolls.Count == reveal + 1 && savedDolls.Select(o => o!.GetValue<string>())
+                .SequenceEqual(dolls.CurrentOptions.Select(o => dollsByTitle[o.TextKey])),
+                $"Doll Room reveal {reveal}: only the reveal page is saved, as relic IDs in display order");
+        }
+
+        await Reset();
+        var museum = await Begin(ModelDb.Event<MuseumOfTorture>());
+        await museum.CurrentOptions[0].Chosen();
+        await museum.CurrentOptions[0].Chosen();
+        var exhibit = (RelicModel)AccessTools.Field(typeof(MuseumOfTorture), "_offeredRelic").GetValue(museum)!;
+        var museumOptions = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Single()!["options"]!;
+        Assert(museumOptions[0]![1]!.GetValue<string>() == exhibit.Id.ToString() &&
+            museumOptions[1]!.GetValue<string>() == museum.CurrentOptions[1].TextKey,
+            "Museum records only the display page, with the exhibited relic attached to TAKE");
+
+        await Reset();
+        var trial = await Begin(ModelDb.Event<Trial>());
+        await trial.CurrentOptions[1].Chosen(); // Fixed rejection page.
+        var localId = LocalContext.NetId;
+        try
+        {
+            LocalContext.NetId = null; // The headless check has no local portrait for the court scene.
+            await trial.CurrentOptions[0].Chosen();
+        }
+        finally { LocalContext.NetId = localId; }
+        var courtOptions = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Single()!["options"]!.AsArray();
+        Assert(courtOptions.Select(o => o!.GetValue<string>()).SequenceEqual(trial.CurrentOptions.Select(o => o.TextKey)),
+            "Trial records only the randomized court choices, in display order");
+
+        await Reset();
+        var baths = (ThermaeNonupeipe)await Begin(ModelDb.Event<ThermaeNonupeipe>());
+        var waters = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Single()!["options"]![2]!;
+        Assert(waters[0]!.GetValue<string>() == baths.CurrentOptions[2].TextKey && waters[1]!.GetValue<string>() == baths.DrinkRelic.Id.ToString(),
+            "Thermae records the offered relic rather than the fixed Guilty card on Drink Waters");
         RunManager.Instance.CleanUp();
     }
 }

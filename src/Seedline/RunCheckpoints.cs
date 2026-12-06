@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Debug;
 using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 
@@ -82,6 +84,17 @@ internal static class RunCheckpoints
             // SetUpSavedSingleplayer immediately increments and rewrites this snapshot.
             // Menu abandonment does not call Restore and must not add the installed build.
             ComparisonLifecycle.EnterEnvironment(state.Comparison, checked(save.NumReloads + 1));
+            if (save.VisitedMapCoords.Count > 0)
+            {
+                var floor = save.FloorReached;
+                if (save.PreFinishedRoom == null) state.Comparison.RecordReload(floor + 1, "entry");
+                else if (floor > 0 && save.PreFinishedRoom.IsPreFinished)
+                {
+                    if (save.PreFinishedRoom.RoomType.IsCombatRoom()) state.Comparison.RecordReload(floor, "victory");
+                    else if (save.PreFinishedRoom.RoomType == RoomType.Event && run.CurrentMapPointHistoryEntry?.MapPointType == MapPointType.Ancient)
+                        state.Comparison.RecordReload(floor, "ancient");
+                }
+            }
             runs.Add(run, state.Copy());
         }
         catch (Exception error)

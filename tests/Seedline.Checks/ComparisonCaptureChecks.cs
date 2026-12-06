@@ -295,6 +295,7 @@ public static partial class Checks
             player = run.Players[0];
             var ancient = (AncientEventModel)ModelDb.AncientEvent<Orobas>().ToMutable();
             ancient.DebugOption = "SEA_GLASS";
+            run.AddVisitedMapCoord(new MapCoord(0, 0));
             run.AppendToMapPointHistory(MapPointType.Ancient, RoomType.Event, ancient.Id);
             await ancient.BeginEvent(player, null, false);
             state = RunCheckpoints.Require(run).Comparison;
@@ -305,6 +306,14 @@ public static partial class Checks
                 "comparison unchosen Ancient relic options retain their saved properties, including Sea Glass character");
             await MeasureComparisonFixture("ancient-with-sea-glass", run, measurements);
 
+            var completedAncient = new EventRoom(ModelDb.AncientEvent<Orobas>());
+            completedAncient.MarkPreFinished();
+            var ancientSave = RunManager.Instance.ToSave(completedAncient);
+            RunManager.Instance.CleanUp();
+            run = RunState.FromSerializable(ancientSave);
+            await RunManager.Instance.SetUpSavedSingleplayer(run, ancientSave);
+            Assert(RunCheckpoints.Require(run).Comparison.ToJson()["reload_locations"]!.ToJsonString() == """[[1,"ancient",1]]""",
+                "resuming the completed Ancient counts the visited floor, not the next floor");
             RunManager.Instance.CleanUp();
             run = StartGoldRun();
             player = run.Players[0];

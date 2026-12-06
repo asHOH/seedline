@@ -115,6 +115,7 @@ internal static class ComparisonEvents
     {
         private static void Prefix(EventOption __instance, out (Selection? Previous, Selection? Choice) __state)
         {
+            ComparisonMenus.Chosen(__instance);
             var choice = !__instance.IsLocked && !__instance.WasChosen && options.TryGetValue(__instance, out var item) ? new Selection(item) : null;
             __state = (current.Value, choice);
             current.Value = choice;
