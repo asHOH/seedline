@@ -163,6 +163,18 @@ public static class Probe
             var offerCards = Descendants(Tree.Root).OfType<GridContainer>().Single(c => c.HasMeta("offer_items") && c.IsVisibleInTree() && c.GetChildCount() == 3);
             Check(offerCards.GetChildren().Count(c => c.GetMeta("outcome").AsString() == "success") == 1,
                 "fight shows the three offered cards with the picked one outlined");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_13"), "elite-room-hover");
+            CheckRoomDetails((recorded[0], 0, 0, 13));
+            var elite = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+            var rewardCells = Descendants(elite).OfType<GridContainer>().Single(c => c.Name == "RoomRewards").GetChildren().Cast<PanelContainer>().ToArray();
+            Check(rewardCells.Length == 2 && rewardCells[0].TooltipText.Contains("Self-Forming Clay") &&
+                rewardCells[1].TooltipText.Contains("Block Potion") && rewardCells[0].Size == rewardCells[1].Size &&
+                rewardCells[0].Position.Y == rewardCells[1].Position.Y,
+                "real elite relic and potion share one row with equal frames and relic first");
+            Check(Descendants(elite).OfType<Label>().Any(c => c.Text.Contains("Phrog")) &&
+                Descendants(elite).OfType<Label>().Any(c => c.Text.Contains("Wriggler")), "actual elite monster names are visible without hovering");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-room-hover");
+            CheckRoomDetails((recorded[0], 0, 0, 0), (recorded[1], 1, 0, 0));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_3"), "shop-hover");
             var shop = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
             Check(Descendants(shop).Count(c => c.HasMeta("outcome") && c.GetMeta("outcome").AsString() == "bought") == 2,
@@ -317,13 +329,32 @@ public static class Probe
             Check(Descendants(header.GetChild(0)).OfType<Label>().Single().Text == floor.ToString() &&
                 header.GetChild<TextureRect>(1).Texture != null && header.GetChild<TextureRect>(1).SelfModulate.A == .9f,
                 $"floor {floor} and translucent resolved node icon lead run {entry.Side} history");
-            var totals = Descendants(room).OfType<HBoxContainer>().SingleOrDefault(c => c.Name == "RoomTotals");
-            if (totals != null)
-                Check(Descendants(totals).OfType<Label>().Select(c => c.Text).SequenceEqual(new[] { $"{stats["current_hp"]}/{stats["max_hp"]}", stats["current_gold"]!.ToString() }) &&
-                    Descendants(room).OfType<Control>().Single(c => c.Name == "HpChange").GlobalPosition.Y <
-                    Descendants(room).OfType<Control>().Single(c => c.Name == "GoldChange").GlobalPosition.Y &&
-                    totals.GlobalPosition.Y > Descendants(room).OfType<Control>().Single(c => c.Name == "GoldChange").GlobalPosition.Y,
-                    $"floor {floor} shows signed changes above the saved totals");
+            var nodeIcon = header.GetChild<TextureRect>(1);
+            Check(nodeIcon.CustomMinimumSize == Descendants(header.GetChild(0)).OfType<TextureRect>().Single().CustomMinimumSize,
+                $"floor {floor} room icon matches the floor icon size");
+            var vitals = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
+            var cells = vitals.GetChildren().Cast<Control>().ToArray();
+            string Values(Control cell) => string.Join(" ", Descendants(cell).OfType<Label>().Select(c => c.Text));
+            Check(Values(cells[^2]) == $"{stats["current_hp"]}/{stats["max_hp"]}" && Values(cells[^1]) == stats["current_gold"]!.ToString(),
+                $"floor {floor} retains the saved exit HP and gold");
+            if (cells.Length == 6)
+            {
+                var previous = acts.SelectMany(a => a!.AsArray()).Take(floor - 1).LastOrDefault()?["player_stats"]?[0];
+                if (previous != null)
+                    Check(Values(cells[0]) == $"{previous["current_hp"]}/{previous["max_hp"]}" && Values(cells[1]) == previous["current_gold"]!.ToString(),
+                        $"floor {floor} starts from the preceding snapshot");
+                Check(cells[0].Position.X == cells[2].Position.X && cells[2].Position.X == cells[4].Position.X &&
+                    cells[1].Position.X == cells[3].Position.X && cells[3].Position.X == cells[5].Position.X &&
+                    cells[0].Position.Y < cells[2].Position.Y && cells[2].Position.Y < cells[4].Position.Y &&
+                    !Descendants(cells[2]).Concat(Descendants(cells[3])).OfType<TextureRect>().Any(),
+                    $"floor {floor} has aligned entry, icon-free change and exit rows");
+                if (floor == 1)
+                    Check(Values(cells[0]) == "64/80" && Values(cells[2]) == "" && Values(cells[3]) == "+150",
+                        "Neow starts at 64/80 without a setup-heal delta and retains the gold reward");
+                if (floor == 14)
+                    Check(Values(cells[2]) == "−4 +6" && Values(cells[3]) == "+33",
+                        "elite history retains separate damage, healing and gold changes");
+            }
             var style = (StyleBoxFlat)room.GetThemeStylebox("panel");
             var runColor = new Color(entry.Side == 0 ? "dfbb72" : "82cbd8");
             var fill = new Color("121b26").Lerp(runColor, .17f);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.Entities.Ascension;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Helpers;
@@ -18,6 +19,7 @@ namespace Seedline;
 
 internal sealed partial class RunComparisonScreen
 {
+    private const int RewardIconSize = 46;
     private static readonly Color Gain = new("99df9e");
     private static readonly Color Loss = new("ff8a84");
     private static readonly Color ImageTint = new(1, 1, 1, .9f);
@@ -62,13 +64,32 @@ internal sealed partial class RunComparisonScreen
                 _ when room.RoomType.IsCombatRoom() && room.ModelId != null => SaveUtil.EncounterOrDeprecated(room.ModelId).Title.GetFormattedText(),
                 _ => room.RoomType.ToString()
             };
-            if (path != null) header.AddChild(RoomIcon(GD.Load<Texture2D>(path), name, 34));
-            if (room.RoomType.IsCombatRoom()) header.AddChild(Text($"{room.TurnsTaken} turns", 17, Muted));
+            if (room != point.Rooms[0])
+            {
+                header = Row(7);
+                body.AddChild(header);
+            }
+            if (path != null) header.AddChild(RoomIcon(GD.Load<Texture2D>(path), name, 28));
+            if (room.ModelId != null) header.AddChild(Text(name, 22, Colors.White));
+            if (room.RoomType.IsCombatRoom())
+            {
+                header.AddChild(Text($"{room.TurnsTaken} turns", 17, Muted));
+                var monsters = room.MonsterIds.GroupBy(id => id).Select(g =>
+                {
+                    var title = SaveUtil.MonsterOrDeprecated(g.Key).Title.GetFormattedText();
+                    return g.Count() > 1 ? $"{title} ×{g.Count()}" : title;
+                }).Where(monster => monster != name);
+                foreach (var monster in monsters) body.AddChild(Text(monster, 18, Muted));
+            }
         }
-        RoomVitals(body, stats, point.Rooms.Any(r => r.RoomType.IsCombatRoom()));
+        var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
+        RoomVitals(body, stats, previous, run.History, point);
         var player = Owner(run);
         if (shop) Shop(body, offers, player);
-        foreach (var offer in offers.Where(o => !IsStock(o)))
+        var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
+        body.AddChild(rewards);
+        RoomRewards(rewards, offers, stats, player);
+        foreach (var offer in offers.Where(o => !IsStock(o) && !IsItemReward(o)))
             DrawOffer(body, offer, player);
         RoomActions(body, point, stats, offers, player);
 
@@ -94,50 +115,119 @@ internal sealed partial class RunComparisonScreen
         return icon;
     }
 
-    private static void RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats, bool combat)
+    private static void RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats, PlayerMapPointHistoryEntry? previous, RunHistory history, MapPointHistoryEntry point)
     {
-        var spent = stats.GoldSpent + stats.GoldLost + stats.GoldStolen;
-        if (!combat && stats.DamageTaken + stats.HpHealed + stats.MaxHpLost + stats.MaxHpGained + stats.GoldGained + spent == 0) return;
-        HBoxContainer Changes(string icon, int lost, int gained, string hint, bool gold = false)
+        var maxHp = previous?.MaxHp ?? stats.MaxHp - stats.MaxHpGained + stats.MaxHpLost;
+        var healed = stats.HpHealed;
+        var hp = previous?.CurrentHp ?? stats.CurrentHp + stats.DamageTaken - healed;
+        if (previous == null && point.Rooms.FirstOrDefault()?.ModelId?.Entry == "NEOW")
         {
-            var row = Row(8);
-            row.AddChild(RoomIcon(GD.Load<Texture2D>($"res://images/atlases/ui_atlas.sprites/top_bar/top_bar_{icon}.tres"), hint, 24));
-            if (lost > 0) row.AddChild(Text($"−{lost}", 23, gold ? Gold : Loss));
-            if (gained > 0) row.AddChild(Text($"+{gained}", 23, gold ? Gold : Gain));
-            if (lost == 0 && gained == 0) row.AddChild(Text("0", 21, Muted));
-            return row;
+            // Neow sets HP to zero and heals to starting health before any choice.
+            hp = history.Ascension >= (int)AscensionLevel.WearyTraveler ? maxHp * 8 / 10 : maxHp;
+            healed -= hp;
         }
-        var hp = Changes("heart", stats.DamageTaken, stats.HpHealed, "Damage / healing");
-        hp.Name = "HpChange";
-        if (stats.MaxHpGained + stats.MaxHpLost != 0)
+        var lostGold = stats.GoldSpent + stats.GoldLost + stats.GoldStolen;
+        var gold = previous?.CurrentGold ?? stats.CurrentGold + lostGold - stats.GoldGained;
+        var grid = new GridContainer { Name = "RoomVitals", Columns = 2 };
+        grid.AddThemeConstantOverride("h_separation", 20);
+        grid.AddThemeConstantOverride("v_separation", 0);
+        body.AddChild(grid);
+        void Totals(int current, int max, int coins)
         {
-            hp.AddChild(Text("Max", 17, Muted));
-            if (stats.MaxHpLost != 0) hp.AddChild(Text($"−{stats.MaxHpLost}", 23, Loss));
-            if (stats.MaxHpGained != 0) hp.AddChild(Text($"+{stats.MaxHpGained}", 23, Gain));
+            grid.AddChild(RoomMetric("heart", $"{current}/{max}", "HP", Muted));
+            grid.AddChild(RoomMetric("gold", coins.ToString(), "Gold", Gold));
         }
-        body.AddChild(hp);
-        var gold = Changes("gold", spent, stats.GoldGained, "Gold lost / gained", true);
-        gold.Name = "GoldChange";
-        body.AddChild(gold);
-        var end = Row(14);
-        end.Name = "RoomTotals";
-        end.AddChild(RoomMetric("heart", $"{stats.CurrentHp}/{stats.MaxHp}", "Resulting HP", Muted));
-        end.AddChild(RoomMetric("gold", stats.CurrentGold.ToString(), "Resulting gold", Gold));
-        body.AddChild(end);
+        if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) || stats.DamageTaken != 0 || healed != 0 ||
+            stats.MaxHpLost != 0 || stats.MaxHpGained != 0 || lostGold != 0 || stats.GoldGained != 0 ||
+            (hp, maxHp, gold) != (stats.CurrentHp, stats.MaxHp, stats.CurrentGold))
+        {
+            Totals(hp, maxHp, gold);
+            var hpChanges = Row(7);
+            var goldChanges = Row(7);
+            grid.AddChild(hpChanges);
+            grid.AddChild(goldChanges);
+            void Change(HBoxContainer row, int amount, string reason, Color color)
+            {
+                if (amount == 0) return;
+                var label = Text(amount < 0 ? $"−{-amount}" : $"+{amount}", 21, color);
+                label.MouseFilter = Control.MouseFilterEnum.Pass;
+                label.TooltipText = reason;
+                row.AddChild(label);
+            }
+            Change(hpChanges, -stats.DamageTaken, "Damage", Loss);
+            if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) && stats.DamageTaken == 0 && healed == 0)
+                hpChanges.AddChild(Text("0", 21, Muted));
+            Change(hpChanges, healed, "Healing", Gain);
+            if (stats.MaxHpGained + stats.MaxHpLost != 0) hpChanges.AddChild(Text("Max", 17, Muted));
+            Change(hpChanges, -stats.MaxHpLost, "Max HP lost", Loss);
+            Change(hpChanges, stats.MaxHpGained, "Max HP gained", Gain);
+            Change(goldChanges, -stats.GoldSpent, "Spent", Gold);
+            Change(goldChanges, -stats.GoldLost, "Lost", Gold);
+            Change(goldChanges, -stats.GoldStolen, "Stolen", Gold);
+            Change(goldChanges, stats.GoldGained, "Gained", Gold);
+        }
+        Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold);
     }
-
     private static bool IsStock(JsonObject offer) =>
         (string?)offer["kind"] is "shop_removal" or "fake_merchant" ||
         (string?)offer["kind"] == "shop" && offer["items"]!.AsArray().Any(i => i?["slot"] != null);
 
+    private static bool IsItemReward(JsonObject offer) => (string?)offer["kind"] is "reward" or "grant" &&
+        offer["items"]!.AsArray().All(i => (string?)i?["type"] is "relic" or "potion");
+
+    private static bool IsTaken(JsonObject offer, int index) =>
+        (string?)LastAction(offer, index)?["result"] is "success" or "bought" or "combat_reward";
+
+    private static void RoomRewards(GridContainer row, JsonObject[] offers, PlayerMapPointHistoryEntry stats, Player player)
+    {
+        foreach (var type in new[] { "relic", "potion" })
+        {
+            var represented = new List<(string Id, bool Taken)>();
+            foreach (var offer in offers)
+            {
+                var items = offer["items"]!.AsArray();
+                for (int i = 0; i < items.Count; i++)
+                {
+                    var item = items[i]!;
+                    var value = (string?)item["type"] == type ? item["value"] :
+                        type == "relic" && (string?)item["type"] == "option" ? item["value"]?["relic"] : null;
+                    if (value?["id"] == null) continue;
+                    represented.Add(((string)value["id"]!, IsTaken(offer, i)));
+                    if (IsItemReward(offer)) row.AddChild(OfferItem(offer, i, player, 0));
+                }
+            }
+            foreach (var choice in type == "relic" ? stats.RelicChoices : stats.PotionChoices)
+            {
+                if (represented.Remove((choice.choice.ToString(), choice.wasPicked))) continue;
+                var texture = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Icon : SaveUtil.PotionOrDeprecated(choice.choice).Image;
+                var title = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Title : SaveUtil.PotionOrDeprecated(choice.choice).Title;
+                var outcome = choice.wasPicked ? "success" : "skipped";
+                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}"));
+            }
+        }
+        row.Visible = row.GetChildCount() != 0;
+    }
+
     private static void RoomActions(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
-        var taken = offers.SelectMany(o => o["items"]!.AsArray().Select((item, i) => (item, action: LastAction(o, i))))
-            .Where(p => (string?)p.item?["type"] != "removal" && (string?)p.action?["result"] is "success" or "bought" or "combat_reward")
-            .Select(p => (string?)(p.item?["value"] is JsonObject v ? (v["relic"] ?? v)["id"] : null)).ToList();
+        var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
+            (string?)item?["type"] == "card" && IsTaken(o, i)).Select(item => (string?)item!["value"]!["id"])).ToList();
         foreach (var card in stats.CardsGained)
             if (!taken.Remove(card.Id?.ToString())) body.AddChild(Marked(MiniCard(card, player, 82), "success", "Added to deck"));
+        // Do not manufacture offer groups for choices known only from native history.
+        var representedSkips = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
+            (string?)item?["type"] == "card" && !IsTaken(o, i)).Select(item => item!["value"]!)).ToList();
+        var skipped = new GridContainer { Columns = 4 };
+        foreach (var choice in stats.CardChoices.Where(c => !c.wasPicked))
+        {
+            var match = representedSkips.FindIndex(c => (string?)c["id"] == choice.Card.Id?.ToString() &&
+                ((int?)c["current_upgrade_level"] ?? 0) == choice.Card.CurrentUpgradeLevel);
+            if (match >= 0) representedSkips.RemoveAt(match);
+            else skipped.AddChild(Marked(MiniCard(choice.Card, player, 82), "skipped", "Skipped"));
+        }
+        if (skipped.GetChildCount() > 0) { body.AddChild(skipped); body.AddChild(SkipMark()); }
+        else skipped.Free();
         var actions = new HFlowContainer();
         body.AddChild(actions);
         void Symbol(string text, Color color) => actions.AddChild(Text(text, 20, color));
@@ -146,14 +236,6 @@ internal sealed partial class RunComparisonScreen
             var relic = SaveUtil.RelicOrDeprecated(id);
             actions.AddChild(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), outcome, outcome));
         }
-        foreach (var choice in stats.RelicChoices.Where(c => c.wasPicked))
-            if (!taken.Remove(choice.choice.ToString())) Relic(choice.choice, "success");
-        foreach (var choice in stats.PotionChoices.Where(c => c.wasPicked))
-            if (!taken.Remove(choice.choice.ToString()))
-            {
-                var potion = SaveUtil.PotionOrDeprecated(choice.choice);
-                actions.AddChild(Marked(RoomIcon(potion.Image, potion.Title.GetFormattedText(), 36), "success", "Obtained"));
-            }
         foreach (var (ids, discard) in new[] { (stats.PotionUsed, false), (stats.PotionDiscarded, true) })
             foreach (var id in ids)
             {
@@ -175,7 +257,15 @@ internal sealed partial class RunComparisonScreen
         foreach (var quest in stats.CompletedQuests) Symbol("✓ " + SaveUtil.CardOrDeprecated(quest).Title, Gain);
         foreach (var rest in stats.RestSiteChoices)
             Symbol(new LocString("rest_site_ui", $"OPTION_{rest}.name").GetFormattedText(), Muted);
-        if (stats.IsAffectedByFurCoat) Relic(ModelDb.GetId<MegaCrit.Sts2.Core.Models.Relics.FurCoat>(), "success");
+        if (stats.IsAffectedByFurCoat) Symbol(MegaCrit.Sts2.Core.Models.Relics.FurCoat.HistoryEntry.GetFormattedText(), Muted);
+        if (point.MapPointType == MapPointType.Ancient)
+        {
+            var represented = offers.Where(o => (string?)o["kind"] == "ancient").SelectMany(o => o["items"]!.AsArray())
+                .Select(i => ((string?)i?["value"]?["option_id"])?.Split('.').Last()).ToList();
+            foreach (var choice in stats.AncientChoices)
+                if (!represented.Remove(choice.TextKey))
+                    Symbol((choice.WasChosen ? "✓ " : "Skipped · ") + choice.Title.GetFormattedText(), choice.WasChosen ? Gain : Muted);
+        }
         if (point.MapPointType != MapPointType.Ancient && point.FirstRoomOfType(RoomType.Event)?.ModelId is { } eventId)
             foreach (var choice in stats.EventChoices)
             {
@@ -247,13 +337,13 @@ internal sealed partial class RunComparisonScreen
         {
             var relic = RelicModel.FromSerializable((type == "option" ? value!["relic"] : value).Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
             title = relic.Title.GetFormattedText();
-            visual = RoomIcon(relic.Icon, title, 46);
+            visual = RoomIcon(relic.Icon, title, RewardIconSize);
         }
         else if (type == "potion")
         {
             var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)value!["id"]!));
             title = potion.Title.GetFormattedText();
-            visual = RoomIcon(potion.Image, title, 42);
+            visual = RoomIcon(potion.Image, title, RewardIconSize);
         }
         else
         {
