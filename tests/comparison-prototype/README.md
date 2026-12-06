@@ -2,9 +2,9 @@
 
 Open **Run History → Compare runs**, replacing the disabled Share button. Selectors show result, floor and duration; the arrows swap the runs. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Hovering a card reward highlights its matching offer in the other run, unless both received it at that node. Relics stay in acquisition order, matching identical relics first and remaining reward choices or shop slots by address. Cards align by address and retain identical stacks. Neutral section headings and colored counts share the continuous center divider. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
 
-Winged Boots marks the incoming route edge for each recorded use. Earlier saves can show the total uses without locating them on the route.
+Winged Boots marks the incoming route edge for each recorded use. Both runs share one icon when they used Boots between the same shared nodes.
 
-Room details show entry HP and gold, signed changes and exit totals. Event choices precede rewards. Relics and potions share a row, followed by card offers. Shops show their recorded shelves. Ordinary relic rewards have no outline when taken and a red outline when skipped. Other offers retain their choice marks. Courier replacements share a separate row. Explanations of reward differences remain deferred. Localization, controller navigation and other aspect ratios still need work.
+Room details show entry HP and gold, signed changes and exit totals. Event and campfire choices precede rewards. Relics and potions share a row, followed by card offers. Shops show their recorded shelves. Ordinary relic rewards have no outline when taken and a red outline when skipped. Other offers retain their choice marks. Courier replacements share a separate row. Explanations of reward differences remain deferred. Localization, controller navigation and other aspect ratios still need work.
 
 ## Real records
 
@@ -34,7 +34,9 @@ SpireAdvisor 1.2.0 won two new Ironclad runs on `BOOTSCOMPASS197`, the first see
 | A9 | 7, 14, 15 | 18 | Queen | 50 |
 | A10 | 7, 14, 15 | 18 | Aeonglass | 51 |
 
-Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -Scenario boots-compass -KeepOpen`. [Run evidence](boots-compass/evidence.json) · [Comparison](boots-compass/screenshots/overview.png) · [Boots destination](boots-compass/screenshots/boots-combat.png) · [Tezcatara](boots-compass/screenshots/golden-compass.png) · [A10 extra boss](boots-compass/screenshots/extra-boss.png)
+A third run repeated A10 with the same Act 1 route and took Very Hot Cocoa in Act 2. It won on floor 49 without a reload. The two A10s show the ordinary 16-floor Act 2 beside Golden Compass’s 18-floor route. [Very Hot Cocoa run evidence](boots-compass/alternate/evidence.json) · [A10 routes](boots-compass/screenshots/alternate-a10.png) · [Act 2 Ancient choices](boots-compass/screenshots/alternate-ancient.png)
+
+Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -Scenario boots-compass -KeepOpen`. Manual inspection opens on the two A10s, with the A9 also available in the selectors. [Run evidence](boots-compass/evidence.json) · [Comparison](boots-compass/screenshots/overview.png) · [Boots destination](boots-compass/screenshots/boots-combat.png) · [Tezcatara](boots-compass/screenshots/golden-compass.png) · [A10 extra boss](boots-compass/screenshots/extra-boss.png)
 
 ## Experimental checkpoint view
 

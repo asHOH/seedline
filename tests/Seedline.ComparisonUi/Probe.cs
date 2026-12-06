@@ -112,7 +112,7 @@ public static class Probe
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
             var before = files.ToDictionary(f => f, File.ReadAllText);
-            Check(files.Length == 2, "two actual saved histories");
+            Check(files.Length == (scenario == "boots-compass" ? 3 : 2), "loaded the real histories for this scenario");
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
             await Delay(2);
             if (!manual)
@@ -139,8 +139,15 @@ public static class Probe
                     .OrderByDescending(h => (long)h["start_time"]!).ToArray();
                 leftIndex = Array.FindIndex(order, h => (int)h["ascension"]! == 9);
             }
+            int rightIndex = 1 - leftIndex;
+            if (scenario == "boots-compass" && !manual)
+            {
+                // Newest first: Cocoa A10, Compass A10, Compass A9.
+                leftIndex = 2;
+                rightIndex = 1;
+            }
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
-            picks.Single(c => c.Name == "RightRun").Select(1 - leftIndex);
+            picks.Single(c => c.Name == "RightRun").Select(rightIndex);
             picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, leftIndex); await Delay(.5);
             if (manual)
             {
@@ -173,7 +180,7 @@ public static class Probe
             if (scenario == "boots-compass")
             {
                 await BootsCompass(screen, files);
-                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves both new SpireAdvisor histories");
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves all three SpireAdvisor histories");
                 await Finish(history); return;
             }
             if (scenario == "observations")
@@ -317,14 +324,8 @@ public static class Probe
             card.ForceClick(); await Delay(.5);
             Check(NGame.Instance.GetInspectCardScreen().IsVisibleInTree(), "card click opens native inspector");
             NGame.Instance.GetInspectCardScreen().Close(); await Delay(.5);
-            var bootsHistory = System.Text.Json.Nodes.JsonNode.Parse("""{"players":[{"relics":[{"id":"RELIC.WINGED_BOOTS","props":{"ints":[{"name":"TimesUsed","value":2}]}}]}]}""")!.AsObject();
-            var boots = RunComparisonScreen.WingedBootsUsage(bootsHistory, Colors.White)!;
-            summaries[0].AddChild(boots);
-            await Delay(.5);
-            Check(boots.IsVisibleInTree() && Descendants(boots).OfType<TextureRect>().Single().Texture.GetWidth() > 0 && Descendants(boots).OfType<Label>().Single().Text == "×2", "Winged Boots saved-use count and native icon render from a synthetic fixture");
-            Check(boots.TooltipText.Contains("used 2 times"), "Winged Boots count describes uses not remaining charges");
-            boots.QueueFree();
-            Check(RunComparisonScreen.WingedBootsUsage(recorded[0], Colors.White) == null, "real record without Winged Boots has no marker");
+            Check(picks.All(p => p.TooltipText == "") && summaries.All(s => !s.HasNode("WingedBootsUses")),
+                "selectors omit tooltips and Boots totals");
             Move(new(20, 20));
             var left = all.OfType<OptionButton>().Single(c => c.Name == "LeftRun");
             var right = all.OfType<OptionButton>().Single(c => c.Name == "RightRun");
@@ -412,6 +413,9 @@ public static class Probe
         Check(firstNodes.Select(c => c.GlobalPosition.X).Distinct().Count() == 1, "leftmost route columns align across acts");
         var content = routes.GetChildren().OfType<Control>().Single();
         Check(Math.Abs(content.GetGlobalRect().GetCenter().X - screen.GetViewportRect().GetCenter().X) < 2, "act titles and routes centered together");
+        var back = all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison").GetGlobalRect();
+        Check(back.End.X <= content.GlobalPosition.X && Math.Abs(back.GetCenter().Y - routeBounds.GetCenter().Y) <= 2,
+            "native Back sits to the left of the three act routes");
         var picker = all.OfType<OptionButton>().First();
         var pickerPosition = picker.GlobalPosition;
         var scroll = all.OfType<ScrollContainer>().Single(c => c.Name == "ComparisonScroll");
@@ -431,7 +435,7 @@ public static class Probe
         var nodes = Descendants(screen).OfType<Control>().ToArray();
         Control Floor(int i) => nodes.Single(c => c.Name == $"MapHover0_0_{i}" || c.Name == $"SharedMap_0_{i}");
         PanelContainer Room() => Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
-        Check(nodes.OfType<OptionButton>().Single(c => c.Name == "LeftRun").TooltipText.Contains("Floor 9 · Entry · ↻ 1"), "selector includes the recorded reload location");
+        Check(nodes.OfType<OptionButton>().All(c => c.TooltipText == ""), "selectors omit tooltips even when reloads are recorded");
         await Hover(Floor(8), "reload-checkpoint");
         Check(Descendants(Room()).OfType<Label>().Any(l => l.Text == "↻ 1"), "floor nine shows the entry reload");
         await Hover(Floor(7), "checkpoint-belts");
@@ -464,10 +468,10 @@ public static class Probe
             PointerViewport.PushInput(new InputEventMouseButton { Position = toggle.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
         await Delay(.4);
         Check(Descendants(room).OfType<Label>().Any(c => c.Text.Contains("−2") && c.IsVisibleInTree()) &&
-            Descendants(room).OfType<Label>().Any(c => c.Text == "Not started" && c.IsVisibleInTree()), "expanded turn losses distinguish damage, zero and a side that never began");
+            !Descendants(room).OfType<Label>().Any(c => c.Text == "Not started" && c.IsVisibleInTree()), "expanded losses omit the final turn without damage");
         await Screenshot("turn-losses");
         Check(Descendants(room).OfType<Label>().Any(l => l.Text == "Enemy turn") &&
-            Descendants(room).OfType<Label>().Any(l => l.Text.StartsWith("Tracker Raider ·")), "turn losses label the active side and use the native monster name");
+            Descendants(room).OfType<Label>().Any(l => l.Text.StartsWith("Tracker Raider  −")), "turn losses label the active side and use the native monster name");
         Move(new(20, 20)); await Delay(.4);
         var record = JsonNode.Parse(File.ReadAllText(files.Single(f => Path.GetFileName(f) == "1796546499.run")))!.AsObject();
         await ObservationEdges(screen, record);
@@ -533,7 +537,8 @@ public static class Probe
 
     private static async Task BootsCompass(Control screen, string[] files)
     {
-        var records = files.Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).OrderBy(h => (int)h["ascension"]!).ToArray();
+        var histories = files.Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
+        var records = histories.Where(r => RunComparisonData.GoldenCompassAct(r) == 1).OrderBy(h => (int)h["ascension"]!).ToArray();
         Check(records.Select(r => (int)r["ascension"]!).SequenceEqual(new[] { 9, 10 }) &&
             records.All(r => (string?)r["seed"] == "BOOTSCOMPASS197" && (bool)r["win"]!), "A9 and A10 won on the filtered seed");
         var nodes = Descendants(screen).OfType<Control>().ToArray();
@@ -549,19 +554,52 @@ public static class Probe
                     $"run {side} received {relic} from {source}");
             }
             var uses = r["seedline_comparison"]!["winged_boots_floors"]!.AsArray().Select(f => (int)f!).ToArray();
-            var badges = nodes.Where(c => c.Name == $"BootsUse{side}").ToArray();
+            var badges = nodes.Where(c => c.Name == $"BootsUse{side}" || c.Name == "SharedBootsUse").ToArray();
             Check(uses.SequenceEqual(new[] { 7, 14, 15 }) && badges.Select(c => c.GetParent<Line2D>().Name.ToString()).SequenceEqual(uses.Select(f => $"RouteEdge0_{f - 1}")),
                 $"run {side} marks all three recorded Boots transitions");
             Check(RunComparisonData.GoldenCompassAct(r) == 1 && r["map_point_history"]![1]!.AsArray().Count == 18, $"run {side} took the Golden Path in act two");
         }
         await Screenshot("overview");
+        Check(!nodes.Any(c => c.Name == "WingedBootsUses") && nodes.Count(c => c.Name == "SharedBootsUse") == 3,
+            "shared Boots edges have one badge each and neither selector repeats a use count");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_0_3"), "tablet");
+        Check(Descendants(Tree.Root).OfType<Label>().Any(l => l.Text == "✓ Smash · Heal 20 HP" && l.IsVisibleInTree()), "Smash shows nominal healing alongside its choice");
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_6"), "boots-combat");
         var phrogs = Descendants(Tree.Root).OfType<TextureRect>().Where(c => c.Name == "MonsterPortrait" && c.IsVisibleInTree()).ToArray();
         Check(phrogs.Length == 2 && phrogs[0].Texture is ImageTexture && phrogs[0].Texture == phrogs[1].Texture,
             "both shared elite boxes show the same cached opening Phrog still");
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_0"), "golden-compass");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_2_14"), "queen");
+        var queenRoom = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var cast = Descendants(queenRoom).First(c => c.Name == "MonsterPortrait").GetParent().GetChildren().OfType<TextureRect>().ToArray();
+        Check(cast.Length == 2 && cast[1].TooltipText == "Queen" && cast[0].Size.Y < cast[1].Size.Y, "Queen and her servant retain different native portrait sizes");
         await Hover(nodes.Single(c => c.Name == "MapHover1_2_15"), "extra-boss");
         CheckRoomDetails((records[1], 1, 2, 15));
+        await Hover(nodes.Single(c => c.Name == "SharedMap_0_15"), "campfire");
+        var camp = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
+        var choice = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("✓ "));
+        var upgrade = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("↑ "));
+        Check(choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y, "campfire choice precedes its upgraded card");
+
+        Move(new(20, 20));
+        var left = nodes.OfType<OptionButton>().Single(c => c.Name == "LeftRun");
+        var right = nodes.OfType<OptionButton>().Single(c => c.Name == "RightRun");
+        left.Select(1);
+        right.Select(0);
+        left.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+        await Delay(.5);
+        var cocoa = histories.Single(r => RunComparisonData.GoldenCompassAct(r) != 1);
+        var cols = RunComparisonData.RouteColumns(records[1], cocoa, 1);
+        Check((int)cocoa["ascension"]! == 10 && cols.Count(c => c.HasA && !c.HasB) == 2 &&
+            cocoa["players"]![0]!["relics"]!.AsArray().Any(r => (string?)r!["id"] == "RELIC.VERY_HOT_COCOA"),
+            "the two real A10s differ by two Golden Compass columns in Act 2");
+        await Screenshot("alternate-a10");
+        await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0"), "alternate-ancient");
+        var path = Descendants(Tree.Root).OfType<Control>().Where(c => (c.Name == "RoomPanel0" || c.Name == "RoomPanel1") && c.IsVisibleInTree()).ToArray();
+        Check(path.Length == 2 && new[] { "Golden Compass", "Very Hot Cocoa" }.Select((relic, side) =>
+            Descendants(path.Single(c => c.Name == $"RoomPanel{side}")).OfType<PanelContainer>().Any(c => c.TooltipText == relic + " · success")).All(ok => ok),
+            "Tezcatara shows the different chosen relics side by side");
+
     }
 
     private static void CheckRoomDetails(params (System.Text.Json.Nodes.JsonObject Run, int Side, int Act, int Index)[] expected)
@@ -674,8 +712,15 @@ public static class Probe
             restock["actions"] = new JsonArray();
             offers.Add(restock);
         }
+        var purchases = shop["actions"]!.AsArray();
+        var bought = purchases.Count(a => (string?)a!["result"] == "bought");
+        foreach (var slot in Enumerable.Range(0, shop["items"]!.AsArray().Count))
+            purchases.Add(new JsonObject { ["items"] = new JsonArray(slot), ["order"] = 1000 + slot, ["result"] = "failed" });
         panel = RunComparisonScreen.RoomPanel(run, 0, 0, (int)shop["at"]![1]!, 960);
         screen.AddChild(panel); await Delay(.3);
+        var stockCells = Descendants(panel).OfType<PanelContainer>().Where(c => c.HasMeta("outcome")).ToArray();
+        Check(stockCells.Count(c => c.GetMeta("outcome").AsString() == "bought") == bought &&
+            stockCells.All(c => !c.TooltipText.Contains("failed")), "failed attempts neither mark stock nor hide a successful purchase");
         var strip = Descendants(panel).OfType<ScrollContainer>().Single(c => c.Name == "CourierStock");
         Check(strip.GetChild<HBoxContainer>(0).GetChildCount() == 2, "Courier replacements occupy one row apart from the initial shelves");
         panel.QueueFree();

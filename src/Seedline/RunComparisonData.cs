@@ -120,10 +120,8 @@ internal static class RunComparisonData
     private static JsonArray Modifiers(JsonObject history) => new((history["modifiers"]?.AsArray() ?? [])
         .OrderBy(m => m?["id"]?.ToJsonString(), StringComparer.Ordinal).Select(m => m?.DeepClone()).ToArray());
 
-    internal static int WingedBootsUses(JsonObject history) =>
-        ((history["players"]?[0]?["relics"] as JsonArray)?
-            .FirstOrDefault(r => r?["id"]?.GetValue<string>() == "RELIC.WINGED_BOOTS")?["props"]?["ints"] as JsonArray)?
-            .FirstOrDefault(p => p?["name"]?.GetValue<string>() == "TimesUsed")?["value"]?.GetValue<int>() ?? 0;
+    internal static bool UsedBootsOnFloor(JsonNode? records, int floor) =>
+        records?["winged_boots_floors"] is JsonArray used && used.Any(f => (int)f! == floor);
 
     internal static (int Column, int Row)? Coordinate(JsonObject history, int act, int point)
     {

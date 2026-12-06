@@ -3,7 +3,7 @@
   "error": null,
   "checks": [
     "rendered game",
-    "two actual saved histories",
+    "loaded the real histories for this scenario",
     "history entry button visible",
     "comparison reuses the native Share button and label",
     "comparison entry uses a green native button with no disabled slash",
@@ -42,6 +42,7 @@
     "overview screenshot",
     "leftmost route columns align across acts",
     "act titles and routes centered together",
+    "native Back sits to the left of the three act routes",
     "scroll moves inventories while routes and header stay fixed",
     "frozen-scrolled screenshot",
     "first-boss-hover screenshot",

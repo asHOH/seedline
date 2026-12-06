@@ -30,6 +30,9 @@ if ($Scenario -eq 'observations') {
 } else {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
+if ($Scenario -eq 'boots-compass') {
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/boots-compass/alternate/1796563355.run') -Destination $historyDir
+}
 @{
     schema_version = 8; volume_master = 0; fullscreen = $false; window_size = @{ X = 2560; Y = 1440 }
     mod_settings = @{ mods_enabled = $true; mod_list = @('Seedline','Seedline.Checks' | ForEach-Object { @{id=$_;source=1;is_enabled=$true} }) }

@@ -18,9 +18,16 @@ internal sealed partial class RunComparisonScreen
         (records?[key] as JsonArray ?? []).OfType<JsonObject>().Where(row =>
             row["at"] is JsonArray at && (int)at[0]! == act && (int)at[1]! == point && (int)at[2]! == room);
 
-    internal static void AddBootsMarker(Line2D edge, JsonNode? records, int floor, int side, Vector2 midpoint)
+    internal static void AddBootsMarker(Line2D edge, JsonNode? records, int floor, int side, Vector2 midpoint, bool sharedEndpoints = false)
     {
-        if (records?["winged_boots_floors"] is not JsonArray used || !used.Any(f => (int)f! == floor)) return;
+        if (!RunComparisonData.UsedBootsOnFloor(records, floor)) return;
+        if (sharedEndpoints && side == 1 && edge.GetNodeOrNull<PanelContainer>("BootsUse0") is { } shared)
+        {
+            shared.Name = "SharedBootsUse";
+            shared.AddThemeStyleboxOverride("panel", ItemStyle(Muted));
+            shared.TooltipText = "Both runs used Winged Boots to reach this floor.";
+            return;
+        }
         const string hint = "Winged Boots used to reach this floor.";
         var badge = new PanelContainer { Name = $"BootsUse{side}", TooltipText = hint, MouseFilter = Control.MouseFilterEnum.Ignore };
         badge.AddThemeStyleboxOverride("panel", ItemStyle(side == 0 ? Gold : Blue));
@@ -175,13 +182,7 @@ internal sealed partial class RunComparisonScreen
     private static string Cause(JsonNode? cause)
     {
         if (cause == null) return "Unknown cause";
-        if (cause is JsonArray move)
-        {
-            var monster = ModelId.Deserialize((string)move[0]!);
-            var key = (string)move[1]!;
-            if (key.EndsWith("_MOVE", StringComparison.Ordinal)) key = key[..^5];
-            return $"{ModelName(monster.ToString())} · {LocString.GetIfExists("monsters", $"{monster.Entry}.moves.{key}.title")?.GetFormattedText() ?? Words(key)}";
-        }
+        if (cause is JsonArray move) return ModelName((string)move[0]!);
         return ModelName(cause.GetValue<string>());
     }
 
@@ -234,14 +235,16 @@ internal sealed partial class RunComparisonScreen
     private static void TurnGrid(VBoxContainer body, JsonArray turns)
     {
         if (turns.Count == 0) { body.AddChild(Text("No turns started", 17, Muted)); return; }
+        var damaging = turns.Select((turn, index) => (Sides: turn!.AsArray(), Number: index + 1))
+            .Where(t => t.Sides.OfType<JsonArray>().Any(losses => losses.Any(loss => (long)loss![1]! > 0))).ToArray();
+        if (damaging.Length == 0) { body.AddChild(Text("No HP lost", 17, Muted)); return; }
         var grid = new GridContainer { Columns = 3 };
         grid.AddThemeConstantOverride("h_separation", 12);
         body.AddChild(grid);
         foreach (var title in new[] { "Turn", "Player turn", "Enemy turn" }) grid.AddChild(Text(title, 16, Muted));
-        for (int i = 0; i < turns.Count; i++)
+        foreach (var (sides, number) in damaging)
         {
-            grid.AddChild(Text((i + 1).ToString(), 17, Muted));
-            var sides = turns[i]!.AsArray();
+            grid.AddChild(Text(number.ToString(), 17, Muted));
             for (int side = 0; side < 2; side++)
             {
                 var losses = sides.ElementAtOrDefault(side) as JsonArray;
@@ -252,9 +255,9 @@ internal sealed partial class RunComparisonScreen
                 else
                 {
                     cell.AddChild(Text($"−{losses.Sum(l => (long)l![1]!)}", 17, Loss));
-                    foreach (var loss in losses)
+                    foreach (var source in losses.GroupBy(loss => Cause(loss![0])))
                     {
-                        var line = Text($"{Cause(loss![0])}  −{(long)loss[1]!}", 15, Muted);
+                        var line = Text($"{source.Key}  −{source.Sum(loss => (long)loss![1]!)}", 15, Muted);
                         line.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                         line.CustomMinimumSize = new(190, 0);
                         cell.AddChild(line);

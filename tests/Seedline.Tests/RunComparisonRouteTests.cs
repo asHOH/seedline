@@ -94,24 +94,21 @@ public class RunComparisonRouteTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void WingedBootsShowsSavedUsesNotRemainingCharges(int uses)
+    [InlineData(6, false)]
+    [InlineData(7, true)]
+    [InlineData(14, true)]
+    [InlineData(15, true)]
+    public void BootsMarkersUseRecordedDestinationFloors(int floor, bool used)
     {
-        var history = JsonNode.Parse("""
-            {"players":[{"relics":[{"id":"RELIC.WINGED_BOOTS","props":{"ints":[{"name":"TimesUsed","value":0}]}}]}]}
-            """)!.AsObject();
-        history["players"]![0]!["relics"]![0]!["props"]!["ints"]![0]!["value"] = uses;
-        Assert.Equal(uses, RunComparisonData.WingedBootsUses(history));
+        var records = JsonNode.Parse("""{"winged_boots_floors":[7,14,15]}""");
+        Assert.Equal(used, RunComparisonData.UsedBootsOnFloor(records, floor));
     }
 
     [Fact]
-    public void AbsentOrUnusedWingedBootsHasNoUseMarker()
+    public void MissingBootsDestinationsProduceNoMarker()
     {
-        Assert.Equal(0, RunComparisonData.WingedBootsUses(JsonNode.Parse("""{"players":[{"relics":[]}]}""")!.AsObject()));
-        Assert.Equal(0, RunComparisonData.WingedBootsUses(JsonNode.Parse("""{"players":[{"relics":[{"id":"RELIC.WINGED_BOOTS"}]}]}""")!.AsObject()));
+        Assert.False(RunComparisonData.UsedBootsOnFloor(null, 7));
+        Assert.False(RunComparisonData.UsedBootsOnFloor(new JsonObject(), 7));
     }
 
     private static JsonObject ActTwo(bool golden = false, bool spoils = false)

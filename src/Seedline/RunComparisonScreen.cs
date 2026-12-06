@@ -128,12 +128,19 @@ internal sealed partial class RunComparisonScreen
         // NBackButton computes its resting position from its initial left and bottom offsets.
         close.OffsetLeft = -40;
         close.OffsetRight = close.OffsetLeft + original.Size.X;
-        close.OffsetTop = -original.Size.Y - 10;
-        close.OffsetBottom = -10;
-        page.AddChild(new Control { CustomMinimumSize = new(0, 82), MouseFilter = Control.MouseFilterEnum.Ignore });
-        root.AddChild(close);
-        close.Released += _ => Close();
-        close.Enable();
+        float BackY() => routeCenter.GetGlobalRect().GetCenter().Y - original.Size.Y / 2;
+        routeCenter.CustomMinimumSize = new(0, original.Size.Y);
+        // The native banner derives its resting Y from the initial bottom offset.
+        Callable.From(() =>
+        {
+            if (!GodotObject.IsInstanceValid(root)) { close.Free(); return; }
+            close.OffsetBottom = BackY() - root.GetWindow().ContentScaleSize.Y + 110;
+            close.OffsetTop = close.OffsetBottom - original.Size.Y;
+            root.AddChild(close);
+            close.Released += _ => Close();
+            close.Enable();
+            routeCenter.ItemRectChanged += () => close.Position = new(close.Position.X, BackY());
+        }).CallDeferred();
         root.TreeExiting += () =>
         {
             ClearRoomDetails();
@@ -210,7 +217,6 @@ internal sealed partial class RunComparisonScreen
             foreach (var child in summary.GetChildren()) { summary.RemoveChild(child); child.QueueFree(); }
             summary.Visible = false;
         }
-        left.TooltipText = right.TooltipText = "";
         maps.Clear();
         items.Clear();
         litNodes.Clear();
@@ -232,8 +238,8 @@ internal sealed partial class RunComparisonScreen
         if (a.History.Ascension == b.History.Ascension) shared.AddChild(Metric("top_bar_ascension", a.History.Ascension.ToString(), "Ascension", Gold));
         if (a.History.GameMode == b.History.GameMode) shared.AddChild(Text(a.History.GameMode.ToString(), 21, Muted));
         if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : "Unknown modifier")), 21, Muted));
-        Summary(a, b, Gold, left, leftSummary);
-        Summary(b, a, Blue, right, rightSummary);
+        Summary(a, b, Gold, leftSummary);
+        Summary(b, a, Blue, rightSummary);
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b.History.MapPointHistory.Count))
             .Select(act => RunComparisonData.RouteColumns(a.Json, b.Json, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
@@ -265,7 +271,7 @@ internal sealed partial class RunComparisonScreen
         Deck(b, 1, Blue, decks, cardSlots);
     }
 
-    private static void Summary(SavedRun run, SavedRun other, Color color, OptionButton picker, HBoxContainer metrics)
+    private static void Summary(SavedRun run, SavedRun other, Color color, HBoxContainer metrics)
     {
         metrics.Visible = true;
         metrics.AddChild(Text(Result(run.History), 24, color));
@@ -273,44 +279,16 @@ internal sealed partial class RunComparisonScreen
         var ds = (long?)run.Json["seedline_comparison"]?["run_time_ds"];
         var duration = TimeSpan.FromSeconds(ds is { } ticks ? ticks / 10d : run.History.RunTime);
         metrics.AddChild(Metric("timer_icon", duration.ToString(ds.HasValue ? @"h\:mm\:ss\.f" : @"h\:mm\:ss"), "Duration", color));
-        var details = new List<string>();
-        var records = run.Json["seedline_comparison"];
-        if ((int?)records?["reloads"] is { } count)
-        {
-            var label = $"↻ {count}";
-            metrics.AddChild(Text(label, 20, color));
-            details.Add($"{count} reload{(count == 1 ? "" : "s")}");
-            foreach (var row in (records?["reload_locations"] as JsonArray ?? []).OfType<JsonArray>())
-                details.Add($"Floor {row[0]} · {Words((string)row[1]!)} · ↻ {row[2]}");
-        }
+        if ((int?)run.Json["seedline_comparison"]?["reloads"] is { } count)
+            metrics.AddChild(Text($"↻ {count}", 20, color));
         if (run.History.Ascension != other.History.Ascension) metrics.AddChild(Metric("top_bar_ascension", run.History.Ascension.ToString(), "Ascension", color));
         if (run.History.GameMode != other.History.GameMode) metrics.AddChild(Text(run.History.GameMode.ToString(), 21, color));
-        if (WingedBootsUsage(run.Json, color) is { } boots)
-        {
-            metrics.AddChild(boots);
-            details.Add(boots.TooltipText);
-        }
-        if (run.History.KilledByEncounter != ModelId.none) details.Add(SaveUtil.EncounterOrDeprecated(run.History.KilledByEncounter).GetLossMessageFor(SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character)).GetFormattedText());
-        else if (run.History.KilledByEvent != ModelId.none) details.Add("Died in " + SaveUtil.EventOrDeprecated(run.History.KilledByEvent).Title.GetFormattedText());
-        picker.TooltipText = string.Join("\n", details);
         void IgnoreMouse(Control control)
         {
             control.MouseFilter = Control.MouseFilterEnum.Ignore;
             foreach (var child in control.GetChildren().OfType<Control>()) IgnoreMouse(child);
         }
         IgnoreMouse(metrics);
-    }
-
-    internal static HBoxContainer? WingedBootsUsage(JsonObject history, Color color)
-    {
-        var uses = RunComparisonData.WingedBootsUses(history);
-        if (uses == 0) return null;
-        var metric = Row(5);
-        metric.Name = "WingedBootsUses";
-        metric.TooltipText = $"Winged Boots — used {uses} time{(uses == 1 ? "" : "s")}";
-        metric.AddChild(Icon(ModelDb.Relic<WingedBoots>().Icon, metric.TooltipText));
-        metric.AddChild(Text($"×{uses}", 23, color));
-        return metric;
     }
 
     private void Route(SavedRun a, SavedRun b, int act, string title, int slots, RunComparisonData.RouteColumn[] columns)
@@ -418,7 +396,7 @@ internal sealed partial class RunComparisonScreen
                     if (line.GetParent() == null) edges.AddChild(line);
                     var run = side == 0 ? a : b;
                     var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + (side == 0 ? columns[i].A : columns[i].B)!.Value + 1;
-                    AddBootsMarker(line, run.Json["seedline_comparison"], floor, side, (start + end) / 2);
+                    AddBootsMarker(line, run.Json["seedline_comparison"], floor, side, (start + end) / 2, common && columns[previous].Shared && columns[i].Shared);
                 }
             }
         }
