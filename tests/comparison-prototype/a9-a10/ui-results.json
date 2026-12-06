@@ -49,7 +49,9 @@
     "first-boss-hover screenshot",
     "first boss hover preserves both histories",
     "second-boss-hover screenshot",
-    "second-boss-hover receives pointer hover at (1500, 388), (54, 54)",
+    "hover shows exactly 1 room histories",
+    "run 1 floor 49 shows the saved floor, HP and gold in one icon row",
+    "run 1 floor 49 uses a translucent box and muted run-colored edge",
     "comparison does not modify histories"
   ]
 }
