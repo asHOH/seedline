@@ -118,7 +118,6 @@ internal sealed partial class RunComparisonScreen
             line.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             if (slots is { Count: > 0 }) line.AddChild(PotionBelt(slots, owner, background));
             else if (slots != null) line.AddChild(Text("No slots", 16, Muted));
-            if (kind == "ancient") line.AddChild(Text(Words(kind), 17, Muted));
             if (reloads > 0) line.AddChild(Text($"↻ {reloads}", 17, Gold));
             var span = kind == "entry" && times?.ContainsKey("floor") == true ? "floor" : kind;
             if (times != null && times.Remove(span, out var duration)) line.AddChild(Duration(duration, span));

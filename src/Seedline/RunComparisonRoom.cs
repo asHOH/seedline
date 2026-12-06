@@ -565,7 +565,7 @@ internal sealed partial class RunComparisonScreen
         {
             "bought" or "success" or "combat_reward" => Gain,
             "skipped" when reward => Loss,
-            "trashed" => Muted,
+            "trashed" => new Color("626d7a"),
             "failed" => Loss,
             "rerolled" => Blue,
             _ => Colors.Transparent
@@ -605,7 +605,11 @@ internal sealed partial class RunComparisonScreen
 
     private static Control Trashed(Control visual, string title)
     {
-        CornerMark(visual, TrashIcon(), "TrashMark");
+        var trash = TrashIcon();
+        CornerMark(visual, trash, "TrashMark");
+        // Straddle the corner rather than placing a separate icon beyond the item.
+        trash.OffsetLeft = trash.OffsetTop = -9;
+        trash.OffsetRight = trash.OffsetBottom = 9;
         return Marked(visual, "trashed", $"{title} · removed");
     }
 
@@ -684,7 +688,12 @@ internal sealed partial class RunComparisonScreen
         return column;
     }
 
-    private static TextureRect TrashIcon() => RoomIcon(SvgIcon("<path d='M7 9h18M12 9V6h8v3M9 10l1 16h12l1-16M14 13v9m4-9v9'/>"), "Discard / remove", 28);
+    private static TextureRect TrashIcon()
+    {
+        const string path = "M5 8h22M11 8V4h10v4M8 10l1 18h14l1-18M13 13v11m6-11v11";
+        return RoomIcon(SvgIcon($"<path d='{path}' stroke='#343d47' stroke-width='6'/><path d='{path}' stroke='#aeb7c4' stroke-width='2.8'/>"),
+            "Discard / remove", 18);
+    }
 
     private static void DrawOffer(VBoxContainer body, JsonObject offer, Player player)
     {

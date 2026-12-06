@@ -1,0 +1,19 @@
+{
+  "status": "passed",
+  "error": null,
+  "checks": [
+    "rendered game",
+    "loaded the real histories for this scenario",
+    "history entry button visible",
+    "comparison reuses the native Share button and label",
+    "comparison entry uses a green native button with no disabled slash",
+    "comparison entry enlarged and share arrow removed",
+    "history-entry screenshot",
+    "both new A10 histories have native millisecond timing for every floor",
+    "overview screenshot",
+    "act-two-ancient screenshot",
+    "comparison preserves the millisecond replay histories",
+    "comparison left open for manual inspection",
+    "interactive screenshot"
+  ]
+}

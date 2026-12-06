@@ -55,7 +55,7 @@
     "floor 49 shows the saved exit values without repeating an unchanged stat beside a changed one",
     "floor 49 starts from the preceding snapshot",
     "floor 49 has aligned entry, icon-free change and exit rows",
-    "floor 49 column 0 changes are smaller and centered on the numbers alone",
+    "floor 49 column 0 changes are smaller and centered on the numbers alone (1578, 1578)",
     "run 1 floor 49 uses a translucent box and muted run-colored edge",
     "comparison does not modify histories"
   ]

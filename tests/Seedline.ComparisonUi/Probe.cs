@@ -754,15 +754,23 @@ public static class Probe
         var paidShop = await CocoaRoom(2, 3, "purchased-shop-removal");
         var shopRemoval = Descendants(paidShop).OfType<PanelContainer>().Single(c => c.TooltipText == "Strike · removed");
         Check(Descendants(shopRemoval).OfType<NCard>().Count() == 1 && Descendants(shopRemoval).Any(c => c.Name == "TrashMark") &&
-            ((StyleBoxFlat)shopRemoval.GetThemeStylebox("panel")).BorderColor == new Color("aeb7c4"), "a purchased shop removal shows the card once with a gray frame and trash icon");
+            ((StyleBoxFlat)shopRemoval.GetThemeStylebox("panel")).BorderColor == new Color("626d7a"), "a purchased shop removal shows the card once with a gray frame and trash icon");
         var discards = Descendants(paidShop).OfType<PanelContainer>().Where(c => c.TooltipText is "Dexterity Potion · removed" or "Attack Potion · removed").ToArray();
         Check(discards.Length == 2 && discards.All(c => Descendants(c).Any(n => n.Name == "TrashMark") &&
-            ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor == new Color("aeb7c4")), "discarded potions share the removed card's gray frame and trash mark");
+            ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor == new Color("626d7a")), "discarded potions share the removed card's gray frame and trash mark");
+        void CheckTrashCorner(PanelContainer frame)
+        {
+            var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
+            Check(trash.Size == new Vector2(18, 18) && trash.GetGlobalRect().GetCenter().DistanceTo(trash.GetParent<Control>().GetGlobalRect().End) <= 1,
+                "small trash icon overlaps the item's lower-right corner");
+        }
+        foreach (var frame in discards.Append(shopRemoval)) CheckTrashCorner(frame);
         var hopper = await CocoaRoom(1, 1, "hopper-removals");
         var removed = Descendants(hopper).OfType<PanelContainer>().Single(c => c.TooltipText == "Stampede+ · removed");
         Check(Descendants(removed).OfType<NCard>().Single().Model!.Title == "Stampede+" &&
-            ((StyleBoxFlat)removed.GetThemeStylebox("panel")).BorderColor == new Color("aeb7c4") &&
+            ((StyleBoxFlat)removed.GetThemeStylebox("panel")).BorderColor == new Color("626d7a") &&
             Descendants(removed).Any(c => c.Name == "TrashMark"), "Hopper shows the removed upgraded card with a gray border and trash icon");
+        CheckTrashCorner(removed);
         var prism = await CocoaRoom(1, 12, "prism-potion");
         Check(RewardBorder(prism, "Strength Potion") == new Color("99df9e") && RewardBorder(prism, "Vambrace") == new Color("99df9e"),
             "Infested Prism marks the taken potion green and marks the taken relic green");
@@ -787,7 +795,7 @@ public static class Probe
             "Soul Nexus marks the skipped Flex Potion red and the taken Red Skull green");
         await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0"), "alternate-ancient");
         var path = Descendants(Tree.Root).OfType<Control>().Where(c => (c.Name == "RoomPanel0" || c.Name == "RoomPanel1") && c.IsVisibleInTree()).ToArray();
-        Check(path.Length == 2 && new[] { "Golden Compass", "Very Hot Cocoa" }.Select((relic, side) =>
+        Check(path.All(p => !Descendants(p).OfType<Label>().Any(l => l.Text == "Ancient")) && path.Length == 2 && new[] { "Golden Compass", "Very Hot Cocoa" }.Select((relic, side) =>
             Descendants(path.Single(c => c.Name == $"RoomPanel{side}")).OfType<PanelContainer>().Any(c => c.TooltipText == relic + " · success")).All(ok => ok),
             "Tezcatara shows the different chosen relics side by side");
 
