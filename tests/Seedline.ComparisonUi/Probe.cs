@@ -220,17 +220,29 @@ public static class Probe
                             $"floor {floor} run {side} shows entry relics and counts");
                         var boots = relics.OfType<MegaCrit.Sts2.Core.Models.Relics.WingedBoots>().SingleOrDefault();
                         if (boots != null)
-                            Check(boots.TimesUsed == ((int?)saved.Relics.Single(r => (string)r["id"]! == "RELIC.WINGED_BOOTS")["props"]?["ints"]?
+                            Check(Named($"Relic{side}_WINGED_BOOTS").GetNode<Label>("RelicCounter").Text == boots.DisplayAmount.ToString() &&
+                                boots.TimesUsed == ((int?)saved.Relics.Single(r => (string)r["id"]! == "RELIC.WINGED_BOOTS")["props"]?["ints"]?
                                 .AsArray().FirstOrDefault(x => (string?)x?["name"] == "TimesUsed")?["value"] ?? 0),
-                                $"floor {floor} run {side} restores the recorded Boots counter");
+                                $"floor {floor} run {side} displays the recorded Boots charges");
                     }
                 }
+                var marker = Named("RouteSelection");
                 await Visit("SharedMap_0_0", 1);
+                Check(marker.Visible && marker.Size.X == marker.Size.Y && marker.GetGlobalRect().HasPoint(Named("SharedMap_0_0").GetGlobalRect().GetCenter()),
+                    "one square marks the shared entry");
                 await Visit("MapHover0_0_6", 7);
+                Check(marker.Size.Y > marker.Size.X && new[] { "MapHover0_0_6", "MapHover1_0_6" }.All(n =>
+                    marker.GetGlobalRect().HasPoint(Named(n).GetGlobalRect().GetCenter())), "one rectangle spans both branches at the selected floor");
                 Move(new(20, 20)); await Delay(.5);
                 await Screenshot("entry-floor-seven");
+                var pixels = Tree.Root.GetTexture().GetImage();
+                var scale = pixels.GetWidth() / Tree.Root.GetVisibleRect().Size.X;
+                var rect = marker.GetGlobalRect();
+                bool Edge(float y, string color) => Enumerable.Range(-2, 5).Any(dy =>
+                    pixels.GetPixel((int)(rect.GetCenter().X * scale), (int)(y * scale) + dy).IsEqualApprox(new Color(color)));
+                Check(Edge(rect.Position.Y, "dfb35c") && Edge(rect.End.Y, "67c7d8"), "the rendered frame has a gold upper edge and a blue lower edge");
                 ClickControl(Named("FinalInventory")); await Delay(.3);
-                Check(!Descendants(screen).Any(n => n.Name == "FinalInventory") &&
+                Check(!marker.Visible && !Descendants(screen).Any(n => n.Name == "FinalInventory") &&
                     ((Label)Named("DeckCount0")).Text == histories[0]["players"]![0]!["deck"]!.AsArray().Count.ToString(), "final inventory resets the checkpoint view");
                 await Finish(history); return;
             }
@@ -326,6 +338,10 @@ public static class Probe
                 Check(RightFloorLit(0, 10) && RightFloorLit(2, 11), "hovering the lost Bowler Hat traces its acquisition and trade");
                 var strike = mapNodes.OfType<NDeckHistoryEntry>().Single(c => c.Name.ToString().StartsWith("Card1_") && c.Card.Id.Entry == "STRIKE_IRONCLAD");
                 var strikeTitle = strike.GetNode<Label>("%Label");
+                var ordinary = mapNodes.OfType<NDeckHistoryEntry>().First(c => c.Card.Id.Entry == "DEFEND_IRONCLAD").GetNode<Label>("%Label");
+                Check(strikeTitle.GetThemeFontSize("font_size") == ordinary.GetThemeFontSize("font_size") &&
+                    strikeTitle.GetNode<Label>("LostCount").GetThemeFontSize("font_size") == ordinary.GetThemeFontSize("font_size"),
+                    $"the surviving stack ({strikeTitle.GetThemeFontSize("font_size")}) and gray loss count ({strikeTitle.GetNode<Label>("LostCount").GetThemeFontSize("font_size")}) both use the normal deck text size ({ordinary.GetThemeFontSize("font_size")})");
                 Check(strikeTitle.Text == "2x Strike" && strikeTitle.Size.X >= strikeTitle.GetThemeFont("font").GetStringSize(strikeTitle.Text,
                     fontSize: strikeTitle.GetThemeFontSize("font_size")).X, "the surviving count and full Strike title fit before the loss count");
                 Check(Descendants(strike).OfType<Label>().Any(l => l.Text == "(-3)" && l.GetThemeColor("font_color") == new Color("78828d")),
@@ -623,24 +639,28 @@ public static class Probe
     {
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         var dots = rows.Select(row => Descendants(row).OfType<TextureRect>().Single(t => t.Name == "SelectionDot")).ToArray();
-        string? previousYear = null;
+        string? previousDate = null;
         var columns = new Dictionary<string, float>();
         foreach (var row in rows)
         {
             var cells = row.GetChild<HBoxContainer>(0);
             var year = row.AccessibilityName[..5];
             var prefix = cells.GetNode<Label>("RunDate/Year");
-            var suffix = cells.GetNode<Label>("RunDate/MonthAndTime");
-            Check(prefix.Text == (year == previousYear ? "" : year) && year + suffix.Text == row.AccessibilityName[..16] &&
+            var date = row.AccessibilityName[..10];
+            var day = cells.GetNode<Label>("RunDate/MonthDay");
+            var time = cells.GetNode<Label>("RunDate/Time");
+            Check(prefix.Text == (previousDate?[..5] == year ? "" : year) && day.Text == (previousDate == date ? "" : date[5..]) &&
+                time.Text == row.AccessibilityName[10..16] &&
                 prefix.GlobalPosition.X - cells.GetNode<Control>("Character").GetGlobalRect().End.X <= 10,
-                "the date follows the character and shows the year only when it changes");
-            previousYear = year;
+                "the date follows the character and omits repeated years and month-day pairs");
+            previousDate = date;
             void Aligned(string column, Control cell)
             {
                 columns.TryAdd(column, cell.GlobalPosition.X);
                 Check(Math.Abs(cell.GlobalPosition.X - columns[column]) <= 1, $"dropdown {column} column aligns across runs");
             }
-            Aligned("month and day", suffix);
+            Aligned("month and day", day);
+            Aligned("time", time);
             Aligned("ascension", cells.GetNode<Control>("AscensionBadge"));
             Aligned("clock", cells.GetNode<Control>("Duration").GetChild<Control>(0));
             if (cells.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text == "NoSL" || l.Text.StartsWith("SL ")) is { } reloads)

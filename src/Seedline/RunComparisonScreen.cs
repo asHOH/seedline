@@ -51,6 +51,7 @@ internal sealed partial class RunComparisonScreen
     private readonly List<MapNode> maps = [];
     private readonly List<ItemNode> items = [];
     private (int Act, int Slot)? selectedRoom;
+    private readonly RouteSelectionFrame selectionFrame = new() { Name = "RouteSelection", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
     private readonly VBoxContainer body = new();
     private readonly VBoxContainer routes = Column(8);
     private readonly HBoxContainer shared = Row(16);
@@ -130,6 +131,7 @@ internal sealed partial class RunComparisonScreen
         pickers.AddChild(swap);
         ConfigurePicker(right, rightSummary, pickers);
         var routeCenter = new CenterContainer { Name = "FrozenRoutes" };
+        root.AddChild(selectionFrame);
         page.AddChild(routeCenter);
         routeCenter.AddChild(routes);
         var scroll = new ScrollContainer
@@ -228,7 +230,7 @@ internal sealed partial class RunComparisonScreen
             if (runs.Count < 2) return;
             (picker == left ? right : left).Menu.Hide();
             var opposite = picker == left ? right.Selected : left.Selected;
-            string? previousYear = null;
+            string? previousDate = null;
             var rows = new List<HBoxContainer>();
             foreach (var (run, i) in runs.Select((run, i) => (run, i)))
             {
@@ -243,17 +245,20 @@ internal sealed partial class RunComparisonScreen
                 details.AddChild(dateCell);
                 var year = date[..5]; // Include the separator in the reserved prefix.
                 var color = new Color("ede7d9");
-                var prefix = Text(year == previousYear ? "" : year, 22, color);
+                var prefix = Text(previousDate?.StartsWith(year, StringComparison.Ordinal) == true ? "" : year, 22, color);
                 prefix.Name = "Year";
                 dateCell.AddChild(prefix);
-                previousYear = year;
-                var timestamp = Text(date[5..], 22, color);
-                timestamp.Name = "MonthAndTime";
+                var day = Text(previousDate == date[..10] ? "" : date[5..10], 22, color);
+                day.Name = "MonthDay";
+                dateCell.AddChild(day);
+                previousDate = date[..10];
+                var timestamp = Text(date[10..], 22, color);
+                timestamp.Name = "Time";
                 dateCell.AddChild(timestamp);
                 details.AddChild(AscensionBadge(run.History.Ascension.ToString()));
                 Summary(run, runs[opposite], color, details, menuRow: true);
             }
-            foreach (var path in new[] { "Character", "RunDate/Year", "RunDate/MonthAndTime", "Outcome", "Duration" })
+            foreach (var path in new[] { "Character", "RunDate/Year", "RunDate/MonthDay", "RunDate/Time", "Outcome", "Duration" })
             {
                 var cells = rows.Select(row => row.GetNode<Control>(path)).ToArray();
                 var width = cells.Max(cell => cell.GetCombinedMinimumSize().X);
@@ -305,6 +310,7 @@ internal sealed partial class RunComparisonScreen
     private void Refresh()
     {
         selectedRoom = null;
+        selectionFrame.Clear();
         ClearRoomDetails();
         NHoverTipSet.Clear();
         foreach (var child in shared.GetChildren()) { shared.RemoveChild(child); child.QueueFree(); }
@@ -360,7 +366,7 @@ internal sealed partial class RunComparisonScreen
         items.Clear();
         foreach (var child in body.GetChildren()) { body.RemoveChild(child); child.QueueFree(); }
         var atEntry = selectedRoom != null;
-        root.GetTree().CallGroup("SeedlineComparisonNode", CanvasItem.MethodName.QueueRedraw);
+        if (!atEntry) selectionFrame.Clear();
         var first = a.Entry(floorA);
         var second = b.Entry(floorB);
         if (atEntry)
@@ -504,15 +510,10 @@ internal sealed partial class RunComparisonScreen
                 MouseDefaultCursorShape = Control.CursorShape.Help
             };
             canvas.AddChild(hover);
-            hover.AddToGroup("SeedlineComparisonNode");
-            hover.Draw += () =>
-            {
-                if (selectedRoom == (act, slot)) hover.DrawLine(new(16, 48), new(38, 48),
-                    entries.Length == 2 ? Muted : side == 0 ? LeftOutline : RightOutline, 3, true);
-            };
             void SelectEntry()
             {
                 selectedRoom = selectedRoom == (act, slot) ? null : (act, slot);
+                PlaceFrame();
                 var col = columns[slot];
                 RenderInventory(a, b, col.A is int x ? Floor(a, x) : null, col.B is int y ? Floor(b, y) : null);
                 body.GetParent<ScrollContainer>().ScrollVertical = 0;
@@ -553,6 +554,17 @@ internal sealed partial class RunComparisonScreen
                 if (column.B is { } bi) Add(column.Index, (b, 1, bi));
             }
         }
+        void PlaceFrame()
+        {
+            if (selectedRoom is not { } selected || selected.Act != act) return;
+            var col = columns[selected.Slot];
+            var centers = positions.Where(p => p.Slot == selected.Slot)
+                .Select(p => p.Hover.GetGlobalRect().GetCenter() - root.GlobalPosition).ToArray();
+            var half = new Vector2(21, 21);
+            var bounds = new Rect2(centers[0] - half, half * 2);
+            foreach (var center in centers.Skip(1)) bounds = bounds.Merge(new Rect2(center - half, half * 2));
+            selectionFrame.MoveTo(bounds, col.HasA ? LeftOutline : RightOutline, col.HasB ? RightOutline : LeftOutline);
+        }
         void Arrange()
         {
             foreach (var child in edges.GetChildren()) { edges.RemoveChild(child); child.QueueFree(); }
@@ -567,6 +579,7 @@ internal sealed partial class RunComparisonScreen
                 hover.Position = Center(side, slot) - new Vector2(27, 29);
                 node.Position = hover.Position;
             }
+            PlaceFrame();
             for (var side = 0; side < 2; side++)
             {
                 var visited = columns.Where(c => side == 0 ? c.HasA : c.HasB).Select(c => c.Index).ToArray();
@@ -704,6 +717,16 @@ internal sealed partial class RunComparisonScreen
             if (saved[index].Lost != null) holder.Modulate = new Color(1, 1, 1, .2f);
             holder.AddToGroup(NoComparisonHoverTip);
             frame.AddChild(holder);
+            if (saved[index].Lost == null && (model.ShowCounter || model is WingedBoots))
+            {
+                var count = Text(model.DisplayAmount.ToString(), 20, Colors.White);
+                count.Name = "RelicCounter";
+                count.AddThemeConstantOverride("outline_size", 4);
+                count.AddThemeColorOverride("font_outline_color", Ink);
+                holder.AddChild(count);
+                count.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize);
+                count.Position -= new Vector2(4, 2);
+            }
             holder.Name = $"Relic{side}_{model.Id.Entry}";
             var ancientAct = ancientChoices.Where(c => c.TextKey == model.Id.Entry && c.Floor == model.FloorAddedToDeck)
                 .Select(c => (int?)c.Act).FirstOrDefault();
@@ -770,16 +793,24 @@ internal sealed partial class RunComparisonScreen
             entry.GetNode<Control>("%Enchantment").Modulate = gray;
             return;
         }
-        var line = Row(5);
-        line.MouseFilter = Control.MouseFilterEnum.Ignore;
-        var font = title.GetThemeFont("font");
-        var size = title.GetThemeFontSize("font_size");
-        title.CustomMinimumSize = new(Mathf.Ceil(font.GetStringSize(title.Text, fontSize: size).X), 0);
-        title.GetParent().AddChild(line);
-        title.Reparent(line, false);
-        var count = Text($"(-{lost})", size, gray);
-        count.AddThemeFontOverride("font", font);
-        line.AddChild(count);
+        var count = Text($"(-{lost})", title.GetThemeFontSize("font_size"), gray);
+        count.Name = "LostCount";
+        title.AddChild(count);
+        count.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
+        count.VerticalAlignment = title.VerticalAlignment;
+        void Place()
+        {
+            var font = title.GetThemeFont("font");
+            var size = title.GetThemeFontSize("font_size");
+            count.AddThemeFontOverride("font", font);
+            count.AddThemeFontSizeOverride("font_size", size);
+            count.OffsetLeft = Mathf.Ceil(font.GetStringSize(title.Text + " ", fontSize: size).X);
+            count.OffsetRight = count.OffsetLeft + count.GetCombinedMinimumSize().X;
+            count.OffsetTop = count.OffsetBottom = 0;
+        }
+        title.ThemeChanged += Place;
+        title.Resized += Place;
+        Place();
     }
 
     private void HighlightMap(NMapPointHistoryEntry selected)

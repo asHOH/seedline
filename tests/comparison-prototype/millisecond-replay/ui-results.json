@@ -32,6 +32,7 @@
     "lost-relic-hover screenshot",
     "lost-relic-hover receives pointer hover at (1330, 404), (68, 68)",
     "hovering the lost Bowler Hat traces its acquisition and trade",
+    "the surviving stack (24) and gray loss count (24) both use the normal deck text size (24)",
     "the surviving count and full Strike title fit before the loss count",
     "three removed Strikes share their surviving stack with a gray loss count",
     "removed-card-hover screenshot",
@@ -43,8 +44,6 @@
     "the final boss shows only combat duration",
     "Damage alone keeps both HP fractions compact and the changes centered below their value",
     "Aeonglass retains the victory belt without listing the later Architect potion use",
-    "comparison preserves the millisecond replay histories",
-    "comparison left open for manual inspection",
-    "interactive screenshot"
+    "comparison preserves the millisecond replay histories"
   ]
 }
