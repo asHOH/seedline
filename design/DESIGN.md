@@ -146,7 +146,7 @@ The mod aligns corresponding opportunities across same-seed runs through address
 
 ### Encounter
 
-- **Rooms and events:** align unforced `?` resolutions within each act and improve event agreement as eligible pools change.
+- **Rooms and events:** correlate normal and Spoils Act 2 maps, align unforced `?` resolutions within each act and improve event agreement as eligible pools change.
 - **Selection:** selection keys and [persistent selection state](#persistent-clocks) retain alignment across choices. [Routing](#routing) makes clicks on equivalent copies select the same logical occurrence; eligibility histories and position-dependent effects still matter.
 - **Combat:** scope setup, enemy behavior and card randomness to each battle. Potion-generated cards and Oil costs use potion-effect ordinals across battles.
 
@@ -154,7 +154,7 @@ The mod aligns corresponding opportunities across same-seed runs through address
 
 | Decision area | Policies |
 |---|---|
-| Rooms and events | [Unknown rooms](#unknown-room-resolution); [ordinary events](#ordinary-event-selection); [Lantern Key](#lantern-key); [Ancient offerings](#ancient-offerings). |
+| Rooms and events | [Spoils Map](#spoils-map); [unknown rooms](#unknown-room-resolution); [ordinary events](#ordinary-event-selection); [Lantern Key](#lantern-key); [Ancient offerings](#ancient-offerings). |
 | Event selections and trades | [The Future of Potions](#the-future-of-potions-card-type-assignment); [Ranwid relic sacrifice](#ranwid-relic-sacrifice); [Relic Trader](#relic-trader); [Endless Conveyor](#endless-conveyor). |
 | Minigames | [Crystal Sphere](#crystal-sphere-minigame). |
 | Card and potion selection | [Wing Charm](#wing-charm); [persistent selection](#persistent-selection). |
@@ -950,6 +950,18 @@ Neow's Bones' curse follows [direct additions](#permanent-transformations-and-di
 
 ## Source policies — Encounter — Non-combat
 
+### Spoils Map
+
+**Intent:** correlate Spoils Act 2 maps with normal Act 2 maps without changing the normal map.
+
+**Counts and paths:** start from a fresh normal Act 2 map RNG when rolling room counts and tracing paths. Advance that RNG by one shuffle seed per path on each deterministic approach step (5→6, 6→7, 7→8).
+
+**Room assignment:** build the reference normal map from a fresh normal Act 2 map RNG. For each pass, take the reference map's full shuffled list of unassigned coordinates before pruning or coordinate shifts (empty if the reference map finished earlier). Retain that relative order for unassigned Spoils nodes at matching coordinates, shuffle the remaining unassigned nodes using `purpose = extra node order` + act 2 + pass, and merge both lists with [sorted random priorities](#act-entry-and-carryover) addressed by `purpose = map room interleaving` + act 2 + pass + matching/extra.
+
+Derive the pruning and repair RNG from `purpose = map cleanup` + act 2.
+
+Baseline: [Act 2 map generation](#act-2-maps).
+
 ### Unknown-room resolution
 
 **Addressing:** derive a uniform `[0, 1)` roll from `purpose = room type` + act-local room-type ordinal. Advance once per `?` visit, except Event rooms forced by Golden Compass or Lantern Key.
@@ -1418,7 +1430,7 @@ Support any combination of Flight, Murderous, Terminal, Night Terrors, Midas, Bi
 
 | Modifier | Strategy |
 |---|---|
-| Big Game Hunter | Qualifying elite offers use fixed-Rare triples without resetting the combat rarity offset. |
+| Big Game Hunter | Qualifying elite offers use fixed-Rare triples without resetting the combat rarity offset. Rebuilds the Spoils map using its room-count targets for the reference normal map. |
 | Character Cards | Use Prismatic Gem's expanded-pool addressing for card rewards, sharing sequences for matching pools; shop and Courier character slots combine the player's and all enabled Character Cards pools. |
 | Hoarder | Copies follow [occurrence addressing](#card-occurrence-addresses) and [acquisition batches](#combat-card-key-assignment). |
 | Draft | Ten three-card offers consume shared base-odds reward sequences and [luck state](#luck-and-rarity-offset), leaving the combat rarity offset unchanged. |
@@ -1492,6 +1504,18 @@ Alternatives to [non-Summon selection](#rat-sampling)
 The [event workbook](../docs/StS2_Events.xlsx) records v0.114.0 offers and eligibility for **61 ordinary events, forced War Historian Repy and 8 Ancients**.
 
 ### Rooms, events and combat
+
+#### Act 2 maps
+
+**Grid and hooks:** seven columns (0–6), Ancient on row 0, map rows 1–14, Boss on row 15. On fresh generation, `RunManager.GenerateMap` builds `StandardActMap` (`act_2_map` RNG). If `SpoilsMap` is in the deck, `ModifyGeneratedMap` discards it, builds `SpoilsActMap` (`spoils_map` RNG), and `ModifyGeneratedMapLate` marks the final map's first treasure (+600 gold on open, removes card).
+
+`GoldenCompass` runs after card hooks, replacing Spoils with `GoldenPathActMap` (single-player chests on rows 8 and 10; `SpoilsMap` marks row 8). `BigGameHunter` rebuilds whichever map survived using `new MapPointTypeCounts(map)` with `NumOfElites = round(actual elites × 2.5)` and `PointTypesThatIgnoreRules = { Elite }`. Loading a save restores `SavedActMap` and reruns only late marking hooks.
+
+**Base `Hive` targets:** extra rests 6–7 (`NextGaussianInt(6, 1, 6, 7)`), `?` 9–13 (`NextGaussianInt(12, 1, 10, 14) - 1`), 3 shops, and 5 elites (A0) or 8 (A1+); normal fights fill leftovers.
+
+**Paths:** trace seven paths row 1→14 (path 2 rerolls colliding starts; non-crossing diagonals). `StandardActMap` shuffles `{-1, 0, 1}` on every step via `StableShuffle` (one `NextUnsignedLong` per step) and fixes row 1 fights, all row-8 chests and row-14 rests. `SpoilsActMap` enforces an hourglass envelope narrowing to `(3, 8)` (deterministic centering on rows 5→8 without shuffling, ≤3 parents/children on new edges, center-aimed fallback, stray row-8 nodes redirected to `(3, 8)`) and narrowing again on rows 13–14.
+
+**Assignment and cleanup:** both run up to three `StableShuffle` passes over unassigned nodes (rest → shop → elite → `?`, obeying row bounds, parent/child and shared-parent sibling restrictions), fill leftovers with normal fights, then run up to three `MapPathPruning.PruneAndRepair` rounds (shop → elite → rest → `?`). `StandardActMap` finishes with `MapPostProcessing` (`CenterGrid`, `SpreadAdjacentMapPoints`, `StraightenPaths`); `SpoilsActMap` skips all three.
 
 #### Unknown-room resolution
 
