@@ -84,17 +84,8 @@ internal static class RunCheckpoints
             // SetUpSavedSingleplayer immediately increments and rewrites this snapshot.
             // Menu abandonment does not call Restore and must not add the installed build.
             ComparisonLifecycle.EnterEnvironment(state.Comparison, checked(save.NumReloads + 1));
-            if (save.VisitedMapCoords.Count > 0)
-            {
-                var floor = save.FloorReached;
-                if (save.PreFinishedRoom == null) state.Comparison.RecordReload(floor + 1, "entry");
-                else if (floor > 0 && save.PreFinishedRoom.IsPreFinished)
-                {
-                    if (save.PreFinishedRoom.RoomType.IsCombatRoom()) state.Comparison.RecordReload(floor, "victory");
-                    else if (save.PreFinishedRoom.RoomType == RoomType.Event && run.CurrentMapPointHistoryEntry?.MapPointType == MapPointType.Ancient)
-                        state.Comparison.RecordReload(floor, "ancient");
-                }
-            }
+            if (save.VisitedMapCoords.Count > 0 && Location(save) is { } location)
+                state.Comparison.RecordReload(location.Floor, location.Kind);
             runs.Add(run, state.Copy());
         }
         catch (Exception error)
@@ -111,6 +102,18 @@ internal static class RunCheckpoints
 
     internal static CheckpointState? Find(RunState run) => runs.TryGetValue(run, out var state) ? state : null;
     internal static CheckpointState? Find(SerializableRun save) => snapshots.TryGetValue(save, out var state) ? state : null;
+
+    internal static (int Floor, string Kind)? Location(SerializableRun save)
+    {
+        var floor = save.FloorReached;
+        // Entry is saved before the destination is appended to route history.
+        if (save.PreFinishedRoom == null) return (floor + 1, "entry");
+        if (floor == 0 || !save.PreFinishedRoom.IsPreFinished) return null;
+        if (save.PreFinishedRoom.RoomType.IsCombatRoom()) return (floor, "victory");
+        if (save.PreFinishedRoom.RoomType == RoomType.Event && save.MapPointHistory.LastOrDefault()?.LastOrDefault()?.MapPointType == MapPointType.Ancient)
+            return (floor, "ancient");
+        return null;
+    }
 
     private static string Describe(RunState run) =>
         $"run={Find(run)?.RunId}; seed={run.Rng.StringSeed}; act={run.CurrentActIndex + 1}; floor={run.TotalFloor}; character={string.Join(",", run.Players.Select(p => p.Character.Id))}; ascension={run.AscensionLevel}; mode={run.GameMode}";

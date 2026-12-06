@@ -27,14 +27,16 @@ Comparison = {
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
   floor_times?: (int|[int,int]|null)[],
+  potion_belts?: ([floor: uint, checkpoint: Checkpoint]|[floor: uint, checkpoint: Checkpoint, slots: (string|null)[]])[],
   event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint}[],
-  reload_locations?: [floor: uint, checkpoint: "entry"|"victory"|"ancient", count: uint][],
+  reload_locations?: [floor: uint, checkpoint: Checkpoint, count: uint][],
   offers: Offer[]
 }
 Environment = {
   reload: uint, from: uint, game_build: string, seedline_version: string,
   mods: {id:string, version:string|null}[]
 }
+Checkpoint = "entry"|"victory"|"ancient"
 Location = [uint,uint,uint]|null
 Offer = {
   kind: "reward"|"shop"|"shop_removal"|"fake_merchant"|"ancient"|"grant"|"transform"|"trade",
@@ -107,6 +109,12 @@ Action = {
 - One slot per floor across acts. At floor entry, capture the checkpoint's `run_time` in seconds from `RunSaveManager.SaveRun(AbstractRoom?)`. At an ordinary combat victory checkpoint, replace that floor's entry time with `[entry,victory]`.
 - The entry checkpoint precedes the route entry. A checkpoint or a history created by main-menu abandonment can therefore contain a trailing time for a floor not on the recorded route.
 - Omit the field until an entry is recorded. Use null for earlier unrecorded floors. Versions through 0.1.12 did not record floor times.
+
+**`potion_belts`**
+
+- At `RunSaveManager.SaveRun(AbstractRoom?)`, record one row per floor entry, combat victory (including event combat), or Ancient completion, in save order. Entry uses the upcoming one-based floor across acts; victory and Ancient completion use the visited floor. A reload rewrite adds no row. If a save write fails and play continues, the live history still shows the belt observed at that boundary.
+- From the checkpoint's player inventory, record one potion model ID or null per belt slot, in slot order. Array length is capacity. Include the array on the first row, even for an empty belt, and whenever it differs from the preceding checkpoint. A two-field row carries the preceding belt forward at that checkpoint only.
+- Omit the field until the first observation. A missing row means unknown, not an unchanged or empty belt. Released versions through 0.1.12 did not record checkpoint belts.
 
 **`reload_locations`**
 

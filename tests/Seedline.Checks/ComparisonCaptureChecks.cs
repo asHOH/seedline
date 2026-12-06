@@ -308,12 +308,21 @@ public static partial class Checks
 
             var completedAncient = new EventRoom(ModelDb.AncientEvent<Orobas>());
             completedAncient.MarkPreFinished();
-            var ancientSave = RunManager.Instance.ToSave(completedAncient);
+            player.AddPotionInternal(ModelDb.Potion<BlockPotion>().ToMutable(), player.MaxPotionCount - 1);
+            var expectedSlots = new JsonArray(player.PotionSlots.Select(p => (JsonNode?)p?.Id.ToString()).ToArray());
+            await SaveManager.Instance.SaveRun(completedAncient, saveProgress: false);
+            var ancientSave = SaveManager.Instance.LoadRunSave().SaveData!;
+            var ancientBelts = RunCheckpoints.Require(ancientSave).Comparison.ToJson()["potion_belts"];
+            Assert(JsonNode.DeepEquals(ancientBelts, new JsonArray(new JsonArray(1, "ancient", expectedSlots))) &&
+                JsonNode.DeepEquals(ancientBelts, state.ToJson()["potion_belts"]),
+                "Ancient completion saves the belt in slot order in both checkpoint and live history");
             RunManager.Instance.CleanUp();
             run = RunState.FromSerializable(ancientSave);
             await RunManager.Instance.SetUpSavedSingleplayer(run, ancientSave);
             Assert(RunCheckpoints.Require(run).Comparison.ToJson()["reload_locations"]!.ToJsonString() == """[[1,"ancient",1]]""",
                 "resuming the completed Ancient counts the visited floor, not the next floor");
+            Assert(JsonNode.DeepEquals(ancientBelts, RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.ToJson()["potion_belts"]),
+                "rewriting a resumed Ancient checkpoint does not append a second belt");
             RunManager.Instance.CleanUp();
             run = StartGoldRun();
             player = run.Players[0];

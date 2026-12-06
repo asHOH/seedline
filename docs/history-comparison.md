@@ -25,6 +25,8 @@ Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Da
 - On ordinary combat floors with a recorded victory, show “Through victory” and “After victory” separately. “After victory” includes rewards and choosing the next map node.
 - For recorded randomized event menus, show the choices offered and mark the chosen one, if known.
 - Show each run's total reload count and the recorded counts by floor and checkpoint. Leave unlocated reloads in the total.
+- Show the potion belt at each recorded checkpoint, preserving capacity, empty slots and potion order. Leave unrecorded checkpoint belts unknown.
+- If main-menu abandonment leaves an entry checkpoint beyond the recorded route, show its belt as the last checkpoint without marking the destination visited.
 - Preserve differences in upgrades, enchantments and other gameplay-relevant saved card properties.
 - Omit final HP, gold and potions, and card/relic category counts. These omissions affect display only. Preserve saved data and room details.
 

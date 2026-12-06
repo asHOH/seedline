@@ -102,19 +102,18 @@ internal static class ComparisonLifecycle
         private static SerializableRun Capture(RunManager manager, AbstractRoom? room)
         {
             var save = manager.ToSave(room);
-            if (RunCheckpoints.Find(save) is not { } snapshot) return save;
+            if (RunCheckpoints.Find(save) is not { } snapshot || (room == null && !manager.IsChangingRooms) ||
+                RunCheckpoints.Location(save) is not { } location) return save;
             var run = manager.DebugOnlyGetState()!;
             var live = RunCheckpoints.Require(run).Comparison;
-            if (room == null && manager.IsChangingRooms)
+            var player = save.Players[0];
+            var slots = new string?[player.MaxPotionSlotCount];
+            foreach (var potion in player.Potions) slots[potion.SlotIndex] = potion.Id!.ToString();
+            foreach (var state in new[] { live, snapshot.Comparison })
             {
-                // The destination's history entry is appended after this checkpoint.
-                live.RecordFloorEntry(run.TotalFloor, save.RunTime);
-                snapshot.Comparison.RecordFloorEntry(run.TotalFloor, save.RunTime);
-            }
-            else if (room is CombatRoom { IsPreFinished: true, ParentEventId: null })
-            {
-                live.RecordCombatVictory(run.TotalFloor - 1, save.RunTime);
-                snapshot.Comparison.RecordCombatVictory(run.TotalFloor - 1, save.RunTime);
+                state.RecordPotionBelt(location.Floor, location.Kind, slots);
+                if (room == null) state.RecordFloorEntry(location.Floor - 1, save.RunTime);
+                else if (room is CombatRoom { ParentEventId: null }) state.RecordCombatVictory(location.Floor - 1, save.RunTime);
             }
             return save;
         }
