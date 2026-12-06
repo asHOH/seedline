@@ -130,15 +130,12 @@ internal static class RunComparisonInventory
             for (var i = 0; i < entries.Count; i++)
             {
                 if (entries[i] is not JsonObject item) continue;
-                var action = (offer["actions"] as JsonArray ?? []).OfType<JsonObject>()
-                    .Where(a => (a["items"] as JsonArray ?? []).Any(n => n?.GetValue<int>() == i))
-                    .OrderBy(a => a["order"]!.GetValue<int>()).LastOrDefault();
-                if (action?["result"]?.GetValue<string>() is not ("success" or "bought" or "combat_reward")) continue;
+                if (RunComparisonOffer.ForItem(offer, i).AcquisitionOrder is not { } order) continue;
                 if (item["type"]?.GetValue<string>() != type && !(type == "relic" && item["type"]?.GetValue<string>() == "option" && item["value"]?["relic"] != null)) continue;
                 var at = offer["at"] as JsonArray;
                 var floor = at == null ? 0 : (history["map_point_history"] as JsonArray ?? []).Take(at[0]!.GetValue<int>())
                     .OfType<JsonArray>().Sum(a => a.Count) + at[1]!.GetValue<int>() + 1;
-                acquisitions.Add(new(offer, item, i, floor, action["order"]!.GetValue<int>()));
+                acquisitions.Add(new(offer, item, i, floor, order));
             }
         }
         var used = new HashSet<Acquisition>();

@@ -41,7 +41,7 @@ internal sealed partial class RunComparisonScreen
         var offers = Enumerable.Range(0, allOffers.Count)
             .Where(i => allOffers[i]?["at"] is JsonArray at && (int)at[0]! == act && (int)at[1]! == index)
             .OrderBy(ChainStart).Select(i => allOffers[i]!.AsObject()).ToArray();
-        var shop = offers.Any(IsStock);
+        var shop = offers.Any(RunComparisonOffer.IsStock);
         var color = side == 0 ? Gold : Blue;
         var fill = Ink.Lerp(color, .17f);
         var panel = new PanelContainer { Name = $"RoomPanel{side}", SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
@@ -128,7 +128,7 @@ internal sealed partial class RunComparisonScreen
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
         RoomRewards(rewards, offers, stats, player);
-        foreach (var offer in offers.Except(eventOffers).Where(o => !IsStock(o) && !IsItemReward(o)))
+        foreach (var offer in offers.Except(eventOffers).Where(o => !RunComparisonOffer.IsStock(o) && !IsItemReward(o)))
             DrawOffer(body, offer, player);
         RoomActions(body, stats, offers, player, tradedPotions);
 
@@ -319,15 +319,8 @@ internal sealed partial class RunComparisonScreen
         }
         return null;
     }
-    private static bool IsStock(JsonObject offer) =>
-        (string?)offer["kind"] is "shop_removal" or "fake_merchant" ||
-        (string?)offer["kind"] == "shop" && offer["items"]!.AsArray().Any(i => i?["slot"] != null);
-
     private static bool IsItemReward(JsonObject offer) => (string?)offer["kind"] is "reward" or "grant" &&
         offer["items"]!.AsArray().All(i => (string?)i?["type"] is "relic" or "potion");
-
-    private static bool IsTaken(JsonObject offer, int index) =>
-        (string?)LastAction(offer, index)?["result"] is "success" or "bought" or "combat_reward";
 
     private static void RoomRewards(GridContainer row, JsonObject[] offers, PlayerMapPointHistoryEntry stats, Player player)
     {
@@ -343,7 +336,7 @@ internal sealed partial class RunComparisonScreen
                     var value = (string?)item["type"] == type ? item["value"] :
                         type == "relic" && (string?)item["type"] == "option" ? item["value"]?["relic"] : null;
                     if (value?["id"] == null) continue;
-                    represented.Add(((string)value["id"]!, IsTaken(offer, i)));
+                    represented.Add(((string)value["id"]!, RunComparisonOffer.ForItem(offer, i).Taken));
                     if (IsItemReward(offer)) row.AddChild(OfferItem(offer, i, player, 0));
                 }
             }
@@ -363,12 +356,12 @@ internal sealed partial class RunComparisonScreen
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
-            (string?)item?["type"] == "card" && IsTaken(o, i)).Select(item => (string?)item!["value"]!["id"])).ToList();
+            (string?)item?["type"] == "card" && RunComparisonOffer.ForItem(o, i).Taken).Select(item => (string?)item!["value"]!["id"])).ToList();
         foreach (var card in stats.CardsGained)
             if (!taken.Remove(card.Id?.ToString())) body.AddChild(Marked(MiniCard(card, player, 82), "success", "Added to deck"));
         // Do not manufacture offer groups for choices known only from native history.
         var representedSkips = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
-            (string?)item?["type"] == "card" && !IsTaken(o, i)).Select(item => item!["value"]!)).ToList();
+            (string?)item?["type"] == "card" && !RunComparisonOffer.ForItem(o, i).Taken).Select(item => item!["value"]!)).ToList();
         var skipped = new GridContainer { Columns = 4 };
         foreach (var choice in stats.CardChoices.Where(c => !c.wasPicked))
         {
@@ -463,9 +456,6 @@ internal sealed partial class RunComparisonScreen
         foreach (var offer in offers) DrawOffer(body, offer, player);
     }
 
-    private static JsonObject? LastAction(JsonObject offer, int index) => offer["actions"]!.AsArray().OfType<JsonObject>()
-        .Where(a => (!IsStock(offer) || (string?)a["result"] != "failed") && a["items"]!.AsArray().Any(i => (int)i! == index)).MaxBy(a => (int)a["order"]!);
-
     private static Control Marked(Control content, string outcome, string hint, bool reward = false)
     {
         var frame = new PanelContainer { TooltipText = hint, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
@@ -520,8 +510,7 @@ internal sealed partial class RunComparisonScreen
         var item = offer["items"]![index]!;
         var value = item["value"];
         var type = (string)item["type"]!;
-        var action = LastAction(offer, index);
-        var outcome = (string?)action?["result"] ?? ((string?)offer["state"] == "closed" ? "skipped" : (string)offer["state"]!);
+        var outcome = RunComparisonOffer.ForItem(offer, index);
         Control visual;
         string title;
         if (type == "card" || type == "removal" && value != null)
@@ -547,14 +536,13 @@ internal sealed partial class RunComparisonScreen
             title = type switch { "option" => ((string)value!["option_id"]!).Split('.').Last().Replace('_', ' '), "gold" => value!.ToString(), _ => "Removal" };
             visual = type == "removal" ? TrashIcon() : Text(title, 18, Muted);
         }
-        if (price && action == null) outcome = "stock";
         var reward = !price && (type is "card" or "relic" or "potion" || type == "option" && value?["relic"] != null);
-        var marked = Marked(visual, outcome, price && action == null ? title : $"{title} · {outcome}",
+        var marked = Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {outcome.State}",
             reward: reward);
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);
         column.AddChild(marked);
-        var cost = Text((action?["paid"] ?? item["initial_price"])!.ToString(), 17, Gold);
+        var cost = Text((outcome.Paid ?? (int)item["initial_price"]!).ToString(), 17, Gold);
         cost.HorizontalAlignment = HorizontalAlignment.Center;
         column.AddChild(cost);
         return column;
@@ -597,7 +585,7 @@ internal sealed partial class RunComparisonScreen
 
     private static void Shop(VBoxContainer body, JsonObject[] offers, Player player)
     {
-        var stock = offers.Where(IsStock).ToArray();
+        var stock = offers.Where(RunComparisonOffer.IsStock).ToArray();
         var lower = Row(8);
         var accessories = Column(2);
         var top = Row(3); var colorless = Row(3); var relics = Row(2); var potions = Row(2);

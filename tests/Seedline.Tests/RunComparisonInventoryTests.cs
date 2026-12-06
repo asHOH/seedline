@@ -126,6 +126,28 @@ public class RunComparisonInventoryTests
         Assert.Equal(0, slot.A); Assert.Equal(0, slot.B);
     }
 
+    [Theory]
+    [InlineData("shop", true)]
+    [InlineData("fake_merchant", true)]
+    [InlineData("reward", false)]
+    public void LaterFailurePreservesAcquisitionOnlyForShopStock(string kind, bool aligned)
+    {
+        JsonObject Run(string id)
+        {
+            var history = History("relic", new JsonObject { ["id"] = id, ["floor_added_to_deck"] = 2 });
+            Offer(history, "same-offer", kind, "relic", ("entry", id, 0));
+            return history;
+        }
+        var a = Run("RELIC.A");
+        var b = Run("RELIC.B");
+        var actions = a["seedline_comparison"]!["offers"]![0]!["actions"]!.AsArray();
+        actions[0]!["result"] = kind == "reward" ? "success" : "bought";
+        actions.Add(new JsonObject { ["order"] = 2, ["result"] = "failed", ["items"] = new JsonArray(0) });
+
+        var slots = RunComparisonInventory.Align(a, b, "relic");
+        Assert.Equal(aligned, slots.Any(slot => slot.A == 0 && slot.B == 0));
+    }
+
     [Fact]
     public void FailedPurchasesCannotAlignDifferentRelicsByShopSlot()
     {
