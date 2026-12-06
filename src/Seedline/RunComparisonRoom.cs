@@ -86,7 +86,6 @@ internal sealed partial class RunComparisonScreen
                 foreach (var monster in monsters) body.AddChild(Text(monster, 18, Muted));
                 foreach (var fight in AtRoom(records, "combat_hp_loss", act, index, subroom)) TurnLosses(body, fight);
             }
-            foreach (var menu in AtRoom(records, "event_menus", act, index, subroom)) RecordedMenus(body, menu);
         }
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
         RoomVitals(body, stats, previous, run.History, point);
@@ -96,7 +95,8 @@ internal sealed partial class RunComparisonScreen
         var player = Owner(run);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
             (string?)o["kind"] == "shop" && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "option")).ToArray();
-        EventChoices(body, point, stats, eventOffers, player);
+        var menus = Enumerable.Range(0, point.Rooms.Count).SelectMany(room => AtRoom(records, "event_menus", act, index, room)).ToList();
+        EventChoices(body, point, stats, eventOffers, player, menus);
         if (shop) Shop(body, offers, player);
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
@@ -286,7 +286,7 @@ internal sealed partial class RunComparisonScreen
         actions.Visible = actions.GetChildCount() > 0;
     }
 
-    private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player)
+    private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<JsonObject> menus)
     {
         if (point.MapPointType == MapPointType.Ancient)
         {
@@ -299,11 +299,19 @@ internal sealed partial class RunComparisonScreen
         else if (point.FirstRoomOfType(RoomType.Event)?.ModelId is { } eventId)
             foreach (var choice in stats.EventChoices)
             {
+                var match = menus.FindIndex(menu => ChosenTitleKey(menu) == choice.Title.LocEntryKey);
+                if (match >= 0)
+                {
+                    foreach (var menu in menus.Take(match + 1)) RecordedMenu(body, menu);
+                    menus.RemoveRange(0, match + 1);
+                    continue;
+                }
                 SaveUtil.EventOrDeprecated(eventId).DynamicVars.AddTo(choice.Title);
                 if (choice.Variables != null)
                     foreach (var (key, value) in choice.Variables) choice.Title.AddObj(key, value);
                 body.AddChild(Text("✓ " + choice.Title.GetFormattedText(), 20, Gain));
             }
+        foreach (var menu in menus) RecordedMenu(body, menu);
         foreach (var offer in offers) DrawOffer(body, offer, player);
     }
 

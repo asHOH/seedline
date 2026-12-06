@@ -16,13 +16,28 @@ internal sealed partial class RunComparisonScreen
         (records?[key] as JsonArray ?? []).OfType<JsonObject>().Where(row =>
             row["at"] is JsonArray at && (int)at[0]! == act && (int)at[1]! == point && (int)at[2]! == room);
 
-    private static Control BootsMarker(int side)
+    internal static void AddBootsMarker(Control hover, JsonNode? records, int floor, int side)
     {
-        var icon = RoomIcon(ModelDb.Relic<WingedBoots>().Icon, "Winged Boots used to reach this floor.", 20);
-        icon.Name = $"BootsDestination{side}";
-        icon.Position = new(36, side == 0 ? 0 : 30);
-        icon.Size = icon.CustomMinimumSize;
-        return icon;
+        if (records?["winged_boots_floors"] is not JsonArray used || !used.Any(f => (int)f! == floor)) return;
+        const string hint = "Winged Boots used to reach this floor.";
+        var badge = new PanelContainer { Name = $"BootsDestination{side}", TooltipText = hint,
+            Position = new(35, side == 0 ? 0 : 30), MouseFilter = Control.MouseFilterEnum.Pass };
+        badge.AddThemeStyleboxOverride("panel", ItemStyle(side == 0 ? Gold : Blue));
+        var icon = RoomIcon(ModelDb.Relic<WingedBoots>().Icon, hint, 17);
+        icon.MouseFilter = Control.MouseFilterEnum.Ignore;
+        badge.AddChild(icon);
+        hover.AddChild(badge);
+    }
+
+    internal static void UnvisitedStart(HBoxContainer row, SavedRun run, int side)
+    {
+        var box = Column(2);
+        box.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(box);
+        if (Floors(run.History) != 0) return;
+        FloorCheckpoints(box, run.Json["seedline_comparison"], 1, unvisited: true);
+        if (box.GetChildCount() > 0)
+            box.GetChild<Label>(0).AddThemeColorOverride("font_color", side == 0 ? Gold : Blue);
     }
 
     private static void FloorTiming(VBoxContainer body, SavedRun run, int floor)
@@ -104,9 +119,23 @@ internal sealed partial class RunComparisonScreen
             var monster = ModelId.Deserialize((string)move[0]!);
             var key = (string)move[1]!;
             if (key.EndsWith("_MOVE", StringComparison.Ordinal)) key = key[..^5];
-            return $"{Words(monster.Entry)} · {LocString.GetIfExists("monsters", $"{monster.Entry}.moves.{key}.title")?.GetFormattedText() ?? Words(key)}";
+            return $"{ModelName(monster.ToString())} · {LocString.GetIfExists("monsters", $"{monster.Entry}.moves.{key}.title")?.GetFormattedText() ?? Words(key)}";
         }
-        return Words(cause.GetValue<string>());
+        return ModelName(cause.GetValue<string>());
+    }
+
+    private static string ModelName(string key)
+    {
+        if (key.Count(c => c == '.') != 1) return Words(key);
+        return ModelDb.GetByIdOrNull<AbstractModel>(ModelId.Deserialize(key)) switch
+        {
+            MonsterModel monster => monster.Title.GetFormattedText(),
+            PotionModel potion => potion.Title.GetFormattedText(),
+            RelicModel relic => relic.Title.GetFormattedText(),
+            CardModel card => card.Title,
+            PowerModel power => power.Title.GetFormattedText(),
+            _ => Words(key)
+        };
     }
 
     private static void TurnLosses(VBoxContainer body, JsonObject fight)
@@ -121,7 +150,7 @@ internal sealed partial class RunComparisonScreen
         var grid = new GridContainer { Columns = 3, Visible = false };
         grid.AddThemeConstantOverride("h_separation", 12);
         body.AddChild(grid);
-        foreach (var title in new[] { "Turn", "Player", "Enemy" }) grid.AddChild(Text(title, 16, Muted));
+        foreach (var title in new[] { "Turn", "Player turn", "Enemy turn" }) grid.AddChild(Text(title, 16, Muted));
         for (int i = 0; i < turns.Count; i++)
         {
             grid.AddChild(Text((i + 1).ToString(), 17, Muted));
@@ -137,23 +166,37 @@ internal sealed partial class RunComparisonScreen
                 {
                     cell.AddChild(Text($"−{losses.Sum(l => (long)l![1]!)}", 17, Loss));
                     foreach (var loss in losses)
-                        cell.AddChild(Text($"{Cause(loss![0])}  −{(long)loss[1]!}", 15, Muted));
+                    {
+                        var line = Text($"{Cause(loss![0])}  −{(long)loss[1]!}", 15, Muted);
+                        line.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                        line.CustomMinimumSize = new(190, 0);
+                        cell.AddChild(line);
+                    }
                 }
             }
         }
         toggle.Pressed += () => { grid.Visible = !grid.Visible; toggle.Text = (grid.Visible ? "▾" : "▸") + "  HP loss by turn"; };
     }
 
-    private static void RecordedMenus(VBoxContainer body, JsonObject menu)
+    private static string? ChosenTitleKey(JsonObject menu)
+    {
+        if ((int?)menu["chosen"] is not { } index) return null;
+        var option = menu["options"]![index]!;
+        var key = (string)(option is JsonArray pair ? pair[0]! : option)!;
+        if (key.StartsWith("POTION.", StringComparison.Ordinal)) return "THE_FUTURE_OF_POTIONS.pages.INITIAL.options.POTION.title";
+        return (key.StartsWith("RELIC.", StringComparison.Ordinal) ? key[6..] : key) + ".title";
+    }
+
+    private static void RecordedMenu(VBoxContainer body, JsonObject menu)
     {
         var options = menu["options"]!.AsArray();
         var list = Column(2);
         body.AddChild(list);
         string Option(string key) => LocString.GetIfExists("events", key + ".title") is { } title &&
-            !title.GetRawText().Contains('{') ? title.GetFormattedText() : Words(key);
+            !title.GetRawText().Contains('{') ? title.GetFormattedText() : ModelName(key);
         for (int i = 0; i < options.Count; i++)
         {
-            var name = options[i] is JsonArray pair ? $"{Option((string)pair[0]!)} · {Words((string)pair[1]!)}" : Option((string)options[i]!);
+            var name = options[i] is JsonArray pair ? $"{Option((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : Option((string)options[i]!);
             var chosen = (int?)menu["chosen"] == i;
             list.AddChild(Text((chosen ? "✓ " : "• ") + name, 18, chosen ? Gain : Muted));
         }

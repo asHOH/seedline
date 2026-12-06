@@ -256,6 +256,13 @@ internal sealed partial class RunComparisonScreen
                 SaveUtil.ActOrDeprecated(b.History.Acts[act]).Title.GetFormattedText();
             Route(a, b, act, title, slots, routeColumns[act]);
         }
+        if (Floors(a.History) == 0 || Floors(b.History) == 0)
+        {
+            var last = Pair();
+            body.AddChild(last);
+            UnvisitedStart(last, a, 0);
+            UnvisitedStart(last, b, 1);
+        }
         var relics = Pair();
         body.AddChild(relics);
         var relicSlots = RunComparisonInventory.Align(a.Json, b.Json, "relic");
@@ -360,9 +367,7 @@ internal sealed partial class RunComparisonScreen
             };
             canvas.AddChild(hover);
             foreach (var entry in entries)
-                if (entry.Run.Json["seedline_comparison"]?["winged_boots_floors"] is JsonArray used &&
-                    used.Any(f => (int)f! == Floor(entry.Run, entry.Index)))
-                    hover.AddChild(BootsMarker(entry.Side));
+                AddBootsMarker(hover, entry.Run.Json["seedline_comparison"], Floor(entry.Run, entry.Index), entry.Side);
             positions.Add((side, slot, hover, node));
             void Focus() { HighlightMap(node); ShowRoomDetails(hover, act, entries); }
             void Unfocus() { LeaveRoomDetails(hover); ResetHighlights(); }

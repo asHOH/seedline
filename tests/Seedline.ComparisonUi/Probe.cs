@@ -87,9 +87,9 @@ public static class Probe
                 picks.Single(c => c.Name == "LeftRun").Select(0);
                 picks.Single(c => c.Name == "RightRun").Select(1);
                 picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, 0); await Delay(.5);
-                await Observations(screen);
+                var inspect = await Observations(screen, files);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify either generation of history");
-                await Finish(history); return;
+                await Finish(history, inspect); return;
             }
             if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "double-boss")
             {
@@ -259,7 +259,7 @@ public static class Probe
         }
         catch (Exception e) { Write("failed", e.ToString()); Tree.Quit(1); }
     }
-    private static async Task Finish(NRunHistory history)
+    private static async Task Finish(NRunHistory history, Control? inspect = null)
     {
         if (System.Environment.GetEnvironmentVariable("COMPARISON_KEEP_OPEN") == "1")
         {
@@ -272,8 +272,8 @@ public static class Probe
                 picks.Single(c => c.Name == "RightRun").Select(0);
                 picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, picks[0].Selected);
             }
-            Move(new(20, 20));
             Tree.Root.GrabFocus();
+            Move(inspect?.GetGlobalRect().GetCenter() ?? new Vector2(20, 20));
             await Delay(.5);
             Check(history.GetNode<Control>("SeedlineComparison").IsVisibleInTree(), "comparison left open for manual inspection");
             await Screenshot("interactive");
@@ -331,7 +331,7 @@ public static class Probe
         await Delay(.3);
     }
 
-    private static async Task Observations(Control screen)
+    private static async Task<Control> Observations(Control screen, string[] files)
     {
         var nodes = Descendants(screen).OfType<Control>().ToArray();
         Control Floor(int i) => nodes.Single(c => c.Name == $"MapHover0_0_{i}" || c.Name == $"SharedMap_0_{i}");
@@ -353,6 +353,48 @@ public static class Probe
         Check(Descendants(room).OfType<Label>().Any(c => c.Text.Contains("−2") && c.IsVisibleInTree()) &&
             Descendants(room).OfType<Label>().Any(c => c.Text == "Not started" && c.IsVisibleInTree()), "expanded turn losses distinguish damage, zero and a side that never began");
         await Screenshot("turn-losses");
+        Check(Descendants(room).OfType<Label>().Any(l => l.Text == "Enemy turn") &&
+            Descendants(room).OfType<Label>().Any(l => l.Text.StartsWith("Tracker Raider ·")), "turn losses label the active side and use the native monster name");
+        Move(new(20, 20)); await Delay(.4);
+        var record = JsonNode.Parse(File.ReadAllText(files.Single(f => Path.GetFileName(f) == "1796546499.run")))!.AsObject();
+        await ObservationEdges(screen, record);
+        return Floor(7);
+    }
+
+    // Synthetic cases absent from the real capture. Work only on the parsed test copy.
+    private static async Task ObservationEdges(Control screen, JsonObject record)
+    {
+        var obs = record["seedline_comparison"]!;
+        var point = record["map_point_history"]![0]![2]!;
+        point["rooms"]![0]!["model_id"] = "EVENT.COLORFUL_PHILOSOPHERS";
+        const string prefix = "COLORFUL_PHILOSOPHERS.pages.INITIAL.options.";
+        point["player_stats"]![0]!["event_choices"] = new JsonArray(new JsonObject {
+            ["title"] = new JsonObject { ["key"] = prefix + "RED.title", ["table"] = "events" } });
+        obs["event_menus"] = new JsonArray(new JsonObject { ["at"] = new JsonArray(0, 2, 0),
+            ["options"] = new JsonArray(prefix + "GREEN", prefix + "RED", prefix + "GREEN"), ["chosen"] = 1 });
+        RunComparisonScreen.SavedRun Read() => new(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!, record);
+        var panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
+        screen.AddChild(panel); await Delay(.2);
+        var labels = Descendants(panel).OfType<Label>().Select(l => l.Text).ToArray();
+        Check(labels.Count(l => l.StartsWith("✓ ")) == 1 && labels.Count(l => l.StartsWith("• ")) == 2,
+            "randomized page marks its chosen option once and keeps duplicate unchosen offers");
+        panel.QueueFree();
+        record["map_point_history"] = new JsonArray();
+        obs["potion_belts"] = JsonNode.Parse("""[[1,"entry",[null,"POTION.BLOCK_POTION"]]]""");
+        obs["winged_boots_floors"] = new JsonArray(2);
+        var row = new HBoxContainer();
+        screen.AddChild(row);
+        RunComparisonScreen.UnvisitedStart(row, Read(), 0);
+        Check(Descendants(row).OfType<Label>().Any(l => l.Text == "Last checkpoint · Floor 1 (not visited)") &&
+            Descendants(row).OfType<PanelContainer>().Any(p => p.TooltipText == "Block Potion") &&
+            !Descendants(row).OfType<NMapPointHistoryEntry>().Any(), "first unvisited checkpoint exposes its belt without a route node");
+        var marker = new Control();
+        row.AddChild(marker);
+        RunComparisonScreen.AddBootsMarker(marker, obs, 1, 0);
+        RunComparisonScreen.AddBootsMarker(marker, obs, 2, 1);
+        Check(marker.GetChildCount() == 1 && marker.GetChild<Control>(0).Name == "BootsDestination1" &&
+            marker.GetChild<Control>(0).TooltipText == "Winged Boots used to reach this floor.", "only the recorded destination carries the run's Boots marker");
+        row.QueueFree();
     }
 
     private static async Task DoubleBoss(Control screen, string[] files)
