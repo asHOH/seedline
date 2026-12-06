@@ -30,8 +30,10 @@ public static class ModEntry
             Log.Info($"Seedline: inactive because {incompatible.manifest!.id} is enabled.");
             return;
         }
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("Seedline requires Windows.");
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+            throw new PlatformNotSupportedException("This Seedline build requires Windows or macOS.");
+        if (OperatingSystem.IsMacOS())
+            Log.Info($"Seedline: starting experimental macOS build ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}).");
         var release = ReleaseInfoManager.Instance.ReleaseInfo;
         GameBuild = GameCompatibility.Check(release?.Version, release?.Commit, message => Log.Warn(message));
 

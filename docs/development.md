@@ -17,7 +17,9 @@ Later runs reuse game files whose sizes and modification times match. Test mods 
 - To test RitsuLib integration, add `-RitsuLibDir '<complete RitsuLib package>'`. Check the [current compatibility status](compatibility.md#ritsulib) first.
 - To deploy after all checks pass, close the game and add `-Deploy`.
 
-The validated package is written to `artifacts/Seedline/`. Close the game, then deploy:
+For experimental macOS support, run `./scripts/check-macos.ps1 -GameDir '<Windows game directory>' -MacApp '<matching SlayTheSpire2.app>'` on Windows. It builds against both Mac architectures and runs the Intel Mac game assembly in a Windows host. Native startup, combat, and save/resume still need a Mac test.
+
+`verify.ps1` writes the validated package to `artifacts/Seedline/`. Close the game, then deploy:
 
 ```powershell
 ./scripts/deploy.ps1 -GameDir 'D:/Games/Slay the Spire 2'

@@ -1,0 +1,3 @@
+[b]v0.1.15[/b]
+
+Add experimental macOS support for Apple Silicon and Intel Macs.
