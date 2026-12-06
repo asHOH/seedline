@@ -45,7 +45,9 @@ internal sealed partial class RunComparisonScreen
         var color = side == 0 ? Gold : Blue;
         var fill = Ink.Lerp(color, .17f);
         var panel = new PanelContainer { Name = $"RoomPanel{side}", SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
-        panel.AddThemeStyleboxOverride("panel", Panel(new Color(fill, .7f), fill.Lerp(color, .48f), 4));
+        var style = Panel(new Color(fill, .7f), fill.Lerp(color, .48f), 4);
+        style.ContentMarginTop = style.ContentMarginBottom = 9;
+        panel.AddThemeStyleboxOverride("panel", style);
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         panel.AddChild(scroll);
         var body = Column(5);
@@ -120,7 +122,7 @@ internal sealed partial class RunComparisonScreen
             {
                 var face = RoomIcon(GD.Load<Texture2D>(path), title, 56);
                 face.Name = "CampfireChoice";
-                face.StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered;
+                face.CustomMinimumSize = face.Texture.GetSize() * (56f / face.Texture.GetHeight());
                 face.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
                 body.AddChild(face);
             }
@@ -129,7 +131,7 @@ internal sealed partial class RunComparisonScreen
         if (shop) Shop(body, offers, player);
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
-        RoomRewards(rewards, offers, stats, player, potionChanges);
+        RoomRewards(rewards, offers, stats, player);
         foreach (var offer in offers.Except(eventOffers).Where(o => !RunComparisonOffer.IsStock(o) && !IsItemReward(o)))
             DrawOffer(body, offer, player);
         RoomActions(body, stats, offers, player, tradedPotions, potionChanges);
@@ -329,7 +331,7 @@ internal sealed partial class RunComparisonScreen
     private static bool IsItemReward(JsonObject offer) => (string?)offer["kind"] is "reward" or "grant" &&
         offer["items"]!.AsArray().All(i => (string?)i?["type"] is "relic" or "potion");
 
-    private static void RoomRewards(GridContainer row, JsonObject[] offers, PlayerMapPointHistoryEntry stats, Player player, HBoxContainer? potionChanges)
+    private static void RoomRewards(GridContainer row, JsonObject[] offers, PlayerMapPointHistoryEntry stats, Player player)
     {
         foreach (var type in new[] { "relic", "potion" })
         {
@@ -344,11 +346,7 @@ internal sealed partial class RunComparisonScreen
                         type == "relic" && (string?)item["type"] == "option" ? item["value"]?["relic"] : null;
                     if (value?["id"] == null) continue;
                     represented.Add(((string)value["id"]!, RunComparisonOffer.ForItem(offer, i).Taken));
-                    if (IsItemReward(offer))
-                    {
-                        var target = type == "potion" && RunComparisonOffer.ForItem(offer, i).Taken ? (Container?)potionChanges ?? row : row;
-                        target.AddChild(OfferItem(offer, i, player, 0, iconSize: target == potionChanges ? 30 : RewardIconSize));
-                    }
+                    if (IsItemReward(offer)) row.AddChild(OfferItem(offer, i, player, 0));
                 }
             }
             foreach (var choice in type == "relic" ? stats.RelicChoices : stats.PotionChoices)
@@ -357,8 +355,7 @@ internal sealed partial class RunComparisonScreen
                 var texture = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Icon : SaveUtil.PotionOrDeprecated(choice.choice).Image;
                 var title = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Title : SaveUtil.PotionOrDeprecated(choice.choice).Title;
                 var outcome = choice.wasPicked ? "success" : "skipped";
-                var target = type == "potion" && choice.wasPicked ? (Container?)potionChanges ?? row : row;
-                target.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), target == potionChanges ? 30 : RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}", reward: true));
+                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}", reward: true));
             }
         }
         row.Visible = row.GetChildCount() != 0;
@@ -398,13 +395,11 @@ internal sealed partial class RunComparisonScreen
         }
         void Removed(Control item) => AddAction(Text("−", 20, Loss), item);
 
-        var usedCount = 0;
         foreach (var id in stats.PotionUsed)
         {
             var potion = SaveUtil.PotionOrDeprecated(id);
             var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : 30);
             AddAction(Text("−", 20, Loss), icon, potionChanges);
-            if (potionChanges != null) potionChanges.MoveChild(potionChanges.GetChild(-1), usedCount++);
         }
         foreach (var id in stats.PotionDiscarded)
         {
@@ -454,9 +449,6 @@ internal sealed partial class RunComparisonScreen
                 if (choice.Variables != null)
                     foreach (var (key, value) in choice.Variables) choice.Title.AddObj(key, value);
                 var title = choice.Title.Exists() ? choice.Title.GetFormattedText() : Words(choice.Title.LocEntryKey.Replace(".title", "", StringComparison.Ordinal));
-                if (choice.Title.LocEntryKey == "TABLET_OF_TRUTH.pages.INITIAL.options.SMASH.title" &&
-                    choice.Variables?.GetValueOrDefault("SmashHPGain") is MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVar heal)
-                    title += $" · Heal {heal.BaseValue} HP";
                 var match = menus.FindIndex(menu => ChosenTitleKey(menu) == choice.Title.LocEntryKey);
                 if (match >= 0)
                 {
@@ -467,21 +459,41 @@ internal sealed partial class RunComparisonScreen
                 }
                 if (NavigationOption(choice.Title.LocEntryKey)) continue;
                 var page = Column(2);
-                AddChoice(page, title, true);
-                // For older histories, these initial pages always offered the same alternatives.
-                // Conditional and randomized alternatives require a recording.
-                if (choice.Title.LocEntryKey.Contains(".pages.INITIAL.options.", StringComparison.Ordinal) &&
-                    eventId.Entry is "TABLET_OF_TRUTH" or "AROMA_OF_CHAOS" or "BRAIN_LEECH" or "BUGSLAYER" or
-                        "CRYSTAL_SPHERE" or "DOLL_ROOM" or "FIELD_OF_MAN_SIZED_HOLES" or "REFLECTIONS" or "SHRINE_OF_THE_WARLORD")
-                    foreach (var option in SaveUtil.EventOrDeprecated(eventId).GameInfoOptions.Where(o =>
-                        o.LocEntryKey.EndsWith(".title", StringComparison.Ordinal) && o.LocEntryKey != choice.Title.LocEntryKey))
-                        AddChoice(page, option.GetFormattedText(), false);
+                var prefix = eventId.Entry + ".pages.INITIAL.options.";
+                var keys = FixedInitialOptions(eventId.Entry);
+                if (keys.Any(key => prefix + key + ".title" == choice.Title.LocEntryKey))
+                {
+                    foreach (var key in keys)
+                    {
+                        var option = new LocString("events", prefix + key + ".title");
+                        SaveUtil.EventOrDeprecated(eventId).DynamicVars.AddTo(option);
+                        var chosen = option.LocEntryKey == choice.Title.LocEntryKey;
+                        AddChoice(page, chosen ? title : option.GetFormattedText(), chosen);
+                    }
+                }
+                else AddChoice(page, title, true);
                 AddChoiceGroup(groups, page, separate: !repeat);
             }
         foreach (var menu in menus) RecordedMenu(groups, menu, repeat);
         groups.Visible = groups.GetChildCount() > 0;
         foreach (var offer in offers) DrawOffer(body, offer, player);
     }
+
+    // Histories without a recorded menu can reconstruct only fixed initial pages.
+    // These keys follow GenerateInitialOptions, not the localization table's key order.
+    private static string[] FixedInitialOptions(string id) => id switch
+    {
+        "TABLET_OF_TRUTH" => ["DECIPHER_1", "SMASH"],
+        "AROMA_OF_CHAOS" => ["LET_GO", "MAINTAIN_CONTROL"],
+        "BRAIN_LEECH" => ["SHARE_KNOWLEDGE", "RIP"],
+        "BUGSLAYER" => ["EXTERMINATION", "SQUASH"],
+        "CRYSTAL_SPHERE" => ["UNCOVER_FUTURE", "PAYMENT_PLAN"],
+        "DOLL_ROOM" => ["RANDOM", "TAKE_SOME_TIME", "EXAMINE"],
+        "FIELD_OF_MAN_SIZED_HOLES" => ["RESIST", "ENTER_YOUR_HOLE"],
+        "REFLECTIONS" => ["TOUCH_A_MIRROR", "SHATTER"],
+        "SHRINE_OF_THE_WARLORD" => ["TAKE_WEAPON", "TAKE_SHIELD", "TAKE_WINGS"],
+        _ => []
+    };
 
     private static Control Marked(Control content, string outcome, string hint, bool reward = false)
     {
@@ -566,7 +578,7 @@ internal sealed partial class RunComparisonScreen
         return holder;
     }
 
-    private static Control OfferItem(JsonObject offer, int index, Player player, int cardWidth, bool price = false, int iconSize = RewardIconSize)
+    private static Control OfferItem(JsonObject offer, int index, Player player, int cardWidth, bool price = false)
     {
         var item = offer["items"]![index]!;
         var value = item["value"];
@@ -592,7 +604,7 @@ internal sealed partial class RunComparisonScreen
         {
             var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)value!["id"]!));
             title = potion.Title.GetFormattedText();
-            visual = RoomIcon(potion.Image, title, iconSize);
+            visual = RoomIcon(potion.Image, title, RewardIconSize);
         }
         else
         {

@@ -624,7 +624,11 @@ public static class Probe
         Check(!nodes.Any(c => c.Name == "WingedBootsUses") && nodes.Count(c => c.Name == "SharedBootsUse") == 3,
             "shared Boots edges have one badge each and neither selector repeats a use count");
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_3"), "tablet");
-        Check(Descendants(Tree.Root).OfType<Label>().Any(l => l.Text == "Smash · Heal 20 HP" && l.IsVisibleInTree()), "Smash shows nominal healing alongside its choice");
+        var tablet = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var tabletOptions = Descendants(tablet).OfType<Label>().Where(l => l.Text is "×" or "✓").ToArray();
+        Check(tabletOptions.Select(l => l.Text).SequenceEqual(new[] { "×", "✓" }) &&
+            tabletOptions[1].GetParent().GetChild<Label>(1).Text == "Smash", "Tablet keeps Smash second with its native option title");
+        Check(tablet.GetThemeStylebox("panel") is StyleBoxFlat { ContentMarginTop: 9, ContentMarginBottom: 9 }, "room boxes have equal increased vertical padding");
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_6"), "boots-combat");
         var phrogs = Descendants(Tree.Root).OfType<TextureRect>().Where(c => c.Name == "MonsterPortrait" && c.IsVisibleInTree()).ToArray();
         Check(phrogs.Length == 2 && phrogs[0].Texture is ImageTexture && phrogs[0].Texture == phrogs[1].Texture,
@@ -647,8 +651,8 @@ public static class Probe
         var camp = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
         var choice = Descendants(camp).OfType<TextureRect>().Single(t => t.Name == "CampfireChoice");
         var upgrade = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("↑ "));
-        Check(choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCovered && choice.Size.X == choice.Size.Y && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
-            "campfire shows the native square option before the upgraded card");
+        Check(choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered && Math.Abs(choice.Size.Aspect() - choice.Texture.GetSize().Aspect()) < .02f && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
+            "campfire shows the uncropped native option before the upgraded card");
         var flames = nodes.OfType<TextureRect>().Where(t => t.Name == "AscensionBadge").ToArray();
         Check(flames.Length == 2 && flames.All(t => t.GetChild<Label>(0).GetThemeConstant("outline_size") == 8 && t.MouseFilter == Control.MouseFilterEnum.Ignore && t.TooltipText == "") &&
             flames.Select(t => t.GetChild<Label>(0).Text).Order().SequenceEqual(new[] { "10", "9" }),
@@ -670,8 +674,8 @@ public static class Probe
         var entomancer = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
         var potionImages = Descendants(entomancer).OfType<TextureRect>()
             .Where(t => t.TooltipText is "Stable Serum" or "Strength Potion" && t.IsVisibleInTree()).ToArray();
-        Check(potionImages.Length == 2 && potionImages.All(t => t.Size == new Vector2(30, 30)),
-            "Entomancer's used Stable Serum and reward Strength Potion render at the same size");
+        Check(potionImages.Length == 2 && potionImages.All(t => t.Size == Vector2.One * (t.TooltipText == "Stable Serum" ? 30 : 46)),
+            "Entomancer shows the used potion at belt size and the acquired potion at reward size");
 
         Move(new(20, 20));
         var left = nodes.OfType<RunPicker>().Single(c => c.Name == "LeftRun");
@@ -737,8 +741,9 @@ public static class Probe
         Check(RewardBorder(prism, "Strength Potion") == new Color("99df9e") && RewardBorder(prism, "Vambrace") == new Color("99df9e"),
             "Infested Prism marks the taken potion green and marks the taken relic green");
         var delta = Descendants(prism).Single(c => c.Name == "PotionChanges");
-        Check(Descendants(delta).OfType<TextureRect>().Select(t => t.TooltipText).SequenceEqual(new[] { "Stable Serum", "Strength Potion" }),
-            "Infested Prism folds the used and acquired potions into the belt column");
+        Check(Descendants(delta).OfType<TextureRect>().Select(t => t.TooltipText).SequenceEqual(new[] { "Stable Serum" }) &&
+            Descendants(Descendants(prism).Single(c => c.Name == "RoomRewards")).OfType<TextureRect>().Any(t => t.TooltipText == "Strength Potion"),
+            "Infested Prism folds only the used potion into the belt column and keeps the acquired potion with rewards");
         var future = await CocoaRoom(1, 13, "future-potions");
         Check(!Descendants(future).OfType<Label>().Any(l => l.Text == "Card reward skipped") &&
             Descendants(future).OfType<Label>().Count(l => l.Name == "SkippedReward" && l.GetThemeColor("font_color") == new Color("aeb7c4") &&
