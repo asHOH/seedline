@@ -140,6 +140,28 @@ public class RunComparisonInventoryTests
     }
 
     [Theory]
+    [InlineData("reward")]
+    [InlineData("shop")]
+    public void RelicsKeepAcquisitionOrderWhenSourcesCross(string kind)
+    {
+        JsonObject Relic(string id) => new() { ["id"] = id, ["floor_added_to_deck"] = 2 };
+        var a = History("relic", Relic("RELIC.A"), Relic("RELIC.B"), Relic("RELIC.C"));
+        var b = History("relic", Relic("RELIC.B"), Relic("RELIC.A"), Relic("RELIC.C"));
+        foreach (var h in new[] { a, b })
+        {
+            if (kind == "shop") Offer(h, "shop-0", kind, "relic", ("a", "RELIC.A", 0), ("b", "RELIC.B", 1), ("c", "RELIC.C", 2));
+            else
+                foreach (var id in new[] { "A", "B", "C" }) Offer(h, "reward-" + id, kind, "relic", (id, "RELIC." + id, 0));
+        }
+        var slots = RunComparisonInventory.Align(a, b, "relic");
+        Assert.Equal(new[] { 0, 1, 2 }, slots.Where(s => s.A != null).Select(s => s.A!.Value));
+        Assert.Equal(new[] { 0, 1, 2 }, slots.Where(s => s.B != null).Select(s => s.B!.Value));
+        Assert.Equal(2, slots.Count(s => s.A != null && s.B != null));
+        Assert.Equal(4, slots.Length);
+        Assert.Equal(slots.Select(s => (s.A, s.B)), RunComparisonInventory.Align(b, a, "relic").Select(s => (s.B, s.A)));
+    }
+
+    [Theory]
     [InlineData("RELIC.BURNING_BLOOD", 1)]
     [InlineData("RELIC.UNKNOWN", 2)]
     public void OnlyVerifiedStartingRelicsMatchWithoutOffers(string id, int slots)
@@ -166,7 +188,12 @@ public class RunComparisonInventoryTests
             Assert.Equal(Enumerable.Range(0, h[1]["players"]![0]![field]!.AsArray().Count), slots.Where(s => s.B != null).Select(s => s.B!.Value).Order());
             Assert.Contains(slots, s => s.A != null && s.B != null);
             Assert.Contains(slots, s => s.A == null || s.B == null);
-            if (type != "card") continue;
+            if (type != "card")
+            {
+                Assert.Equal(Enumerable.Range(0, h[0]["players"]![0]![field]!.AsArray().Count), slots.Where(s => s.A != null).Select(s => s.A!.Value));
+                Assert.Equal(Enumerable.Range(0, h[1]["players"]![0]![field]!.AsArray().Count), slots.Where(s => s.B != null).Select(s => s.B!.Value));
+                continue;
+            }
             var stacks = RunComparisonInventory.AlignCards(h[0], h[1]);
             var reversedStacks = RunComparisonInventory.AlignCards(h[1], h[0]);
             Assert.Equal(stacks.Select(s => (string.Join(',', s.A), string.Join(',', s.B))), reversedStacks.Select(s => (string.Join(',', s.B), string.Join(',', s.A))));

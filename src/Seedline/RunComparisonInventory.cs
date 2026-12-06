@@ -63,6 +63,7 @@ internal static class RunComparisonInventory
 
     internal static Slot[] Align(JsonObject a, JsonObject b, string type)
     {
+        if (type == "relic") return AlignRelics(a, b);
         var left = Items(a, type, "A");
         var right = Items(b, type, "B");
         var groups = left.Concat(right).GroupBy(i => i.Source)
@@ -85,6 +86,32 @@ internal static class RunComparisonInventory
             var ordered = pairs.OrderBy(p => Math.Min(p.A?.Position ?? int.MaxValue, p.B?.Position ?? int.MaxValue))
                 .ThenBy(p => Math.Max(p.A?.Position ?? -1, p.B?.Position ?? -1));
             foreach (var pair in ordered) slots.Add(new(group.Key, pair.A?.Index, pair.B?.Index));
+        }
+        return slots.ToArray();
+    }
+
+    private static Slot[] AlignRelics(JsonObject a, JsonObject b)
+    {
+        // Keep tie-breaking stable when the selectors are exchanged.
+        if (string.CompareOrdinal(a.ToJsonString(), b.ToJsonString()) > 0)
+            return AlignRelics(b, a).Select(s => new Slot(s.Address, s.B, s.A)).ToArray();
+        var left = Items(a, "relic", "A");
+        var right = Items(b, "relic", "B");
+        var matches = new int[left.Length + 1, right.Length + 1];
+        for (var x = left.Length - 1; x >= 0; x--)
+            for (var y = right.Length - 1; y >= 0; y--)
+                matches[x, y] = left[x].Source == right[y].Source ? 1 + matches[x + 1, y + 1]
+                    : Math.Max(matches[x + 1, y], matches[x, y + 1]);
+        var slots = new List<Slot>();
+        var i = 0; var j = 0;
+        // Longest common source sequence: gaps may move, but neither inventory can reorder.
+        while (i < left.Length || j < right.Length)
+        {
+            if (i < left.Length && j < right.Length && left[i].Source == right[j].Source)
+                slots.Add(new(left[i].Source, left[i++].Index, right[j++].Index));
+            else if (i < left.Length && (j == right.Length || matches[i + 1, j] >= matches[i, j + 1]))
+                slots.Add(new(left[i].Source, left[i++].Index, null));
+            else slots.Add(new(right[j].Source, null, right[j++].Index));
         }
         return slots.ToArray();
     }
