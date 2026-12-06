@@ -1,3 +1,6 @@
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Potions;
+using MegaCrit.Sts2.Core.Nodes.Combat;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -82,6 +85,12 @@ public static class Probe
             picks.Single(c => c.Name == "LeftRun").Select(1);
             picks.Single(c => c.Name == "RightRun").Select(0);
             picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, 1); await Delay(.5);
+            if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "boots-compass")
+            {
+                await BootsCompass(screen, files);
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves both new SpireAdvisor histories");
+                await Finish(history); return;
+            }
             if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "observations")
             {
                 picks.Single(c => c.Name == "LeftRun").Select(0);
@@ -187,8 +196,7 @@ public static class Probe
                 rewardCells[1].TooltipText.Contains("Block Potion") && rewardCells[0].Size == rewardCells[1].Size &&
                 rewardCells[0].Position.Y == rewardCells[1].Position.Y,
                 "real elite relic and potion share one row with equal frames and relic first");
-            Check(Descendants(elite).OfType<Label>().Any(c => c.Text.Contains("Phrog")) &&
-                Descendants(elite).OfType<Label>().Any(c => c.Text.Contains("Wriggler")), "actual elite monster names are visible without hovering");
+            Check(Descendants(elite).OfType<NCreatureVisuals>().Count() == 2, "both recorded elite monster portraits are visible");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-room-hover");
             CheckRoomDetails((recorded[0], 0, 0, 0), (recorded[1], 1, 0, 0));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_2_2"), "event-room-hover");
@@ -242,7 +250,11 @@ public static class Probe
             var right = all.OfType<OptionButton>().Single(c => c.Name == "RightRun");
             right.Select(left.Selected); right.EmitSignal(OptionButton.SignalName.ItemSelected, left.Selected); await Delay(.5);
             Check(Descendants(screen).OfType<Label>().Any(c => c.Text == "Choose two different runs."), "same-run selection rejected");
-            all.OfType<BaseButton>().Single(c => c.Name == "CloseComparison").EmitSignal(BaseButton.SignalName.Pressed);
+            var close = all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison");
+            await Hover(close, "back-hover");
+            Check(close.Scale.X > 1 && close.GetNode<Control>("Outline").Modulate.A > .5f, "native Back animates its outline and scale");
+            Check(close.GetGlobalRect().End.Y <= Tree.Root.GetVisibleRect().End.Y, "Back banner remains inside the viewport");
+            close.ForceClick();
             await Delay(.5);
             Check(!GodotObject.IsInstanceValid(screen), "Back closes comparison");
             button.ForceClick(); await Delay(.5);
@@ -252,6 +264,7 @@ public static class Probe
             Tree.Root.PushInput(new InputEventAction { Action = MegaInput.pauseAndBack, Pressed = true }, true);
             await Delay(.5);
             Tree.Root.PushInput(new InputEventAction { Action = MegaInput.pauseAndBack, Pressed = false }, true);
+            await Delay(.3);
             Check(history.GetNodeOrNull<Control>("SeedlineComparison") == null && history.IsVisibleInTree(),
                 $"Back hotkey closes only comparison (comparison exists={history.GetNodeOrNull<Control>("SeedlineComparison") != null}, history visible={history.IsVisibleInTree()})");
             Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
@@ -343,8 +356,10 @@ public static class Probe
         var room = Room();
         var labels = Descendants(room).OfType<Label>().Select(l => l.Text).ToArray();
         Check(labels.Contains("Through victory 0:04") && labels.Contains("After victory 0:00"), "floor eight splits fight and post-victory time including a recorded zero");
-        var slots = Descendants(room).OfType<PanelContainer>().Where(c => c.TooltipText is "Empty potion slot" or "Radiant Tincture").Select(c => c.TooltipText).ToArray();
+        var slots = Descendants(room).OfType<NPotionHolder>().Select(c => c.Potion?.Model.Title.GetFormattedText() ?? "Empty potion slot").ToArray();
         Check(slots.SequenceEqual(new[] { "Radiant Tincture", "Empty potion slot", "Empty potion slot", "Empty potion slot" }), "entry and victory preserve both belt slots and their order");
+        Check(Descendants(room).OfType<NPotionHolder>().All(h => h.GetParent<NinePatchRect>().GetGlobalRect().Encloses(h.GetGlobalRect())),
+            "native potion slots fit inside their scaled belt backgrounds");
         var toggle = Descendants(room).OfType<Button>().Single(c => c.Name == "TurnLossToggle");
         Move(toggle.GetGlobalRect().GetCenter()); await Delay(.2);
         foreach (var pressed in new[] { true, false })
@@ -386,7 +401,7 @@ public static class Probe
         screen.AddChild(row);
         RunComparisonScreen.UnvisitedStart(row, Read(), 0);
         Check(Descendants(row).OfType<Label>().Any(l => l.Text == "Last checkpoint · Floor 1 (not visited)") &&
-            Descendants(row).OfType<PanelContainer>().Any(p => p.TooltipText == "Block Potion") &&
+            Descendants(row).OfType<NPotionHolder>().Any(p => p.Potion?.Model.Title.GetFormattedText() == "Block Potion") &&
             !Descendants(row).OfType<NMapPointHistoryEntry>().Any(), "first unvisited checkpoint exposes its belt without a route node");
         var marker = new Control();
         row.AddChild(marker);
@@ -415,6 +430,37 @@ public static class Probe
         CheckRoomDetails((records[1], 1, 2, cols[^1].B!.Value));
     }
 
+    private static async Task BootsCompass(Control screen, string[] files)
+    {
+        var records = files.Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).OrderBy(h => (int)h["ascension"]!).ToArray();
+        Check(records.Select(r => (int)r["ascension"]!).SequenceEqual(new[] { 9, 10 }) &&
+            records.All(r => (string?)r["seed"] == "BOOTSCOMPASS197" && (bool)r["win"]!), "A9 and A10 won on the filtered seed");
+        var nodes = Descendants(screen).OfType<Control>().ToArray();
+        for (int side = 0; side < 2; side++)
+        {
+            var r = records[side];
+            var offers = r["seedline_comparison"]!["offers"]!.AsArray().Where(o => (string?)o!["kind"] == "ancient").ToArray();
+            foreach (var (act, source, relic) in new[] { (0, "EVENT.NEOW", "RELIC.WINGED_BOOTS"), (1, "EVENT.TEZCATARA", "RELIC.GOLDEN_COMPASS") })
+            {
+                var offer = offers.Single(o => (int)o!["at"]![0]! == act)!;
+                var picked = offer["actions"]!.AsArray().First(a => (string?)a!["result"] == "success")!["items"]![0]!.GetValue<int>();
+                Check((string?)offer["source"] == source && (string?)offer["items"]![picked]!["value"]!["relic"]!["id"] == relic,
+                    $"run {side} received {relic} from {source}");
+            }
+            var uses = r["seedline_comparison"]!["winged_boots_floors"]!.AsArray().Select(f => (int)f!).ToArray();
+            var badges = nodes.Where(c => c.Name == $"BootsDestination{side}").ToArray();
+            Check(uses.SequenceEqual(new[] { 7, 14, 15 }) && badges.Select(c => c.GetParent().Name.ToString()).SequenceEqual(uses.Select(f => $"SharedMap_0_{f - 1}")),
+                $"run {side} marks all three recorded Boots transitions");
+            Check(RunComparisonData.GoldenCompassAct(r) == 1 && r["map_point_history"]![1]!.AsArray().Count == 18, $"run {side} took the Golden Path in act two");
+        }
+        await Screenshot("overview");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_0_6"), "boots-combat");
+        Check(Descendants(Tree.Root).OfType<NCreatureVisuals>().Count(c => c.IsVisibleInTree()) >= 4, "shared elite shows the saved monsters in both boxes");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_1_0"), "golden-compass");
+        await Hover(nodes.Single(c => c.Name == "MapHover1_2_15"), "extra-boss");
+        CheckRoomDetails((records[1], 1, 2, 15));
+    }
+
     private static void CheckRoomDetails(params (System.Text.Json.Nodes.JsonObject Run, int Side, int Act, int Index)[] expected)
     {
         var rooms = Descendants(Tree.Root).OfType<PanelContainer>().Where(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel")).OrderBy(c => c.GlobalPosition.X).ToArray();
@@ -431,13 +477,26 @@ public static class Probe
             var nodeIcon = header.GetChild<TextureRect>(1);
             Check(nodeIcon.CustomMinimumSize == Descendants(header.GetChild(0)).OfType<TextureRect>().Single().CustomMinimumSize + new Vector2(3, 3),
                 $"floor {floor} room icon is slightly larger than the floor icon");
-            if (header.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text.EndsWith(" turns")) is { } turns)
-                Check(Math.Abs(turns.GetGlobalRect().End.Y - header.GetGlobalRect().End.Y) <= 1, $"floor {floor} turns align to the header bottom");
+            if (Descendants(header).OfType<Label>().FirstOrDefault(l => l.Text.EndsWith(" turns")) is { } turns)
+            {
+                var title = header.GetChildren().OfType<Label>().Single();
+                float Baseline(Label label)
+                {
+                    var font = label.GetThemeFont("font");
+                    var size = label.GetThemeFontSize("font_size");
+                    return label.GetGlobalRect().GetCenter().Y + font.GetAscent(size) - font.GetHeight(size) / 2;
+                }
+                Check(Math.Abs(Baseline(turns) - Baseline(title)) <= 1, $"floor {floor} title and turns share a text baseline");
+            }
             var vitals = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
             var cells = vitals.GetChildren().Cast<Control>().ToArray();
             string Values(Control cell) => string.Join(" ", Descendants(cell).OfType<Label>().Select(c => c.Text));
-            Check(Values(cells[^2]) == $"{stats["current_hp"]}/{stats["max_hp"]}" && Values(cells[^1]) == stats["current_gold"]!.ToString(),
-                $"floor {floor} retains the saved exit HP and gold");
+            var hpMoved = cells.Length == 6 && (Values(cells[2]) is not ("" or "0") || Values(cells[0]) != $"{stats["current_hp"]}/{stats["max_hp"]}");
+            var goldMoved = cells.Length == 6 && (Values(cells[3]) != "" || Values(cells[1]) != stats["current_gold"]!.ToString());
+            var exitHp = !hpMoved && goldMoved ? "" : $"{stats["current_hp"]}/{stats["max_hp"]}";
+            var exitGold = !goldMoved && hpMoved ? "" : stats["current_gold"]!.ToString();
+            Check(Values(cells[^2]) == exitHp && Values(cells[^1]) == exitGold,
+                $"floor {floor} shows the saved exit values without repeating an unchanged stat beside a changed one");
             if (cells.Length == 6)
             {
                 var previous = acts.SelectMany(a => a!.AsArray()).Take(floor - 1).LastOrDefault()?["player_stats"]?[0];
@@ -561,11 +620,7 @@ public static class Probe
         Check(stack.Length <= 2 && stack.Any(c => Descendants(c).OfType<Control>().Any(n => n.GetType().Name == "MegaLabel" && n.Get("text").AsString().Contains("4"))),
             "four starting Strikes remain one displayed stack");
         Check(!all.OfType<Label>().Any(c => c.Text.StartsWith("Hover for details")), "footer hint removed");
-        var back = all.OfType<TextureButton>().Single(c => c.Name == "CloseComparison");
-        var nativeBack = screen.GetParent().GetNode<Control>("BackButton/Image").Get("texture").As<AtlasTexture>();
-        Check(back.TextureNormal is AtlasTexture crop && crop.Atlas == nativeBack.Atlas && crop.Region == nativeBack.Region && crop.Margin == default, "Back reuses the full native banner region without its offset margins");
-        Check(back.GetNode<Label>("BackLabel").Text == "Back" && back.GetNode<Label>("BackLabel").IsVisibleInTree(), "Back label remains visible on the vanilla banner");
-        Check(back.Size.X >= 104 && back.Size.Y >= 44 && back.TextureNormal.GetSize().Aspect() > 1.9f, "Back banner keeps its native proportions around the label");
+        Check(all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison").SceneFilePath == screen.GetParent().GetNode<Control>("BackButton").SceneFilePath, "comparison Back uses the vanilla icon button scene");
         var body = all.OfType<Control>().Single(c => c.Name == "InventoryBody");
         var relicHeading = all.OfType<Control>().Single(c => c.Name == "RelicsHeading");
         var deckHeading = all.OfType<Control>().Single(c => c.Name == "DeckHeading");

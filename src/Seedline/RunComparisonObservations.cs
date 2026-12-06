@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Nodes.Potions;
 
 namespace Seedline;
 
@@ -29,13 +31,13 @@ internal sealed partial class RunComparisonScreen
         hover.AddChild(badge);
     }
 
-    internal static void UnvisitedStart(HBoxContainer row, SavedRun run, int side)
+    internal static void UnvisitedStart(HBoxContainer row, SavedRun run, int side, NinePatchRect? background = null)
     {
         var box = Column(2);
         box.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(box);
         if (Floors(run.History) != 0) return;
-        FloorCheckpoints(box, run.Json["seedline_comparison"], 1, unvisited: true);
+        FloorCheckpoints(box, run.Json["seedline_comparison"], 1, Owner(run), background, unvisited: true);
         if (box.GetChildCount() > 0)
             box.GetChild<Label>(0).AddThemeColorOverride("font_color", side == 0 ? Gold : Blue);
     }
@@ -80,7 +82,7 @@ internal sealed partial class RunComparisonScreen
         foreach (var (kind, count) in reloads) yield return (kind, null, count);
     }
 
-    private static void FloorCheckpoints(VBoxContainer body, JsonNode? records, int floor, bool unvisited = false)
+    private static void FloorCheckpoints(VBoxContainer body, JsonNode? records, int floor, Player owner, NinePatchRect? background, bool unvisited = false)
     {
         var rows = Checkpoints(records, floor).ToArray();
         if (rows.Length == 0) return;
@@ -91,24 +93,49 @@ internal sealed partial class RunComparisonScreen
         foreach (var (kind, slots, reloads) in rows)
         {
             grid.AddChild(Text(Words(kind), 17, Muted));
-            var belt = Row(3);
-            grid.AddChild(belt);
-            if (slots is { Count: 0 }) belt.AddChild(Text("No slots", 16, Muted));
-            foreach (var id in slots ?? [])
-            {
-                var frame = new PanelContainer { CustomMinimumSize = new(28, 28), TooltipText = "Empty potion slot" };
-                frame.AddThemeStyleboxOverride("panel", Panel(new Color(Ink, .6f), new Color("526170")));
-                if (id != null)
-                {
-                    var potion = ModelDb.GetByIdOrNull<PotionModel>(ModelId.Deserialize(id.GetValue<string>()));
-                    frame.TooltipText = potion?.Title.GetFormattedText() ?? Words(id.GetValue<string>());
-                    if (potion != null) frame.AddChild(RoomIcon(potion.Image, frame.TooltipText, 24));
-                    else frame.AddChild(Text("?", 16, Muted));
-                }
-                belt.AddChild(frame);
-            }
+            grid.AddChild(slots is { Count: > 0 } ? PotionBelt(slots, owner, background) :
+                Text(slots == null ? "" : "No slots", 16, Muted));
             grid.AddChild(Text(reloads == 0 ? "" : $"↻ {reloads}", 17, Gold));
         }
+    }
+
+    private static Control PotionBelt(JsonArray slots, Player owner, NinePatchRect? background)
+    {
+        const float scale = .5f;
+        var size = new Vector2(30 + slots.Count * 62, 71);
+        var frame = new Control { CustomMinimumSize = size * scale, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
+        var belt = background == null ? new NinePatchRect() : (NinePatchRect)background.Duplicate(0);
+        belt.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
+        belt.Position = Vector2.Zero;
+        belt.Size = size;
+        belt.Scale = Vector2.One * scale;
+        belt.Modulate = ImageTint;
+        frame.AddChild(belt);
+        for (int i = 0; i < slots.Count; i++)
+        {
+            var holder = NPotionHolder.Create(isUsable: false);
+            holder.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
+            holder.Size = new(60, 60);
+            holder.Position = new(15 + 62 * i, 5);
+            if (slots[i] is JsonValue value)
+            {
+                var id = ModelId.Deserialize(value.GetValue<string>());
+                var model = ModelDb.GetByIdOrNull<PotionModel>(id)?.ToMutable();
+                if (model != null)
+                {
+                    model.Owner = owner;
+                    holder.Ready += () =>
+                    {
+                        var potion = NPotion.Create(model)!;
+                        holder.AddPotion(potion);
+                        potion.Position = Vector2.Zero;
+                    };
+                }
+                else holder.AddChild(Text(Words(id.Entry), 16, Muted));
+            }
+            belt.AddChild(holder);
+        }
+        return frame;
     }
 
     private static string Cause(JsonNode? cause)

@@ -24,7 +24,7 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color Loss = new("ff8a84");
     private static readonly Color ImageTint = new(1, 1, 1, .85f);
 
-    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight)
+    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, NinePatchRect? beltBackground = null)
     {
         var point = run.History.MapPointHistory[act][index];
         var stats = point.GetEntry(run.History.Players[0].Id);
@@ -76,23 +76,32 @@ internal sealed partial class RunComparisonScreen
             if (room.RoomType.IsCombatRoom())
             {
                 var turns = Text($"{room.TurnsTaken} turns", 17, Muted);
-                turns.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
-                header.AddChild(turns);
-                var monsters = room.MonsterIds.GroupBy(id => id).Select(g =>
+                // Align font baselines, not the bottom of the two different line boxes.
+                var font = turns.GetThemeFont("font");
+                float Baseline(int size) => font.GetAscent(size) - font.GetHeight(size) / 2;
+                var offset = new MarginContainer();
+                offset.AddThemeConstantOverride("margin_top", Mathf.RoundToInt(2 * (Baseline(22) - Baseline(17))));
+                header.AddChild(offset);
+                offset.AddChild(turns);
+                if (room.MonsterIds.Count > 0)
                 {
-                    var title = SaveUtil.MonsterOrDeprecated(g.Key).Title.GetFormattedText();
-                    return g.Count() > 1 ? $"{title} ×{g.Count()}" : title;
-                }).Where(monster => monster != name);
-                foreach (var monster in monsters) body.AddChild(Text(monster, 18, Muted));
+                    var monsters = Row(3);
+                    body.AddChild(monsters);
+                    foreach (var id in room.MonsterIds) monsters.AddChild(MonsterPortrait(SaveUtil.MonsterOrDeprecated(id)));
+                }
                 foreach (var fight in AtRoom(records, "combat_hp_loss", act, index, subroom)) TurnLosses(body, fight);
             }
         }
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
-        RoomVitals(body, stats, previous, run.History, point);
-        FloorTiming(body, run, floor);
-        FloorCheckpoints(body, records, floor);
-        if (floor == Floors(run.History)) FloorCheckpoints(body, records, floor + 1, unvisited: true);
+        var vitals = Row(14);
+        body.AddChild(vitals);
+        RoomVitals(vitals, stats, previous, run.History, point);
         var player = Owner(run);
+        var checkpoints = Column(0);
+        vitals.AddChild(checkpoints);
+        FloorCheckpoints(checkpoints, records, floor, player, beltBackground);
+        FloorTiming(body, run, floor);
+        if (floor == Floors(run.History)) FloorCheckpoints(body, records, floor + 1, player, beltBackground, unvisited: true);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
             (string?)o["kind"] == "shop" && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "option")).ToArray();
         var menus = Enumerable.Range(0, point.Rooms.Count).SelectMany(room => AtRoom(records, "event_menus", act, index, room)).ToList();
@@ -127,7 +136,25 @@ internal sealed partial class RunComparisonScreen
         return icon;
     }
 
-    private static void RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats, PlayerMapPointHistoryEntry? previous, RunHistory history, MapPointHistoryEntry point)
+    private static Control MonsterPortrait(MonsterModel monster)
+    {
+        var cell = new Control { CustomMinimumSize = new(78, 64), ClipContents = true, TooltipText = monster.Title.GetFormattedText() };
+        var art = monster.CreateVisuals();
+        art.Ready += () =>
+        {
+            art.SetUpSkin(monster);
+            art.UpdatePhobiaMode(monster);
+            var bounds = art.Bounds.GetRect();
+            var scale = Math.Min(74 / bounds.Size.X, 60 / bounds.Size.Y);
+            art.Scale = Vector2.One * scale;
+            art.Position = cell.CustomMinimumSize / 2 - bounds.GetCenter() * scale;
+        };
+        art.Modulate = ImageTint;
+        cell.AddChild(art);
+        return cell;
+    }
+
+    private static void RoomVitals(HBoxContainer body, PlayerMapPointHistoryEntry stats, PlayerMapPointHistoryEntry? previous, RunHistory history, MapPointHistoryEntry point)
     {
         var maxHp = previous?.MaxHp ?? stats.MaxHp - stats.MaxHpGained + stats.MaxHpLost;
         var healed = stats.HpHealed;
@@ -144,19 +171,25 @@ internal sealed partial class RunComparisonScreen
         grid.AddThemeConstantOverride("h_separation", 20);
         grid.AddThemeConstantOverride("v_separation", 0);
         body.AddChild(grid);
-        void Totals(int current, int max, int coins)
+        void AddTotal(bool show, string icon, string value, string hint, Color color)
         {
-            foreach (var metric in new[] { RoomMetric("heart", $"{current}/{max}", "HP", Muted), RoomMetric("gold", coins.ToString(), "Gold", Gold) })
-            {
-                var number = metric.GetChild<Label>(1);
-                number.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-                number.HorizontalAlignment = HorizontalAlignment.Center;
-                grid.AddChild(metric);
-            }
+            if (!show) { grid.AddChild(new Control()); return; }
+            var metric = RoomMetric(icon, value, hint, color);
+            var number = metric.GetChild<Label>(1);
+            number.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            number.HorizontalAlignment = HorizontalAlignment.Center;
+            grid.AddChild(metric);
         }
-        if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) || stats.DamageTaken != 0 || healed != 0 ||
-            stats.MaxHpLost != 0 || stats.MaxHpGained != 0 || lostGold != 0 || stats.GoldGained != 0 ||
-            (hp, maxHp, gold) != (stats.CurrentHp, stats.MaxHp, stats.CurrentGold))
+        void Totals(int current, int max, int coins, bool showHp = true, bool showGold = true)
+        {
+            AddTotal(showHp, "heart", $"{current}/{max}", "HP", Muted);
+            AddTotal(showGold, "gold", coins.ToString(), "Gold", Gold);
+        }
+
+        bool hpChanged = stats.DamageTaken != 0 || healed != 0 || stats.MaxHpLost != 0 || stats.MaxHpGained != 0 ||
+            (hp, maxHp) != (stats.CurrentHp, stats.MaxHp);
+        bool goldChanged = lostGold != 0 || stats.GoldGained != 0 || gold != stats.CurrentGold;
+        if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) || hpChanged || goldChanged)
         {
             Totals(hp, maxHp, gold);
             HBoxContainer ChangesBelow(HBoxContainer metric)
@@ -190,6 +223,8 @@ internal sealed partial class RunComparisonScreen
             Change(goldChanges, -stats.GoldLost, "Lost", Gold);
             Change(goldChanges, -stats.GoldStolen, "Stolen", Gold);
             Change(goldChanges, stats.GoldGained, "Gained", Gold);
+            Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold, hpChanged || !goldChanged, goldChanged || !hpChanged);
+            return;
         }
         Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold);
     }

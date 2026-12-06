@@ -80,31 +80,6 @@ internal sealed partial class RunComparisonScreen
         shared.Name = "ComparisonMetadata";
         shared.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         heading.AddChild(shared);
-        var backTexture = (AtlasTexture)parent.GetNode<NBackButton>("BackButton").GetNode<TextureRect>("Image").Texture;
-        var close = new TextureButton
-        {
-            Name = "CloseComparison",
-            TextureNormal = new AtlasTexture { Atlas = backTexture.Atlas, Region = backTexture.Region },
-            IgnoreTextureSize = true,
-            StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
-            CustomMinimumSize = new(104, 44),
-            TooltipText = "Back",
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand
-        };
-        close.MouseEntered += () => close.Modulate = new Color(1.15f, 1.15f, 1.15f);
-        close.MouseExited += () => close.Modulate = Colors.White;
-        close.Pressed += Close;
-        heading.AddChild(close);
-        var backLabel = Text("Back", 26, new Color("ede7d9"));
-        backLabel.Name = "BackLabel";
-        backLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        backLabel.VerticalAlignment = VerticalAlignment.Center;
-        backLabel.AddThemeColorOverride("font_shadow_color", new Color("28100a"));
-        backLabel.AddThemeConstantOverride("shadow_offset_x", 1);
-        backLabel.AddThemeConstantOverride("shadow_offset_y", 1);
-        close.AddChild(backLabel);
-        backLabel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        heading.AddChild(new Control { CustomMinimumSize = new(110, 0) });
         var pickers = Row(16);
         page.AddChild(pickers);
         ConfigurePicker(left, leftSummary, pickers);
@@ -144,13 +119,22 @@ internal sealed partial class RunComparisonScreen
         scroll.AddChild(body);
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
-        hotkeys.PushHotkeyPressedBinding(MegaInput.cancel, root, Close);
-        hotkeys.PushHotkeyPressedBinding(MegaInput.pauseAndBack, root, Close);
+        var original = parent.GetNode<NBackButton>("BackButton");
+        var close = GD.Load<PackedScene>(original.SceneFilePath).Instantiate<NBackButton>();
+        close.Name = "CloseComparison";
+        close.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
+        // NBackButton computes its resting position from its initial left and bottom offsets.
+        close.OffsetLeft = -40;
+        close.OffsetRight = close.OffsetLeft + original.Size.X;
+        close.OffsetTop = -original.Size.Y - 10;
+        close.OffsetBottom = -10;
+        page.AddChild(new Control { CustomMinimumSize = new(0, 82), MouseFilter = Control.MouseFilterEnum.Ignore });
+        root.AddChild(close);
+        close.Released += _ => Close();
+        close.Enable();
         root.TreeExiting += () =>
         {
             ClearRoomDetails();
-            hotkeys.RemoveHotkeyPressedBinding(MegaInput.cancel, root, Close);
-            hotkeys.RemoveHotkeyPressedBinding(MegaInput.pauseAndBack, root, Close);
             hotkeys.RemoveBlockingScreen(root);
         };
         root.FocusMode = Control.FocusModeEnum.All;
@@ -260,8 +244,8 @@ internal sealed partial class RunComparisonScreen
         {
             var last = Pair();
             body.AddChild(last);
-            UnvisitedStart(last, a, 0);
-            UnvisitedStart(last, b, 1);
+            UnvisitedStart(last, a, 0, BeltBackground);
+            UnvisitedStart(last, b, 1, BeltBackground);
         }
         var relics = Pair();
         body.AddChild(relics);
@@ -428,6 +412,8 @@ internal sealed partial class RunComparisonScreen
         Callable.From(Arrange).CallDeferred();
     }
 
+    private NinePatchRect BeltBackground => parent.GetNode<Control>("%PotionHolders").GetNode<NinePatchRect>("../../PotionBg");
+
     private Control? roomDetails;
     private Control? roomOwner;
 
@@ -449,7 +435,7 @@ internal sealed partial class RunComparisonScreen
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         foreach (var (run, side, index) in entries)
-            tip.AddChild(RoomPanel(run, side, act, index, root.GetViewportRect().Size.Y * .70f));
+            tip.AddChild(RoomPanel(run, side, act, index, root.GetViewportRect().Size.Y * .70f, BeltBackground));
         void Place()
         {
             var view = root.GetViewportRect().Size;
