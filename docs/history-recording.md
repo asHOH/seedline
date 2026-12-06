@@ -26,6 +26,7 @@ Comparison = {
   run_id?: uuid, reloads?: uint,
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
+  floor_times?: (int|[int,int]|null)[],
   offers: Offer[]
 }
 Environment = {
@@ -98,6 +99,12 @@ Action = {
 
 - When `WingedBoots.AfterRoomEntered` spends a charge on travel, record the destination's `RunState.TotalFloor` (one-based across acts). Rebuilding the parent event on load is not travel.
 - Store each observed floor once, in ascending order. Omit the field when no use was recorded. Versions through 0.1.11 did not record these floors.
+
+**`floor_times`**
+
+- One slot per floor across acts. At floor entry, capture the checkpoint's `run_time` in seconds from `RunSaveManager.SaveRun(AbstractRoom?)`. At an ordinary combat victory checkpoint, replace that floor's entry time with `[entry,victory]`.
+- The entry checkpoint precedes the route entry. A checkpoint or a history created by main-menu abandonment can therefore contain a trailing time for a floor not on the recorded route.
+- Omit the field until an entry is recorded. Use null for earlier unrecorded floors. Versions through 0.1.12 did not record floor times.
 
 ### Offers and items
 

@@ -1,10 +1,13 @@
 using HarmonyLib;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
 
 namespace Seedline;
 
@@ -83,6 +86,37 @@ internal static class ComparisonLifecycle
         {
             if (__instance.TimesUsed > __state && __instance.Owner.RunState is RunState run && !IsReconstructing(run))
                 RunCheckpoints.Find(run)?.Comparison.RecordWingedBootsUse(run.TotalFloor);
+        }
+    }
+
+    [HarmonyPatch]
+    private static class FloorCheckpoint
+    {
+        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(RunSaveManager),
+            nameof(RunSaveManager.SaveRun), [typeof(AbstractRoom)]);
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+            RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(RunManager) && m.Name == nameof(RunManager.ToSave),
+                AccessTools.Method(typeof(FloorCheckpoint), nameof(Capture)));
+
+        private static SerializableRun Capture(RunManager manager, AbstractRoom? room)
+        {
+            var save = manager.ToSave(room);
+            if (RunCheckpoints.Find(save) is not { } snapshot) return save;
+            var run = manager.DebugOnlyGetState()!;
+            var live = RunCheckpoints.Require(run).Comparison;
+            if (room == null && manager.IsChangingRooms)
+            {
+                // The destination's history entry is appended after this checkpoint.
+                live.RecordFloorEntry(run.TotalFloor, save.RunTime);
+                snapshot.Comparison.RecordFloorEntry(run.TotalFloor, save.RunTime);
+            }
+            else if (room is CombatRoom { IsPreFinished: true, ParentEventId: null })
+            {
+                live.RecordCombatVictory(run.TotalFloor - 1, save.RunTime);
+                snapshot.Comparison.RecordCombatVictory(run.TotalFloor - 1, save.RunTime);
+            }
+            return save;
         }
     }
 }
