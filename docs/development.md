@@ -31,7 +31,7 @@ Seedline automatically retains recent reward, shuffle, selection and enemy-inten
 
 ## Releases
 
-Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Synchronize relevant existing translations and add notes in `docs/releases/<version>.md` and `workshop/release-notes/<version>.{en,zh-CN}.txt`. Mirror the Chinese Workshop notes in both English versions. Run the validation above, then commit the changes.
+Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Synchronize relevant existing translations. Write the Chinese Workshop notes in `workshop/release-notes/<version>.zh-CN.txt` and translate them in `docs/releases/<version>.md` with one plain-text bullet per change. Run `./scripts/generate-workshop-notes.ps1` to generate `workshop/release-notes/<version>.en.txt`. Run the validation above and commit the generated file with the release.
 
 From a clean working tree, package against the supported game installation:
 
