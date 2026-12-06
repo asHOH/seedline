@@ -99,14 +99,27 @@ internal sealed partial class RunComparisonScreen
             .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
         var hpCell = RoomVitals(body, stats, previous, run.History, point, checkpoints);
         var fights = Enumerable.Range(0, point.Rooms.Count).SelectMany(i => AtRoom(records, "combat_hp_loss", act, index, i)).ToArray();
-        if (hpCell != null && fights.Length > 0) TurnLosses(body, hpCell, fights);
+        if (hpCell != null && fights.Length > 0) HpHistory(body, hpCell, fights, stats.HpHealed);
         if (floor == Floors(run.History)) UnvisitedCheckpoint(body, records, floor + 1, player, beltBackground);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
             (string?)o["kind"] == "shop" && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "option")).ToArray();
         var menus = Enumerable.Range(0, point.Rooms.Count).SelectMany(room => AtRoom(records, "event_menus", act, index, room)).ToList();
         EventChoices(body, point, stats, eventOffers, player, menus);
         foreach (var rest in stats.RestSiteChoices)
-            body.AddChild(Text("✓ " + new LocString("rest_site_ui", $"OPTION_{rest}.name").GetFormattedText(), 20, Muted));
+        {
+            // Show the native button face without attaching its live rest-site action.
+            var title = new LocString("rest_site_ui", $"OPTION_{rest}.name").GetFormattedText();
+            var path = ImageHelper.GetImagePath($"ui/rest_site/option_{rest.ToLowerInvariant()}.png");
+            if (ResourceLoader.Exists(path))
+            {
+                var face = RoomIcon(GD.Load<Texture2D>(path), title, 56);
+                face.Name = "CampfireChoice";
+                face.StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered;
+                face.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+                body.AddChild(face);
+            }
+            else body.AddChild(Text(title, 18, Muted));
+        }
         if (shop) Shop(body, offers, player);
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
@@ -376,7 +389,7 @@ internal sealed partial class RunComparisonScreen
                 var change = Row(0);
                 var potion = SaveUtil.PotionOrDeprecated(id);
                 change.AddChild(discard ? TrashIcon() : Text("−", 24, Loss));
-                change.AddChild(RoomIcon(potion.Image, potion.Title.GetFormattedText(), 36));
+                change.AddChild(RoomIcon(potion.Image, potion.Title.GetFormattedText(), RewardIconSize));
                 actions.AddChild(change);
             }
         foreach (var id in stats.RelicsRemoved) { Symbol("−", Loss); Relic(id, "removed"); }
@@ -395,13 +408,17 @@ internal sealed partial class RunComparisonScreen
 
     private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<JsonObject> menus)
     {
+        var groups = Column(3);
+        body.AddChild(groups);
         if (point.MapPointType == MapPointType.Ancient)
         {
             var represented = offers.Where(o => (string?)o["kind"] == "ancient").SelectMany(o => o["items"]!.AsArray())
                 .Select(i => ((string?)i?["value"]?["option_id"])?.Split('.').Last()).ToList();
+            var ancient = Column(2);
             foreach (var choice in stats.AncientChoices)
                 if (!represented.Remove(choice.TextKey))
-                    body.AddChild(Text((choice.WasChosen ? "✓ " : "Skipped · ") + choice.Title.GetFormattedText(), 20, choice.WasChosen ? Gain : Muted));
+                    AddChoice(ancient, choice.Title.GetFormattedText(), choice.WasChosen);
+            AddChoiceGroup(groups, ancient);
         }
         else if (point.FirstRoomOfType(RoomType.Event)?.ModelId is { } eventId)
             foreach (var choice in stats.EventChoices)
@@ -416,12 +433,13 @@ internal sealed partial class RunComparisonScreen
                 var match = menus.FindIndex(menu => ChosenTitleKey(menu) == choice.Title.LocEntryKey);
                 if (match >= 0)
                 {
-                    foreach (var prior in menus.Take(match)) RecordedMenu(body, prior);
-                    RecordedMenu(body, menus[match], title);
+                    foreach (var prior in menus.Take(match)) RecordedMenu(groups, prior);
+                    RecordedMenu(groups, menus[match], title);
                     menus.RemoveRange(0, match + 1);
                     continue;
                 }
-                body.AddChild(Text("✓ " + title, 20, Gain));
+                var page = Column(2);
+                AddChoice(page, title, true);
                 // For older histories, these initial pages always offered the same alternatives.
                 // Conditional and randomized alternatives require a recording.
                 if (choice.Title.LocEntryKey.Contains(".pages.INITIAL.options.", StringComparison.Ordinal) &&
@@ -429,9 +447,11 @@ internal sealed partial class RunComparisonScreen
                         "CRYSTAL_SPHERE" or "DOLL_ROOM" or "FIELD_OF_MAN_SIZED_HOLES" or "REFLECTIONS" or "SHRINE_OF_THE_WARLORD")
                     foreach (var option in SaveUtil.EventOrDeprecated(eventId).GameInfoOptions.Where(o =>
                         o.LocEntryKey.EndsWith(".title", StringComparison.Ordinal) && o.LocEntryKey != choice.Title.LocEntryKey))
-                        body.AddChild(Text("Skipped · " + option.GetFormattedText(), 18, Muted));
+                        AddChoice(page, option.GetFormattedText(), false);
+                AddChoiceGroup(groups, page);
             }
-        foreach (var menu in menus) RecordedMenu(body, menu);
+        foreach (var menu in menus) RecordedMenu(groups, menu);
+        groups.Visible = groups.GetChildCount() > 0;
         foreach (var offer in offers) DrawOffer(body, offer, player);
     }
 

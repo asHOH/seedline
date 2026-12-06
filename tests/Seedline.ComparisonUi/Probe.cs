@@ -290,10 +290,10 @@ public static class Probe
             CheckRoomDetails((recorded[0], 0, 0, 0), (recorded[1], 1, 0, 0));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_2_2"), "event-room-hover");
             var shrine = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
-            var choice = Descendants(shrine).OfType<Label>().Single(c => c.Text.StartsWith("✓ "));
+            var choice = Descendants(shrine).OfType<Label>().Single(c => c.Text == "Take the Wings");
             var relicReward = Descendants(shrine).OfType<GridContainer>().Single(c => c.Name == "RoomRewards");
             var cardReward = Descendants(shrine).OfType<GridContainer>().Single(c => c.HasMeta("offer_items"));
-            Check(choice.Text == "✓ Take the Wings" && relicReward.GetChildCount() == 1 &&
+            Check(choice.GetParent().GetChild<Label>(0).Text == "✓" && relicReward.GetChildCount() == 1 &&
                 choice.GetGlobalRect().End.Y <= Math.Min(relicReward.GlobalPosition.Y, cardReward.GlobalPosition.Y),
                 "Shrine of the Warlord shows the selected option above both the relic and card it granted");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_3"), "shop-hover");
@@ -445,7 +445,7 @@ public static class Probe
         Check(nodes.OfType<OptionButton>().Any(p => Enumerable.Range(0, p.ItemCount)
             .Any(i => p.GetItemText(i).Contains("SL 1") && !p.GetItemText(i).Contains("Floor"))), "victory dropdown includes the recorded SL count");
         Move(Floor(1).GetGlobalRect().GetCenter()); await Delay(.5);
-        Check(!Descendants(Room()).OfType<Button>().Any(c => c.Name == "TurnLossToggle"), "a recorded combat with no HP loss has no disclosure");
+        Check(Descendants(Room()).OfType<Button>().Any(c => c.Name == "HpHistoryToggle"), "a healing-only room has an HP history disclosure");
         await Hover(Floor(8), "reload-checkpoint");
         Check(Descendants(Room()).OfType<Label>().Any(l => l.Text == "↻ 1"), "floor nine shows the entry reload");
         await Hover(Floor(7), "checkpoint-belts");
@@ -470,9 +470,13 @@ public static class Probe
         Check(slots.SequenceEqual(new[] { "Radiant Tincture", "Empty potion slot", "Empty potion slot", "Empty potion slot" }), "entry and victory preserve both belt slots and their order");
         Check(Descendants(room).OfType<NPotionHolder>().All(h => h.GetParent<NinePatchRect>().GetGlobalRect().Encloses(h.GetGlobalRect())),
             "native potion slots fit inside their scaled belt backgrounds");
-        var toggle = Descendants(room).OfType<Button>().Single(c => c.Name == "TurnLossToggle");
+        var toggle = Descendants(room).OfType<Button>().Single(c => c.Name == "HpHistoryToggle");
         Check(toggle.GetThemeStylebox("hover") is StyleBoxEmpty && Descendants(room).Single(n => n.Name == "RoomVitals").IsAncestorOf(toggle),
             "turn disclosure is in the vitals grid and has no opaque hover fill");
+        var hearts = Descendants(vitals).OfType<TextureRect>().Where(t => t.TooltipText == "HP").ToArray();
+        Check(hearts.Length == 2 && toggle.Size.X >= 40 && toggle.GetGlobalRect().GetCenter().DistanceTo(
+            (hearts[0].GetGlobalRect().GetCenter() + hearts[1].GetGlobalRect().GetCenter()) / 2) < 1,
+            "the enlarged HP disclosure is centered between both hearts");
         Move(toggle.GetGlobalRect().GetCenter()); await Delay(.2);
         foreach (var pressed in new[] { true, false })
             PointerViewport.PushInput(new InputEventMouseButton { Position = toggle.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
@@ -481,7 +485,9 @@ public static class Probe
             !Descendants(room).OfType<Label>().Any(c => c.Text == "Not started" && c.IsVisibleInTree()), "expanded losses omit the final turn without damage");
         await Screenshot("turn-losses");
         Check(Descendants(room).OfType<Label>().Where(l => l.Text.StartsWith("Turn ")).Select(l => l.Text)
-            .SequenceEqual(new[] { "Turn 1    −2 total", "Turn 3    −2 total" }), "older recordings show only numbered turn totals, without invented hit order");
+            .SequenceEqual(new[] { "Turn 1", "Turn 3" }), "older recordings show only numbered turn totals, without invented hit order");
+        var roomHeal = Descendants(room).OfType<Label>().Single(l => l.Text == "Room healing");
+        Check(roomHeal.GetParent().GetChild<Label>(1).Text == "+6", "older room healing remains visible without inventing a turn");
         Move(new(20, 20)); await Delay(.4);
         var record = JsonNode.Parse(File.ReadAllText(files.Single(f => Path.GetFileName(f) == "1796546499.run")))!.AsObject();
         await ObservationEdges(screen, record);
@@ -506,22 +512,26 @@ public static class Probe
         screen.AddChild(panel); await Delay(.2);
         var labels = Descendants(panel).OfType<Label>().Select(l => l.Text).ToArray();
         Check(labels.Contains("0:03.3") && labels.Contains("0:02.3"), "new records show tenths for both elapsed intervals");
-        Check(labels.Count(l => l.StartsWith("✓ ")) == 1 && labels.Count(l => l.StartsWith("Skipped · ")) == 2,
+        Check(labels.Count(l => l.Equals("✓")) == 1 && labels.Count(l => l.Equals("×")) == 2,
             "randomized page marks its chosen option once and keeps duplicate unchosen offers");
         panel.QueueFree();
         obs["event_menus"]![0]!["options"] = new JsonArray(prefix + "RED");
         obs["event_menus"]![0]!["chosen"] = 0;
         panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
         screen.AddChild(panel);
-        Check(!Descendants(panel).OfType<Label>().Any(l => l.Text.StartsWith("✓ ") || l.Text.StartsWith("Skipped · ")),
+        Check(!Descendants(panel).OfType<Label>().Any(l => l.Text.Equals("✓") || l.Text.Equals("×")),
             "forced event page omits the entire choice including the native history duplicate");
         panel.QueueFree();
         var fight = obs["combat_hp_loss"]!.AsArray().Single(f => (int)f!["at"]![0]! == 0 && (int)f["at"]![1]! == 7)!;
-        fight["hp_changes"] = JsonNode.Parse("[[-1,2,-1],[],[-2],[],[],[]]");
+        fight["hp_changes"] = JsonNode.Parse("[[-1,2,-1],[4],[-2],[],[],[]]");
         panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 7, 800);
         screen.AddChild(panel);
-        Descendants(panel).OfType<Button>().Single(b => b.Name == "TurnLossToggle").EmitSignal(BaseButton.SignalName.Pressed);
-        Check(Descendants(panel).OfType<Label>().Any(l => l.Text == "Turn 1    −1  +2  −1"), "repeated losses and healing stay in order on one turn row");
+        Descendants(panel).OfType<Button>().Single(b => b.Name == "HpHistoryToggle").EmitSignal(BaseButton.SignalName.Pressed);
+        var hpRows = Descendants(panel).OfType<Label>().Where(l => l.Text.StartsWith("Turn ")).ToDictionary(l => l.Text,
+            l => l.GetParent().GetChildren().OfType<Label>().Skip(1).ToArray());
+        Check(hpRows["Turn 1"].Select(l => l.Text).SequenceEqual(new[] { "−1", "+2", "−1" }) &&
+            hpRows["Turn 2"].Single().Text == "+4" && hpRows["Turn 1"].All(l => l.GetThemeColor("font_color") ==
+                new Color(l.Text.StartsWith("+") ? "99df9e" : "ff8a84")), "HP history shows healing-only turns and signed colors in hit order");
         panel.QueueFree();
         record["map_point_history"] = new JsonArray();
         obs["potion_belts"] = JsonNode.Parse("""[[1,"entry",[null,"POTION.BLOCK_POTION"]]]""");
@@ -587,7 +597,7 @@ public static class Probe
         Check(!nodes.Any(c => c.Name == "WingedBootsUses") && nodes.Count(c => c.Name == "SharedBootsUse") == 3,
             "shared Boots edges have one badge each and neither selector repeats a use count");
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_3"), "tablet");
-        Check(Descendants(Tree.Root).OfType<Label>().Any(l => l.Text == "✓ Smash · Heal 20 HP" && l.IsVisibleInTree()), "Smash shows nominal healing alongside its choice");
+        Check(Descendants(Tree.Root).OfType<Label>().Any(l => l.Text == "Smash · Heal 20 HP" && l.IsVisibleInTree()), "Smash shows nominal healing alongside its choice");
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_6"), "boots-combat");
         var phrogs = Descendants(Tree.Root).OfType<TextureRect>().Where(c => c.Name == "MonsterPortrait" && c.IsVisibleInTree()).ToArray();
         Check(phrogs.Length == 2 && phrogs[0].Texture is ImageTexture && phrogs[0].Texture == phrogs[1].Texture,
@@ -601,9 +611,23 @@ public static class Probe
         CheckRoomDetails((records[1], 1, 2, 15));
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_15"), "campfire");
         var camp = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
-        var choice = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("✓ "));
+        var choice = Descendants(camp).OfType<TextureRect>().Single(t => t.Name == "CampfireChoice");
         var upgrade = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("↑ "));
-        Check(choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y, "campfire choice precedes its upgraded card");
+        Check(choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCovered && choice.Size.X == choice.Size.Y && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
+            "campfire shows the native square option before the upgraded card");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_1_9"), "doll-room");
+        var doll = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var marks = Descendants(doll).OfType<Label>().Where(l => l.Text is "×" or "✓").ToArray();
+        Check(Descendants(doll).OfType<ColorRect>().Count(c => c.Name == "ChoiceDivider") == 1 &&
+            marks.Count(l => l.Text == "×") == 3 && marks.Select(l => l.GetParent().GetChild<Label>(1).GlobalPosition.X).Distinct().Count() == 1,
+            "Doll Room separates its two decisions and aligns all option titles");
+
+        await Hover(nodes.Single(c => c.Name == "SharedMap_1_15"), "entomancer-potions");
+        var entomancer = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var potionImages = Descendants(entomancer).OfType<TextureRect>()
+            .Where(t => t.TooltipText is "Stable Serum" or "Strength Potion" && t.IsVisibleInTree()).ToArray();
+        Check(potionImages.Length == 2 && potionImages.All(t => t.Size == new Vector2(46, 46)),
+            "Entomancer's used Stable Serum and reward Strength Potion render at the same size");
 
         Move(new(20, 20));
         var left = nodes.OfType<OptionButton>().Single(c => c.Name == "LeftRun");

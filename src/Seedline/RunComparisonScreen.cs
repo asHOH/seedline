@@ -415,7 +415,10 @@ internal sealed partial class RunComparisonScreen
                     var line = side == 1 && common ? edges.GetNode<Line2D>($"RouteEdge0_{i}") : new Line2D
                     {
                         Name = $"RouteEdge{side}_{i}",
-                        Width = 2,
+                        // Reserve a one-unit fringe on either side of a curved two-unit stroke.
+                        Width = start.Y == end.Y ? 2 : 4,
+                        TextureMode = Line2D.LineTextureMode.Stretch,
+                        Material = start.Y == end.Y ? null : CurveCoverage,
                         DefaultColor = new Color(common ? Muted : side == 0 ? Gold : Blue, .6f),
                         Antialiased = true,
                         Points = RouteEdge(start, bendStart, end)
@@ -430,6 +433,17 @@ internal sealed partial class RunComparisonScreen
         canvas.Resized += Arrange;
         Callable.From(Arrange).CallDeferred();
     }
+
+    private static readonly ShaderMaterial CurveCoverage = new()
+    {
+        Shader = new Shader { Code = """
+            shader_type canvas_item;
+            void fragment() {
+                float distance_to_edge = (0.25 - abs(UV.y - 0.5)) / max(fwidth(UV.y), 0.0001);
+                COLOR.a *= clamp(distance_to_edge + 0.5, 0.0, 1.0);
+            }
+            """ }
+    };
 
     private static Vector2[] RouteEdge(Vector2 start, Vector2 bendStart, Vector2 end)
     {

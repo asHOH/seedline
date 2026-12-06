@@ -193,24 +193,35 @@ internal sealed partial class RunComparisonScreen
         };
     }
 
-    private static void TurnLosses(VBoxContainer body, MarginContainer hpCell, JsonObject[] fights)
+    private static void HpHistory(VBoxContainer body, MarginContainer hpCell, JsonObject[] fights, int roomHealing)
     {
         var rows = fights.SelectMany((fight, index) => TurnRows(fight).Select(row => (Fight: index + 1, row.Number, row.Values))).ToArray();
-        if (rows.Length == 0) return;
+        var turnHealing = rows.Sum(row => row.Values.Where(v => v > 0).Sum());
+        var showRoomHealing = roomHealing > turnHealing;
+        if (rows.Length == 0 && !showRoomHealing) return;
         var overlay = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         hpCell.AddChild(overlay);
-        var toggle = new Button { Name = "TurnLossToggle", Text = "▸", Flat = true, AccessibilityName = "HP loss by turn",
+        var toggle = new Button { Name = "HpHistoryToggle", Icon = HpClosedIcon, IconAlignment = HorizontalAlignment.Center, Flat = true, AccessibilityName = "HP history",
             MouseDefaultCursorShape = Control.CursorShape.PointingHand };
-        toggle.AddThemeFontSizeOverride("font_size", 18);
+        toggle.Size = new(40, 40);
         foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
             toggle.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
         toggle.AddThemeColorOverride("font_color", new Color("939eab"));
         toggle.AddThemeColorOverride("font_hover_color", Muted);
         toggle.AddThemeColorOverride("font_pressed_color", Muted);
         overlay.AddChild(toggle);
-        toggle.AnchorBottom = 1;
-        toggle.OffsetLeft = -hpCell.GetThemeConstant("margin_left");
-        toggle.OffsetRight = -2;
+        var grid = hpCell.GetParent<GridContainer>();
+        var hearts = grid.GetChildren().OfType<HBoxContainer>().SelectMany(metric => metric.GetChildren())
+            .OfType<TextureRect>().Where(icon => icon.TooltipText == "HP").ToArray();
+        void Align()
+        {
+            var first = hearts[0].GetGlobalRect().GetCenter();
+            var middle = hearts.Length > 1 ? (first.Y + hearts[^1].GetGlobalRect().GetCenter().Y) / 2 : hpCell.GetGlobalRect().GetCenter().Y;
+            toggle.GlobalPosition = new Vector2(first.X, middle) - toggle.Size / 2;
+        }
+        grid.SortChildren += Align;
+        foreach (var heart in hearts) heart.ItemRectChanged += Align;
+        overlay.ItemRectChanged += Align;
         var strip = new ScrollContainer { Visible = false, VerticalScrollMode = ScrollContainer.ScrollMode.Disabled };
         var details = Column(3);
         strip.AddChild(details);
@@ -218,27 +229,41 @@ internal sealed partial class RunComparisonScreen
         toggle.Pressed += () =>
         {
             if (details.GetChildCount() == 0)
+            {
                 foreach (var group in rows.GroupBy(r => r.Fight))
                 {
                     if (fights.Length > 1) details.AddChild(Text($"Fight {group.Key}", 16, Muted));
                     foreach (var row in group)
-                        details.AddChild(Text($"Turn {row.Number}    {row.Values}", 17, Muted));
+                        AddHpRow(details, $"Turn {row.Number}", row.Values);
                 }
+                if (showRoomHealing) AddHpRow(details, "Room healing", [roomHealing]);
+            }
             strip.CustomMinimumSize = new(Math.Min(520, details.GetCombinedMinimumSize().X), 0);
             strip.Visible = !strip.Visible;
-            toggle.Text = strip.Visible ? "▾" : "▸";
+            toggle.Icon = strip.Visible ? HpOpenIcon : HpClosedIcon;
         };
     }
 
-    private static IEnumerable<(int Number, string Values)> TurnRows(JsonObject fight)
+    private static readonly Texture2D HpClosedIcon = SvgIcon("<path fill='#939eab' stroke='none' d='M9 8L23 16L9 24Z'/>");
+    private static readonly Texture2D HpOpenIcon = SvgIcon("<path fill='#939eab' stroke='none' d='M8 9L24 9L16 23Z'/>");
+
+    private static void AddHpRow(VBoxContainer details, string caption, long[] values)
+    {
+        var row = Row(8);
+        details.AddChild(row);
+        row.AddChild(Text(caption, 17, Muted));
+        foreach (var value in values)
+            row.AddChild(Text(value.ToString("+0;−0;0"), 17, value < 0 ? Loss : Gain));
+    }
+
+    private static IEnumerable<(int Number, long[] Values)> TurnRows(JsonObject fight)
     {
         if (fight["hp_changes"] is JsonArray changes)
         {
             for (var i = 0; i < changes.Count; i++)
             {
-                var values = changes[i]!.AsArray().Select(v => (int)v!).ToArray();
-                if (values.Any(v => v < 0))
-                    yield return (i + 1, string.Join("  ", values.Select(v => v.ToString("+0;−0;0"))));
+                var values = changes[i]!.AsArray().Select(v => (long)(int)v!).ToArray();
+                if (values.Length > 0) yield return (i + 1, values);
             }
             yield break;
         }
@@ -247,7 +272,7 @@ internal sealed partial class RunComparisonScreen
         for (var i = 0; i < turns.Count; i++)
         {
             var lost = turns[i]!.AsArray().OfType<JsonArray>().SelectMany(side => side).Sum(loss => (long)loss![1]!);
-            if (lost > 0) yield return (i + 1, $"−{lost} total");
+            if (lost > 0) yield return (i + 1, [-lost]);
         }
     }
 
@@ -261,7 +286,7 @@ internal sealed partial class RunComparisonScreen
         return (key.StartsWith("RELIC.", StringComparison.Ordinal) ? key[6..] : key) + ".title";
     }
 
-    private static void RecordedMenu(VBoxContainer body, JsonObject menu, string? chosenTitle = null)
+    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, string? chosenTitle = null)
     {
         var options = menu["options"]!.AsArray();
         var locked = menu["locked"]?.AsArray().Select(v => (int)v!).ToHashSet() ?? [];
@@ -272,7 +297,7 @@ internal sealed partial class RunComparisonScreen
         }).ToArray();
         if (selectable.Length < 2) return;
         var list = Column(2);
-        body.AddChild(list);
+
         string Option(string key) => LocString.GetIfExists("events", key + ".title") is { } title &&
             !title.GetRawText().Contains('{') ? title.GetFormattedText() : ModelName(key);
         foreach (var i in selectable)
@@ -281,8 +306,29 @@ internal sealed partial class RunComparisonScreen
             var chosen = (int?)menu["chosen"] == i;
             if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))
                 name = chosenTitle;
-            var prefix = chosen ? "✓ " : menu["chosen"] != null ? "Skipped · " : "• ";
-            list.AddChild(Text(prefix + name, 18, chosen ? Gain : Muted));
+            AddChoice(list, name, menu["chosen"] == null ? null : chosen);
         }
+        AddChoiceGroup(groups, list);
+    }
+
+    private static void AddChoice(VBoxContainer page, string name, bool? chosen)
+    {
+        var row = Row(4);
+        var color = chosen == true ? Gain : Muted;
+        var mark = Text(chosen switch { true => "✓", false => "×", null => "•" }, 18, color);
+        mark.CustomMinimumSize = new(18, 0);
+        mark.HorizontalAlignment = HorizontalAlignment.Center;
+        row.AddChild(mark);
+        row.AddChild(Text(name, 18, color));
+        page.AddChild(row);
+    }
+
+    private static void AddChoiceGroup(VBoxContainer groups, VBoxContainer page)
+    {
+        if (page.GetChildCount() == 0) { page.Free(); return; }
+        if (groups.GetChildCount() > 0)
+            groups.AddChild(new ColorRect { Name = "ChoiceDivider", Color = new Color(Muted, .25f),
+                CustomMinimumSize = new(0, 1), MouseFilter = Control.MouseFilterEnum.Ignore });
+        groups.AddChild(page);
     }
 }

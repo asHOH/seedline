@@ -34,7 +34,7 @@ SpireAdvisor 1.2.0 won two new Ironclad runs on `BOOTSCOMPASS197`, the first see
 | A9 | 7, 14, 15 | 18 | Queen | 50 |
 | A10 | 7, 14, 15 | 18 | Aeonglass | 51 |
 
-A third run repeated A10 with the same Act 1 route and took Very Hot Cocoa in Act 2. It won on floor 49 without a reload. The two A10s show the ordinary 16-floor Act 2 beside Golden Compass’s 18-floor route. [Very Hot Cocoa run evidence](boots-compass/alternate/evidence.json) · [A10 routes](boots-compass/screenshots/alternate-a10.png) · [Act 2 Ancient choices](boots-compass/screenshots/alternate-ancient.png)
+A third run repeated A10 with the same Act 1 route and took Very Hot Cocoa in Act 2. It won on floor 49 without a reload. The two A10s show the ordinary 16-floor Act 2 beside Golden Compass’s 18-floor route. [Very Hot Cocoa run evidence](boots-compass/alternate/evidence.json) · [A10 routes](boots-compass/screenshots/alternate-a10.png) · [Act 2 Ancient choices](boots-compass/screenshots/alternate-ancient.png) · [Consecutive Doll Room choices](boots-compass/screenshots/doll-room.png) · [Used and rewarded potions](boots-compass/screenshots/entomancer-potions.png)
 
 Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -Scenario boots-compass -KeepOpen`. Manual inspection opens on the two A10s, with the A9 also available in the selectors. [Run evidence](boots-compass/evidence.json) · [Comparison](boots-compass/screenshots/overview.png) · [Boots destination](boots-compass/screenshots/boots-combat.png) · [Tezcatara](boots-compass/screenshots/golden-compass.png) · [A10 extra boss](boots-compass/screenshots/extra-boss.png)
 
@@ -42,7 +42,7 @@ Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -
 
 Run the UI check with `-Scenario observations -KeepOpen` to compare a [real enhanced A7 capture](observations/1796546499.run) against the original Run B. Both used `SEEDLINEIRONCLADFAST3`. The enhanced capture came from pre-release validation of recorder commit `448acd5`; its environment still reports 0.1.12. Its SHA-256 is `c02f85fc74dcfacea003d2b1326942d1fb560c4f56551a7f85ecdb7d2767b14e`.
 
-Hover floor 8 of the enhanced run to see [entry and victory belts](observations/checkpoint-belts.png) and split timing. Select the disclosure beside the HP change for [loss totals on turns 1 and 3](observations/turn-losses.png). This recording grouped damage by source. New recordings retain the order of hits and healing within each turn. Floor 9 shows the [entry reload](observations/reload-checkpoint.png). The older run has no checkpoint observations. Synthetic cases cover randomized menu choices, Winged Boots destinations and abandonment before the first visit, without altering the fixtures.
+Hover floor 8 of the enhanced run to see [entry and victory belts](observations/checkpoint-belts.png) and split timing. Select the disclosure beside the HP change for [turns 1 and 3 plus the room’s 6 HP of healing](observations/turn-losses.png). This recording grouped damage by source. New recordings retain the order of hits and healing, including turns with healing alone. Floor 9 shows the [entry reload](observations/reload-checkpoint.png). The older run has no checkpoint observations. Synthetic cases cover randomized menu choices, Winged Boots destinations and abandonment before the first visit, without altering the fixtures.
 
 ## Reproduce screenshots
 
