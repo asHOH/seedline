@@ -22,7 +22,7 @@ internal sealed partial class RunComparisonScreen
     private const int RewardIconSize = 46;
     private static readonly Color Gain = new("99df9e");
     private static readonly Color Loss = new("ff8a84");
-    private static readonly Color ImageTint = new(1, 1, 1, .9f);
+    private static readonly Color ImageTint = new(1, 1, 1, .85f);
 
     internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight)
     {
@@ -69,11 +69,13 @@ internal sealed partial class RunComparisonScreen
                 header = Row(7);
                 body.AddChild(header);
             }
-            if (path != null) header.AddChild(RoomIcon(GD.Load<Texture2D>(path), name, 28));
+            if (path != null) header.AddChild(RoomIcon(GD.Load<Texture2D>(path), name, 31));
             if (room.ModelId != null) header.AddChild(Text(name, 22, Colors.White));
             if (room.RoomType.IsCombatRoom())
             {
-                header.AddChild(Text($"{room.TurnsTaken} turns", 17, Muted));
+                var turns = Text($"{room.TurnsTaken} turns", 17, Muted);
+                turns.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+                header.AddChild(turns);
                 var monsters = room.MonsterIds.GroupBy(id => id).Select(g =>
                 {
                     var title = SaveUtil.MonsterOrDeprecated(g.Key).Title.GetFormattedText();
@@ -137,29 +139,42 @@ internal sealed partial class RunComparisonScreen
         body.AddChild(grid);
         void Totals(int current, int max, int coins)
         {
-            grid.AddChild(RoomMetric("heart", $"{current}/{max}", "HP", Muted));
-            grid.AddChild(RoomMetric("gold", coins.ToString(), "Gold", Gold));
+            foreach (var metric in new[] { RoomMetric("heart", $"{current}/{max}", "HP", Muted), RoomMetric("gold", coins.ToString(), "Gold", Gold) })
+            {
+                var number = metric.GetChild<Label>(1);
+                number.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                number.HorizontalAlignment = HorizontalAlignment.Center;
+                grid.AddChild(metric);
+            }
         }
         if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) || stats.DamageTaken != 0 || healed != 0 ||
             stats.MaxHpLost != 0 || stats.MaxHpGained != 0 || lostGold != 0 || stats.GoldGained != 0 ||
             (hp, maxHp, gold) != (stats.CurrentHp, stats.MaxHp, stats.CurrentGold))
         {
             Totals(hp, maxHp, gold);
-            var hpChanges = Row(7);
-            var goldChanges = Row(7);
-            grid.AddChild(hpChanges);
-            grid.AddChild(goldChanges);
+            HBoxContainer ChangesBelow(HBoxContainer metric)
+            {
+                var inset = new MarginContainer();
+                inset.AddThemeConstantOverride("margin_left", (int)metric.GetChild<Control>(0).CustomMinimumSize.X + metric.GetThemeConstant("separation"));
+                grid.AddChild(inset);
+                var changes = Row(5);
+                changes.Alignment = BoxContainer.AlignmentMode.Center;
+                inset.AddChild(changes);
+                return changes;
+            }
+            var hpChanges = ChangesBelow(grid.GetChild<HBoxContainer>(0));
+            var goldChanges = ChangesBelow(grid.GetChild<HBoxContainer>(1));
             void Change(HBoxContainer row, int amount, string reason, Color color)
             {
                 if (amount == 0) return;
-                var label = Text(amount < 0 ? $"−{-amount}" : $"+{amount}", 21, color);
+                var label = Text(amount < 0 ? $"−{-amount}" : $"+{amount}", 17, color);
                 label.MouseFilter = Control.MouseFilterEnum.Pass;
                 label.TooltipText = reason;
                 row.AddChild(label);
             }
             Change(hpChanges, -stats.DamageTaken, "Damage", Loss);
             if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) && stats.DamageTaken == 0 && healed == 0)
-                hpChanges.AddChild(Text("0", 21, Muted));
+                hpChanges.AddChild(Text("0", 17, Muted));
             Change(hpChanges, healed, "Healing", Gain);
             if (stats.MaxHpGained + stats.MaxHpLost != 0) hpChanges.AddChild(Text("Max", 17, Muted));
             Change(hpChanges, -stats.MaxHpLost, "Max HP lost", Loss);

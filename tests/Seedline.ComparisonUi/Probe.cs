@@ -335,11 +335,13 @@ public static class Probe
             var stats = acts[entry.Act]![entry.Index]!["player_stats"]![0]!;
             var header = Descendants(room).OfType<HBoxContainer>().Single(c => c.Name == "RoomHeader");
             Check(Descendants(header.GetChild(0)).OfType<Label>().Single().Text == floor.ToString() &&
-                header.GetChild<TextureRect>(1).Texture != null && header.GetChild<TextureRect>(1).SelfModulate.A == .9f,
+                header.GetChild<TextureRect>(1).Texture != null && header.GetChild<TextureRect>(1).SelfModulate.A == .85f,
                 $"floor {floor} and translucent resolved node icon lead run {entry.Side} history");
             var nodeIcon = header.GetChild<TextureRect>(1);
-            Check(nodeIcon.CustomMinimumSize == Descendants(header.GetChild(0)).OfType<TextureRect>().Single().CustomMinimumSize,
-                $"floor {floor} room icon matches the floor icon size");
+            Check(nodeIcon.CustomMinimumSize == Descendants(header.GetChild(0)).OfType<TextureRect>().Single().CustomMinimumSize + new Vector2(3, 3),
+                $"floor {floor} room icon is slightly larger than the floor icon");
+            if (header.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text.EndsWith(" turns")) is { } turns)
+                Check(Math.Abs(turns.GetGlobalRect().End.Y - header.GetGlobalRect().End.Y) <= 1, $"floor {floor} turns align to the header bottom");
             var vitals = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
             var cells = vitals.GetChildren().Cast<Control>().ToArray();
             string Values(Control cell) => string.Join(" ", Descendants(cell).OfType<Label>().Select(c => c.Text));
@@ -356,6 +358,15 @@ public static class Probe
                     cells[0].Position.Y < cells[2].Position.Y && cells[2].Position.Y < cells[4].Position.Y &&
                     !Descendants(cells[2]).Concat(Descendants(cells[3])).OfType<TextureRect>().Any(),
                     $"floor {floor} has aligned entry, icon-free change and exit rows");
+                for (int column = 0; column < 2; column++)
+                {
+                    var changes = Descendants(cells[column + 2]).OfType<Label>().ToArray();
+                    if (changes.Length == 0) continue;
+                    var center = (changes[0].GlobalPosition.X + changes[^1].GetGlobalRect().End.X) / 2;
+                    var total = Descendants(cells[column]).OfType<Label>().Single();
+                    Check(Math.Abs(center - total.GetGlobalRect().GetCenter().X) <= 1 && changes.All(l => l.GetThemeFontSize("font_size") < total.GetThemeFontSize("font_size")),
+                        $"floor {floor} column {column} changes are smaller and centered on the numbers alone");
+                }
                 if (floor == 1)
                     Check(Values(cells[0]) == "64/80" && Values(cells[2]) == "" && Values(cells[3]) == "+150",
                         "Neow starts at 64/80 without a setup-heal delta and retains the gold reward");
