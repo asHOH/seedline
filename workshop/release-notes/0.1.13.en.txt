@@ -1,0 +1,3 @@
+[b]v0.1.13[/b]
+
+Record floor and combat timings, HP loss by turn and cause, random event options and choices, and checkpoint reload counts and potions for the run history comparison planned for 0.2.0.
