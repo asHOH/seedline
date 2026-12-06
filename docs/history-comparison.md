@@ -33,7 +33,7 @@ Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Da
 - Expand the disclosure beside the HP changes to see player HP lost on each side and the amount from each cause. Keep the disclosure transparent on hover and never more prominent than its room panel. Use muted gray for HP-loss detail text. Label unattributed loss “Unknown cause”. Distinguish a side with no loss from a side that never started; leave unrecorded fights unknown.
 - For recorded randomized event menus, show the choices offered and mark the chosen one, if known.
 - Show each run's total reload count and the recorded counts by floor and checkpoint. Leave unlocated reloads in the total.
-- Show native potion slots to the right of gold at each recorded checkpoint, preserving capacity, empty slots and potion order. Leave unrecorded checkpoint belts unknown.
+- Align native potion slots to the right of gold on the corresponding HP/gold total row, above or below the signed changes. Omit the Entry and Victory labels. Preserve capacity, empty slots and potion order. Leave unrecorded checkpoint belts unknown.
 - If main-menu abandonment leaves an entry checkpoint beyond the recorded route, show its belt as the last checkpoint without marking the destination visited. If no room was visited, show it above that run's inventory.
 - Preserve differences in upgrades, enchantments and other gameplay-relevant saved card properties.
 - Omit final HP, gold and potions, and card/relic category counts. These omissions affect display only. Preserve saved data and room details.

@@ -43,7 +43,7 @@ internal sealed partial class RunComparisonScreen
         box.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(box);
         if (Floors(run.History) != 0) return;
-        FloorCheckpoints(box, run.Json["seedline_comparison"], 1, Owner(run), background, unvisited: true);
+        UnvisitedCheckpoint(box, run.Json["seedline_comparison"], 1, Owner(run), background);
         if (box.GetChildCount() > 0)
             box.GetChild<Label>(0).AddThemeColorOverride("font_color", side == 0 ? Gold : Blue);
     }
@@ -91,34 +91,38 @@ internal sealed partial class RunComparisonScreen
         foreach (var (kind, count) in reloads) yield return (kind, null, count);
     }
 
-    private static void FloorCheckpoints(VBoxContainer body, JsonNode? records, int floor, Player owner, NinePatchRect? background,
-        bool unvisited = false, Dictionary<string, string>? times = null)
+    private static void UnvisitedCheckpoint(VBoxContainer body, JsonNode? records, int floor, Player owner, NinePatchRect? background)
     {
-        var rows = Checkpoints(records, floor).ToArray();
-        if (rows.Length == 0 && times is not { Count: > 0 }) return;
-        if (unvisited) body.AddChild(Text($"Last checkpoint · Floor {floor} (not visited)", 17, Muted));
-        var grid = new GridContainer { Columns = 4 };
-        grid.AddThemeConstantOverride("h_separation", 12);
-        body.AddChild(grid);
-        foreach (var (kind, slots, reloads) in rows)
+        var rows = CheckpointRows(records, floor, owner, background).ToArray();
+        if (rows.Length == 0) return;
+        body.AddChild(Text($"Last checkpoint · Floor {floor} (not visited)", 17, Muted));
+        foreach (var (_, line) in rows) body.AddChild(line);
+    }
+
+    private static IEnumerable<(string Kind, Control Line)> CheckpointRows(JsonNode? records, int floor, Player owner,
+        NinePatchRect? background, Dictionary<string, string>? times = null)
+    {
+        foreach (var (kind, slots, reloads) in Checkpoints(records, floor))
         {
-            grid.AddChild(Text(Words(kind), 17, Muted));
-            grid.AddChild(slots is { Count: > 0 } ? PotionBelt(slots, owner, background) :
-                Text(slots == null ? "" : "No slots", 16, Muted));
-            grid.AddChild(Text(reloads == 0 ? "" : $"↻ {reloads}", 17, Gold));
+            var line = Row(12);
+            line.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            if (slots is { Count: > 0 }) line.AddChild(PotionBelt(slots, owner, background));
+            else if (slots != null) line.AddChild(Text("No slots", 16, Muted));
+            if (kind == "ancient") line.AddChild(Text(Words(kind), 17, Muted));
+            if (reloads > 0) line.AddChild(Text($"↻ {reloads}", 17, Gold));
             var span = kind == "entry" && times?.ContainsKey("floor") == true ? "floor" : kind;
-            grid.AddChild(times != null && times.Remove(span, out var duration) ? Duration(duration, span) : new Control());
+            if (times != null && times.Remove(span, out var duration)) line.AddChild(Duration(duration, span));
+            yield return (kind, line);
         }
         if (times != null)
             foreach (var (kind, duration) in times)
             {
-                grid.AddChild(Text(Words(kind), 17, Muted));
-                grid.AddChild(new Control());
-                grid.AddChild(new Control());
-                grid.AddChild(Duration(duration, kind));
+                var line = Row(12);
+                if (kind == "floor") line.AddChild(Text("Floor", 17, Muted));
+                line.AddChild(Duration(duration, kind));
+                yield return (kind, line);
             }
     }
-
     private static Control Duration(string value, string kind)
     {
         var hint = kind switch { "entry" => "Combat duration", "victory" => "Time from victory to leaving the floor", _ => "Time on this floor" };

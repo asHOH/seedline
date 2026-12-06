@@ -94,16 +94,13 @@ internal sealed partial class RunComparisonScreen
             }
         }
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
-        var vitals = Row(14);
-        body.AddChild(vitals);
-        var hpCell = RoomVitals(vitals, stats, previous, run.History, point);
+        var player = Owner(run);
+        var checkpoints = CheckpointRows(records, floor, player, beltBackground, FloorTimes(run, floor))
+            .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
+        var hpCell = RoomVitals(body, stats, previous, run.History, point, checkpoints);
         var fights = Enumerable.Range(0, point.Rooms.Count).SelectMany(i => AtRoom(records, "combat_hp_loss", act, index, i)).ToArray();
         if (hpCell != null && fights.Length > 0) TurnLosses(body, hpCell, fights);
-        var player = Owner(run);
-        var checkpoints = Column(0);
-        vitals.AddChild(checkpoints);
-        FloorCheckpoints(checkpoints, records, floor, player, beltBackground, times: FloorTimes(run, floor));
-        if (floor == Floors(run.History)) FloorCheckpoints(body, records, floor + 1, player, beltBackground, unvisited: true);
+        if (floor == Floors(run.History)) UnvisitedCheckpoint(body, records, floor + 1, player, beltBackground);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
             (string?)o["kind"] == "shop" && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "option")).ToArray();
         var menus = Enumerable.Range(0, point.Rooms.Count).SelectMany(room => AtRoom(records, "event_menus", act, index, room)).ToList();
@@ -187,7 +184,8 @@ internal sealed partial class RunComparisonScreen
         return ImageTexture.CreateFromImage(image);
     }
 
-    private static MarginContainer? RoomVitals(HBoxContainer body, PlayerMapPointHistoryEntry stats, PlayerMapPointHistoryEntry? previous, RunHistory history, MapPointHistoryEntry point)
+    private static MarginContainer? RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats,
+        PlayerMapPointHistoryEntry? previous, RunHistory history, MapPointHistoryEntry point, ILookup<bool, Control> checkpoints)
     {
         var maxHp = previous?.MaxHp ?? stats.MaxHp - stats.MaxHpGained + stats.MaxHpLost;
         var healed = stats.HpHealed;
@@ -200,7 +198,7 @@ internal sealed partial class RunComparisonScreen
         }
         var lostGold = stats.GoldSpent + stats.GoldLost + stats.GoldStolen;
         var gold = previous?.CurrentGold ?? stats.CurrentGold + lostGold - stats.GoldGained;
-        var grid = new GridContainer { Name = "RoomVitals", Columns = 2 };
+        var grid = new GridContainer { Name = "RoomVitals", Columns = checkpoints.Count == 0 ? 2 : 3 };
         grid.AddThemeConstantOverride("h_separation", 20);
         grid.AddThemeConstantOverride("v_separation", 0);
         body.AddChild(grid);
@@ -219,12 +217,26 @@ internal sealed partial class RunComparisonScreen
             AddTotal(showGold, "gold", coins.ToString(), "Gold", Gold);
         }
 
+        // The third column shares each total row's height; the signed changes have no belt.
+        void AddCheckpoints(bool atEntry)
+        {
+            if (grid.Columns == 2) return;
+            var lines = checkpoints[atEntry].ToArray();
+            grid.AddChild(lines.FirstOrDefault() ?? new Control());
+            foreach (var line in lines.Skip(1))
+            {
+                grid.AddChild(new Control());
+                grid.AddChild(new Control());
+                grid.AddChild(line);
+            }
+        }
         bool hpChanged = stats.DamageTaken != 0 || healed != 0 || stats.MaxHpLost != 0 || stats.MaxHpGained != 0 ||
             (hp, maxHp) != (stats.CurrentHp, stats.MaxHp);
         bool goldChanged = lostGold != 0 || stats.GoldGained != 0 || gold != stats.CurrentGold;
         if (point.Rooms.Any(r => r.RoomType.IsCombatRoom()) || hpChanged || goldChanged)
         {
             Totals(hp, maxHp, gold);
+            AddCheckpoints(atEntry: true);
             HBoxContainer ChangesBelow(HBoxContainer metric)
             {
                 var inset = new MarginContainer();
@@ -256,10 +268,19 @@ internal sealed partial class RunComparisonScreen
             Change(goldChanges, -stats.GoldLost, "Lost", Gold);
             Change(goldChanges, -stats.GoldStolen, "Stolen", Gold);
             Change(goldChanges, stats.GoldGained, "Gained", Gold);
+            if (grid.Columns == 3) grid.AddChild(new Control());
             Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold, hpChanged || !goldChanged, goldChanged || !hpChanged);
+            AddCheckpoints(atEntry: false);
             return hpChanges.GetParent<MarginContainer>();
         }
         Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold);
+        AddCheckpoints(atEntry: checkpoints.Contains(true));
+        if (checkpoints.Contains(true) && checkpoints.Contains(false))
+        {
+            grid.AddChild(new Control());
+            grid.AddChild(new Control());
+            AddCheckpoints(atEntry: false);
+        }
         return null;
     }
     private static bool IsStock(JsonObject offer) =>

@@ -424,6 +424,20 @@ public static class Probe
         await Hover(Floor(7), "checkpoint-belts");
         var room = Room();
         var labels = Descendants(room).OfType<Label>().Select(l => l.Text).ToArray();
+        Check(!labels.Contains("Entry") && !labels.Contains("Victory"), "checkpoint belts have no Entry or Victory captions");
+        var vitals = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
+        var belts = Descendants(vitals).OfType<NPotionHolder>().Select(h => h.GetParent<NinePatchRect>()).Distinct().ToArray();
+        Check(belts.Length == 2 && Math.Abs(belts[0].GlobalPosition.X - belts[1].GlobalPosition.X) <= 1,
+            "the two recorded belts start in the same column");
+        for (int i = 0; i < belts.Length; i++)
+        {
+            var totals = vitals.GetChildren().OfType<Control>().Skip(i * 2 * vitals.Columns).Take(2).ToArray();
+            var values = totals.SelectMany(Descendants).OfType<Label>().ToArray();
+            var centers = belts[i].GetChildren().OfType<NPotionHolder>().Select(h => h.GetGlobalRect().GetCenter().Y).ToArray();
+            Check(values.Length > 0 && totals.All(t => t.GetGlobalRect().End.X <= belts[i].GlobalPosition.X) &&
+                values.All(v => centers.All(y => Math.Abs(v.GetGlobalRect().GetCenter().Y - y) <= 1)),
+                $"belt {i} slot centers ({string.Join(", ", centers)}) align with totals ({string.Join(", ", values.Select(v => v.GetGlobalRect().GetCenter().Y))})");
+        }
         Check(labels.Contains("0:04") && labels.Contains("0:00"), "floor eight splits fight and post-victory time without inventing tenths");
         var slots = Descendants(room).OfType<NPotionHolder>().Select(c => c.Potion?.Model.Title.GetFormattedText() ?? "Empty potion slot").ToArray();
         Check(slots.SequenceEqual(new[] { "Radiant Tincture", "Empty potion slot", "Empty potion slot", "Empty potion slot" }), "entry and victory preserve both belt slots and their order");
@@ -565,7 +579,7 @@ public static class Probe
                 Check(Math.Abs(Baseline(turns) - Baseline(title)) <= 1, $"floor {floor} title and turns share a text baseline");
             }
             var vitals = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
-            var cells = vitals.GetChildren().Cast<Control>().ToArray();
+            var cells = vitals.GetChildren().Cast<Control>().Where((_, i) => i % vitals.Columns < 2).ToArray();
             string Values(Control cell) => string.Join(" ", Descendants(cell).OfType<Label>().Select(c => c.Text));
             var hpMoved = cells.Length == 6 && (Values(cells[2]) is not ("" or "0") || Values(cells[0]) != $"{stats["current_hp"]}/{stats["max_hp"]}");
             var goldMoved = cells.Length == 6 && (Values(cells[3]) != "" || Values(cells[1]) != stats["current_gold"]!.ToString());
