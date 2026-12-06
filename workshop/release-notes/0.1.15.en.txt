@@ -1,3 +1,6 @@
 [b]v0.1.15[/b]
 
+With Spoils Map, Act 2 paths and room types more closely match those on the same seed without the card. The normal map is unchanged.
+Recorded run times now include time spent in the pause menu.
+For the run history comparison planned for 0.2.0, each checkpoint now records your deck and relics, including card upgrades, enchantments and relic counters.
 Add experimental macOS support for Apple Silicon and Intel Macs.
