@@ -107,13 +107,14 @@ internal static class ComparisonLifecycle
             var run = manager.DebugOnlyGetState()!;
             var live = RunCheckpoints.Require(run).Comparison;
             var player = save.Players[0];
+            var time = snapshot.Comparison.RunTimeDs ?? save.RunTime;
             var slots = new string?[player.MaxPotionSlotCount];
             foreach (var potion in player.Potions) slots[potion.SlotIndex] = potion.Id!.ToString();
             foreach (var state in new[] { live, snapshot.Comparison })
             {
                 state.RecordPotionBelt(location.Floor, location.Kind, slots);
-                if (room == null) state.RecordFloorEntry(location.Floor - 1, save.RunTime);
-                else if (room is CombatRoom { ParentEventId: null }) state.RecordCombatVictory(location.Floor - 1, save.RunTime);
+                if (room == null) state.RecordFloorEntry(location.Floor - 1, time);
+                else if (room is CombatRoom { ParentEventId: null }) state.RecordCombatVictory(location.Floor - 1, time);
             }
             return save;
         }

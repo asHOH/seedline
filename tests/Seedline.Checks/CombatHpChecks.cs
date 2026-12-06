@@ -42,6 +42,8 @@ public static partial class Checks
         await Hook.BeforeCombatStart(run, combat);
         var state = RunCheckpoints.Require(run).Comparison;
         JsonNode Record() => state.ToJson()["combat_hp_loss"]![0]!;
+        Assert((int)Record()["initial_count"]! == combat.Enemies.Count && combat.Enemies.Count > 0,
+            "combat start records the opening enemy count before later summons");
         Assert(Record()["at"]!.ToJsonString() == "[0,0,1]" && Record()["turns"]!.AsArray().Count == 0,
             "HP history distinguishes the event's combat subroom before either side starts");
 

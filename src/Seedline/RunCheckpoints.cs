@@ -47,6 +47,8 @@ internal static class RunCheckpoints
             Comparison = new(complete: true)
         });
         ComparisonLifecycle.EnterEnvironment(Require(run).Comparison, 0);
+        ComparisonClock.Start(run);
+        Require(run).Comparison.Stamp(0);
         Log.Info($"Seedline: run state initialized; {Describe(run)}.");
         DecisionTrace.Record("run-start", () => new { run = Find(run)!.RunId, seed = run.Rng.StringSeed });
     }
@@ -58,7 +60,9 @@ internal static class RunCheckpoints
             try
             {
                 CheckLiveScope(run);
-                snapshots.Add(save, state.Copy(copyRitsu: false) with { Ritsu = RitsuBridge.Capture(run) });
+                if (ComparisonClock.For(run) is { } clock) state.Comparison.Stamp(clock.Deciseconds);
+                var snapshot = state.Copy(copyRitsu: false) with { Ritsu = RitsuBridge.Capture(run) };
+                snapshots.Add(save, snapshot);
                 DecisionTrace.Record("checkpoint-capture", () => new { run = state.RunId, seed = state.Seed, floor = run.TotalFloor, reloads = save.NumReloads });
             }
             catch (Exception error)
@@ -87,6 +91,7 @@ internal static class RunCheckpoints
             if (save.VisitedMapCoords.Count > 0 && Location(save) is { } location)
                 state.Comparison.RecordReload(location.Floor, location.Kind);
             runs.Add(run, state.Copy());
+            if (state.Comparison.RunTimeDs is { } saved) ComparisonClock.Start(run, saved, save.WinTime > 0);
         }
         catch (Exception error)
         {

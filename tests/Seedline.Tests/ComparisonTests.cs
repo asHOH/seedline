@@ -121,6 +121,21 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void PreciseCheckpointClockRoundTripsSeparatelyFromWholeSeconds()
+    {
+        var state = Started();
+        state.Stamp(123);
+        state.RecordFloorEntry(0, 123);
+        var resumed = Read(state.ToJson());
+        Assert.Equal(123L, resumed.RunTimeDs);
+        resumed.Stamp(171);
+        resumed.RecordCombatVictory(0, 171);
+        var history = resumed.ToHistory(Guid.NewGuid(), 1);
+        Assert.Equal("[[123,171]]", history["floor_times_ds"]!.ToJsonString());
+        Assert.False(history.ContainsKey("floor_times"));
+    }
+
+    [Fact]
     public void PotionBeltsPreserveSlotsAndCarryForwardOnlyAtRecordedCheckpoints()
     {
         var live = Started();

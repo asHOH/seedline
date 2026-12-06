@@ -234,12 +234,20 @@ public static partial class Checks
         RunCheckpoints.Require(run).Comparison.RecordFloorEntry(0, 0);
         await SaveManager.Instance.SaveRun(room, saveProgress: false);
         var checkpoint = SaveManager.Instance.LoadRunSave().SaveData!;
-        var firstTiming = parent == null ? $"[0,{checkpoint.RunTime}]" : "0";
+        var checkpointDs = RunCheckpoints.Require(checkpoint).Comparison.RunTimeDs!.Value;
+        manager.IsPaused = true;
+        var paused = ComparisonClock.For(run)!.Deciseconds;
+        await Task.Delay(180);
+        Assert(ComparisonClock.For(run)!.Deciseconds == paused, "subsecond active clock excludes paused time");
+        manager.IsPaused = false;
+        await Task.Delay(180);
+        Assert(ComparisonClock.For(run)!.Deciseconds > paused, "subsecond active clock resumes after unpausing");
+        var firstTiming = parent == null ? $"[0,{checkpointDs}]" : "0";
         var belts = RunCheckpoints.Require(checkpoint).Comparison.ToJson()["potion_belts"]!.AsArray();
         Assert(belts.Count == 1 && belts[0]![0]!.GetValue<int>() == 1 && belts[0]![1]!.GetValue<string>() == "victory" &&
             belts[0]![2]!.AsArray().Count == run.Players[0].MaxPotionCount,
             $"{encounter.Id}: ordinary and event combats both save the belt at victory");
-        Assert(RunCheckpoints.Require(checkpoint).Comparison.ToJson()["floor_times"]!.ToJsonString() == $"[{firstTiming}]",
+        Assert(RunCheckpoints.Require(checkpoint).Comparison.ToJson()["floor_times_ds"]!.ToJsonString() == $"[{firstTiming}]",
             $"{encounter.Id}: only ordinary combat stores the victory checkpoint time");
         var generated = await RewardsCmd.GenerateForRoomEnd(run.Players[0], room);
         var expected = generated.Rewards.OfType<GoldReward>().Single().Amount;
@@ -251,6 +259,7 @@ public static partial class Checks
         {
             var end = manager.ToSave(null);
             end.RunTime = checkpoint.RunTime + 15;
+            RunCheckpoints.Require(end).Comparison.Stamp(checkpointDs + 153);
             var probe = new Harmony("Seedline.Checks.FloorTimeHistory");
             probe.Patch(AccessTools.Method(typeof(SaveManager), nameof(SaveManager.SaveRunHistory)),
                 prefix: new HarmonyMethod(typeof(Checks), nameof(CaptureHistory)));
@@ -258,11 +267,11 @@ public static partial class Checks
             {
                 RunHistoryUtilities.CreateRunHistoryEntry(end, false, true, default);
                 var history = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializationUtility.ToJson(recordedHistory!))!;
-                var times = history[RunHistoryLabels.ComparisonName]!["floor_times"]!.AsArray();
+                var times = history[RunHistoryLabels.ComparisonName]!["floor_times_ds"]!.AsArray();
                 Assert(System.Text.Json.Nodes.JsonNode.DeepEquals(history[RunHistoryLabels.ComparisonName]!["potion_belts"], belts),
                     "history creation preserves the victory belt without recording a new checkpoint");
-                Assert(times.Count == 1 && history["run_time"]!.GetValue<float>() - times[0]![1]!.GetValue<long>() == 15,
-                    "last floor uses history duration for After victory without recording a phantom next entry");
+                Assert(times.Count == 1 && (long)history[RunHistoryLabels.ComparisonName]!["run_time_ds"]! - times[0]![1]!.GetValue<long>() == 153,
+                    "last floor preserves 15.3 seconds after victory without recording a phantom next entry");
             }
             finally { probe.UnpatchAll(probe.Id); }
         }
@@ -308,8 +317,8 @@ public static partial class Checks
                 var nextBelts = RunCheckpoints.Require(next).Comparison.ToJson()["potion_belts"]!.AsArray();
                 Assert(nextBelts.Count == 2 && nextBelts[1]!.ToJsonString() == """[2,"entry"]""",
                     $"{encounter.Id}: the next entry carries the unchanged belt after reload, before the route entry exists");
-                Assert(RunCheckpoints.Require(next).Comparison.ToJson()["floor_times"]!.ToJsonString() ==
-                    $"[{firstTiming},{next.RunTime}]" && next.MapPointHistory.Sum(act => act.Count) == 1,
+                Assert(RunCheckpoints.Require(next).Comparison.ToJson()["floor_times_ds"]!.ToJsonString() ==
+                    $"[{firstTiming},{RunCheckpoints.Require(next).Comparison.RunTimeDs}]" && next.MapPointHistory.Sum(act => act.Count) == 1,
                     $"{encounter.Id}: reload preserves timing and the next entry checkpoint times the upcoming floor");
                 Assert(RunCheckpoints.Require(next).Random.Position(address) == 1 && next.Players[0].Gold == before + expected,
                     $"{encounter.Id}: next-room checkpoint commits gold consumption and collected balance");

@@ -10,6 +10,9 @@ internal sealed class ComparisonState
     private readonly JsonObject data;
     internal JsonArray Offers => data["offers"]!.AsArray();
     internal bool Complete => data["complete"]!.GetValue<bool>();
+    internal long? RunTimeDs => (long?)data["run_time_ds"];
+    internal void Stamp(long deciseconds) => data["run_time_ds"] = deciseconds;
+    private string FloorTimeKey => RunTimeDs.HasValue ? "floor_times_ds" : "floor_times";
 
     internal ComparisonState(bool complete = false) : this(new JsonObject
     {
@@ -81,17 +84,17 @@ internal sealed class ComparisonState
         if (floors.Count == 0 || floors[^1]!.GetValue<int>() != floor) floors.Add(floor);
     }
 
-    internal void RecordFloorEntry(int index, long seconds)
+    internal void RecordFloorEntry(int index, long timestamp)
     {
-        var floors = (data["floor_times"] ??= new JsonArray()).AsArray();
+        var floors = (data[FloorTimeKey] ??= new JsonArray()).AsArray();
         while (floors.Count <= index) floors.Add(null);
-        floors[index] = seconds;
+        floors[index] = timestamp;
     }
 
-    internal void RecordCombatVictory(int index, long seconds)
+    internal void RecordCombatVictory(int index, long timestamp)
     {
-        if (data["floor_times"] is JsonArray floors && index >= 0 && index < floors.Count && floors[index] is JsonValue entry)
-            floors[index] = new JsonArray(entry.GetValue<long>(), seconds);
+        if (data[FloorTimeKey] is JsonArray floors && index >= 0 && index < floors.Count && floors[index] is JsonValue entry)
+            floors[index] = new JsonArray(entry.GetValue<long>(), timestamp);
     }
 
     internal void RecordPotionBelt(int floor, string checkpoint, string?[] slots)
@@ -111,10 +114,12 @@ internal sealed class ComparisonState
         return menu;
     }
 
-    internal JsonArray BeginCombatHpLoss(JsonArray location)
+    internal JsonArray BeginCombatHpLoss(JsonArray location, int? initialCount = null)
     {
         var turns = new JsonArray();
-        (data["combat_hp_loss"] ??= new JsonArray()).AsArray().Add(new JsonObject { ["at"] = location, ["turns"] = turns });
+        var fight = new JsonObject { ["at"] = location, ["turns"] = turns };
+        if (initialCount != null) fight["initial_count"] = initialCount;
+        (data["combat_hp_loss"] ??= new JsonArray()).AsArray().Add(fight);
         return turns;
     }
 
@@ -186,8 +191,12 @@ internal sealed class ComparisonState
                         _ = coord[0]!.GetValue<int>();
                         _ = coord[1]!.GetValue<int>();
                     }
-            if (root.TryGetPropertyValue("floor_times", out var times))
+            if (root.TryGetPropertyValue("run_time_ds", out var duration) && (!IsTime(duration) || (long)duration! < 0))
+                throw new InvalidDataException("Invalid comparison run duration.");
+            foreach (var key in new[] { "floor_times", "floor_times_ds" })
             {
+                if (!root.TryGetPropertyValue(key, out var times)) continue;
+                if (key == "floor_times_ds" && duration == null) throw new InvalidDataException("Missing precise clock.");
                 if (times is not JsonArray floors || floors.All(t => t is null) || floors.Any(t => t != null && !IsTime(t) &&
                     !(t is JsonArray { Count: 2 } pair && pair.All(IsTime))))
                     throw new InvalidDataException("Invalid floor checkpoint times.");
@@ -235,7 +244,8 @@ internal sealed class ComparisonState
                 foreach (var record in records)
                 {
                     if (record is not JsonObject fight || fight["at"] is not JsonArray { Count: 3 } at ||
-                        at.Any(v => v!.GetValue<int>() < 0) || fight["turns"] is not JsonArray turns)
+                        at.Any(v => v!.GetValue<int>() < 0) || fight["turns"] is not JsonArray turns ||
+                        fight.ContainsKey("initial_count") && fight["initial_count"]!.GetValue<int>() < 0)
                         throw new InvalidDataException("Invalid combat HP location or turns.");
                     foreach (var turn in turns)
                         if (turn is not JsonArray { Count: 1 or 2 } sides || sides.Any(side => side is not JsonArray losses ||

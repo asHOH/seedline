@@ -48,7 +48,7 @@ internal static class ComparisonCombatHp
         {
             if (combatState == null || runState is not RunState run || RunCheckpoints.Find(run) is not { } state ||
                 run.CurrentRoom is not CombatRoom { IsPreFinished: false } room || ComparisonLifecycle.Location(run, room) is not { } at) return;
-            fight = new(combatState, state.Comparison.BeginCombatHpLoss(at));
+            fight = new(combatState, state.Comparison.BeginCombatHpLoss(at, combatState.Enemies.Count));
             combatState.Players[0].Creature.CurrentHpChanged += fight.HpChanged;
         }
     }

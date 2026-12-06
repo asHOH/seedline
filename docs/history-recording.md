@@ -27,8 +27,9 @@ Comparison = {
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
   floor_times?: (int|[int,int]|null)[],
+  run_time_ds?: uint, floor_times_ds?: (uint|[uint,uint]|null)[],
   potion_belts?: ([floor: uint, checkpoint: Checkpoint]|[floor: uint, checkpoint: Checkpoint, slots: (string|null)[]])[],
-  combat_hp_loss?: {at: [uint,uint,uint], turns: Turn[]}[],
+  combat_hp_loss?: {at: [uint,uint,uint], initial_count?: uint, turns: Turn[]}[],
   event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint}[],
   reload_locations?: [floor: uint, checkpoint: Checkpoint, count: uint][],
   offers: Offer[]
@@ -107,9 +108,10 @@ Action = {
 - When `WingedBoots.AfterRoomEntered` spends a charge on travel, record the destination's `RunState.TotalFloor` (one-based across acts). Rebuilding the parent event on load is not travel.
 - Store each observed floor once, in ascending order. Omit the field when no use was recorded. Versions through 0.1.11 did not record these floors.
 
-**`floor_times`**
+**`floor_times_ds`, `run_time_ds` and `floor_times`**
 
-- One slot per floor across acts. At floor entry, capture the checkpoint's `run_time` in seconds from `RunSaveManager.SaveRun(AbstractRoom?)`. At an ordinary combat victory checkpoint, replace that floor's entry time with `[entry,victory]`.
+- One slot per floor across acts. At floor entry, capture active run time at the checkpoint. At an ordinary combat victory checkpoint, replace that floor's entry time with `[entry,victory]`.
+- For new runs, `run_time_ds` is the checkpoint or final active duration in tenths of a second. Exclude pauses and time outside the run, resume from the saved duration, and stop at victory. Store floor boundaries in the same units in `floor_times_ds`. Histories and resumed checkpoints without this clock use the native whole-second `floor_times`.
 - The entry checkpoint precedes the route entry. A checkpoint or a history created by main-menu abandonment can therefore contain a trailing time for a floor not on the recorded route.
 - Omit the field until an entry is recorded. Use null for earlier unrecorded floors. Versions through 0.1.12 did not record floor times.
 
@@ -130,6 +132,7 @@ Action = {
 **`combat_hp_loss`**
 
 - At `Hook.BeforeCombatStart`, start one record per observed combat room, including event subrooms. At `Hook.BeforeSideTurnStart`, append a turn for each player side (including extra turns) or add the enemy list to the current turn. An empty list means no loss on the observed side; a missing fight is unknown.
+- Record the opening enemy count so the comparison can omit later spawns from native history’s ordered monster list.
 - At `Creature.CurrentHpChanged`, sum actual decreases in the player's current HP by immediate cause on each side, in first-seen order. Healing does not offset loss. Exclude pets, pre-turn setup, post-combat effects and the forced kill on abandonment. Keep the observed part of an interrupted turn.
 - Use the responsible model ID, the monster ID and executing move ID for a direct monster move, or null for an unknown cause. Do not infer a cause from a displayed intent.
 - Omit the field until a fight is observed. Released versions through 0.1.12 did not record combat HP loss by turn.
