@@ -171,8 +171,6 @@
     "native entry reopens comparison before testing Back hotkey",
     "game window focused for Back hotkey",
     "Back hotkey closes only comparison (comparison exists=False, history visible=True)",
-    "comparison does not modify histories",
-    "comparison left open for manual inspection",
-    "interactive screenshot"
+    "comparison does not modify histories"
   ]
 }

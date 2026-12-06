@@ -1,0 +1,28 @@
+{
+  "status": "passed",
+  "error": null,
+  "checks": [
+    "rendered game",
+    "two actual saved histories",
+    "history entry button visible",
+    "comparison reuses the native Share button and label",
+    "comparison entry uses a green native button with no disabled slash",
+    "comparison entry enlarged and share arrow removed",
+    "history-entry screenshot",
+    "selector includes the recorded reload location",
+    "reload-checkpoint screenshot",
+    "floor nine shows the entry reload",
+    "checkpoint-belts screenshot",
+    "floor eight splits fight and post-victory time including a recorded zero",
+    "entry and victory preserve both belt slots and their order",
+    "expanded turn losses distinguish damage, zero and a side that never began",
+    "turn-losses screenshot",
+    "turn losses label the active side and use the native monster name",
+    "randomized page marks its chosen option once and keeps duplicate unchosen offers",
+    "first unvisited checkpoint exposes its belt without a route node",
+    "only the recorded destination carries the run\u0027s Boots marker",
+    "comparison does not modify either generation of history",
+    "comparison left open for manual inspection",
+    "interactive screenshot"
+  ]
+}

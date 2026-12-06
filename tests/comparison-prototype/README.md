@@ -2,9 +2,9 @@
 
 Open **Run History → Compare runs**, replacing the disabled Share button. Selectors show result, floor and duration; the arrows swap the runs. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Hovering a card reward highlights its matching offer in the other run, unless both received it at that node. Relics stay in acquisition order, matching identical relics first and remaining reward choices or shop slots by address. Cards align by address and retain identical stacks. Neutral section headings and colored counts share the continuous center divider. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
 
-None of the real fixtures owns Winged Boots. A synthetic fixture tests its saved-use counter; use floors aren't recorded.
+Winged Boots marks only recorded destinations. Earlier saves can show the total uses without locating them on the route.
 
-Room details show entry HP and gold, signed changes and exit totals. Event choices precede rewards. Relics and potions share a row, followed by card offers. Shops show their recorded shelves. Green outlines mark taken items, blue marks rerolls, and red marks failed acquisitions. Courier replacements share a separate row. Potion belts and explanations of reward differences remain deferred. Localization, controller navigation and other aspect ratios still need work.
+Room details show entry HP and gold, signed changes and exit totals. Event choices precede rewards. Relics and potions share a row, followed by card offers. Shops show their recorded shelves. Green outlines mark taken items, blue marks rerolls, and red marks failed acquisitions. Courier replacements share a separate row. Explanations of reward differences remain deferred. Localization, controller navigation and other aspect ratios still need work.
 
 ## Real records
 
@@ -24,6 +24,12 @@ Same setup and seed. A9 used four same-room-type route substitutions and died at
 Reproduce with `-FixtureDir tests/comparison-prototype/a9-a10/histories -Scenario double-boss`.
 
 [Overview](a9-a10/screenshots/overview.png) · [First boss](a9-a10/screenshots/first-boss-hover.png) · [Second boss](a9-a10/screenshots/second-boss-hover.png) · [Frozen routes while scrolling](a9-a10/screenshots/frozen-scrolled.png)
+
+## Experimental checkpoint view
+
+Run the UI check with `-Scenario observations -KeepOpen` to compare a [real enhanced A7 capture](observations/1796546499.run) against the original Run B. Both used `SEEDLINEIRONCLADFAST3`. The enhanced capture came from pre-release validation of recorder commit `448acd5`; its environment still reports 0.1.12. Its SHA-256 is `c02f85fc74dcfacea003d2b1326942d1fb560c4f56551a7f85ecdb7d2767b14e`.
+
+Hover floor 8 of the enhanced run to see [entry and victory belts](observations/checkpoint-belts.png) and split timing. Select **HP loss by turn** for the [damage breakdown](observations/turn-losses.png). Floor 9 shows the [entry reload](observations/reload-checkpoint.png). The older run has no checkpoint observations. Synthetic cases cover randomized menu choices, Winged Boots destinations and abandonment before the first visit, without altering the fixtures.
 
 ## Reproduce screenshots
 
