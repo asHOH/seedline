@@ -72,7 +72,7 @@ internal sealed partial class RunComparisonScreen
                 body.AddChild(header);
             }
             if (path != null) header.AddChild(RoomIcon(GD.Load<Texture2D>(path), name, 31));
-            if (room.ModelId != null) header.AddChild(Text(name, 22, Colors.White));
+            if (room.ModelId != null) header.AddChild(Text(name, 22, room.RoomType.IsCombatRoom() ? Muted : Colors.White));
             if (room.RoomType.IsCombatRoom())
             {
                 var turns = Text($"{room.TurnsTaken} turns", 17, Muted);
@@ -87,20 +87,22 @@ internal sealed partial class RunComparisonScreen
                 {
                     var monsters = Row(3);
                     body.AddChild(monsters);
-                    foreach (var id in room.MonsterIds) monsters.AddChild(MonsterPortrait(SaveUtil.MonsterOrDeprecated(id)));
+                    var count = (int?)AtRoom(records, "combat_hp_loss", act, index, subroom).FirstOrDefault()?["initial_count"]
+                        ?? LegacyInitialCount(room.ModelId?.Entry, room.MonsterIds.Count);
+                    foreach (var id in room.MonsterIds.Take(count)) monsters.AddChild(MonsterPortrait(SaveUtil.MonsterOrDeprecated(id)));
                 }
-                foreach (var fight in AtRoom(records, "combat_hp_loss", act, index, subroom)) TurnLosses(body, fight);
             }
         }
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
         var vitals = Row(14);
         body.AddChild(vitals);
-        RoomVitals(vitals, stats, previous, run.History, point);
+        var hpCell = RoomVitals(vitals, stats, previous, run.History, point);
+        var fights = Enumerable.Range(0, point.Rooms.Count).SelectMany(i => AtRoom(records, "combat_hp_loss", act, index, i)).ToArray();
+        if (hpCell != null && fights.Length > 0) TurnLosses(body, hpCell, fights);
         var player = Owner(run);
         var checkpoints = Column(0);
         vitals.AddChild(checkpoints);
-        FloorCheckpoints(checkpoints, records, floor, player, beltBackground);
-        FloorTiming(body, run, floor);
+        FloorCheckpoints(checkpoints, records, floor, player, beltBackground, times: FloorTimes(run, floor));
         if (floor == Floors(run.History)) FloorCheckpoints(body, records, floor + 1, player, beltBackground, unvisited: true);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
             (string?)o["kind"] == "shop" && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "option")).ToArray();
@@ -136,25 +138,56 @@ internal sealed partial class RunComparisonScreen
         return icon;
     }
 
+    // Native history appends summons after the opening roster. These vanilla encounters
+    // spawn reinforcements; their starting counts are fixed even when move order varies.
+    private static int LegacyInitialCount(string? encounter, int recorded) => encounter switch
+    {
+        "PHROG_PARASITE_ELITE" or "AXEBOTS_NORMAL" or "THE_OBSCURA_NORMAL" or "FABRICATOR_NORMAL"
+            or "FOGMOG_NORMAL" or "LIVING_FOG_NORMAL" or "OVICOPTER_NORMAL" or "GREMLIN_MERC_NORMAL" => 1,
+        "TWO_TAILED_RATS_NORMAL" => 3,
+        _ => recorded
+    };
+
+    private static readonly Dictionary<(ModelId, bool), Task<ImageTexture>> portraits = [];
+
     private static Control MonsterPortrait(MonsterModel monster)
     {
-        var cell = new Control { CustomMinimumSize = new(78, 64), ClipContents = true, TooltipText = monster.Title.GetFormattedText() };
-        var art = monster.CreateVisuals();
-        art.Ready += () =>
+        var cell = new TextureRect { Name = "MonsterPortrait", CustomMinimumSize = new(78, 64), SelfModulate = ImageTint,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TooltipText = monster.Title.GetFormattedText() };
+        cell.Ready += async () =>
         {
-            art.SetUpSkin(monster);
-            art.UpdatePhobiaMode(monster);
-            var bounds = art.Bounds.GetRect();
-            var scale = Math.Min(74 / bounds.Size.X, 60 / bounds.Size.Y);
-            art.Scale = Vector2.One * scale;
-            art.Position = cell.CustomMinimumSize / 2 - bounds.GetCenter() * scale;
+            var key = (monster.Id, SaveManager.Instance.PrefsSave.PhobiaMode);
+            if (!portraits.TryGetValue(key, out var portrait)) portraits[key] = portrait = CapturePortrait(monster, cell.GetTree());
+            var texture = await portrait;
+            if (GodotObject.IsInstanceValid(cell)) cell.Texture = texture;
         };
-        art.Modulate = ImageTint;
-        cell.AddChild(art);
         return cell;
     }
 
-    private static void RoomVitals(HBoxContainer body, PlayerMapPointHistoryEntry stats, PlayerMapPointHistoryEntry? previous, RunHistory history, MapPointHistoryEntry point)
+    private static async Task<ImageTexture> CapturePortrait(MonsterModel monster, SceneTree tree)
+    {
+        var view = new SubViewport { Size = new(156, 128), TransparentBg = true, World2D = new World2D(),
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        var art = monster.CreateVisuals();
+        view.AddChild(art);
+        tree.Root.AddChild(view);
+        art.SetUpSkin(monster);
+        art.UpdatePhobiaMode(monster);
+        var bounds = art.Bounds.GetRect();
+        var scale = Math.Min(148 / bounds.Size.X, 120 / bounds.Size.Y);
+        art.Scale = Vector2.One * scale;
+        art.Position = (Vector2)view.Size / 2 - bounds.GetCenter() * scale;
+        // Spine builds its first mesh on an idle frame after entering the tree.
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = view.GetTexture().GetImage();
+        view.QueueFree();
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    private static MarginContainer? RoomVitals(HBoxContainer body, PlayerMapPointHistoryEntry stats, PlayerMapPointHistoryEntry? previous, RunHistory history, MapPointHistoryEntry point)
     {
         var maxHp = previous?.MaxHp ?? stats.MaxHp - stats.MaxHpGained + stats.MaxHpLost;
         var healed = stats.HpHealed;
@@ -224,9 +257,10 @@ internal sealed partial class RunComparisonScreen
             Change(goldChanges, -stats.GoldStolen, "Stolen", Gold);
             Change(goldChanges, stats.GoldGained, "Gained", Gold);
             Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold, hpChanged || !goldChanged, goldChanged || !hpChanged);
-            return;
+            return hpChanges.GetParent<MarginContainer>();
         }
         Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold);
+        return null;
     }
     private static bool IsStock(JsonObject offer) =>
         (string?)offer["kind"] is "shop_removal" or "fake_merchant" ||
@@ -262,7 +296,7 @@ internal sealed partial class RunComparisonScreen
                 var texture = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Icon : SaveUtil.PotionOrDeprecated(choice.choice).Image;
                 var title = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Title : SaveUtil.PotionOrDeprecated(choice.choice).Title;
                 var outcome = choice.wasPicked ? "success" : "skipped";
-                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}"));
+                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}", type == "relic"));
             }
         }
         row.Visible = row.GetChildCount() != 0;
@@ -353,12 +387,12 @@ internal sealed partial class RunComparisonScreen
     private static JsonObject? LastAction(JsonObject offer, int index) => offer["actions"]!.AsArray().OfType<JsonObject>()
         .Where(a => a["items"]!.AsArray().Any(i => (int)i! == index)).MaxBy(a => (int)a["order"]!);
 
-    private static Control Marked(Control content, string outcome, string hint)
+    private static Control Marked(Control content, string outcome, string hint, bool ordinaryRelic = false)
     {
         var frame = new PanelContainer { TooltipText = hint, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
         frame.SetMeta("outcome", outcome);
         frame.MouseFilter = Control.MouseFilterEnum.Pass;
-        var stroke = outcome switch
+        var stroke = ordinaryRelic ? (outcome == "skipped" ? Loss : Colors.Transparent) : outcome switch
         {
             "bought" or "success" or "combat_reward" => Gain,
             "failed" => Loss,
@@ -423,7 +457,7 @@ internal sealed partial class RunComparisonScreen
             title = type switch { "option" => ((string)value!["option_id"]!).Split('.').Last().Replace('_', ' '), "gold" => value!.ToString(), _ => "Removal" };
             visual = type == "removal" ? TrashIcon() : Text(title, 18, Muted);
         }
-        var marked = Marked(visual, outcome, $"{title} · {outcome}");
+        var marked = Marked(visual, outcome, $"{title} · {outcome}", type == "relic" && (string?)offer["kind"] is "reward" or "grant");
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);
         column.AddChild(marked);

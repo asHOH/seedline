@@ -85,6 +85,26 @@ public static class Probe
             picks.Single(c => c.Name == "LeftRun").Select(1);
             picks.Single(c => c.Name == "RightRun").Select(0);
             picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, 1); await Delay(.5);
+            if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "sweep")
+            {
+                var route = Descendants(screen).OfType<Control>().Single(c => c.Name == "RouteAct0");
+                var points = route.GetChildren().OfType<Control>().Where(c => c.Name.ToString().StartsWith("SharedMap_"))
+                    .Select(c => c.GetGlobalRect().GetCenter()).ToArray();
+                var samples = new List<double>();
+                for (int pass = 0; pass < 3; pass++)
+                    foreach (var position in points)
+                    {
+                        var stamp = Stopwatch.GetTimestamp();
+                        Move(position);
+                        samples.Add(Stopwatch.GetElapsedTime(stamp).TotalMilliseconds);
+                        await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+                    }
+                samples.Sort();
+                Check(points.Length >= 12, $"Pointer sweep: {samples.Count} moves, median {samples[samples.Count/2]:F2} ms, p95 {samples[(int)(samples.Count*.95)]:F2} ms");
+                await Delay(.4);
+                Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 2, "last shared node settles to two room panels");
+                await Finish(history); return;
+            }
             if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "boots-compass")
             {
                 await BootsCompass(screen, files);
@@ -196,7 +216,10 @@ public static class Probe
                 rewardCells[1].TooltipText.Contains("Block Potion") && rewardCells[0].Size == rewardCells[1].Size &&
                 rewardCells[0].Position.Y == rewardCells[1].Position.Y,
                 "real elite relic and potion share one row with equal frames and relic first");
-            Check(Descendants(elite).OfType<NCreatureVisuals>().Count() == 2, "both recorded elite monster portraits are visible");
+            var portrait = Descendants(elite).OfType<TextureRect>().Single(t => t.Name == "MonsterPortrait");
+            Check(portrait.Texture is ImageTexture && !portrait.Texture.GetImage().IsInvisible() &&
+                !Descendants(elite).OfType<NCreatureVisuals>().Any(), "Phrog is a visible still; its summoned Wriggler is not displayed");
+            Check(((StyleBoxFlat)rewardCells[0].GetThemeStylebox("panel")).BorderColor.A == 0, "ordinary taken relic has no outline");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-room-hover");
             CheckRoomDetails((recorded[0], 0, 0, 0), (recorded[1], 1, 0, 0));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_2_2"), "event-room-hover");
@@ -355,12 +378,14 @@ public static class Probe
         await Hover(Floor(7), "checkpoint-belts");
         var room = Room();
         var labels = Descendants(room).OfType<Label>().Select(l => l.Text).ToArray();
-        Check(labels.Contains("Through victory 0:04") && labels.Contains("After victory 0:00"), "floor eight splits fight and post-victory time including a recorded zero");
+        Check(labels.Contains("0:04") && labels.Contains("0:00"), "floor eight splits fight and post-victory time without inventing tenths");
         var slots = Descendants(room).OfType<NPotionHolder>().Select(c => c.Potion?.Model.Title.GetFormattedText() ?? "Empty potion slot").ToArray();
         Check(slots.SequenceEqual(new[] { "Radiant Tincture", "Empty potion slot", "Empty potion slot", "Empty potion slot" }), "entry and victory preserve both belt slots and their order");
         Check(Descendants(room).OfType<NPotionHolder>().All(h => h.GetParent<NinePatchRect>().GetGlobalRect().Encloses(h.GetGlobalRect())),
             "native potion slots fit inside their scaled belt backgrounds");
         var toggle = Descendants(room).OfType<Button>().Single(c => c.Name == "TurnLossToggle");
+        Check(toggle.GetThemeStylebox("hover") is StyleBoxEmpty && Descendants(room).Single(n => n.Name == "RoomVitals").IsAncestorOf(toggle),
+            "turn disclosure is in the vitals grid and has no opaque hover fill");
         Move(toggle.GetGlobalRect().GetCenter()); await Delay(.2);
         foreach (var pressed in new[] { true, false })
             Tree.Root.PushInput(new InputEventMouseButton { Position = toggle.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
@@ -380,6 +405,8 @@ public static class Probe
     private static async Task ObservationEdges(Control screen, JsonObject record)
     {
         var obs = record["seedline_comparison"]!;
+        obs["run_time_ds"] = 787L;
+        obs["floor_times_ds"] = JsonNode.Parse("[null,null,[134,167],190]");
         var point = record["map_point_history"]![0]![2]!;
         point["rooms"]![0]!["model_id"] = "EVENT.COLORFUL_PHILOSOPHERS";
         const string prefix = "COLORFUL_PHILOSOPHERS.pages.INITIAL.options.";
@@ -391,6 +418,7 @@ public static class Probe
         var panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
         screen.AddChild(panel); await Delay(.2);
         var labels = Descendants(panel).OfType<Label>().Select(l => l.Text).ToArray();
+        Check(labels.Contains("0:03.3") && labels.Contains("0:02.3"), "new records show tenths for both elapsed intervals");
         Check(labels.Count(l => l.StartsWith("✓ ")) == 1 && labels.Count(l => l.StartsWith("• ")) == 2,
             "randomized page marks its chosen option once and keeps duplicate unchosen offers");
         panel.QueueFree();
@@ -403,12 +431,12 @@ public static class Probe
         Check(Descendants(row).OfType<Label>().Any(l => l.Text == "Last checkpoint · Floor 1 (not visited)") &&
             Descendants(row).OfType<NPotionHolder>().Any(p => p.Potion?.Model.Title.GetFormattedText() == "Block Potion") &&
             !Descendants(row).OfType<NMapPointHistoryEntry>().Any(), "first unvisited checkpoint exposes its belt without a route node");
-        var marker = new Control();
+        var marker = new Line2D();
         row.AddChild(marker);
-        RunComparisonScreen.AddBootsMarker(marker, obs, 1, 0);
-        RunComparisonScreen.AddBootsMarker(marker, obs, 2, 1);
-        Check(marker.GetChildCount() == 1 && marker.GetChild<Control>(0).Name == "BootsDestination1" &&
-            marker.GetChild<Control>(0).TooltipText == "Winged Boots used to reach this floor.", "only the recorded destination carries the run's Boots marker");
+        RunComparisonScreen.AddBootsMarker(marker, obs, 1, 0, new(50, 10));
+        RunComparisonScreen.AddBootsMarker(marker, obs, 2, 1, new(50, 10));
+        Check(marker.GetChildCount() == 1 && marker.GetChild<Control>(0).Name == "BootsUse1" &&
+            marker.GetChild<Control>(0).GetRect().GetCenter().IsEqualApprox(new(50, 10)), "only the used edge carries a Boots marker at its midpoint");
         row.QueueFree();
     }
 
@@ -448,14 +476,16 @@ public static class Probe
                     $"run {side} received {relic} from {source}");
             }
             var uses = r["seedline_comparison"]!["winged_boots_floors"]!.AsArray().Select(f => (int)f!).ToArray();
-            var badges = nodes.Where(c => c.Name == $"BootsDestination{side}").ToArray();
-            Check(uses.SequenceEqual(new[] { 7, 14, 15 }) && badges.Select(c => c.GetParent().Name.ToString()).SequenceEqual(uses.Select(f => $"SharedMap_0_{f - 1}")),
+            var badges = nodes.Where(c => c.Name == $"BootsUse{side}").ToArray();
+            Check(uses.SequenceEqual(new[] { 7, 14, 15 }) && badges.Select(c => c.GetParent<Line2D>().Name.ToString()).SequenceEqual(uses.Select(f => $"RouteEdge0_{f - 1}")),
                 $"run {side} marks all three recorded Boots transitions");
             Check(RunComparisonData.GoldenCompassAct(r) == 1 && r["map_point_history"]![1]!.AsArray().Count == 18, $"run {side} took the Golden Path in act two");
         }
         await Screenshot("overview");
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_6"), "boots-combat");
-        Check(Descendants(Tree.Root).OfType<NCreatureVisuals>().Count(c => c.IsVisibleInTree()) >= 4, "shared elite shows the saved monsters in both boxes");
+        var phrogs = Descendants(Tree.Root).OfType<TextureRect>().Where(c => c.Name == "MonsterPortrait" && c.IsVisibleInTree()).ToArray();
+        Check(phrogs.Length == 2 && phrogs[0].Texture is ImageTexture && phrogs[0].Texture == phrogs[1].Texture,
+            "both shared elite boxes show the same cached opening Phrog still");
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_0"), "golden-compass");
         await Hover(nodes.Single(c => c.Name == "MapHover1_2_15"), "extra-boss");
         CheckRoomDetails((records[1], 1, 2, 15));

@@ -18,17 +18,23 @@ internal sealed partial class RunComparisonScreen
         (records?[key] as JsonArray ?? []).OfType<JsonObject>().Where(row =>
             row["at"] is JsonArray at && (int)at[0]! == act && (int)at[1]! == point && (int)at[2]! == room);
 
-    internal static void AddBootsMarker(Control hover, JsonNode? records, int floor, int side)
+    internal static void AddBootsMarker(Line2D edge, JsonNode? records, int floor, int side, Vector2 midpoint)
     {
         if (records?["winged_boots_floors"] is not JsonArray used || !used.Any(f => (int)f! == floor)) return;
         const string hint = "Winged Boots used to reach this floor.";
-        var badge = new PanelContainer { Name = $"BootsDestination{side}", TooltipText = hint,
-            Position = new(35, side == 0 ? 0 : 30), MouseFilter = Control.MouseFilterEnum.Pass };
+        var badge = new PanelContainer { Name = $"BootsUse{side}", TooltipText = hint, MouseFilter = Control.MouseFilterEnum.Ignore };
         badge.AddThemeStyleboxOverride("panel", ItemStyle(side == 0 ? Gold : Blue));
         var icon = RoomIcon(ModelDb.Relic<WingedBoots>().Icon, hint, 17);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         badge.AddChild(icon);
-        hover.AddChild(badge);
+        edge.AddChild(badge);
+        var size = badge.GetCombinedMinimumSize();
+        badge.Position = midpoint - size / 2;
+        if (edge.GetNodeOrNull<Control>("BootsUse0") is { } first && side == 1)
+        {
+            first.Position -= new Vector2(0, size.Y / 2);
+            badge.Position += new Vector2(0, size.Y / 2);
+        }
     }
 
     internal static void UnvisitedStart(HBoxContainer row, SavedRun run, int side, NinePatchRect? background = null)
@@ -42,27 +48,30 @@ internal sealed partial class RunComparisonScreen
             box.GetChild<Label>(0).AddThemeColorOverride("font_color", side == 0 ? Gold : Blue);
     }
 
-    private static void FloorTiming(VBoxContainer body, SavedRun run, int floor)
+    private static Dictionary<string, string> FloorTimes(SavedRun run, int floor)
     {
-        if (run.Json["seedline_comparison"]?["floor_times"] is not JsonArray times) return;
+        var spans = new Dictionary<string, string>();
+        var records = run.Json["seedline_comparison"];
+        var precise = (long?)records?["run_time_ds"];
+        if (records?[precise.HasValue ? "floor_times_ds" : "floor_times"] is not JsonArray times) return spans;
         static long? Entry(JsonNode? time) => (long?)(time is JsonArray pair ? pair[0] : time);
         var current = times.ElementAtOrDefault(floor - 1);
-        if (Entry(current) is not { } start) return;
-        long? end = floor < times.Count ? Entry(times[floor]) : floor == Floors(run.History) ? (long)run.History.RunTime : null;
-        var row = Row(10);
+        if (Entry(current) is not { } start) return spans;
+        long? end = floor < times.Count ? Entry(times[floor]) : floor == Floors(run.History) ? precise ?? (long)run.History.RunTime : null;
         void Span(string name, long from, long? to)
         {
             if (to is not { } t || t < from) return;
-            long seconds = t - from;
-            row.AddChild(Text($"{name} {seconds / 60}:{seconds % 60:00}", 17, Muted));
+            var delta = t - from;
+            long seconds = precise.HasValue ? delta / 10 : delta;
+            spans[name] = $"{seconds / 60}:{seconds % 60:00}" + (precise.HasValue ? $".{delta % 10}" : "");
         }
         if (current is JsonArray victory)
         {
-            Span("Through victory", start, (long)victory[1]!);
-            Span("After victory", (long)victory[1]!, end);
+            Span("entry", start, (long)victory[1]!);
+            Span("victory", (long)victory[1]!, end);
         }
-        else Span("Floor time", start, end);
-        if (row.GetChildCount() > 0) body.AddChild(row); else row.Free();
+        else Span("floor", start, end);
+        return spans;
     }
 
     private static IEnumerable<(string Kind, JsonArray? Slots, int Reloads)> Checkpoints(JsonNode? records, int floor)
@@ -82,12 +91,13 @@ internal sealed partial class RunComparisonScreen
         foreach (var (kind, count) in reloads) yield return (kind, null, count);
     }
 
-    private static void FloorCheckpoints(VBoxContainer body, JsonNode? records, int floor, Player owner, NinePatchRect? background, bool unvisited = false)
+    private static void FloorCheckpoints(VBoxContainer body, JsonNode? records, int floor, Player owner, NinePatchRect? background,
+        bool unvisited = false, Dictionary<string, string>? times = null)
     {
         var rows = Checkpoints(records, floor).ToArray();
-        if (rows.Length == 0) return;
+        if (rows.Length == 0 && times is not { Count: > 0 }) return;
         if (unvisited) body.AddChild(Text($"Last checkpoint · Floor {floor} (not visited)", 17, Muted));
-        var grid = new GridContainer { Columns = 3 };
+        var grid = new GridContainer { Columns = 4 };
         grid.AddThemeConstantOverride("h_separation", 12);
         body.AddChild(grid);
         foreach (var (kind, slots, reloads) in rows)
@@ -96,7 +106,27 @@ internal sealed partial class RunComparisonScreen
             grid.AddChild(slots is { Count: > 0 } ? PotionBelt(slots, owner, background) :
                 Text(slots == null ? "" : "No slots", 16, Muted));
             grid.AddChild(Text(reloads == 0 ? "" : $"↻ {reloads}", 17, Gold));
+            var span = kind == "entry" && times?.ContainsKey("floor") == true ? "floor" : kind;
+            grid.AddChild(times != null && times.Remove(span, out var duration) ? Duration(duration, span) : new Control());
         }
+        if (times != null)
+            foreach (var (kind, duration) in times)
+            {
+                grid.AddChild(Text(Words(kind), 17, Muted));
+                grid.AddChild(new Control());
+                grid.AddChild(new Control());
+                grid.AddChild(Duration(duration, kind));
+            }
+    }
+
+    private static Control Duration(string value, string kind)
+    {
+        var hint = kind switch { "entry" => "Combat duration", "victory" => "Time from victory to leaving the floor", _ => "Time on this floor" };
+        var row = Metric("timer_icon", value, hint, Muted);
+        row.GetChild<TextureRect>(0).CustomMinimumSize = new(16, 16);
+        row.GetChild<TextureRect>(0).SelfModulate = ImageTint;
+        row.GetChild<Label>(1).AddThemeFontSizeOverride("font_size", 16);
+        return row;
     }
 
     private static Control PotionBelt(JsonArray slots, Player owner, NinePatchRect? background)
@@ -165,16 +195,42 @@ internal sealed partial class RunComparisonScreen
         };
     }
 
-    private static void TurnLosses(VBoxContainer body, JsonObject fight)
+    private static void TurnLosses(VBoxContainer body, MarginContainer hpCell, JsonObject[] fights)
     {
-        var turns = fight["turns"]!.AsArray();
+        var overlay = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        hpCell.AddChild(overlay);
+        var toggle = new Button { Name = "TurnLossToggle", Text = "▸", Flat = true, AccessibilityName = "HP loss by turn",
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+        toggle.AddThemeFontSizeOverride("font_size", 18);
+        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
+            toggle.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
+        toggle.AddThemeColorOverride("font_color", new Color("939eab"));
+        toggle.AddThemeColorOverride("font_hover_color", Muted);
+        toggle.AddThemeColorOverride("font_pressed_color", Muted);
+        overlay.AddChild(toggle);
+        toggle.AnchorBottom = 1;
+        toggle.OffsetLeft = -hpCell.GetThemeConstant("margin_left");
+        toggle.OffsetRight = -2;
+        var details = Column(3);
+        details.Visible = false;
+        body.AddChild(details);
+        toggle.Pressed += () =>
+        {
+            if (details.GetChildCount() == 0)
+                for (int i = 0; i < fights.Length; i++)
+                {
+                    if (fights.Length > 1) details.AddChild(Text($"Fight {i + 1}", 16, Muted));
+                    TurnGrid(details, fights[i]["turns"]!.AsArray());
+                }
+            details.Visible = !details.Visible;
+            toggle.Text = details.Visible ? "▾" : "▸";
+        };
+    }
+
+    private static void TurnGrid(VBoxContainer body, JsonArray turns)
+    {
         if (turns.Count == 0) { body.AddChild(Text("No turns started", 17, Muted)); return; }
-        var toggle = Button("▸  HP loss by turn", "TurnLossToggle");
-        toggle.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
-        toggle.AddThemeFontSizeOverride("font_size", 17);
-        toggle.CustomMinimumSize = default;
-        body.AddChild(toggle);
-        var grid = new GridContainer { Columns = 3, Visible = false };
+        var grid = new GridContainer { Columns = 3 };
         grid.AddThemeConstantOverride("h_separation", 12);
         body.AddChild(grid);
         foreach (var title in new[] { "Turn", "Player turn", "Enemy turn" }) grid.AddChild(Text(title, 16, Muted));
@@ -202,7 +258,6 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
-        toggle.Pressed += () => { grid.Visible = !grid.Visible; toggle.Text = (grid.Visible ? "▾" : "▸") + "  HP loss by turn"; };
     }
 
     private static string? ChosenTitleKey(JsonObject menu)

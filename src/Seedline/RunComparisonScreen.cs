@@ -63,6 +63,8 @@ internal sealed partial class RunComparisonScreen
             runs.Add(new(history, JsonNode.Parse(JsonSerializationUtility.ToJson(history))!.AsObject()));
         }
         parent.AddChild(root);
+        root.AddChild(hoverDelay);
+        hoverDelay.Timeout += () => { var show = pendingRoom; pendingRoom = null; show?.Invoke(); };
         root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         var background = new ColorRect { Color = new Color("0b111b"), MouseFilter = Control.MouseFilterEnum.Stop };
         root.AddChild(background);
@@ -211,6 +213,8 @@ internal sealed partial class RunComparisonScreen
         left.TooltipText = right.TooltipText = "";
         maps.Clear();
         items.Clear();
+        litNodes.Clear();
+        litItems.Clear();
         body.QueueRedraw();
         var a = runs[left.Selected];
         var b = runs[right.Selected];
@@ -266,7 +270,9 @@ internal sealed partial class RunComparisonScreen
         metrics.Visible = true;
         metrics.AddChild(Text(Result(run.History), 24, color));
         metrics.AddChild(Metric("top_bar_floor", Floors(run.History).ToString(), "Floor reached", color));
-        metrics.AddChild(Metric("timer_icon", TimeSpan.FromSeconds(run.History.RunTime).ToString(@"h\:mm\:ss"), "Duration", color));
+        var ds = (long?)run.Json["seedline_comparison"]?["run_time_ds"];
+        var duration = TimeSpan.FromSeconds(ds is { } ticks ? ticks / 10d : run.History.RunTime);
+        metrics.AddChild(Metric("timer_icon", duration.ToString(ds.HasValue ? @"h\:mm\:ss\.f" : @"h\:mm\:ss"), "Duration", color));
         var details = new List<string>();
         var records = run.Json["seedline_comparison"];
         if ((int?)records?["reloads"] is { } count)
@@ -350,10 +356,16 @@ internal sealed partial class RunComparisonScreen
                 MouseDefaultCursorShape = Control.CursorShape.Help
             };
             canvas.AddChild(hover);
-            foreach (var entry in entries)
-                AddBootsMarker(hover, entry.Run.Json["seedline_comparison"], Floor(entry.Run, entry.Index), entry.Side);
             positions.Add((side, slot, hover, node));
-            void Focus() { HighlightMap(node); ShowRoomDetails(hover, act, entries); }
+            void Focus()
+            {
+                HighlightMap(node);
+                if (roomOwner == hover) return;
+                ClearRoomDetails();
+                roomOwner = hover;
+                pendingRoom = () => ShowRoomDetails(hover, act, entries);
+                hoverDelay.Start();
+            }
             void Unfocus() { LeaveRoomDetails(hover); ResetHighlights(); }
             hover.MouseEntered += Focus;
             hover.FocusEntered += Focus;
@@ -392,11 +404,10 @@ internal sealed partial class RunComparisonScreen
                     var previous = visited[n - 1];
                     var i = visited[n];
                     var common = i == previous + 1 && SharedPath(previous) && SharedPath(i);
-                    if (side == 1 && common) continue;
                     var start = Center(side, previous, true);
                     var end = Center(side, i, true);
                     var middle = (start.X + end.X) / 2;
-                    var line = new Line2D
+                    var line = side == 1 && common ? edges.GetNode<Line2D>($"RouteEdge0_{i}") : new Line2D
                     {
                         Name = $"RouteEdge{side}_{i}",
                         Width = 2,
@@ -404,7 +415,10 @@ internal sealed partial class RunComparisonScreen
                         Antialiased = true,
                         Points = [start, new(middle - 10, start.Y), new(middle + 10, end.Y), end]
                     };
-                    edges.AddChild(line);
+                    if (line.GetParent() == null) edges.AddChild(line);
+                    var run = side == 0 ? a : b;
+                    var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + (side == 0 ? columns[i].A : columns[i].B)!.Value + 1;
+                    AddBootsMarker(line, run.Json["seedline_comparison"], floor, side, (start + end) / 2);
                 }
             }
         }
@@ -416,9 +430,13 @@ internal sealed partial class RunComparisonScreen
 
     private Control? roomDetails;
     private Control? roomOwner;
+    private readonly Godot.Timer hoverDelay = new() { WaitTime = .10, OneShot = true };
+    private Action? pendingRoom;
 
     private void ClearRoomDetails()
     {
+        hoverDelay.Stop();
+        pendingRoom = null;
         roomDetails?.QueueFree();
         roomDetails = null;
         roomOwner = null;
@@ -426,7 +444,6 @@ internal sealed partial class RunComparisonScreen
 
     private void ShowRoomDetails(Control owner, int act, (SavedRun Run, int Side, int Index)[] entries)
     {
-        ClearRoomDetails();
         NHoverTipSet.Clear();
         var tip = Row(12);
         tip.Name = "RoomDetails";
@@ -448,6 +465,7 @@ internal sealed partial class RunComparisonScreen
 
     private async void LeaveRoomDetails(Control owner)
     {
+        if (owner == roomOwner && pendingRoom != null) { ClearRoomDetails(); return; }
         var tip = roomDetails;
         if (tip == null || owner != roomOwner || !root.IsInsideTree()) return;
         // Scroll bars and card controls can consume mouse-exit events inside a room.
@@ -541,6 +559,7 @@ internal sealed partial class RunComparisonScreen
     {
         ResetHighlights();
         selected.Highlight();
+        litNodes.Add(selected);
         var entries = maps.Where(m => m.Node == selected).ToArray();
         var counterparts = new List<MapNode>();
         foreach (var map in entries)
@@ -579,27 +598,35 @@ internal sealed partial class RunComparisonScreen
         HighlightNodes(acquisitions);
     }
 
-    private static void HighlightNodes(IEnumerable<MapNode> nodes)
+    private readonly HashSet<NMapPointHistoryEntry> litNodes = [];
+    private readonly List<ItemNode> litItems = [];
+    private void HighlightNodes(IEnumerable<MapNode> nodes)
     {
         foreach (var group in nodes.GroupBy(m => m.Node))
         {
             var side = group.First().Side;
             group.Key.GetNode<TextureRect>("%Outline").SelfModulate = group.Any(m => m.Side != side) ? Colors.White : side == 0 ? Gold : Blue;
             group.Key.Highlight();
+            litNodes.Add(group.Key);
         }
     }
 
-    private static void Highlight(ItemNode item) => item.Frame.AddThemeStyleboxOverride("panel",
-        ItemStyle(item.Side == 0 ? Gold : Blue));
+    private void Highlight(ItemNode item)
+    {
+        item.Frame.AddThemeStyleboxOverride("panel", ItemStyle(item.Side == 0 ? Gold : Blue));
+        litItems.Add(item);
+    }
 
     private void ResetHighlights()
     {
-        foreach (var node in maps.Select(m => m.Node).Distinct())
+        foreach (var node in litNodes)
         {
             node.GetNode<TextureRect>("%Outline").SelfModulate = Colors.White;
             node.Unhighlight();
         }
-        foreach (var item in items) item.Frame.AddThemeStyleboxOverride("panel", ItemStyle());
+        foreach (var item in litItems) item.Frame.AddThemeStyleboxOverride("panel", ItemStyle());
+        litNodes.Clear();
+        litItems.Clear();
     }
 
     private static string Result(RunHistory h) => h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat";
