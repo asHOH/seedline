@@ -215,16 +215,23 @@ public static class Probe
                 var trader = await Visit(11, "relic-trader");
                 var exchanges = Descendants(trader).OfType<HBoxContainer>().Where(c => c.Name.ToString().StartsWith("RelicExchange")).ToArray();
                 Check(exchanges.Length == 3 && exchanges.Select(r => r.GetChild<Label>(0).Text).SequenceEqual(new[] { "✓", "×", "×" }) &&
-                    exchanges.Select(r => r.GetChild<TextureRect>(1).TooltipText).SequenceEqual(new[] { "Bowler Hat", "Festive Popper", "Meat on the Bone" }) &&
-                    exchanges.Select(r => r.GetChild<PanelContainer>(3).GetChild<TextureRect>(0).TooltipText).SequenceEqual(new[] { "Stone Calendar", "Lantern", "Game Piece" }) &&
+                    exchanges.Select(r => r.GetChild<PanelContainer>(1).GetChild<TextureRect>(0).AccessibilityName).SequenceEqual(new[] { "Bowler Hat", "Festive Popper", "Meat on the Bone" }) &&
+                    exchanges.Select(r => r.GetChild<PanelContainer>(3).GetChild<TextureRect>(0).AccessibilityName).SequenceEqual(new[] { "Stone Calendar", "Lantern", "Game Piece" }) &&
                     exchanges.All(r => r.GetChild<Label>(2).Text == "→") && !Descendants(trader).OfType<Label>().Any(l => l.Text is "Take the Top One" or "−"),
                     "Relic Trader shows the three original exchanges in order without duplicating the selection or payment");
                 Check(exchanges.Select(r => ((StyleBoxFlat)r.GetChild<PanelContainer>(3).GetThemeStylebox("panel")).BorderColor)
                     .SequenceEqual(new[] { new Color("99df9e"), Colors.Transparent, Colors.Transparent }) &&
-                    !Descendants(trader).Any(c => c.Name == "SkippedReward"), "only the acquired outcome has an outline, with no skip crosses on relics");
+                    !Descendants(trader).Any(c => c.Name == "SkippedReward"), "only the acquired outcome has a green outline, with no skip crosses on relics");
+                var costs = exchanges.Select(r => r.GetChild<PanelContainer>(1)).ToArray();
+                Check(costs.Select(c => ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor)
+                    .SequenceEqual(new[] { new Color("626d7a"), Colors.Transparent, Colors.Transparent }) &&
+                    costs.Select(c => Descendants(c).Any(n => n.Name == "TrashMark")).SequenceEqual(new[] { true, false, false }),
+                    "only the relic paid to Relic Trader has the discard frame and trash mark");
+                CheckTrashCorner(costs[0]);
+                Check(Descendants(trader).OfType<Control>().All(c => c.TooltipText == ""), "room controls expose no text tooltips");
                 int finalIndex = ordered[1]["map_point_history"]![2]!.AsArray().Count - 1;
                 var firstBoss = await Visit(finalIndex - 1, "first-boss-timers");
-                string[] TimerHints(Control panel) => Descendants(panel).OfType<TextureRect>().Select(t => t.TooltipText)
+                string[] TimerHints(Control panel) => Descendants(panel).OfType<TextureRect>().Select(t => t.AccessibilityName)
                     .Where(h => h is "Combat duration" or "Time from victory to leaving the floor").ToArray();
                 Check(TimerHints(firstBoss).SequenceEqual(new[] { "Combat duration", "Time from victory to leaving the floor" }),
                     "the first A10 boss keeps its post-victory timer");
@@ -232,7 +239,7 @@ public static class Probe
                 Check(TimerHints(lastBoss).SequenceEqual(new[] { "Combat duration" }), "the final boss shows only combat duration");
                 CheckCompactHp(lastBoss, maxOnly: false);
                 var boss = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
-                Check(!Descendants(boss).OfType<TextureRect>().Any(t => t.TooltipText == "Blood Potion") &&
+                Check(!Descendants(boss).OfType<TextureRect>().Any(t => t.AccessibilityName == "Blood Potion") &&
                     Descendants(boss).OfType<NPotionHolder>().Any(h => h.Potion?.Model.Title.GetFormattedText() == "Blood Potion"),
                     "Aeonglass retains the victory belt without listing the later Architect potion use");
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves the millisecond replay histories");
@@ -366,8 +373,8 @@ public static class Probe
             CheckRoomDetails((recorded[0], 0, 0, 13));
             var elite = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
             var rewardCells = Descendants(elite).OfType<GridContainer>().Single(c => c.Name == "RoomRewards").GetChildren().Cast<PanelContainer>().ToArray();
-            Check(rewardCells.Length == 2 && rewardCells[0].TooltipText.Contains("Self-Forming Clay") &&
-                rewardCells[1].TooltipText.Contains("Block Potion") && rewardCells[0].Size == rewardCells[1].Size &&
+            Check(rewardCells.Length == 2 && rewardCells[0].AccessibilityName.Contains("Self-Forming Clay") &&
+                rewardCells[1].AccessibilityName.Contains("Block Potion") && rewardCells[0].Size == rewardCells[1].Size &&
                 rewardCells[0].Position.Y == rewardCells[1].Position.Y,
                 "real elite relic and potion share one row with equal frames and relic first");
             var portrait = Descendants(elite).OfType<TextureRect>().Single(t => t.Name == "MonsterPortrait");
@@ -402,6 +409,7 @@ public static class Probe
             var relic = all.OfType<NClickableControl>().Single(c => c.Name == "Relic0_BOOK_OF_FIVE_RINGS");
             scroll.EnsureControlVisible(relic); await Delay(.5);
             await Hover(relic, "relic-hover");
+            Check(!Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(), "inventory relic hover shows no tooltip");
             CheckRoundedHighlight(relic);
             CheckRunOutlines(all, "Map0_0_9", "Map1_0_6", "Book of Five Rings");
             relic.ForceClick(); await Delay(.5);
@@ -411,6 +419,7 @@ public static class Probe
             var card = all.OfType<NDeckHistoryEntry>().Single(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("UNRELENTING"));
             scroll.EnsureControlVisible(card); await Delay(.5);
             await Hover(card, "card-hover");
+            Check(!Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(), "deck card hover shows no tooltip");
             CheckRoundedHighlight(card);
             CheckRunOutlines(all, "Map0_1_11", "Map0_1_7", "Unrelenting on two shared nodes");
             card.ForceClick(); await Delay(.5);
@@ -583,7 +592,7 @@ public static class Probe
         var toggle = Descendants(room).OfType<Button>().Single(c => c.Name == "HpHistoryToggle");
         Check(toggle.GetThemeStylebox("hover") is StyleBoxEmpty && Descendants(room).Single(n => n.Name == "RoomVitals").IsAncestorOf(toggle),
             "turn disclosure is in the vitals grid and has no opaque hover fill");
-        var hearts = Descendants(vitals).OfType<TextureRect>().Where(t => t.TooltipText == "HP").ToArray();
+        var hearts = Descendants(vitals).OfType<TextureRect>().Where(t => t.AccessibilityName == "HP").ToArray();
         Check(hearts.Length == 2 && toggle.Size.X >= 40 && toggle.GetGlobalRect().GetCenter().DistanceTo(
             (hearts[0].GetGlobalRect().GetCenter() + hearts[1].GetGlobalRect().GetCenter()) / 2) < 1,
             "the enlarged HP disclosure is centered between both hearts");
@@ -663,7 +672,7 @@ public static class Probe
         var potionDelta = Descendants(panel).Single(c => c.Name == "PotionChanges");
         Check(Descendants(potionDelta).OfType<Label>().Any(l => l.Text == "+") &&
             !Descendants(Descendants(panel).Single(c => c.Name == "RoomRewards")).OfType<TextureRect>()
-                .Any(t => t.TooltipText == Descendants(potionDelta).OfType<Label>().Single(l => l.Text == "+").GetParent().GetChild<TextureRect>(1).TooltipText),
+                .Any(t => t.AccessibilityName == Descendants(potionDelta).OfType<Label>().Single(l => l.Text == "+").GetParent().GetChild<TextureRect>(1).AccessibilityName),
             "a successful in-combat potion grant appears with the belt changes, not as a reward");
         var hpRows = Descendants(panel).OfType<Label>().Where(l => l.Text.StartsWith("Turn ")).ToDictionary(l => l.Text,
             l => l.GetParent().GetChildren().OfType<Label>().Skip(1).ToArray());
@@ -746,7 +755,7 @@ public static class Probe
             "both shared elite boxes show the same cached opening Phrog still");
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_0"), "golden-compass");
         await Hover(nodes.Single(c => c.Name == "SharedMap_2_4"), "max-hp-change");
-        var maxLoss = Descendants(Tree.Root).OfType<Label>().First(l => l.IsVisibleInTree() && l.TooltipText == "Max HP lost");
+        var maxLoss = Descendants(Tree.Root).OfType<Label>().First(l => l.IsVisibleInTree() && l.AccessibilityName == "Max HP lost");
         var segments = maxLoss.GetParent().GetParent().GetChildren().OfType<Control>().ToArray();
         var totals = maxLoss.GetParent().GetParent().GetParent().GetParent().GetChild(0).GetChild(1).GetChildren().OfType<Label>().ToArray();
         Check(maxLoss.Text == "−2" && segments.Length == 3 && totals.Length == 3 &&
@@ -755,7 +764,7 @@ public static class Probe
         await Hover(nodes.Single(c => c.Name == "SharedMap_2_14"), "queen");
         var queenRoom = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
         var cast = Descendants(queenRoom).First(c => c.Name == "MonsterPortrait").GetParent().GetChildren().OfType<TextureRect>().ToArray();
-        Check(cast.Length == 2 && cast[1].TooltipText == "Queen" && cast[0].Size.Y < cast[1].Size.Y, "Queen and her servant retain different native portrait sizes");
+        Check(cast.Length == 2 && cast[1].AccessibilityName == "Queen" && cast[0].Size.Y < cast[1].Size.Y, "Queen and her servant retain different native portrait sizes");
         await Hover(nodes.Single(c => c.Name == "MapHover1_2_15"), "extra-boss");
         CheckRoomDetails((records[1], 1, 2, 15));
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_15"), "campfire");
@@ -784,9 +793,15 @@ public static class Probe
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_15"), "entomancer-potions");
         var entomancer = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
         var potionImages = Descendants(entomancer).OfType<TextureRect>()
-            .Where(t => t.TooltipText is "Stable Serum" or "Strength Potion" && t.IsVisibleInTree()).ToArray();
-        Check(potionImages.Length == 2 && potionImages.All(t => t.Size == Vector2.One * (t.TooltipText == "Stable Serum" ? 30 : 46)),
-            "Entomancer shows the used potion at belt size and the acquired potion at reward size");
+            .Where(t => t.AccessibilityName is "Stable Serum" or "Strength Potion" && t.IsVisibleInTree()).ToArray();
+        Check(potionImages.Length == 2 && potionImages.All(t => t.Size == Vector2.One * (t.AccessibilityName == "Stable Serum" ? 21 : 46)),
+            "Entomancer shows the used potion smaller than a belt slot and the acquired potion at reward size");
+        var belted = Descendants(entomancer).OfType<NPotionHolder>().First(h => h.Potion?.Model.Title.GetFormattedText() == "Stable Serum");
+        Check(belted.Potion!.Image.GetGlobalRect().Size.X > potionImages.Single(t => t.AccessibilityName == "Stable Serum").GetGlobalRect().Size.X,
+            "the same potion renders larger in the checkpoint belt than in the change row");
+        Move(belted.GetGlobalRect().GetCenter()); await Delay(.8);
+        Check(belted.Get("IsFocused").AsBool() && !Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(),
+            "hovering a checkpoint potion keeps the room panel without a native potion tooltip");
 
         Move(new(20, 20));
         var left = nodes.OfType<RunPicker>().Single(c => c.Name == "LeftRun");
@@ -828,7 +843,7 @@ public static class Probe
         }
         Color RewardBorder(PanelContainer room, string title)
         {
-            var reward = Descendants(room).OfType<PanelContainer>().Single(c => c.TooltipText.StartsWith(title + " · "));
+            var reward = Descendants(room).OfType<PanelContainer>().Single(c => c.AccessibilityName.StartsWith(title + " · "));
             return ((StyleBoxFlat)reward.GetThemeStylebox("panel")).BorderColor;
         }
         var compass = Descendants(screen).OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic0_GOLDEN_COMPASS");
@@ -838,28 +853,19 @@ public static class Probe
         await Hover(cocoaRelic, "ancient-relic-reverse");
         CheckRoundedHighlight(compass);
         var unusedShop = await CocoaRoom(0, 4, "unused-shop-removal");
-        var service = Descendants(unusedShop).OfType<TextureRect>().Single(t => t.TooltipText == "Removal");
+        var service = Descendants(unusedShop).OfType<TextureRect>().Single(t => t.AccessibilityName == "Removal");
         Check(service.Texture.ResourcePath.EndsWith("merchant_room/card_removal_00.png") && service.Size.X == service.Size.Y &&
             service.Size.X == 92, "an unused shop removal uses the gold merchant token at shop-card width");
         var paidShop = await CocoaRoom(2, 3, "purchased-shop-removal");
-        var shopRemoval = Descendants(paidShop).OfType<PanelContainer>().Single(c => c.TooltipText == "Strike · removed");
+        var shopRemoval = Descendants(paidShop).OfType<PanelContainer>().Single(c => c.AccessibilityName == "Strike · removed");
         Check(Descendants(shopRemoval).OfType<NCard>().Count() == 1 && Descendants(shopRemoval).Any(c => c.Name == "TrashMark") &&
             ((StyleBoxFlat)shopRemoval.GetThemeStylebox("panel")).BorderColor == new Color("626d7a"), "a purchased shop removal shows the card once with a gray frame and trash icon");
-        var discards = Descendants(paidShop).OfType<PanelContainer>().Where(c => c.TooltipText is "Dexterity Potion · removed" or "Attack Potion · removed").ToArray();
+        var discards = Descendants(paidShop).OfType<PanelContainer>().Where(c => c.AccessibilityName is "Dexterity Potion · removed" or "Attack Potion · removed").ToArray();
         Check(discards.Length == 2 && discards.All(c => Descendants(c).Any(n => n.Name == "TrashMark") &&
             ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor == new Color("626d7a")), "discarded potions share the removed card's gray frame and trash mark");
-        void CheckTrashCorner(PanelContainer frame)
-        {
-            var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
-            var corner = trash.GetParent<Control>().GetGlobalRect().End;
-            var isCard = Descendants(frame).OfType<NCard>().Any();
-            var expected = isCard ? corner - new Vector2(0, 9) : corner;
-            Check(trash.Size == new Vector2(18, 18) && trash.GetGlobalRect().GetCenter().DistanceTo(expected) <= 1,
-                "the trash icon overlaps the right border and stays above a removed card's bottom edge");
-        }
         foreach (var frame in discards.Append(shopRemoval)) CheckTrashCorner(frame);
         var hopper = await CocoaRoom(1, 1, "hopper-removals");
-        var removed = Descendants(hopper).OfType<PanelContainer>().Single(c => c.TooltipText == "Stampede+ · removed");
+        var removed = Descendants(hopper).OfType<PanelContainer>().Single(c => c.AccessibilityName == "Stampede+ · removed");
         Check(Descendants(removed).OfType<NCard>().Single().Model!.Title == "Stampede+" &&
             ((StyleBoxFlat)removed.GetThemeStylebox("panel")).BorderColor == new Color("626d7a") &&
             Descendants(removed).Any(c => c.Name == "TrashMark"), "Hopper shows the removed upgraded card with a gray border and trash icon");
@@ -868,16 +874,16 @@ public static class Probe
         Check(RewardBorder(prism, "Strength Potion") == new Color("99df9e") && RewardBorder(prism, "Vambrace") == new Color("99df9e"),
             "Infested Prism marks the taken potion green and marks the taken relic green");
         var delta = Descendants(prism).Single(c => c.Name == "PotionChanges");
-        Check(Descendants(delta).OfType<TextureRect>().Select(t => t.TooltipText).SequenceEqual(new[] { "Stable Serum" }) &&
-            Descendants(Descendants(prism).Single(c => c.Name == "RoomRewards")).OfType<TextureRect>().Any(t => t.TooltipText == "Strength Potion"),
+        Check(Descendants(delta).OfType<TextureRect>().Select(t => t.AccessibilityName).SequenceEqual(new[] { "Stable Serum" }) &&
+            Descendants(Descendants(prism).Single(c => c.Name == "RoomRewards")).OfType<TextureRect>().Any(t => t.AccessibilityName == "Strength Potion"),
             "Infested Prism folds only the used potion into the belt column and keeps the acquired potion with rewards");
         var future = await CocoaRoom(1, 13, "future-potions");
         Check(!Descendants(future).OfType<Label>().Any(l => l.Text == "Card reward skipped") &&
             Descendants(future).OfType<Label>().Count(l => l.Name == "SkippedReward" && l.GetThemeColor("font_color") == new Color("aeb7c4") &&
                 l.AnchorRight == 1 && l.AnchorBottom == 1 && l.AnchorLeft == 1 && l.AnchorTop == 1) == 3 &&
             Descendants(future).OfType<Label>().Single(l => l.Text == "Traded").GetParent().GetChildren()
-                .OfType<TextureRect>().Single().TooltipText == "Strength Potion" &&
-            !Descendants(future).OfType<Control>().Any(c => c.TooltipText == "Discard / remove"),
+                .OfType<TextureRect>().Single().AccessibilityName == "Strength Potion" &&
+            !Descendants(future).OfType<Control>().Any(c => c.AccessibilityName == "Discard / remove"),
             "The Future of Potions distinguishes the actual trade from the skipped card reward");
         Check(Descendants(future).OfType<Control>().Where(c => c.HasMeta("outcome") && c.GetMeta("outcome").AsString() == "skipped" && Descendants(c).OfType<NCard>().Any())
             .All(c => ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor.A == 0 &&
@@ -889,7 +895,7 @@ public static class Probe
         await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0"), "alternate-ancient");
         var path = Descendants(Tree.Root).OfType<Control>().Where(c => (c.Name == "RoomPanel0" || c.Name == "RoomPanel1") && c.IsVisibleInTree()).ToArray();
         Check(path.All(p => !Descendants(p).OfType<Label>().Any(l => l.Text == "Ancient")) && path.Length == 2 && new[] { "Golden Compass", "Very Hot Cocoa" }.Select((relic, side) =>
-            Descendants(path.Single(c => c.Name == $"RoomPanel{side}")).OfType<PanelContainer>().Any(c => c.TooltipText == relic + " · success")).All(ok => ok),
+            Descendants(path.Single(c => c.Name == $"RoomPanel{side}")).OfType<PanelContainer>().Any(c => c.AccessibilityName == relic + " · success")).All(ok => ok),
             "Tezcatara shows the different chosen relics side by side");
 
     }
@@ -971,12 +977,20 @@ public static class Probe
         }
     }
 
+    private static void CheckTrashCorner(PanelContainer frame)
+    {
+        var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
+        var corner = trash.GetParent<Control>().GetGlobalRect().End;
+        Check(trash.Size == new Vector2(18, 18) && trash.GetGlobalRect().GetCenter().DistanceTo(corner - new Vector2(0, 9)) <= 1,
+            "the trash icon overlaps the right border without extending below the item");
+    }
+
     private static void CheckCompactHp(Control panel, bool maxOnly)
     {
-        var totals = Descendants(panel).OfType<TextureRect>().Where(t => t.TooltipText == "HP")
+        var totals = Descendants(panel).OfType<TextureRect>().Where(t => t.AccessibilityName == "HP")
             .Select(t => t.GetParent().GetChild(1).GetChildren().OfType<Label>().ToArray()).ToArray();
         var reason = maxOnly ? "Max HP gained" : "Damage";
-        var changes = Descendants(panel).OfType<Label>().First(l => l.TooltipText == reason).GetParent<Control>();
+        var changes = Descendants(panel).OfType<Label>().First(l => l.AccessibilityName == reason).GetParent<Control>();
         Check(totals.Length == 2 && totals.All(parts => parts.Length == 3 && parts.All(l => l.Size.X == l.GetMinimumSize().X)
             && Math.Abs(parts[maxOnly ? 2 : 0].GetGlobalRect().GetCenter().X - changes.GetGlobalRect().GetCenter().X) <= 1),
             $"{reason} alone keeps both HP fractions compact and the changes centered below their value");
@@ -1008,7 +1022,7 @@ public static class Probe
             "rerolled choices remain visible as their own offer");
         var four = grids.Single(g => g.GetChildCount() == 4);
         Check(four.GetChildren().Cast<Control>().Select(c => c.GlobalPosition.Y).Distinct().Count() == 1 &&
-            four.GetGlobalRect().End.X <= panel.GetGlobalRect().End.X && Descendants(panel).OfType<TextureRect>().Any(t => t.TooltipText.Contains("Pael")),
+            four.GetGlobalRect().End.X <= panel.GetGlobalRect().End.X && Descendants(panel).OfType<TextureRect>().Any(t => t.AccessibilityName.Contains("Pael")),
             "four card faces fit on one row and the sacrifice shows Pael's Wing");
         await Screenshot("synthetic-reroll");
         panel.QueueFree();
@@ -1037,7 +1051,7 @@ public static class Probe
         CheckCompactHp(panel, maxOnly: true);
         var stockCells = Descendants(panel).OfType<PanelContainer>().Where(c => c.HasMeta("outcome")).ToArray();
         Check(stockCells.Count(c => c.GetMeta("outcome").AsString() == "bought") == bought &&
-            stockCells.All(c => !c.TooltipText.Contains("failed")), "failed attempts neither mark stock nor hide a successful purchase");
+            stockCells.All(c => !c.AccessibilityName.Contains("failed")), "failed attempts neither mark stock nor hide a successful purchase");
         var strip = Descendants(panel).OfType<ScrollContainer>().Single(c => c.Name == "CourierStock");
         Check(strip.GetChild<HBoxContainer>(0).GetChildCount() == 2, "Courier replacements occupy one row apart from the initial shelves");
         panel.QueueFree();

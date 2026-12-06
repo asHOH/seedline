@@ -412,7 +412,7 @@ internal sealed partial class RunComparisonScreen
                 var center = outline.GetTransform() * (outline.Size / 2);
                 outline.PivotOffset = outline.Size / 2;
                 outline.Position = center - outline.PivotOffset;
-                outline.Scale *= 1.25f;
+                outline.Scale *= 1.19f;
             }
             foreach (var entry in entries)
                 maps.Add(new(entry.Side, Floor(entry.Run, entry.Index), node, matches[entry.Side][(act, entry.Index)]));
@@ -602,6 +602,7 @@ internal sealed partial class RunComparisonScreen
             var model = models[index];
             model.Owner = owner;
             var holder = NRelicBasicHolder.Create(model)!;
+            holder.AddToGroup(NoComparisonHoverTip);
             frame.AddChild(holder);
             holder.Name = $"Relic{side}_{model.Id.Entry}";
             var ancientAct = ancientChoices.Where(c => c.TextKey == model.Id.Entry && c.Floor == model.FloorAddedToDeck)
@@ -643,16 +644,8 @@ internal sealed partial class RunComparisonScreen
             frame.AddChild(entry);
             var item = new ItemNode(side, model.Id.ToString(), frame, floors);
             items.Add(item);
-            entry.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ =>
-            {
-                HighlightItem(item);
-                NHoverTipSet.CreateAndShow(entry, new CardHoverTip(model), side == 0 ? HoverTipAlignment.Left : HoverTipAlignment.Right);
-            }));
-            entry.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ =>
-            {
-                NHoverTipSet.Remove(entry);
-                ResetHighlights();
-            }));
+            entry.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightItem(item)));
+            entry.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
             entry.Connect(NDeckHistoryEntry.SignalName.Clicked, Callable.From<NDeckHistoryEntry>(_ =>
                 NGame.Instance!.GetInspectCardScreen().Open(models, models.IndexOf(model))));
         }
@@ -766,10 +759,10 @@ internal sealed partial class RunComparisonScreen
         return gutter;
     }
 
-    private static TextureRect Icon(Texture2D texture, string tooltip) => new()
+    private static TextureRect Icon(Texture2D texture, string accessibleName) => new()
     {
         Texture = texture,
-        TooltipText = tooltip,
+        AccessibilityName = accessibleName,
         CustomMinimumSize = new(28, 28),
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
@@ -799,10 +792,10 @@ internal sealed partial class RunComparisonScreen
         return flame;
     }
 
-    private static HBoxContainer Metric(string icon, string value, string tooltip, Color color)
+    private static HBoxContainer Metric(string icon, string value, string accessibleName, Color color)
     {
         var row = Row(5);
-        row.AddChild(Icon(GD.Load<Texture2D>($"res://images/atlases/ui_atlas.sprites/top_bar/{icon}.tres"), tooltip));
+        row.AddChild(Icon(GD.Load<Texture2D>($"res://images/atlases/ui_atlas.sprites/top_bar/{icon}.tres"), accessibleName));
         row.AddChild(Text(value, 23, color));
         return row;
     }
@@ -882,6 +875,15 @@ internal sealed partial class RunComparisonScreen
         var button = new Godot.Button { Text = text, Name = name, CustomMinimumSize = new(150, 38), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
         StyleButton(button);
         return button;
+    }
+
+    // Native relic and potion holders create their own tips in OnFocus. Keep their focus behavior and clicks.
+    private static readonly StringName NoComparisonHoverTip = new("SeedlineNoComparisonHoverTip");
+
+    [HarmonyPatch(typeof(NHoverTipSet), nameof(NHoverTipSet.CreateAndShow), [typeof(Control), typeof(IEnumerable<IHoverTip>), typeof(HoverTipAlignment)])]
+    private static class NativeComparisonHoverTip
+    {
+        private static bool Prefix(Control owner) => !owner.IsInGroup(NoComparisonHoverTip);
     }
 
     [HarmonyPatch(typeof(NRunHistory), nameof(NRunHistory._Ready))]

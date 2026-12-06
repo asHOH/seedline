@@ -20,6 +20,7 @@ namespace Seedline;
 internal sealed partial class RunComparisonScreen
 {
     private const int RewardIconSize = 46;
+    private const int PotionChangeSize = 21;
     private static readonly Color Gain = new("99df9e");
     private static readonly Color Loss = new("ff8a84");
     private static readonly Color ImageTint = new(1, 1, 1, .85f);
@@ -195,7 +196,7 @@ internal sealed partial class RunComparisonScreen
         {
             var cell = new TextureRect { Name = "MonsterPortrait", CustomMinimumSize = PortraitSize, SelfModulate = ImageTint,
                 SizeFlagsVertical = Control.SizeFlags.ShrinkEnd, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TooltipText = monster.Title.GetFormattedText() };
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, AccessibilityName = monster.Title.GetFormattedText() };
             row.AddChild(cell);
             cells.Add(cell);
         }
@@ -376,7 +377,7 @@ internal sealed partial class RunComparisonScreen
                 }
                 else change = Text(sign + digits, 17, color);
                 change.MouseFilter = Control.MouseFilterEnum.Pass;
-                change.TooltipText = reason;
+                change.AccessibilityName = reason;
                 row.AddChild(change);
             }
             Change(hpChanges, -stats.DamageTaken, "Damage");
@@ -478,7 +479,7 @@ internal sealed partial class RunComparisonScreen
             if (finalBoss && !inFight) continue;
             var potion = SaveUtil.PotionOrDeprecated(id);
             var folded = inFight && potionChanges != null;
-            var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), folded ? 30 : RewardIconSize);
+            var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), folded ? PotionChangeSize : RewardIconSize);
             AddAction(Text("−", 20, Loss), icon, folded ? potionChanges : actions);
         }
         foreach (var offer in offers)
@@ -488,7 +489,7 @@ internal sealed partial class RunComparisonScreen
                 if ((bool?)entries[i]?["in_combat"] == true && (string?)entries[i]?["type"] == "potion" && RunComparisonOffer.ForItem(offer, i).Taken)
                 {
                     var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)entries[i]!["value"]!["id"]!));
-                    AddAction(Text("+", 20, Gain), RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : 30), potionChanges);
+                    AddAction(Text("+", 20, Gain), RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : PotionChangeSize), potionChanges);
                 }
         }
         foreach (var id in stats.PotionDiscarded)
@@ -594,10 +595,11 @@ internal sealed partial class RunComparisonScreen
             var row = Row(6);
             row.Name = $"RelicExchange{i}";
             row.AddChild(ChoiceMark(outcome.State == "unresolved" ? null : outcome.Taken));
-            row.AddChild(RelicIcon(item["original"]!));
+            var original = RelicIcon(item["original"]!);
+            row.AddChild(outcome.Taken ? Trashed(original, original.AccessibilityName) : Marked(original, "offered", original.AccessibilityName));
             row.AddChild(Text("→", 20, Muted));
             var reward = RelicIcon(item["value"]!);
-            row.AddChild(Marked(reward, outcome.State, reward.TooltipText));
+            row.AddChild(Marked(reward, outcome.State, reward.AccessibilityName));
             body.AddChild(row);
         }
     }
@@ -620,7 +622,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Control Marked(Control content, string outcome, string hint, bool reward = false)
     {
-        var frame = new PanelContainer { TooltipText = hint, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
+        var frame = new PanelContainer { AccessibilityName = hint, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
         frame.SetMeta("outcome", outcome);
         frame.MouseFilter = Control.MouseFilterEnum.Pass;
         var stroke = outcome switch
@@ -662,18 +664,18 @@ internal sealed partial class RunComparisonScreen
     private static Control RemovedCard(SerializableCard card, Player player, int width)
     {
         var face = MiniCard(card, player, width);
-        return Trashed(face, CardModel.FromSerializable(card).Title, raiseMark: true);
+        return Trashed(face, CardModel.FromSerializable(card).Title);
     }
 
-    private static Control Trashed(Control visual, string title, bool raiseMark = false)
+    private static Control Trashed(Control visual, string title)
     {
         var trash = TrashIcon();
         CornerMark(visual, trash, "TrashMark");
-        // Straddle the corner rather than placing a separate icon beyond the item.
+        // Overlap the right border without extending below a clipped row.
         trash.OffsetLeft = -9;
         trash.OffsetRight = 9;
-        trash.OffsetTop = raiseMark ? -18 : -9;
-        trash.OffsetBottom = raiseMark ? 0 : 9;
+        trash.OffsetTop = -18;
+        trash.OffsetBottom = 0;
         return Marked(visual, "trashed", $"{title} · removed");
     }
 

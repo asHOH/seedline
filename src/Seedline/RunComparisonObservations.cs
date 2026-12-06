@@ -24,11 +24,11 @@ internal sealed partial class RunComparisonScreen
         if (sharedEndpoints && side == 1 && edge.GetNodeOrNull<PanelContainer>("BootsUse0") is { } shared)
         {
             shared.Name = "SharedBootsUse";
-            shared.TooltipText = "Both runs used Winged Boots to reach this floor.";
+            shared.AccessibilityName = "Both runs used Winged Boots to reach this floor.";
             return;
         }
         const string hint = "Winged Boots used to reach this floor.";
-        var badge = new PanelContainer { Name = $"BootsUse{side}", TooltipText = hint, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var badge = new PanelContainer { Name = $"BootsUse{side}", AccessibilityName = hint, MouseFilter = Control.MouseFilterEnum.Ignore };
         badge.AddThemeStyleboxOverride("panel", ItemStyle());
         var icon = RoomIcon(ModelDb.Relic<WingedBoots>().Icon, hint, 17);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -157,6 +157,7 @@ internal sealed partial class RunComparisonScreen
         for (int i = 0; i < slots.Count; i++)
         {
             var holder = NPotionHolder.Create(isUsable: false);
+            holder.AddToGroup(NoComparisonHoverTip);
             holder.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
             holder.Size = new(60, 60);
             holder.Position = new(15 + 62 * i, 5);
@@ -214,7 +215,7 @@ internal sealed partial class RunComparisonScreen
         overlay.AddChild(toggle);
         var grid = hpCell.GetParent<GridContainer>();
         var hearts = grid.GetChildren().OfType<HBoxContainer>().SelectMany(metric => metric.GetChildren())
-            .OfType<TextureRect>().Where(icon => icon.TooltipText == "HP").ToArray();
+            .OfType<TextureRect>().Where(icon => icon.AccessibilityName == "HP").ToArray();
         void Align()
         {
             var first = hearts[0].GetGlobalRect().GetCenter();
