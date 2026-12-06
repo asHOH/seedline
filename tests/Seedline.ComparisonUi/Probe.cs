@@ -685,6 +685,16 @@ public static class Probe
                 .GetChildren().OfType<PanelContainer>().Single(c => c.TooltipText.StartsWith(title + " · "));
             return ((StyleBoxFlat)reward.GetThemeStylebox("panel")).BorderColor;
         }
+        var hopper = await CocoaRoom(1, 1, "hopper-removals");
+        var removals = Descendants(hopper).OfType<HBoxContainer>()
+            .Where(r => r.GetChildCount() == 2 && r.GetChild(0) is Label { Text: "−" }).ToArray();
+        var signs = removals.Select(r => r.GetChild<Label>(0)).ToArray();
+        Check(signs.Length == 2 && removals.Any(r => r.GetChild(1) is TextureRect { TooltipText: "Skill Potion" }) &&
+            removals.Any(r => r.GetChild(1) is Label { Text: "Stampede+" }) &&
+            signs.All(l => l.GetThemeFontSize("font_size") == 20 && l.GetThemeFont("font") == signs[0].GetThemeFont("font") &&
+                l.GetThemeColor("font_color") == signs[0].GetThemeColor("font_color") &&
+                Math.Abs(l.GetGlobalRect().GetCenter().Y - signs[0].GetGlobalRect().GetCenter().Y) <= 1),
+            "the used potion and removed Stampede+ have matching minus signs on the same centerline");
         var prism = await CocoaRoom(1, 12, "prism-potion");
         Check(RewardBorder(prism, "Strength Potion") == new Color("99df9e") && RewardBorder(prism, "Vambrace") == new Color("99df9e"),
             "Infested Prism marks the taken potion green and marks the taken relic green");

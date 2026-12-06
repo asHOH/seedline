@@ -375,27 +375,38 @@ internal sealed partial class RunComparisonScreen
         var actions = new HFlowContainer();
         body.AddChild(actions);
         void Symbol(string text, Color color) => actions.AddChild(Text(text, 20, color));
-        void Relic(ModelId id, string outcome)
+        void AddAction(Control marker, Control item)
+        {
+            var change = Row(4);
+            marker.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            change.AddChild(marker);
+            change.AddChild(item);
+            actions.AddChild(change);
+        }
+        void Removed(Control item) => AddAction(Text("−", 20, Loss), item);
+
+        foreach (var id in stats.PotionUsed)
+        {
+            var potion = SaveUtil.PotionOrDeprecated(id);
+            Removed(RoomIcon(potion.Image, potion.Title.GetFormattedText(), RewardIconSize));
+        }
+        foreach (var id in stats.PotionDiscarded)
+        {
+            var potion = SaveUtil.PotionOrDeprecated(id);
+            var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), RewardIconSize);
+            AddAction(tradedPotions.Remove(id.ToString()) ? Text("Traded", 17, Muted) : TrashIcon(), icon);
+        }
+        foreach (var id in stats.RelicsRemoved)
         {
             var relic = SaveUtil.RelicOrDeprecated(id);
-            actions.AddChild(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), outcome, outcome));
+            Removed(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", "removed"));
         }
-        foreach (var (ids, discard) in new[] { (stats.PotionUsed, false), (stats.PotionDiscarded, true) })
-            foreach (var id in ids)
-            {
-                var change = Row(0);
-                var potion = SaveUtil.PotionOrDeprecated(id);
-                if (discard && tradedPotions.Remove(id.ToString())) change.AddChild(Text("Traded", 17, Muted));
-                else change.AddChild(discard ? TrashIcon() : Text("−", 24, Loss));
-                change.AddChild(RoomIcon(potion.Image, potion.Title.GetFormattedText(), RewardIconSize));
-                actions.AddChild(change);
-            }
-        foreach (var id in stats.RelicsRemoved) { Symbol("−", Loss); Relic(id, "removed"); }
         foreach (var id in stats.UpgradedCards) Symbol("↑ " + SaveUtil.CardOrDeprecated(id).Title, Gain);
         foreach (var id in stats.DowngradedCards) Symbol("↓ " + SaveUtil.CardOrDeprecated(id).Title, Loss);
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
-                Symbol("− " + CardModel.FromSerializable(card).Title, Loss);
+                Removed(Text(CardModel.FromSerializable(card).Title, 20, Loss));
         foreach (var card in stats.CardsTransformed)
             Symbol($"{CardModel.FromSerializable(card.OriginalCard).Title} → {CardModel.FromSerializable(card.FinalCard).Title}", Muted);
         foreach (var card in stats.CardsEnchanted) Symbol($"{CardModel.FromSerializable(card.Card).Title} · {SaveUtil.EnchantmentOrDeprecated(card.Enchantment).Title.GetFormattedText()}", Blue);
