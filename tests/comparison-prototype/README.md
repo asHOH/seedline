@@ -4,7 +4,7 @@ Open **Run History → Compare runs**, replacing the disabled Share button. Sele
 
 None of the real fixtures owns Winged Boots. A synthetic fixture tests its saved-use counter; use floors aren't recorded.
 
-This prototype does not yet show unchosen offers or explain reward differences. Localization, controller navigation and other aspect ratios still need work.
+Room details show signed changes and ending totals, recorded card faces and shop shelves. Green outlines mark taken items, blue marks rerolls, and red marks failed acquisitions. Courier replacements share a separate row. Potion belts and explanations of reward differences remain deferred. Localization, controller navigation and other aspect ratios still need work.
 
 ## Real records
 
@@ -31,4 +31,4 @@ Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checko
 
 Add `-KeepOpen` to leave the comparison open after the checks for manual inspection.
 
-[History entry](screenshots/history-entry.png) · [Overview](screenshots/overview.png) · [Selector menu](screenshots/selector-menu.png) · [Swap hover](screenshots/swap-hover.png) · [Room hover](screenshots/map-hover.png) · [Shared room](screenshots/shared-room-hover.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)
+[History entry](screenshots/history-entry.png) · [Overview](screenshots/overview.png) · [Selector menu](screenshots/selector-menu.png) · [Swap hover](screenshots/swap-hover.png) · [Room hover](screenshots/map-hover.png) · [Shop shelves](screenshots/shop-hover.png) · [Four-card reroll and Pael's Wing (synthetic)](screenshots/synthetic-reroll.png) · [Shared room](screenshots/shared-room-hover.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)

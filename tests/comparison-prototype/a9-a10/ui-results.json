@@ -50,7 +50,8 @@
     "first boss hover preserves both histories",
     "second-boss-hover screenshot",
     "hover shows exactly 1 room histories",
-    "run 1 floor 49 shows the saved floor, HP and gold in one icon row",
+    "floor 49 and translucent resolved node icon lead run 1 history",
+    "floor 49 shows signed changes above the saved totals",
     "run 1 floor 49 uses a translucent box and muted run-colored edge",
     "comparison does not modify histories"
   ]
