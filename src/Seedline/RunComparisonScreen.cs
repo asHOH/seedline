@@ -439,11 +439,17 @@ internal sealed class RunComparisonScreen
         foreach (var (run, side) in new[] { (a, 0), (b, 1) })
         {
             var index = side == 0 ? indexA : indexB;
-            var column = Column(3);
-            tip.AddChild(column);
-            column.AddChild(Text(side == 0 ? "A" : "B", 22, side == 0 ? Gold : Blue));
-            column.AddChild(NMapPointHistoryHoverTip.Create(run.History.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1,
-                run.History.Players[0].Id, run.History.MapPointHistory[act][index], run.History.GameMode));
+            var room = NMapPointHistoryHoverTip.Create(run.History.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1,
+                run.History.Players[0].Id, run.History.MapPointHistory[act][index], run.History.GameMode);
+            room.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+            tip.AddChild(room);
+            var color = side == 0 ? Gold : Blue;
+            var backdrop = new Godot.Panel { MouseFilter = Control.MouseFilterEnum.Ignore };
+            backdrop.AddThemeStyleboxOverride("panel", Panel(Ink.Lerp(color, .17f), color, 2));
+            var nativeBg = room.GetNode<Control>("Bg");
+            nativeBg.Hide();
+            room.AddChild(backdrop);
+            room.MoveChild(backdrop, nativeBg.GetIndex());
         }
         Callable.From(() =>
         {
@@ -556,10 +562,14 @@ internal sealed class RunComparisonScreen
     private void HighlightItem(ItemNode selected)
     {
         ResetHighlights();
-        foreach (var item in items.Where(i => i.Id == selected.Id))
+        var matching = items.Where(i => i.Id == selected.Id).ToArray();
+        foreach (var item in matching) Highlight(item);
+        var acquisitions = maps.Where(m => matching.Any(i => i.Side == m.Side && i.Floors.Contains(m.Floor)));
+        foreach (var group in acquisitions.GroupBy(m => m.Node))
         {
-            Highlight(item);
-            foreach (var map in maps.Where(m => m.Side == item.Side && item.Floors.Contains(m.Floor))) map.Node.Highlight();
+            var side = group.First().Side;
+            group.Key.GetNode<TextureRect>("%Outline").SelfModulate = group.Any(m => m.Side != side) ? Colors.White : side == 0 ? Gold : Blue;
+            group.Key.Highlight();
         }
     }
 
@@ -568,7 +578,11 @@ internal sealed class RunComparisonScreen
 
     private void ResetHighlights()
     {
-        foreach (var node in maps.Select(m => m.Node).Distinct()) node.Unhighlight();
+        foreach (var node in maps.Select(m => m.Node).Distinct())
+        {
+            node.GetNode<TextureRect>("%Outline").SelfModulate = Colors.White;
+            node.Unhighlight();
+        }
         foreach (var item in items) item.Frame.AddThemeStyleboxOverride("panel", ItemStyle());
     }
 

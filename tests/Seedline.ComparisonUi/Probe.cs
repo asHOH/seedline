@@ -159,21 +159,28 @@ public static class Probe
             await Hover(upper, "different-resolution-hover");
             await Hover(all.OfType<NMapPointHistoryEntry>().First(c => c.Name.ToString() == "Map0_0_6"), "map-hover");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_15"), "shared-room-hover");
-            Check(Descendants(Tree.Root).OfType<NMapPointHistoryHoverTip>().Count(c => c.IsVisibleInTree()) == 2, "shared campfire hover preserves both room histories");
+            var rooms = Descendants(Tree.Root).OfType<NMapPointHistoryHoverTip>().Where(c => c.IsVisibleInTree()).OrderBy(c => c.GlobalPosition.X).ToArray();
+            Check(rooms.Length == 2, "shared campfire hover preserves both room histories");
+            var backgrounds = rooms.Select(r => (StyleBoxFlat)r.GetChildren().OfType<Panel>().Single(p => p.IsVisibleInTree()).GetThemeStylebox("panel")).ToArray();
+            Check(backgrounds[0].BorderColor == new Color("dfbb72") && backgrounds[1].BorderColor == new Color("82cbd8") &&
+                backgrounds[0].BgColor.R > backgrounds[0].BgColor.B && backgrounds[1].BgColor.B > backgrounds[1].BgColor.R &&
+                !Descendants(rooms[0].GetParent()).OfType<Label>().Any(l => l.Text is "A" or "B"), "room details distinguish runs by background and border without letter labels");
             Move(new(20, 20));
             var scroll = all.OfType<ScrollContainer>().Single(c => c.Name == "ComparisonScroll");
-            var relic = all.OfType<NClickableControl>().First(c => c.Name.ToString().StartsWith("Relic0_") && !c.Name.ToString().Contains("BURNING_BLOOD"));
+            var relic = all.OfType<NClickableControl>().Single(c => c.Name == "Relic0_BOOK_OF_FIVE_RINGS");
             scroll.EnsureControlVisible(relic); await Delay(.5);
             await Hover(relic, "relic-hover");
             CheckRoundedHighlight(relic);
+            CheckRunOutlines(all, "Map0_0_9", "Map1_0_6", "Book of Five Rings");
             relic.ForceClick(); await Delay(.5);
             Check(NGame.Instance.GetInspectRelicScreen().IsVisibleInTree(), "relic click opens native inspector");
             NGame.Instance.GetInspectRelicScreen().Close(); await Delay(.5);
             Move(new(20, 20));
-            var card = all.OfType<NDeckHistoryEntry>().First(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("RAMPAGE"));
+            var card = all.OfType<NDeckHistoryEntry>().Single(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("UNRELENTING"));
             scroll.EnsureControlVisible(card); await Delay(.5);
             await Hover(card, "card-hover");
             CheckRoundedHighlight(card);
+            CheckRunOutlines(all, "Map0_1_11", "Map0_1_7", "Unrelenting on two shared nodes");
             card.ForceClick(); await Delay(.5);
             Check(NGame.Instance.GetInspectCardScreen().IsVisibleInTree(), "card click opens native inspector");
             NGame.Instance.GetInspectCardScreen().Close(); await Delay(.5);
@@ -230,6 +237,16 @@ public static class Probe
         }
         Write("passed");
         Tree.Quit();
+    }
+    private static void CheckRunOutlines(Node[] all, string leftNode, string rightNode, string item)
+    {
+        foreach (var (name, color) in new[] { (leftNode, "dfbb72"), (rightNode, "82cbd8") })
+        {
+            var node = all.OfType<NMapPointHistoryEntry>().Single(n => n.Name == name);
+            var outline = node.GetNode<TextureRect>("%Outline");
+            Check(outline.IsVisibleInTree() && outline.SelfModulate == new Color(color) && outline.Modulate.R > .9f &&
+                node.GetNode<TextureRect>("%Icon").Scale.X > 1, $"{item} highlights {name} in its acquiring run's color");
+        }
     }
     private static void CheckRoundedHighlight(Control item)
     {
