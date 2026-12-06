@@ -46,7 +46,7 @@ Hover floor 8 of the enhanced run to see [entry and victory belts](observations/
 
 Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the prototype, loads copies of the fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. Capture runs on a private Windows desktop and sends pointer events to the game viewport, so you can keep using your monitor and cursor. It does not alter installed mods or player saves.
 
-Add `-KeepOpen` to open the selected pair in a normal window after the background checks pass. The visible window does not replay the screenshot interactions.
+Add `-KeepOpen` to open the selected pair in a normal window after the background checks pass. It opens centered in the primary monitor’s usable area with its title bar in reach. The visible window does not replay the screenshot interactions.
 
 For the map swipe benchmark, use `-FixtureDir tests/comparison-prototype/boots-compass/histories -Scenario sweep`. It sends 51 pointer moves across shared Act 1 nodes, one per rendered frame, and checks that the last node opens both panels. On the same host, synchronous pointer handling went from 37.75 to 0.82 ms at the median and from 102.04 to 1.67 ms at p95. These timings exclude the final settled panel build.
 

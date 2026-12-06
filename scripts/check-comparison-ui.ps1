@@ -74,6 +74,9 @@ try {
 if ($KeepOpen) {
     $settings = Join-Path $settingsDir 'settings.save'
     $manual = Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json -AsHashtable
+    # The private renderer can save a client origin of (0, 0), leaving the title bar offscreen.
+    $manual.target_display = -1
+    $manual.window_position = @{ X = -1; Y = -1 }
     $manual.window_size = @{ X = 1280; Y = 720 }
     $manual.limit_fps_in_background = $true
     $manual | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $settings

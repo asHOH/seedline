@@ -88,6 +88,18 @@ public static class Probe
         await Screenshot(name);
         if (control is NClickableControl clickable) Check(clickable.Get("IsFocused").AsBool(), name + " receives pointer hover at " + control.GetGlobalRect());
     }
+    private static void PlaceInspectionWindow(Window window)
+    {
+        var work = DisplayServer.ScreenGetUsableRect(DisplayServer.GetPrimaryScreen());
+        var frame = window.GetSizeWithDecorations() - window.Size;
+        var available = work.Size - frame - new Vector2I(32, 32);
+        var scale = Math.Min(1f, Math.Min((float)available.X / window.Size.X, (float)available.Y / window.Size.Y));
+        if (scale < 1f) window.Size = (Vector2I)((Vector2)window.Size * scale);
+
+        var clientOffset = window.Position - window.GetPositionWithDecorations();
+        window.Position = work.Position + (work.Size - window.GetSizeWithDecorations()).Max(Vector2I.Zero) / 2 + clientOffset;
+    }
+
     private static async Task Run()
     {
         bool manual = System.Environment.GetEnvironmentVariable("COMPARISON_INSPECT") == "1";
@@ -95,6 +107,7 @@ public static class Probe
         try
         {
             await NGame.Instance!.GameStartupComplete;
+            if (manual) PlaceInspectionWindow(Tree.Root);
             await Delay(1);
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
