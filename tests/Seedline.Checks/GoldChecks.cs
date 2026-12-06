@@ -247,15 +247,16 @@ public static partial class Checks
         time.NowMs += 250;
         manager.IsPaused = true;
         time.NowMs += 5000;
+        Assert(live.Clock.Milliseconds == 17375, "the comparison clock keeps counting while the pause menu is open");
         manager.IsPaused = false;
         time.NowMs += 500;
         await SaveManager.Instance.SaveRun(room, saveProgress: false);
         var checkpoint = SaveManager.Instance.LoadRunSave().SaveData!;
         var firstTiming = parent == null ? $"[0,{checkpoint.RunTime}]" : "0";
-        var firstMs = parent == null ? "[[12125,12875]]" : "[12125]";
+        var firstMs = parent == null ? "[[12125,17875]]" : "[12125]";
         var savedComparison = RunCheckpoints.Require(checkpoint).Comparison;
-        Assert(savedComparison.CheckpointMilliseconds == 12875 && savedComparison.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs &&
-            live.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs, "victory saves one precise active-time sample, excluding pauses");
+        Assert(savedComparison.CheckpointMilliseconds == 17875 && savedComparison.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs &&
+            live.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs, "victory saves elapsed time including the five-second pause");
         var belts = RunCheckpoints.Require(checkpoint).Comparison.ToJson()["potion_belts"]!.AsArray();
         Assert(belts.Count == 1 && belts[0]![0]!.GetValue<int>() == 1 && belts[0]![1]!.GetValue<string>() == "victory" &&
             belts[0]![2]!.AsArray().Count == run.Players[0].MaxPotionCount,
@@ -282,7 +283,7 @@ public static partial class Checks
                 var history = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializationUtility.ToJson(recordedHistory!))!;
                 var times = history[RunHistoryLabels.ComparisonName]!["floor_times"]!.AsArray();
                 Assert(history[RunHistoryLabels.ComparisonName]!["floor_times_ms"]!.ToJsonString() == firstMs &&
-                    history[RunHistoryLabels.ComparisonName]!["elapsed_ms"]!.GetValue<long>() == 28375,
+                    history[RunHistoryLabels.ComparisonName]!["elapsed_ms"]!.GetValue<long>() == 33375,
                     "the last floor retains the run-end sample, including 15500 ms after victory");
                 Assert(System.Text.Json.Nodes.JsonNode.DeepEquals(history[RunHistoryLabels.ComparisonName]!["potion_belts"], belts),
                     "history creation preserves the victory belt without recording a new checkpoint");
@@ -299,9 +300,9 @@ public static partial class Checks
             run = RunState.FromSerializable(save);
             await manager.SetUpSavedSingleplayer(run, save);
             var resumed = RunCheckpoints.Require(run).Comparison;
-            Assert(resumed.CheckpointMilliseconds == null && resumed.Clock!.Milliseconds >= 12875 &&
+            Assert(resumed.CheckpointMilliseconds == null && resumed.Clock!.Milliseconds >= 17875 &&
                 resumed.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs &&
-                RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.CheckpointMilliseconds == 12875,
+                RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.CheckpointMilliseconds == 17875,
                 "ordinary and event combat reloads restore the precise clock without advancing the checkpoint");
             LocalContext.NetId = manager.NetService.NetId;
             var restoredRoom = CombatRoom.FromSerializable(save.PreFinishedRoom!, run);
@@ -346,7 +347,7 @@ public static partial class Checks
                 var nextComparison = RunCheckpoints.Require(next).Comparison;
                 if (parent == null)
                     Assert(nextComparison.ToJson()["floor_times_ms"]![1]!.GetValue<long>() == nextComparison.CheckpointMilliseconds &&
-                        nextComparison.CheckpointMilliseconds >= 12875, "new floor entry continues the restored millisecond clock");
+                        nextComparison.CheckpointMilliseconds >= 17875, "new floor entry continues the restored millisecond clock");
                 else
                     Assert(nextComparison.CheckpointMilliseconds == null && nextComparison.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs,
                         "a clockless capture saves whole seconds and the belt without reusing the reload timestamp");

@@ -1,22 +1,13 @@
 namespace Seedline;
 
-// Monotonic active play time for comparison records only.
-internal sealed class ComparisonClock(long checkpointMilliseconds, TimeProvider time)
+// Elapsed run time for comparison records, including time in the pause menu.
+internal sealed class ComparisonClock(long checkpointMilliseconds, TimeProvider time, bool won = false)
 {
-    private TimeSpan active;
-    private long? started;
+    private readonly long started = time.GetTimestamp();
+    private long? victoryMilliseconds = won ? checkpointMilliseconds : null;
 
-    internal long Milliseconds => checkpointMilliseconds +
-        (active + (started is long start ? time.GetElapsedTime(start) : TimeSpan.Zero)).Ticks / TimeSpan.TicksPerMillisecond;
+    internal long Milliseconds => victoryMilliseconds ??
+        checkpointMilliseconds + time.GetElapsedTime(started).Ticks / TimeSpan.TicksPerMillisecond;
 
-    internal void SetRunning(bool running)
-    {
-        if (running)
-            started ??= time.GetTimestamp();
-        else if (started is long start)
-        {
-            active += time.GetElapsedTime(start);
-            started = null;
-        }
-    }
+    internal void FreezeAtVictory() => victoryMilliseconds ??= Milliseconds;
 }

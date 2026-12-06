@@ -95,29 +95,22 @@ internal static class ComparisonLifecycle
         private static void Postfix(RunManager __instance, long runTime)
         {
             if (CurrentComparison(__instance) is not { } state) return;
-            state.Clock = new ComparisonClock(state.CheckpointMilliseconds ?? runTime * 1000, TimeProvider.System);
+            state.Clock = new ComparisonClock(state.CheckpointMilliseconds ?? runTime * 1000, TimeProvider.System, __instance.WinTime > 0);
             state.CheckpointMilliseconds = null;
-            UpdateClock(__instance);
         }
     }
 
     private static ComparisonState? CurrentComparison(RunManager manager) =>
         manager.DebugOnlyGetState() is { } run ? RunCheckpoints.Find(run)?.Comparison : null;
 
-    [HarmonyPatch]
-    private static class ClockTransitions
+    [HarmonyPatch(typeof(RunManager), nameof(RunManager.WinTime), MethodType.Setter)]
+    private static class FinalVictory
     {
-        private static IEnumerable<MethodBase> TargetMethods() =>
-        [
-            AccessTools.PropertySetter(typeof(RunManager), nameof(RunManager.IsPaused)),
-            AccessTools.PropertySetter(typeof(RunManager), nameof(RunManager.WinTime))
-        ];
-
-        private static void Postfix(RunManager __instance) => UpdateClock(__instance);
+        private static void Postfix(RunManager __instance)
+        {
+            if (__instance.WinTime > 0) CurrentComparison(__instance)?.Clock?.FreezeAtVictory();
+        }
     }
-
-    private static void UpdateClock(RunManager manager) =>
-        CurrentComparison(manager)?.Clock?.SetRunning(!manager.IsPaused && manager.WinTime <= 0);
 
     [HarmonyPatch]
     private static class FloorCheckpoint

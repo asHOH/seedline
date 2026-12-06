@@ -334,11 +334,11 @@ public static partial class Checks
             legacy["run_time"] = 73;
             var secondsOnly = RunCheckpoints.Decode(legacy.ToJsonString(), ancientSave.SchemaVersion);
             run = RunState.FromSerializable(secondsOnly);
-            RunManager.Instance.IsPaused = true;
+            var beforeLoad = TimeProvider.System.GetTimestamp();
             await RunManager.Instance.SetUpSavedSingleplayer(run, secondsOnly);
-            Assert(RunCheckpoints.Require(run).Comparison.Clock!.Milliseconds == 73000,
+            var elapsed = RunCheckpoints.Require(run).Comparison.Clock!.Milliseconds;
+            Assert(elapsed >= 73000 && elapsed <= 73000 + TimeProvider.System.GetElapsedTime(beforeLoad).TotalMilliseconds,
                 "a released checkpoint without a millisecond clock resumes at its vanilla elapsed time");
-            RunManager.Instance.IsPaused = false;
             RunManager.Instance.CleanUp();
             run = StartGoldRun();
             player = run.Players[0];
