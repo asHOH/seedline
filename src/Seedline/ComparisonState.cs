@@ -111,6 +111,24 @@ internal sealed class ComparisonState
         return menu;
     }
 
+    internal JsonArray BeginCombatHpLoss(JsonArray location)
+    {
+        var turns = new JsonArray();
+        (data["combat_hp_loss"] ??= new JsonArray()).AsArray().Add(new JsonObject { ["at"] = location, ["turns"] = turns });
+        return turns;
+    }
+
+    internal static void AddHpLoss(JsonArray losses, JsonNode? cause, int amount)
+    {
+        foreach (var loss in losses)
+            if (JsonNode.DeepEquals(loss![0], cause))
+            {
+                loss[1] = loss[1]!.GetValue<long>() + amount;
+                return;
+            }
+        losses.Add(new JsonArray(cause, (long)amount));
+    }
+
     internal void RecordReload(int floor, string checkpoint)
     {
         var locations = (data["reload_locations"] ??= new JsonArray()).AsArray();
@@ -209,6 +227,21 @@ internal sealed class ComparisonState
                         (record.Count == 3 && (record[2] is not JsonArray slots || slots.Any(s => s != null && !IsName(s)))))
                         throw new InvalidDataException("Invalid potion belt checkpoint.");
                     minimumFloor = record[0]!.GetValue<int>();
+                }
+            }
+            if (root.TryGetPropertyValue("combat_hp_loss", out var combats))
+            {
+                if (combats is not JsonArray { Count: > 0 } records) throw new InvalidDataException("Expected combat HP records.");
+                foreach (var record in records)
+                {
+                    if (record is not JsonObject fight || fight["at"] is not JsonArray { Count: 3 } at ||
+                        at.Any(v => v!.GetValue<int>() < 0) || fight["turns"] is not JsonArray turns)
+                        throw new InvalidDataException("Invalid combat HP location or turns.");
+                    foreach (var turn in turns)
+                        if (turn is not JsonArray { Count: 1 or 2 } sides || sides.Any(side => side is not JsonArray losses ||
+                            losses.Any(loss => loss is not JsonArray { Count: 2 } pair || pair[1]!.GetValue<long>() <= 0 ||
+                                !(pair[0] == null || IsName(pair[0]) || pair[0] is JsonArray { Count: 2 } move && move.All(IsName)))))
+                            throw new InvalidDataException("Invalid turn HP losses.");
                 }
             }
             if (root.TryGetPropertyValue("reload_locations", out var reloads))

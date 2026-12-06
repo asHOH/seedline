@@ -39,6 +39,7 @@ public sealed class ComparisonTests
         Assert.False(empty.ContainsKey("reloads"));
         Assert.False(empty.ContainsKey("reload_locations"));
         Assert.False(empty.ContainsKey("event_menus"));
+        Assert.False(empty.ContainsKey("combat_hp_loss"));
     }
 
     [Fact]
@@ -177,6 +178,11 @@ public sealed class ComparisonTests
     }
 
     [Theory]
+    [InlineData("combat_hp_loss", "null")]
+    [InlineData("combat_hp_loss", """[{"at":[0,0],"turns":[]}]""")]
+    [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[]]}]""")]
+    [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[[[null,0]]]]}]""")]
+    [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[[[["MONSTER.A"],1]]]]}]""")]
     [InlineData("potion_belts", "null")]
     [InlineData("potion_belts", "[]")]
     [InlineData("potion_belts", """[[0,"entry",[]]]""")]
