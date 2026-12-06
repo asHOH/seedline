@@ -25,7 +25,9 @@ foreach ($name in 'Seedline', 'Seedline.Checks') {
 $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 $historyDir = Join-Path $settingsDir 'modded/profile1/saves/history'
 New-Item -ItemType Directory -Path $historyDir -Force | Out-Null
-if ($Scenario -eq 'observations') {
+if ($Scenario -eq 'boots-branch') {
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-prototype/boots-branch/1796588684.run') -Destination $historyDir
+} elseif ($Scenario -eq 'observations') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-prototype/histories/1796503236.run') -Destination $historyDir
 } else {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
@@ -75,6 +77,16 @@ try {
 }
 
 if ($KeepOpen) {
+    # Keep the reproducible check pair selected, but make all recorded runs on its seed available for inspection.
+    $fixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File | Sort-Object Name -Descending)
+    $start.Environment['COMPARISON_FIXTURES'] = $fixtures.Name -join ','
+    $seeds = @($fixtures | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed })
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-prototype') -Recurse -Filter '*.run' -File) {
+        if (!(Test-Path -LiteralPath (Join-Path $historyDir $file.Name)) -and
+            (Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).seed -cin $seeds) {
+            Copy-Item -LiteralPath $file.FullName -Destination $historyDir
+        }
+    }
     # A PID can be reused. Only replace an inspection running from its own recorded host.
     $checksDir = Split-Path -Parent $runDir
     foreach ($record in Get-ChildItem -Path (Join-Path $checksDir '*/game.pid') -File) {

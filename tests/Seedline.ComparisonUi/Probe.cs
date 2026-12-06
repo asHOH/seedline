@@ -113,7 +113,8 @@ public static class Probe
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
             var before = files.ToDictionary(f => f, File.ReadAllText);
-            Check(files.Length == (scenario == "boots-compass" ? 3 : 2), "loaded the real histories for this scenario");
+            var fixtureCount = scenario == "boots-compass" ? 3 : 2;
+            Check(manual ? files.Length >= fixtureCount : files.Length == fixtureCount, "loaded the real histories for this scenario");
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
             await Delay(2);
             if (!manual)
@@ -138,7 +139,8 @@ public static class Probe
             int leftIndex = scenario == "observations" ? 0 : 1;
             if (scenario == "double-boss")
             {
-                var order = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
+                var fixtureNames = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")?.Split(',');
+                var order = files.Where(f => fixtureNames == null || fixtureNames.Contains(Path.GetFileName(f))).Select(f => JsonNode.Parse(before[f])!.AsObject())
                     .OrderByDescending(h => (long)h["start_time"]!).ToArray();
                 leftIndex = Array.FindIndex(order, h => (int)h["ascension"]! == 9);
             }
@@ -149,6 +151,13 @@ public static class Probe
                 leftIndex = 2;
                 rightIndex = 1;
             }
+            if (manual)
+            {
+                var initial = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',');
+                var names = files.Select(f => Path.GetFileName(f)).OrderDescending(StringComparer.Ordinal).ToArray();
+                leftIndex = Array.IndexOf(names, initial[leftIndex]);
+                rightIndex = Array.IndexOf(names, initial[rightIndex]);
+            }
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
             picks[0].Choose(leftIndex); await Delay(.5);
@@ -156,17 +165,28 @@ public static class Probe
             {
                 if (scenario == "observations")
                     Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
-                if (scenario == "millisecond-replay")
+                if (scenario != "observations")
                 {
                     var picker = picks.Single(c => c.Name == "LeftRun");
                     picker.EmitSignal(Button.SignalName.Pressed);
                     await Delay(.3);
-                    Check(picker.Menu.Visible && picker.Rows.GetChildCount() == 2, "A10 inspection dropdown open");
+                    Check(picker.Menu.Visible && picker.Rows.GetChildCount() == files.Length, "inspection dropdown lists every loaded run");
+                    if (scenario == "boots-branch") Check(files.Length >= 6, "Winged Boots library includes the other same-seed histories");
                     CheckPickerRows(picker);
                 }
                 Check(screen.IsVisibleInTree(), "manual comparison visible");
                 File.WriteAllText(Path.Combine(root, "inspection.ready"), "");
                 return;
+            }
+            if (scenario == "boots-branch")
+            {
+                var map = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_6");
+                var route = Descendants(screen).Single(n => n.Name == "RouteAct0");
+                Check(route.FindChild("BootsUse0", true, false) != null && route.FindChild("MapHover1_0_6", true, false) != null,
+                    "the selected runs branched in Act 1");
+                await Hover(map, "boots-branch");
+                await CheckRoomDrag();
+                await Finish(history); return;
             }
             if (scenario == "sweep")
             {
@@ -530,6 +550,29 @@ public static class Probe
         Write("passed");
         Tree.Quit();
     }
+    private static async Task CheckRoomDrag()
+    {
+        var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
+        var header = Descendants(box).OfType<Control>().First(c => c.Name == "RoomHeader");
+        var start = header.GetGlobalRect().GetCenter();
+        var origin = box.GlobalPosition;
+        void Button(Vector2 point, bool down) => PointerViewport.PushInput(new InputEventMouseButton {
+            Position = point, GlobalPosition = point, ButtonIndex = MouseButton.Left, Pressed = down }, true);
+        Move(start); await Delay(.2);
+        var target = PointerViewport.GuiGetHoveredControl();
+        Button(start, true);
+        var delta = new Vector2(64, 48);
+        Move(start + delta); await Delay(.3);
+        Check(box.IsGrabbed && box.GlobalPosition.DistanceTo(origin + delta) < 1,
+            $"room details follow the drag without closing (target {target?.GetPath()}, grabbed {box.IsGrabbed}, start {start}, origin {origin}, now {box.GlobalPosition}, size {box.Size}, view {box.GetViewportRect().Size})");
+        Button(start + delta, false);
+        Check(!box.IsGrabbed, "release ends the room drag");
+        Move(start + delta + new Vector2(2, 2)); await Delay(.2);
+        Check(box.GlobalPosition.DistanceTo(origin + delta) < 1, "the box stays at its dropped position");
+        Move(new(20, 20)); await Delay(.4);
+        Check(!GodotObject.IsInstanceValid(box), "dragged room details dismiss after leaving");
+    }
+
     private static void CheckPickerRows(RunPicker picker)
     {
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();

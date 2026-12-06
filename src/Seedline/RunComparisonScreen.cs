@@ -431,6 +431,7 @@ internal sealed partial class RunComparisonScreen
             positions.Add((side, slot, hover, node));
             void Focus()
             {
+                if (roomDetails?.IsGrabbed == true) return;
                 HighlightMap(node);
                 if (roomOwner == hover) return;
                 ClearRoomDetails();
@@ -528,7 +529,7 @@ internal sealed partial class RunComparisonScreen
 
     private NinePatchRect BeltBackground => parent.GetNode<Control>("%PotionHolders").GetNode<NinePatchRect>("../../PotionBg");
 
-    private Control? roomDetails;
+    private RoomDetailsBox? roomDetails;
     private Control? roomOwner;
     private readonly Godot.Timer hoverDelay = new() { WaitTime = .10, OneShot = true };
     private Action? pendingRoom;
@@ -545,20 +546,15 @@ internal sealed partial class RunComparisonScreen
     private void ShowRoomDetails(Control owner, int act, (SavedRun Run, int Side, int Index)[] entries)
     {
         NHoverTipSet.Clear();
-        var tip = Row(12);
-        tip.Name = "RoomDetails";
+        var tip = new RoomDetailsBox { Name = "RoomDetails" };
+        tip.AddThemeConstantOverride("separation", 12);
         tip.MouseFilter = Control.MouseFilterEnum.Pass;
         roomDetails = tip;
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         foreach (var (run, side, index) in entries)
-            tip.AddChild(RoomPanel(run, side, act, index, root.GetViewportRect().Size.Y * .70f, BeltBackground));
-        void Place()
-        {
-            var view = root.GetViewportRect().Size;
-            tip.GlobalPosition = new(Math.Clamp(owner.GlobalPosition.X, 12, Math.Max(12, view.X - tip.Size.X - 12)),
-                Math.Clamp(owner.GetGlobalRect().End.Y + 4, 12, Math.Max(12, view.Y - tip.Size.Y - 12)));
-        }
+            tip.AddPanel(RoomPanel(run, side, act, index, root.GetViewportRect().Size.Y * .70f, BeltBackground));
+        void Place() => tip.Place(new(owner.GlobalPosition.X, owner.GetGlobalRect().End.Y + 4));
         tip.Resized += Place;
         Place();
     }
@@ -574,6 +570,7 @@ internal sealed partial class RunComparisonScreen
         {
             await root.ToSignal(root.GetTree().CreateTimer(.15), SceneTreeTimer.SignalName.Timeout);
             if (tip != roomDetails || !GodotObject.IsInstanceValid(owner)) return;
+            if (tip.IsGrabbed) continue;
             var mouse = owner.GetGlobalMousePosition();
             if (owner.GetGlobalRect().HasPoint(mouse)) return;
             if (!tip.GetGlobalRect().HasPoint(mouse)) ClearRoomDetails();
