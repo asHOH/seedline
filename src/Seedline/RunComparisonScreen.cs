@@ -21,9 +21,9 @@ using MegaCrit.Sts2.addons.mega_text;
 namespace Seedline;
 
 // A read-only prototype built from the same interactive controls as vanilla history.
-internal sealed class RunComparisonScreen
+internal sealed partial class RunComparisonScreen
 {
-    private sealed record SavedRun(RunHistory History, JsonObject Json);
+    internal sealed record SavedRun(RunHistory History, JsonObject Json);
     private sealed record MapNode(int Side, int Act, int Floor, NMapPointHistoryEntry Node);
     private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors);
     private static readonly Color Gold = new("dfbb72");
@@ -351,7 +351,7 @@ internal sealed class RunComparisonScreen
             canvas.AddChild(hover);
             positions.Add((side, slot, hover, node));
             void Focus() { HighlightMap(node); ShowRoomDetails(hover, act, entries); }
-            void Unfocus() { ClearRoomDetails(); ResetHighlights(); }
+            void Unfocus() { LeaveRoomDetails(hover); ResetHighlights(); }
             hover.MouseEntered += Focus;
             hover.FocusEntered += Focus;
             hover.MouseExited += Unfocus;
@@ -410,11 +410,13 @@ internal sealed class RunComparisonScreen
     }
 
     private Control? roomDetails;
+    private Control? roomOwner;
 
     private void ClearRoomDetails()
     {
         roomDetails?.QueueFree();
         roomDetails = null;
+        roomOwner = null;
     }
 
     private void ShowRoomDetails(Control owner, int act, (SavedRun Run, int Side, int Index)[] entries)
@@ -423,46 +425,36 @@ internal sealed class RunComparisonScreen
         NHoverTipSet.Clear();
         var tip = Row(12);
         tip.Name = "RoomDetails";
-        tip.MouseFilter = Control.MouseFilterEnum.Ignore;
+        tip.MouseFilter = Control.MouseFilterEnum.Pass;
         roomDetails = tip;
+        roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         foreach (var (run, side, index) in entries)
+            tip.AddChild(RoomPanel(run, side, act, index, root.GetViewportRect().Size.Y * .70f));
+        void Place()
         {
-            var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1;
-            var point = run.History.MapPointHistory[act][index];
-            var playerId = run.History.Players[0].Id;
-            var room = NMapPointHistoryHoverTip.Create(floor, playerId, point, run.History.GameMode);
-            room.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
-            tip.AddChild(room);
-            var stats = point.GetEntry(playerId);
-            var metrics = Row(14);
-            metrics.Name = "RoomMetrics";
-            metrics.AddChild(Metric("top_bar_floor", floor.ToString(), "Floor", Muted));
-            metrics.AddChild(Metric("top_bar_heart", $"{stats.CurrentHp}/{stats.MaxHp}", "HP", new Color("ff8a84")));
-            metrics.AddChild(Metric("top_bar_gold", stats.CurrentGold.ToString(), "Gold", Gold));
-            var title = room.GetNode<Control>("%Title");
-            title.GetParent().AddChild(metrics);
-            title.GetParent().MoveChild(metrics, title.GetIndex());
-            title.Hide();
-            room.GetNode<Control>("%PlayerStats").Hide();
-
-            var color = side == 0 ? Gold : Blue;
-            var fill = Ink.Lerp(color, .17f);
-            var backdrop = new Godot.Panel { MouseFilter = Control.MouseFilterEnum.Ignore };
-            backdrop.AddThemeStyleboxOverride("panel", Panel(new Color(fill, .7f), fill.Lerp(color, .48f), 4));
-            room.GetNode<Control>("Shadow").Hide();
-            var nativeBg = room.GetNode<Control>("Bg");
-            nativeBg.Hide();
-            room.AddChild(backdrop);
-            room.MoveChild(backdrop, nativeBg.GetIndex());
-        }
-        Callable.From(() =>
-        {
-            if (!GodotObject.IsInstanceValid(tip)) return;
             var view = root.GetViewportRect().Size;
             tip.GlobalPosition = new(Math.Clamp(owner.GlobalPosition.X, 12, Math.Max(12, view.X - tip.Size.X - 12)),
-                Math.Clamp(owner.GetGlobalRect().End.Y + 10, 12, Math.Max(12, view.Y - tip.Size.Y - 12)));
-        }).CallDeferred();
+                Math.Clamp(owner.GetGlobalRect().End.Y + 4, 12, Math.Max(12, view.Y - tip.Size.Y - 12)));
+        }
+        tip.Resized += Place;
+        Place();
+    }
+
+    private async void LeaveRoomDetails(Control owner)
+    {
+        var tip = roomDetails;
+        if (tip == null || owner != roomOwner || !root.IsInsideTree()) return;
+        // Scroll bars and card controls can consume mouse-exit events inside a room.
+        // Keep the box while the pointer crosses into it, then dismiss even after scrolling.
+        while (tip == roomDetails)
+        {
+            await root.ToSignal(root.GetTree().CreateTimer(.15), SceneTreeTimer.SignalName.Timeout);
+            if (tip != roomDetails || !GodotObject.IsInstanceValid(owner)) return;
+            var mouse = owner.GetGlobalMousePosition();
+            if (owner.GetGlobalRect().HasPoint(mouse)) return;
+            if (!tip.GetGlobalRect().HasPoint(mouse)) ClearRoomDetails();
+        }
     }
 
     private static Player Owner(SavedRun run) => Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character), UnlockState.all, run.History.Players[0].Id);

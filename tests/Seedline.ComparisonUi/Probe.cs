@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Modding;
@@ -159,6 +160,18 @@ public static class Probe
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_1_5"), "different-resolution-hover");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_6"), "map-hover");
             CheckRoomDetails((recorded[0], 0, 0, 6));
+            var offerCards = Descendants(Tree.Root).OfType<GridContainer>().Single(c => c.HasMeta("offer_items") && c.IsVisibleInTree() && c.GetChildCount() == 3);
+            Check(offerCards.GetChildren().Count(c => c.GetMeta("outcome").AsString() == "success") == 1,
+                "fight shows the three offered cards with the picked one outlined");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_3"), "shop-hover");
+            var shop = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+            Check(Descendants(shop).Count(c => c.HasMeta("outcome") && c.GetMeta("outcome").AsString() == "bought") == 2,
+                "shop marks both purchases from the saved stock");
+            Move(shop.GetGlobalRect().GetCenter()); await Delay(.4);
+            Check(GodotObject.IsInstanceValid(shop) && shop.IsVisibleInTree(), "pointer can enter the room box to inspect a card or scroll");
+            Move(new(20, 20)); await Delay(.4);
+            Check(!GodotObject.IsInstanceValid(shop), "room closes after moving out of its contents");
+            await CheckRareRoomContents(screen, recorded[0]);
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_15"), "shared-room-hover");
             CheckRoomDetails((recorded[0], 0, 0, 15), (recorded[1], 1, 0, 15));
             Move(new(20, 20));
@@ -286,34 +299,83 @@ public static class Probe
         await Screenshot("overview");
         await CheckFrozen(screen);
         await Hover(all.OfType<Control>().Single(c => c.Name == $"SharedMap_2_{cols.Length - 2}"), "first-boss-hover");
-        Check(Descendants(Tree.Root).OfType<NMapPointHistoryHoverTip>().Count(c => c.IsVisibleInTree()) == 2, "first boss hover preserves both histories");
+        Check(Descendants(Tree.Root).OfType<PanelContainer>().Count(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel")) == 2, "first boss hover preserves both histories");
         await Hover(all.OfType<Control>().Single(c => c.Name == $"MapHover1_2_{cols[^1].B}"), "second-boss-hover");
         CheckRoomDetails((records[1], 1, 2, cols[^1].B!.Value));
     }
 
     private static void CheckRoomDetails(params (System.Text.Json.Nodes.JsonObject Run, int Side, int Act, int Index)[] expected)
     {
-        var rooms = Descendants(Tree.Root).OfType<NMapPointHistoryHoverTip>().Where(c => c.IsVisibleInTree()).OrderBy(c => c.GlobalPosition.X).ToArray();
+        var rooms = Descendants(Tree.Root).OfType<PanelContainer>().Where(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel")).OrderBy(c => c.GlobalPosition.X).ToArray();
         Check(rooms.Length == expected.Length, $"hover shows exactly {expected.Length} room histories");
         foreach (var (room, entry) in rooms.Zip(expected))
         {
             var acts = entry.Run["map_point_history"]!.AsArray();
             var floor = acts.Take(entry.Act).Sum(a => a!.AsArray().Count) + entry.Index + 1;
             var stats = acts[entry.Act]![entry.Index]!["player_stats"]![0]!;
-            var row = Descendants(room).OfType<HBoxContainer>().Single(c => c.Name == "RoomMetrics");
-            var labels = Descendants(row).OfType<Label>().ToArray();
-            var icons = Descendants(row).OfType<TextureRect>().Select(t => t.Texture.ResourcePath.Split('/').Last()).ToArray();
-            Check(icons.SequenceEqual(new[] { "top_bar_floor.tres", "top_bar_heart.tres", "top_bar_gold.tres" }) &&
-                labels.Select(c => c.GlobalPosition.Y).Distinct().Count() == 1 &&
-                labels.Select(c => c.Text).SequenceEqual(new[] { floor.ToString(), $"{stats["current_hp"]}/{stats["max_hp"]}", stats["current_gold"]!.ToString() }) &&
-                !room.GetNode<Control>("%Title").Visible && !room.GetNode<Control>("%PlayerStats").Visible,
-                $"run {entry.Side} floor {floor} shows the saved floor, HP and gold in one icon row");
-            var style = (StyleBoxFlat)room.GetChildren().OfType<Panel>().Single(p => p.IsVisibleInTree()).GetThemeStylebox("panel");
+            var header = Descendants(room).OfType<HBoxContainer>().Single(c => c.Name == "RoomHeader");
+            Check(Descendants(header.GetChild(0)).OfType<Label>().Single().Text == floor.ToString() &&
+                header.GetChild<TextureRect>(1).Texture != null && header.GetChild<TextureRect>(1).SelfModulate.A == .9f,
+                $"floor {floor} and translucent resolved node icon lead run {entry.Side} history");
+            var totals = Descendants(room).OfType<HBoxContainer>().SingleOrDefault(c => c.Name == "RoomTotals");
+            if (totals != null)
+                Check(Descendants(totals).OfType<Label>().Select(c => c.Text).SequenceEqual(new[] { $"{stats["current_hp"]}/{stats["max_hp"]}", stats["current_gold"]!.ToString() }) &&
+                    Descendants(room).OfType<Control>().Single(c => c.Name == "HpChange").GlobalPosition.Y <
+                    Descendants(room).OfType<Control>().Single(c => c.Name == "GoldChange").GlobalPosition.Y &&
+                    totals.GlobalPosition.Y > Descendants(room).OfType<Control>().Single(c => c.Name == "GoldChange").GlobalPosition.Y,
+                    $"floor {floor} shows signed changes above the saved totals");
+            var style = (StyleBoxFlat)room.GetThemeStylebox("panel");
             var runColor = new Color(entry.Side == 0 ? "dfbb72" : "82cbd8");
             var fill = new Color("121b26").Lerp(runColor, .17f);
             Check(style.BgColor.IsEqualApprox(new Color(fill, .7f)) && style.BorderWidthLeft == 4 &&
                 style.BorderColor.IsEqualApprox(fill.Lerp(runColor, .48f)), $"run {entry.Side} floor {floor} uses a translucent box and muted run-colored edge");
         }
+    }
+
+    private static async Task CheckRareRoomContents(Control screen, JsonObject record)
+    {
+        // Synthetic outcomes on copies of actual offers. Never rewrite the saved history.
+        var data = record.DeepClone().AsObject();
+        var history = JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!;
+        var run = new RunComparisonScreen.SavedRun(history, data);
+        var offers = data["seedline_comparison"]!["offers"]!.AsArray();
+        var original = offers.OfType<JsonObject>().First(o => (string?)o["kind"] == "reward" && (string?)o["items"]![0]!["type"] == "card");
+        original["state"] = "rerolled";
+        original["actions"] = new JsonArray();
+        var next = original.DeepClone().AsObject();
+        next["parent"] = new JsonObject { ["offer"] = offers.IndexOf(original) };
+        next["state"] = "closed";
+        next["items"]!.AsArray().Add(new JsonObject { ["type"] = "card", ["value"] = new JsonObject { ["id"] = "CARD.HAVOC" } });
+        next["actions"] = new JsonArray(new JsonObject { ["items"] = new JsonArray(), ["order"] = 999, ["result"] = "success", ["alternative"] = "SACRIFICE" });
+        offers.Add(next);
+        history.MapPointHistory[0][(int)original["at"]![1]!].GetEntry(history.Players[0].Id).CardsGained.Clear();
+        var panel = RunComparisonScreen.RoomPanel(run, 0, 0, (int)original["at"]![1]!, 960);
+        screen.AddChild(panel);
+        panel.Position = new(150, 60);
+        await Delay(.4);
+        var grids = Descendants(panel).OfType<GridContainer>().Where(g => g.HasMeta("offer_items")).ToArray();
+        Check(grids.Any(g => g.GetChildCount() == 3 && g.GetChildren().All(c => c.GetMeta("outcome").AsString() == "rerolled")),
+            "rerolled choices remain visible as their own offer");
+        var four = grids.Single(g => g.GetChildCount() == 4);
+        Check(four.GetChildren().Cast<Control>().Select(c => c.GlobalPosition.Y).Distinct().Count() == 1 &&
+            four.GetGlobalRect().End.X <= panel.GetGlobalRect().End.X && Descendants(panel).OfType<TextureRect>().Any(t => t.TooltipText.Contains("Pael")),
+            "four card faces fit on one row and the sacrifice shows Pael's Wing");
+        await Screenshot("synthetic-reroll");
+        panel.QueueFree();
+        var shop = offers.OfType<JsonObject>().First(o => (string?)o["kind"] == "shop");
+        for (var i = 0; i < 2; i++)
+        {
+            var restock = shop.DeepClone().AsObject();
+            restock["parent"] = new JsonObject { ["offer"] = offers.IndexOf(shop), ["item"] = i };
+            restock["items"] = new JsonArray(shop["items"]![i]!.DeepClone());
+            restock["actions"] = new JsonArray();
+            offers.Add(restock);
+        }
+        panel = RunComparisonScreen.RoomPanel(run, 0, 0, (int)shop["at"]![1]!, 960);
+        screen.AddChild(panel); await Delay(.3);
+        var strip = Descendants(panel).OfType<ScrollContainer>().Single(c => c.Name == "CourierStock");
+        Check(strip.GetChild<HBoxContainer>(0).GetChildCount() == 2, "Courier replacements occupy one row apart from the initial shelves");
+        panel.QueueFree();
     }
 
     private static void CheckInventorySlots(Control screen, System.Text.Json.Nodes.JsonObject[] records)
