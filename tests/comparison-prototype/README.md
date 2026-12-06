@@ -1,6 +1,6 @@
 # Comparison UI prototype
 
-Open **Run History → Compare runs**, replacing the disabled Share button. Selectors show result, floor and duration; the arrows swap the runs. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Inventories align reward choices and shop slots by address, preserving relic acquisition order and card stacks. Conflicting relic orders leave gaps. Neutral section headings and colored counts share the continuous center divider. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
+Open **Run History → Compare runs**, replacing the disabled Share button. Selectors show result, floor and duration; the arrows swap the runs. Routes distinguish different positions from different outcomes of one `?`. Shared-node hover shows both histories. Relics stay in acquisition order, matching identical relics first and remaining reward choices or shop slots by address. Cards align by address and retain identical stacks. Neutral section headings and colored counts share the continuous center divider. Item hover highlights matching identities; click to inspect. Back or Escape returns to history.
 
 None of the real fixtures owns Winged Boots. A synthetic fixture tests its saved-use counter; use floors aren't recorded.
 

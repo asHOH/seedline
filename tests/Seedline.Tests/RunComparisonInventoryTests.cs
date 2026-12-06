@@ -127,13 +127,13 @@ public class RunComparisonInventoryTests
     }
 
     [Fact]
-    public void FailedPurchasesAndMissingProvenanceCannotCreateMatches()
+    public void FailedPurchasesCannotAlignDifferentRelicsByShopSlot()
     {
         var a = History("relic", new JsonObject { ["id"] = "RELIC.A", ["floor_added_to_deck"] = 2 });
-        var b = (JsonObject)a.DeepClone();
+        var b = History("relic", new JsonObject { ["id"] = "RELIC.B", ["floor_added_to_deck"] = 2 });
         foreach (var h in new[] { a, b })
         {
-            Offer(h, "shop-0", "shop", "relic", ("a", "RELIC.A", 0));
+            Offer(h, "shop-0", "shop", "relic", ("a", h["players"]![0]!["relics"]![0]!["id"]!.GetValue<string>(), 0));
             h["seedline_comparison"]!["offers"]![0]!["actions"]![0]!["result"] = "failed";
         }
         Assert.Equal(2, RunComparisonInventory.Align(a, b, "relic").Length);
@@ -161,14 +161,20 @@ public class RunComparisonInventoryTests
         Assert.Equal(slots.Select(s => (s.A, s.B)), RunComparisonInventory.Align(b, a, "relic").Select(s => (s.B, s.A)));
     }
 
-    [Theory]
-    [InlineData("RELIC.BURNING_BLOOD", 1)]
-    [InlineData("RELIC.UNKNOWN", 2)]
-    public void OnlyVerifiedStartingRelicsMatchWithoutOffers(string id, int slots)
+    [Fact]
+    public void IdenticalRelicsCanAlignWithoutOffers()
     {
-        var a = History("relic", new JsonObject { ["id"] = id, ["floor_added_to_deck"] = 1 });
-        a["players"]![0]!["character"] = "CHARACTER.IRONCLAD";
-        Assert.Equal(slots, RunComparisonInventory.Align(a, (JsonObject)a.DeepClone(), "relic").Length);
+        var a = History("relic", new JsonObject { ["id"] = "RELIC.UNKNOWN", ["floor_added_to_deck"] = 1 });
+        Assert.Single(RunComparisonInventory.Align(a, (JsonObject)a.DeepClone(), "relic"));
+    }
+
+    [Fact]
+    public void IroncladFast3AlignsBookAnchorAndClayWithOnlyOneLeadingGap()
+    {
+        var runs = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "comparison-histories"), "*.run")
+            .Order().Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
+        var slots = RunComparisonInventory.Align(runs[0], runs[1], "relic");
+        Assert.Equal(new RunComparisonInventory.Slot[] { new(2, null), new(3, 2), new(4, 3), new(5, 4) }, slots[2..6]);
     }
 
     [Theory]

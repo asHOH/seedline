@@ -4,9 +4,9 @@ namespace Seedline;
 
 internal static class RunComparisonInventory
 {
-    internal sealed record Slot(string Address, int? A, int? B);
+    internal sealed record Slot(int? A, int? B);
     internal sealed record CardSlot(int[] A, int[] B);
-    private sealed record Item(int Index, string Source, string? Entry, int Floor, int Position);
+    private sealed record Item(int Index, string? Id, string Source, string? Entry, int Floor, int Position);
     private sealed record Acquisition(JsonObject Offer, JsonObject Item, int Position, int Floor, int Order);
 
     internal static CardSlot[] AlignCards(JsonObject a, JsonObject b)
@@ -85,7 +85,7 @@ internal static class RunComparisonInventory
                 pairs.Add((aa.ElementAtOrDefault(i), bb.ElementAtOrDefault(i)));
             var ordered = pairs.OrderBy(p => Math.Min(p.A?.Position ?? int.MaxValue, p.B?.Position ?? int.MaxValue))
                 .ThenBy(p => Math.Max(p.A?.Position ?? -1, p.B?.Position ?? -1));
-            foreach (var pair in ordered) slots.Add(new(group.Key, pair.A?.Index, pair.B?.Index));
+            foreach (var pair in ordered) slots.Add(new(pair.A?.Index, pair.B?.Index));
         }
         return slots.ToArray();
     }
@@ -94,24 +94,27 @@ internal static class RunComparisonInventory
     {
         // Keep tie-breaking stable when the selectors are exchanged.
         if (string.CompareOrdinal(a.ToJsonString(), b.ToJsonString()) > 0)
-            return AlignRelics(b, a).Select(s => new Slot(s.Address, s.B, s.A)).ToArray();
+            return AlignRelics(b, a).Select(s => new Slot(s.B, s.A)).ToArray();
         var left = Items(a, "relic", "A");
         var right = Items(b, "relic", "B");
-        var matches = new int[left.Length + 1, right.Length + 1];
+        // One more identical relic outweighs any number of address-only matches.
+        var identityWeight = Math.Min(left.Length, right.Length) + 1;
+        int Weight(Item x, Item y) => x.Id != null && x.Id == y.Id ? identityWeight : x.Source == y.Source ? 1 : 0;
+        var scores = new int[left.Length + 1, right.Length + 1];
         for (var x = left.Length - 1; x >= 0; x--)
             for (var y = right.Length - 1; y >= 0; y--)
-                matches[x, y] = left[x].Source == right[y].Source ? 1 + matches[x + 1, y + 1]
-                    : Math.Max(matches[x + 1, y], matches[x, y + 1]);
+                scores[x, y] = Math.Max(Weight(left[x], right[y]) + scores[x + 1, y + 1],
+                    Math.Max(scores[x + 1, y], scores[x, y + 1]));
         var slots = new List<Slot>();
         var i = 0; var j = 0;
-        // Longest common source sequence: gaps may move, but neither inventory can reorder.
         while (i < left.Length || j < right.Length)
         {
-            if (i < left.Length && j < right.Length && left[i].Source == right[j].Source)
-                slots.Add(new(left[i].Source, left[i++].Index, right[j++].Index));
-            else if (i < left.Length && (j == right.Length || matches[i + 1, j] >= matches[i, j + 1]))
-                slots.Add(new(left[i].Source, left[i++].Index, null));
-            else slots.Add(new(right[j].Source, null, right[j++].Index));
+            var weight = i < left.Length && j < right.Length ? Weight(left[i], right[j]) : 0;
+            if (weight > 0 && scores[i, j] == weight + scores[i + 1, j + 1])
+                slots.Add(new(i++, j++));
+            else if (i < left.Length && scores[i, j] == scores[i + 1, j])
+                slots.Add(new(i++, null));
+            else slots.Add(new(null, j++));
         }
         return slots.ToArray();
     }
@@ -156,26 +159,12 @@ internal static class RunComparisonInventory
                 var source = acquired.Offer["address"]!.GetValue<string>();
                 if (acquired.Offer["kind"]?.GetValue<string>() is "shop" or "fake_merchant" or "trade")
                     source = new JsonArray(source, acquired.Item["slot"]?.GetValue<int>() ?? acquired.Position).ToJsonString();
-                return new Item(index, source, acquired.Item["entry"]?.GetValue<string>(), floor, acquired.Position);
+                return new Item(index, id, source, acquired.Item["entry"]?.GetValue<string>(), floor, acquired.Position);
             }
-            // Starting cards have explicit occurrence addresses. Only verified character starters can bypass missing acquisition records.
-            var fallback = entry ?? (type == "relic" && floor <= 1 && id == StartingRelic(history) && acquisitions.All(a =>
-                (a.Item["value"]?["relic"] ?? a.Item["value"])?["id"]?.GetValue<string>() != id)
-                ? new JsonArray("starting relic", id).ToJsonString() : new JsonArray("unrecorded", side, index).ToJsonString());
-            return new Item(index, fallback, entry, floor, index);
+            var fallback = entry ?? new JsonArray("unrecorded", side, index).ToJsonString();
+            return new Item(index, id, fallback, entry, floor, index);
         }).ToArray();
     }
-
-    // CharacterModel.StartingRelics in the target build. Unknown/modded starters remain unmatched.
-    private static string? StartingRelic(JsonObject history) => history["players"]?[0]?["character"]?.GetValue<string>() switch
-    {
-        "CHARACTER.IRONCLAD" => "RELIC.BURNING_BLOOD",
-        "CHARACTER.SILENT" => "RELIC.RING_OF_THE_SNAKE",
-        "CHARACTER.DEFECT" => "RELIC.CRACKED_CORE",
-        "CHARACTER.NECROBINDER" => "RELIC.BOUND_PHYLACTERY",
-        "CHARACTER.REGENT" => "RELIC.DIVINE_RIGHT",
-        _ => null
-    };
 
     private static string? CardAddress(JsonNode? card)
     {
