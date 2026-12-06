@@ -22,6 +22,31 @@ public static class Probe
     private static string root = "";
     private static readonly List<string> checks = [];
     private static SceneTree Tree => (SceneTree)Engine.GetMainLoop();
+    private static Viewport PointerViewport => captureViewport ?? (Viewport)Tree.Root;
+    private static SubViewport? captureViewport;
+
+    private static void AttachCaptureViewport(NRunHistory history)
+    {
+        // A standalone viewport uses the last pushed mouse event for position queries.
+        // A Window (or SubViewportContainer) instead reads the Windows cursor.
+        captureViewport = new SubViewport
+        {
+            Size = (Vector2I)Tree.Root.GetTexture().GetSize(),
+            Size2DOverride = (Vector2I)Tree.Root.GetVisibleRect().Size,
+            Size2DOverrideStretch = true,
+            GuiEmbedSubwindows = true,
+            TransparentBg = true,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always
+        };
+        var surface = new TextureRect { MouseFilter = Control.MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize };
+        history.GetParent().AddChild(surface);
+        surface.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        surface.AddChild(captureViewport);
+        surface.Texture = captureViewport.GetTexture();
+        history.Reparent(captureViewport, false);
+        NGame.Instance!.HoverTipsContainer!.Reparent(captureViewport, false);
+        captureViewport.NotifyMouseEntered();
+    }
     public static void Initialize()
     {
         root = System.Environment.GetEnvironmentVariable("COMPAT_ROOT")!;
@@ -47,19 +72,26 @@ public static class Probe
     }
     private static void Move(Vector2 point)
     {
-        Tree.Root.WarpMouse(point);
-        Tree.Root.PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
+        PointerViewport.PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
     }
     private static async Task Hover(Control control, string name)
     {
-        Tree.Root.GrabFocus(); await Delay(.2);
         Move(new(20, 20)); await Delay(.2);
+        // Room dismissal is delayed and can take extra frames on a busy renderer.
+        var deadline = Stopwatch.StartNew();
+        while (NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails"))
+        {
+            if (deadline.Elapsed > TimeSpan.FromSeconds(4)) throw new Exception("Previous room did not dismiss before " + name);
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        }
         Move(control.GetGlobalRect().GetCenter()); await Delay(.8);
         await Screenshot(name);
         if (control is NClickableControl clickable) Check(clickable.Get("IsFocused").AsBool(), name + " receives pointer hover at " + control.GetGlobalRect());
     }
     private static async Task Run()
     {
+        bool manual = System.Environment.GetEnvironmentVariable("COMPARISON_INSPECT") == "1";
+        string? scenario = System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO");
         try
         {
             await NGame.Instance!.GameStartupComplete;
@@ -70,22 +102,42 @@ public static class Probe
             Check(files.Length == 2, "two actual saved histories");
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
             await Delay(2);
-            Move(new(20, 20)); await Delay(.2);
+            if (!manual)
+            {
+                AttachCaptureViewport(history);
+                Move(new(20, 20));
+                await Delay(.2);
+            }
             var button = Descendants(history).OfType<NShareButton>().Single();
             Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
             Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == "Compare runs", "comparison reuses the native Share button and label");
             Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate == new Color("285b3b") && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry uses a green native button with no disabled slash");
             Check(!button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Visible && button.Size.X >= 240 && button.Size.Y >= 70, "comparison entry enlarged and share arrow removed");
-            await Screenshot("history-entry");
+            if (!manual) await Screenshot("history-entry");
             button.ForceClick();
             await Delay(2);
             var screen = history.GetNode<Control>("SeedlineComparison");
-            Move(new(20, 20)); await Delay(.2);
+            if (!manual) Move(new(20, 20));
             var picks = Descendants(screen).OfType<OptionButton>().ToArray();
-            picks.Single(c => c.Name == "LeftRun").Select(1);
-            picks.Single(c => c.Name == "RightRun").Select(0);
-            picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, 1); await Delay(.5);
-            if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "sweep")
+            int leftIndex = scenario == "observations" ? 0 : 1;
+            if (scenario == "double-boss")
+            {
+                var order = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
+                    .OrderByDescending(h => (long)h["start_time"]!).ToArray();
+                leftIndex = Array.FindIndex(order, h => (int)h["ascension"]! == 9);
+            }
+            picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
+            picks.Single(c => c.Name == "RightRun").Select(1 - leftIndex);
+            picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, leftIndex); await Delay(.5);
+            if (manual)
+            {
+                if (scenario == "observations")
+                    Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
+                Check(screen.IsVisibleInTree(), "manual comparison visible");
+                File.WriteAllText(Path.Combine(root, "inspection.ready"), "");
+                return;
+            }
+            if (scenario == "sweep")
             {
                 var route = Descendants(screen).OfType<Control>().Single(c => c.Name == "RouteAct0");
                 var points = route.GetChildren().OfType<Control>().Where(c => c.Name.ToString().StartsWith("SharedMap_"))
@@ -105,28 +157,20 @@ public static class Probe
                 Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 2, "last shared node settles to two room panels");
                 await Finish(history); return;
             }
-            if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "boots-compass")
+            if (scenario == "boots-compass")
             {
                 await BootsCompass(screen, files);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves both new SpireAdvisor histories");
                 await Finish(history); return;
             }
-            if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "observations")
+            if (scenario == "observations")
             {
-                picks.Single(c => c.Name == "LeftRun").Select(0);
-                picks.Single(c => c.Name == "RightRun").Select(1);
-                picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, 0); await Delay(.5);
                 var inspect = await Observations(screen, files);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify either generation of history");
                 await Finish(history, inspect); return;
             }
-            if (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") == "double-boss")
+            if (scenario == "double-boss")
             {
-                var order = files.Select(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject())
-                    .OrderByDescending(h => h["start_time"]!.GetValue<long>()).ToArray();
-                picks.Single(c => c.Name == "LeftRun").Select(Array.FindIndex(order, h => h["ascension"]!.GetValue<int>() == 9));
-                picks.Single(c => c.Name == "RightRun").Select(Array.FindIndex(order, h => h["ascension"]!.GetValue<int>() == 10));
-                picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, picks[0].Selected); await Delay(.5);
                 await DoubleBoss(screen, files);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
                 await Finish(history); return;
@@ -139,7 +183,7 @@ public static class Probe
             Check(swap.GetGlobalRect() == swapBounds && !swap.ExpandIcon && new[] { "normal", "hover", "pressed", "focus" }.All(s =>
                 swap.GetThemeStylebox(s).ContentMarginLeft == 4 && swap.GetThemeStylebox(s).ContentMarginTop == 4), "swap icon keeps its size and padding on hover");
             foreach (var pressed in new[] { true, false })
-                Tree.Root.PushInput(new InputEventMouseButton { Position = swapBounds.GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+                PointerViewport.PushInput(new InputEventMouseButton { Position = swapBounds.GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
             Move(new(20, 20)); await Delay(.7);
             Check(swap.GetDrawMode() == BaseButton.DrawMode.Normal && !swap.HasFocus(), "swap returns to rest after a mouse click and pointer exit");
             Check(picks.Single(c => c.Name == "LeftRun").Selected == 0 && picks.Single(c => c.Name == "RightRun").Selected == 1,
@@ -185,8 +229,8 @@ public static class Probe
             await Screenshot("overview");
             await CheckFrozen(screen);
             Move(summaries[0].GetGlobalRect().GetCenter());
-            Tree.Root.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = true }, true);
-            Tree.Root.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = false }, true);
+            PointerViewport.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = true }, true);
+            PointerViewport.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = false }, true);
             await Delay(.3);
             Check(((OptionButton)summaries[0].GetParent()).GetPopup().Visible, "selector details preserve click-through to the run menu");
             var menu = ((OptionButton)summaries[0].GetParent()).GetPopup();
@@ -293,7 +337,12 @@ public static class Probe
             Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
             await Finish(history);
         }
-        catch (Exception e) { Write("failed", e.ToString()); Tree.Quit(1); }
+        catch (Exception e)
+        {
+            if (manual) GD.PushError(e.ToString());
+            else Write("failed", e.ToString());
+            Tree.Quit(1);
+        }
     }
     private static async Task Finish(NRunHistory history, Control? inspect = null)
     {
@@ -308,13 +357,10 @@ public static class Probe
                 picks.Single(c => c.Name == "RightRun").Select(0);
                 picks[0].EmitSignal(OptionButton.SignalName.ItemSelected, picks[0].Selected);
             }
-            Tree.Root.GrabFocus();
             Move(inspect?.GetGlobalRect().GetCenter() ?? new Vector2(20, 20));
             await Delay(.5);
             Check(history.GetNode<Control>("SeedlineComparison").IsVisibleInTree(), "comparison left open for manual inspection");
             await Screenshot("interactive");
-            Write("passed");
-            return;
         }
         Write("passed");
         Tree.Quit();
@@ -388,7 +434,7 @@ public static class Probe
             "turn disclosure is in the vitals grid and has no opaque hover fill");
         Move(toggle.GetGlobalRect().GetCenter()); await Delay(.2);
         foreach (var pressed in new[] { true, false })
-            Tree.Root.PushInput(new InputEventMouseButton { Position = toggle.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+            PointerViewport.PushInput(new InputEventMouseButton { Position = toggle.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
         await Delay(.4);
         Check(Descendants(room).OfType<Label>().Any(c => c.Text.Contains("−2") && c.IsVisibleInTree()) &&
             Descendants(room).OfType<Label>().Any(c => c.Text == "Not started" && c.IsVisibleInTree()), "expanded turn losses distinguish damage, zero and a side that never began");

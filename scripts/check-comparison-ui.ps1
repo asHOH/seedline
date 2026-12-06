@@ -2,12 +2,20 @@ param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/compa
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
-$hostDir = Join-Path $repo $HostDir
+$runtime = Join-Path $repo $HostDir
 $runDir = Join-Path $repo ('.cache/comparison-ui-checks/' + [guid]::NewGuid().ToString('N'))
 $project = Join-Path $repo 'tests/Seedline.ComparisonUi'
 & dotnet build (Join-Path $project 'Seedline.ComparisonUi.csproj') -c Release --nologo -m:1 "-p:STS2_GAME_DIR=$game"
 if ($LASTEXITCODE -ne 0) { throw 'Comparison UI build failed' }
-& (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $hostDir
+& (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $runtime
+# An open inspection window locks its mod DLLs. Share the cached game files, not the mods.
+$hostDir = Join-Path $runDir 'host'
+New-Item -ItemType Directory -Path $hostDir -Force | Out-Null
+foreach ($file in Get-ChildItem -LiteralPath $runtime -File | Where-Object { $_.Extension -in '.dll', '.pck' -or $_.Name -in 'SlayTheSpire2.exe', 'release_info.json' }) {
+    New-Item -ItemType HardLink -Path (Join-Path $hostDir $file.Name) -Target $file.FullName | Out-Null
+}
+$managed = 'data_sts2_windows_x86_64'
+New-Item -ItemType Junction -Path (Join-Path $hostDir $managed) -Target (Join-Path $runtime $managed) | Out-Null
 foreach ($name in 'Seedline', 'Seedline.Checks') {
     $modDir = Join-Path $hostDir "mods/$name"
     New-Item -ItemType Directory -Path $modDir -Force | Out-Null
@@ -23,7 +31,7 @@ if ($Scenario -eq 'observations') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 @{
-    schema_version = 8; volume_master = 0
+    schema_version = 8; volume_master = 0; fullscreen = $false; window_size = @{ X = 2560; Y = 1440 }
     mod_settings = @{ mods_enabled = $true; mod_list = @('Seedline','Seedline.Checks' | ForEach-Object { @{id=$_;source=1;is_enabled=$true} }) }
     skip_intro_logo = $true; seen_ea_disclaimer = $true; language = 'eng'; limit_fps_in_background = $false
 } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $settingsDir 'settings.save')
@@ -32,33 +40,52 @@ $start.FileName = Join-Path $hostDir 'SlayTheSpire2.exe'
 $start.WorkingDirectory = $hostDir
 $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
-$start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Normal
-$start.RedirectStandardOutput = !$KeepOpen
-$start.RedirectStandardError = !$KeepOpen
 $start.Environment['APPDATA'] = $runDir
 $start.Environment['LOCALAPPDATA'] = $runDir
 $start.Environment['COMPAT_ROOT'] = $runDir
 $start.Environment['COMPARISON_SCENARIO'] = $Scenario
 $start.Environment['COMPARISON_KEEP_OPEN'] = if ($KeepOpen) { '1' } else { '0' }
-foreach ($a in '--windowed','--resolution','1280x720','--position','100,100','--audio-driver','Dummy','--force-steam=off','--log-file',(Join-Path $runDir 'game.log')) { $start.ArgumentList.Add($a) }
-$p = [Diagnostics.Process]::Start($start)
-if (!$KeepOpen) {
-    $stdout = $p.StandardOutput.ReadToEndAsync()
-    $stderr = $p.StandardError.ReadToEndAsync()
+$start.Environment['COMPARISON_INSPECT'] = '0'
+$log = Join-Path $runDir 'game.log'
+$gameArgs = '--windowed --resolution 1280x720 --position 100,100 --audio-driver Dummy --force-steam=off'
+$start.Arguments = "$gameArgs --log-file `"$log`""
+
+if (-not ('ComparisonDesktop' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'ComparisonDesktop.cs') }
+$desktop = [ComparisonDesktop]::new()
+$p = $null
+try {
+    $p = $desktop.Start($start)
+    Write-Output "Rendering comparison on a private desktop in $runDir"
+    $deadline = [DateTime]::UtcNow.AddMinutes(3)
+    while (!$p.WaitForExit(1000)) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw "UI checks timed out. Inspect $log" }
+    }
+    $resultFile = Join-Path $runDir 'result.json'
+    if (!(Test-Path -LiteralPath $resultFile)) { throw "Renderer exited ($($p.ExitCode)) without a result. Inspect $log" }
+    $result = Get-Content -Raw -LiteralPath $resultFile | ConvertFrom-Json
+    if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "UI checks failed (exit $($p.ExitCode)). $($result.error) See $log" }
+    Write-Output "$($result.checks.Count) rendered UI checks passed. Screenshots and results in $runDir"
+} finally {
+    if ($p -and !$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+    if ($p) { $p.Dispose() }
+    $desktop.Dispose()
 }
-Write-Output "Rendering comparison in isolated profile $runDir"
-$deadline = [DateTime]::UtcNow.AddMinutes(3)
-while (!$p.WaitForExit(1000)) {
-    if ($KeepOpen -and (Test-Path -LiteralPath (Join-Path $runDir 'result.json'))) { break }
-    if ([DateTime]::UtcNow -gt $deadline) { $p.Kill(); $p.WaitForExit(); throw "UI checks timed out. Inspect $runDir" }
-}
-if (!$KeepOpen) { [IO.File]::WriteAllText((Join-Path $runDir 'stdout.log'), $stdout.GetAwaiter().GetResult()) }
-if (!$KeepOpen) { [IO.File]::WriteAllText((Join-Path $runDir 'stderr.log'), $stderr.GetAwaiter().GetResult()) }
-$result = Get-Content -Raw -LiteralPath (Join-Path $runDir 'result.json') | ConvertFrom-Json
-if (($p.HasExited -and $p.ExitCode -ne 0) -or $result.status -ne 'passed') { throw "UI checks failed. $($result.error)" }
-Write-Output "$($result.checks.Count) rendered UI checks passed. Screenshots and results in $runDir"
+
 if ($KeepOpen) {
-    if ($p.HasExited) { throw 'Manual inspection window closed before handoff' }
+    $settings = Join-Path $settingsDir 'settings.save'
+    $manual = Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json -AsHashtable
+    $manual.window_size = @{ X = 1280; Y = 720 }
+    $manual.limit_fps_in_background = $true
+    $manual | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $settings
+    $start.Environment['COMPARISON_INSPECT'] = '1'
+    $log = Join-Path $runDir 'inspection.log'
+    $start.Arguments = "$gameArgs --log-file `"$log`""
+    $p = [Diagnostics.Process]::Start($start)
+    $deadline = [DateTime]::UtcNow.AddMinutes(1)
+    while (!(Test-Path -LiteralPath (Join-Path $runDir 'inspection.ready'))) {
+        if ($p.WaitForExit(250)) { throw "Inspection window exited before opening the comparison. See $log" }
+        if ([DateTime]::UtcNow -gt $deadline) { $p.Kill(); throw "Inspection window timed out. See $log" }
+    }
     Set-Content -LiteralPath (Join-Path $runDir 'game.pid') -Value $p.Id
     Write-Output "Comparison left open for manual inspection (PID $($p.Id))."
 }
