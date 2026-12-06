@@ -42,7 +42,7 @@ Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -
 
 Run the UI check with `-Scenario observations -KeepOpen` to compare a [real enhanced A7 capture](observations/1796546499.run) against the original Run B. Both used `SEEDLINEIRONCLADFAST3`. The enhanced capture came from pre-release validation of recorder commit `448acd5`; its environment still reports 0.1.12. Its SHA-256 is `c02f85fc74dcfacea003d2b1326942d1fb560c4f56551a7f85ecdb7d2767b14e`.
 
-Hover floor 8 of the enhanced run to see [entry and victory belts](observations/checkpoint-belts.png) and split timing. Select the disclosure beside the HP change for the [damage breakdown](observations/turn-losses.png). Floor 9 shows the [entry reload](observations/reload-checkpoint.png). The older run has no checkpoint observations. Synthetic cases cover randomized menu choices, Winged Boots destinations and abandonment before the first visit, without altering the fixtures.
+Hover floor 8 of the enhanced run to see [entry and victory belts](observations/checkpoint-belts.png) and split timing. Select the disclosure beside the HP change for [loss totals on turns 1 and 3](observations/turn-losses.png). This recording grouped damage by source. New recordings retain the order of hits and healing within each turn. Floor 9 shows the [entry reload](observations/reload-checkpoint.png). The older run has no checkpoint observations. Synthetic cases cover randomized menu choices, Winged Boots destinations and abandonment before the first visit, without altering the fixtures.
 
 ## Reproduce screenshots
 

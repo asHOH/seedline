@@ -17,7 +17,7 @@ namespace Seedline;
 
 internal static class ComparisonCombatHp
 {
-    private sealed class Fight(ICombatState combat, JsonArray turns)
+    private sealed class Fight(ICombatState combat, JsonObject record)
     {
         internal ICombatState Combat { get; } = combat;
         internal JsonArray? Losses;
@@ -25,13 +25,20 @@ internal static class ComparisonCombatHp
         internal void BeginSide(CombatSide side)
         {
             Losses = new JsonArray();
-            if (side == CombatSide.Player) turns.Add(new JsonArray(Losses));
+            var turns = record["turns"]!.AsArray();
+            if (side == CombatSide.Player)
+            {
+                turns.Add(new JsonArray(Losses));
+                record["hp_changes"]!.AsArray().Add(new JsonArray());
+            }
             else turns[^1]!.AsArray().Add(Losses);
         }
 
         internal void HpChanged(int before, int after)
         {
-            if (after < before && Losses != null && CombatManager.Instance.IsInProgress && !RunManager.Instance.IsAbandoned)
+            if (before == after || Losses == null || !CombatManager.Instance.IsInProgress || RunManager.Instance.IsAbandoned) return;
+            record["hp_changes"]!.AsArray()[^1]!.AsArray().Add(after - before);
+            if (after < before)
                 ComparisonState.AddHpLoss(Losses, source.Value?.DeepClone(), before - after);
         }
     }

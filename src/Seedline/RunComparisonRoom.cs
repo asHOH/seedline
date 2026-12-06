@@ -106,7 +106,7 @@ internal sealed partial class RunComparisonScreen
         var menus = Enumerable.Range(0, point.Rooms.Count).SelectMany(room => AtRoom(records, "event_menus", act, index, room)).ToList();
         EventChoices(body, point, stats, eventOffers, player, menus);
         foreach (var rest in stats.RestSiteChoices)
-            body.AddChild(Text("✓ " + new LocString("rest_site_ui", $"OPTION_{rest}.name").GetFormattedText(), 20, Gain));
+            body.AddChild(Text("✓ " + new LocString("rest_site_ui", $"OPTION_{rest}.name").GetFormattedText(), 20, Muted));
         if (shop) Shop(body, offers, player);
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
@@ -406,21 +406,30 @@ internal sealed partial class RunComparisonScreen
         else if (point.FirstRoomOfType(RoomType.Event)?.ModelId is { } eventId)
             foreach (var choice in stats.EventChoices)
             {
-                var match = menus.FindIndex(menu => ChosenTitleKey(menu) == choice.Title.LocEntryKey);
-                if (match >= 0)
-                {
-                    foreach (var menu in menus.Take(match + 1)) RecordedMenu(body, menu);
-                    menus.RemoveRange(0, match + 1);
-                    continue;
-                }
                 SaveUtil.EventOrDeprecated(eventId).DynamicVars.AddTo(choice.Title);
                 if (choice.Variables != null)
                     foreach (var (key, value) in choice.Variables) choice.Title.AddObj(key, value);
-                var title = choice.Title.GetFormattedText();
+                var title = choice.Title.Exists() ? choice.Title.GetFormattedText() : Words(choice.Title.LocEntryKey.Replace(".title", "", StringComparison.Ordinal));
                 if (choice.Title.LocEntryKey == "TABLET_OF_TRUTH.pages.INITIAL.options.SMASH.title" &&
                     choice.Variables?.GetValueOrDefault("SmashHPGain") is MegaCrit.Sts2.Core.Localization.DynamicVars.DynamicVar heal)
                     title += $" · Heal {heal.BaseValue} HP";
+                var match = menus.FindIndex(menu => ChosenTitleKey(menu) == choice.Title.LocEntryKey);
+                if (match >= 0)
+                {
+                    foreach (var prior in menus.Take(match)) RecordedMenu(body, prior);
+                    RecordedMenu(body, menus[match], title);
+                    menus.RemoveRange(0, match + 1);
+                    continue;
+                }
                 body.AddChild(Text("✓ " + title, 20, Gain));
+                // For older histories, these initial pages always offered the same alternatives.
+                // Conditional and randomized alternatives require a recording.
+                if (choice.Title.LocEntryKey.Contains(".pages.INITIAL.options.", StringComparison.Ordinal) &&
+                    eventId.Entry is "TABLET_OF_TRUTH" or "AROMA_OF_CHAOS" or "BRAIN_LEECH" or "BUGSLAYER" or
+                        "CRYSTAL_SPHERE" or "DOLL_ROOM" or "FIELD_OF_MAN_SIZED_HOLES" or "REFLECTIONS" or "SHRINE_OF_THE_WARLORD")
+                    foreach (var option in SaveUtil.EventOrDeprecated(eventId).GameInfoOptions.Where(o =>
+                        o.LocEntryKey.EndsWith(".title", StringComparison.Ordinal) && o.LocEntryKey != choice.Title.LocEntryKey))
+                        body.AddChild(Text("Skipped · " + option.GetFormattedText(), 18, Muted));
             }
         foreach (var menu in menus) RecordedMenu(body, menu);
         foreach (var offer in offers) DrawOffer(body, offer, player);

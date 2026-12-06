@@ -67,6 +67,9 @@ public static partial class Checks
             """[[[]],[[["CARD.BLOODLETTING",6],["POWER.THORNS_POWER",2],["POWER.POISON_POWER",2]]]]""",
             $"HP history preserves a zero-loss extra-turn boundary and immediate nested effects, without subtracting healing: {Record()}");
 
+        Assert(Record()["hp_changes"]!.ToJsonString() == "[[],[-3,2,-3,-2,-2]]",
+            "turn changes retain repeated hits and intervening healing in observation order");
+
         combat.CurrentSide = CombatSide.Enemy;
         await Hook.BeforeSideTurnStart(combat, CombatSide.Enemy, combat.Enemies);
         var monster = enemy.Monster!;

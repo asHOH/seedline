@@ -179,13 +179,6 @@ internal sealed partial class RunComparisonScreen
         return frame;
     }
 
-    private static string Cause(JsonNode? cause)
-    {
-        if (cause == null) return "Unknown cause";
-        if (cause is JsonArray move) return ModelName((string)move[0]!);
-        return ModelName(cause.GetValue<string>());
-    }
-
     private static string ModelName(string key)
     {
         if (key.Count(c => c == '.') != 1) return Words(key);
@@ -202,6 +195,8 @@ internal sealed partial class RunComparisonScreen
 
     private static void TurnLosses(VBoxContainer body, MarginContainer hpCell, JsonObject[] fights)
     {
+        var rows = fights.SelectMany((fight, index) => TurnRows(fight).Select(row => (Fight: index + 1, row.Number, row.Values))).ToArray();
+        if (rows.Length == 0) return;
         var overlay = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         hpCell.AddChild(overlay);
         var toggle = new Button { Name = "TurnLossToggle", Text = "▸", Flat = true, AccessibilityName = "HP loss by turn",
@@ -216,78 +211,78 @@ internal sealed partial class RunComparisonScreen
         toggle.AnchorBottom = 1;
         toggle.OffsetLeft = -hpCell.GetThemeConstant("margin_left");
         toggle.OffsetRight = -2;
+        var strip = new ScrollContainer { Visible = false, VerticalScrollMode = ScrollContainer.ScrollMode.Disabled };
         var details = Column(3);
-        details.Visible = false;
-        body.AddChild(details);
+        strip.AddChild(details);
+        body.AddChild(strip);
         toggle.Pressed += () =>
         {
             if (details.GetChildCount() == 0)
-                for (int i = 0; i < fights.Length; i++)
+                foreach (var group in rows.GroupBy(r => r.Fight))
                 {
-                    if (fights.Length > 1) details.AddChild(Text($"Fight {i + 1}", 16, Muted));
-                    TurnGrid(details, fights[i]["turns"]!.AsArray());
+                    if (fights.Length > 1) details.AddChild(Text($"Fight {group.Key}", 16, Muted));
+                    foreach (var row in group)
+                        details.AddChild(Text($"Turn {row.Number}    {row.Values}", 17, Muted));
                 }
-            details.Visible = !details.Visible;
-            toggle.Text = details.Visible ? "▾" : "▸";
+            strip.CustomMinimumSize = new(Math.Min(520, details.GetCombinedMinimumSize().X), 0);
+            strip.Visible = !strip.Visible;
+            toggle.Text = strip.Visible ? "▾" : "▸";
         };
     }
 
-    private static void TurnGrid(VBoxContainer body, JsonArray turns)
+    private static IEnumerable<(int Number, string Values)> TurnRows(JsonObject fight)
     {
-        if (turns.Count == 0) { body.AddChild(Text("No turns started", 17, Muted)); return; }
-        var damaging = turns.Select((turn, index) => (Sides: turn!.AsArray(), Number: index + 1))
-            .Where(t => t.Sides.OfType<JsonArray>().Any(losses => losses.Any(loss => (long)loss![1]! > 0))).ToArray();
-        if (damaging.Length == 0) { body.AddChild(Text("No HP lost", 17, Muted)); return; }
-        var grid = new GridContainer { Columns = 3 };
-        grid.AddThemeConstantOverride("h_separation", 12);
-        body.AddChild(grid);
-        foreach (var title in new[] { "Turn", "Player turn", "Enemy turn" }) grid.AddChild(Text(title, 16, Muted));
-        foreach (var (sides, number) in damaging)
+        if (fight["hp_changes"] is JsonArray changes)
         {
-            grid.AddChild(Text(number.ToString(), 17, Muted));
-            for (int side = 0; side < 2; side++)
+            for (var i = 0; i < changes.Count; i++)
             {
-                var losses = sides.ElementAtOrDefault(side) as JsonArray;
-                var cell = Column(1);
-                grid.AddChild(cell);
-                if (losses == null) cell.AddChild(Text("Not started", 16, Muted));
-                else if (losses.Count == 0) cell.AddChild(Text("0", 17, Muted));
-                else
-                {
-                    cell.AddChild(Text($"−{losses.Sum(l => (long)l![1]!)}", 17, Loss));
-                    foreach (var source in losses.GroupBy(loss => Cause(loss![0])))
-                    {
-                        var line = Text($"{source.Key}  −{source.Sum(loss => (long)loss![1]!)}", 15, Muted);
-                        line.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                        line.CustomMinimumSize = new(190, 0);
-                        cell.AddChild(line);
-                    }
-                }
+                var values = changes[i]!.AsArray().Select(v => (int)v!).ToArray();
+                if (values.Any(v => v < 0))
+                    yield return (i + 1, string.Join("  ", values.Select(v => v.ToString("+0;−0;0"))));
             }
+            yield break;
+        }
+        // Older histories grouped damage by cause; individual hit order is unknown.
+        var turns = fight["turns"]!.AsArray();
+        for (var i = 0; i < turns.Count; i++)
+        {
+            var lost = turns[i]!.AsArray().OfType<JsonArray>().SelectMany(side => side).Sum(loss => (long)loss![1]!);
+            if (lost > 0) yield return (i + 1, $"−{lost} total");
         }
     }
 
     private static string? ChosenTitleKey(JsonObject menu)
     {
         if ((int?)menu["chosen"] is not { } index) return null;
+        if ((string?)menu["history_key"] is { } keyFromHistory) return keyFromHistory;
         var option = menu["options"]![index]!;
         var key = (string)(option is JsonArray pair ? pair[0]! : option)!;
         if (key.StartsWith("POTION.", StringComparison.Ordinal)) return "THE_FUTURE_OF_POTIONS.pages.INITIAL.options.POTION.title";
         return (key.StartsWith("RELIC.", StringComparison.Ordinal) ? key[6..] : key) + ".title";
     }
 
-    private static void RecordedMenu(VBoxContainer body, JsonObject menu)
+    private static void RecordedMenu(VBoxContainer body, JsonObject menu, string? chosenTitle = null)
     {
         var options = menu["options"]!.AsArray();
+        var locked = menu["locked"]?.AsArray().Select(v => (int)v!).ToHashSet() ?? [];
+        var selectable = Enumerable.Range(0, options.Count).Where(i =>
+        {
+            var key = (string)(options[i] is JsonArray pair ? pair[0]! : options[i]!)!;
+            return !locked.Contains(i) && !key.EndsWith("_LOCKED", StringComparison.Ordinal) && !key.EndsWith(".LOCKED", StringComparison.Ordinal);
+        }).ToArray();
+        if (selectable.Length < 2) return;
         var list = Column(2);
         body.AddChild(list);
         string Option(string key) => LocString.GetIfExists("events", key + ".title") is { } title &&
             !title.GetRawText().Contains('{') ? title.GetFormattedText() : ModelName(key);
-        for (int i = 0; i < options.Count; i++)
+        foreach (var i in selectable)
         {
             var name = options[i] is JsonArray pair ? $"{Option((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : Option((string)options[i]!);
             var chosen = (int?)menu["chosen"] == i;
-            list.AddChild(Text((chosen ? "✓ " : "• ") + name, 18, chosen ? Gain : Muted));
+            if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))
+                name = chosenTitle;
+            var prefix = chosen ? "✓ " : menu["chosen"] != null ? "Skipped · " : "• ";
+            list.AddChild(Text(prefix + name, 18, chosen ? Gain : Muted));
         }
     }
 }

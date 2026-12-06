@@ -257,6 +257,8 @@ public static class Probe
             Check(menu.GetThemeStylebox("panel") is StyleBoxFlat menuStyle && menuStyle.BgColor == new Color("121b26") && menu.GetThemeFontSize("font_size") == 22,
                 "selector popup uses matching dark panel and font");
             Check(Enumerable.Range(0, menu.ItemCount).All(i => menu.GetItemIconMaxWidth(i) == 28) && menu.Size.Y < 150, "selector popup icons and rows remain compact");
+            Check(Enumerable.Range(0, menu.ItemCount).All(i => menu.GetItemText(i).Contains("Victory") &&
+                menu.GetItemText(i).Contains("NoSL") && !menu.GetItemText(i).Contains("Floor")), "victory dropdown rows include results, duration and reload status without floor counts");
             await Screenshot("selector-menu");
             ((OptionButton)summaries[0].GetParent()).GetPopup().Hide();
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_1_5"), "different-resolution-hover");
@@ -329,8 +331,12 @@ public static class Probe
             Move(new(20, 20));
             var left = all.OfType<OptionButton>().Single(c => c.Name == "LeftRun");
             var right = all.OfType<OptionButton>().Single(c => c.Name == "RightRun");
-            right.Select(left.Selected); right.EmitSignal(OptionButton.SignalName.ItemSelected, left.Selected); await Delay(.5);
-            Check(Descendants(screen).OfType<Label>().Any(c => c.Text == "Choose two different runs."), "same-run selection rejected");
+            Check(right.IsItemDisabled(left.Selected) && left.IsItemDisabled(right.Selected) &&
+                !left.IsItemDisabled(left.Selected) && !right.IsItemDisabled(right.Selected),
+                "each picker disables just the opposite selected run");
+            Check(right.GetThemeStylebox("hover") is StyleBoxFlat rightHover && rightHover.BorderColor == new Color("82cbd8") &&
+                right.GetPopup().GetThemeStylebox("hover") is StyleBoxFlat rightMenu && rightMenu.BorderColor == rightHover.BorderColor,
+                "right selector and its popup outline hover in blue");
             var close = all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison");
             await Hover(close, "back-hover");
             Check(close.Scale.X > 1 && close.GetNode<Control>("Outline").Modulate.A > .5f, "native Back animates its outline and scale");
@@ -436,6 +442,10 @@ public static class Probe
         Control Floor(int i) => nodes.Single(c => c.Name == $"MapHover0_0_{i}" || c.Name == $"SharedMap_0_{i}");
         PanelContainer Room() => Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
         Check(nodes.OfType<OptionButton>().All(c => c.TooltipText == ""), "selectors omit tooltips even when reloads are recorded");
+        Check(nodes.OfType<OptionButton>().Any(p => Enumerable.Range(0, p.ItemCount)
+            .Any(i => p.GetItemText(i).Contains("SL 1") && !p.GetItemText(i).Contains("Floor"))), "victory dropdown includes the recorded SL count");
+        Move(Floor(1).GetGlobalRect().GetCenter()); await Delay(.5);
+        Check(!Descendants(Room()).OfType<Button>().Any(c => c.Name == "TurnLossToggle"), "a recorded combat with no HP loss has no disclosure");
         await Hover(Floor(8), "reload-checkpoint");
         Check(Descendants(Room()).OfType<Label>().Any(l => l.Text == "↻ 1"), "floor nine shows the entry reload");
         await Hover(Floor(7), "checkpoint-belts");
@@ -470,8 +480,8 @@ public static class Probe
         Check(Descendants(room).OfType<Label>().Any(c => c.Text.Contains("−2") && c.IsVisibleInTree()) &&
             !Descendants(room).OfType<Label>().Any(c => c.Text == "Not started" && c.IsVisibleInTree()), "expanded losses omit the final turn without damage");
         await Screenshot("turn-losses");
-        Check(Descendants(room).OfType<Label>().Any(l => l.Text == "Enemy turn") &&
-            Descendants(room).OfType<Label>().Any(l => l.Text.StartsWith("Tracker Raider  −")), "turn losses label the active side and use the native monster name");
+        Check(Descendants(room).OfType<Label>().Where(l => l.Text.StartsWith("Turn ")).Select(l => l.Text)
+            .SequenceEqual(new[] { "Turn 1    −2 total", "Turn 3    −2 total" }), "older recordings show only numbered turn totals, without invented hit order");
         Move(new(20, 20)); await Delay(.4);
         var record = JsonNode.Parse(File.ReadAllText(files.Single(f => Path.GetFileName(f) == "1796546499.run")))!.AsObject();
         await ObservationEdges(screen, record);
@@ -496,8 +506,22 @@ public static class Probe
         screen.AddChild(panel); await Delay(.2);
         var labels = Descendants(panel).OfType<Label>().Select(l => l.Text).ToArray();
         Check(labels.Contains("0:03.3") && labels.Contains("0:02.3"), "new records show tenths for both elapsed intervals");
-        Check(labels.Count(l => l.StartsWith("✓ ")) == 1 && labels.Count(l => l.StartsWith("• ")) == 2,
+        Check(labels.Count(l => l.StartsWith("✓ ")) == 1 && labels.Count(l => l.StartsWith("Skipped · ")) == 2,
             "randomized page marks its chosen option once and keeps duplicate unchosen offers");
+        panel.QueueFree();
+        obs["event_menus"]![0]!["options"] = new JsonArray(prefix + "RED");
+        obs["event_menus"]![0]!["chosen"] = 0;
+        panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
+        screen.AddChild(panel);
+        Check(!Descendants(panel).OfType<Label>().Any(l => l.Text.StartsWith("✓ ") || l.Text.StartsWith("Skipped · ")),
+            "forced event page omits the entire choice including the native history duplicate");
+        panel.QueueFree();
+        var fight = obs["combat_hp_loss"]!.AsArray().Single(f => (int)f!["at"]![0]! == 0 && (int)f["at"]![1]! == 7)!;
+        fight["hp_changes"] = JsonNode.Parse("[[-1,2,-1],[],[-2],[],[],[]]");
+        panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 7, 800);
+        screen.AddChild(panel);
+        Descendants(panel).OfType<Button>().Single(b => b.Name == "TurnLossToggle").EmitSignal(BaseButton.SignalName.Pressed);
+        Check(Descendants(panel).OfType<Label>().Any(l => l.Text == "Turn 1    −1  +2  −1"), "repeated losses and healing stay in order on one turn row");
         panel.QueueFree();
         record["map_point_history"] = new JsonArray();
         obs["potion_belts"] = JsonNode.Parse("""[[1,"entry",[null,"POTION.BLOCK_POTION"]]]""");
@@ -593,6 +617,11 @@ public static class Probe
         Check((int)cocoa["ascension"]! == 10 && cols.Count(c => c.HasA && !c.HasB) == 2 &&
             cocoa["players"]![0]!["relics"]!.AsArray().Any(r => (string?)r!["id"] == "RELIC.VERY_HOT_COCOA"),
             "the two real A10s differ by two Golden Compass columns in Act 2");
+        var route = Descendants(screen).OfType<Control>().Single(c => c.Name == "RouteAct1");
+        var restEdge = Descendants(route).OfType<Line2D>().Single(e => e.Name == "RouteEdge1_16").Points;
+        Check(restEdge.Length > 4 && restEdge[1].Y == restEdge[0].Y && restEdge[1].X > (restEdge[0].X + restEdge[^1].X) / 2 &&
+            restEdge.Skip(1).Zip(restEdge.Skip(2)).All(p => p.First.Y >= p.Second.Y),
+            "Cocoa stays on its lane across the Compass-only columns and curves up on the final approach");
         await Screenshot("alternate-a10");
         await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0"), "alternate-ancient");
         var path = Descendants(Tree.Root).OfType<Control>().Where(c => (c.Name == "RoomPanel0" || c.Name == "RoomPanel1") && c.IsVisibleInTree()).ToArray();

@@ -114,13 +114,13 @@ internal sealed class ComparisonState
         return menu;
     }
 
-    internal JsonArray BeginCombatHpLoss(JsonArray location, int? initialCount = null)
+    internal JsonObject BeginCombatHpLoss(JsonArray location, int? initialCount = null)
     {
         var turns = new JsonArray();
-        var fight = new JsonObject { ["at"] = location, ["turns"] = turns };
+        var fight = new JsonObject { ["at"] = location, ["turns"] = turns, ["hp_changes"] = new JsonArray() };
         if (initialCount != null) fight["initial_count"] = initialCount;
         (data["combat_hp_loss"] ??= new JsonArray()).AsArray().Add(fight);
-        return turns;
+        return fight;
     }
 
     internal static void AddHpLoss(JsonArray losses, JsonNode? cause, int amount)
@@ -221,6 +221,9 @@ internal sealed class ComparisonState
                     if (menu is not JsonObject page || page["at"] is not JsonArray { Count: 3 } at ||
                         at.Any(v => v!.GetValue<int>() < 0) || page["options"] is not JsonArray { Count: > 0 } options ||
                         options.Any(o => !IsName(o) && !(o is JsonArray { Count: 2 } pair && pair.All(IsName))) ||
+                        (page.ContainsKey("locked") && (page["locked"] is not JsonArray locked ||
+                            locked.Any(i => (uint)i!.GetValue<int>() >= options.Count))) ||
+                        (page.ContainsKey("history_key") && !IsName(page["history_key"])) ||
                         (page.TryGetPropertyValue("chosen", out var chosen) && (uint)chosen!.GetValue<int>() >= options.Count))
                         throw new InvalidDataException("Invalid event menu.");
             }
@@ -247,6 +250,10 @@ internal sealed class ComparisonState
                         at.Any(v => v!.GetValue<int>() < 0) || fight["turns"] is not JsonArray turns ||
                         fight.ContainsKey("initial_count") && fight["initial_count"]!.GetValue<int>() < 0)
                         throw new InvalidDataException("Invalid combat HP location or turns.");
+                    if (fight.TryGetPropertyValue("hp_changes", out var changes) &&
+                        (changes is not JsonArray rows || rows.Count != turns.Count || rows.Any(row =>
+                            row is not JsonArray deltas || deltas.Any(delta => delta is not JsonValue v || !v.TryGetValue<int>(out var d) || d == 0))))
+                        throw new InvalidDataException("Invalid turn HP changes.");
                     foreach (var turn in turns)
                         if (turn is not JsonArray { Count: 1 or 2 } sides || sides.Any(side => side is not JsonArray losses ||
                             losses.Any(loss => loss is not JsonArray { Count: 2 } pair || pair[1]!.GetValue<long>() <= 0 ||

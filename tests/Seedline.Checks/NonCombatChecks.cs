@@ -508,22 +508,22 @@ public static partial class Checks
         finally { RewardsSet.testSelector = conveyorRewardSelector; }
         var menus = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray();
         Assert(menus.Count == 6 && menus.Take(5).All(menu => menu!["chosen"]!.GetValue<int>() == 0) &&
-            menus[5]!["chosen"] == null && menus[5]!["options"]![0]!.GetValue<string>() == purchasedConveyor.CurrentOptions[0].TextKey,
+            menus[5]!["chosen"] == null && (int)menus[5]!["locked"]![0]! == 0 && menus[5]!["options"]![0]!.GetValue<string>() == purchasedConveyor.CurrentOptions[0].TextKey,
             "Conveyor records each displayed menu once and preserves the visible locked key on the last menu");
         Assert(player.Gold == 6 && purchasedConveyor.CurrentOptions[0].IsLocked &&
             (string)lastDish.GetValue(purchasedConveyor)! == "CLAM_ROLL" && RunCheckpoints.Require(run).Random.Position(dishAddress) == 5,
             "Conveyor purchases generate the unaffordable sixth dish while the fifth, fixed Salad consumes no sequence entry");
         await Reset();
         var tinker = await Begin(ModelDb.Event<TinkerTime>());
-        Assert(RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"] == null,
-            "Tinker Time does not record the fixed opening page");
+        Assert(RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]![0]!["options"]!.AsArray().Select(o => (string)o!).SequenceEqual(tinker.CurrentOptions.Select(o => o.TextKey)),
+            "Tinker Time records the actual opening page before its randomized menus");
         await tinker.CurrentOptions[0].Chosen();
         var cardTypes = tinker.CurrentOptions.Select(o => o.TextKey).ToArray();
         await tinker.CurrentOptions[1].Chosen();
         var tinkerMenus = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray();
-        Assert(tinkerMenus.Count == 2 && tinkerMenus[0]!["chosen"]!.GetValue<int>() == 1 && tinkerMenus[1]!["chosen"] == null &&
-            tinkerMenus[0]!["options"]!.AsArray().Select(o => o!.GetValue<string>()).SequenceEqual(cardTypes) &&
-            tinkerMenus[1]!["options"]!.AsArray().Select(o => o!.GetValue<string>()).SequenceEqual(tinker.CurrentOptions.Select(o => o.TextKey)),
+        Assert(tinkerMenus.Count == 3 && tinkerMenus[1]!["chosen"]!.GetValue<int>() == 1 && tinkerMenus[2]!["chosen"] == null &&
+            tinkerMenus[1]!["options"]!.AsArray().Select(o => o!.GetValue<string>()).SequenceEqual(cardTypes) &&
+            tinkerMenus[2]!["options"]!.AsArray().Select(o => o!.GetValue<string>()).SequenceEqual(tinker.CurrentOptions.Select(o => o.TextKey)),
             "Tinker Time records both randomized pages in display order");
 
         var dollsByTitle = new RelicModel[] { ModelDb.Relic<DaughterOfTheWind>(), ModelDb.Relic<MrStruggles>(), ModelDb.Relic<BingBong>() }
@@ -533,10 +533,10 @@ public static partial class Checks
             await Reset();
             var dolls = await Begin(ModelDb.Event<DollRoom>());
             await dolls.CurrentOptions[reveal].Chosen();
-            var savedDolls = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Single()!["options"]!.AsArray();
+            var savedDolls = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Last()!["options"]!.AsArray();
             Assert(savedDolls.Count == reveal + 1 && savedDolls.Select(o => o!.GetValue<string>())
                 .SequenceEqual(dolls.CurrentOptions.Select(o => dollsByTitle[o.TextKey])),
-                $"Doll Room reveal {reveal}: only the reveal page is saved, as relic IDs in display order");
+                $"Doll Room reveal {reveal}: the reveal page retains relic IDs in display order");
         }
 
         await Reset();
@@ -544,10 +544,10 @@ public static partial class Checks
         await museum.CurrentOptions[0].Chosen();
         await museum.CurrentOptions[0].Chosen();
         var exhibit = (RelicModel)AccessTools.Field(typeof(MuseumOfTorture), "_offeredRelic").GetValue(museum)!;
-        var museumOptions = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Single()!["options"]!;
+        var museumOptions = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Last()!["options"]!;
         Assert(museumOptions[0]![1]!.GetValue<string>() == exhibit.Id.ToString() &&
             museumOptions[1]!.GetValue<string>() == museum.CurrentOptions[1].TextKey,
-            "Museum records only the display page, with the exhibited relic attached to TAKE");
+            "Museum records the display page with the exhibited relic attached to TAKE");
 
         await Reset();
         var trial = await Begin(ModelDb.Event<Trial>());
@@ -559,9 +559,9 @@ public static partial class Checks
             await trial.CurrentOptions[0].Chosen();
         }
         finally { LocalContext.NetId = localId; }
-        var courtOptions = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Single()!["options"]!.AsArray();
+        var courtOptions = RunCheckpoints.Require(run).Comparison.ToJson()["event_menus"]!.AsArray().Last()!["options"]!.AsArray();
         Assert(courtOptions.Select(o => o!.GetValue<string>()).SequenceEqual(trial.CurrentOptions.Select(o => o.TextKey)),
-            "Trial records only the randomized court choices, in display order");
+            "Trial records the randomized court choices, in display order");
 
         await Reset();
         var baths = (ThermaeNonupeipe)await Begin(ModelDb.Event<ThermaeNonupeipe>());
