@@ -203,7 +203,7 @@ internal sealed partial class RunComparisonScreen
         if (rows.Length == 0 && !showRoomHealing) return;
         var overlay = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         hpCell.AddChild(overlay);
-        var toggle = new Button { Name = "HpHistoryToggle", Icon = HpClosedIcon, IconAlignment = HorizontalAlignment.Center, Flat = true, AccessibilityName = "HP history",
+        var toggle = new Button { Name = "HpHistoryToggle", Icon = DisclosureClosedIcon, IconAlignment = HorizontalAlignment.Center, Flat = true, AccessibilityName = "HP history",
             MouseDefaultCursorShape = Control.CursorShape.PointingHand };
         toggle.Size = new(40, 40);
         foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
@@ -242,12 +242,12 @@ internal sealed partial class RunComparisonScreen
             }
             strip.CustomMinimumSize = new(Math.Min(520, details.GetCombinedMinimumSize().X), 0);
             strip.Visible = !strip.Visible;
-            toggle.Icon = strip.Visible ? HpOpenIcon : HpClosedIcon;
+            toggle.Icon = strip.Visible ? DisclosureOpenIcon : DisclosureClosedIcon;
         };
     }
 
-    private static readonly Texture2D HpClosedIcon = SvgIcon("<path fill='#939eab' stroke='none' d='M9 8L23 16L9 24Z'/>");
-    private static readonly Texture2D HpOpenIcon = SvgIcon("<path fill='#939eab' stroke='none' d='M8 9L24 9L16 23Z'/>");
+    private static readonly Texture2D DisclosureClosedIcon = SvgIcon("<path fill='#939eab' stroke='none' d='M9 8L23 16L9 24Z'/>");
+    private static readonly Texture2D DisclosureOpenIcon = SvgIcon("<path fill='#939eab' stroke='none' d='M8 9L24 9L16 23Z'/>");
 
     private static void AddHpRow(VBoxContainer details, string caption, long[] values)
     {
@@ -321,12 +321,18 @@ internal sealed partial class RunComparisonScreen
     {
         var row = Row(4);
         var color = chosen == true ? Gain : Muted;
+        row.AddChild(ChoiceMark(chosen));
+        row.AddChild(Text(name, 18, color));
+        page.AddChild(row);
+    }
+
+    private static Label ChoiceMark(bool? chosen)
+    {
+        var color = chosen == true ? Gain : Muted;
         var mark = Text(chosen switch { true => "✓", false => "×", null => "•" }, 18, color);
         mark.CustomMinimumSize = new(18, 0);
         mark.HorizontalAlignment = HorizontalAlignment.Center;
-        row.AddChild(mark);
-        row.AddChild(Text(name, 18, color));
-        page.AddChild(row);
+        return mark;
     }
 
     private static void AddChoiceGroup(VBoxContainer groups, VBoxContainer page, bool separate = true)

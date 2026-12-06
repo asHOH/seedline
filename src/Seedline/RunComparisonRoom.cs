@@ -146,7 +146,9 @@ internal sealed partial class RunComparisonScreen
             foreach (var id in stats.PotionUsed.Select(id => id.ToString()).Distinct())
                 combatUses.AddRange(Enumerable.Repeat(id, Math.Max(0, entry.Count(v => (string?)v == id) - victory.Count(v => (string?)v == id))));
         }
-        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses);
+        // The Architect has no map node. Native history attributes its potion use to the final boss floor.
+        var finalBoss = run.History.Win && floor == Floors(run.History) && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
+        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, finalBoss);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
             Math.Min(body.GetCombinedMinimumSize().Y, maxHeight));
@@ -411,7 +413,7 @@ internal sealed partial class RunComparisonScreen
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses)
+    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, bool finalBoss)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
@@ -447,8 +449,10 @@ internal sealed partial class RunComparisonScreen
 
         foreach (var id in stats.PotionUsed)
         {
+            var inFight = combatUses.Remove(id.ToString());
+            if (finalBoss && !inFight) continue;
             var potion = SaveUtil.PotionOrDeprecated(id);
-            var folded = combatUses.Remove(id.ToString()) && potionChanges != null;
+            var folded = inFight && potionChanges != null;
             var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), folded ? 30 : RewardIconSize);
             AddAction(Text("−", 20, Loss), icon, folded ? potionChanges : actions);
         }
@@ -469,8 +473,11 @@ internal sealed partial class RunComparisonScreen
             if (tradedPotions.Remove(id.ToString())) AddAction(Text("Traded", 17, Muted), icon);
             else actions.AddChild(Trashed(icon, potion.Title.GetFormattedText()));
         }
+        var exchanged = offers.Where(IsRelicTrade).SelectMany(o => o["items"]!.AsArray()
+            .Where((_, i) => RunComparisonOffer.ForItem(o, i).Taken).Select(item => (string?)item?["original"]?["id"])).ToList();
         foreach (var id in stats.RelicsRemoved)
         {
+            if (exchanged.Remove(id.ToString())) continue;
             var relic = SaveUtil.RelicOrDeprecated(id);
             Removed(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", "removed"));
         }
@@ -518,7 +525,8 @@ internal sealed partial class RunComparisonScreen
                     menus.RemoveRange(0, match + 1);
                     continue;
                 }
-                if (NavigationOption(choice.Title.LocEntryKey)) continue;
+                if (NavigationOption(choice.Title.LocEntryKey) ||
+                    eventKey == "RELIC_TRADER" && offers.Any(IsRelicTrade) && choice.Title.LocEntryKey.StartsWith("RELIC_TRADER.pages.INITIAL.options.", StringComparison.Ordinal)) continue;
                 var page = Column(2);
                 var prefix = eventId.Entry + ".pages.INITIAL.options.";
                 var keys = FixedInitialOptions(eventId.Entry);
@@ -537,7 +545,36 @@ internal sealed partial class RunComparisonScreen
             }
         foreach (var menu in menus) RecordedMenu(groups, menu, repeat);
         groups.Visible = groups.GetChildCount() > 0;
-        foreach (var offer in offers) DrawOffer(body, offer, player);
+        foreach (var offer in offers)
+        {
+            if (IsRelicTrade(offer)) DrawRelicTrade(body, offer);
+            else DrawOffer(body, offer, player);
+        }
+    }
+
+    private static bool IsRelicTrade(JsonObject offer) => (string?)offer["kind"] == "trade" && (string?)offer["source"] == "EVENT.RELIC_TRADER";
+
+    private static void DrawRelicTrade(VBoxContainer body, JsonObject offer)
+    {
+        static TextureRect RelicIcon(JsonNode saved)
+        {
+            var relic = RelicModel.FromSerializable(saved.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
+            return RoomIcon(relic.Icon, relic.Title.GetFormattedText(), RewardIconSize);
+        }
+        var items = offer["items"]!.AsArray();
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i]!;
+            var outcome = RunComparisonOffer.ForItem(offer, i);
+            var row = Row(6);
+            row.Name = $"RelicExchange{i}";
+            row.AddChild(ChoiceMark(outcome.State == "unresolved" ? null : outcome.Taken));
+            row.AddChild(RelicIcon(item["original"]!));
+            row.AddChild(Text("→", 20, Muted));
+            var reward = RelicIcon(item["value"]!);
+            row.AddChild(Marked(reward, outcome.State, reward.TooltipText));
+            body.AddChild(row);
+        }
     }
 
     // Histories without a recorded menu can reconstruct only fixed initial pages.

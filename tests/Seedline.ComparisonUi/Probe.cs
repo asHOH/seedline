@@ -188,6 +188,30 @@ public static class Probe
                 await Screenshot("overview");
                 var room = Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0");
                 await Hover(room, "act-two-ancient");
+                var ordered = records.OrderBy(r => (long)r["start_time"]!).ToArray();
+                var columns = RunComparisonData.RouteColumns(ordered[0], ordered[1], 2);
+                async Task<PanelContainer> Visit(int index, string shot)
+                {
+                    var col = columns.Single(c => c.B == index);
+                    var id = col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}";
+                    await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == id), shot);
+                    return Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
+                }
+                var trader = await Visit(11, "relic-trader");
+                var exchanges = Descendants(trader).OfType<HBoxContainer>().Where(c => c.Name.ToString().StartsWith("RelicExchange")).ToArray();
+                Check(exchanges.Length == 3 && exchanges.Select(r => r.GetChild<Label>(0).Text).SequenceEqual(new[] { "✓", "×", "×" }) &&
+                    exchanges.Select(r => r.GetChild<TextureRect>(1).TooltipText).SequenceEqual(new[] { "Bowler Hat", "Festive Popper", "Meat on the Bone" }) &&
+                    exchanges.Select(r => r.GetChild<PanelContainer>(3).GetChild<TextureRect>(0).TooltipText).SequenceEqual(new[] { "Stone Calendar", "Lantern", "Game Piece" }) &&
+                    exchanges.All(r => r.GetChild<Label>(2).Text == "→") && !Descendants(trader).OfType<Label>().Any(l => l.Text is "Take the Top One" or "−"),
+                    "Relic Trader shows the three original exchanges in order without duplicating the selection or payment");
+                Check(exchanges.Select(r => ((StyleBoxFlat)r.GetChild<PanelContainer>(3).GetThemeStylebox("panel")).BorderColor)
+                    .SequenceEqual(new[] { new Color("99df9e"), Colors.Transparent, Colors.Transparent }) &&
+                    !Descendants(trader).Any(c => c.Name == "SkippedReward"), "only the acquired outcome has an outline, with no skip crosses on relics");
+                await Visit(ordered[1]["map_point_history"]![2]!.AsArray().Count - 1, "final-boss-potions");
+                var boss = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+                Check(!Descendants(boss).OfType<TextureRect>().Any(t => t.TooltipText == "Blood Potion") &&
+                    Descendants(boss).OfType<NPotionHolder>().Any(h => h.Potion?.Model.Title.GetFormattedText() == "Blood Potion"),
+                    "Aeonglass retains the victory belt without listing the later Architect potion use");
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves the millisecond replay histories");
                 await Finish(history); return;
             }
@@ -262,12 +286,14 @@ public static class Probe
             Check(all.OfType<NMapPointHistoryEntry>().Count() > 20, "routes populated");
             await Screenshot("overview");
             await CheckFrozen(screen);
+            var pickerArrow = ((RunPicker)summaries[0].GetParent()).GetNode<TextureRect>("SelectorDisclosure");
+            var closedArrow = pickerArrow.Texture;
             Move(summaries[0].GetGlobalRect().GetCenter());
             PointerViewport.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = true }, true);
             PointerViewport.PushInput(new InputEventMouseButton { Position = summaries[0].GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = false }, true);
             await Delay(.3);
             var selector = (RunPicker)summaries[0].GetParent();
-            Check(selector.Menu.Visible, "selector details preserve click-through to the run menu");
+            Check(selector.Menu.Visible && selector.GetGlobalRect().Encloses(pickerArrow.GetGlobalRect()) && pickerArrow.Texture != closedArrow, "opening the selector switches to the down triangle");
             var options = selector.Rows.GetChildren().Cast<Button>().ToArray();
             var activeResult = Descendants(summaries[0]).OfType<Label>().Single(l => l.Text == "Victory");
             Check(options.Length == 2 && options.All(o => Descendants(o).OfType<Label>().Any(l => l.Text == "Victory" &&
@@ -280,7 +306,7 @@ public static class Probe
             await Screenshot("selector-menu");
             options.Single(o => !o.Disabled).EmitSignal(Button.SignalName.Pressed);
             await Delay(.2);
-            Check(!selector.Menu.Visible, "choosing a dropdown row closes the menu");
+            Check(!selector.Menu.Visible && pickerArrow.Texture == closedArrow, "choosing a row closes the menu and restores the right triangle");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_1_5"), "different-resolution-hover");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_6"), "map-hover");
             CheckRoomDetails((recorded[0], 0, 0, 6));

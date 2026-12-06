@@ -217,10 +217,17 @@ internal sealed partial class RunComparisonScreen
         column.AddChild(picker);
         summary.Name = "RunSummary";
         AttachSummary(picker, summary);
-        var arrow = Text("⌄", 18, Muted);
+        var arrow = Icon(DisclosureClosedIcon, "");
+        arrow.Name = "SelectorDisclosure";
+        arrow.MouseFilter = Control.MouseFilterEnum.Ignore;
+        arrow.CustomMinimumSize = new(28, 28);
+        picker.Menu.VisibilityChanged += () => arrow.Texture = picker.Menu.Visible ? DisclosureOpenIcon : DisclosureClosedIcon;
         picker.AddChild(arrow);
-        arrow.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterRight, Control.LayoutPresetMode.Minsize);
-        arrow.Position -= new Vector2(10, 0);
+        arrow.SetAnchorsPreset(Control.LayoutPreset.CenterRight);
+        arrow.OffsetLeft = -32;
+        arrow.OffsetRight = -4;
+        arrow.OffsetTop = -14;
+        arrow.OffsetBottom = 14;
     }
 
     private static void AttachSummary(Godot.Button button, HBoxContainer summary)

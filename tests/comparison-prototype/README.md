@@ -40,7 +40,7 @@ Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -
 
 ## Millisecond replay
 
-Two new Ironclad A10 runs on `BOOTSCOMPASS197` took Winged Boots at Neow. The Golden Compass run followed the advisor otherwise and won at floor 51. The Very Hot Cocoa run took alternate same-room-type paths after floors 18, 34 and 40 and won at floor 49. Both defeated Aeonglass without reloading. Their histories store milliseconds; the comparison displays tenths. [Choices, times and fixture hashes](millisecond-replay/evidence.json) · [New comparison](millisecond-replay/screenshots/overview.png) · [Act 2 relics](millisecond-replay/screenshots/act-two-ancient.png)
+Two new Ironclad A10 runs on `BOOTSCOMPASS197` took Winged Boots at Neow. The Golden Compass run followed the advisor otherwise and won at floor 51. The Very Hot Cocoa run took alternate same-room-type paths after floors 18, 34 and 40 and won at floor 49. Both defeated Aeonglass without reloading. Their histories store milliseconds; the comparison displays tenths. [Choices, times and fixture hashes](millisecond-replay/evidence.json) · [New comparison](millisecond-replay/screenshots/overview.png) · [Act 2 relics](millisecond-replay/screenshots/act-two-ancient.png) · [Relic Trader exchanges](millisecond-replay/screenshots/relic-trader.png) · [Final boss potion belts](millisecond-replay/screenshots/final-boss-potions.png)
 
 Open the pair with `-Scenario millisecond-replay -FixtureDir tests/comparison-prototype/millisecond-replay/histories -KeepOpen`.
 
