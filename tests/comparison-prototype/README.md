@@ -25,6 +25,17 @@ Reproduce with `-FixtureDir tests/comparison-prototype/a9-a10/histories -Scenari
 
 [Overview](a9-a10/screenshots/overview.png) · [First boss](a9-a10/screenshots/first-boss-hover.png) · [Second boss](a9-a10/screenshots/second-boss-hover.png) · [Frozen routes while scrolling](a9-a10/screenshots/frozen-scrolled.png)
 
+## Winged Boots and Golden Compass
+
+SpireAdvisor 1.2.0 won two new Ironclad runs on `BOOTSCOMPASS197`, the first seed in the `BOOTSCOMPASS0` sequence matching both Ancient offers. Both runs followed its recommendation to take Winged Boots from Neow. At the Act 2 Ancient, both selected Tezcatara’s offered Golden Compass instead of the recommended option. SpireAdvisor made the remaining decisions. Neither run reloaded.
+
+| Ascension | Boots destination floors | Golden Compass floor | Final boss | Victory floor |
+|---|---|---|---|---:|
+| A9 | 7, 14, 15 | 18 | Queen | 50 |
+| A10 | 7, 14, 15 | 18 | Aeonglass | 51 |
+
+Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -Scenario boots-compass -KeepOpen`. [Run evidence](boots-compass/evidence.json) · [Comparison](boots-compass/screenshots/overview.png) · [Boots destination](boots-compass/screenshots/boots-combat.png) · [Tezcatara](boots-compass/screenshots/golden-compass.png) · [A10 extra boss](boots-compass/screenshots/extra-boss.png)
+
 ## Experimental checkpoint view
 
 Run the UI check with `-Scenario observations -KeepOpen` to compare a [real enhanced A7 capture](observations/1796546499.run) against the original Run B. Both used `SEEDLINEIRONCLADFAST3`. The enhanced capture came from pre-release validation of recorder commit `448acd5`; its environment still reports 0.1.12. Its SHA-256 is `c02f85fc74dcfacea003d2b1326942d1fb560c4f56551a7f85ecdb7d2767b14e`.
@@ -37,4 +48,4 @@ Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checko
 
 Add `-KeepOpen` to leave the comparison open after the checks for manual inspection.
 
-[History entry](screenshots/history-entry.png) · [Overview](screenshots/overview.png) · [Selector menu](screenshots/selector-menu.png) · [Swap hover](screenshots/swap-hover.png) · [Room hover](screenshots/map-hover.png) · [The Obscura](screenshots/obscura-room-hover.png) · [Elite rewards](screenshots/elite-room-hover.png) · [Neow](screenshots/neow-room-hover.png) · [Event choice and rewards](screenshots/event-room-hover.png) · [Shop shelves](screenshots/shop-hover.png) · [Four-card reroll and Pael's Wing (synthetic)](screenshots/synthetic-reroll.png) · [Shared room](screenshots/shared-room-hover.png) · [Shared fight with different offers](screenshots/shared-card-rewards.png) · [Shared boss with the same offer](screenshots/shared-same-reward.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)
+[History entry](screenshots/history-entry.png) · [Overview](screenshots/overview.png) · [Selector menu](screenshots/selector-menu.png) · [Swap hover](screenshots/swap-hover.png) · [Native Back hover](screenshots/back-hover.png) · [Room hover](screenshots/map-hover.png) · [The Obscura](screenshots/obscura-room-hover.png) · [Elite rewards](screenshots/elite-room-hover.png) · [Neow](screenshots/neow-room-hover.png) · [Event choice and rewards](screenshots/event-room-hover.png) · [Shop shelves](screenshots/shop-hover.png) · [Four-card reroll and Pael's Wing (synthetic)](screenshots/synthetic-reroll.png) · [Shared room](screenshots/shared-room-hover.png) · [Shared fight with different offers](screenshots/shared-card-rewards.png) · [Shared boss with the same offer](screenshots/shared-same-reward.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)

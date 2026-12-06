@@ -15,14 +15,13 @@
     "checkpoint-belts screenshot",
     "floor eight splits fight and post-victory time including a recorded zero",
     "entry and victory preserve both belt slots and their order",
+    "native potion slots fit inside their scaled belt backgrounds",
     "expanded turn losses distinguish damage, zero and a side that never began",
     "turn-losses screenshot",
     "turn losses label the active side and use the native monster name",
     "randomized page marks its chosen option once and keeps duplicate unchosen offers",
     "first unvisited checkpoint exposes its belt without a route node",
     "only the recorded destination carries the run\u0027s Boots marker",
-    "comparison does not modify either generation of history",
-    "comparison left open for manual inspection",
-    "interactive screenshot"
+    "comparison does not modify either generation of history"
   ]
 }
