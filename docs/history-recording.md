@@ -1,22 +1,6 @@
 # Run history recording
 
-Seedline records data for [run history comparison](history-comparison.md). This document defines storage, the V1 schema and capture hooks.
-
-## Storage and checkpoints
-
-### Stored data
-
-- Keep existing fields.
-- Add independently versioned `seedline_comparison` to history and `seedline.comparison` to checkpoints.
-- Compact only Seedline histories, without changing global serializer options.
-- Reuse vanilla setup, outcomes, inventories and room history.
-
-### Capture and resume
-
-- Capture available results before acquisition changes, without advancing RNG.
-- Restore checkpoint observations and discard later ones.
-- Persist resume observations in both live state and the rewritten snapshot.
-- Keep detailed tracing in logging.
+[Comparison](history-comparison.md) adds independently versioned `seedline_comparison` (history) and `seedline.comparison` (checkpoints). Reuse vanilla setup, outcomes, inventories and rooms without changing existing fields. Compact only Seedline histories, not global serialization. Log detailed traces.
 
 ## V1 JSON contract
 
@@ -70,262 +54,44 @@ Action = {
 
 ## Field rules
 
-### Serialization
+Omit unobserved or inapplicable `?` fields; others are required. Preserve empty arrays; null only where shown. Indices/counters start at zero, `uint` ≥ 0, `uuid` a GUID string. Use vanilla IDs and saved properties. Offer cards omit acquisition floor and duplicated occurrence metadata; `entry` retains the address.
 
-**Notation**
+### Provenance and checkpoints
 
-- JSON fields, not C# classes.
-- `?` means omit when inapplicable; other fields are required.
-- Empty arrays remain arrays.
-- Null only where shown.
-- Indices/counters start at zero; `uint` is a nonnegative integer, `uuid` a GUID string.
+- **Coverage.** `complete` requires recording and played-build provenance from creation; never backfill. Include `run_id` and `reloads` only in histories (checkpoints own both). Record initial environment and adjacent changes, retaining A→B→A. At activation, `reload` = load count, `from` = next offer index. Sort mods by ID, excluding Seedline.
+- **Route.** At `AppendToMapPointHistory`, record `CurrentMapCoord` as `[column,row]` or null per act/history entry, not per destination. Record Boots destination floors once, ascending, only for charges spent traveling.
+- **Checkpoints.** At `SaveRun(AbstractRoom?)`, entry uses the upcoming one-based run floor; victory (including event combat) and Ancient completion use the visited floor. Abandoned histories may end with an unvisited entry. Resume discards later observations. Persist the resume in live state and rewritten snapshot without adding rows or time.
+- **Time.** Per floor, store entry time or [entry,victory] for ordinary combat. `floor_times` uses checkpoint `run_time` seconds; `floor_times_ms` uses elapsed milliseconds including pauses, frozen at final victory. Leave unobserved earlier floors null. Save `elapsed_ms` at every checkpoint and resume from it, otherwise from vanilla seconds. History takes the final snapshot, or last checkpoint on menu abandonment; omit unsampled time.
+- **Belts and inventories.** Keep repeated boundaries in save order; missing rows mean unknown. Live belts survive write failure. Store ordered slot IDs/nulls (length = capacity) on the first row, even empty, then only on change. Omitted arrays inherit only at that row.
+- **Inventory edits.** Preserve serialized deck/relic order, copies, acquisition floors, enchantments, held cards and progress, not transient effects. Strip only Seedline occurrence metadata. Deduplicate values in `states`. Replace the preceding list’s changed middle with ordered state indices, excluding common prefix/suffix. First row explicitly edits both empty lists. Later omitted edits or null deck edits inherit only at that row.
+- **Reloads.** Count `SetUpSavedSingleplayer` resumes, not reads, menu abandonment or reconstruction. Count known locations separately; unlocated resumes still count toward the total.
+- **Older histories.** Boots floors began in 0.1.12; times, belts, reload locations, turn loss and event menus in 0.1.13. Times through 0.1.13 have second precision; 0.1.14 milliseconds exclude pauses. Missing observations stay unknown.
 
-**Snapshots**
+### Combat and event pages
 
-- Model IDs and Card/Relic/Potion saved properties use vanilla serialization.
-- Offer card snapshots omit acquisition-floor and duplicated Seedline occurrence metadata; `entry` preserves the address.
+Start each observed combat, including event subrooms, at `BeforeCombatStart`. Record initial enemy count (exclude later spawns from portraits). Each player-side start opens a turn, including extras; enemy-side start adds its loss list. At `CurrentHpChanged`, sum actual player decreases per side by immediate cause in first-seen order, without subtracting healing. Use model ID, [monster ID, executing move ID], or null, never displayed intent. Also record signed changes in order per turn. Empty lists mean observed without loss/change; missing fights are unknown. Keep interrupted turns; exclude pets, setup before turns, post-combat effects and abandonment kills.
 
-### Run provenance
+Record ordinary `SetEventState` pages in display order, including duplicates, forced options and locked indices. Exclude finished/reconstructed pages and menus represented by Ancient, Wongo or Trader offers. Older recorders covered randomized pages only. At `EventOption.Chosen`, store index and native history title key even when the reward is skipped; otherwise leave choice absent.
 
-**`complete`**
+Use option keys alone for Conveyor, Philosophers, Tinker Time and Trial. Record `[option key,visible model ID]` for displayed items at Ranwid, Stone of All Time, Thermae Nonupeipe, Museum of Torture and Slippery Bridge; otherwise just the key. Card IDs ignore upgrades, enchantments and copies. Doll Room reveals use relic IDs. Future of Potions records displayed `[potion ID,card type]` only; potion determines rarity.
 
-- Covered recording and played-build provenance began at creation.
-- Missing/partial recording cannot establish whole-run build agreement; never backfill.
+## Offers and actions
 
-**`run_id`, `reloads`**
+Observe generated results before acquisition changes. Never regenerate or advance RNG. `at` indexes act, map history and room (null before map). Use source model ID or qualified method. Reuse offer addresses; fallback `["history",kind,source,n]` counts observations per kind/source run-wide, not RNG draws. Use only existing item/input addresses, even for fixed relics. Preserve [offer grouping](../design/DESIGN.md#reward-offer-addresses), positions and copies; bundles index `items`.
 
-- Required in histories; omitted in checkpoints, which already own both values.
+Snapshot each item by type (gold amount, removal Card/null). Refresh available items only; freeze resolved items. Store option `EventOption.TextKey` and available relic snapshot (including Sea Glass character), not localized titles. Pair transforms/trades with original snapshots, not vanilla-list indices. Rerolls link to the previous offer; Courier restocks chain by previous offer/item in that slot. Revealed grants link to their option.
 
-**`environments`**
-
-- Initial environment plus adjacent changes only; retain A→B→A.
-- `reload` is the load count when activated; `from` is the next offer index at that boundary.
-- `mods` excludes Seedline, sorted by ID.
-
-**`map_coords`**
-
-- Per-act, per-history-entry `[column,row]`; null for unavailable coordinates.
-- Capture `CurrentMapCoord` when `RunState.AppendToMapPointHistory` appends, not from the longer destination-coordinate list.
-
-**`winged_boots_floors`**
-
-- When `WingedBoots.AfterRoomEntered` spends a charge on travel, record the destination's `RunState.TotalFloor` (one-based across acts). Rebuilding the parent event on load is not travel.
-- Store each observed floor once, in ascending order. Omit the field when no use was recorded. Versions through 0.1.11 did not record these floors.
-
-**`floor_times` and `floor_times_ms`**
-
-- One slot per floor across acts. At floor entry, capture the checkpoint's `run_time` in seconds from `RunSaveManager.SaveRun(AbstractRoom?)`. At an ordinary combat victory checkpoint, replace that floor's entry time with `[entry,victory]`.
-- The entry checkpoint precedes the route entry. A checkpoint or a history created by main-menu abandonment can therefore contain a trailing time for a floor not on the recorded route.
-- Omit the field until an entry is recorded. Use null for earlier unrecorded floors. Versions through 0.1.12 did not record floor times.
-- `floor_times_ms` uses the same boundaries and shape, in elapsed milliseconds. Time in the pause menu counts. The clock freezes at final victory. Version 0.1.14 excluded pauses; versions through 0.1.13 recorded only whole seconds. Do not backfill missing time.
-- Each checkpoint stores the clock's `elapsed_ms`, including event-combat victory and Ancient completion. Resume from that value, or from vanilla `run_time` in seconds if it is absent. A reload rewrite preserves the checkpoint time.
-- History retains `elapsed_ms` from the end-of-run snapshot, or from the last checkpoint for main-menu abandonment. If no clock sample was available, omit it.
-
-**`potion_belts`**
-
-- At `RunSaveManager.SaveRun(AbstractRoom?)`, record one row per floor entry, combat victory (including event combat), or Ancient completion, in save order. Entry uses the upcoming one-based floor across acts; victory and Ancient completion use the visited floor. A reload rewrite adds no row. If a save write fails and play continues, the live history still shows the belt observed at that boundary.
-- From the checkpoint's player inventory, record one potion model ID or null per belt slot, in slot order. Array length is capacity. Include the array on the first row, even for an empty belt, and whenever it differs from the preceding checkpoint. A two-field row carries the preceding belt forward at that checkpoint only.
-- Omit the field until the first observation. A missing row means unknown, not an unchanged or empty belt. Released versions through 0.1.12 did not record checkpoint belts.
-
-**`inventories`**
-
-- Observe the serialized player's deck and relics at the same save boundaries as potion belts. Preserve list order, copies, acquisition floor, enchantments and saved properties, including cards held by relics. Remove only Seedline occurrence metadata from the comparison copy. This records saved inventory, not transient HUD effects.
-- Store each distinct serialized comparison value once in `states`. Each row edits the preceding observed deck and relic lists. From zero-based `start`, remove `remove_count` positions and insert the listed references in order. Leave the common prefix and suffix out of the edit.
-- The first observation edits two empty lists and includes both edits, even for an empty inventory. Later omitted edits (or null for the deck when only relics changed) carry the list forward at that row only. Keep repeated floor/checkpoint pairs in save order. A missing row means unknown.
-- Omit the field until first observed. A reload rewrite adds no observation. Restore the selected checkpoint's table and rows without later observations.
-
-**`reload_locations`**
-
-- On `RunManager.SetUpSavedSingleplayer`, count one resume per recognized floor and checkpoint. Reading a save, abandoning from the main menu and reconstructing a room do not count.
-- Floors are one-based across acts. Use the upcoming floor (`FloorReached + 1`) for `entry` and the visited floor (`FloorReached`) for `victory` (including event combat) or a completed `ancient`.
-- Omit the field until a location is known. The run total includes resumes without a destination or recognizable checkpoint. Released versions through 0.1.12 did not record reload locations.
-
-### Combat HP loss
-
-**`combat_hp_loss`**
-
-- At `Hook.BeforeCombatStart`, start one record per observed combat room, including event subrooms. At `Hook.BeforeSideTurnStart`, append a turn for each player side (including extra turns) or add the enemy list to the current turn. An empty list means no loss on the observed side; a missing fight is unknown.
-- Record the opening enemy count so the comparison can omit later spawns from native history’s ordered monster list.
-- At `Creature.CurrentHpChanged`, sum actual decreases in the player's current HP by immediate cause on each side, in first-seen order. Healing does not offset loss. Exclude pets, pre-turn setup, post-combat effects and the forced kill on abandonment. Keep the observed part of an interrupted turn.
-- In new fights, also append each signed change to current HP in observation order to one list per turn in `hp_changes`. Apply the same combat boundaries. An empty turn has an empty list.
-- Use the responsible model ID, the monster ID and executing move ID for a direct monster move, or null for an unknown cause. Do not infer a cause from a displayed intent.
-- Omit the field until a fight is observed. Released versions through 0.1.12 did not record combat HP loss by turn.
-
-### Randomized event choices
-
-**`event_menus`**
-
-- At `EventModel.SetEventState`, record each ordinary event page’s options in display order, including duplicate options. Preserve single-option pages so history can distinguish forced steps. Record locked option indices without treating them as choices. Exclude finished pages, reconstructed rooms and menus covered by Ancient, Wongo or Relic Trader offers. Earlier recorders captured only randomized pages. Omit the field until a menu is recorded. Released versions through 0.1.12 did not record it.
-- Set `chosen` to the option index at `EventOption.Chosen`, even if its reward is later skipped. Leave it absent until a choice is made. Store the native history title key on selection to match dynamic titles to their page.
-- Option keys alone identify Endless Conveyor’s displayed dish or locked option, Colorful Philosophers’ colors, Tinker Time’s card types and riders, and Trial’s court choices.
-- Use `[option key, visible model ID]` for Ranwid’s potion and relic, Stone of All Time’s potion, Thermae Nonupeipe’s relic, the Museum of Torture display relic, and Slippery Bridge’s card. Other options on those menus use their key alone. The card ID does not distinguish upgrades, enchantments or deck copies.
-- Doll Room’s two reveal pages use relic IDs instead of localized doll titles. The Future of Potions uses only the displayed `[potion model ID, card type]` pairs. Reward rarity follows from the potion.
-
-### Offers and items
-
-**`Location`**
-
-- Act, map-point-history and room-list indices.
-- Pre-map grants use null.
-
-**`source`, `address`**
-
-- Source model ID, otherwise originating qualified method name.
-- Reuse existing offer address; otherwise encode `["history",kind,source,n]`, with a run-wide per-kind/source observation ordinal.
-- This fallback is not a gameplay RNG address.
-
-**`items`**
-
-- Stable displayed positions; preserve copies.
-- Values match type: Card, Relic, Potion, offered gold integer, Option, or removal Card/null.
-- Refresh only still-available properties before selection; freeze resolved items.
-
-**`entry`, `original_entry`**
-
-- Existing result/input item addresses only; omit when absent.
-- Do not manufacture a pool address for fixed event relics.
-
-**`bundles`, `alternatives`**
-
-- Bundle members are item indices; alternative IDs retain case.
-- Omit absent lists.
-- Follow existing [offer grouping](../design/DESIGN.md#reward-offer-addresses), including Sea Glass and Lasting Candy.
-
-**`parent`**
-
-- Immediately preceding offer for rerolls; preceding offer plus item index for Courier restocks, forming a chain in each slot.
-- Revealed grants link to their option.
-- No second stock record when Fake Merchant's unsold relics become combat rewards.
-
-**`Option`**
-
-- Ancient/event `EventOption.TextKey` and offered Relic snapshot where available, preserving properties such as Sea Glass's character; no localized titles.
-
-**`original`**
-
-- Required for transforms and trades, paired with the resulting item.
-- No vanilla-list index references.
-
-### Actions and outcomes
-
-**`actions`**
-
-- Completed selections and acquisition failures.
-- Shop failures include `FailureSpace`, `FailureForbidden` and rejected card additions, not `FailureGold` or `FailureOutOfStock`.
-- `items` indexes offered items; reserve run-wide `order` before action effects, including purchases.
-- Split mixed batch outcomes with the same order.
-- An alternative has an empty item list and its exact `CardRewardAlternative.OptionId`.
-
-**Outcomes**
-
-- Latest action determines each mentioned item's result.
-- Otherwise unresolved/closed/rerolled offers mean unresolved/skipped/rerolled items.
-- Closed Fake Merchant leftovers are unclaimed.
-- Failure does not itself close an offer.
-- Closing and reopening a reward screen is not final skipping.
-
-**`slot`, `initial_price`, `paid`**
-
-- `slot` is `MerchantEntry.Id`, omitted for event options.
-- `initial_price` is displayed cost on first appearance, including restocks and priced event options.
-- `paid` records successful spending, including zero, before acquisition effects.
-- No intermediate unsold-price history.
+Reserve run-wide action order before effects. Record completed selections and acquisition failures against offered indices; split mixed outcomes under the same order. Alternatives use exact case-sensitive `CardRewardAlternative.OptionId` and no items. Last action wins per mentioned item; otherwise unresolved/closed/rerolled implies unresolved/skipped/rerolled (closed Fake Merchant leftovers are unclaimed). Failure or screen dismissal does not close offers. On completion/departure close only the popped room/subroom, including untouched shops; preserve parent offers after event combat and unfinished offers at death/abandonment.
 
 ## Source capture
 
-Capture never re-runs generation. Acquisition hooks complete already represented items; distinct resulting rewards receive separate records.
+Acquisition hooks complete represented items once. Record distinct resulting rewards separately.
 
-Each source lists capture/completion hooks, then address and recording rules.
+- [RewardsSet](../src/Seedline/ComparisonRewards.cs): capture after generation, preserve extra-reward source and card/entry addresses, refresh relic-modified cards. Use actual acquisition for Sozu and base skip for gold.
+- [Chests](../src/Seedline/ComparisonChests.cs): chest ordinal and reward entries. Relics can be skipped; gold is automatic.
+- [Merchants](../src/Seedline/ComparisonShops.cs): retain shop/item addresses, `MerchantEntry.Id` slot (omit for event options), refresh updated cards. Record first displayed cost including restocks/priced event options; successful payment including zero before acquisition, not interim prices. Count space/forbidden failures and rejected cards, not insufficient gold or exhausted stock. Removal uses an observation ordinal and one null item until selection captures the pre-removal card; cancellation stays unresolved. Fake Merchant uses an observation ordinal, not shop ordinal or pool advancement. Keep one stock record through bought/combat rewards; record the Rug separately.
+- [Ancients, Trader and Wongos](../src/Seedline/ComparisonEvents.cs): record one Ancient offer per menu, with option IDs and relic snapshots; ignore prefinished restoration. Pair Trader’s owned relics with Courier-supply replacements. One Wongo shop offer includes Leave and unavailable `_LOCKED` options (not skips). Never generate hidden results; attach featured relic only if generated. Each purchase yields one linked grant; the badge is separate.
+- [Grids, bundles and transformations](../src/Seedline/ComparisonChoices.cs): preserve source, final modified choices, bundles and card offer/occurrence addresses. Snapshot transform inputs before mutation and pair with results.
+- [Direct grants](../src/Seedline/ComparisonAcquisitions.cs): scope acquisitions to the source call. Alchemize, Entropic Brew and Delicate Frond use `effects` entries; distinguish failures. Mark potion grants started in combat `in_combat`. Combat `potion_uses` lists consumed potions (empty = none); native floor totals include post-victory uses when present.
 
-### Combat and other `RewardsSet` rewards
-
-Inside `RewardsSet.Offer`, after `GenerateWithoutOffering`; concrete `CardReward`/`SpecialCardReward`/`RelicReward`/`PotionReward`/`GoldReward.OnSelect`; `Reward.OnSkipped` and overrides; `CardReward.Reroll`
-
-- `CardOffers.Find(card).Offer` / `RewardEntries`; retain originating extra-reward source.
-- Refresh after `CardReward.OnRelicObtained`.
-- Use acquisition results, not `SuccessfullySelected`, for Sozu.
-- Gold inherits base `OnSkipped`.
-
-### Chests
-
-`TreasureRoomRelicSynchronizer.BeginRelicPicking`, `AwardRelics`; gold at `OneOffSynchronizer.DoTreasureRoomRewards` → `PlayerCmd.GainGold`
-
-- Existing chest ordinal and reward entries.
-- Relic take/skip; chest gold is an automatic grant, not a skippable reward.
-
-### Shops, Courier, removal
-
-`MerchantInventory.Setup`, `UpdateEntries`; `MerchantEntry.OnTryPurchaseUnsynchronized`; `MerchantCardRemovalEntry.DoCardRemoval`
-
-- Existing shop/item addresses; removal uses observation ordinal.
-- Refresh cards after `MerchantCardEntry.UpdateEntry`.
-- Capture spending at `PlayerCmd.LoseGold`, before relic acquisition.
-
-**Removal**
-
-- One `removal` item, value null until a card is selected, then its pre-removal Card snapshot.
-- Cancellation leaves it unresolved.
-
-### Fake Merchant
-
-`FakeMerchant.BeforeEventStarted`, `FoulPotionThrown`, `OnEventFinished`; shared merchant/reward completion hooks
-
-- Observation ordinal; preserve stock-item association into combat rewards.
-- One stock record; actions use bought/combat_reward for successful acquisition.
-- Record Fake Merchant's Rug separately.
-- No ordinary shop ordinal or relic-pool advancement.
-
-### Ancients
-
-`AncientEventModel.SetInitialEventState`, `UpdateRunHistory`; actual event-option callback; exclude prefinished restoration
-
-- Observation ordinal; preserve structured option IDs and relic snapshots.
-- Do not infer a unique item address from a localized title.
-
-### Relic Trader
-
-`RelicTrader.GenerateInitialOptions`, `Trade`
-
-- `RewardEntries` of `NewRelics` (Courier supply); record paired `OwnedRelics`.
-
-### Wongos
-
-`WelcomeToWongos.GenerateInitialOptions`, `BuyFeaturedItem`, `BuyBargainBin`, `BuyMysteryBox`, `Leave`
-
-- Existing reward entries; observation ordinal for options.
-- Generate nothing merely to record locked or hidden results.
-- One `shop` record of options, including locked/leave choices.
-- `_LOCKED` option IDs mean unavailable, not skipped.
-- Attach the featured relic only when generated.
-- Each purchase, including the featured relic, produces exactly one child `grant` linked to its option; acquisition hooks must not duplicate it.
-- The independently earned Wongo badge is a separate grant.
-
-### Event/relic card grids and bundles
-
-`CardSelectCmd.FromSimpleGridForRewards`, `FromChooseABundleScreen`, including completion
-
-- `CardOffers` and `CardOccurrences`; preserve source and bundles, capture final modified choices.
-
-### Direct grants, including generated potions
-
-`CardPileCmd.Add`, `RelicCmd.Obtain`, `PotionCmd.TryToProcure`, scoped to the source call
-
-- Existing entries, otherwise observation ordinal.
-- Mark direct potion grants started during active combat with `in_combat`. Combat records list potions consumed during that fight in `potion_uses`; an empty list means none. Native floor totals can also include post-victory use.
-- Alchemize, Entropic Brew and Delicate Frond are `grant` records using `effects` entries; distinguish failed acquisition.
-
-### Permanent transformations
-
-`CardCmd.Transform` before mutation and after completion
-
-- Original/result card occurrences; self-contained paired snapshots.
-
-### Final closure
-
-Source completion or normal departure through `RunManager.ExitCurrentRoom` / `RoomExited`
-
-- Close only offers belonging to the popped room instance/subroom, including untouched shops; returning from event combat must preserve parent-event offers.
-- Temporary screen dismissal does not close them.
-- Death/abandonment preserves unfinished offers as unresolved; cleanup alone is not a skip.
-
-The [size study](../tests/comparison-save-size/README.md) includes measured recorder fixtures and a completed full run.
+[Recorder size measurements](../tests/comparison-save-size/README.md) cover fixtures and a full run.
