@@ -71,7 +71,7 @@ internal sealed partial class LiveMapComparison : Control
         var settings = new VBoxContainer { Name = "RouteSettings", AnchorLeft = .64f, AnchorTop = .42f,
             AnchorRight = .64f, AnchorBottom = .42f, CustomMinimumSize = new(280, 0) };
         pause.AddChild(settings);
-        var title = new Label { Text = Comparison("Compare route") };
+        var title = new Label { Text = Comparison("Partner") };
         var picker = new MenuButton { Name = "PartnerPicker", Flat = false, Text = partner == null ? Comparison("Off") : PartnerLabel(partner) };
         var ahead = new CheckButton { Name = "ShowAhead", Text = Comparison("Show ahead"), ButtonPressed = showAhead, Visible = partner != null };
         foreach (var control in new Control[] { title, picker, ahead })
@@ -118,7 +118,7 @@ internal sealed partial class LiveMapComparison : Control
     }
 
     private static string PartnerLabel(SavedRun saved) =>
-        $"{DateTimeOffset.FromUnixTimeSeconds(saved.History.StartTime).ToLocalTime():G} · A{saved.History.Ascension} · {Comparison(saved.History.GameMode.ToString())}";
+        $"{RunComparisonScreen.FormatDate(saved.History)} · A{saved.History.Ascension} · {Comparison(saved.History.GameMode.ToString())}";
 
     private void LoadPartners()
     {

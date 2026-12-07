@@ -48,13 +48,14 @@ public static partial class Probe
         map.SetMap(run.Map, run.Rng.Seed, true);
         var (picker, ahead) = OpenRouteSettings(run);
         await Delay(.4);
-        Check(!ahead.Visible, "partner off by default");
+        Check(Descendants(picker.GetParent()).OfType<Label>().Any(label => label.Text == "Partner"), "pause menu labels the picker Partner");
+        Check(picker.Text == "Off" && !ahead.Visible, "partner off by default");
         picker.ShowPopup();
         var menu = picker.GetPopup();
         Check(manual ? menu.ItemCount >= 3 : menu.ItemCount == 3, "eligible fixture pair and Off");
         menu.Hide();
         var boots = SaveManager.Instance.LoadRunHistory("1796580527.run").SaveData!;
-        var stamp = DateTimeOffset.FromUnixTimeSeconds(boots.StartTime).ToLocalTime().ToString("G");
+        var stamp = DateTimeOffset.FromUnixTimeSeconds(boots.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         var item = Enumerable.Range(1, menu.ItemCount - 1).First(i => menu.GetItemText(i).StartsWith(stamp, StringComparison.Ordinal));
         menu.EmitSignal(PopupMenu.SignalName.IdPressed, (long)menu.GetItemId(item));
         if (!manual) await Screenshot("live-pause-settings");

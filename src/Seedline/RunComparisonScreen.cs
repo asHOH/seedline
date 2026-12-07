@@ -250,7 +250,7 @@ internal sealed partial class RunComparisonScreen
                 picker.AddOption(SingleRun, SingleRunLabel, false, accent).AddChild(Text(SingleRunLabel, 22, Muted));
             foreach (var (run, i) in runs.Select((run, i) => (run, i)))
             {
-                var date = Date(run.History);
+                var date = FormatDate(run.History);
                 var details = picker.AddOption(i, $"{date} · {Result(run.History)}", i == opposite, accent);
                 Control portrait = CharacterIcon(run.History) is { } character ? Icon(character, "") : new Control();
                 portrait.Name = "Character";
@@ -491,7 +491,7 @@ internal sealed partial class RunComparisonScreen
     private void RefreshPicker(RunPicker picker)
     {
         var history = runs.ElementAtOrDefault(picker.Selected)?.History;
-        picker.Text = history == null ? SingleRunLabel : Date(history);
+        picker.Text = history == null ? SingleRunLabel : FormatDate(history);
         picker.Icon = history == null ? null : CharacterIcon(history);
     }
 
@@ -977,7 +977,7 @@ internal sealed partial class RunComparisonScreen
 
     private static string Result(RunHistory h) => Comparison(h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat");
     private static int Floors(RunHistory h) => h.MapPointHistory.Sum(a => a.Count);
-    private static string Date(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime()
+    internal static string FormatDate(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime()
         .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
     private static VBoxContainer Column(int gap) { var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Row(int gap) { var box = new HBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }

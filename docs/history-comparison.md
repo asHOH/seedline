@@ -10,7 +10,7 @@ Require two single-player Seedline runs with matching seed, character, custom mo
 
 ## Live map prototype
 
-In the pause menu, **Compare route** selects an eligible local history. Blue-gray discs behind the room icons mark the partner's visits. A line connects their centers; a dashed Winged Boots jump leaves horizontally and curves into its destination vertically. Vanilla's path and travel controls stay active.
+In the pause menu, click **Off** under **Partner** and choose an eligible local history. The button then shows its local start date and time, as in history comparison. Blue-gray discs behind the room icons mark the partner's visits. A line connects their centers; a dashed Winged Boots jump leaves horizontally and curves into its destination vertically. Vanilla's path and travel controls stay active.
 
 By default, show only partner visits below the current row. The pause menu’s **Show ahead** includes the rest of the recorded route in this act. Hover a marked room for its details. At a node both runs already left, show their panels together, including different resolutions of the same `?`. A current-run-only node keeps its vanilla hover. **Off** removes the overlay.
 

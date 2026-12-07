@@ -37,7 +37,7 @@ public static partial class Probe
             var (picker, _) = OpenRouteSettings(run);
             picker.ShowPopup();
             var menu = picker.GetPopup();
-            var stamp = DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("G");
+            var stamp = DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
             var id = Enumerable.Range(1, menu.ItemCount - 1).First(i => menu.GetItemText(i).StartsWith(stamp, StringComparison.Ordinal));
             menu.Hide();
             menu.EmitSignal(PopupMenu.SignalName.IdPressed, (long)menu.GetItemId(id));
