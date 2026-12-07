@@ -166,6 +166,7 @@ public static partial class Checks
             CheckChestDepletion();
             CheckChestFallbackLifetime();
             CheckChestCommitmentAndCarriedFallback();
+            CheckRandomPotionOffers();
             await CheckUniformPotionEvents();
             foreach (var (source, firstDonor, secondDonor) in new[]
                 { ("generic", "Courier", "shop"), ("shop", "Courier", "generic"), ("Courier", "generic", "shop") })

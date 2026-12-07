@@ -2,12 +2,17 @@ using System.Text.Json;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Potions;
 using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -15,6 +20,73 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static void CheckRandomPotionOffers()
+    {
+        RunManager.Instance.CleanUp();
+        var run = StartNeowRelicRun(ModelDb.Character<Fool>(), 10, "T8WGZWVX3RH1");
+        var player = run.Players[0];
+        var random = RunCheckpoints.Require(run).Random;
+        var generic = RandomAddress.For("potion rarity", "generic", "standard");
+        var vanilla = player.PlayerRng.Rewards.ToSerializable();
+        const string bypass = "potion-reward-populate-bypassed";
+        const string replaced = "potion-reward-mismatch";
+        var bypasses = DecisionRecords(bypass).Length;
+        var replacements = DecisionRecords(replaced).Length;
+        var patch = new Harmony("Seedline.Checks.PotionRewardOverride");
+        var populate = AccessTools.Method(typeof(PotionReward), nameof(PotionReward.Populate));
+        try
+        {
+            patch.Patch(AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionOutOfCombat)),
+                prefix: new HarmonyMethod(typeof(Checks), nameof(UnexpectedPotionFactoryCall)));
+            foreach (var id in new[] { "FLEX_POTION", "GIGANTIFICATION_POTION" })
+            {
+                var reward = new PotionReward(player);
+                reward.Populate();
+                var potion = reward.Potion!;
+                Assert(potion.Id.Entry == id && RewardEntries.Find(potion)?.Identity == id,
+                    "Whispering Hollow's two offers use the reported seed's generic potion sequence");
+                reward.Populate();
+                Assert(ReferenceEquals(potion, reward.Potion), "repopulating preserves the original potion copy");
+            }
+            var fixedPotion = ModelDb.Potion<FirePotion>().ToMutable();
+            var fixedReward = new PotionReward(fixedPotion, player);
+            fixedReward.Populate();
+            Assert(ReferenceEquals(fixedReward.Potion, fixedPotion) && random.Position(generic) == 2 &&
+                vanilla.Equals(player.PlayerRng.Rewards.ToSerializable()) && DecisionRecords(bypass).Length == bypasses &&
+                DecisionRecords(replaced).Length == replacements, "valid, fixed and repeated offers report no potion anomaly");
+
+            var overrideFactory = AccessTools.Method(typeof(Checks), nameof(OverridePotionFactory));
+            patch.Patch(populate, transpiler: new HarmonyMethod(overrideFactory));
+            new PotionReward(player).Populate();
+            var record = LastDecisionRecord(bypass)["data"]!;
+            Assert(DecisionRecords(bypass).Length == bypasses + 1 && (string?)record["identity"] == "FLEX_POTION" &&
+                record["address"] == null && (string?)record["observedAddress"] == RandomAddress.For("potion identity", "generic", "Common").At(0).Key &&
+                random.Position(generic) == 2, "a bypassed reward reports its inherited entry separately from its missing draw");
+            patch.Unpatch(populate, overrideFactory);
+
+            patch.Patch(populate, postfix: new HarmonyMethod(typeof(Checks), nameof(ReplaceOfferedPotion)));
+            new PotionReward(player).Populate();
+            var mismatch = LastDecisionRecord(replaced)["data"]!;
+            Assert(DecisionRecords(replaced).Length == replacements + 1 && (string?)mismatch["identity"] == "FLEX_POTION" &&
+                (string?)mismatch["address"] != null && (string?)mismatch["expected"] != "FLEX_POTION" &&
+                random.Position(generic) == 3, "a replaced potion reports the original draw and final offer");
+        }
+        finally { patch.UnpatchAll(patch.Id); }
+    }
+
+    private static void UnexpectedPotionFactoryCall() =>
+        throw new InvalidOperationException("PotionReward.Populate delegated to the vanilla single-potion wrapper.");
+
+    private static IEnumerable<CodeInstruction> OverridePotionFactory(IEnumerable<CodeInstruction> instructions) =>
+        instructions.MethodReplacer(AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionOutOfCombat)),
+            AccessTools.Method(typeof(Checks), nameof(OldFlexPotion)));
+
+    private static PotionModel OldFlexPotion(Player player, Rng rng, IEnumerable<PotionModel>? blacklist) => ModelDb.Potion<FlexPotion>();
+
+    private static void ReplaceOfferedPotion(PotionReward __instance) =>
+        AccessTools.PropertySetter(typeof(PotionReward), nameof(PotionReward.Potion))
+            .Invoke(__instance, [ModelDb.Potion<FlexPotion>().ToMutable()]);
+
     private static async Task CheckPotionRewardPolicies()
     {
         var effects = RandomAddress.For("potion rarity", "effects", "standard");
