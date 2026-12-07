@@ -13,6 +13,7 @@ using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -57,7 +58,14 @@ public static class Prewarm
                 m.GetParameters() is [_, { ParameterType: var target }, { ParameterType: var amount }, _, _, _, _] &&
                 target == typeof(Creature) && amount == typeof(decimal))),
             MoveNext(AccessTools.Method(typeof(ThornsPower), nameof(ThornsPower.BeforeDamageReceived))),
-            MoveNext(AccessTools.Method(typeof(PoisonPower), nameof(PoisonPower.Trigger)))
+            MoveNext(AccessTools.Method(typeof(PoisonPower), nameof(PoisonPower.Trigger))),
+            AccessTools.Method(typeof(BlackStar), nameof(BlackStar.TryModifyRewards)),
+            MoveNext(AccessTools.Method(typeof(SmallCapsule), nameof(SmallCapsule.AfterObtained))),
+            MoveNext(AccessTools.Method(typeof(RewardsCmd), nameof(RewardsCmd.OfferCustom))),
+            MoveNext(AccessTools.Method(typeof(RewardsSet), nameof(RewardsSet.Offer))),
+            AccessTools.Method(typeof(RoyaltiesPower), nameof(RoyaltiesPower.AfterCombatEnd)),
+            AccessTools.Method(typeof(HeistPower), nameof(HeistPower.BeforeDeath)),
+            AccessTools.Method(typeof(SwipePower), nameof(SwipePower.BeforeDeath))
         ];
         foreach (var caller in callers)
             RuntimeHelpers.PrepareMethod(caller.MethodHandle);

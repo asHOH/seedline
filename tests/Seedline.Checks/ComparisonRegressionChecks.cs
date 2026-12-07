@@ -8,6 +8,8 @@ using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Encounters;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
@@ -162,6 +164,30 @@ public static partial class Checks
         var run = StartGoldRun();
         var player = run.Players[0];
         var state = RunCheckpoints.Require(run).Comparison;
+        run.AppendToMapPointHistory(MapPointType.Elite, RoomType.Elite, null);
+        var elite = new CombatRoom(ModelDb.Encounter<ByrdonisElite>().ToMutable(), run);
+        run.PushRoom(elite);
+        player.AddRelicInternal(ModelDb.Relic<BlackStar>().ToMutable());
+        RewardsSet.testSelector = _ =>
+        {
+            RunManager.Instance.RewardsSetSynchronizer.SkipLocalRewardsSet();
+            return Task.CompletedTask;
+        };
+        await new RewardsSet(player).WithRewardsFromRoom(elite).Offer();
+        var relicSources = state.Offers.Where(o => (string?)o!["items"]?[0]?["type"] == "relic").Select(o => (string?)o!["source"]).ToArray();
+        Assert(relicSources.Length == 2 && relicSources.Contains(ModelDb.GetId<BlackStar>().ToString()) &&
+            relicSources.Contains("RelicReward.OnSelect"), "comparison distinguishes Black Star's relic from the default elite relic");
+
+        var capsule = ModelDb.Relic<SmallCapsule>().ToMutable();
+        player.AddRelicInternal(capsule);
+        await capsule.AfterObtained();
+        Assert((string?)state.Offers.Last()!["source"] == capsule.Id.ToString(), "custom relic reward retains its model source");
+
+        RunManager.Instance.CleanUp();
+        run = StartGoldRun();
+        player = run.Players[0];
+        state = RunCheckpoints.Require(run).Comparison;
+        RewardsSet.testSelector = null;
         var deckCount = player.Deck.Cards.Count;
         await RelicCmd.Obtain<ScrollBoxes>(player);
         var bundle = state.Offers.Single(o => o!["kind"]!.GetValue<string>() == "reward")!;
@@ -213,6 +239,8 @@ public static partial class Checks
         run.AppendToMapPointHistory(MapPointType.Monster, RoomType.Monster, room.ModelId);
         run.PushRoom(room);
         player.AddRelicInternal(ModelDb.Relic<PrayerWheel>().ToMutable());
+        var royalties = (await PowerCmd.Apply<RoyaltiesPower>(new ThrowingPlayerChoiceContext(), player.Creature, 5, player.Creature, null))!;
+        await (Task)AccessTools.Method(typeof(RoyaltiesPower), nameof(RoyaltiesPower.AfterCombatEnd)).Invoke(royalties, [room])!;
         var hunt = combat.CreateCard<TheHunt>(player);
         player.PlayerCombatState!.PlayPile.AddInternal(hunt);
         combat.Enemies[0].SetCurrentHpInternal(1);
@@ -223,7 +251,7 @@ public static partial class Checks
                 Resources = new() { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
                 IsAutoPlay = false, PlayIndex = 0, PlayCount = 1
             }])!;
-        Assert(room.ExtraRewards[player].Count == 1, "comparison fixture produces The Hunt reward through its fatal hit");
+        Assert(room.ExtraRewards[player].OfType<CardReward>().Count() == 1, "comparison fixture produces The Hunt reward through its fatal hit");
         CombatFixture.SetInProgress(false);
         selector.PrepareToSelectCardRewardAtIndex(0);
         RewardsSet.testSelector = async set =>
@@ -231,6 +259,8 @@ public static partial class Checks
             foreach (var reward in set.Rewards) await RunManager.Instance.RewardsSetSynchronizer.SelectLocalReward(reward);
         };
         await new RewardsSet(player).WithRewardsFromRoom(room).Offer();
+        Assert(state.Offers.Any(o => (string?)o!["source"] == royalties.Id.ToString() && (string?)o["items"]![0]!["type"] == "gold"),
+            $"deferred combat gold retains its power source when offered after combat: {string.Join(", ", state.Offers.Select(o => o!["source"]))}");
         var cards = state.Offers.Where(o => o!["kind"]!.GetValue<string>() == "reward" &&
             o["items"]![0]!["type"]!.GetValue<string>() == "card").ToArray();
         Assert(cards.Length == 3 && cards.Select(o => o!["address"]!.GetValue<string>()).Distinct().Count() == 3 &&

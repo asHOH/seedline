@@ -3,9 +3,13 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Rewards;
+using MegaCrit.Sts2.Core.Rooms;
 
 namespace Seedline;
 
@@ -36,7 +40,7 @@ internal static class ComparisonRewards
             offers.AddOrUpdate(reward, existing.Offer);
             return;
         }
-        var source = sources.TryGetValue(reward, out var origin) ? origin.Name : reward.GetType().FullName + ".OnSelect";
+        var source = sources.TryGetValue(reward, out var origin) ? origin.Name : DefaultSource(reward);
         var address = reward is GoldReward goldReward ? CombatGold.Entry(goldReward) :
             models is [var model] && model is not CardModel ? RewardEntries.Find(model)?.Address : null;
         var offer = ComparisonRecorder.Begin(reward.Player, "reward", source, models, address, parent);
@@ -53,12 +57,97 @@ internal static class ComparisonRewards
         offers.AddOrUpdate(reward, offer);
     }
 
+    private static string DefaultSource(Reward reward) => reward.GetType().Name + ".OnSelect";
+
+    // Constructors still capture origins for external producers. An inlined constructor leaves no entry.
+    private static void Remember(Reward reward, string source) => sources.GetValue(reward, _ => new(source));
+
+    [HarmonyPatch(typeof(Hook), nameof(Hook.ModifyRewards))]
+    private static class InitialSources
+    {
+        private static void Prefix(List<Reward> rewards, AbstractRoom? room)
+        {
+            // Custom sets enter generation on the producer's stack. Room sets may also contain deferred extras.
+            var custom = room == null ? ComparisonRecorder.Source("") : "";
+            foreach (var reward in rewards)
+                Remember(reward, custom.Length == 0 ? DefaultSource(reward) : custom);
+        }
+    }
+
+    // These power callbacks can inline both the reward constructor and AddExtraReward.
+    [HarmonyPatch]
+    private static class PowerExtras
+    {
+        private static IEnumerable<MethodBase> TargetMethods() =>
+        [
+            AccessTools.Method(typeof(RoyaltiesPower), nameof(RoyaltiesPower.AfterCombatEnd)),
+            AccessTools.Method(typeof(HeistPower), nameof(HeistPower.BeforeDeath)),
+            AccessTools.Method(typeof(SwipePower), nameof(SwipePower.BeforeDeath))
+        ];
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod) =>
+            RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(CombatRoom) && m.Name == nameof(CombatRoom.AddExtraReward),
+                AccessTools.Method(typeof(PowerExtras), nameof(Add)).MakeGenericMethod(__originalMethod.DeclaringType!));
+
+        private static void Add<T>(CombatRoom room, Player player, Reward reward) where T : PowerModel
+        {
+            sources.AddOrUpdate(reward, new(ModelDb.GetId<T>().ToString()));
+            room.AddExtraReward(player, reward);
+        }
+    }
+
+    [HarmonyPatch(typeof(EventModel), "EnterCombatWithoutExitingEvent", [typeof(EncounterModel), typeof(IReadOnlyList<Reward>), typeof(bool)])]
+    private static class EventCombatExtras
+    {
+        private static void Prefix(EventModel __instance, IReadOnlyList<Reward> extraRewards)
+        {
+            foreach (var reward in extraRewards) Remember(reward, __instance.Id.ToString());
+        }
+    }
+
+    // Tag newly supplied rewards before the next listener can replace or reorder the list.
+    [HarmonyPatch]
+    private static class HookSources
+    {
+        private static IEnumerable<MethodBase> TargetMethods() =>
+        [
+            AccessTools.Method(typeof(Hook), nameof(Hook.ModifyRewards)),
+            AccessTools.Method(typeof(Hook), nameof(Hook.ModifyRestSiteHealRewards))
+        ];
+
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
+        {
+            string[] hooks = __originalMethod.Name == nameof(Hook.ModifyRewards)
+                ? [nameof(AbstractModel.TryModifyRewards), nameof(AbstractModel.TryModifyRewardsLate)]
+                : [nameof(AbstractModel.TryModifyRestSiteHealRewards)];
+            foreach (var hook in hooks)
+                instructions = RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(AbstractModel) && m.Name == hook,
+                    AccessTools.Method(typeof(HookSources), hook));
+            return instructions;
+        }
+
+        private static bool Record(AbstractModel model, List<Reward> rewards, bool changed)
+        {
+            if (changed)
+                foreach (var reward in rewards) Remember(reward, model.Id.ToString());
+            return changed;
+        }
+
+        private static bool TryModifyRewards(AbstractModel model, Player player, List<Reward> rewards, AbstractRoom? room) =>
+            Record(model, rewards, model.TryModifyRewards(player, rewards, room));
+        private static bool TryModifyRewardsLate(AbstractModel model, Player player, List<Reward> rewards, AbstractRoom? room) =>
+            Record(model, rewards, model.TryModifyRewardsLate(player, rewards, room));
+        private static bool TryModifyRestSiteHealRewards(AbstractModel model, Player player, List<Reward> rewards, bool isMimicked) =>
+            Record(model, rewards, model.TryModifyRestSiteHealRewards(player, rewards, isMimicked));
+    }
+
     [HarmonyPatch]
     private static class Origin
     {
         private static IEnumerable<MethodBase> TargetMethods() => new[] { typeof(CardReward), typeof(SpecialCardReward), typeof(RelicReward), typeof(PotionReward), typeof(GoldReward) }
             .SelectMany(t => t.GetConstructors());
-        private static void Postfix(Reward __instance) => sources.AddOrUpdate(__instance, new(ComparisonRecorder.Source(__instance.GetType().Name + ".OnSelect")));
+        private static void Postfix(Reward __instance) => sources.AddOrUpdate(__instance, new(ComparisonRecorder.Source(DefaultSource(__instance))));
     }
 
     [HarmonyPatch(typeof(RewardsSetSynchronizer), nameof(RewardsSetSynchronizer.BeginRewardsSet))]
