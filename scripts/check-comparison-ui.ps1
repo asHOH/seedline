@@ -87,9 +87,13 @@ try {
         if ([DateTime]::UtcNow -gt $deadline) { throw "UI checks timed out. Inspect $log" }
     }
     $resultFile = Join-Path $runDir 'result.json'
-    if (!(Test-Path -LiteralPath $resultFile)) { throw "Renderer exited ($($p.ExitCode)) without a result. Inspect $log" }
+    $logNote = if (Test-Path -LiteralPath $log -PathType Leaf) { "See $log" } else { 'No game.log was written.' }
+    if (!(Test-Path -LiteralPath $resultFile)) {
+        $exitCode = '{0} / 0x{0:X8}' -f $p.ExitCode
+        throw "Renderer exited ($exitCode) without result.json. Requested desktop: $($desktop.Name). Run directory: $runDir. $logNote"
+    }
     $result = Get-Content -Raw -LiteralPath $resultFile | ConvertFrom-Json
-    if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "UI checks failed (exit $($p.ExitCode)). $($result.error) See $log" }
+    if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "UI checks failed (exit $($p.ExitCode)). $($result.error) $logNote" }
     Write-Output "$($result.checks.Count) rendered UI checks passed. Screenshots and results in $runDir"
 } finally {
     if ($p -and !$p.HasExited) { $p.Kill(); $p.WaitForExit() }

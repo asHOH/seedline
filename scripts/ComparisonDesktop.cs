@@ -35,18 +35,18 @@ public sealed class ComparisonDesktop : IDisposable
     [DllImport("kernel32")]
     private static extern bool CloseHandle(IntPtr handle);
 
-    private readonly string name = "SeedlineCapture-" + Guid.NewGuid().ToString("N");
+    public string Name { get; } = "SeedlineCapture-" + Guid.NewGuid().ToString("N");
     private IntPtr desktop;
 
     public ComparisonDesktop()
     {
-        desktop = CreateDesktop(name, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000 /* GENERIC_ALL */, IntPtr.Zero);
+        desktop = CreateDesktop(Name, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000 /* GENERIC_ALL */, IntPtr.Zero);
         if (desktop == IntPtr.Zero) throw new Win32Exception();
     }
 
     public Process Start(ProcessStartInfo start)
     {
-        var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = name };
+        var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = Name };
         var environment = string.Join("\0", start.Environment.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
             .Select(p => p.Key + "=" + p.Value)) + "\0\0";
         ProcessInfo info;
