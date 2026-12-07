@@ -1,51 +1,46 @@
-# Run history comparison
+# Run comparison behavior
 
-**Run History → Inspect / compare** searches for partners only when opened on a completed local Seedline run. It selects the most recent eligible partner, otherwise opens solo. **Single run** atop the right selector keeps the left run; selecting a partner restores comparison. [Recording](history-recording.md) began in 0.1.10. Missing data cannot establish agreement.
+[Comparison recording](history-recording.md) began in 0.1.10. Show each run’s available observations, but never use missing data to establish a match. Eligibility does not imply [gameplay alignment](../design/DESIGN.md#scope).
 
-## Eligibility
+## Partner selection
 
-Require Seedline participation, matching seed, character, custom modifiers/settings and Ascension group (A0, A1–6, A7–10). Exclude multiplayer, Daily and Blitz. Standard/Dread and Seedline versions may differ. Comparison does not extend [gameplay alignment](../design/DESIGN.md#scope).
+Search local histories only when inspection opens. Choose the newest eligible partner, otherwise open solo. Switching to **Single run** retains the left run.
 
-Reject conflicting played builds (version and commit), even within one run. Menu abandonment adds no played environment. Incomplete provenance replaces the shared version with an unverified-build warning. List conflicting Seedline versions separately after mode.
+Require two single-player Seedline runs with matching seed, character, custom modifier settings and Ascension group (A0, A1–6, A7–10). Standard and Dread can pair; exclude Daily and Blitz. Compare played game builds by version **and commit**. A known conflict within or between runs rules out the pair even if other evidence is missing. Main-menu abandonment adds no played build. Incomplete evidence warrants a warning instead of a shared version; different Seedline versions warrant a separate warning, not rejection. Report exact Ascension and mode separately when they differ.
 
-## Selectors and layout
+## Route correspondence
 
-Replace Share with **Inspect / compare** on the right screen edge, level with Back. Keep both illustrations flanking the label on a green banner with the vanilla confirm shape and hover outline. Share seed, character, verified game version (without commit) and modifiers. Show known equal modes and Ascensions once, others separately.
+Merge matching positions and types, as well as Ancient, pre-boss campfire and boss anchors. Different outcomes of one `?` share a position, not a room. When only one run uses Spoils Map, keep non-anchors separate. Golden Compass adds two Act 2 positions **before** the shared campfire, without shifting the other run’s route. Give A10’s second Act 3 boss its own column. Stop each route at its recorded end.
 
-[Selectors](../src/Seedline/RunComparisonScreen.cs) and dropdowns show date, duration, outlined Ascension in flame, result (victory green, otherwise red with floor), and NoSL or SL with count. Disable the opposite run; allow swapping. After the first full date omit repeated year or same-date month/day. Align date fields, time colons, badges, clocks and reloads. Only the current row has a radio dot. Use gold/blue hover accents and right/down triangles; no tooltips or Boots counts.
+Trace acquisitions and losses in both directions. Hovering a room also highlights cards upgraded there. Show recorded Winged Boots uses on the incoming edge, merging two uses only when both endpoints are shared. At a shared node consider both histories. Suppress ambiguous matches and those already shared there.
 
-Only inventories scroll. Keep native Back left of routes, fixed gold/blue swap arrows, no footer hint. Solo: center one route per act and inventory with headings/counts at left. Hide swap/divider. Use eleven relic and three widely spaced card columns; left-align partial rows.
+| Cross-run highlight | Match by |
+|---|---|
+| Card reward | Offer address regardless of choice. A card recovered from Thieving Hopper retains its acquisition floor but does not match the original offer again. |
+| Shop | Visit number across all acts, including `?` shops. |
+| Event | Event identity. |
+| Nonempty chest | Chest ordinal. |
+| Rest site | Smith on the same card identity, Lift at the same ordinal, or Dig for the same relic. |
+| Act 2 or 3 Ancient relic | The other run’s chosen relic in that act, even if different. |
 
-## Routes and tracing
+## Inventories
 
-Center aligned act columns. Merge matching positions/types and Ancient, pre-boss campfire and boss anchors. Draw identical routes once. Branch different positions; keep divergent outcomes of one `?` close on a straight route. Stop at recorded ends without floor labels. One Spoils Map separates non-anchors. Golden Compass adds two Act 2 slots before campfire. Keep the other lane empty there; curve both into campfire over the final interval. A10’s second boss occupies a separate Act 3 column.
+An aligned position selects both **entry** inventories before room effects. Show both floor numbers if different. A trailing abandonment checkpoint can supply inventories and a belt, never a map visit. If no rooms were visited, show it above the inventory. Missing checkpoints stay unknown. If one timeline is unreadable, omit its checkpoint inventories but retain its vanilla final inventory.
 
-Mark recorded Boots uses midway along incoming edges; share one borderless icon only between shared endpoints used by both. Hover traces acquisitions and losses both ways; node hover also highlights cards upgraded there. Branches retain run color; shared highlights are neutral. Check both histories, omitting ambiguous or already-shared matches.
+- Preserve relic acquisition order. Align as many identical relics as possible, then match remaining choices by offer address. Shop matches require the same stock position. Unknown provenance cannot establish an address match.
+- Keep deck order and stack equivalent cards at their first position, even when offer matches conflict. Preserve upgrades, enchantments, saved properties and persistent relic counters. Count relic-held cards only inside the relic.
+- Totals count survivors. Show losses starting at the entry **after** removal. Count lost copies beside surviving stacks, including transformed originals but not returned stolen cards. Hiding final HP, gold, potions and category counts removes no saved data.
 
-- Match card reward offers by address regardless of choice, shops by run-wide visit (including `?`), events by identity and nonempty chests by ordinal.
-- Match Smith by card identity, Lift by ordinal and Dig by relic. A Hopper recovery retains the original acquisition floor without matching the original offer again.
-- An Act 2/3 Ancient relic highlights the other run’s choice in that act.
+## Room evidence
 
-## Floor and inventory selection
+**HP and gold.** Start Neow after the initial heal. In combat or when values change, show entry, signed changes and exit. If only one column changes, omit the other exit. Outside combat show unchanged totals once. Omit zero HP changes. Preserve hit and heal order, including healing-only turns. For older histories, keep room-only healing separate from turn losses. Use starting monsters, not later spawns.
 
-Click or confirm a node for both **entry inventories**, before room effects. The rounded selection eases over 0.36 seconds, enclosing hovered icons and spanning splits (gold above blue). Above Relics show Final or selected floor numbers, both if different. Click heading or selection to restore Final.
+**Potions.** Repeat entry and victory belts if capacity, contents or slot order changed, or a combat use or grant occurred. Between them show combat uses and successful combat grants, without changing the snapshots or removing potions from rewards. Without phase records, move only uses supported by net loss of that potion out of floor actions. Exclude post-combat Architect uses at final victory.
 
-Preserve relic acquisition order. Align as many identical relics as possible before matching remaining choices by offer address. Match cards by offer address without breaking equivalent stacks. Shop addresses must match stock position; unknown provenance never establishes a match. Mark unmatched relics with dots, cards with left-aligned dashes. Use three card columns per run and a wider player gap around a continuous divider with neutral headings and colored counts.
+**Time and reloads.** Prefer recorded milliseconds, then tenths, then vanilla seconds. Measure entry to next entry, or run end on the last visited floor. Split combat time at victory; the remainder includes rewards and map choice. No remainder follows final victory. Omit intervals missing a boundary; use the finest precision shared across the floor, at most tenths. Combine combat entry and victory reloads after the turn count. Elsewhere show nonzero counts at their checkpoint. Unlocated reloads count only toward the run total.
 
-Keep deck order, stacking equivalents at first occurrence. Distinguish upgrades, enchantments and saved properties; show persistent relic counters, including Boots charges. Relic-held cards count only inside the relic. Totals count survivors. From the entry after a loss, show lost relics at 20% opacity, fully removed cards dark gray, and gray removed-copy counts beside surviving stacks. Include transformed originals, exclude returned stolen cards. Unknown entries stay unknown. An unreadable timeline hides that run’s checkpoint inventories, never its vanilla final inventory. Omit final HP, gold, potions and category counts **from display only**.
+**Choices and rewards.** Preserve native choices absent from offers. Show event and campfire choices before rewards. Keep menu order and distinguish chosen, skipped and unresolved. Hide forced pages. Slippery Bridge and Endless Conveyor show successive offers without Hold On or Leave. Colossal Flower shows only chosen steps. Without a recorded menu, reconstruct only known fixed initial choices. Never infer conditional options.
 
-## Room details
+Keep rerolls and alternative rewards distinct from skips. Show Relic Trader’s outgoing and offered relics as pairs in menu order. The Future of Potions payment is a trade, not a discard. Reconstruct initial shop shelves and unused removal separately from Courier restocks. Show successful purchases, not failed attempts.
 
-Show one [panel](../src/Seedline/RunComparisonRoom.cs) per run at the hovered node. Drag panels together within the viewport, preserving scroll and clicks. Show encounter/event names, turns and common-scale starting-monster portraits. [Annotated examples](../tests/comparison-prototype/README.md).
-
-**Totals and belts.** Show HP/max HP beside gold, starting Neow after healing. In combat or on change, center signed changes under affected numbers between entry and exit. Omit zero HP changes. If only one column changes, omit the other exit. Outside combat show unchanged totals once. Losses red, healing green, gold yellow with colored signs. Align unlabeled native belt slots beside gold. Repeat belts only for changed capacity/contents/order or combat use/grant. Show a trailing abandonment checkpoint’s belt and inventories without a visit; if none visited, show above inventory.
-
-Between entry/victory belts show smaller icons for combat uses (−) and successful combat grants (+). Without phase records, include only uses supported by net loss of that potion; keep others in floor actions. Exclude subsequent Architect uses at final victory. Preserve belt snapshots and potion rewards.
-
-**Time and reloads.** Prefer milliseconds, then tenths, then vanilla seconds. Time floors entry-to-entry, last to run end. Put combat time on entry, remaining reward/map time on victory; none after final victory. Omit intervals missing boundaries. Use the floor’s finest shared precision, at most tenths. Combine combat entry/victory reloads after turn count; elsewhere show nonzero counts at their checkpoint. Unlocated reloads count only toward the total.
-
-**HP history.** Between the hearts, expand turns with changes, including healing alone. Preserve hit/heal order, neutral turn numbers, red losses and green gains. Show legacy room-only healing separately from known turn losses. Hide empty disclosures.
-
-**Choices and rewards.** Show event and campfire choices before rewards, keeping native choices absent from offers. Hide forced pages. In display order mark chosen ✓, skipped ×, unresolved •. Separate groups except Slippery Bridge and Endless Conveyor (sequence offers, omit Hold On/Leave); Colossal Flower shows only chosen steps without dividers. Older histories use recorded menus or known fixed choices, never inferred conditional options.
-
-Show Trader pairs outgoing → offered in menu order; mark actual exchange with discarded frame and green replacement. Show full native campfire art. Render up to four card faces per row. Cross rerolled rows once; outline acquired rewards green. Skips have a gray corner cross: cards centered at 90% without outline, relics/potions outlined red. Mark alternatives including Pael’s Wing. Group remaining relics then potions in equal frames. Mark removed relics with a minus; removed cards and discarded potions use dark frames with inset trash markers. The Future of Potions payment is a trade, not a discard. Rebuild initial shop shelves with the unused removal token, successful purchases and separate Courier restocks; omit failed attempts.
+For presentation, see the [rendered checks](../tests/Seedline.ComparisonUi/Probe.cs) and [visual examples](../tests/comparison-prototype/README.md).

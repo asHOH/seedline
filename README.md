@@ -12,7 +12,7 @@ Seedline achieves this by reducing the influence of unrelated actions on later l
 
 **SL** — Substantially less room to manipulate luck, mainly through two changes.
 
-- **Fewer within-room rerolls.** Example: choosing which identical Strike to play no longer rerolls unupgraded True Grit’s exhaust target.
+- **Fewer within-room rerolls.** Example: choosing which identical Strike to play no longer rerolls unupgraded True Grit's exhaust target.
 - **Less control over future luck.** Example: reloading to leave Discovery unplayed no longer saves its favorable card options for a later fight.
 
 See the [detailed gameplay changes](design/DESIGN.md#shared-vanilla-deviations). A mode preserving vanilla-style SL is planned.
@@ -36,6 +36,12 @@ For manual installation, download `Seedline-<version>.zip` from the [latest rele
 - **Windows:** Use the `mods` folder next to `SlayTheSpire2.exe`.
 - **macOS:** In Finder, right-click `SlayTheSpire2.app`, choose **Show Package Contents**, and open `Contents/MacOS/mods`.
 
+## Run history
+
+In **Run History**, open a completed Seedline run and choose **Inspect / compare**. Use the right selector to change partners or choose **Single run** to inspect the left run alone. Click on a floor to see the deck and relics on entry. Older histories may lack floor details.
+
+Both runs need the same seed, character, custom modifiers and settings, and Ascension group (A0, A1–6 or A7–10). A known game-build mismatch blocks comparison; an unknown build for part of either run still allow comparison with a warning.
+
 ## Saves
 
 Keep the game version, Seedline and RitsuLib setup fixed during a run. A Seedline run may load with Seedline disabled but show a black screen on Save and Quit. See [compatibility and save guidance](docs/compatibility.md).
@@ -49,7 +55,6 @@ In Settings, choose **Seedline diagnostics → Export diagnostics** and send the
 ## Learn more
 
 - [Gameplay design](design/DESIGN.md) — rules and tradeoffs.
-- [Run history comparison](docs/history-comparison.md) — choose **Inspect / compare** in Run History to review one Seedline run or compare two eligible same-seed runs.
 - [Development](docs/development.md) — building, testing and releases.
 - [Research](research/README.md) — evidence and methods.
 

@@ -45,7 +45,7 @@ Delegate discovery, deletion, completed-run cleanup and cloud operations to game
 
 Mark newly recorded Seedline histories with the optional `seedline` JSON boolean, using captured checkpoint state to identify activation.
 
-See [Run history recording](history-recording.md) for comparison data, its schema and capture hooks.
+See [Run history recording](history-recording.md) for the schema and capture hooks, and [Run comparison behavior](history-comparison.md) for how to interpret the records.
 
 ## Mod integration
 
