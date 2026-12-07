@@ -113,7 +113,7 @@ public static class Probe
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
             var before = files.ToDictionary(f => f, File.ReadAllText);
-            var fixtureCount = scenario == "boots-compass" ? 3 : 2;
+            var fixtureCount = scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
             Check(manual ? files.Length >= fixtureCount : files.Length == fixtureCount, "loaded the real histories for this scenario");
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
             await Delay(2);
@@ -125,7 +125,8 @@ public static class Probe
             }
             var button = Descendants(history).OfType<NShareButton>().Single();
             Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
-            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == "Compare runs", "comparison reuses the native Share button and label");
+            bool soloEntry = scenario is "solo-only" or "solo-unmatched";
+            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == (!manual && soloEntry ? "Inspect run" : "Compare runs"), "comparison reuses the native Share button and label");
             Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate == new Color("285b3b") && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry uses a green native button with no disabled slash");
             Check(!button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Visible && button.Size.X >= 240 && button.Size.Y >= 70, "comparison entry enlarged and share arrow removed");
             Check(button.Scale.IsEqualApprox(Vector2.One * 1.2f) && button.PivotOffset.IsEqualApprox(button.Size),
@@ -136,6 +137,42 @@ public static class Probe
             var screen = history.GetNode<Control>("SeedlineComparison");
             if (!manual) Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (!manual && scenario is "solo-only" or "solo-unmatched" or "solo-switch")
+            {
+                var primary = picks.Single(p => p.Name == "LeftRun");
+                var partner = picks.Single(p => p.Name == "RightRun");
+                var initialPartner = partner.Selected;
+                if (scenario == "solo-switch")
+                {
+                    Check(primary.Selected == 0 && initialPartner == 1, "eligible histories start in comparison with the latest partner");
+                    partner.EmitSignal(Button.SignalName.Pressed); await Delay(.2);
+                    var single = partner.Rows.GetChild<Button>(0);
+                    Check(single.AccessibilityName == "Single run", "single-run inspection is the first right selector option");
+                    single.EmitSignal(Button.SignalName.Pressed); await Delay(.4);
+                }
+                Check(partner.Selected == -1 && partner.Text == "Single run" && primary.Selected == 0 &&
+                    !Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").Visible, "inspection keeps the current run and hides swap");
+                Check(Descendants(screen).OfType<GridContainer>().Where(g => g.Name.ToString().Contains("Slots")).Select(g => g.Columns).SequenceEqual(new[] {11, 3}) &&
+                    Descendants(screen).OfType<GridContainer>().All(g => Math.Abs(g.GetGlobalRect().GetCenter().X - screen.GetGlobalRect().GetCenter().X) < 12),
+                    "one centered inventory keeps eleven relic columns and three deck columns");
+                await Screenshot("single-run");
+                var point = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_6");
+                var at = point.GetGlobalRect().GetCenter();
+                Click(at); await Delay(.5);
+                Check(Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor").Text == "7" &&
+                    Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "a single node opens its recorded entry deck");
+                Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 1,
+                    "hover shows only the inspected room");
+                if (scenario == "solo-switch")
+                {
+                    partner.EmitSignal(Button.SignalName.Pressed); await Delay(.2);
+                    CheckPickerRows(partner);
+                    partner.Rows.GetChild<Button>(initialPartner + 1).EmitSignal(Button.SignalName.Pressed); await Delay(.3);
+                    Check(partner.Selected == initialPartner && Descendants(screen).OfType<GridContainer>().Any(c => c.Name == "CardSlots1"),
+                        "choosing a partner restores the two inventories");
+                }
+                await Finish(history); return;
+            }
             int leftIndex = scenario == "observations" ? 0 : 1;
             if (scenario == "double-boss")
             {
@@ -155,8 +192,8 @@ public static class Probe
             {
                 var initial = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',');
                 var names = files.Select(f => Path.GetFileName(f)).OrderDescending(StringComparer.Ordinal).ToArray();
-                leftIndex = Array.IndexOf(names, initial[leftIndex]);
-                rightIndex = Array.IndexOf(names, initial[rightIndex]);
+                leftIndex = Array.IndexOf(names, initial[soloEntry ? 0 : leftIndex]);
+                rightIndex = soloEntry ? -1 : Array.IndexOf(names, initial[rightIndex]);
             }
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
@@ -597,7 +634,7 @@ public static class Probe
             var right = all.OfType<RunPicker>().Single(c => c.Name == "RightRun");
             right.EmitSignal(Button.SignalName.Pressed);
             await Delay(.2);
-            Check(right.Rows.GetChild<Button>(left.Selected).Disabled && !right.Rows.GetChild<Button>(right.Selected).Disabled,
+            Check(right.Rows.GetChild<Button>(left.Selected + 1).Disabled && !right.Rows.GetChild<Button>(right.Selected + 1).Disabled,
                 "right selector disables the opposite run");
             CheckPickerRows(right);
             Check(right.GetThemeStylebox("hover") is StyleBoxFlat rightHover && rightHover.BorderColor == new Color("82cbd8") &&
@@ -684,6 +721,7 @@ public static class Probe
         foreach (var row in rows)
         {
             var cells = row.GetChild<HBoxContainer>(0);
+            if (row.AccessibilityName == "Single run") continue;
             var year = row.AccessibilityName[..5];
             var prefix = cells.GetNode<Label>("RunDate/Year");
             var date = row.AccessibilityName[..10];
@@ -706,7 +744,7 @@ public static class Probe
             if (cells.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text == "NoSL" || l.Text.StartsWith("SL ")) is { } reloads)
                 Aligned("SL status", reloads);
         }
-        Check(dots.Count(t => t.Texture != null) == 1 && dots[picker.Selected].Texture == picker.GetThemeIcon("radio_checked", "PopupMenu") &&
+        Check(dots.Count(t => t.Texture != null) == 1 && dots[picker.Selected + (picker.Name == "RightRun" ? 1 : 0)].Texture == picker.GetThemeIcon("radio_checked", "PopupMenu") &&
             dots.All(t => t.Size == dots[0].Size), "only the selected run shows the radio dot in a fixed-width column");
         Check(rows.All(row => new[] { "normal", "disabled", "hover", "pressed", "focus" }.All(state =>
             row.GetThemeStylebox(state) is StyleBoxEmpty or StyleBoxFlat { BorderWidthTop: 0, BorderWidthBottom: 0, BorderWidthLeft: 0, BorderWidthRight: 0 })),
@@ -1030,7 +1068,7 @@ public static class Probe
         CheckRoundedHighlight(parasol);
         right.EmitSignal(Button.SignalName.Pressed);
         await Delay(.2);
-        right.Rows.GetChild<Button>(0).EmitSignal(Button.SignalName.Pressed);
+        right.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed);
         await Delay(.3);
         left.EmitSignal(Button.SignalName.Pressed);
         await Delay(.2);

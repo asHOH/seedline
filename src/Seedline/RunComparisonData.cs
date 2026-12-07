@@ -76,9 +76,11 @@ internal static class RunComparisonData
         return keys;
     }
 
-    internal static RouteColumn[] RouteColumns(JsonObject a, JsonObject b, int act)
+    internal static RouteColumn[] RouteColumns(JsonObject a, JsonObject? b, int act)
     {
         var left = (a["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
+        if (b == null)
+            return left.Select((point, i) => new RouteColumn(i, point?["rooms"] is JsonArray { Count: > 0 } ? i : null, null, false, false)).ToArray();
         var right = (b["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
         string? Type(JsonArray points, int? i) => i is { } index ? (points.ElementAtOrDefault(index)?["rooms"] as JsonArray)?
             .FirstOrDefault()?["room_type"]?.GetValue<string>() : null;

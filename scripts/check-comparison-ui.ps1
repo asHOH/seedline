@@ -25,7 +25,12 @@ foreach ($name in 'Seedline', 'Seedline.Checks') {
 $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 $historyDir = Join-Path $settingsDir 'modded/profile1/saves/history'
 New-Item -ItemType Directory -Path $historyDir -Force | Out-Null
-if ($Scenario -eq 'boots-branch') {
+if ($Scenario -in 'solo-only', 'solo-unmatched') {
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/counter-pair/histories/1796623212.run') -Destination $historyDir
+    if ($Scenario -eq 'solo-unmatched') {
+        Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/histories/1796503236.run') -Destination $historyDir
+    }
+} elseif ($Scenario -eq 'boots-branch') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-prototype/boots-branch/1796588684.run') -Destination $historyDir
 } elseif ($Scenario -eq 'observations') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-prototype/histories/1796503236.run') -Destination $historyDir

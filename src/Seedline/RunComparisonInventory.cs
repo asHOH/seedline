@@ -98,8 +98,9 @@ internal static class RunComparisonInventory
         }).ToArray();
     }
 
-    internal static CardSlot[] AlignCards(JsonObject a, JsonObject b)
+    internal static CardSlot[] AlignCards(JsonObject a, JsonObject? b)
     {
+        if (b == null) return CardGroups(Inventory(a, "card")).Select(g => new CardSlot(g, [])).ToArray();
         // Resolve ambiguous stack matches in a stable run order, independent of the A/B selector.
         if (string.CompareOrdinal(a.ToJsonString(), b.ToJsonString()) > 0)
             return AlignCards(b, a).Select(s => new CardSlot(s.B, s.A)).ToArray();
