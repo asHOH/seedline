@@ -285,8 +285,8 @@ public static class Probe
                     g.GetChild(0).GetMeta("outcome").AsString() == "rerolled");
                 var line = oldOffer.GetChildren(true).OfType<Line2D>().Single();
                 var cards = oldOffer.GetChildren().Cast<PanelContainer>().ToArray();
-                var y = cards[0].GetRect().GetCenter().Y;
-                Check(line.Points.SequenceEqual(new Vector2[] { new(cards[0].Position.X, y), new(cards[^1].GetRect().End.X, y) }) &&
+                var y = cards[0].Position.Y + cards[0].Size.Y * .4f;
+                Check(line.Width == 3 && line.Points.SequenceEqual(new Vector2[] { new(cards[0].Position.X, y), new(cards[^1].GetRect().End.X, y) }) &&
                     line.DefaultColor.R == line.DefaultColor.G && line.DefaultColor.G == line.DefaultColor.B && line.DefaultColor.A is > 0 and < 1 &&
                     cards.All(c => ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor.A == 0),
                     "one translucent gray line crosses the original cards without colored outlines");

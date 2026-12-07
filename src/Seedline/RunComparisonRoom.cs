@@ -794,13 +794,13 @@ internal sealed partial class RunComparisonScreen
     {
         foreach (var row in grid.GetChildren().OfType<Control>().Chunk(grid.Columns))
         {
-            var line = new Line2D { Width = 2, DefaultColor = new Color(.7f, .7f, .7f, .65f), Antialiased = true };
+            var line = new Line2D { Width = 3, DefaultColor = new Color(.7f, .7f, .7f, .65f), Antialiased = true };
             grid.AddChild(line, false, Node.InternalMode.Back);
             grid.SortChildren += () =>
             {
                 var first = row[0].GetRect();
                 var last = row[^1].GetRect();
-                var y = first.GetCenter().Y;
+                var y = first.Position.Y + first.Size.Y * .4f;
                 line.Points = [new(first.Position.X, y), new(last.End.X, y)];
             };
         }
