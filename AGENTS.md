@@ -2,7 +2,7 @@
 
 - English is authoritative except for Workshop pages, where Chinese is authoritative. Edit only authoritative documents unless preparing a release.
 - Update only relevant documents. Omit filler and obvious, implied or repeated information.
-- For each chat working on the run comparison UI, leave a fresh game inspection open on the [two A10 replays](tests/comparison-prototype/README.md#millisecond-replay) with the left dropdown expanded.
+- When a run comparison UI change needs visual verification, choose a [fixture](tests/comparison-prototype/README.md) that shows the change. Leave an inspection open only when requested, with both selectors closed unless requested otherwise.
 
 ## Design decisions
 

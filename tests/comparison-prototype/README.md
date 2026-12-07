@@ -44,7 +44,7 @@ Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -
 
 Two new Ironclad A10 runs on `BOOTSCOMPASS197` took Winged Boots at Neow. The Golden Compass run followed the advisor otherwise and won at floor 51. The Very Hot Cocoa run took alternate same-room-type paths after floors 18, 34 and 40 and won at floor 49. Both defeated Aeonglass without reloading. Their histories store milliseconds; the comparison displays tenths. [Choices, times and fixture hashes](millisecond-replay/evidence.json) · [New comparison](millisecond-replay/screenshots/overview.png) · [Act 2 relics](millisecond-replay/screenshots/act-two-ancient.png) · [Relic Trader exchanges](millisecond-replay/screenshots/relic-trader.png) · [Final boss potion belts](millisecond-replay/screenshots/final-boss-potions.png)
 
-Open the pair with `-Scenario millisecond-replay -FixtureDir tests/comparison-prototype/millisecond-replay/histories -KeepOpen`. This replaces the previous inspection window and leaves the left run dropdown open.
+Open the pair with `-Scenario millisecond-replay -FixtureDir tests/comparison-prototype/millisecond-replay/histories -KeepOpen`.
 
 ## Experimental checkpoint view
 
@@ -56,7 +56,7 @@ Hover floor 8 of the enhanced run to see [entry and victory belts](observations/
 
 Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the prototype, loads copies of the fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. Capture runs on a private Windows desktop and sends pointer events to the game viewport, so you can keep using your monitor and cursor. It does not alter installed mods or player saves.
 
-Add `-KeepOpen` to open the selected pair in a normal window after the background checks pass. The launcher reports measured FPS for the open comparison after a three-second sample. It opens centered in the primary monitor’s usable area with its title bar in reach. The visible window keeps the selected pair and includes the other recorded histories on the same seed in its selectors. Use `-Scenario boots-branch -KeepOpen` to start with the A10 floor 7 Winged Boots split.
+Add `-KeepOpen` to replace the previous inspection with the selected pair after the background checks pass. Both selectors start closed. The launcher reports measured FPS for the open comparison after a three-second sample. It opens centered in the primary monitor’s usable area with its title bar in reach. The visible window keeps the selected pair and includes the other recorded histories on the same seed in its selectors. Use `-Scenario boots-branch -KeepOpen` to start with the A10 floor 7 Winged Boots split.
 
 For the checkpoint inventory comparison, use `-Scenario entry-inventory -FixtureDir tests/comparison-prototype/entry-inventory/histories -KeepOpen`. Switch from a shared node to [floor 7](entry-inventory/entry-floor-seven.png). The selection should ease to the split over 0.36 seconds and enclose the enlarged icons on hover. Both inventories show their entry decks and relic counters.
 

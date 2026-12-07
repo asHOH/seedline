@@ -339,15 +339,8 @@ public static class Probe
             {
                 if (scenario == "observations")
                     Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
-                if (scenario != "observations")
-                {
-                    var picker = picks.Single(c => c.Name == "LeftRun");
-                    picker.EmitSignal(Button.SignalName.Pressed);
-                    await Delay(.3);
-                    Check(picker.Menu.Visible && picker.Rows.GetChildCount() == files.Length, "inspection dropdown lists every loaded run");
-                    if (scenario == "boots-branch") Check(files.Length >= 6, "Winged Boots library includes the other same-seed histories");
-                    CheckPickerRows(picker);
-                }
+                if (scenario == "boots-branch") Check(files.Length >= 6, "Winged Boots library includes the other same-seed histories");
+                Check(picks.All(p => !p.Menu.Visible), "inspection opens with both run selectors closed");
                 Check(screen.IsVisibleInTree(), "manual comparison visible");
                 var startFrames = Engine.GetFramesDrawn();
                 var timer = Stopwatch.StartNew();
