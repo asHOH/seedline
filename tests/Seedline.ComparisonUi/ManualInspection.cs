@@ -1,0 +1,77 @@
+using System.Diagnostics;
+using Godot;
+using MegaCrit.Sts2.Core.DevConsole.ConsoleCommands;
+using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Ftue;
+using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Settings;
+using MegaCrit.Sts2.Core.Timeline;
+using Seedline;
+
+public static partial class Probe
+{
+    private static async Task OpenManualInspection(string? scenario)
+    {
+        var saves = SaveManager.Instance;
+        var runs = RunComparisonScreen.LocalHistories().ToArray();
+        // Count independent seed pairs using the same eligibility rules as the picker.
+        var pairs = runs.GroupBy(r => r.History.Seed).Count(group => group.Any(a =>
+            group.Any(b => a != b && RunComparisonData.Problems(a.Setup, b.Setup).Length == 0)));
+        Check(pairs >= 2, "the manual inspection library has compatible pairs on at least two seeds");
+
+        saves.PrefsSave.FastMode = FastModeType.Fast;
+        saves.SavePrefsFile();
+        saves.SetFtuesEnabled(false);
+        // Ascension introductions are one-time popups, independent of the tutorial setting.
+        saves.MarkFtueAsComplete(NAcceptTutorialsFtue.id);
+        saves.MarkFtueAsComplete(NAscensionSingleplayerFtue.id);
+        saves.MarkFtueAsComplete(NAscensionMultiplayerFtue.id);
+        // Imported histories do not populate profile statistics. Avoid vanilla first-run encounters and rewards.
+        foreach (var group in runs.GroupBy(r => r.History.Players[0].Character))
+        {
+            var stats = saves.Progress.GetOrCreateCharacterStats(group.Key);
+            stats.TotalWins = group.Count(r => r.History.Win);
+            stats.TotalLosses = group.Count(r => !r.History.Win);
+        }
+        var unlock = new UnlockConsoleCmd().Process(null, ["all"]);
+        NGame.Instance!.MainMenu!.RefreshButtons();
+        Check(unlock.success && saves.Progress.NumberOfRuns > 0 && !saves.Progress.EnableFtues &&
+            saves.SeenPopup(NAscensionSingleplayerFtue.id) && saves.SeenPopup(NAscensionMultiplayerFtue.id) &&
+            EpochModel.AllEpochIds.All(saves.Progress.IsEpochRevealed), "manual inspection profile unlocked without tutorials");
+        await Delay(2.1);
+        if (scenario == "live-map") { await CheckLiveMap([], true); return; }
+        if (scenario == "live-map-act2") { await CheckActTwoMap(true); return; }
+
+        var history = NGame.Instance!.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
+        await Delay(2);
+        history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
+        await Delay(.5);
+        var screen = history.GetNode<Control>("SeedlineComparison");
+        var initial = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',')
+            .Select(name => Array.FindIndex(runs, r => $"{r.History.StartTime}.run" == name)).Where(i => i >= 0).ToArray();
+        var left = scenario switch
+        {
+            "double-boss" or "defeat-floor" => initial.First(i => runs[i].History.Ascension == 9),
+            "observations" or "solo-only" or "solo-unmatched" or "boots-compass" => initial[0],
+            _ => initial.Length > 1 ? initial[1] : initial[0]
+        };
+        var right = scenario is "solo-only" or "solo-unmatched" ? -1 :
+            initial.FirstOrDefault(i => i != left && RunComparisonData.Problems(runs[left].Setup, runs[i].Setup).Length == 0, -1);
+        var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+        picks.Single(p => p.Name == "RightRun").Select(right);
+        picks.Single(p => p.Name == "LeftRun").Choose(left);
+        await Delay(.5);
+        if (scenario == "observations")
+            Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
+        if (scenario is "double-boss" or "defeat-floor")
+            Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_2_14").GetGlobalRect().GetCenter());
+        Check(screen.IsVisibleInTree() && picks.All(p => !p.Menu.Visible), "manual inspection visible with both selectors closed");
+        var startFrames = Engine.GetFramesDrawn();
+        var timer = Stopwatch.StartNew();
+        await Delay(3);
+        var fps = (Engine.GetFramesDrawn() - startFrames) / timer.Elapsed.TotalSeconds;
+        File.WriteAllText(Path.Combine(root, "inspection.ready"), FormattableString.Invariant($"{pairs} comparison seeds; {fps:F1} FPS."));
+    }
+}

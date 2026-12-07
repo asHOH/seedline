@@ -4,6 +4,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $runtime = Join-Path $repo $HostDir
 $runDir = Join-Path $repo ('.cache/comparison-ui-checks/' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $runDir -Force | Out-Null
 $project = Join-Path $repo 'tests/Seedline.ComparisonUi'
 & dotnet build (Join-Path $project 'Seedline.ComparisonUi.csproj') -c Release --nologo -m:1 "-p:STS2_GAME_DIR=$game"
 if ($LASTEXITCODE -ne 0) { throw 'Comparison UI build failed' }
@@ -45,6 +46,7 @@ if ($Scenario -in 'solo-only', 'solo-unmatched') {
 } else {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
+$inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
 if ($Scenario -in 'large-profile', 'live-no-match', 'live-unseeded') {
     $sample = Get-Content -Raw -LiteralPath (Join-Path $historyDir '1796503236.run') | ConvertFrom-Json -AsHashtable
     $sample.Remove('seedline')
@@ -57,7 +59,7 @@ if ($Scenario -in 'large-profile', 'live-no-match', 'live-unseeded') {
     }
 }
 if ($Scenario -eq 'boots-compass') {
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/boots-compass/alternate/1796563355.run') -Destination $historyDir
+    $inspectionFixtures += Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/boots-compass/alternate/1796563355.run') -Destination $historyDir -PassThru
 }
 @{
     schema_version = 8; volume_master = 0; fullscreen = $false; window_size = @{ X = 2560; Y = 1440 }
@@ -89,6 +91,14 @@ try {
     while (!$p.WaitForExit(1000)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw "UI checks timed out. Inspect $log" }
     }
+    # Some Windows sessions cannot initialize a game process on a private desktop (STATUS_DLL_INIT_FAILED).
+    if ($p.ExitCode -eq -1073741502 -and !(Test-Path -LiteralPath $log)) {
+        $p.Dispose()
+        $start.Arguments = $start.Arguments.Replace('--position 100,100', '--position -16000,-16000')
+        $p = [Diagnostics.Process]::Start($start)
+        Write-Output "Retrying the renderer off screen in $runDir"
+        if (!$p.WaitForExit(180000)) { throw "Off-screen UI checks timed out. Inspect $log" }
+    }
     $resultFile = Join-Path $runDir 'result.json'
     $logNote = if (Test-Path -LiteralPath $log -PathType Leaf) { "See $log" } else { 'No game.log was written.' }
     if (!(Test-Path -LiteralPath $resultFile)) {
@@ -105,44 +115,77 @@ try {
 }
 
 if ($KeepOpen) {
-    # Keep the reproducible check pair selected, but make all recorded runs on its seed available for inspection.
-    $fixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File | Sort-Object Name -Descending)
+    # Start a clean, playable profile. Negative tests and replay checks can leave synthetic histories or a run save.
+    $manualRoot = Join-Path $runDir 'inspection'
+    $manualSettings = Join-Path $manualRoot 'SlayTheSpire2/default/1'
+    $library = Join-Path $manualSettings 'modded/profile1/saves/history'
+    New-Item -ItemType Directory -Path $library -Force | Out-Null
+    $fixtures = @($inspectionFixtures | Sort-Object Name -Descending)
     $start.Environment['COMPARISON_FIXTURES'] = $fixtures.Name -join ','
+    foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
     $seeds = @($fixtures | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed })
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-fixtures') -Recurse -Filter '*.run' -File) {
-        if (!(Test-Path -LiteralPath (Join-Path $historyDir $file.Name)) -and
-            (Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).seed -cin $seeds) {
-            Copy-Item -LiteralPath $file.FullName -Destination $historyDir
+        if (Test-Path -LiteralPath (Join-Path $library $file.Name)) { continue }
+        $referencePair = $file.Directory.Name -eq 'histories' -and $file.Directory.Parent.Name -in 'a9-a10', 'boots-compass'
+        if ($referencePair -or (Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).seed -cin $seeds) {
+            Copy-Item -LiteralPath $file.FullName -Destination $library
         }
     }
-    # A PID can be reused. Only replace an inspection running from its own recorded host.
-    $checksDir = Split-Path -Parent $runDir
-    foreach ($record in Get-ChildItem -Path (Join-Path $checksDir '*/game.pid') -File) {
-        $old = Get-Process -Id ([int](Get-Content -Raw -LiteralPath $record.FullName)) -ErrorAction SilentlyContinue
-        if ($old -and $old.Path -eq [IO.Path]::Combine($record.DirectoryName, 'host', 'SlayTheSpire2.exe')) {
-            $old.Kill()
-            $old.WaitForExit()
-            Write-Output "Closed previous inspection (PID $($old.Id))."
-        }
-    }
-    $settings = Join-Path $settingsDir 'settings.save'
-    $manual = Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json -AsHashtable
-    # The private renderer can save a client origin of (0, 0), leaving the title bar offscreen.
+    $manual = Get-Content -Raw -LiteralPath (Join-Path $settingsDir 'settings.save') | ConvertFrom-Json -AsHashtable
+    $manual.language = if ($PSBoundParameters.ContainsKey('Language')) { $Language } else { 'zhs' }
     $manual.target_display = -1
     $manual.window_position = @{ X = -1; Y = -1 }
     $manual.window_size = @{ X = 1280; Y = 720 }
     $manual.limit_fps_in_background = $true
-    $manual | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $settings
+    $manual | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $manualSettings 'settings.save')
+    foreach ($key in 'APPDATA','LOCALAPPDATA','COMPAT_ROOT') { $start.Environment[$key] = $manualRoot }
     $start.Environment['COMPARISON_INSPECT'] = '1'
-    $log = Join-Path $runDir 'inspection.log'
+    $log = Join-Path $manualRoot 'inspection.log'
     $start.Arguments = "$gameArgs --log-file `"$log`""
-    $p = [Diagnostics.Process]::Start($start)
-    $deadline = [DateTime]::UtcNow.AddMinutes(1)
-    while (!(Test-Path -LiteralPath (Join-Path $runDir 'inspection.ready'))) {
-        if ($p.WaitForExit(250)) { throw "Inspection window exited before opening the comparison. See $log" }
-        if ([DateTime]::UtcNow -gt $deadline) { $p.Kill(); throw "Inspection window timed out. See $log" }
+    # Serialize handoffs across worktrees. Keep the last working window until its replacement is ready.
+    $handoff = [Threading.Mutex]::new($false, 'Local\SeedlineManualInspection')
+    try {
+        try { $null = $handoff.WaitOne() } catch [Threading.AbandonedMutexException] {}
+        $requestedAt = (Get-Item -LiteralPath $runDir).CreationTimeUtc
+        $newer = $null
+        $previous = @(foreach ($old in Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue) {
+            if ($old.Path -notmatch '[\\/][.]cache[\\/]comparison-ui-checks[\\/][a-f0-9]{32}[\\/]host[\\/]SlayTheSpire2[.]exe$') { continue }
+            $dir = Get-Item -LiteralPath (Split-Path -Parent (Split-Path -Parent $old.Path))
+            $record = Join-Path $dir.FullName 'game.pid'
+            if (!(Test-Path -LiteralPath $record) -or (Get-Content -Raw -LiteralPath $record).Trim() -ne [string]$old.Id) { continue }
+            if ($dir.CreationTimeUtc -gt $requestedAt -and
+                (Test-Path -LiteralPath (Join-Path $dir.FullName 'inspection/inspection.ready'))) {
+                $newer = $old
+            }
+            $old
+        })
+        if ($newer) {
+            Write-Output "A newer manual inspection window is already ready (PID $($newer.Id)); leaving it open."
+            return
+        }
+        $p = [Diagnostics.Process]::Start($start)
+        try {
+            Set-Content -LiteralPath (Join-Path $runDir 'game.pid') -Value $p.Id
+            $deadline = [DateTime]::UtcNow.AddMinutes(1)
+            $ready = Join-Path $manualRoot 'inspection.ready'
+            while (!(Test-Path -LiteralPath $ready)) {
+                if ($p.WaitForExit(250)) { throw "Manual inspection window exited before it was ready. See $log" }
+                if ([DateTime]::UtcNow -gt $deadline) { throw "Manual inspection window timed out. See $log" }
+            }
+            foreach ($old in $previous) {
+                if (!$old.HasExited) {
+                    $old.Kill()
+                    $old.WaitForExit()
+                    Write-Output "Closed previous manual inspection window (PID $($old.Id))."
+                }
+            }
+            Write-Output "Manual inspection window ready (PID $($p.Id), $($manual.language)). $(Get-Content -Raw -LiteralPath $ready)"
+        } catch {
+            if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+            throw
+        }
+    } finally {
+        $handoff.ReleaseMutex()
+        $handoff.Dispose()
     }
-    Set-Content -LiteralPath (Join-Path $runDir 'game.pid') -Value $p.Id
-    $frameRate = Get-Content -Raw -LiteralPath (Join-Path $runDir 'inspection.ready')
-    Write-Output "Comparison left open for manual inspection (PID $($p.Id)). $frameRate"
 }

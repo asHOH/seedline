@@ -122,16 +122,21 @@ public static partial class Probe
         try
         {
             await NGame.Instance!.GameStartupComplete;
-            if (manual) PlaceInspectionWindow(Tree.Root);
+            if (manual)
+            {
+                PlaceInspectionWindow(Tree.Root);
+                await OpenManualInspection(scenario);
+                return;
+            }
             // The main menu fades in over two seconds of game time, not wall time.
             await Tree.ToSignal(Tree.CreateTimer(2.1), SceneTreeTimer.SignalName.Timeout);
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
             var before = files.ToDictionary(f => f, File.ReadAllText);
             var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
-            Check(manual ? files.Length >= fixtureCount : files.Length == fixtureCount, "loaded the real histories for this scenario");
-            if (scenario == "live-map") { await CheckLiveMap(before, manual); return; }
-            if (scenario == "live-map-act2") { await CheckActTwoMap(manual); return; }
+            Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
+            if (scenario == "live-map") { await CheckLiveMap(before, false); return; }
+            if (scenario == "live-map-act2") { await CheckActTwoMap(false); return; }
             if (scenario is "live-no-match" or "live-unseeded") { await CheckHiddenEntry(scenario == "live-unseeded"); return; }
             var historyReads = scenario == "large-profile" ? HistoryReads() : 0;
             var opened = Stopwatch.GetTimestamp();
@@ -161,7 +166,6 @@ public static partial class Probe
             Check(button.AccessibilityName == Local("Inspect / compare", "细看 / 对比", "細看 / 對比") &&
                 $"{inspectWord.Text} {slash.Text} {compare.Text}" == button.AccessibilityName,
                 "history entry names its action in the selected language");
-            if (!manual)
             {
                 var tipLayer = NGame.Instance.HoverTipsContainer!;
                 var visibleTips = tipLayer.GetChildren().OfType<CanvasItem>().Where(t => t.Visible).ToList();
@@ -208,8 +212,6 @@ public static partial class Probe
                 door.GetGlobalRect().End.X <= inspectWord.GlobalPosition.X && fighters.GetGlobalRect().GetCenter().X > compare.GetGlobalRect().End.X &&
                 fighters.GetGlobalRect().GetCenter().Y > compare.GetGlobalRect().GetCenter().Y, "portrait at the tip and fighters low on the right");
             if (scenario == "replay-entry") { await CheckReplayEntry(replay, before); return; }
-            if (manual) button.ForceClick();
-            else
             {
                 AttachCaptureViewport(history);
                 await Delay(.2);
@@ -221,9 +223,9 @@ public static partial class Probe
             }
             await Delay(2);
             var screen = history.GetNode<Control>("SeedlineComparison");
-            if (!manual) Move(new(20, 20));
+            Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
-            if (!manual && scenario == "build-warning")
+            if (scenario == "build-warning")
             {
                 var labels = screen.FindChild("ComparisonMetadata", true, false)!.GetChildren().OfType<Label>().ToArray();
                 var version = labels.Single(l => l.Text.StartsWith(Local("Seedline version mismatch", "不歪种神器版本不同", "不歪種神器版本不同"), StringComparison.Ordinal));
@@ -245,7 +247,7 @@ public static partial class Probe
                 Check(history.HasNode("SeedlineComparison") && HistoryReads() == afterOpen, "reopening comparison in the same visit reuses its catalog");
                 await Finish(history); return;
             }
-            if (!manual && scenario == "localized")
+            if (scenario == "localized")
             {
                 Check(chinese, "Chinese selected in game settings");
                 Check(Has("NoSL") && Has("SL 1"), "Chinese selectors preserve SL notation");
@@ -308,7 +310,7 @@ public static partial class Probe
                     !Descendants(grave).OfType<Label>().Any(l => l.Text.Contains("Forgotten Soul")), "grave renders the relic name in the display language");
                 await Finish(history); return;
             }
-            if (!manual && scenario is "solo-only" or "solo-unmatched" or "solo-switch")
+            if (scenario is "solo-only" or "solo-unmatched" or "solo-switch")
             {
                 var primary = picks.Single(p => p.Name == "LeftRun");
                 var partner = picks.Single(p => p.Name == "RightRun");
@@ -390,45 +392,20 @@ public static partial class Probe
             int leftIndex = scenario == "observations" ? 0 : 1;
             if (scenario is "double-boss" or "defeat-floor")
             {
-                var fixtureNames = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")?.Split(',');
-                var order = files.Where(f => fixtureNames == null || fixtureNames.Contains(Path.GetFileName(f))).Select(f => JsonNode.Parse(before[f])!.AsObject())
+                var order = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
                     .OrderByDescending(h => (long)h["start_time"]!).ToArray();
                 leftIndex = Array.FindIndex(order, h => (int)h["ascension"]! == 9);
             }
             int rightIndex = 1 - leftIndex;
-            if (scenario == "boots-compass" && !manual)
+            if (scenario == "boots-compass")
             {
                 // Newest first: Cocoa A10, Compass A10, Compass A9.
                 leftIndex = 2;
                 rightIndex = 1;
             }
-            if (manual)
-            {
-                var initial = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',');
-                var names = files.Select(f => Path.GetFileName(f)).OrderDescending(StringComparer.Ordinal).ToArray();
-                leftIndex = Array.IndexOf(names, initial[soloEntry ? 0 : leftIndex]);
-                rightIndex = soloEntry ? -1 : Array.IndexOf(names, initial[rightIndex]);
-            }
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
             picks[0].Choose(leftIndex); await Delay(.5);
-            if (manual)
-            {
-                if (scenario == "observations")
-                    Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
-                if (scenario is "double-boss" or "defeat-floor")
-                    Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_2_14").GetGlobalRect().GetCenter());
-                if (scenario == "boots-branch") Check(files.Length >= 6, "Winged Boots library includes the other same-seed histories");
-                Check(picks.All(p => !p.Menu.Visible), "inspection opens with both run selectors closed");
-                Check(screen.IsVisibleInTree(), "manual comparison visible");
-                var startFrames = Engine.GetFramesDrawn();
-                var timer = Stopwatch.StartNew();
-                await Delay(3);
-                var fps = (Engine.GetFramesDrawn() - startFrames) / timer.Elapsed.TotalSeconds;
-                File.WriteAllText(Path.Combine(root, "inspection.ready"), FormattableString.Invariant(
-                    $"{fps:F1} FPS measured over {timer.Elapsed.TotalSeconds:F1}s ({(Tree.Root.HasFocus() ? "focused" : "background")}, engine cap {Engine.MaxFps})"));
-                return;
-            }
             if (scenario == "natural-drift")
             {
                 var runs = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();

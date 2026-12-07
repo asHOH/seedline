@@ -2,7 +2,7 @@
 
 - English is authoritative except for Workshop pages, where Chinese is authoritative. Edit only authoritative documents unless preparing a release.
 - Update only relevant documents. Omit filler and obvious, implied or repeated information.
-- For run comparison UI changes, choose a [fixture](tests/comparison-fixtures/README.md) that shows the change. Replace older inspection windows with one running the latest build in Simplified Chinese (zhs), with both selectors closed unless requested otherwise. A zhs visual check covers zht.
+- For run comparison UI changes, leave one **manual inspection window** running the latest build. Use the [inspection launcher](tests/comparison-fixtures/README.md#manual-inspection-window) with a fixture that shows the change. Prefer Simplified Chinese (zhs); it covers zht for visual checks. Keep both selectors closed unless requested otherwise. Provide at least two distinct, compatible run pairs, Fast mode, all gameplay content and Ascensions unlocked, and tutorials off.
 
 ## Design decisions
 

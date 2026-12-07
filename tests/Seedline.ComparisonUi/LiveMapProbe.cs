@@ -124,8 +124,8 @@ public static partial class Probe
         map.SetMap(run.Map, run.Rng.Seed, true);
         var (picker, ahead) = await OpenRouteSettings(run);
         await Delay(.4);
-        Check(Descendants(picker.GetParent()).OfType<Label>().Any(label => label.Text == "Partner"), "pause menu labels the picker Partner");
-        Check(picker.Text == "Off" && !ahead.Visible, "partner off by default");
+        Check(Descendants(picker.GetParent()).OfType<Label>().Any(label => label.Text == NoticeText.Comparison("Partner")), "pause menu labels the picker Partner");
+        Check(picker.Text == NoticeText.Comparison("Off") && !ahead.Visible, "partner off by default");
         picker.ShowPopup();
         var menu = picker.GetPopup();
         Check(manual ? menu.ItemCount >= 3 : menu.ItemCount == 3, "eligible fixture pair and Off");

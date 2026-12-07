@@ -60,9 +60,15 @@ Hover floor 8 of the enhanced run to see [entry and victory belts](observations/
 
 ## Reproduce screenshots
 
-Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the comparison UI test project, loads copies of the fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. Capture runs on a private Windows desktop and sends pointer events to the game viewport, so you can keep using your monitor and cursor. It does not alter installed mods or player saves.
+Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the comparison UI test project, loads copies of the fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. Capture runs on a private Windows desktop, or off screen if Windows cannot initialize the renderer there. Pointer events go to the game viewport. It does not alter installed mods or player saves.
 
-Add `-KeepOpen` to replace the previous inspection with the selected pair after the background checks pass. Both selectors start closed. The launcher reports measured FPS for the open comparison after a three-second sample. It opens centered in the primary monitor’s usable area with its title bar in reach. The visible window keeps the selected pair and includes the other recorded histories on the same seed in its selectors. Use `-Scenario boots-branch -KeepOpen` to start with the A10 floor 7 Winged Boots split.
+## Manual inspection window
+
+The **manual inspection window** is the playable StS2 instance left open after verification. Run `scripts/check-comparison-ui.ps1 -GameDir <game directory> -KeepOpen`. After the checks pass and the new window is ready, the launcher closes older manual inspection windows, including those from other worktrees. It does not close your regular game.
+
+The window defaults to Simplified Chinese even when the automated check runs in English. Pass `-Language eng` to explicitly use English for both. The window uses a separate disposable profile with Fast mode, the game's full content and Ascension unlocks, and tutorials disabled. The selected fixture opens with both selectors closed. The profile includes compatible pairs on at least two different seeds: the A9/A10 Test Subject pair on `SEEDLINEIRONCLADFAST3` and the Golden Compass pair on `BOOTSCOMPASS197`. To switch seeds, choose one run in the left selector and its matching partner in the right. The launcher keeps other recorded histories on the fixture's seed available too.
+
+The selectors identify runs by local time, Ascension and result. In China time on December 6, 2026, the Test Subject pair is the **06:07 A9 defeat** and **06:03 A10 victory**. The Golden Compass pair is the **19:23 A9 and A10 victories**.
 
 For the checkpoint inventory comparison, use `-Scenario entry-inventory -FixtureDir tests/comparison-fixtures/entry-inventory/histories -KeepOpen`. Switch from a shared node to [floor 7](entry-inventory/entry-floor-seven.png). The selection should ease to the split over 0.36 seconds and enclose the enlarged icons on hover. Both inventories show their entry decks and relic counters.
 
