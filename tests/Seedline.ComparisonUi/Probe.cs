@@ -1,0 +1,1630 @@
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Potions;
+using MegaCrit.Sts2.Core.Nodes.Combat;
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Godot;
+using MegaCrit.Sts2.Core.Nodes.Cards;
+using MegaCrit.Sts2.Core.ControllerInput;
+using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
+using MegaCrit.Sts2.Core.Nodes.HoverTips;
+using MegaCrit.Sts2.Core.Nodes.Relics;
+using MegaCrit.Sts2.Core.Nodes.Screens;
+using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Saves;
+using Seedline;
+
+[ModInitializer(nameof(Initialize))]
+public static class Probe
+{
+    private static string root = "";
+    private static readonly List<string> checks = [];
+    private static SceneTree Tree => (SceneTree)Engine.GetMainLoop();
+    private static Viewport PointerViewport => captureViewport ?? (Viewport)Tree.Root;
+    private static SubViewport? captureViewport;
+
+    private static void AttachCaptureViewport(NRunHistory history)
+    {
+        // A standalone viewport uses the last pushed mouse event for position queries.
+        // A Window (or SubViewportContainer) instead reads the Windows cursor.
+        captureViewport = new SubViewport
+        {
+            Size = (Vector2I)Tree.Root.GetTexture().GetSize(),
+            Size2DOverride = (Vector2I)Tree.Root.GetVisibleRect().Size,
+            Size2DOverrideStretch = true,
+            GuiEmbedSubwindows = true,
+            TransparentBg = true,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always
+        };
+        var surface = new TextureRect { MouseFilter = Control.MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize };
+        history.GetParent().AddChild(surface);
+        surface.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        surface.AddChild(captureViewport);
+        surface.Texture = captureViewport.GetTexture();
+        history.Reparent(captureViewport, false);
+        NGame.Instance!.HoverTipsContainer!.Reparent(captureViewport, false);
+        captureViewport.NotifyMouseEntered();
+    }
+    public static void Initialize()
+    {
+        root = System.Environment.GetEnvironmentVariable("COMPAT_ROOT")!;
+        if (!Path.GetFullPath(OS.GetUserDataDir()).StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar))
+            throw new Exception("Profile not isolated");
+        _ = Run();
+    }
+    private static async Task Delay(double seconds) => await Tree.ToSignal(Tree.CreateTimer(seconds, true, false, true), SceneTreeTimer.SignalName.Timeout);
+    private static IEnumerable<Node> Descendants(Node n)
+    {
+        foreach (var child in n.GetChildren()) { yield return child; foreach (var nested in Descendants(child)) yield return nested; }
+    }
+    private static void Check(bool condition, string label)
+    {
+        if (!condition) throw new Exception(label);
+        checks.Add(label);
+    }
+    private static async Task Screenshot(string name)
+    {
+        await Delay(.6);
+        await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        Check(Tree.Root.GetTexture().GetImage().SavePng(Path.Combine(root, name + ".png")) == Error.Ok, name + " screenshot");
+    }
+    private static void Move(Vector2 point)
+    {
+        PointerViewport.PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
+    }
+    private static async Task Hover(Control control, string name)
+    {
+        Move(new(20, 20)); await Delay(.2);
+        // Room dismissal is delayed and can take extra frames on a busy renderer.
+        var deadline = Stopwatch.StartNew();
+        while (NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails"))
+        {
+            if (deadline.Elapsed > TimeSpan.FromSeconds(4)) throw new Exception("Previous room did not dismiss before " + name);
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        }
+        Move(control.GetGlobalRect().GetCenter()); await Delay(.8);
+        await Screenshot(name);
+        if (control is NClickableControl clickable) Check(clickable.Get("IsFocused").AsBool(), name + " receives pointer hover at " + control.GetGlobalRect());
+    }
+    private static void PlaceInspectionWindow(Window window)
+    {
+        var work = DisplayServer.ScreenGetUsableRect(DisplayServer.GetPrimaryScreen());
+        var frame = window.GetSizeWithDecorations() - window.Size;
+        var available = work.Size - frame - new Vector2I(32, 32);
+        var scale = Math.Min(1f, Math.Min((float)available.X / window.Size.X, (float)available.Y / window.Size.Y));
+        if (scale < 1f) window.Size = (Vector2I)((Vector2)window.Size * scale);
+
+        var clientOffset = window.Position - window.GetPositionWithDecorations();
+        window.Position = work.Position + (work.Size - window.GetSizeWithDecorations()).Max(Vector2I.Zero) / 2 + clientOffset;
+    }
+
+    private static async Task Run()
+    {
+        bool manual = System.Environment.GetEnvironmentVariable("COMPARISON_INSPECT") == "1";
+        string? scenario = System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO");
+        try
+        {
+            await NGame.Instance!.GameStartupComplete;
+            if (manual) PlaceInspectionWindow(Tree.Root);
+            await Delay(1);
+            Check(DisplayServer.GetName() != "headless", "rendered game");
+            var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
+            var before = files.ToDictionary(f => f, File.ReadAllText);
+            var fixtureCount = scenario == "large-profile" ? 100 : scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
+            Check(manual ? files.Length >= fixtureCount : files.Length == fixtureCount, "loaded the real histories for this scenario");
+            int Reads()
+            {
+                using var stream = File.Open(Path.Combine(root, "game.log"), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(stream);
+                return reader.ReadToEnd().Split("Successfully loaded run history:", StringSplitOptions.None).Length - 1;
+            }
+            var historyReads = scenario == "large-profile" ? Reads() : 0;
+            var opened = Stopwatch.GetTimestamp();
+            var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
+            var openTime = Stopwatch.GetElapsedTime(opened);
+            await Delay(2);
+            if (!manual)
+            {
+                AttachCaptureViewport(history);
+                Move(new(20, 20));
+                await Delay(.2);
+            }
+            var button = Descendants(history).OfType<NShareButton>().Single();
+            if (scenario == "large-profile")
+            {
+                Check(!button.IsVisibleInTree() && Reads() == historyReads + 1, $"opening a 100-history profile on a vanilla run loads just that run ({openTime.TotalMilliseconds:F0} ms)");
+                history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
+                await Delay(.6);
+                Check(Reads() == historyReads + 2, "browsing to a Seedline history loads just the selected run");
+            }
+            Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
+            bool soloEntry = scenario is "solo-only" or "solo-unmatched";
+            var language = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language;
+            var chinese = language is "zhs" or "zht";
+            string Local(string english, string simplified, string traditional) =>
+                language switch { "zhs" => simplified, "zht" => traditional, _ => english };
+            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == Local("Inspect / compare", "细看 / 对比", "細看 / 對比"), "comparison reuses the native Share button and label");
+            Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate == new Color("285b3b") && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry uses a green native button with no disabled slash");
+            Check(!button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Visible && button.Size.X >= 240 && button.Size.Y >= 70, "comparison entry enlarged and share arrow removed");
+            Check(button.Scale.IsEqualApprox(Vector2.One * 1.2f) && button.PivotOffset.IsEqualApprox(button.Size),
+                "the comparison button and label scale up 20% from the bottom right");
+            if (!manual) await Screenshot("history-entry");
+            button.ForceClick();
+            await Delay(2);
+            var screen = history.GetNode<Control>("SeedlineComparison");
+            if (!manual) Move(new(20, 20));
+            var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario == "large-profile")
+            {
+                var afterOpen = Reads();
+                Check(afterOpen <= historyReads + fixtureCount + 1 && picks.Single(p => p.Name == "RightRun").Selected == 1,
+                    "opening comparison selects the newest eligible partner without redundant history loads");
+                screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
+                button.ForceClick(); await Delay(.3);
+                Check(history.HasNode("SeedlineComparison") && Reads() == afterOpen, "reopening comparison in the same visit reuses its catalog");
+                await Finish(history); return;
+            }
+            if (!manual && scenario == "localized")
+            {
+                Check(chinese, "Chinese selected in game settings");
+                Check(Has("NoSL") && Has("SL 1"), "Chinese selectors preserve SL notation");
+                var partner = picks.Single(p => p.Name == "RightRun");
+                bool Has(string value) => Descendants(screen).OfType<Label>().Any(l => l.Text == value && l.IsVisibleInTree());
+                Check(Has(Local("", "对局对比", "對局對比")) && Has(Local("", "遗物", "遺物")) &&
+                    Has(Local("", "牌组", "牌組")) && Has(Local("", "胜利", "勝利")), "Chinese comparison and inventory headings");
+                var relicLabel = Descendants(screen).OfType<Label>().First(l => l.Text == Local("", "遗物", "遺物"));
+                Check(relicLabel.GetThemeFont("font").HasChar(relicLabel.Text[0]), "comparison font contains Chinese glyphs");
+                partner.EmitSignal(Button.SignalName.Pressed); await Delay(.3);
+                CheckPickerRows(partner);
+                var single = partner.Rows.GetChild<Button>(0);
+                Check(single.AccessibilityName == Local("", "单局查看", "單局查看"), "localized single-run entry");
+                await Screenshot("chinese-selector");
+                single.EmitSignal(Button.SignalName.Pressed); await Delay(.4);
+                Check(partner.Selected == -1 && Has(Local("", "对局详情", "對局詳情")), "Chinese single-run inspection");
+                var combat = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_1_1");
+                Move(combat.GetGlobalRect().GetCenter()); await Delay(.5);
+                Check(Descendants(Tree.Root).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text.EndsWith(" 回合")), "Chinese combat turn count");
+                var room = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.IsVisibleInTree() && c.Name == "RoomPanel0");
+                void CheckCombatReloads(Control panel, string expected)
+                {
+                    var sl = Descendants(panel).OfType<Label>().Single(l => l.Text.StartsWith("SL "));
+                    var turns = Descendants(Descendants(panel).Single(n => n.Name == "RoomHeader")).OfType<Label>().Single(l => l.Text.EndsWith(" 回合"));
+                    Check(sl.Text == expected && sl.GetParent() == turns.GetParent() && sl.GetIndex() == turns.GetIndex() + 1,
+                        "one combined SL count follows the turn count in the combat header");
+                }
+                CheckCombatReloads(room, "SL 1");
+                await Screenshot("chinese-room");
+                var saved = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
+                    .Single(r => (int?)r["seedline_comparison"]?["reloads"] == 1);
+                var run = new RunComparisonScreen.SavedRun(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(saved.ToJsonString()).SaveData!, saved);
+                saved["seedline_comparison"]!["reload_locations"]!.AsArray().Add(new JsonArray(19, "victory", 2));
+                var combined = RunComparisonScreen.RoomPanel(run, 0, 1, 1, 800);
+                screen.AddChild(combined);
+                CheckCombatReloads(combined, "SL 3");
+                combined.QueueFree();
+
+                async Task<Control> InspectEvent(string node, string shot)
+                {
+                    await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == node), shot);
+                    return Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.IsVisibleInTree() && c.Name == "RoomPanel0");
+                }
+                var flower = await InspectEvent("MapHover0_1_3", "chinese-flower");
+                var choices = Descendants(flower).OfType<Label>().Where(l => l.Text is "✓" or "×" or "•").ToArray();
+                var taken = choices.Select(l => l.GetParent().GetChild<Label>(1).Text).ToArray();
+                Check(choices.Length == 3 && choices.All(l => l.Text == "✓") && taken[0] == taken[1] && taken[1] != taken[2] &&
+                    !Descendants(flower).Any(n => n.Name == "ChoiceDivider"), "flower shows only the three chosen steps in order without dividers");
+                var grave = await InspectEvent("MapHover0_2_2", "chinese-grave");
+                var soul = MegaCrit.Sts2.Core.Models.ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.ForgottenSoul>().Title.GetFormattedText();
+                Check(soul != "Forgotten Soul" && Descendants(grave).OfType<Label>().Any(l => l.Text.Contains(soul)) &&
+                    !Descendants(grave).OfType<Label>().Any(l => l.Text.Contains("Forgotten Soul")), "grave renders the relic name in the display language");
+                await Finish(history); return;
+            }
+            if (!manual && scenario is "solo-only" or "solo-unmatched" or "solo-switch")
+            {
+                var primary = picks.Single(p => p.Name == "LeftRun");
+                var partner = picks.Single(p => p.Name == "RightRun");
+                var initialPartner = partner.Selected;
+                if (scenario == "solo-switch")
+                {
+                    Check(primary.Selected == 0 && initialPartner == 1, "eligible histories start in comparison with the latest partner");
+                    partner.EmitSignal(Button.SignalName.Pressed); await Delay(.2);
+                    var single = partner.Rows.GetChild<Button>(0);
+                    Check(single.AccessibilityName == "Single run", "single-run inspection is the first right selector option");
+                    single.EmitSignal(Button.SignalName.Pressed); await Delay(.4);
+                }
+                Check(partner.Selected == -1 && partner.Text == "Single run" && primary.Selected == 0 &&
+                    !Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").Visible, "inspection keeps the current run and hides swap");
+                void CheckSoloLayout(Control progress)
+                {
+                    var controls = Descendants(screen).OfType<Control>().ToArray();
+                    var relics = controls.OfType<GridContainer>().Single(g => g.Name == "RelicSlots0");
+                    var cards = controls.OfType<GridContainer>().Single(g => g.Name == "CardSlots0");
+                    var titles = controls.OfType<Label>().ToArray();
+                    var relicTitle = titles.Single(l => l.Text == "Relics").GetGlobalRect();
+                    var deckTitle = titles.Single(l => l.Text == "Deck").GetGlobalRect();
+                    Check(progress.GetGlobalRect().End.X < relics.GlobalPosition.X && relicTitle.End.X < relics.GlobalPosition.X &&
+                        deckTitle.End.X < cards.GlobalPosition.X && Math.Abs(deckTitle.Position.Y - cards.GlobalPosition.Y) < 2 &&
+                        Math.Abs(progress.GlobalPosition.Y - relics.GlobalPosition.Y) < 2, "the titles sit beside their inventories, starting on the first row");
+                    Check(relics.Columns == 11 && cards.Columns == 3 && cards.GetThemeConstant("h_separation") == 24 &&
+                        Math.Abs(relics.GlobalPosition.X - cards.GlobalPosition.X) < 2 &&
+                        Math.Abs((deckTitle.Position.X + cards.GetGlobalRect().End.X) / 2 - screen.GetGlobalRect().GetCenter().X) < 12,
+                        "the centered single-run layout aligns both grids and spaces the three card columns apart");
+                }
+                CheckSoloLayout(Descendants(screen).OfType<Label>().Single(l => l.Text == "Final"));
+                Vector2 InventoryX()
+                {
+                    var grids = Descendants(screen).OfType<GridContainer>().ToArray();
+                    return new(grids.Single(g => g.Name == "RelicSlots0").GlobalPosition.X,
+                        grids.Single(g => g.Name == "CardSlots0").GlobalPosition.X);
+                }
+                var finalX = InventoryX();
+                await Screenshot("single-run");
+                var point = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_6");
+                var at = point.GetGlobalRect().GetCenter();
+                Click(at); await Delay(.5);
+                Check(Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor").Text == "7" &&
+                    Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "a single node opens its recorded entry deck");
+                CheckSoloLayout(Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor"));
+                Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 1,
+                    "hover shows only the inspected room");
+                Check(InventoryX().IsEqualApprox(finalX), "floor 7 keeps the Final inventory positions");
+                foreach (var (index, floor) in new[] { (3, 21), (5, 23) })
+                {
+                    Move(new(20, 20)); await Delay(.2);
+                    var node = Descendants(screen).OfType<Control>().Single(c => c.Name == $"MapHover0_1_{index}");
+                    Click(node.GetGlobalRect().GetCenter()); await Delay(.4);
+                    var heading = Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor");
+                    var x = InventoryX();
+                    Check(heading.Text == floor.ToString() && x.IsEqualApprox(finalX),
+                        $"floor {floor} keeps the Final relic and card grid x positions ({finalX} vs {x})");
+                }
+                if (scenario == "solo-switch")
+                {
+                    var culture = System.Globalization.CultureInfo.CurrentCulture;
+                    try
+                    {
+                        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fi-FI");
+                        partner.EmitSignal(Button.SignalName.Pressed);
+                    }
+                    finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
+                    await Delay(.2);
+                    CheckPickerRows(partner);
+                    partner.Rows.GetChild<Button>(initialPartner + 1).EmitSignal(Button.SignalName.Pressed); await Delay(.3);
+                    Check(partner.Selected == initialPartner && Descendants(screen).OfType<GridContainer>().Any(c => c.Name == "CardSlots1"),
+                        "choosing a partner restores the two inventories");
+                }
+                await Finish(history); return;
+            }
+            int leftIndex = scenario == "observations" ? 0 : 1;
+            if (scenario == "double-boss")
+            {
+                var fixtureNames = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")?.Split(',');
+                var order = files.Where(f => fixtureNames == null || fixtureNames.Contains(Path.GetFileName(f))).Select(f => JsonNode.Parse(before[f])!.AsObject())
+                    .OrderByDescending(h => (long)h["start_time"]!).ToArray();
+                leftIndex = Array.FindIndex(order, h => (int)h["ascension"]! == 9);
+            }
+            int rightIndex = 1 - leftIndex;
+            if (scenario == "boots-compass" && !manual)
+            {
+                // Newest first: Cocoa A10, Compass A10, Compass A9.
+                leftIndex = 2;
+                rightIndex = 1;
+            }
+            if (manual)
+            {
+                var initial = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',');
+                var names = files.Select(f => Path.GetFileName(f)).OrderDescending(StringComparer.Ordinal).ToArray();
+                leftIndex = Array.IndexOf(names, initial[soloEntry ? 0 : leftIndex]);
+                rightIndex = soloEntry ? -1 : Array.IndexOf(names, initial[rightIndex]);
+            }
+            picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
+            picks.Single(c => c.Name == "RightRun").Select(rightIndex);
+            picks[0].Choose(leftIndex); await Delay(.5);
+            if (manual)
+            {
+                if (scenario == "observations")
+                    Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
+                if (scenario != "observations")
+                {
+                    var picker = picks.Single(c => c.Name == "LeftRun");
+                    picker.EmitSignal(Button.SignalName.Pressed);
+                    await Delay(.3);
+                    Check(picker.Menu.Visible && picker.Rows.GetChildCount() == files.Length, "inspection dropdown lists every loaded run");
+                    if (scenario == "boots-branch") Check(files.Length >= 6, "Winged Boots library includes the other same-seed histories");
+                    CheckPickerRows(picker);
+                }
+                Check(screen.IsVisibleInTree(), "manual comparison visible");
+                var startFrames = Engine.GetFramesDrawn();
+                var timer = Stopwatch.StartNew();
+                await Delay(3);
+                var fps = (Engine.GetFramesDrawn() - startFrames) / timer.Elapsed.TotalSeconds;
+                File.WriteAllText(Path.Combine(root, "inspection.ready"), FormattableString.Invariant(
+                    $"{fps:F1} FPS measured over {timer.Elapsed.TotalSeconds:F1}s ({(Tree.Root.HasFocus() ? "focused" : "background")}, engine cap {Engine.MaxFps})"));
+                return;
+            }
+            if (scenario == "natural-drift")
+            {
+                var runs = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
+                var records = runs.Select(r => r["seedline_comparison"]!.AsObject()).ToArray();
+                Check(runs.All(r => (int)r["ascension"]! == 10 && (string?)r["seed"] == (string?)runs[0]["seed"]),
+                    "both histories are A10 runs on the same seed");
+                int Floor(int side, int act, int index) => runs[side]["map_point_history"]!.AsArray().Take(act).Sum(a => a!.AsArray().Count) + index + 1;
+                async Task<Control> Visit(int side, int act, int index, string shot)
+                {
+                    var column = RunComparisonData.RouteColumns(runs[0], runs[1], act).Single(c => (side == 0 ? c.A : c.B) == index);
+                    var name = column.Shared ? $"SharedMap_{act}_{column.Index}" : $"MapHover{side}_{act}_{index}";
+                    await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == name), shot);
+                    return Descendants(Tree.Root).OfType<Control>().Single(c => c.Name == $"RoomPanel{side}" && c.IsVisibleInTree());
+                }
+                await Screenshot("overview");
+                var split = RunComparisonData.RouteColumns(runs[0], runs[1], 0).First(c => !c.Shared && c.HasA && c.HasB);
+                var upperNode = Descendants(screen).OfType<Control>().Single(c => c.Name == $"MapHover0_0_{split.A}");
+                var lowerNode = Descendants(screen).OfType<Control>().Single(c => c.Name == $"MapHover1_0_{split.B}");
+                Move(upperNode.GetGlobalRect().GetCenter()); await Delay(.5);
+                var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
+                var bounds = box.GetGlobalRect();
+                Check(!bounds.HasPoint(lowerNode.GetGlobalRect().GetCenter()), "upper room leaves its paired lower node accessible");
+                var from = upperNode.GetGlobalRect().GetCenter();
+                var to = from.Clamp(bounds.Position + Vector2.One * 8, bounds.End - Vector2.One * 8);
+                for (int step = 1; step <= 8; step++)
+                {
+                    Move(from.Lerp(to, step / 8f)); await Delay(.12);
+                }
+                Check(GodotObject.IsInstanceValid(box) && box.IsAncestorOf(PointerViewport.GuiGetHoveredControl()),
+                    "a slow pointer crossing reaches the original upper panel without switching rooms");
+                Move(lowerNode.GetGlobalRect().GetCenter()); await Delay(.5);
+                Check(Descendants(Tree.Root).OfType<PanelContainer>().Any(c => c.IsVisibleInTree() && c.Name == "RoomPanel1"),
+                    "moving directly to the lower node still opens its own room");
+                await Visit(0, 1, 0, "orobas");
+                var reroll = records[0]["offers"]!.AsArray().First(o => (string?)o!["state"] == "rerolled")!;
+                var at = reroll["at"]!;
+                var reward = await Visit(0, (int)at[0]!, (int)at[1]!, "rerolled-reward");
+                Check(Descendants(reward).OfType<Control>().Any(c => c.AccessibilityName == "Rerolled"),
+                    "the Driftwood reward shows the reroll arrow");
+                var oldOffer = Descendants(reward).OfType<GridContainer>().Single(g => g.HasMeta("offer_items") &&
+                    g.GetChild(0).GetMeta("outcome").AsString() == "rerolled");
+                var line = oldOffer.GetChildren(true).OfType<Line2D>().Single();
+                var cards = oldOffer.GetChildren().Cast<PanelContainer>().ToArray();
+                var y = cards[0].Position.Y + cards[0].Size.Y * .4f;
+                Check(line.Width == 3 && line.Points.SequenceEqual(new Vector2[] { new(cards[0].Position.X, y), new(cards[^1].GetRect().End.X, y) }) &&
+                    line.DefaultColor.R == line.DefaultColor.G && line.DefaultColor.G == line.DefaultColor.B && line.DefaultColor.A is > 0 and < 1 &&
+                    cards.All(c => ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor.A == 0),
+                    "one translucent gray line crosses the original cards without colored outlines");
+                var reload = records[1]["reload_locations"]!.AsArray().Single()!;
+                int floor = (int)reload[0]!;
+                var acts = runs[1]["map_point_history"]!.AsArray();
+                int act = Enumerable.Range(0, acts.Count).Single(i => floor >= Floor(1, i, 0) && floor < Floor(1, i + 1, 0));
+                var room = await Visit(1, act, floor - Floor(1, act, 0), "checkpoint-reload");
+                Check((int?)records[0]["reloads"] == 0 && (int?)records[1]["reloads"] == 1 &&
+                    Descendants(room).OfType<Label>().Any(l => l.Text == "SL 1"), "one real Continue is labeled SL 1 at its saved checkpoint");
+                // Both runs took War Paint, but one found it in the chest and the other after Soul Nexus.
+                string[] HighlightedCards(int side)
+                {
+                    var deck = Descendants(screen).OfType<GridContainer>().Single(g => g.Name == $"CardSlots{side}");
+                    return Descendants(deck).OfType<NDeckHistoryEntry>()
+                        .Where(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderColor.A > 0)
+                        .Select(c => $"{c.Card.Id.Entry}+{c.Card.CurrentUpgradeLevel}").Order(StringComparer.Ordinal).ToArray();
+                }
+                await Visit(0, 2, 11, "war-paint-chest");
+                Check(HighlightedCards(0).SequenceEqual(["DEFEND_IRONCLAD+1", "PANIC_BUTTON+1"]) && HighlightedCards(1).Length == 0,
+                    "floor 45 highlights only the two skills upgraded by the left run's War Paint");
+                await Visit(1, 2, 12, "war-paint-elite");
+                Check(HighlightedCards(0).Length == 0 && HighlightedCards(1).SequenceEqual(["DEFEND_IRONCLAD+1", "FLAME_BARRIER+1", "STONE_ARMOR+1"]),
+                    "floor 46 clears the left upgrades and highlights the right run's two upgrades and acquired Stone Armor+");
+                await Finish(history); return;
+            }
+            if (scenario == "boots-branch")
+            {
+                var map = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_6");
+                var route = Descendants(screen).Single(n => n.Name == "RouteAct0");
+                Check(route.FindChild("BootsUse0", true, false) != null && route.FindChild("MapHover1_0_6", true, false) != null,
+                    "the selected runs branched in Act 1");
+                await Hover(map, "boots-branch");
+                await CheckRoomDrag();
+                Click(map.GetGlobalRect().GetCenter()); await Delay(.3);
+                Check(Descendants(screen).OfType<Label>().Count(l => l.Text == "Entry not recorded") == 2 &&
+                    !Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "legacy histories never show a final deck as a checkpoint deck");
+                Click(map.GetGlobalRect().GetCenter()); await Delay(.3);
+                Check(Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "clicking the selected floor again restores the final deck");
+                await Finish(history); return;
+            }
+            if (scenario is "entry-inventory" or "counter-pair")
+            {
+                var histories = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
+                void ClickControl(Control control)
+                {
+                    var at = control.GetGlobalRect().GetCenter();
+                    Move(at);
+                    foreach (var down in new[] { true, false }) PointerViewport.PushInput(new InputEventMouseButton {
+                        Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down }, true);
+                }
+                Control Named(string name) => Descendants(screen).OfType<Control>().Single(n => n.Name == name);
+                var titles = Descendants(Named("RelicsHeading")).OfType<Label>().ToArray();
+                Check(Named("RelicSlots0").GlobalPosition.Y == Named("InventoryBody").GlobalPosition.Y &&
+                    titles.Single(l => l.Text == "Final").GetGlobalRect().End.Y <= titles.Single(l => l.Text == "Relics").GlobalPosition.Y,
+                    "Final occupies the center gutter without pushing either relic inventory down");
+                async Task Visit(string name, int floor)
+                {
+                    ClickControl(Named(name)); await Delay(.9);
+                    var heading = (Button)Named("InventoryFloor");
+                    Check(((StyleBoxFlat)heading.GetThemeStylebox("hover")).BorderColor == new Color("d4d7db"), "floor heading has a neutral hover outline");
+                    var relicHeading = Descendants(Named("RelicsHeading")).OfType<Label>().Single(l => l.Text == "Relics").GetGlobalRect();
+                    Check(heading.Text == floor.ToString() && heading.Icon != null && heading.GetGlobalRect().End.Y <= relicHeading.Position.Y &&
+                        Math.Abs(heading.GetGlobalRect().GetCenter().X - relicHeading.GetCenter().X) < 1, $"floor {floor} heading centered above relics");
+                    foreach (var side in new[] { 0, 1 })
+                    {
+                        var saved = CheckpointInventories.ReadHistory(histories[side]["seedline_comparison"]!.AsObject())
+                            .Last(s => s.Floor == floor && s.Kind == "entry");
+                        var deck = Descendants(Named($"CardSlots{side}")).OfType<NDeckHistoryEntry>().ToArray();
+                        var expected = saved.Deck.GroupBy(c => ((string)c["id"]!, (int?)c["current_upgrade_level"] ?? 0));
+                        Check(deck.Select(c => ((c.Card.Id.ToString(), c.Card.CurrentUpgradeLevel), c.Get("_amount").AsInt32()))
+                            .SequenceEqual(expected.Select(g => (g.Key, g.Count()))), $"floor {floor} run {side} folds equal cards in saved order");
+                        var relics = Descendants(Named($"RelicSlots{side}")).OfType<NRelic>().Select(r => r.Model).ToArray();
+                        Check(relics.Select(r => r.Id.ToString()).SequenceEqual(saved.Relics.Select(r => (string)r["id"]!)) &&
+                            ((Label)Named($"DeckCount{side}")).Text == saved.Deck.Length.ToString() && ((Label)Named($"RelicsCount{side}")).Text == relics.Length.ToString(),
+                            $"floor {floor} run {side} shows entry relics and counts");
+                        var boots = relics.OfType<MegaCrit.Sts2.Core.Models.Relics.WingedBoots>().SingleOrDefault();
+                        if (boots != null)
+                            Check(Named($"Relic{side}_WINGED_BOOTS").GetNode<Label>("RelicCounter").Text == boots.DisplayAmount.ToString() &&
+                                boots.TimesUsed == ((int?)saved.Relics.Single(r => (string)r["id"]! == "RELIC.WINGED_BOOTS")["props"]?["ints"]?
+                                .AsArray().FirstOrDefault(x => (string?)x?["name"] == "TimesUsed")?["value"] ?? 0),
+                                $"floor {floor} run {side} displays the recorded Boots charges");
+                    }
+                }
+                var marker = Named("RouteSelection");
+                await Visit("SharedMap_0_0", 1);
+                Check(marker.Visible && marker.Size.X == marker.Size.Y && marker.GetGlobalRect().HasPoint(Named("SharedMap_0_0").GetGlobalRect().GetCenter()),
+                    "one square marks the shared entry");
+                await Visit("MapHover0_0_6", 7);
+                Check(marker.Size.Y > marker.Size.X && new[] { "MapHover0_0_6", "MapHover1_0_6" }.All(n =>
+                    marker.GetGlobalRect().HasPoint(Named(n).GetGlobalRect().GetCenter())), "one rectangle spans both branches at the selected floor");
+                Move(new(20, 20)); await Delay(.5);
+                await Screenshot("entry-floor-seven");
+                var pixels = Tree.Root.GetTexture().GetImage();
+                var scale = pixels.GetWidth() / Tree.Root.GetVisibleRect().Size.X;
+                var rect = marker.GetGlobalRect();
+                bool Edge(float y, string color) => Enumerable.Range(-2, 5).Any(dy =>
+                    pixels.GetPixel((int)(rect.GetCenter().X * scale), (int)(y * scale) + dy).IsEqualApprox(new Color(color)));
+                Check(Edge(rect.Position.Y, "dfb35c") && Edge(rect.End.Y, "67c7d8"), "the rendered frame has a gold upper edge and a blue lower edge");
+                if (scenario == "counter-pair")
+                {
+                    var boss = RunComparisonData.RouteColumns(histories[0], histories[1], 0).Last();
+                    ClickControl(Named($"SharedMap_0_{boss.Index}")); await Delay(.5);
+                    foreach (int side in new[] { 0, 1 })
+                    {
+                        var floor = histories[side]["map_point_history"]![0]!.AsArray().Count;
+                        var saved = CheckpointInventories.ReadHistory(histories[side]["seedline_comparison"]!.AsObject())
+                            .Last(s => s.Floor == floor && s.Kind == "entry");
+                        foreach (var (id, prop, modulus) in new[] { ("NUNCHAKU", "AttacksPlayed", 10), ("LASTING_CANDY", "CombatRewardsSeen", 2) })
+                        {
+                            var savedRelic = saved.Relics.Single(r => (string?)r["id"] == "RELIC." + id);
+                            var progress = (int?)savedRelic["props"]?["ints"]?.AsArray().FirstOrDefault(x => (string?)x?["name"] == prop)?["value"] ?? 0;
+                            var count = Named($"Relic{side}_{id}").GetNode<Label>("RelicCounter");
+                            Check(count.Text == (progress % modulus).ToString() && count.GetThemeConstant("outline_size") == 10,
+                                $"run {side} displays the saved {id} counter with the in-game outline");
+                        }
+                        Check(!Named($"Relic{side}_SHURIKEN").HasNode("RelicCounter"), $"run {side} hides the combat-only Shuriken counter");
+                    }
+                    Move(new(20, 20)); await Screenshot("entry-counters");
+                    foreach (var floor in new[] { 21, 22, 23 })
+                    {
+                        int index = floor - histories[0]["map_point_history"]![0]!.AsArray().Count - 1;
+                        var col = RunComparisonData.RouteColumns(histories[0], histories[1], 1).Single(c => c.A == index);
+                        ClickControl(Named(col.Shared ? $"SharedMap_1_{col.Index}" : $"MapHover0_1_{index}")); await Delay(.4);
+                        for (int side = 0; side < 2; side++)
+                        {
+                            var cards = Descendants(Named($"CardSlots{side}")).OfType<NDeckHistoryEntry>().ToArray();
+                            var strike = cards.Single(c => c.Card.Id.Entry == "STRIKE_IRONCLAD");
+                            int lost = floor == 21 ? 0 : floor == 23 && side == 1 ? 2 : 1;
+                            Check(strike.GetNode("%Label").GetNodeOrNull<Label>("LostCount")?.Text == (lost == 0 ? null : $"(-{lost})"),
+                                $"run {side} shows only Strikes lost before entering floor {floor}");
+                            var hopperCard = cards.Single(c => c.Card.Id.Entry == (side == 0 ? "INFLAME" : "STAMPEDE"));
+                            Check((hopperCard.GetNode<Label>("%Label").GetThemeColor("font_color") == new Color("78828d")) == (side == 1),
+                                "only the card permanently lost to Thieving Hopper is gray");
+                        }
+                    }
+                    Move(new(20, 20)); await Screenshot("entry-card-removals");
+                }
+                ClickControl(Named("InventoryFloor")); await Delay(.3);
+                Check(!marker.Visible && Descendants(screen).OfType<Label>().Count(l => l.Text == "Final") == 1 &&
+                    ((Label)Named("DeckCount0")).Text == histories[0]["players"]![0]!["deck"]!.AsArray().Count.ToString(), "final inventory resets the checkpoint view");
+                if (scenario == "entry-inventory")
+                {
+                    var cols = RunComparisonData.RouteColumns(histories[0], histories[1], 2);
+                    foreach (var (index, lost) in new[] { (11, false), (12, true) })
+                    {
+                        var col = cols.Single(c => c.B == index);
+                        ClickControl(Named(col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}")); await Delay(.5);
+                        var hat = Named("Relic1_BOWLER_HAT");
+                        var held = Descendants(Named("RelicSlots1")).OfType<NRelic>().Count(r => r.GetParent<Control>().Modulate.A == 1);
+                        Check(Math.Abs(hat.Modulate.A - (lost ? .2f : 1f)) < .01f &&
+                            ((Label)Named("RelicsCount1")).Text == held.ToString(), "Bowler Hat fades only after the trade and is excluded from the held count");
+                        Move(new(20, 20)); await Delay(.3);
+                    }
+                    await Screenshot("entry-lost-relic");
+                }
+                await Finish(history); return;
+            }
+            if (scenario == "sweep")
+            {
+                var route = Descendants(screen).OfType<Control>().Single(c => c.Name == "RouteAct0");
+                var points = route.GetChildren().OfType<Control>().Where(c => c.Name.ToString().StartsWith("SharedMap_"))
+                    .Select(c => c.GetGlobalRect().GetCenter()).ToArray();
+                var samples = new List<double>();
+                for (int pass = 0; pass < 3; pass++)
+                    foreach (var position in points)
+                    {
+                        var stamp = Stopwatch.GetTimestamp();
+                        Move(position);
+                        samples.Add(Stopwatch.GetElapsedTime(stamp).TotalMilliseconds);
+                        await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+                    }
+                samples.Sort();
+                Check(points.Length >= 12, $"Pointer sweep: {samples.Count} moves, median {samples[samples.Count/2]:F2} ms, p95 {samples[(int)(samples.Count*.95)]:F2} ms");
+                await Delay(.4);
+                Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 2, "last shared node settles to two room panels");
+                await Finish(history); return;
+            }
+            if (scenario == "millisecond-replay")
+            {
+                var records = files.Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
+                Check(records.All(r => (int)r["ascension"]! == 10 && (string)r["seed"]! == "BOOTSCOMPASS197" &&
+                    r["seedline_comparison"]!["elapsed_ms"] != null && r["seedline_comparison"]!["run_time_ds"] == null &&
+                    r["seedline_comparison"]!["floor_times_ms"]!.AsArray().Count == r["map_point_history"]!.AsArray().Sum(a => a!.AsArray().Count)),
+                    "both new A10 histories have native millisecond timing for every floor");
+                await Screenshot("overview");
+                await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-potion-slots");
+                var neow = Descendants(Tree.Root).OfType<PanelContainer>().Where(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel")).ToArray();
+                Check(neow.Length == 2 && neow.All(p => Descendants(p).OfType<NPotionHolder>().Count() == 2),
+                    "Neow shows the two unchanged empty slots once in each run");
+                var room = Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0");
+                await Hover(room, "act-two-ancient");
+                var ordered = records.OrderBy(r => (long)r["start_time"]!).ToArray();
+                var columns = RunComparisonData.RouteColumns(ordered[0], ordered[1], 2);
+                async Task<PanelContainer> Visit(int index, string shot)
+                {
+                    var col = columns.Single(c => c.B == index);
+                    var id = col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}";
+                    await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == id), shot);
+                    return Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
+                }
+                var mapNodes = Descendants(screen).ToArray();
+                await Visit(7, "third-chest");
+                CheckMapHighlights(mapNodes, "Map1_2_7", "67c7d8", ("Map0_1_10", "dfb35c"));
+                await Visit(13, "smith-pyre");
+                CheckMapHighlights(mapNodes, "Map0_2_13", "ffffff", ("Map0_2_9", "dfb35c"));
+                Check(mapNodes.OfType<NDeckHistoryEntry>().Where(c => c.Name.ToString().StartsWith("Card1_") && c.Name.ToString().EndsWith("_PYRE"))
+                    .Any(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0),
+                    "hovering Smith highlights Pyre in the deck");
+                var hopperKeys = RunComparisonData.HoverMatches(ordered[1])[(1, 1)].ToArray();
+                var hopperOffers = ordered[1]["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>()
+                    .Where(o => o["at"] is JsonArray at && (int)at[0]! == 1 && (int)at[1]! == 1).ToArray();
+                Check(!hopperKeys.Contains((string)hopperOffers.Single(RunComparisonOffer.IsReturnedCard)["address"]!) &&
+                    hopperKeys.Contains((string)hopperOffers.Single(o => (string?)o["source"] == "CardReward.OnSelect")["address"]!),
+                    "Hopper matches the ordinary card offer, not the recovered Stampede's original offer");
+                var inventory = RunComparisonInventory.Final(ordered[1], null).Left;
+                var stampedes = inventory.Traces.Where((_, i) => (string?)inventory.Cards[i].Value["id"] == "CARD.STAMPEDE").ToArray();
+                Check(stampedes.Length == 2 && stampedes.Any(c => c.AcquisitionFloor == 14 && c.UpgradeFloors.SequenceEqual(new[] { 16 })) &&
+                    stampedes.Any(c => c.AcquisitionFloor == 46 && c.UpgradeFloors.Length == 0),
+                    "returned Stampede keeps its original acquisition and Smith floors, separate from the later shop copy");
+                var trader = await Visit(11, "relic-trader");
+                var exchanges = Descendants(trader).OfType<HBoxContainer>().Where(c => c.Name.ToString().StartsWith("RelicExchange")).ToArray();
+                Check(exchanges.Length == 3 && exchanges.Select(r => r.GetChild<Label>(0).Text).SequenceEqual(new[] { "✓", "×", "×" }) &&
+                    exchanges.Select(r => r.GetChild<PanelContainer>(1).GetChild<TextureRect>(0).AccessibilityName).SequenceEqual(new[] { "Bowler Hat", "Festive Popper", "Meat on the Bone" }) &&
+                    exchanges.Select(r => r.GetChild<PanelContainer>(3).GetChild<TextureRect>(0).AccessibilityName).SequenceEqual(new[] { "Stone Calendar", "Lantern", "Game Piece" }) &&
+                    exchanges.All(r => r.GetChild<Label>(2).Text == "→") && !Descendants(trader).OfType<Label>().Any(l => l.Text is "Take the Top One" or "−"),
+                    "Relic Trader shows the three original exchanges in order without duplicating the selection or payment");
+                Check(exchanges.Select(r => ((StyleBoxFlat)r.GetChild<PanelContainer>(3).GetThemeStylebox("panel")).BorderColor)
+                    .SequenceEqual(new[] { new Color("99df9e"), Colors.Transparent, Colors.Transparent }) &&
+                    !Descendants(trader).Any(c => c.Name == "SkippedReward"), "only the acquired outcome has a green outline, with no skip crosses on relics");
+                var costs = exchanges.Select(r => r.GetChild<PanelContainer>(1)).ToArray();
+                Check(costs.Select(c => ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor)
+                    .SequenceEqual(new[] { new Color("626d7a"), Colors.Transparent, Colors.Transparent }) &&
+                    costs.Select(c => Descendants(c).Any(n => n.Name == "TrashMark")).SequenceEqual(new[] { true, false, false }),
+                    "only the relic paid to Relic Trader has the discard frame and trash mark");
+                CheckTrashCorner(costs[0]);
+                Check(Descendants(trader).OfType<Control>().All(c => c.TooltipText == ""), "room controls expose no text tooltips");
+                var hat = mapNodes.OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic1_BOWLER_HAT");
+                Check(Mathf.IsEqualApprox(hat.Modulate.A, .2f) && ((StyleBoxFlat)hat.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0,
+                    "the traded Bowler Hat is 80% transparent and highlighted by its loss floor");
+                await Hover(hat, "lost-relic-hover");
+                bool RightFloorLit(int act, int index)
+                {
+                    var col = RunComparisonData.RouteColumns(ordered[0], ordered[1], act).Single(c => c.B == index);
+                    var name = col.Shared ? $"Map0_{act}_{col.A}" : $"Map1_{act}_{index}";
+                    return mapNodes.OfType<NMapPointHistoryEntry>().Single(n => n.Name == name).GetNode<TextureRect>("%Outline").Modulate.R > .9f;
+                }
+                Check(RightFloorLit(0, 10) && RightFloorLit(2, 11), "hovering the lost Bowler Hat traces its acquisition and trade");
+                var strike = mapNodes.OfType<NDeckHistoryEntry>().Single(c => c.Name.ToString().StartsWith("Card1_") && c.Card.Id.Entry == "STRIKE_IRONCLAD");
+                var strikeTitle = strike.GetNode<Label>("%Label");
+                var ordinary = mapNodes.OfType<NDeckHistoryEntry>().First(c => c.Card.Id.Entry == "DEFEND_IRONCLAD").GetNode<Label>("%Label");
+                Check(strikeTitle.GetThemeFontSize("font_size") == ordinary.GetThemeFontSize("font_size") &&
+                    strikeTitle.GetNode<Label>("LostCount").GetThemeFontSize("font_size") == ordinary.GetThemeFontSize("font_size"),
+                    $"the surviving stack ({strikeTitle.GetThemeFontSize("font_size")}) and gray loss count ({strikeTitle.GetNode<Label>("LostCount").GetThemeFontSize("font_size")}) both use the normal deck text size ({ordinary.GetThemeFontSize("font_size")})");
+                Check(strikeTitle.Text == "2x Strike" && strikeTitle.Size.X >= strikeTitle.GetThemeFont("font").GetStringSize(strikeTitle.Text,
+                    fontSize: strikeTitle.GetThemeFontSize("font_size")).X, "the surviving count and full Strike title fit before the loss count");
+                Check(Descendants(strike).OfType<Label>().Any(l => l.Text == "(-3)" && l.GetThemeColor("font_color") == new Color("78828d")),
+                    "three removed Strikes share their surviving stack with a gray loss count");
+                await Hover(strike, "removed-card-hover");
+                Check(RightFloorLit(0, 0) && RightFloorLit(1, 2) && RightFloorLit(1, 3) && RightFloorLit(2, 4),
+                    "hovering the Strike stack traces acquisition and all three removals");
+                int finalIndex = ordered[1]["map_point_history"]![2]!.AsArray().Count - 1;
+                var firstBoss = await Visit(finalIndex - 1, "first-boss-timers");
+                string[] TimerHints(Control panel) => Descendants(panel).OfType<TextureRect>().Select(t => t.AccessibilityName)
+                    .Where(h => h is "Combat duration" or "Time from victory to leaving the floor").ToArray();
+                Check(TimerHints(firstBoss).SequenceEqual(new[] { "Combat duration", "Time from victory to leaving the floor" }),
+                    "the first A10 boss keeps its post-victory timer");
+                var lastBoss = await Visit(finalIndex, "final-boss-potions");
+                Check(TimerHints(lastBoss).SequenceEqual(new[] { "Combat duration" }), "the final boss shows only combat duration");
+                CheckCompactHp(lastBoss, maxOnly: false);
+                var boss = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+                Check(!Descendants(boss).OfType<TextureRect>().Any(t => t.AccessibilityName == "Blood Potion") &&
+                    Descendants(boss).OfType<NPotionHolder>().Any(h => h.Potion?.Model.Title.GetFormattedText() == "Blood Potion"),
+                    "Aeonglass retains the victory belt without listing the later Architect potion use");
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves the millisecond replay histories");
+                await Finish(history); return;
+            }
+            if (scenario == "boots-compass")
+            {
+                await BootsCompass(screen, files);
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves all three SpireAdvisor histories");
+                await Finish(history); return;
+            }
+            if (scenario == "observations")
+            {
+                var header = screen.FindChild("ComparisonMetadata", true, false)!.GetChildren().OfType<Label>().ToList();
+                var mode = header.Single(l => l.Text == "Standard");
+                var warning = header.Single(l => l.Text == "Seedline version mismatch (0.1.12, 0.1.10)");
+                Check(warning.GetIndex() == mode.GetIndex() + 1 && warning.GlobalPosition.X >= mode.GetGlobalRect().End.X,
+                    "the played Seedline version mismatch appears just right of Standard");
+                var inspect = await Observations(screen, files);
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify either generation of history");
+                await Finish(history, inspect); return;
+            }
+            if (scenario == "double-boss")
+            {
+                await DoubleBoss(screen, files);
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
+                await Finish(history); return;
+            }
+            var swap = Descendants(screen).OfType<Button>().Single(c => c.Name == "SwapRuns");
+            Check(swap.Text == "" && swap.Icon != null, "swap button is icon only");
+            Check(swap.TooltipText == "" && swap.IconAlignment == HorizontalAlignment.Center, "swap arrows centered without a tooltip");
+            var swapBounds = swap.GetGlobalRect();
+            await Hover(swap, "swap-hover");
+            Check(swap.GetGlobalRect() == swapBounds && !swap.ExpandIcon && new[] { "normal", "hover", "pressed", "focus" }.All(s =>
+                swap.GetThemeStylebox(s).ContentMarginLeft == 4 && swap.GetThemeStylebox(s).ContentMarginTop == 4), "swap icon keeps its size and padding on hover");
+            foreach (var pressed in new[] { true, false })
+                PointerViewport.PushInput(new InputEventMouseButton { Position = swapBounds.GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+            Move(new(20, 20)); await Delay(.7);
+            Check(swap.GetDrawMode() == BaseButton.DrawMode.Normal && !swap.HasFocus(), "swap returns to rest after a mouse click and pointer exit");
+            Check(picks.Single(c => c.Name == "LeftRun").Selected == 0 && picks.Single(c => c.Name == "RightRun").Selected == 1,
+                "swap exchanges both run selections");
+            Check(Descendants(screen).OfType<Label>().Single(c => c.Name == "DeckCount0").Text == "45", "swap rebuilds the displayed decks");
+            swap.EmitSignal(BaseButton.SignalName.Pressed); await Delay(.7);
+            Move(new(20, 20)); await Delay(.2);
+            var all = Descendants(screen).ToArray();
+            Check(!all.OfType<Label>().Any(c => c.Text.Contains("a7b9a9c0")), "build commit omitted from comparison labels");
+            Check(!all.OfType<Label>().Any(c => c.Text.Contains("Seedline ")), "Seedline version omitted from display");
+            var metadata = all.OfType<Control>().Single(c => c.Name == "ComparisonMetadata");
+            Check(metadata.GetParent() == all.OfType<Label>().Single(c => c.Text == "Run comparison").GetParent(), "metadata shares the title row");
+            var summaries = all.OfType<Control>().Where(c => c.Name == "RunSummary").ToArray();
+            Check(summaries.Length == 2 && summaries.All(c => c.GetParent() is RunPicker && Descendants(c).OfType<Label>().Any(l => l.Text == "Victory")), "result floor and duration are inside each selector");
+            Check(summaries.All(c => c.GetGlobalRect().Position.X > ((Control)c.GetParent()).GetGlobalRect().Position.X + 260), "selector details leave the date unobscured");
+            Check(!all.Any(c => c.Name == "FloorLabel"), "route nodes have no floor labels");
+            var frames = all.OfType<PanelContainer>().Where(c => c.GetChildren().Any(n => n is NDeckHistoryEntry or NRelicBasicHolder)).ToArray();
+            Check(frames.All(c => c.GetThemeStylebox("panel") is StyleBoxFlat s && s.BgColor.A == 0 && s.BorderWidthLeft == 0), "cards and relics are borderless at rest");
+            Check(all.OfType<GridContainer>().Where(c => c.Name.ToString().StartsWith("CardSlots")).All(c => c.Columns == 3), "each deck has three columns");
+            var recorded = files.Order().Select(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
+            CheckInventorySlots(screen, recorded);
+            var routeColumns = Enumerable.Range(0, 3).Select(act => RunComparisonData.RouteColumns(recorded[0], recorded[1], act)).ToArray();
+            var expectedNodes = routeColumns.Sum(cols => cols.Sum(c => (c.HasA ? 1 : 0) + (c.HasB ? 1 : 0) - (c.Shared ? 1 : 0)));
+            Check(all.OfType<NMapPointHistoryEntry>().Count() == expectedNodes, "shared nodes render once");
+            Check(all.OfType<Control>().Where(c => c.Name.ToString().StartsWith("RouteAct")).All(c => !c.GetMeta("single_row").AsBool()), "different routes use two rows per act");
+            Check(all.OfType<Control>().Where(c => c.Name.ToString().StartsWith("RouteAct")).All(c => !Descendants(c).OfType<Label>().Any(l => l.Text is "A" or "B" or "A/B")), "act-level A/B markers omitted");
+            var actOne = all.OfType<Control>().Single(c => c.Name == "RouteAct0");
+            var sharedCamp = all.OfType<Control>().Single(c => c.Name == "SharedMap_0_15");
+            Check(Math.Abs(sharedCamp.GetGlobalRect().GetCenter().Y - actOne.GetGlobalRect().GetCenter().Y) < 3, "shared nodes are vertically centered within their act");
+            var upper = all.OfType<NMapPointHistoryEntry>().Single(c => c.Name == "Map0_1_5");
+            var lower = all.OfType<NMapPointHistoryEntry>().Single(c => c.Name == "Map1_1_5");
+            var branchUpper = all.OfType<NMapPointHistoryEntry>().Single(c => c.Name == "Map0_1_4");
+            var branchLower = all.OfType<NMapPointHistoryEntry>().Single(c => c.Name == "Map1_1_4");
+            Check(lower.Position.Y - upper.Position.Y < branchLower.Position.Y - branchUpper.Position.Y, "same unknown node outcomes sit closer than different map nodes");
+            Check(branchLower.Position.Y - branchUpper.Position.Y < 52, "run rows are closer together");
+            Check(all.OfType<NMapPointHistoryEntry>().All(c => c.Scale.X > .75f), "map icons enlarged");
+            Check(upper.Position.X - branchUpper.Position.X <= 68, "map columns use compact spacing");
+            var actTwo = all.OfType<Control>().Single(c => c.Name == "RouteAct1");
+            var straight = Descendants(actTwo).OfType<Line2D>().Single(c => c.Name == "RouteEdge0_12");
+            Check(straight.Points.All(p => Math.Abs(p.Y - straight.Points[0].Y) < .01f), "different resolutions of the same unknown node keep the route straight");
+            File.WriteAllText(Path.Combine(root, "layout.json"), JsonSerializer.Serialize(all.OfType<Control>().Select(c => new { name = c.Name.ToString(), type = c.GetType().Name, rect = c.GetGlobalRect().ToString(), visible = c.IsVisibleInTree() })));
+            Check(all.OfType<NMapPointHistoryEntry>().Count() > 20, "routes populated");
+            await Screenshot("overview");
+            await CheckFrozen(screen);
+            var pickerArrow = ((RunPicker)summaries[0].GetParent()).GetNode<TextureRect>("SelectorDisclosure");
+            var closedArrow = pickerArrow.Texture;
+            void Click(Vector2 position)
+            {
+                Move(position);
+                foreach (var pressed in new[] { true, false })
+                    PointerViewport.PushInput(new InputEventMouseButton { Position = position, ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+            }
+            var selectorCenter = summaries[0].GetGlobalRect().GetCenter();
+            Click(selectorCenter);
+            await Delay(.3);
+            var selector = (RunPicker)summaries[0].GetParent();
+            Check(selector.Menu.Visible && selector.GetGlobalRect().Encloses(pickerArrow.GetGlobalRect()) && pickerArrow.Texture != closedArrow, "opening the selector switches to the down triangle");
+            int transitions = 0;
+            selector.Menu.VisibilityChanged += () => transitions++;
+            Click(selectorCenter); await Delay(.2);
+            Check(!selector.Menu.Visible && transitions == 1, "clicking the open selector closes it exactly once");
+            Click(selectorCenter); await Delay(.2);
+            Check(selector.Menu.Visible && transitions == 2, "the third click reopens the selector");
+            Click(new Vector2(20, 20)); await Delay(.2);
+            Check(!selector.Menu.Visible && transitions == 3, $"an outside click dismisses the selector (visible={selector.Menu.Visible}, transitions={transitions})");
+            Click(selectorCenter); await Delay(.2);
+            var options = selector.Rows.GetChildren().Cast<Button>().ToArray();
+            var activeResult = Descendants(summaries[0]).OfType<Label>().Single(l => l.Text == "Victory");
+            Check(options.Length == 2 && options.All(o => Descendants(o).OfType<Label>().Any(l => l.Text == "Victory" &&
+                l.GetThemeFont("font") == activeResult.GetThemeFont("font") && l.GetThemeFontSize("font_size") == activeResult.GetThemeFontSize("font_size") &&
+                l.GetThemeColor("font_color") == activeResult.GetThemeColor("font_color"))) && selector.Menu.Size.Y < 150,
+                "dropdown draws Victory with the active selector's native font, size and color");
+            Check(options.All(o => Descendants(o).Any(c => c.Name == "AscensionBadge") &&
+                Descendants(o).OfType<Label>().Any(l => l.Text == "NoSL")) && options.Count(o => o.Disabled) == 1,
+                "dropdown rows show ascension and reload count and disable the opposite run");
+            CheckPickerRows(selector);
+            await Screenshot("selector-menu");
+            Click(options.Single(o => !o.Disabled).GetGlobalRect().GetCenter());
+            await Delay(.2);
+            Check(!selector.Menu.Visible && pickerArrow.Texture == closedArrow, "choosing a row closes the menu and restores the right triangle");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_1_5"), "different-resolution-hover");
+            var fightIcon = upper.GetNode<TextureRect>("%Icon").GetGlobalRect();
+            var fightOutline = upper.GetNode<TextureRect>("%Outline").GetGlobalRect();
+            Check(fightOutline.Size.X > fightIcon.Size.X * 1.15f && fightOutline.GetCenter().DistanceTo(fightIcon.GetCenter()) < 2,
+                "the highlighted unknown fight has a larger centered outline");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_6"), "map-hover");
+            CheckRoomDetails((recorded[0], 0, 0, 6));
+            CheckMapHighlights(all, "Map0_0_6", "dfb35c", ("Map1_0_4", "67c7d8"));
+            var offerCards = Descendants(Tree.Root).OfType<GridContainer>().Single(c => c.HasMeta("offer_items") && c.IsVisibleInTree() && c.GetChildCount() == 3);
+            Check(offerCards.GetChildren().Count(c => c.GetMeta("outcome").AsString() == "success") == 1,
+                "fight shows the three offered cards with the picked one outlined");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_1_7"), "shared-card-rewards");
+            CheckMapHighlights(all, "Map0_1_7", "ffffff", ("Map0_1_11", "dfb35c"), ("Map1_1_2", "67c7d8"));
+            await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_16"), "shared-same-reward");
+            CheckMapHighlights(all, "Map0_0_16", "ffffff");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover1_1_3"), "obscura-room-hover");
+            CheckRoomDetails((recorded[1], 1, 1, 3));
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_13"), "elite-room-hover");
+            CheckRoomDetails((recorded[0], 0, 0, 13));
+            var elite = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+            var rewardCells = Descendants(elite).OfType<GridContainer>().Single(c => c.Name == "RoomRewards").GetChildren().Cast<PanelContainer>().ToArray();
+            Check(rewardCells.Length == 2 && rewardCells[0].AccessibilityName.Contains("Self-Forming Clay") &&
+                rewardCells[1].AccessibilityName.Contains("Block Potion") && rewardCells[0].Size == rewardCells[1].Size &&
+                rewardCells[0].Position.Y == rewardCells[1].Position.Y,
+                "real elite relic and potion share one row with equal frames and relic first");
+            var portrait = Descendants(elite).OfType<TextureRect>().Single(t => t.Name == "MonsterPortrait");
+            Check(portrait.CustomMinimumSize == new Vector2(97.5f, 80) && portrait.Texture is ImageTexture && !portrait.Texture.GetImage().IsInvisible() &&
+                !Descendants(elite).OfType<NCreatureVisuals>().Any(), "Phrog is a visible still; its summoned Wriggler is not displayed");
+            Check(((StyleBoxFlat)rewardCells[0].GetThemeStylebox("panel")).BorderColor == new Color("99df9e"), "ordinary taken relic has the green reward outline");
+            var bashEvent = RunComparisonData.RouteColumns(recorded[0], recorded[1], 0).Single(c => c.A == 2);
+            await Hover(all.OfType<Control>().Single(c => c.Name == (bashEvent.Shared ? $"SharedMap_0_{bashEvent.Index}" : "MapHover0_0_2")), "event-upgrade-hover");
+            Check(all.OfType<NDeckHistoryEntry>().Where(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("_BASH"))
+                .Any(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0),
+                "hovering the upgrade event highlights Bash in the acquiring run's deck");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-room-hover");
+            CheckRoomDetails((recorded[0], 0, 0, 0), (recorded[1], 1, 0, 0));
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_2_2"), "event-room-hover");
+            CheckMapHighlights(all, "Map0_2_2", "dfb35c", ("Map1_2_3", "67c7d8"));
+            var shrine = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+            var choice = Descendants(shrine).OfType<Label>().Single(c => c.Text == "Take the Wings");
+            var relicReward = Descendants(shrine).OfType<GridContainer>().Single(c => c.Name == "RoomRewards");
+            var cardReward = Descendants(shrine).OfType<GridContainer>().Single(c => c.HasMeta("offer_items"));
+            Check(choice.GetParent().GetChild<Label>(0).Text == "✓" && relicReward.GetChildCount() == 1 &&
+                choice.GetGlobalRect().End.Y <= Math.Min(relicReward.GlobalPosition.Y, cardReward.GlobalPosition.Y),
+                "Shrine of the Warlord shows the selected option above both the relic and card it granted");
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_3"), "shop-hover");
+            CheckMapHighlights(all, "Map0_0_3", "dfb35c", ("Map1_0_14", "67c7d8"));
+            var shop = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+            Check(Descendants(shop).Count(c => c.HasMeta("outcome") && c.GetMeta("outcome").AsString() == "bought") == 2,
+                "shop marks both purchases from the saved stock");
+            Move(shop.GetGlobalRect().GetCenter()); await Delay(.4);
+            Check(GodotObject.IsInstanceValid(shop) && shop.IsVisibleInTree(), "pointer can enter the room box to inspect a card or scroll");
+            Move(new(20, 20)); await Delay(.4);
+            Check(!GodotObject.IsInstanceValid(shop), "room closes after moving out of its contents");
+            await CheckRareRoomContents(screen, recorded[0]);
+            await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_15"), "shared-room-hover");
+            CheckRoomDetails((recorded[0], 0, 0, 15), (recorded[1], 1, 0, 15));
+            Move(new(20, 20));
+            var scroll = all.OfType<ScrollContainer>().Single(c => c.Name == "ComparisonScroll");
+            var relic = all.OfType<NClickableControl>().Single(c => c.Name == "Relic0_BOOK_OF_FIVE_RINGS");
+            scroll.EnsureControlVisible(relic); await Delay(.5);
+            await Hover(relic, "relic-hover");
+            Check(!Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(), "inventory relic hover shows no tooltip");
+            CheckRoundedHighlight(relic);
+            CheckRunOutlines(all, "Map0_0_9", "Map1_0_6", "Book of Five Rings");
+            relic.ForceClick(); await Delay(.5);
+            Check(NGame.Instance.GetInspectRelicScreen().IsVisibleInTree(), "relic click opens native inspector");
+            NGame.Instance.GetInspectRelicScreen().Close(); await Delay(.5);
+            Move(new(20, 20));
+            var card = all.OfType<NDeckHistoryEntry>().Single(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("UNRELENTING"));
+            scroll.EnsureControlVisible(card); await Delay(.5);
+            await Hover(card, "card-hover");
+            Check(!Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(), "deck card hover shows no tooltip");
+            CheckRoundedHighlight(card);
+            CheckRunOutlines(all, "Map0_1_11", "Map0_1_7", "Unrelenting on two shared nodes");
+            card.ForceClick(); await Delay(.5);
+            Check(NGame.Instance.GetInspectCardScreen().IsVisibleInTree(), "card click opens native inspector");
+            NGame.Instance.GetInspectCardScreen().Close(); await Delay(.5);
+            Check(picks.All(p => p.TooltipText == "") && summaries.All(s => !s.HasNode("WingedBootsUses")),
+                "selectors omit tooltips and Boots totals");
+            Move(new(20, 20));
+            var left = all.OfType<RunPicker>().Single(c => c.Name == "LeftRun");
+            var right = all.OfType<RunPicker>().Single(c => c.Name == "RightRun");
+            right.EmitSignal(Button.SignalName.Pressed);
+            await Delay(.2);
+            Check(right.Rows.GetChild<Button>(left.Selected + 1).Disabled && !right.Rows.GetChild<Button>(right.Selected + 1).Disabled,
+                "right selector disables the opposite run");
+            CheckPickerRows(right);
+            Check(right.GetThemeStylebox("hover") is StyleBoxFlat rightHover && rightHover.BorderColor == new Color("82cbd8") &&
+                right.Rows.GetChild<Button>(0).GetThemeStylebox("hover") is StyleBoxFlat rightMenu &&
+                rightMenu.BgColor == new Color(rightHover.BorderColor, .16f), "right selector has a blue outline and its rows a blue hover fill");
+            right.Menu.Hide();
+            var close = all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison");
+            await Hover(close, "back-hover");
+            Check(close.Scale.X > 1 && close.GetNode<Control>("Outline").Modulate.A > .5f, "native Back animates its outline and scale");
+            Check(close.GetGlobalRect().End.Y <= Tree.Root.GetVisibleRect().End.Y, "Back banner remains inside the viewport");
+            close.ForceClick();
+            await Delay(.5);
+            Check(!GodotObject.IsInstanceValid(screen), "Back closes comparison");
+            button.ForceClick(); await Delay(.5);
+            Check(history.GetNodeOrNull<Control>("SeedlineComparison") != null, "native entry reopens comparison before testing Back hotkey");
+            var focusedFloor = history.GetNode<Control>("SeedlineComparison").FindChild("SharedMap_0_15", true, false) as Control;
+            focusedFloor!.GrabFocus();
+            foreach (var selected in new[] { true, false })
+            {
+                foreach (var down in new[] { true, false })
+                    PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
+                await Delay(.1);
+                Check((history.GetNode<Control>("SeedlineComparison").FindChild("InventoryFloor", true, false) != null) == selected,
+                    selected ? "controller confirm selects the focused floor" : "a second confirm returns to Final");
+            }
+            focusedFloor.ReleaseFocus();
+            Tree.Root.GrabFocus(); await Delay(.4);
+            Check(NGame.IsGameFocusedWindow(), "game window focused for Back hotkey");
+            Tree.Root.PushInput(new InputEventAction { Action = MegaInput.pauseAndBack, Pressed = true }, true);
+            await Delay(.5);
+            Tree.Root.PushInput(new InputEventAction { Action = MegaInput.pauseAndBack, Pressed = false }, true);
+            await Delay(.3);
+            Check(history.GetNodeOrNull<Control>("SeedlineComparison") == null && history.IsVisibleInTree(),
+                $"Back hotkey closes only comparison (comparison exists={history.GetNodeOrNull<Control>("SeedlineComparison") != null}, history visible={history.IsVisibleInTree()})");
+            Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
+            await Finish(history);
+        }
+        catch (Exception e)
+        {
+            if (manual) GD.PushError(e.ToString());
+            else Write("failed", e.ToString());
+            Tree.Quit(1);
+        }
+    }
+    private static async Task Finish(NRunHistory history, Control? inspect = null)
+    {
+        if (System.Environment.GetEnvironmentVariable("COMPARISON_KEEP_OPEN") == "1")
+        {
+            if (history.GetNodeOrNull<Control>("SeedlineComparison") == null)
+            {
+                Descendants(history).OfType<NShareButton>().Single().ForceClick();
+                await Delay(.5);
+                var picks = Descendants(history.GetNode("SeedlineComparison")).OfType<RunPicker>().ToArray();
+                picks.Single(c => c.Name == "LeftRun").Select(1);
+                picks.Single(c => c.Name == "RightRun").Select(0);
+                picks[0].Choose(picks[0].Selected);
+            }
+            Move(inspect?.GetGlobalRect().GetCenter() ?? new Vector2(20, 20));
+            await Delay(.5);
+            Check(history.GetNode<Control>("SeedlineComparison").IsVisibleInTree(), "comparison left open for manual inspection");
+            await Screenshot("interactive");
+        }
+        Write("passed");
+        Tree.Quit();
+    }
+    private static async Task CheckRoomDrag()
+    {
+        var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
+        var header = Descendants(box).OfType<Control>().First(c => c.Name == "RoomHeader");
+        var start = header.GetGlobalRect().GetCenter();
+        var origin = box.GlobalPosition;
+        void Button(Vector2 point, bool down) => PointerViewport.PushInput(new InputEventMouseButton {
+            Position = point, GlobalPosition = point, ButtonIndex = MouseButton.Left, Pressed = down }, true);
+        Move(start); await Delay(.2);
+        var target = PointerViewport.GuiGetHoveredControl();
+        Button(start, true);
+        var delta = new Vector2(64, 48);
+        Move(start + delta); await Delay(.3);
+        Check(box.IsGrabbed && box.GlobalPosition.DistanceTo(origin + delta) < 1,
+            $"room details follow the drag without closing (target {target?.GetPath()}, grabbed {box.IsGrabbed}, start {start}, origin {origin}, now {box.GlobalPosition}, size {box.Size}, view {box.GetViewportRect().Size})");
+        Button(start + delta, false);
+        Check(!box.IsGrabbed, "release ends the room drag");
+        Move(start + delta + new Vector2(2, 2)); await Delay(.2);
+        Check(box.GlobalPosition.DistanceTo(origin + delta) < 1, "the box stays at its dropped position");
+        Move(new(20, 20)); await Delay(.4);
+        Check(!GodotObject.IsInstanceValid(box), "dragged room details dismiss after leaving");
+    }
+
+    private static void CheckPickerRows(RunPicker picker)
+    {
+        var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
+        var dots = rows.Select(row => Descendants(row).OfType<TextureRect>().Single(t => t.Name == "SelectionDot")).ToArray();
+        string? previousDate = null;
+        var columns = new Dictionary<string, float>();
+        foreach (var row in rows)
+        {
+            var cells = row.GetChild<HBoxContainer>(0);
+            if (!cells.HasNode("RunDate")) continue;
+            var year = row.AccessibilityName[..5];
+            var prefix = cells.GetNode<Label>("RunDate/Year");
+            var date = row.AccessibilityName[..10];
+            var day = cells.GetNode<Label>("RunDate/MonthDay");
+            var time = cells.GetNode<HBoxContainer>("RunDate/Time");
+            Check(prefix.Text == (previousDate?[..5] == year ? "" : year) && day.Text == (previousDate == date ? "" : date[5..]) &&
+                string.Concat(time.GetChildren().Cast<Label>().Select(l => l.Text)) == row.AccessibilityName[10..16] &&
+                prefix.GlobalPosition.X - cells.GetNode<Control>("Character").GetGlobalRect().End.X <= 10,
+                "the date follows the character and omits repeated years and month-day pairs");
+            previousDate = date;
+            void Aligned(string column, Control cell)
+            {
+                columns.TryAdd(column, cell.GlobalPosition.X);
+                Check(Math.Abs(cell.GlobalPosition.X - columns[column]) <= 1, $"dropdown {column} column aligns across runs");
+            }
+            Aligned("month and day", day);
+            Aligned("completion time colon", time.GetChild<Label>(1));
+            var duration = cells.GetNode<HBoxContainer>("Duration/Time");
+            Aligned("duration hours colon", duration.GetChild<Label>(1));
+            Aligned("duration minutes colon", duration.GetChild<Label>(3));
+            Aligned("ascension", cells.GetNode<Control>("AscensionBadge"));
+            Aligned("clock", cells.GetNode<Control>("Duration").GetChild<Control>(0));
+            if (cells.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text == "NoSL" || l.Text.StartsWith("SL ")) is { } reloads)
+                Aligned("SL status", reloads);
+        }
+        Check(dots.Count(t => t.Texture != null) == 1 && dots[picker.Selected + (picker.Name == "RightRun" ? 1 : 0)].Texture == picker.GetThemeIcon("radio_checked", "PopupMenu") &&
+            dots.All(t => t.Size == dots[0].Size), "only the selected run shows the radio dot in a fixed-width column");
+        Check(rows.All(row => new[] { "normal", "disabled", "hover", "pressed", "focus" }.All(state =>
+            row.GetThemeStylebox(state) is StyleBoxEmpty or StyleBoxFlat { BorderWidthTop: 0, BorderWidthBottom: 0, BorderWidthLeft: 0, BorderWidthRight: 0 })),
+            "dropdown rows have no nested borders, including on hover and keyboard focus");
+    }
+
+    private static void CheckMapHighlights(Node[] all, string hovered, string hoveredColor, params (string Name, string Color)[] matches)
+    {
+        var active = all.OfType<NMapPointHistoryEntry>().Where(n => n.GetNode<TextureRect>("%Outline").Modulate.R > .9f)
+            .ToDictionary(n => n.Name.ToString(), n => n.GetNode<TextureRect>("%Outline").SelfModulate);
+        Check(active.Count == matches.Length + 1 && active.GetValueOrDefault(hovered) == new Color(hoveredColor) &&
+            matches.All(m => active.GetValueOrDefault(m.Name) == new Color(m.Color)),
+            $"{hovered} highlights exactly {matches.Length} counterpart nodes in their run colors");
+    }
+
+    private static void CheckRunOutlines(Node[] all, string leftNode, string rightNode, string item)
+    {
+        foreach (var (name, color) in new[] { (leftNode, "dfb35c"), (rightNode, "67c7d8") })
+        {
+            var node = all.OfType<NMapPointHistoryEntry>().Single(n => n.Name == name);
+            var outline = node.GetNode<TextureRect>("%Outline");
+            Check(outline.IsVisibleInTree() && outline.SelfModulate == new Color(color) && outline.Modulate.R > .9f &&
+                node.GetNode<TextureRect>("%Icon").Scale.X > 1, $"{item} highlights {name} in its acquiring run's color");
+        }
+    }
+    private static void CheckRoundedHighlight(Control item)
+    {
+        var style = (StyleBoxFlat)((PanelContainer)item.GetParent()).GetThemeStylebox("panel");
+        Check(style.BorderWidthLeft == 2 && style.BorderWidthTop == 2 && style.CornerRadiusTopLeft == 6 && style.CornerRadiusBottomRight == 6,
+            item is NDeckHistoryEntry ? "card highlight has rounded thicker edges" : "relic highlight has rounded thicker edges");
+    }
+    private static async Task CheckFrozen(Control screen)
+    {
+        var all = Descendants(screen).ToArray();
+        var routes = all.OfType<Control>().Single(c => c.Name == "FrozenRoutes");
+        var routeBounds = routes.GetGlobalRect();
+        var firstNodes = all.OfType<NMapPointHistoryEntry>().Where(c => c.Name.ToString().EndsWith("_0")).ToArray();
+        Check(firstNodes.Select(c => c.GlobalPosition.X).Distinct().Count() == 1, "leftmost route columns align across acts");
+        var content = routes.GetChildren().OfType<Control>().Single();
+        Check(Math.Abs(content.GetGlobalRect().GetCenter().X - screen.GetViewportRect().GetCenter().X) < 2, "act titles and routes centered together");
+        var back = all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison").GetGlobalRect();
+        Check(back.End.X <= content.GlobalPosition.X && Math.Abs(back.GetCenter().Y - routeBounds.GetCenter().Y) <= 2,
+            "native Back sits to the left of the three act routes");
+        var picker = all.OfType<RunPicker>().First();
+        var pickerPosition = picker.GlobalPosition;
+        var scroll = all.OfType<ScrollContainer>().Single(c => c.Name == "ComparisonScroll");
+        var card = all.OfType<NDeckHistoryEntry>().First();
+        var cardPosition = card.GlobalPosition;
+        scroll.ScrollVertical = 200;
+        await Delay(.3);
+        Check(scroll.ScrollVertical > 0 && routes.GetGlobalRect() == routeBounds && picker.GlobalPosition == pickerPosition && card.GlobalPosition.Y < cardPosition.Y,
+            "scroll moves inventories while routes and header stay fixed");
+        await Screenshot("frozen-scrolled");
+        scroll.ScrollVertical = 0;
+        await Delay(.3);
+    }
+
+    private static async Task<Control> Observations(Control screen, string[] files)
+    {
+        var nodes = Descendants(screen).OfType<Control>().ToArray();
+        Control Floor(int i) => nodes.Single(c => c.Name == $"MapHover0_0_{i}" || c.Name == $"SharedMap_0_{i}");
+        PanelContainer Room() => Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        Check(nodes.OfType<RunPicker>().All(c => c.TooltipText == ""), "selectors omit tooltips even when reloads are recorded");
+        var selector = nodes.OfType<RunPicker>().First();
+        selector.EmitSignal(Button.SignalName.Pressed);
+        await Delay(.2);
+        Check(Descendants(selector.Rows).OfType<Label>().Any(l => l.Text == "SL 1"), "victory dropdown includes the recorded SL count");
+        selector.Menu.Hide();
+        Move(Floor(1).GetGlobalRect().GetCenter()); await Delay(.5);
+        Check(Descendants(Room()).OfType<Button>().Any(c => c.Name == "HpHistoryToggle"), "a healing-only room has an HP history disclosure");
+        await Hover(Floor(8), "reload-checkpoint");
+        Check(Descendants(Room()).OfType<Label>().Any(l => l.Text == "SL 1"), "floor nine shows the entry reload");
+        await Hover(Floor(7), "checkpoint-belts");
+        var room = Room();
+        var labels = Descendants(room).OfType<Label>().Select(l => l.Text).ToArray();
+        Check(!labels.Contains("Entry") && !labels.Contains("Victory"), "checkpoint belts have no Entry or Victory captions");
+        var vitals = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
+        var belts = Descendants(vitals).OfType<NPotionHolder>().Select(h => h.GetParent<NinePatchRect>()).Distinct().ToArray();
+        Check(belts.Length == 2 && Math.Abs(belts[0].GlobalPosition.X - belts[1].GlobalPosition.X) <= 1,
+            "the two recorded belts start in the same column");
+        for (int i = 0; i < belts.Length; i++)
+        {
+            var totals = vitals.GetChildren().OfType<Control>().Skip(i * 2 * vitals.Columns).Take(2).ToArray();
+            var values = totals.SelectMany(Descendants).OfType<Label>().ToArray();
+            var centers = belts[i].GetChildren().OfType<NPotionHolder>().Select(h => h.GetGlobalRect().GetCenter().Y).ToArray();
+            Check(values.Length > 0 && totals.All(t => t.GetGlobalRect().End.X <= belts[i].GlobalPosition.X) &&
+                values.All(v => centers.All(y => Math.Abs(v.GetGlobalRect().GetCenter().Y - y) <= 1)),
+                $"belt {i} slot centers ({string.Join(", ", centers)}) align with totals ({string.Join(", ", values.Select(v => v.GetGlobalRect().GetCenter().Y))})");
+        }
+        Check(labels.Contains("0:04") && labels.Contains("0:00"), "floor eight splits fight and post-victory time without inventing tenths");
+        var slots = Descendants(room).OfType<NPotionHolder>().Select(c => c.Potion?.Model.Title.GetFormattedText() ?? "Empty potion slot").ToArray();
+        Check(slots.SequenceEqual(new[] { "Radiant Tincture", "Empty potion slot", "Empty potion slot", "Empty potion slot" }), "entry and victory preserve both belt slots and their order");
+        Check(Descendants(room).OfType<NPotionHolder>().All(h => h.GetParent<NinePatchRect>().GetGlobalRect().Encloses(h.GetGlobalRect())),
+            "native potion slots fit inside their scaled belt backgrounds");
+        var toggle = Descendants(room).OfType<Button>().Single(c => c.Name == "HpHistoryToggle");
+        Check(toggle.GetThemeStylebox("hover") is StyleBoxEmpty && Descendants(room).Single(n => n.Name == "RoomVitals").IsAncestorOf(toggle),
+            "turn disclosure is in the vitals grid and has no opaque hover fill");
+        var hearts = Descendants(vitals).OfType<TextureRect>().Where(t => t.AccessibilityName == "HP").ToArray();
+        Check(hearts.Length == 2 && toggle.Size.X >= 40 && toggle.GetGlobalRect().GetCenter().DistanceTo(
+            (hearts[0].GetGlobalRect().GetCenter() + hearts[1].GetGlobalRect().GetCenter()) / 2) < 1,
+            "the enlarged HP disclosure is centered between both hearts");
+        Move(toggle.GetGlobalRect().GetCenter()); await Delay(.2);
+        foreach (var pressed in new[] { true, false })
+            PointerViewport.PushInput(new InputEventMouseButton { Position = toggle.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+        await Delay(.4);
+        Check(Descendants(room).OfType<Label>().Any(c => c.Text.Contains("−2") && c.IsVisibleInTree()) &&
+            !Descendants(room).OfType<Label>().Any(c => c.Text == "Not started" && c.IsVisibleInTree()), "expanded losses omit the final turn without damage");
+        await Screenshot("turn-losses");
+        Check(Descendants(room).OfType<Label>().Where(l => l.Text.StartsWith("Turn ")).Select(l => l.Text)
+            .SequenceEqual(new[] { "Turn 1", "Turn 3" }), "older recordings show only numbered turn totals, without invented hit order");
+        var roomHeal = Descendants(room).OfType<Label>().Single(l => l.Text == "Room healing");
+        Check(roomHeal.GetParent().GetChild<Label>(1).Text == "+6", "older room healing remains visible without inventing a turn");
+        Move(new(20, 20)); await Delay(.4);
+        var record = JsonNode.Parse(File.ReadAllText(files.Single(f => Path.GetFileName(f) == "1796546499.run")))!.AsObject();
+        await ObservationEdges(screen, record);
+        return Floor(7);
+    }
+
+    // Synthetic cases absent from the real capture. Work only on the parsed test copy.
+    private static async Task ObservationEdges(Control screen, JsonObject record)
+    {
+        var obs = record["seedline_comparison"]!;
+        obs["elapsed_ms"] = 78767L;
+        obs["floor_times_ms"] = JsonNode.Parse("[null,null,[13413,16744],19051]");
+        var point = record["map_point_history"]![0]![2]!;
+        point["rooms"]![0]!["model_id"] = "EVENT.COLORFUL_PHILOSOPHERS";
+        const string prefix = "COLORFUL_PHILOSOPHERS.pages.INITIAL.options.";
+        point["player_stats"]![0]!["event_choices"] = new JsonArray(new JsonObject {
+            ["title"] = new JsonObject { ["key"] = prefix + "RED.title", ["table"] = "events" } });
+        obs["event_menus"] = new JsonArray(new JsonObject { ["at"] = new JsonArray(0, 2, 0),
+            ["options"] = new JsonArray(prefix + "GREEN", prefix + "RED", prefix + "GREEN"), ["chosen"] = 1 });
+        RunComparisonScreen.SavedRun Read() => new(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!, record);
+        var panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
+        screen.AddChild(panel); await Delay(.2);
+        var labels = Descendants(panel).OfType<Label>().Select(l => l.Text).ToArray();
+        Check(labels.Contains("0:03.3") && labels.Contains("0:02.3"), "new records show tenths for both elapsed intervals");
+        Check(labels.Count(l => l.Equals("✓")) == 1 && labels.Count(l => l.Equals("×")) == 2,
+            "randomized page marks its chosen option once and keeps duplicate unchosen offers");
+        panel.QueueFree();
+        obs["event_menus"]![0]!["options"] = new JsonArray(prefix + "RED");
+        obs["event_menus"]![0]!["chosen"] = 0;
+        panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
+        screen.AddChild(panel);
+        Check(!Descendants(panel).OfType<Label>().Any(l => l.Text.Equals("✓") || l.Text.Equals("×")),
+            "forced event page omits the entire choice including the native history duplicate");
+        panel.QueueFree();
+        point["rooms"]![0]!["model_id"] = "EVENT.ENDLESS_CONVEYOR";
+        point["player_stats"]![0]!["event_choices"] = new JsonArray();
+        const string dish = "ENDLESS_CONVEYOR.pages.ALL.options.";
+        const string leave = "ENDLESS_CONVEYOR.pages.GRAB_SOMETHING_OFF_THE_BELT.options.LEAVE";
+        obs["event_menus"] = new JsonArray(new[] { "CLAM_ROLL", "CAVIAR", "CLAM_ROLL" }.Select((id, i) => (JsonNode)new JsonObject
+        {
+            ["at"] = new JsonArray(0, 2, 0), ["options"] = new JsonArray(dish + id, i == 0 ?
+                "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF" : leave), ["chosen"] = i == 2 ? 1 : 0
+        }).ToArray());
+        panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
+        screen.AddChild(panel);
+        var beltChoices = Descendants(panel).OfType<Label>().Select(l => l.Text).ToArray();
+        Check(beltChoices.Count(l => l == "✓") == 2 && beltChoices.Count(l => l == "×") == 2 && !beltChoices.Contains("Leave") &&
+            !Descendants(panel).Any(c => c.Name == "ChoiceDivider"), "Endless Conveyor retains dishes and the initial alternative without repeated Leave rows or dividers");
+        panel.QueueFree();
+        var fight = obs["combat_hp_loss"]!.AsArray().Single(f => (int)f!["at"]![0]! == 0 && (int)f["at"]![1]! == 7)!;
+        fight["hp_changes"] = JsonNode.Parse("[[-1,2,-1],[4],[-2],[],[],[]]");
+        fight["potion_uses"] = new JsonArray("POTION.RADIANT_TINCTURE");
+        obs["potion_belts"] = JsonNode.Parse("""[[8,"entry",["POTION.RADIANT_TINCTURE",null]],[8,"victory",["POTION.RADIANT_TINCTURE",null]]]""");
+        var generated = obs["offers"]!.AsArray().OfType<JsonObject>().First(o => o["items"]!.AsArray().Any(i => (string?)i?["type"] == "potion")).DeepClone().AsObject();
+        generated["at"] = new JsonArray(0, 7, 0);
+        generated["kind"] = "grant";
+        var potionItem = generated["items"]!.AsArray().First(i => (string?)i?["type"] == "potion")!.DeepClone();
+        potionItem["in_combat"] = true;
+        potionItem["value"]!["id"] = "POTION.RADIANT_TINCTURE";
+        generated["items"] = new JsonArray(potionItem);
+        generated["actions"] = new JsonArray(new JsonObject { ["order"] = 1000, ["result"] = "success", ["items"] = new JsonArray(0) });
+        obs["offers"]!.AsArray().Add(generated);
+        panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 7, 800);
+        screen.AddChild(panel);
+        Descendants(panel).OfType<Button>().Single(b => b.Name == "HpHistoryToggle").EmitSignal(BaseButton.SignalName.Pressed);
+        var potionDelta = Descendants(panel).Single(c => c.Name == "PotionChanges");
+        Check(Descendants(panel).OfType<NPotionHolder>().Count() == 4 &&
+            Descendants(potionDelta).OfType<Label>().Select(l => l.Text).SequenceEqual(new[] { "−", "+" }),
+            "using and replacing the same potion retains both belts and both changes");
+        Check(Descendants(potionDelta).OfType<Label>().Any(l => l.Text == "+") &&
+            !Descendants(Descendants(panel).Single(c => c.Name == "RoomRewards")).OfType<TextureRect>()
+                .Any(t => t.AccessibilityName == Descendants(potionDelta).OfType<Label>().Single(l => l.Text == "+").GetParent().GetChild<TextureRect>(1).AccessibilityName),
+            "a successful in-combat potion grant appears with the belt changes, not as a reward");
+        var hpRows = Descendants(panel).OfType<Label>().Where(l => l.Text.StartsWith("Turn ")).ToDictionary(l => l.Text,
+            l => l.GetParent().GetChildren().OfType<Label>().Skip(1).ToArray());
+        Check(hpRows["Turn 1"].Select(l => l.Text).SequenceEqual(new[] { "−1", "+2", "−1" }) &&
+            hpRows["Turn 2"].Single().Text == "+4" && hpRows["Turn 1"].All(l => l.GetThemeColor("font_color") ==
+                new Color(l.Text.StartsWith("+") ? "99df9e" : "ff8a84")), "HP history shows healing-only turns and signed colors in hit order");
+        panel.QueueFree();
+        record["map_point_history"] = new JsonArray();
+        obs["potion_belts"] = JsonNode.Parse("""[[1,"entry",[null,"POTION.BLOCK_POTION"]]]""");
+        obs["winged_boots_floors"] = new JsonArray(2);
+        var row = new HBoxContainer();
+        screen.AddChild(row);
+        RunComparisonScreen.UnvisitedStart(row, Read(), 0);
+        Check(Descendants(row).OfType<Label>().Any(l => l.Text == "Last checkpoint · Floor 1 (not visited)") &&
+            Descendants(row).OfType<NPotionHolder>().Any(p => p.Potion?.Model.Title.GetFormattedText() == "Block Potion") &&
+            !Descendants(row).OfType<NMapPointHistoryEntry>().Any(), "first unvisited checkpoint exposes its belt without a route node");
+        var marker = new Line2D();
+        row.AddChild(marker);
+        RunComparisonScreen.AddBootsMarker(marker, obs, 1, 0, new(50, 10));
+        RunComparisonScreen.AddBootsMarker(marker, obs, 2, 1, new(50, 10));
+        Check(marker.GetChildCount() == 1 && marker.GetChild<Control>(0).Name == "BootsUse1" &&
+            marker.GetChild<Control>(0).GetRect().GetCenter().IsEqualApprox(new(50, 10)), "only the used edge carries a Boots marker at its midpoint");
+        row.QueueFree();
+    }
+
+    private static async Task DoubleBoss(Control screen, string[] files)
+    {
+        var records = files.Select(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject())
+            .OrderBy(h => h["ascension"]!.GetValue<int>()).ToArray();
+        Check(records[0]["ascension"]!.GetValue<int>() == 9 && records[1]["ascension"]!.GetValue<int>() == 10, "real A9 and A10 histories");
+        var cols = RunComparisonData.RouteColumns(records[0], records[1], 2);
+        Check(cols[^2].Shared && !cols[^1].HasA && cols[^1].HasB, "first Act 3 boss shared and second boss only belongs to A10");
+        var all = Descendants(screen).ToArray();
+        Check(all.OfType<GridContainer>().Where(c => c.Name.ToString().StartsWith("CardSlots")).All(c => c.Columns == 3), "each deck has three columns");
+        CheckInventorySlots(screen, records);
+        await Screenshot("overview");
+        await CheckFrozen(screen);
+        await Hover(all.OfType<Control>().Single(c => c.Name == $"SharedMap_2_{cols.Length - 2}"), "first-boss-hover");
+        Check(Descendants(Tree.Root).OfType<PanelContainer>().Count(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel")) == 2, "first boss hover preserves both histories");
+        await Hover(all.OfType<Control>().Single(c => c.Name == $"MapHover1_2_{cols[^1].B}"), "second-boss-hover");
+        CheckRoomDetails((records[1], 1, 2, cols[^1].B!.Value));
+    }
+
+    private static async Task BootsCompass(Control screen, string[] files)
+    {
+        var histories = files.Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
+        var records = histories.Where(r => RunComparisonData.GoldenCompassAct(r) == 1).OrderBy(h => (int)h["ascension"]!).ToArray();
+        Check(records.Select(r => (int)r["ascension"]!).SequenceEqual(new[] { 9, 10 }) &&
+            records.All(r => (string?)r["seed"] == "BOOTSCOMPASS197" && (bool)r["win"]!), "A9 and A10 won on the filtered seed");
+        var nodes = Descendants(screen).OfType<Control>().ToArray();
+        for (int side = 0; side < 2; side++)
+        {
+            var r = records[side];
+            var offers = r["seedline_comparison"]!["offers"]!.AsArray().Where(o => (string?)o!["kind"] == "ancient").ToArray();
+            foreach (var (act, source, relic) in new[] { (0, "EVENT.NEOW", "RELIC.WINGED_BOOTS"), (1, "EVENT.TEZCATARA", "RELIC.GOLDEN_COMPASS") })
+            {
+                var offer = offers.Single(o => (int)o!["at"]![0]! == act)!;
+                var picked = offer["actions"]!.AsArray().First(a => (string?)a!["result"] == "success")!["items"]![0]!.GetValue<int>();
+                Check((string?)offer["source"] == source && (string?)offer["items"]![picked]!["value"]!["relic"]!["id"] == relic,
+                    $"run {side} received {relic} from {source}");
+            }
+            var uses = r["seedline_comparison"]!["winged_boots_floors"]!.AsArray().Select(f => (int)f!).ToArray();
+            var badges = nodes.Where(c => c.Name == $"BootsUse{side}" || c.Name == "SharedBootsUse").ToArray();
+            Check(badges.Cast<PanelContainer>().All(b => ((StyleBoxFlat)b.GetThemeStylebox("panel")).BorderWidthLeft == 0) && uses.SequenceEqual(new[] { 7, 14, 15 }) && badges.Select(c => c.GetParent<Line2D>().Name.ToString()).SequenceEqual(uses.Select(f => $"RouteEdge0_{f - 1}")),
+                $"run {side} marks all three recorded Boots transitions");
+            Check(RunComparisonData.GoldenCompassAct(r) == 1 && r["map_point_history"]![1]!.AsArray().Count == 18, $"run {side} took the Golden Path in act two");
+        }
+        await Screenshot("overview");
+        Check(!nodes.Any(c => c.Name == "WingedBootsUses") && nodes.Count(c => c.Name == "SharedBootsUse") == 3,
+            "shared Boots edges have one badge each and neither selector repeats a use count");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_0_3"), "tablet");
+        var tablet = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var tabletOptions = Descendants(tablet).OfType<Label>().Where(l => l.Text is "×" or "✓").ToArray();
+        Check(tabletOptions.Select(l => l.Text).SequenceEqual(new[] { "×", "✓" }) &&
+            tabletOptions[1].GetParent().GetChild<Label>(1).Text == "Smash", "Tablet keeps Smash second with its native option title");
+        Check(tablet.GetThemeStylebox("panel") is StyleBoxFlat { ContentMarginTop: 9, ContentMarginBottom: 9 }, "room boxes have equal increased vertical padding");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_0_6"), "boots-combat");
+        var phrogs = Descendants(Tree.Root).OfType<TextureRect>().Where(c => c.Name == "MonsterPortrait" && c.IsVisibleInTree()).ToArray();
+        Check(phrogs.Length == 2 && phrogs[0].Texture is ImageTexture && phrogs[0].Texture == phrogs[1].Texture,
+            "both shared elite boxes show the same cached opening Phrog still");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_1_0"), "golden-compass");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_2_4"), "max-hp-change");
+        var maxLoss = Descendants(Tree.Root).OfType<Label>().First(l => l.IsVisibleInTree() && l.AccessibilityName == "Max HP lost");
+        var segments = maxLoss.GetParent().GetParent().GetChildren().OfType<Control>().ToArray();
+        var totals = maxLoss.GetParent().GetParent().GetParent().GetParent().GetChild(0).GetChild(1).GetChildren().OfType<Label>().ToArray();
+        Check(maxLoss.Text == "−2" && segments.Length == 3 && totals.Length == 3 &&
+            segments.Zip(totals).All(pair => Math.Abs(pair.First.GetGlobalRect().GetCenter().X - pair.Second.GetGlobalRect().GetCenter().X) <= 1),
+            $"current HP, slash and max HP changes center under their own total segments ({string.Join(", ", segments.Zip(totals).Select(p => $"{p.First.GetGlobalRect().GetCenter().X}/{p.Second.GetGlobalRect().GetCenter().X}"))})");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_2_14"), "queen");
+        var queenRoom = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var cast = Descendants(queenRoom).First(c => c.Name == "MonsterPortrait").GetParent().GetChildren().OfType<TextureRect>().ToArray();
+        Check(cast.Length == 2 && cast[1].AccessibilityName == "Queen" && cast[0].Size.Y < cast[1].Size.Y, "Queen and her servant retain different native portrait sizes");
+        await Hover(nodes.Single(c => c.Name == "MapHover1_2_15"), "extra-boss");
+        CheckRoomDetails((records[1], 1, 2, 15));
+        await Hover(nodes.Single(c => c.Name == "SharedMap_0_15"), "campfire");
+        var camp = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
+        var choice = Descendants(camp).OfType<TextureRect>().Single(t => t.Name == "CampfireChoice");
+        var upgrade = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("↑ "));
+        Check(choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered && Math.Abs(choice.Size.Aspect() - choice.Texture.GetSize().Aspect()) < .02f && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
+            "campfire shows the uncropped native option before the upgraded card");
+        var flames = nodes.OfType<TextureRect>().Where(t => t.Name == "AscensionBadge").ToArray();
+        Check(flames.Length == 2 && flames.All(t => t.GetChild<Label>(0).GetThemeConstant("outline_size") == 8 && t.MouseFilter == Control.MouseFilterEnum.Ignore && t.TooltipText == "") &&
+            flames.Select(t => t.GetChild<Label>(0).Text).Order().SequenceEqual(new[] { "10", "9" }),
+            "A9 and A10 appear inside tooltip-free selector flames");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_1_7"), "slippery-bridge");
+        var bridge = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var bridgeLabels = Descendants(bridge).OfType<Label>().Select(l => l.Text).ToArray();
+        Check(bridgeLabels.Count(l => l.Contains(" · ") && l.Contains("Iron Wave")) == 1 &&
+            bridgeLabels.Count(l => l is "×" or "✓") == 2 && !bridgeLabels.Any(l => l.Contains("Hold On", StringComparison.OrdinalIgnoreCase)) &&
+            !Descendants(bridge).Any(c => c.Name == "ChoiceDivider"), "Slippery Bridge shows only the two actual card offers, with no divider");
+        await Hover(nodes.Single(c => c.Name == "SharedMap_1_9"), "doll-room");
+        var doll = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var marks = Descendants(doll).OfType<Label>().Where(l => l.Text is "×" or "✓").ToArray();
+        Check(Descendants(doll).OfType<ColorRect>().Count(c => c.Name == "ChoiceDivider") == 1 &&
+            marks.Count(l => l.Text == "×") == 3 && marks.Select(l => l.GetParent().GetChild<Label>(1).GlobalPosition.X).Distinct().Count() == 1,
+            "Doll Room separates its two decisions and aligns all option titles");
+
+        await Hover(nodes.Single(c => c.Name == "SharedMap_1_15"), "entomancer-potions");
+        var entomancer = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var potionImages = Descendants(entomancer).OfType<TextureRect>()
+            .Where(t => t.AccessibilityName is "Stable Serum" or "Strength Potion" && t.IsVisibleInTree()).ToArray();
+        Check(potionImages.Length == 2 && potionImages.All(t => t.Size == Vector2.One * (t.AccessibilityName == "Stable Serum" ? 21 : 46)),
+            "Entomancer shows the used potion smaller than a belt slot and the acquired potion at reward size");
+        var belted = Descendants(entomancer).OfType<NPotionHolder>().First(h => h.Potion?.Model.Title.GetFormattedText() == "Stable Serum");
+        Check(belted.Potion!.Image.GetGlobalRect().Size.X > potionImages.Single(t => t.AccessibilityName == "Stable Serum").GetGlobalRect().Size.X,
+            "the same potion renders larger in the checkpoint belt than in the change row");
+        Move(belted.GetGlobalRect().GetCenter()); await Delay(.8);
+        Check(belted.Get("IsFocused").AsBool() && !Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(),
+            "hovering a checkpoint potion keeps the room panel without a native potion tooltip");
+
+        Move(new(20, 20));
+        var left = nodes.OfType<RunPicker>().Single(c => c.Name == "LeftRun");
+        var right = nodes.OfType<RunPicker>().Single(c => c.Name == "RightRun");
+        var earring = nodes.OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic0_WHISPERING_EARRING");
+        var parasol = nodes.OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic1_LORDS_PARASOL");
+        await Hover(earring, "act-three-relic-hover");
+        CheckRoundedHighlight(parasol);
+        right.EmitSignal(Button.SignalName.Pressed);
+        await Delay(.2);
+        right.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed);
+        await Delay(.3);
+        left.EmitSignal(Button.SignalName.Pressed);
+        await Delay(.2);
+        left.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed);
+        await Delay(.5);
+        left.EmitSignal(Button.SignalName.Pressed);
+        await Delay(.2);
+        Check(left.Selected == 1 && left.Rows.GetChild<Button>(right.Selected).Disabled, "reopening keeps the new choice and disables the opposite run");
+        CheckPickerRows(left);
+        left.Menu.Hide();
+        var cocoa = histories.Single(r => RunComparisonData.GoldenCompassAct(r) != 1);
+        var cols = RunComparisonData.RouteColumns(records[1], cocoa, 1);
+        Check((int)cocoa["ascension"]! == 10 && cols.Count(c => c.HasA && !c.HasB) == 2 &&
+            cocoa["players"]![0]!["relics"]!.AsArray().Any(r => (string?)r!["id"] == "RELIC.VERY_HOT_COCOA"),
+            "the two real A10s differ by two Golden Compass columns in Act 2");
+        var route = Descendants(screen).OfType<Control>().Single(c => c.Name == "RouteAct1");
+        var restEdge = Descendants(route).OfType<Line2D>().Single(e => e.Name == "RouteEdge1_16").Points;
+        Check(restEdge.Length > 4 && restEdge[1].Y == restEdge[0].Y && restEdge[1].X > (restEdge[0].X + restEdge[^1].X) / 2 &&
+            restEdge.Skip(1).Zip(restEdge.Skip(2)).All(p => p.First.Y >= p.Second.Y),
+            "Cocoa stays on its lane across the Compass-only columns and curves up on the final approach");
+        await Screenshot("alternate-a10");
+        async Task<PanelContainer> CocoaRoom(int act, int index, string screenshot)
+        {
+            var column = RunComparisonData.RouteColumns(records[1], cocoa, act).Single(c => c.B == index);
+            var name = column.Shared ? $"SharedMap_{act}_{column.Index}" : $"MapHover1_{act}_{index}";
+            await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == name), screenshot);
+            return Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.IsVisibleInTree() && c.Name == "RoomPanel1");
+        }
+        Color RewardBorder(PanelContainer room, string title)
+        {
+            var reward = Descendants(room).OfType<PanelContainer>().Single(c => c.AccessibilityName.StartsWith(title + " · "));
+            return ((StyleBoxFlat)reward.GetThemeStylebox("panel")).BorderColor;
+        }
+        var compass = Descendants(screen).OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic0_GOLDEN_COMPASS");
+        var cocoaRelic = Descendants(screen).OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic1_VERY_HOT_COCOA");
+        await Hover(compass, "ancient-relic-hover");
+        CheckRoundedHighlight(cocoaRelic);
+        await Hover(cocoaRelic, "ancient-relic-reverse");
+        CheckRoundedHighlight(compass);
+        var unusedShop = await CocoaRoom(0, 4, "unused-shop-removal");
+        var service = Descendants(unusedShop).OfType<TextureRect>().Single(t => t.AccessibilityName == "Removal");
+        Check(service.Texture.ResourcePath.EndsWith("merchant_room/card_removal_00.png") && service.Size.X == service.Size.Y &&
+            service.Size.X == 92, "an unused shop removal uses the gold merchant token at shop-card width");
+        var paidShop = await CocoaRoom(2, 3, "purchased-shop-removal");
+        var shopRemoval = Descendants(paidShop).OfType<PanelContainer>().Single(c => c.AccessibilityName == "Strike · removed");
+        Check(Descendants(shopRemoval).OfType<NCard>().Count() == 1 && Descendants(shopRemoval).Any(c => c.Name == "TrashMark") &&
+            ((StyleBoxFlat)shopRemoval.GetThemeStylebox("panel")).BorderColor == new Color("626d7a"), "a purchased shop removal shows the card once with a gray frame and trash icon");
+        var discards = Descendants(paidShop).OfType<PanelContainer>().Where(c => c.AccessibilityName is "Dexterity Potion · removed" or "Attack Potion · removed").ToArray();
+        Check(discards.Length == 2 && discards.All(c => Descendants(c).Any(n => n.Name == "TrashMark") &&
+            ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor == new Color("626d7a")), "discarded potions share the removed card's gray frame and trash mark");
+        foreach (var frame in discards.Append(shopRemoval)) CheckTrashCorner(frame);
+        var hopper = await CocoaRoom(1, 1, "hopper-removals");
+        var removed = Descendants(hopper).OfType<PanelContainer>().Single(c => c.AccessibilityName == "Stampede+ · removed");
+        Check(Descendants(removed).OfType<NCard>().Single().Model!.Title == "Stampede+" &&
+            ((StyleBoxFlat)removed.GetThemeStylebox("panel")).BorderColor == new Color("626d7a") &&
+            Descendants(removed).Any(c => c.Name == "TrashMark"), "Hopper shows the removed upgraded card with a gray border and trash icon");
+        CheckTrashCorner(removed);
+        var prism = await CocoaRoom(1, 12, "prism-potion");
+        Check(RewardBorder(prism, "Strength Potion") == new Color("99df9e") && RewardBorder(prism, "Vambrace") == new Color("99df9e"),
+            "Infested Prism marks the taken potion green and marks the taken relic green");
+        var delta = Descendants(prism).Single(c => c.Name == "PotionChanges");
+        Check(Descendants(delta).OfType<TextureRect>().Select(t => t.AccessibilityName).SequenceEqual(new[] { "Stable Serum" }) &&
+            Descendants(Descendants(prism).Single(c => c.Name == "RoomRewards")).OfType<TextureRect>().Any(t => t.AccessibilityName == "Strength Potion"),
+            "Infested Prism folds only the used potion into the belt column and keeps the acquired potion with rewards");
+        var future = await CocoaRoom(1, 13, "future-potions");
+        Check(!Descendants(future).OfType<Label>().Any(l => l.Text == "Card reward skipped") &&
+            Descendants(future).OfType<Label>().Count(l => l.Name == "SkippedReward" && l.GetThemeColor("font_color") == new Color("aeb7c4") &&
+                l.AnchorRight == 1 && l.AnchorBottom == 1 && l.AnchorLeft == 1 && l.AnchorTop == 1) == 3 &&
+            Descendants(future).OfType<Label>().Single(l => l.Text == "Traded").GetParent().GetChildren()
+                .OfType<TextureRect>().Single().AccessibilityName == "Strength Potion" &&
+            !Descendants(future).OfType<Control>().Any(c => c.AccessibilityName == "Discard / remove"),
+            "The Future of Potions distinguishes the actual trade from the skipped card reward");
+        Check(Descendants(future).OfType<Control>().Where(c => c.HasMeta("outcome") && c.GetMeta("outcome").AsString() == "skipped" && Descendants(c).OfType<NCard>().Any())
+            .All(c => ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor.A == 0 &&
+                Descendants(c).Any(n => n is Control f && f.Scale.IsEqualApprox(new Vector2(.9f, .9f)))),
+            "skipped reward faces shrink inside their original slots without red outlines");
+        var nexus = await CocoaRoom(2, 12, "nexus-potion");
+        Check(RewardBorder(nexus, "Flex Potion") == new Color("ff8a84") && RewardBorder(nexus, "Red Skull") == new Color("99df9e"),
+            "Soul Nexus marks the skipped Flex Potion red and the taken Red Skull green");
+        await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0"), "alternate-ancient");
+        var path = Descendants(Tree.Root).OfType<Control>().Where(c => (c.Name == "RoomPanel0" || c.Name == "RoomPanel1") && c.IsVisibleInTree()).ToArray();
+        Check(path.All(p => !Descendants(p).OfType<Label>().Any(l => l.Text == "Ancient")) && path.Length == 2 && new[] { "Golden Compass", "Very Hot Cocoa" }.Select((relic, side) =>
+            Descendants(path.Single(c => c.Name == $"RoomPanel{side}")).OfType<PanelContainer>().Any(c => c.AccessibilityName == relic + " · success")).All(ok => ok),
+            "Tezcatara shows the different chosen relics side by side");
+
+    }
+
+    private static void CheckRoomDetails(params (System.Text.Json.Nodes.JsonObject Run, int Side, int Act, int Index)[] expected)
+    {
+        var rooms = Descendants(Tree.Root).OfType<PanelContainer>().Where(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel")).OrderBy(c => c.GlobalPosition.X).ToArray();
+        Check(rooms.Length == expected.Length, $"hover shows exactly {expected.Length} room histories");
+        foreach (var (room, entry) in rooms.Zip(expected))
+        {
+            var acts = entry.Run["map_point_history"]!.AsArray();
+            var floor = acts.Take(entry.Act).Sum(a => a!.AsArray().Count) + entry.Index + 1;
+            var stats = acts[entry.Act]![entry.Index]!["player_stats"]![0]!;
+            var header = Descendants(room).OfType<HBoxContainer>().Single(c => c.Name == "RoomHeader");
+            Check(Descendants(header.GetChild(0)).OfType<Label>().Single().Text == floor.ToString() &&
+                header.GetChild<TextureRect>(1).Texture != null && header.GetChild<TextureRect>(1).SelfModulate.A == .85f,
+                $"floor {floor} and translucent resolved node icon lead run {entry.Side} history");
+            var nodeIcon = header.GetChild<TextureRect>(1);
+            Check(nodeIcon.CustomMinimumSize == Descendants(header.GetChild(0)).OfType<TextureRect>().Single().CustomMinimumSize + new Vector2(3, 3),
+                $"floor {floor} room icon is slightly larger than the floor icon");
+            if (Descendants(header).OfType<Label>().FirstOrDefault(l => l.Text.EndsWith(" turns")) is { } turns)
+            {
+                var title = header.GetChildren().OfType<Label>().Single();
+                float Baseline(Label label)
+                {
+                    var font = label.GetThemeFont("font");
+                    var size = label.GetThemeFontSize("font_size");
+                    return label.GetGlobalRect().GetCenter().Y + font.GetAscent(size) - font.GetHeight(size) / 2;
+                }
+                Check(Math.Abs(Baseline(turns) - Baseline(title)) <= 1, $"floor {floor} title and turns share a text baseline");
+            }
+            var vitals = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
+            var cells = vitals.GetChildren().Cast<Control>().Where((_, i) => i % vitals.Columns < 2).ToArray();
+            string Values(Control cell) => string.Join(" ", Descendants(cell).OfType<Label>().Select(c => c.Text).Where(t => t != ""))
+                .Replace(" / ", "/").Replace("+ ", "+").Replace("− ", "−");
+            var hpMoved = cells.Length == 6 && (Values(cells[2]) is not ("" or "0") || Values(cells[0]) != $"{stats["current_hp"]}/{stats["max_hp"]}");
+            var goldMoved = cells.Length == 6 && (Values(cells[3]) != "" || Values(cells[1]) != stats["current_gold"]!.ToString());
+            var exitHp = !hpMoved && goldMoved ? "" : $"{stats["current_hp"]}/{stats["max_hp"]}";
+            var exitGold = !goldMoved && hpMoved ? "" : stats["current_gold"]!.ToString();
+            Check(Values(cells[^2]) == exitHp && Values(cells[^1]) == exitGold,
+                $"floor {floor} shows the saved exit values without repeating an unchanged stat beside a changed one");
+            if (cells.Length == 6)
+            {
+                Check(!Descendants(cells[2]).OfType<Label>().Any(l => l.Text == "0"), "zero HP variation is omitted");
+                var previous = acts.SelectMany(a => a!.AsArray()).Take(floor - 1).LastOrDefault()?["player_stats"]?[0];
+                if (previous != null)
+                    Check(Values(cells[0]) == $"{previous["current_hp"]}/{previous["max_hp"]}" && Values(cells[1]) == previous["current_gold"]!.ToString(),
+                        $"floor {floor} starts from the preceding snapshot");
+                Check(cells[0].Position.X == cells[2].Position.X && cells[2].Position.X == cells[4].Position.X &&
+                    cells[1].Position.X == cells[3].Position.X && cells[3].Position.X == cells[5].Position.X &&
+                    cells[0].Position.Y < cells[2].Position.Y && cells[2].Position.Y < cells[4].Position.Y &&
+                    !Descendants(cells[2]).Concat(Descendants(cells[3])).OfType<TextureRect>().Any(),
+                    $"floor {floor} has aligned entry, icon-free change and exit rows");
+                for (int column = 0; column < 2; column++)
+                {
+                    var changes = Descendants(cells[column + 2]).OfType<Label>().Where(l => l.Text != "").ToArray();
+                    if (changes.Length == 0) continue;
+                    if (column == 1)
+                        Check(changes.All(l => l.GetThemeColor("font_color") == new Color(l.Text switch
+                            { "+" => "99df9e", "−" => "ff8a84", _ => "dfbb72" })),
+                            $"floor {floor} gold changes color the sign by direction and keep the amount gold");
+                    var center = (changes[0].GlobalPosition.X + changes[^1].GetGlobalRect().End.X) / 2;
+                    var total = Descendants(cells[column]).OfType<Label>().First();
+                    Check(Math.Abs(center - total.GetGlobalRect().GetCenter().X) <= 1 && changes.All(l => l.GetThemeFontSize("font_size") < total.GetThemeFontSize("font_size")),
+                        $"floor {floor} column {column} changes are smaller and centered on the numbers alone ({center}, {total.GetGlobalRect().GetCenter().X})");
+                }
+                if (floor == 1)
+                    Check(Values(cells[0]) == "64/80" && Values(cells[2]) == "" && Values(cells[3]) == "+150",
+                        "Neow starts at 64/80 without a setup-heal delta and retains the gold reward");
+                if (floor == 14)
+                    Check(Values(cells[2]) == "−4 +6" && Values(cells[3]) == "+33",
+                        "elite history retains separate damage, healing and gold changes");
+            }
+            var style = (StyleBoxFlat)room.GetThemeStylebox("panel");
+            var runColor = new Color(entry.Side == 0 ? "dfbb72" : "82cbd8");
+            var fill = new Color("121b26").Lerp(runColor, .17f);
+            Check(style.BgColor.IsEqualApprox(new Color(fill, .7f)) && style.BorderWidthLeft == 4 &&
+                style.BorderColor.IsEqualApprox(fill.Lerp(runColor, .48f)), $"run {entry.Side} floor {floor} uses a translucent box and muted run-colored edge");
+        }
+    }
+
+    private static void CheckTrashCorner(PanelContainer frame)
+    {
+        var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
+        var corner = trash.GetParent<Control>().GetGlobalRect().End;
+        Check(trash.Size == new Vector2(18, 18) && trash.GetGlobalRect().GetCenter().DistanceTo(corner - new Vector2(9, 9)) <= 1,
+            "the trash icon has equal right and bottom margins inside the frame");
+    }
+
+    private static void CheckCompactHp(Control panel, bool maxOnly)
+    {
+        var totals = Descendants(panel).OfType<TextureRect>().Where(t => t.AccessibilityName == "HP")
+            .Select(t => t.GetParent().GetChild(1).GetChildren().OfType<Label>().ToArray()).ToArray();
+        var reason = maxOnly ? "Max HP gained" : "Damage";
+        var changes = Descendants(panel).OfType<Label>().First(l => l.AccessibilityName == reason).GetParent<Control>();
+        Check(totals.Length == 2 && totals.All(parts => parts.Length == 3 && parts.All(l => l.Size.X == l.GetMinimumSize().X)
+            && Math.Abs(parts[maxOnly ? 2 : 0].GetGlobalRect().GetCenter().X - changes.GetGlobalRect().GetCenter().X) <= 1),
+            $"{reason} alone keeps both HP fractions compact and the changes centered below their value");
+    }
+
+    private static async Task CheckRareRoomContents(Control screen, JsonObject record)
+    {
+        // Synthetic outcomes on copies of actual offers. Never rewrite the saved history.
+        var data = record.DeepClone().AsObject();
+        var history = JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!;
+        var run = new RunComparisonScreen.SavedRun(history, data);
+        var offers = data["seedline_comparison"]!["offers"]!.AsArray();
+        var original = offers.OfType<JsonObject>().First(o => (string?)o["kind"] == "reward" && (string?)o["items"]![0]!["type"] == "card");
+        original["state"] = "rerolled";
+        original["actions"] = new JsonArray();
+        var next = original.DeepClone().AsObject();
+        next["parent"] = new JsonObject { ["offer"] = offers.IndexOf(original) };
+        next["state"] = "closed";
+        next["items"]!.AsArray().Add(new JsonObject { ["type"] = "card", ["value"] = new JsonObject { ["id"] = "CARD.HAVOC" } });
+        next["actions"] = new JsonArray(new JsonObject { ["items"] = new JsonArray(), ["order"] = 999, ["result"] = "success", ["alternative"] = "SACRIFICE" });
+        offers.Add(next);
+        history.MapPointHistory[0][(int)original["at"]![1]!].GetEntry(history.Players[0].Id).CardsGained.Clear();
+        var panel = RunComparisonScreen.RoomPanel(run, 0, 0, (int)original["at"]![1]!, 960);
+        screen.AddChild(panel);
+        panel.Position = new(150, 60);
+        await Delay(.4);
+        var grids = Descendants(panel).OfType<GridContainer>().Where(g => g.HasMeta("offer_items")).ToArray();
+        Check(grids.Any(g => g.GetChildCount() == 3 && g.GetChildren().All(c => c.GetMeta("outcome").AsString() == "rerolled")),
+            "rerolled choices remain visible as their own offer");
+        var four = grids.Single(g => g.GetChildCount() == 4);
+        Check(four.GetChildren().Cast<Control>().Select(c => c.GlobalPosition.Y).Distinct().Count() == 1 &&
+            four.GetGlobalRect().End.X <= panel.GetGlobalRect().End.X && Descendants(panel).OfType<TextureRect>().Any(t => t.AccessibilityName.Contains("Pael")),
+            "four card faces fit on one row and the sacrifice shows Pael's Wing");
+        await Screenshot("synthetic-reroll");
+        panel.QueueFree();
+        var shop = offers.OfType<JsonObject>().First(o => (string?)o["kind"] == "shop");
+        for (var i = 0; i < 2; i++)
+        {
+            var restock = shop.DeepClone().AsObject();
+            restock["parent"] = new JsonObject { ["offer"] = offers.IndexOf(shop), ["item"] = i };
+            restock["items"] = new JsonArray(shop["items"]![i]!.DeepClone());
+            restock["actions"] = new JsonArray();
+            offers.Add(restock);
+        }
+        var purchases = shop["actions"]!.AsArray();
+        var bought = purchases.Count(a => (string?)a!["result"] == "bought");
+        foreach (var slot in Enumerable.Range(0, shop["items"]!.AsArray().Count))
+            purchases.Add(new JsonObject { ["items"] = new JsonArray(slot), ["order"] = 1000 + slot, ["result"] = "failed" });
+        int shopIndex = (int)shop["at"]![1]!;
+        var shopStats = history.MapPointHistory[0][shopIndex].GetEntry(history.Players[0].Id);
+        shopStats.DamageTaken = shopStats.HpHealed = 0;
+        shopStats.CurrentHp = history.MapPointHistory[0][shopIndex - 1].GetEntry(history.Players[0].Id).CurrentHp;
+        shopStats.MaxHpLost = 10;
+        shopStats.MaxHpGained = 20;
+        shopStats.MaxHp = history.MapPointHistory[0][shopIndex - 1].GetEntry(history.Players[0].Id).MaxHp + 10;
+        panel = RunComparisonScreen.RoomPanel(run, 0, 0, shopIndex, 960);
+        screen.AddChild(panel); await Delay(.3);
+        CheckCompactHp(panel, maxOnly: true);
+        var stockCells = Descendants(panel).OfType<PanelContainer>().Where(c => c.HasMeta("outcome")).ToArray();
+        Check(stockCells.Count(c => c.GetMeta("outcome").AsString() == "bought") == bought &&
+            stockCells.All(c => !c.AccessibilityName.Contains("failed")), "failed attempts neither mark stock nor hide a successful purchase");
+        var strip = Descendants(panel).OfType<ScrollContainer>().Single(c => c.Name == "CourierStock");
+        Check(strip.GetChild<HBoxContainer>(0).GetChildCount() == 2, "Courier replacements occupy one row apart from the initial shelves");
+        panel.QueueFree();
+    }
+
+    private static void CheckInventorySlots(Control screen, System.Text.Json.Nodes.JsonObject[] records)
+    {
+        var all = Descendants(screen).OfType<Control>().ToArray();
+        var inventory = RunComparisonInventory.Final(records[0], records[1]);
+        foreach (var (type, prefix) in new[] { ("card", "Card"), ("relic", "Relic") })
+        {
+            var expected = type == "card"
+                ? inventory.CardSlots.Select(s => (HasA: s.A.Length > 0, HasB: s.B.Length > 0)).ToArray()
+                : inventory.RelicSlots.Select(s => (HasA: s.A != null, HasB: s.B != null)).ToArray();
+            var grids = Enumerable.Range(0, 2).Select(side => (GridContainer)all.Single(c => c.Name == $"{prefix}Slots{side}")).ToArray();
+            Check(grids.All(g => g.GetChildCount() == expected.Length), $"{type} grids reserve identical slot counts");
+            var blank = false;
+            for (var i = 0; i < expected.Length; i++)
+            {
+                var a = grids[0].GetChild<Control>(i); var b = grids[1].GetChild<Control>(i);
+                if (Math.Abs(a.GlobalPosition.Y - b.GlobalPosition.Y) > 1 || Math.Abs(a.Position.X - b.Position.X) > 1)
+                    throw new Exception($"{type} slot {i} is not aligned: {a.Position}/{b.Position}");
+                if ((!a.HasMeta("vacant")) != expected[i].HasA || (!b.HasMeta("vacant")) != expected[i].HasB)
+                    throw new Exception($"{type} slot {i} has incorrect vacancy");
+                foreach (var empty in new[] { a, b }.Where(c => c.HasMeta("vacant")))
+                    if (!empty.HasNode(type == "card" ? "EmptyCardDash" : "EmptyRelicDot") || empty.MouseFilter != Control.MouseFilterEnum.Ignore)
+                        throw new Exception($"{type} empty slot is missing its noninteractive marker");
+                blank |= a.HasMeta("vacant") || b.HasMeta("vacant");
+            }
+            Check(true, $"{type} counterparts occupy corresponding positions");
+            Check(blank, $"{type} unmatched acquisitions leave vacant slots");
+            Check(blank, type == "card" ? "card vacancies display left-aligned long dashes" : "relic vacancies display round dots");
+            Check(grids.All(g => g.GetGlobalRect().End.X <= screen.GetViewportRect().End.X), $"{type} grids fit inside viewport");
+            if (type == "relic")
+                for (var side = 0; side < 2; side++)
+                    Check(Descendants(grids[side]).OfType<NRelicBasicHolder>().Where(c => c.Modulate.A == 1).Select(c => c.Name.ToString()).SequenceEqual(
+                        records[side]["players"]![0]!["relics"]!.AsArray().Select(r => $"Relic{side}_" + r!["id"]!.GetValue<string>().Split('.')[1])),
+                        $"run {side} relics retain saved acquisition order");
+        }
+        var cardsA = (GridContainer)all.Single(c => c.Name == "CardSlots0");
+        var cardsB = (GridContainer)all.Single(c => c.Name == "CardSlots1");
+        var inner = cardsA.GetChild<Control>(1).GlobalPosition.X - cardsA.GetChild<Control>(0).GetGlobalRect().End.X;
+        var between = cardsB.GlobalPosition.X - cardsA.GetGlobalRect().End.X;
+        Check(inner <= 6 && between >= 80, "card columns tightened and player gap enlarged");
+        var stack = Descendants(cardsA).OfType<NDeckHistoryEntry>().Where(c => c.Name.ToString().EndsWith("STRIKE_IRONCLAD")).ToArray();
+        Check(stack.Length <= 2 && stack.Any(c => Descendants(c).OfType<Control>().Any(n => n.GetType().Name == "MegaLabel" && n.Get("text").AsString().Contains("4"))),
+            "four starting Strikes remain one displayed stack");
+        Check(!all.OfType<Label>().Any(c => c.Text.StartsWith("Hover for details")), "footer hint removed");
+        Check(all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison").SceneFilePath == screen.GetParent().GetNode<Control>("BackButton").SceneFilePath, "comparison Back uses the vanilla icon button scene");
+        var body = all.OfType<Control>().Single(c => c.Name == "InventoryBody");
+        var relicHeading = all.OfType<Control>().Single(c => c.Name == "RelicsHeading");
+        var deckHeading = all.OfType<Control>().Single(c => c.Name == "DeckHeading");
+        var middle = body.GetGlobalRect().GetCenter().X;
+        Check(new[] { relicHeading, deckHeading }.All(c => Math.Abs(c.GetGlobalRect().GetCenter().X - middle) < 1), "section headings sit on the central separator");
+        foreach (var title in new[] { "Relics", "Deck" })
+        {
+            var label = all.OfType<Label>().Single(c => c.Text == title);
+            var countA = all.OfType<Label>().Single(c => c.Name == title + "Count0");
+            var countB = all.OfType<Label>().Single(c => c.Name == title + "Count1");
+            Check(label.GetThemeColor("font_color") == new Color("aeb7c4") && countA.GetGlobalRect().End.X < middle && countB.GlobalPosition.X > middle && countA.GlobalPosition.Y >= label.GetGlobalRect().End.Y,
+                title + " uses one neutral heading with counts below on opposite sides");
+            Check(label.GetThemeFontSize("font_size") == 26, title + " heading enlarged");
+            Check(countA.GetThemeColor("font_color") == new Color("dfbb72") && countB.GetThemeColor("font_color") == new Color("82cbd8"), title + " counts preserve run colors");
+        }
+        var capture = Tree.Root.GetTexture().GetImage();
+        Check(all.OfType<GridContainer>().Where(c => c.Name.ToString().StartsWith("CardSlots") || c.Name.ToString().StartsWith("RelicSlots")).All(c => c.GetParent() is MarginContainer m && m.GetThemeConstant("margin_left") == 40), "both inventories shift right equally inside their comparison halves");
+        var scale = capture.GetWidth() / Tree.Root.GetVisibleRect().Size.X;
+        var gapY = (relicHeading.GetGlobalRect().End.Y + deckHeading.GlobalPosition.Y) / 2;
+        Check(Enumerable.Range(-2, 5).Any(dx => capture.GetPixel((int)(middle * scale) + dx, (int)(gapY * scale)).IsEqualApprox(new Color("35414e"))), "separator continues through the section gap");
+        Check(all.OfType<RunPicker>().All(p => !p.GetParent().GetChildren().OfType<Label>().Any(l => l.Text is "A" or "B")), "selector-side A/B labels removed");
+        var icon = all.OfType<Button>().Single(c => c.Name == "SwapRuns").Icon.GetImage();
+        var pixels = Enumerable.Range(0, icon.GetWidth()).SelectMany(x => Enumerable.Range(0, icon.GetHeight()).Select(y => icon.GetPixel(x, y))).Where(c => c.A > .8f).ToArray();
+        Check(pixels.Any(c => c.R > .8f && c.B < .6f) && pixels.Any(c => c.R < .6f && c.B > .7f), "swap arrows use A gold and B blue");
+    }
+    private static void Write(string status, string? error = null) => File.WriteAllText(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new { status, error, checks }, new JsonSerializerOptions { WriteIndented = true }));
+}

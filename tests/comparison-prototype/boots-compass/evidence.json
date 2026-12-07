@@ -1,0 +1,69 @@
+{
+  "seed": "BOOTSCOMPASS197",
+  "filter": "Enumerated BOOTSCOMPASS0 onward with native A9 Ironclad run initialization and Seedline Ancient menus; first match at 197. Both live histories verified independently.",
+  "build": "v0.114.0/a7b9a9c0",
+  "recorder_commit": "fcefc9f",
+  "recorder_sha256": "5F5323AE9A0111C4804566B6FC14DD17954D0162D59C9E83DB1DC627FEFF8489",
+  "advisor": "SpireAdvisor 1.2.0",
+  "advisor_sha256": "9C0270DF71C877DE42362108821CAE112074AF17D591E3121C917D39E0CDF364",
+  "model": "ironclad-4m-ema.pt",
+  "model_sha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "runs": [
+    {
+      "ascension": 9,
+      "history": "1796556203.run",
+      "sha256": "FC8F2BC22CFAC1A6C04930C0DFF44B0B0DBE47DC59C1AD4D24DE0643AB498D9E",
+      "win": true,
+      "floors": 50.0,
+      "boots_destinations": [
+        7,
+        14,
+        15
+      ],
+      "ancient_choices": [
+        {
+          "target": "WINGED_BOOTS",
+          "suggested": 0,
+          "selected": 0
+        },
+        {
+          "target": "GOLDEN_COMPASS",
+          "suggested": 2,
+          "selected": 3
+        }
+      ],
+      "advisor_actions": 683,
+      "invalid_replies": 0,
+      "reloads": 0,
+      "final_boss": "ENCOUNTER.QUEEN_BOSS"
+    },
+    {
+      "ascension": 10,
+      "history": "1796556208.run",
+      "sha256": "A51848C21964079049FF055E61DC29C8065B4CE8DC82624C5B15EB7DC1B15F5F",
+      "win": true,
+      "floors": 51.0,
+      "boots_destinations": [
+        7,
+        14,
+        15
+      ],
+      "ancient_choices": [
+        {
+          "target": "WINGED_BOOTS",
+          "suggested": 0,
+          "selected": 0
+        },
+        {
+          "target": "GOLDEN_COMPASS",
+          "suggested": 2,
+          "selected": 3
+        }
+      ],
+      "advisor_actions": 777,
+      "invalid_replies": 0,
+      "reloads": 0,
+      "final_boss": "ENCOUNTER.AEONGLASS_BOSS"
+    }
+  ]
+}

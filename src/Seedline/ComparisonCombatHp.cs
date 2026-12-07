@@ -18,7 +18,7 @@ namespace Seedline;
 
 internal static class ComparisonCombatHp
 {
-    private sealed class Fight(ICombatState combat, JsonArray turns)
+    private sealed class Fight(ICombatState combat, JsonObject record)
     {
         internal ICombatState Combat { get; } = combat;
         internal JsonArray? Losses;
@@ -26,13 +26,20 @@ internal static class ComparisonCombatHp
         internal void BeginSide(CombatSide side)
         {
             Losses = new JsonArray();
-            if (side == CombatSide.Player) turns.Add(new JsonArray(Losses));
+            var turns = record["turns"]!.AsArray();
+            if (side == CombatSide.Player)
+            {
+                turns.Add(new JsonArray(Losses));
+                record["hp_changes"]!.AsArray().Add(new JsonArray());
+            }
             else turns[^1]!.AsArray().Add(Losses);
         }
 
         internal void HpChanged(int before, int after)
         {
-            if (after < before && Losses != null && CombatManager.Instance.IsInProgress && !RunManager.Instance.IsAbandoned)
+            if (before == after || Losses == null || !CombatManager.Instance.IsInProgress || RunManager.Instance.IsAbandoned) return;
+            record["hp_changes"]!.AsArray()[^1]!.AsArray().Add(after - before);
+            if (after < before)
                 ComparisonState.AddHpLoss(Losses, source.Value?.DeepClone(), before - after);
         }
     }
@@ -49,7 +56,7 @@ internal static class ComparisonCombatHp
         {
             if (combatState == null || runState is not RunState run || RunCheckpoints.Find(run) is not { } state ||
                 run.CurrentRoom is not CombatRoom { IsPreFinished: false } room || ComparisonLifecycle.Location(run, room) is not { } at) return;
-            fight = new(combatState, state.Comparison.BeginCombatHpLoss(at));
+            fight = new(combatState, state.Comparison.BeginCombatHpLoss(at, combatState.Enemies.Count));
             combatState.Players[0].Creature.CurrentHpChanged += fight.HpChanged;
         }
     }

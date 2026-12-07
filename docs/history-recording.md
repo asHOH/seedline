@@ -31,8 +31,8 @@ Comparison = {
   elapsed_ms?: int,
   potion_belts?: ([floor: uint, checkpoint: Checkpoint]|[floor: uint, checkpoint: Checkpoint, slots: (string|null)[]])[],
   inventories?: {states: (Card|Relic)[], rows: InventoryRow[]},
-  combat_hp_loss?: {at: [uint,uint,uint], turns: Turn[]}[],
-  event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint}[],
+  combat_hp_loss?: {at: [uint,uint,uint], initial_count?: uint, turns: Turn[], hp_changes?: int[][], potion_uses?: string[]}[],
+  event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint, history_key?: string, locked?: uint[]}[],
   reload_locations?: [floor: uint, checkpoint: Checkpoint, count: uint][],
   offers: Offer[]
 }
@@ -58,7 +58,7 @@ Item = {
   type: "card"|"relic"|"potion"|"gold"|"option"|"removal",
   value: Card|Relic|Potion|uint|Option|null,
   entry?: string, slot?: uint, initial_price?: uint,
-  original?: Card|Relic, original_entry?: string
+  original?: Card|Relic, original_entry?: string, in_combat?: true
 }
 Option = {option_id:string, relic?:Relic}
 Action = {
@@ -145,7 +145,9 @@ Action = {
 **`combat_hp_loss`**
 
 - At `Hook.BeforeCombatStart`, start one record per observed combat room, including event subrooms. At `Hook.BeforeSideTurnStart`, append a turn for each player side (including extra turns) or add the enemy list to the current turn. An empty list means no loss on the observed side; a missing fight is unknown.
+- Record the opening enemy count so the comparison can omit later spawns from native history’s ordered monster list.
 - At `Creature.CurrentHpChanged`, sum actual decreases in the player's current HP by immediate cause on each side, in first-seen order. Healing does not offset loss. Exclude pets, pre-turn setup, post-combat effects and the forced kill on abandonment. Keep the observed part of an interrupted turn.
+- In new fights, also append each signed change to current HP in observation order to one list per turn in `hp_changes`. Apply the same combat boundaries. An empty turn has an empty list.
 - Use the responsible model ID, the monster ID and executing move ID for a direct monster move, or null for an unknown cause. Do not infer a cause from a displayed intent.
 - Omit the field until a fight is observed. Released versions through 0.1.12 did not record combat HP loss by turn.
 
@@ -153,8 +155,8 @@ Action = {
 
 **`event_menus`**
 
-- At `EventModel.SetEventState`, record each new randomized menu at its room location in display order, including duplicate options. Exclude redraws, reconstructed rooms, fixed menus, changes to numeric amounts alone and menus already in `offers`. Omit the field until a menu is recorded. Released versions through 0.1.12 did not record it.
-- Set `chosen` to the option index at `EventOption.Chosen`, even if its reward is later skipped. Leave it absent until a choice is made.
+- At `EventModel.SetEventState`, record each ordinary event page’s options in display order, including duplicate options. Preserve single-option pages so history can distinguish forced steps. Record locked option indices without treating them as choices. Exclude finished pages, reconstructed rooms and menus covered by Ancient, Wongo or Relic Trader offers. Earlier recorders captured only randomized pages. Omit the field until a menu is recorded. Released versions through 0.1.12 did not record it.
+- Set `chosen` to the option index at `EventOption.Chosen`, even if its reward is later skipped. Leave it absent until a choice is made. Store the native history title key on selection to match dynamic titles to their page.
 - Option keys alone identify Endless Conveyor’s displayed dish or locked option, Colorful Philosophers’ colors, Tinker Time’s card types and riders, and Trial’s court choices.
 - Use `[option key, visible model ID]` for Ranwid’s potion and relic, Stone of All Time’s potion, Thermae Nonupeipe’s relic, the Museum of Torture display relic, and Slippery Bridge’s card. Other options on those menus use their key alone. The card ID does not distinguish upgrades, enchantments or deck copies.
 - Doll Room’s two reveal pages use relic IDs instead of localized doll titles. The Future of Potions uses only the displayed `[potion model ID, card type]` pairs. Reward rarity follows from the potion.
@@ -309,6 +311,7 @@ Inside `RewardsSet.Offer`, after `GenerateWithoutOffering`; concrete `CardReward
 `CardPileCmd.Add`, `RelicCmd.Obtain`, `PotionCmd.TryToProcure`, scoped to the source call
 
 - Existing entries, otherwise observation ordinal.
+- Mark direct potion grants started during active combat with `in_combat`. Combat records list potions consumed during that fight in `potion_uses`; an empty list means none. Native floor totals can also include post-victory use.
 - Alchemize, Entropic Brew and Delicate Frond are `grant` records using `effects` entries; distinguish failed acquisition.
 
 ### Permanent transformations

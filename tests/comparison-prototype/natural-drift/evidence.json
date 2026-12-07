@@ -1,0 +1,216 @@
+{
+  "seed": "NATURALDRIFT201",
+  "ascension": 10,
+  "advisor": "SpireAdvisor 1.2.0",
+  "model": "ironclad-4m-ema.pt",
+  "runs": [
+    {
+      "file": "1796629169.run",
+      "sha256": "1a7a929d279fde91b2dfba2bdd9c08832753fe09cdb13f79af293207dc1bc88b",
+      "win": true,
+      "floors": 49,
+      "neow": "WINGED_BOOTS",
+      "orobas": "DRIFTWOOD",
+      "boots_floors": [
+        28,
+        42
+      ],
+      "reloads": 0,
+      "reload_locations": [],
+      "rerolls": [
+        {
+          "floor": 19,
+          "before": [
+            "CARD.HOWL_FROM_BEYOND",
+            "CARD.TAUNT",
+            "CARD.TRUE_GRIT"
+          ],
+          "after": [
+            "CARD.INFERNO",
+            "CARD.ANGER",
+            "CARD.TRUE_GRIT"
+          ]
+        },
+        {
+          "floor": 27,
+          "before": [
+            "CARD.POMMEL_STRIKE",
+            "CARD.BODY_SLAM",
+            "CARD.EXPECT_A_FIGHT"
+          ],
+          "after": [
+            "CARD.ANGER",
+            "CARD.HEMOKINESIS",
+            "CARD.JUGGLING"
+          ]
+        },
+        {
+          "floor": 29,
+          "before": [
+            "CARD.WHIRLWIND",
+            "CARD.POMMEL_STRIKE",
+            "CARD.VICIOUS"
+          ],
+          "after": [
+            "CARD.DISMANTLE",
+            "CARD.POMMEL_STRIKE",
+            "CARD.THUNDERCLAP"
+          ]
+        },
+        {
+          "floor": 31,
+          "before": [
+            "CARD.STOMP",
+            "CARD.JUGGLING",
+            "CARD.HAVOC"
+          ],
+          "after": [
+            "CARD.BLOOD_WALL",
+            "CARD.BATTLE_TRANCE",
+            "CARD.BREAKTHROUGH"
+          ]
+        },
+        {
+          "floor": 35,
+          "before": [
+            "CARD.TWIN_STRIKE",
+            "CARD.MOLTEN_FIST",
+            "CARD.IRON_WAVE"
+          ],
+          "after": [
+            "CARD.TWIN_STRIKE",
+            "CARD.IRON_WAVE",
+            "CARD.ANGER"
+          ]
+        },
+        {
+          "floor": 39,
+          "before": [
+            "CARD.POMMEL_STRIKE",
+            "CARD.RAMPAGE",
+            "CARD.IRON_WAVE"
+          ],
+          "after": [
+            "CARD.STONE_ARMOR",
+            "CARD.BODY_SLAM",
+            "CARD.ARMAMENTS"
+          ]
+        },
+        {
+          "floor": 42,
+          "before": [
+            "CARD.SWORD_BOOMERANG",
+            "CARD.BLUDGEON",
+            "CARD.TREMBLE"
+          ],
+          "after": [
+            "CARD.UPPERCUT",
+            "CARD.ANGER",
+            "CARD.TWIN_STRIKE"
+          ]
+        },
+        {
+          "floor": 44,
+          "before": [
+            "CARD.DARK_EMBRACE",
+            "CARD.CRUELTY",
+            "CARD.FORGOTTEN_RITUAL"
+          ],
+          "after": [
+            "CARD.EXPECT_A_FIGHT",
+            "CARD.HAVOC",
+            "CARD.CINDER"
+          ]
+        },
+        {
+          "floor": 46,
+          "before": [
+            "CARD.POMMEL_STRIKE",
+            "CARD.FEEL_NO_PAIN",
+            "CARD.MOLTEN_FIST"
+          ],
+          "after": [
+            "CARD.THUNDERCLAP",
+            "CARD.FEEL_NO_PAIN",
+            "CARD.TREMBLE"
+          ]
+        }
+      ],
+      "interventions": [
+        {
+          "floor": 1,
+          "action": "ancient",
+          "detail": "WINGED_BOOTS/ARCANE_SCROLL/SILVER_CRUCIBLE -> WINGED_BOOTS"
+        },
+        {
+          "floor": 18,
+          "action": "ancient",
+          "detail": "ELECTRIC_SHRYMP/DRIFTWOOD/TOUCH_OF_OROBAS -> DRIFTWOOD"
+        },
+        {
+          "floor": 19,
+          "action": "reroll",
+          "detail": "REROLL"
+        }
+      ]
+    },
+    {
+      "file": "1796629186.run",
+      "sha256": "ea44e2d33699875920d60a826883d6459ba0b90cba5343f5397f49ed6953ddbf",
+      "win": true,
+      "floors": 49,
+      "neow": "WINGED_BOOTS",
+      "orobas": "ELECTRIC_SHRYMP",
+      "boots_floors": [
+        13,
+        41
+      ],
+      "reloads": 1,
+      "reload_locations": [
+        [
+          19,
+          "entry",
+          1
+        ]
+      ],
+      "rerolls": [],
+      "interventions": [
+        {
+          "floor": 1,
+          "action": "ancient",
+          "detail": "WINGED_BOOTS/ARCANE_SCROLL/SILVER_CRUCIBLE -> WINGED_BOOTS"
+        },
+        {
+          "floor": 3,
+          "action": "route",
+          "detail": "MapCoord (6, 3) -> MapCoord (5, 3); boots=False"
+        },
+        {
+          "floor": 18,
+          "action": "ancient",
+          "detail": "ELECTRIC_SHRYMP/DRIFTWOOD/TOUCH_OF_OROBAS -> ELECTRIC_SHRYMP"
+        },
+        {
+          "floor": 19,
+          "action": "save-quit",
+          "detail": "combat entry"
+        },
+        {
+          "floor": 19,
+          "action": "continue",
+          "detail": "loaded checkpoint"
+        }
+      ]
+    }
+  ],
+  "floor_4_coordinates": {
+    "driftwood": [
+      6,
+      3
+    ],
+    "electric_shrymp": [
+      5,
+      3
+    ]
+  }
+}

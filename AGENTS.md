@@ -2,6 +2,7 @@
 
 - English is authoritative except for Workshop pages, where Chinese is authoritative. Edit only authoritative documents unless preparing a release.
 - Update only relevant documents. Omit filler and obvious, implied or repeated information.
+- For each chat working on the run comparison UI, leave a fresh game inspection open on the [two A10 replays](tests/comparison-prototype/README.md#reproduce-screenshots) with the left dropdown expanded. Use `check-comparison-ui.ps1 -Scenario millisecond-replay -FixtureDir tests/comparison-prototype/millisecond-replay/histories -KeepOpen` to replace the previous inspection.
 
 ## Design decisions
 

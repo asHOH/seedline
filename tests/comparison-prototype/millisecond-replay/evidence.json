@@ -1,0 +1,97 @@
+{
+  "seed": "BOOTSCOMPASS197",
+  "ascension": 10,
+  "advisor": "SpireAdvisor 1.2.0",
+  "model": "ironclad-4m-ema.pt",
+  "model_sha256": "843acad778268cac5f5c5afe5c0c412d9ae7fd4c30ac6397b58d4082a114fc17",
+  "recorder_dll_sha256": "683fcc3cad6ee1d7f25374499d2bef1bc6e159235273dd1ed1dccc8f086deeae",
+  "runs": [
+    {
+      "name": "Compass",
+      "file": "1796580527.run",
+      "sha256": "f127e651737088f122eababab55505a1656384c83f1c9ea3ab2e8c4c7c3a3fdd",
+      "elapsed_ms": 172124,
+      "floors": 51,
+      "win": true,
+      "ascension": 10,
+      "reloads": 0,
+      "invalid_replies": 0,
+      "ancient_selections": [
+        {
+          "target": "WINGED_BOOTS",
+          "suggested": 0,
+          "selected": 0
+        },
+        {
+          "target": "GOLDEN_COMPASS",
+          "suggested": 2,
+          "selected": 3
+        }
+      ],
+      "route_interventions": [],
+      "final_boss": "ENCOUNTER.AEONGLASS_BOSS"
+    },
+    {
+      "name": "Cocoa",
+      "file": "1796580546.run",
+      "sha256": "2a3119abd8f9d20363dede4d0192fb136503e1d6f1f5abe0190c78443daac2a5",
+      "elapsed_ms": 177373,
+      "floors": 49,
+      "win": true,
+      "ascension": 10,
+      "reloads": 0,
+      "invalid_replies": 0,
+      "ancient_selections": [
+        {
+          "target": "WINGED_BOOTS",
+          "suggested": 0,
+          "selected": 0
+        },
+        {
+          "target": "VERY_HOT_COCOA",
+          "suggested": 2,
+          "selected": 1
+        }
+      ],
+      "route_interventions": [
+        {
+          "floor": 18,
+          "recommended": [
+            3,
+            1
+          ],
+          "selected": [
+            2,
+            1
+          ],
+          "roomType": "Monster"
+        },
+        {
+          "floor": 34,
+          "recommended": [
+            1,
+            1
+          ],
+          "selected": [
+            6,
+            1
+          ],
+          "roomType": "Monster"
+        },
+        {
+          "floor": 40,
+          "recommended": [
+            5,
+            7
+          ],
+          "selected": [
+            6,
+            7
+          ],
+          "roomType": "Treasure"
+        }
+      ],
+      "final_boss": "ENCOUNTER.AEONGLASS_BOSS"
+    }
+  ]
+}

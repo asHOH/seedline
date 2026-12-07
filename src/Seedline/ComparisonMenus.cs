@@ -19,7 +19,7 @@ internal static class ComparisonMenus
     private static void Postfix(EventModel __instance)
     {
         var options = __instance.CurrentOptions;
-        if (options.Count == 0 || !IsRandomizedPage(__instance) || ComparisonRecorder.Run(__instance.Owner!) is not { } run ||
+        if (options.Count == 0 || __instance is AncientEventModel or WelcomeToWongos or RelicTrader || ComparisonRecorder.Run(__instance.Owner!) is not { } run ||
             ComparisonLifecycle.IsReconstructing(run) || ComparisonLifecycle.Location(run) is not { } at) return;
         var values = new JsonArray();
         if (__instance is TheFutureOfPotions future)
@@ -39,7 +39,7 @@ internal static class ComparisonMenus
                         option.HoverTips.FirstOrDefault()?.CanonicalModel,
                     _ => null
                 };
-                if (__instance is DollRoom && visible != null) values.Add(visible.Id.ToString());
+                if (__instance is DollRoom && visible is RelicModel) values.Add(visible.Id.ToString());
                 else if (visible is RelicModel or PotionModel || (__instance is SlipperyBridge && visible is CardModel))
                     values.Add(new JsonArray(key, visible.Id.ToString()));
                 else values.Add(key);
@@ -47,22 +47,19 @@ internal static class ComparisonMenus
         }
         var menu = RunCheckpoints.Require(run).Comparison.RecordMenu(at, values);
         for (var i = 0; i < options.Count; i++)
-            choices.AddOrUpdate(options[i], new(menu, i));
+        {
+            if (options[i].IsLocked)
+                (menu["locked"] ??= new JsonArray()).AsArray().Add(i);
+            else choices.AddOrUpdate(options[i], new(menu, i));
+        }
     }
-
-    private static bool IsRandomizedPage(EventModel source) => source switch
-    {
-        TheFutureOfPotions or RanwidTheElder or EndlessConveyor or ColorfulPhilosophers or StoneOfAllTime or SlipperyBridge or ThermaeNonupeipe => true,
-        MuseumOfTorture => source.Description?.LocEntryKey == "MUSEUM_OF_TORTURE.pages.DISPLAY.description",
-        TinkerTime => source.Description?.LocEntryKey is "TINKER_TIME.pages.CHOOSE_CARD_TYPE.description" or "TINKER_TIME.pages.CHOOSE_RIDER.description",
-        Trial => source.Description?.LocEntryKey == "TRIAL.trialFormat",
-        DollRoom => source.Description?.LocEntryKey is "DOLL_ROOM.pages.TAKE_SOME_TIME.description" or "DOLL_ROOM.pages.EXAMINE.description",
-        _ => false
-    };
 
     internal static void Chosen(EventOption option)
     {
         if (!option.IsLocked && !option.WasChosen && choices.TryGetValue(option, out var choice))
+        {
             choice.Menu["chosen"] = choice.Index;
+            choice.Menu["history_key"] = option.HistoryName.LocEntryKey;
+        }
     }
 }

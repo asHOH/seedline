@@ -42,6 +42,8 @@ public static partial class Checks
         await Hook.BeforeCombatStart(run, combat);
         var state = RunCheckpoints.Require(run).Comparison;
         JsonNode Record() => state.ToJson()["combat_hp_loss"]![0]!;
+        Assert((int)Record()["initial_count"]! == combat.Enemies.Count && combat.Enemies.Count > 0,
+            "combat start records the opening enemy count before later summons");
         Assert(Record()["at"]!.ToJsonString() == "[0,0,1]" && Record()["turns"]!.AsArray().Count == 0,
             "HP history distinguishes the event's combat subroom before either side starts");
 
@@ -64,6 +66,9 @@ public static partial class Checks
         Assert(Record()["turns"]!.ToJsonString() ==
             """[[[]],[[["CARD.BLOODLETTING",6],["POWER.THORNS_POWER",2],["POWER.POISON_POWER",2]]]]""",
             $"HP history preserves a zero-loss extra-turn boundary and immediate nested effects, without subtracting healing: {Record()}");
+
+        Assert(Record()["hp_changes"]!.ToJsonString() == "[[],[-3,2,-3,-2,-2]]",
+            "turn changes retain repeated hits and intervening healing in observation order");
 
         combat.CurrentSide = CombatSide.Enemy;
         await Hook.BeforeSideTurnStart(combat, CombatSide.Enemy, combat.Enemies);
