@@ -144,6 +144,7 @@ public static class Probe
             if (!manual && scenario == "localized")
             {
                 Check(chinese, "Chinese selected in game settings");
+                Check(Has("NoSL") && Has("SL 1"), "Chinese selectors preserve SL notation");
                 var partner = picks.Single(p => p.Name == "RightRun");
                 bool Has(string value) => Descendants(screen).OfType<Label>().Any(l => l.Text == value && l.IsVisibleInTree());
                 Check(Has(Local("", "对局对比", "對局對比")) && Has(Local("", "遗物", "遺物")) &&
@@ -157,9 +158,11 @@ public static class Probe
                 await Screenshot("chinese-selector");
                 single.EmitSignal(Button.SignalName.Pressed); await Delay(.4);
                 Check(partner.Selected == -1 && Has(Local("", "对局详情", "對局詳情")), "Chinese single-run inspection");
-                var combat = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_1");
+                var combat = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_1_1");
                 Move(combat.GetGlobalRect().GetCenter()); await Delay(.5);
                 Check(Descendants(Tree.Root).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text.EndsWith(" 回合")), "Chinese combat turn count");
+                var room = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.IsVisibleInTree() && c.Name == "RoomPanel0");
+                Check(Descendants(room).OfType<Label>().Any(l => l.Text == "SL 1"), "Chinese checkpoint preserves SL notation");
                 await Screenshot("chinese-room");
                 await Finish(history); return;
             }
@@ -897,7 +900,7 @@ public static class Probe
             Aligned("duration minutes colon", duration.GetChild<Label>(3));
             Aligned("ascension", cells.GetNode<Control>("AscensionBadge"));
             Aligned("clock", cells.GetNode<Control>("Duration").GetChild<Control>(0));
-            if (cells.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text is "NoSL" or "无SL" or "無SL" || l.Text.StartsWith("SL ")) is { } reloads)
+            if (cells.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text == "NoSL" || l.Text.StartsWith("SL ")) is { } reloads)
                 Aligned("SL status", reloads);
         }
         Check(dots.Count(t => t.Texture != null) == 1 && dots[picker.Selected + (picker.Name == "RightRun" ? 1 : 0)].Texture == picker.GetThemeIcon("radio_checked", "PopupMenu") &&

@@ -448,6 +448,8 @@ internal sealed partial class RunComparisonScreen
         Deck(b, 1, decks, inventory.CardSlots, second);
     }
 
+    private static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
+
     private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, SavedRun? other, bool showAscension)
     {
         if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
@@ -456,7 +458,7 @@ internal sealed partial class RunComparisonScreen
         var duration = ms.HasValue ? TimeSpan.FromMilliseconds(ms.Value) : TimeSpan.FromSeconds(run.History.RunTime);
         yield return ("timer_icon", duration.ToString(ms.HasValue ? @"h\:mm\:ss\.f" : @"h\:mm\:ss"), "Duration");
         if ((int?)run.Json["seedline_comparison"]?["reloads"] is { } count)
-            yield return ("", count == 0 ? Comparison("NoSL") : Comparison("SL {0}", count), "");
+            yield return ("", ReloadLabel(count), "");
         if (showAscension)
             yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");
         if (other != null && run.History.GameMode != other.History.GameMode) yield return ("", Comparison(run.History.GameMode.ToString()), "");
