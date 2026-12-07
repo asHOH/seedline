@@ -25,7 +25,7 @@ internal static class RunComparisonInventory
         static Side Read(JsonObject run)
         {
             var cards = FinalCopies(run, "deck").Concat(CardLosses(run, int.MaxValue)).ToArray();
-            return new(FinalRelics(run), cards, DeckHistory(run, cards), true);
+            return new(WithLostRelics(run, FinalCopies(run, "relics"), int.MaxValue), cards, DeckHistory(run, cards), true);
         }
         var left = Read(a);
         if (b == null) return InSavedOrder(left, null);
@@ -45,7 +45,8 @@ internal static class RunComparisonInventory
         {
             if (entry == null) return new([], [], [], false);
             var cards = entry.Deck.Select(c => new Copy(c)).Concat(CardLosses(run, entry.Floor)).ToArray();
-            return new(entry.Relics.Select(r => new Copy(r)).ToArray(), cards, DeckHistory(run, cards, entry.Floor), true);
+            var relics = WithLostRelics(run, entry.Relics.Select(r => new Copy(r)), entry.Floor);
+            return new(relics, cards, DeckHistory(run, cards, entry.Floor), true);
         }
         return InSavedOrder(Read(a, entryA), b == null ? null : Read(b, entryB));
     }
@@ -60,14 +61,14 @@ internal static class RunComparisonInventory
     private static IEnumerable<Copy> FinalCopies(JsonObject run, string key) =>
         (run["players"]?[0]?[key] as JsonArray ?? []).Select(value => new Copy(value!));
 
-    private static Copy[] FinalRelics(JsonObject history)
+    private static Copy[] WithLostRelics(JsonObject history, IEnumerable<Copy> held, int beforeFloor)
     {
-        var copies = FinalCopies(history, "relics").ToList();
+        var copies = held.ToList();
         var relicFloors = new Dictionary<string, int>();
         int floor = 0;
         foreach (var point in history["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()))
         {
-            floor++;
+            if (++floor >= beforeFloor) break;
             var stats = point?["player_stats"]?[0];
             foreach (var choice in stats?["relic_choices"] as JsonArray ?? [])
                 if ((bool?)choice?["was_picked"] == true) relicFloors[(string)choice["choice"]!] = floor;

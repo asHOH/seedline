@@ -131,7 +131,7 @@ internal sealed partial class RunComparisonScreen
                 beltWidth = belt.GetCombinedMinimumSize().X;
             }
             else if (slots != null) line.AddChild(new Control { CustomMinimumSize = new(beltWidth, 0) });
-            if (reloads > 0) line.AddChild(Text($"↻ {reloads}", 17, Gold));
+            if (reloads > 0) line.AddChild(Text($"SL {reloads}", 17, Muted));
             if (duration != null) line.AddChild(Duration(duration, span));
             yield return (kind, line);
         }

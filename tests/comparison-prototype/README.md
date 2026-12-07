@@ -8,6 +8,10 @@ Room details show entry HP and gold, [signed HP and max-HP changes](boots-compas
 
 ## Real records
 
+Two Ironclad A10 wins on `NATURALDRIFT201` used native relic offers. Both took Winged Boots at Neow and diverged on floor 4. At [Orobas on floor 18](natural-drift/orobas.png), the left run took Driftwood and the right took Electric Shrymp. Hover floor 19 to see [the original and rerolled card offers](natural-drift/rerolled-reward.png) on the left and [SL 1 at the combat entry](natural-drift/checkpoint-reload.png) on the right. The right run exited and continued from its saved checkpoint. The left never reloaded. Both won on floor 49. [Run hashes, choices, Boots uses and all nine rerolls](natural-drift/evidence.json).
+
+Open these two runs with `-Scenario natural-drift -FixtureDir tests/comparison-prototype/natural-drift/histories -KeepOpen`. For a recorded relic loss, the entry-inventory pair shows [Bowler Hat on floor 48](entry-inventory/entry-lost-relic.png), one floor after its trade.
+
 SpireAdvisor 1.2.0 played both Ironclad A7 runs on `SEEDLINEIRONCLADFAST3`, using Seedline 0.1.10 and game v0.114.0/a7b9a9c0. Run A followed its recommendations. Run B substituted four reachable, same-room-type route choices. Both won at floor 48 without reloads.
 
 | Run | Cards | Relics | Offers |

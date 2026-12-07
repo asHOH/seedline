@@ -260,6 +260,36 @@ public static class Probe
                     $"{fps:F1} FPS measured over {timer.Elapsed.TotalSeconds:F1}s ({(Tree.Root.HasFocus() ? "focused" : "background")}, engine cap {Engine.MaxFps})"));
                 return;
             }
+            if (scenario == "natural-drift")
+            {
+                var runs = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
+                var records = runs.Select(r => r["seedline_comparison"]!.AsObject()).ToArray();
+                Check(runs.All(r => (int)r["ascension"]! == 10 && (string?)r["seed"] == (string?)runs[0]["seed"]),
+                    "both histories are A10 runs on the same seed");
+                int Floor(int side, int act, int index) => runs[side]["map_point_history"]!.AsArray().Take(act).Sum(a => a!.AsArray().Count) + index + 1;
+                async Task<Control> Visit(int side, int act, int index, string shot)
+                {
+                    var column = RunComparisonData.RouteColumns(runs[0], runs[1], act).Single(c => (side == 0 ? c.A : c.B) == index);
+                    var name = column.Shared ? $"SharedMap_{act}_{column.Index}" : $"MapHover{side}_{act}_{index}";
+                    await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == name), shot);
+                    return Descendants(Tree.Root).OfType<Control>().Single(c => c.Name == $"RoomPanel{side}" && c.IsVisibleInTree());
+                }
+                await Screenshot("overview");
+                await Visit(0, 1, 0, "orobas");
+                var reroll = records[0]["offers"]!.AsArray().First(o => (string?)o!["state"] == "rerolled")!;
+                var at = reroll["at"]!;
+                var reward = await Visit(0, (int)at[0]!, (int)at[1]!, "rerolled-reward");
+                Check(Descendants(reward).OfType<Control>().Any(c => c.AccessibilityName == "Rerolled"),
+                    "the Driftwood reward shows the reroll arrow");
+                var reload = records[1]["reload_locations"]!.AsArray().Single()!;
+                int floor = (int)reload[0]!;
+                var acts = runs[1]["map_point_history"]!.AsArray();
+                int act = Enumerable.Range(0, acts.Count).Single(i => floor >= Floor(1, i, 0) && floor < Floor(1, i + 1, 0));
+                var room = await Visit(1, act, floor - Floor(1, act, 0), "checkpoint-reload");
+                Check((int?)records[0]["reloads"] == 0 && (int?)records[1]["reloads"] == 1 &&
+                    Descendants(room).OfType<Label>().Any(l => l.Text == "SL 1"), "one real Continue is labeled SL 1 at its saved checkpoint");
+                await Finish(history); return;
+            }
             if (scenario == "boots-branch")
             {
                 var map = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_6");
@@ -375,6 +405,21 @@ public static class Probe
                 ClickControl(Named("InventoryFloor")); await Delay(.3);
                 Check(!marker.Visible && Descendants(screen).OfType<Label>().Count(l => l.Text == "Final") == 1 &&
                     ((Label)Named("DeckCount0")).Text == histories[0]["players"]![0]!["deck"]!.AsArray().Count.ToString(), "final inventory resets the checkpoint view");
+                if (scenario == "entry-inventory")
+                {
+                    var cols = RunComparisonData.RouteColumns(histories[0], histories[1], 2);
+                    foreach (var (index, lost) in new[] { (11, false), (12, true) })
+                    {
+                        var col = cols.Single(c => c.B == index);
+                        ClickControl(Named(col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}")); await Delay(.5);
+                        var hat = Named("Relic1_BOWLER_HAT");
+                        var held = Descendants(Named("RelicSlots1")).OfType<NRelic>().Count(r => r.GetParent<Control>().Modulate.A == 1);
+                        Check(Math.Abs(hat.Modulate.A - (lost ? .2f : 1f)) < .01f &&
+                            ((Label)Named("RelicsCount1")).Text == held.ToString(), "Bowler Hat fades only after the trade and is excluded from the held count");
+                        Move(new(20, 20)); await Delay(.3);
+                    }
+                    await Screenshot("entry-lost-relic");
+                }
                 await Finish(history); return;
             }
             if (scenario == "sweep")
@@ -878,7 +923,7 @@ public static class Probe
         Move(Floor(1).GetGlobalRect().GetCenter()); await Delay(.5);
         Check(Descendants(Room()).OfType<Button>().Any(c => c.Name == "HpHistoryToggle"), "a healing-only room has an HP history disclosure");
         await Hover(Floor(8), "reload-checkpoint");
-        Check(Descendants(Room()).OfType<Label>().Any(l => l.Text == "↻ 1"), "floor nine shows the entry reload");
+        Check(Descendants(Room()).OfType<Label>().Any(l => l.Text == "SL 1"), "floor nine shows the entry reload");
         await Hover(Floor(7), "checkpoint-belts");
         var room = Room();
         var labels = Descendants(room).OfType<Label>().Select(l => l.Text).ToArray();

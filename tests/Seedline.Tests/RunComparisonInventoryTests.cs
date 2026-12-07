@@ -36,6 +36,28 @@ public class RunComparisonInventoryTests
             RunComparisonInventory.Final(b, null).Left.Cards);
 
     [Fact]
+    public void LostRelicAppearsAfterTheTradeWithoutChangingTheHeldCount()
+    {
+        var h = History("relic");
+        var points = h["map_point_history"]![0]!.AsArray();
+        void Floor(JsonObject stats) => points.Add(new JsonObject { ["player_stats"] = new JsonArray(stats) });
+        Floor(new JsonObject { ["relic_choices"] = new JsonArray(new JsonObject { ["choice"] = "RELIC.BOWLER_HAT", ["was_picked"] = true }) });
+        Floor(new JsonObject { ["relics_removed"] = new JsonArray("RELIC.BOWLER_HAT") });
+        JsonObject Held(string id, int floor) => new() { ["id"] = id, ["floor_added_to_deck"] = floor };
+        var trade = new CheckpointInventory(2, "entry", [], [Held("RELIC.BOWLER_HAT", 1)]);
+        var after = new CheckpointInventory(3, "entry", [], [Held("RELIC.LANTERN", 2)]);
+        var view = RunComparisonInventory.AtEntry(h, trade, h, after);
+        Assert.Null(Assert.Single(view.Left.Relics).Lost);
+        Assert.Equal(1, view.Right!.RelicCount);
+        var lost = view.Right.Relics[0];
+        Assert.Equal("RELIC.BOWLER_HAT", (string?)lost.Value["id"]);
+        Assert.Equal(1, (int?)lost.Value["floor_added_to_deck"]);
+        Assert.Equal(2, lost.Lost);
+        Assert.Null(view.Right.Relics[1].Lost);
+        Assert.Null(view.RelicSlots[1].A);
+    }
+
+    [Fact]
     public void EntryDeckFoldsEqualCopiesInFirstSeenOrderButKeepsSavedVariants()
     {
         var upgraded = Card("upgraded");

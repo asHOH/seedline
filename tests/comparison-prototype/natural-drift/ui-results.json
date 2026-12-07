@@ -1,0 +1,23 @@
+{
+  "status": "passed",
+  "error": null,
+  "checks": [
+    "rendered game",
+    "loaded the real histories for this scenario",
+    "history entry button visible",
+    "comparison reuses the native Share button and label",
+    "comparison entry uses a green native button with no disabled slash",
+    "comparison entry enlarged and share arrow removed",
+    "the comparison button and label scale up 20% from the bottom right",
+    "history-entry screenshot",
+    "both histories are A10 runs on the same seed",
+    "overview screenshot",
+    "orobas screenshot",
+    "rerolled-reward screenshot",
+    "the Driftwood reward shows the reroll arrow",
+    "checkpoint-reload screenshot",
+    "one real Continue is labeled SL 1 at its saved checkpoint",
+    "comparison left open for manual inspection",
+    "interactive screenshot"
+  ]
+}
