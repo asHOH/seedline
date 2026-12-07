@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
@@ -54,7 +55,8 @@ internal sealed partial class RunComparisonScreen
     private readonly Godot.Button swap = Button("", "SwapRuns");
     private readonly List<MapNode> maps = [];
     private readonly List<ItemNode> items = [];
-    private (int Act, int Slot)? selectedRoom;
+    private sealed record SelectedRoom(int Act, int Slot, int? FloorA, int? FloorB);
+    private SelectedRoom? selectedRoom;
     private readonly RouteSelectionFrame selectionFrame = new() { Name = "RouteSelection", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
     private readonly VBoxContainer body = new();
     private readonly VBoxContainer routes = Column(8);
@@ -217,8 +219,6 @@ internal sealed partial class RunComparisonScreen
         picker.AddThemeConstantOverride("icon_max_width", 28);
         picker.Menu.AddThemeStyleboxOverride("panel", Panel(Ink, new Color("526170")));
         root.AddChild(picker.Menu);
-        picker.Menu.AddChild(picker.Scroll);
-        picker.Scroll.AddChild(picker.Rows);
         picker.Disabled = runs.Count == 1;
         picker.Pressed += () =>
         {
@@ -226,17 +226,17 @@ internal sealed partial class RunComparisonScreen
             (picker == left ? right : left).Menu.Hide();
             var opposite = picker == left ? right.Selected : left.Selected;
             string? previousDate = null;
-            var rows = new List<HBoxContainer>();
+            var columns = new MenuColumns();
             if (picker == right)
                 picker.AddOption(SingleRun, SingleRunLabel, false, accent).AddChild(Text(SingleRunLabel, 22, Muted));
             foreach (var (run, i) in runs.Select((run, i) => (run, i)))
             {
                 var date = Date(run.History);
                 var details = picker.AddOption(i, $"{date} · {Result(run.History)}", i == opposite, accent);
-                rows.Add(details);
                 Control portrait = CharacterIcon(run.History) is { } character ? Icon(character, "") : new Control();
                 portrait.Name = "Character";
                 details.AddChild(portrait);
+                columns.Portrait.Add(portrait);
                 var dateCell = Row(0);
                 dateCell.Name = "RunDate";
                 details.AddChild(dateCell);
@@ -245,36 +245,23 @@ internal sealed partial class RunComparisonScreen
                 var prefix = Text(previousDate?.StartsWith(year, StringComparison.Ordinal) == true ? "" : year, 22, color);
                 prefix.Name = "Year";
                 dateCell.AddChild(prefix);
+                columns.Year.Add(prefix);
                 var day = Text(previousDate == date[..10] ? "" : date[5..10], 22, color);
                 day.Name = "MonthDay";
                 dateCell.AddChild(day);
+                columns.Day.Add(day);
                 previousDate = date[..10];
-                var timestamp = MenuTime(date[10..], 22, color);
+                var timestamp = MenuTime(date[10..], 22, color, columns.Clock);
                 dateCell.AddChild(timestamp);
                 details.AddChild(AscensionBadge(run.History.Ascension.ToString()));
-                Summary(run, runs.ElementAtOrDefault(opposite), color, details, menuRow: true);
+                Summary(run, runs.ElementAtOrDefault(opposite), color, details, columns);
             }
-            foreach (var path in new[] { "Character", "RunDate/Year", "RunDate/MonthDay", "RunDate/Time/Part0", "RunDate/Time/Part1",
-                "Outcome", "Duration/Time/Part0", "Duration/Time/Part1", "Duration/Time/Part2" })
-            {
-                var cells = rows.Select(row => row.GetNode<Control>(path)).ToArray();
-                var width = cells.Max(cell => cell.GetCombinedMinimumSize().X);
-                foreach (var cell in cells) cell.CustomMinimumSize = new(width, cell.CustomMinimumSize.Y);
-            }
-            var height = Math.Min(picker.Rows.GetCombinedMinimumSize().Y + 12, root.Size.Y / 2);
-            picker.Menu.GlobalPosition = picker.GlobalPosition + new Vector2(0, picker.Size.Y);
-            picker.Menu.Size = new(picker.Size.X, height);
+            columns.Align();
             menuBackdrop.MoveToFront();
             menuBackdrop.Show();
-            picker.Menu.MoveToFront();
-            picker.Menu.Show();
-            picker.Scroll.EnsureControlVisible(picker.Rows.GetChild<Control>(picker.Selected + (picker == right ? 1 : 0)));
+            picker.OpenMenu(root.Size.Y / 2);
         };
-        picker.Menu.Hidden += () =>
-        {
-            menuBackdrop.Hide();
-            foreach (var child in picker.Rows.GetChildren()) { picker.Rows.RemoveChild(child); child.QueueFree(); }
-        };
+        picker.Menu.Hidden += menuBackdrop.Hide;
         column.AddChild(picker);
         summary.Name = "RunSummary";
         AttachSummary(picker, summary);
@@ -362,25 +349,27 @@ internal sealed partial class RunComparisonScreen
         RenderInventory(a, b);
     }
 
-    private void RenderInventory(SavedRun a, SavedRun? b, int? floorA = null, int? floorB = null)
+    private void RenderInventory(SavedRun a, SavedRun? b)
     {
         ResetHighlights();
         items.Clear();
         foreach (var child in body.GetChildren()) { body.RemoveChild(child); child.QueueFree(); }
-        var atEntry = selectedRoom != null;
-        if (!atEntry) selectionFrame.Clear();
-        var first = a.Entry(floorA);
-        var second = b?.Entry(floorB);
+        var selected = selectedRoom;
+        var inventory = selected == null ? RunComparisonInventory.Final(a.Json, b?.Json)
+            : RunComparisonInventory.AtEntry(a.Json, a.Entry(selected.FloorA), b?.Json, b?.Entry(selected.FloorB));
+        var first = inventory.Left;
+        var second = inventory.Right;
         Control progress;
-        if (!atEntry)
+        if (selected == null)
         {
+            selectionFrame.Clear();
             var final = Text("Final", 34, Colors.White);
             final.HorizontalAlignment = HorizontalAlignment.Center;
             progress = final;
         }
         else
         {
-            var floors = string.Join(" / ", new[] { floorA, floorB }.OfType<int>().Distinct());
+            var floors = string.Join(" / ", new[] { selected.FloorA, selected.FloorB }.OfType<int>().Distinct());
             var heading = new Godot.Button
             {
                 Name = "InventoryFloor", Text = floors, AccessibilityName = $"Floor {floors}, show final inventory",
@@ -394,29 +383,28 @@ internal sealed partial class RunComparisonScreen
             heading.Pressed += () => { selectedRoom = null; RenderInventory(a, b); };
             progress = heading;
 
-            if (first == null || b != null && second == null)
+            if (!first.Recorded || second is { Recorded: false })
             {
                 var notes = Row(0);
                 body.AddChild(notes);
-                foreach (var (floor, entry, color) in new[] { (floorA, first, Gold), (floorB, second, Blue) })
+                AddNote(selected.FloorA, first, Gold);
+                if (second != null) AddNote(selected.FloorB, second, Blue);
+                void AddNote(int? floor, RunComparisonInventory.Side side, Color color)
                 {
-                    if (b == null && color == Blue) continue;
-                    var note = Text(floor == null ? "No node" : entry == null ? "Entry not recorded" : "", 22, color);
+                    var note = Text(floor == null ? "No node" : !side.Recorded ? "Entry not recorded" : "", 22, color);
                     note.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                     note.HorizontalAlignment = HorizontalAlignment.Center;
                     notes.AddChild(note);
                 }
             }
         }
-        if (!atEntry && (Floors(a.History) == 0 || b != null && Floors(b.History) == 0))
+        if (selected == null && (Floors(a.History) == 0 || b != null && Floors(b.History) == 0))
         {
             var last = Pair();
             body.AddChild(last);
             UnvisitedStart(last, a, 0, BeltBackground);
             if (b != null) UnvisitedStart(last, b, 1, BeltBackground);
         }
-        var relicCount = atEntry ? first?.Relics.Length : a.History.Players[0].Relics.Count();
-        var deckCount = atEntry ? first?.Deck.Length : a.History.Players[0].Deck.Count();
         GridContainer? solo = null;
         if (b == null)
         {
@@ -447,27 +435,16 @@ internal sealed partial class RunComparisonScreen
             else body.AddChild(row);
             return row;
         }
-        var relics = Section("Relics", relicCount, progress);
-        var relicSlots = atEntry ? Positions(first?.Relics.Length ?? 0, second?.Relics.Length ?? 0)
-            : b == null ? Positions(RunComparisonInventory.Inventory(a.Json, "relic").Length, 0)
-            : RunComparisonInventory.Align(a.Json, b.Json, "relic");
-        Relics(a, 0, Gold, relics, relicSlots, atEntry ? first?.Relics ?? [] : null);
-        var decks = Section("Deck", deckCount);
-        RunComparisonInventory.Copy[] Cards(SavedRun run, CheckpointInventory? entry) => atEntry
-            ? RunComparisonInventory.EntryDeck(run.Json, entry) : RunComparisonInventory.Inventory(run.Json, "card");
-        var cardsA = Cards(a, first);
-        var cardsB = b == null ? [] : Cards(b, second);
-        var cardSlots = atEntry ? RunComparisonInventory.EntryCardSlots(cardsA, cardsB) : RunComparisonInventory.AlignCards(a.Json, b?.Json);
-        Deck(a, 0, decks, cardSlots, cardsA, atEntry ? floorA : null);
-        if (b == null) return;
-        relics.AddChild(InventoryHeading("Relics", relicCount, atEntry ? second?.Relics.Length : b.History.Players[0].Relics.Count(), progress));
-        Relics(b, 1, Blue, relics, relicSlots, atEntry ? second?.Relics ?? [] : null);
-        decks.AddChild(InventoryHeading("Deck", deckCount, atEntry ? second?.Deck.Length : b.History.Players[0].Deck.Count()));
-        Deck(b, 1, decks, cardSlots, cardsB, atEntry ? floorB : null);
+        var relics = Section("Relics", first.RelicCount, progress);
+        var decks = Section("Deck", first.DeckCount);
+        Relics(a, 0, relics, inventory.RelicSlots, first.Relics);
+        Deck(a, 0, decks, inventory.CardSlots, first);
+        if (b == null || second == null) return;
+        relics.AddChild(InventoryHeading("Relics", first.RelicCount, second.RelicCount, progress));
+        Relics(b, 1, relics, inventory.RelicSlots, second.Relics);
+        decks.AddChild(InventoryHeading("Deck", first.DeckCount, second.DeckCount));
+        Deck(b, 1, decks, inventory.CardSlots, second);
     }
-
-    private static RunComparisonInventory.Slot[] Positions(int left, int right) =>
-        Enumerable.Range(0, Math.Max(left, right)).Select(i => new RunComparisonInventory.Slot(i < left ? i : null, i < right ? i : null)).ToArray();
 
     private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, SavedRun? other, bool showAscension)
     {
@@ -490,24 +467,41 @@ internal sealed partial class RunComparisonScreen
         picker.Icon = history == null ? null : CharacterIcon(history);
     }
 
-    private static void Summary(SavedRun run, SavedRun? other, Color color, HBoxContainer metrics, bool menuRow = false)
+    private sealed class MenuColumns
+    {
+        internal readonly List<Control> Portrait = [], Year = [], Day = [], Outcome = [];
+        internal readonly List<Control>[] Clock = [[], []], Duration = [[], [], []];
+
+        internal void Align()
+        {
+            List<Control>[] columns = [Portrait, Year, Day, .. Clock, Outcome, .. Duration];
+            foreach (var cells in columns)
+            {
+                var width = cells.Max(cell => cell.GetCombinedMinimumSize().X);
+                foreach (var cell in cells) cell.CustomMinimumSize = new(width, cell.CustomMinimumSize.Y);
+            }
+        }
+    }
+
+    private static void Summary(SavedRun run, SavedRun? other, Color color, HBoxContainer metrics, MenuColumns? columns = null)
     {
         metrics.Visible = true;
         var outcome = metrics;
-        if (menuRow)
+        if (columns != null)
         {
             outcome = Row(metrics.GetThemeConstant("separation"));
             outcome.Name = "Outcome";
             metrics.AddChild(outcome);
+            columns.Outcome.Add(outcome);
         }
         outcome.AddChild(ResultLabel(run.History));
-        foreach (var (icon, value, hint) in SelectorMetrics(run, other, !menuRow && other != null && run.History.Ascension != other.History.Ascension))
+        foreach (var (icon, value, hint) in SelectorMetrics(run, other, columns == null && other != null && run.History.Ascension != other.History.Ascension))
         {
             Control cell = icon switch
             {
                 "" => Text(value, 22, color),
                 "top_bar_ascension" => AscensionBadge(value),
-                _ => Metric(icon, value, hint, color, menuRow && icon == "timer_icon")
+                _ => Metric(icon, value, hint, color, icon == "timer_icon" ? columns?.Duration : null)
             };
             if (icon == "timer_icon") cell.Name = "Duration";
             (icon == "top_bar_floor" ? outcome : metrics).AddChild(cell);
@@ -574,10 +568,11 @@ internal sealed partial class RunComparisonScreen
             canvas.AddChild(hover);
             void SelectEntry()
             {
-                selectedRoom = selectedRoom == (act, slot) ? null : (act, slot);
-                PlaceFrame();
                 var col = columns[slot];
-                RenderInventory(a, b, col.A is int x ? Floor(a, x) : null, col.B is int y ? Floor(b!, y) : null);
+                var room = new SelectedRoom(act, slot, col.A is int x ? Floor(a, x) : null, col.B is int y ? Floor(b!, y) : null);
+                selectedRoom = selectedRoom == room ? null : room;
+                PlaceFrame();
+                RenderInventory(a, b);
                 body.GetParent<ScrollContainer>().ScrollVertical = 0;
             }
             hover.GuiInput += input =>
@@ -752,10 +747,9 @@ internal sealed partial class RunComparisonScreen
 
     private static Player Owner(SavedRun run) => Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character), UnlockState.all, run.History.Players[0].Id);
 
-    private void Relics(SavedRun run, int side, Color color, HBoxContainer row, RunComparisonInventory.Slot[] slots, JsonObject[]? checkpoint)
+    private void Relics(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.Copy[] saved)
     {
         var column = InventoryColumn(row);
-        var saved = checkpoint?.Select(v => new RunComparisonInventory.Copy(v)).ToArray() ?? RunComparisonInventory.Inventory(run.Json, "relic");
         var flow = new GridContainer { Name = $"RelicSlots{side}", Columns = 11 };
         if (right.Selected == SingleRun) flow.CustomMinimumSize = new(flow.Columns * 72 + flow.Columns - 1, 0);
         flow.AddThemeConstantOverride("h_separation", 1);
@@ -805,10 +799,9 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private void Deck(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.CardSlot[] slots, RunComparisonInventory.Copy[] saved, int? floor)
+    private void Deck(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.CardSlot[] slots, RunComparisonInventory.Side inventory)
     {
         var column = InventoryColumn(row);
-        var cardHistory = RunComparisonInventory.DeckHistory(run.Json, saved, floor ?? int.MaxValue);
         var grid = new GridContainer { Name = $"CardSlots{side}", Columns = 3 };
         var gap = right.Selected == SingleRun ? 24 : 6;
         if (right.Selected == SingleRun) grid.CustomMinimumSize = new(grid.Columns * 270 + (grid.Columns - 1) * gap, 0);
@@ -825,12 +818,12 @@ internal sealed partial class RunComparisonScreen
             grid.AddChild(frame);
             var indices = side == 0 ? slot.A : slot.B;
             if (indices.Length == 0) { EmptySlot(frame, true); continue; }
-            var group = indices.Select(i => saved[i]).ToArray();
+            var group = indices.Select(i => inventory.Cards[i]).ToArray();
             var card = group[0].Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
             var model = CardModel.FromSerializable(card);
             model.Owner = owner;
             models.Add(model);
-            var histories = indices.Select(i => cardHistory[i]).ToArray();
+            var histories = indices.Select(i => inventory.Traces[i]).ToArray();
             var floors = histories.Select(h => h.AcquisitionFloor).OfType<int>().Distinct().ToArray();
             var remaining = group.Count(c => c.Lost == null);
             var entry = NDeckHistoryEntry.Create(model, remaining == 0 ? group.Length : remaining, floors);
@@ -951,7 +944,8 @@ internal sealed partial class RunComparisonScreen
 
     private static string Result(RunHistory h) => h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat";
     private static int Floors(RunHistory h) => h.MapPointHistory.Sum(a => a.Count);
-    private static string Date(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+    private static string Date(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime()
+        .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
     private static VBoxContainer Column(int gap) { var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Row(int gap) { var box = new HBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Pair() => Row(0);
@@ -1027,7 +1021,7 @@ internal sealed partial class RunComparisonScreen
         return flame;
     }
 
-    private static HBoxContainer MenuTime(string value, int size, Color color)
+    private static HBoxContainer MenuTime(string value, int size, Color color, List<Control>[] columns)
     {
         var time = Row(0);
         time.Name = "Time";
@@ -1039,15 +1033,16 @@ internal sealed partial class RunComparisonScreen
             part.Name = $"Part{i}";
             part.HorizontalAlignment = i + 1 < parts.Length ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             time.AddChild(part);
+            columns[i].Add(part);
         }
         return time;
     }
 
-    private static HBoxContainer Metric(string icon, string value, string accessibleName, Color color, bool alignTime = false)
+    private static HBoxContainer Metric(string icon, string value, string accessibleName, Color color, List<Control>[]? timeColumns = null)
     {
         var row = Row(5);
         row.AddChild(Icon(GD.Load<Texture2D>($"res://images/atlases/ui_atlas.sprites/top_bar/{icon}.tres"), accessibleName));
-        row.AddChild(alignTime ? MenuTime(value, 23, color) : Text(value, 23, color));
+        row.AddChild(timeColumns != null ? MenuTime(value, 23, color, timeColumns) : Text(value, 23, color));
         return row;
     }
 

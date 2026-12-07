@@ -12,12 +12,57 @@ internal static class RunComparisonInventory
     internal sealed record CardHistory(int? AcquisitionFloor, int[] UpgradeFloors);
     internal sealed record Copy(JsonNode Value, int? Lost = null);
 
-    internal static Copy[] Inventory(JsonObject history, string type)
+    internal sealed record Side(Copy[] Relics, Copy[] Cards, CardHistory[] Traces, bool Recorded)
     {
-        var cards = type == "card";
-        var saved = history["players"]?[0]?[cards ? "deck" : "relics"] as JsonArray ?? [];
-        var copies = saved.Select(value => new Copy(value!)).ToList();
-        if (cards) return copies.Concat(CardLosses(history, int.MaxValue)).ToArray();
+        internal int? RelicCount => Recorded ? Relics.Count(copy => copy.Lost == null) : null;
+        internal int? DeckCount => Recorded ? Cards.Count(copy => copy.Lost == null) : null;
+    }
+
+    internal sealed record View(Side Left, Side? Right, Slot[] RelicSlots, CardSlot[] CardSlots);
+
+    internal static View Final(JsonObject a, JsonObject? b)
+    {
+        static Side Read(JsonObject run)
+        {
+            var cards = FinalCopies(run, "deck").Concat(CardLosses(run, int.MaxValue)).ToArray();
+            return new(FinalRelics(run), cards, DeckHistory(run, cards), true);
+        }
+        var left = Read(a);
+        if (b == null) return InSavedOrder(left, null);
+        var right = Read(b);
+        // Resolve ambiguous matches in a stable run order, even when the selectors swap.
+        bool reverse = string.CompareOrdinal(a.ToJsonString(), b.ToJsonString()) > 0;
+        var (firstRun, secondRun, first, second) = reverse ? (b, a, right, left) : (a, b, left, right);
+        var relics = AlignRelics(Items(firstRun, first.Relics, "relic", "A"), Items(secondRun, second.Relics, "relic", "B"));
+        var cards = AlignCards(firstRun, secondRun, first.Cards, second.Cards);
+        return reverse ? new(left, right, relics.Select(s => new Slot(s.B, s.A)).ToArray(),
+            cards.Select(s => new CardSlot(s.B, s.A)).ToArray()) : new(left, right, relics, cards);
+    }
+
+    internal static View AtEntry(JsonObject a, CheckpointInventory? entryA, JsonObject? b, CheckpointInventory? entryB)
+    {
+        static Side Read(JsonObject run, CheckpointInventory? entry)
+        {
+            if (entry == null) return new([], [], [], false);
+            var cards = entry.Deck.Select(c => new Copy(c)).Concat(CardLosses(run, entry.Floor)).ToArray();
+            return new(entry.Relics.Select(r => new Copy(r)).ToArray(), cards, DeckHistory(run, cards, entry.Floor), true);
+        }
+        return InSavedOrder(Read(a, entryA), b == null ? null : Read(b, entryB));
+    }
+
+    private static View InSavedOrder(Side left, Side? right)
+    {
+        int a = left.Relics.Length, b = right?.Relics.Length ?? 0;
+        var relics = Enumerable.Range(0, Math.Max(a, b)).Select(i => new Slot(i < a ? i : null, i < b ? i : null)).ToArray();
+        return new(left, right, relics, EntryCardSlots(left.Cards, right?.Cards ?? []));
+    }
+
+    private static IEnumerable<Copy> FinalCopies(JsonObject run, string key) =>
+        (run["players"]?[0]?[key] as JsonArray ?? []).Select(value => new Copy(value!));
+
+    private static Copy[] FinalRelics(JsonObject history)
+    {
+        var copies = FinalCopies(history, "relics").ToList();
         var relicFloors = new Dictionary<string, int>();
         int floor = 0;
         foreach (var point in history["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()))
@@ -37,9 +82,6 @@ internal static class RunComparisonInventory
         }
         return copies.ToArray();
     }
-
-    internal static Copy[] EntryDeck(JsonObject history, CheckpointInventory? entry) => entry == null ? [] :
-        entry.Deck.Select(card => new Copy(card)).Concat(CardLosses(history, entry.Floor)).ToArray();
 
     private static IEnumerable<Copy> CardLosses(JsonObject history, int beforeFloor)
     {
@@ -63,7 +105,7 @@ internal static class RunComparisonInventory
     private static bool HasHopper(JsonNode? point) => (point?["rooms"] as JsonArray ?? []).Any(room =>
         (room?["monster_ids"] as JsonArray ?? []).Any(id => (string?)id == "MONSTER.THIEVING_HOPPER"));
 
-    internal static CardHistory[] DeckHistory(JsonObject history, Copy[]? copies = null, int beforeFloor = int.MaxValue)
+    private static CardHistory[] DeckHistory(JsonObject history, Copy[] copies, int beforeFloor = int.MaxValue)
     {
         var initialLevels = new Dictionary<string, int>();
         var returns = new Dictionary<(string Address, int Floor), int?>();
@@ -91,7 +133,7 @@ internal static class RunComparisonInventory
             }
         }
         var byId = upgrades.ToLookup(u => u.Id, u => u.Floor);
-        return (copies ?? Inventory(history, "card")).Select(copy =>
+        return copies.Select(copy =>
         {
             var card = copy.Value;
             int? acquired = (int?)card!["floor_added_to_deck"];
@@ -106,15 +148,9 @@ internal static class RunComparisonInventory
         }).ToArray();
     }
 
-    internal static CardSlot[] AlignCards(JsonObject a, JsonObject? b)
+    private static CardSlot[] AlignCards(JsonObject a, JsonObject b, Copy[] cardsA, Copy[] cardsB)
     {
-        if (b == null) return CardGroups(Inventory(a, "card")).Select(g => new CardSlot(g, [])).ToArray();
-        // Resolve ambiguous stack matches in a stable run order, independent of the A/B selector.
-        if (string.CompareOrdinal(a.ToJsonString(), b.ToJsonString()) > 0)
-            return AlignCards(b, a).Select(s => new CardSlot(s.B, s.A)).ToArray();
-        var cardsA = Inventory(a, "card");
-        var cardsB = Inventory(b, "card");
-        var atomic = AlignItems(Items(a, cardsA, "card", "A"), Items(b, cardsB, "card", "B"));
+        var atomic = MatchCardCopies(a, b, cardsA, cardsB);
         var left = CardGroups(cardsA); var right = CardGroups(cardsB);
         int Shared(int x, int y) => atomic.Count(s => s.A is { } ai && s.B is { } bi && left[x].Contains(ai) && right[y].Contains(bi));
         var choices = left.Select((group, x) => Enumerable.Range(0, right.Length).Where(y => Shared(x, y) > 0)
@@ -180,11 +216,8 @@ internal static class RunComparisonInventory
         return value.ToJsonString();
     }
 
-    internal static Slot[] Align(JsonObject a, JsonObject b, string type)
-    {
-        if (type == "relic") return AlignRelics(a, b);
-        return AlignItems(Items(a, Inventory(a, type), type, "A"), Items(b, Inventory(b, type), type, "B"));
-    }
+    internal static Slot[] MatchCardCopies(JsonObject a, JsonObject b, Copy[] cardsA, Copy[] cardsB) =>
+        AlignItems(Items(a, cardsA, "card", "A"), Items(b, cardsB, "card", "B"));
 
     private static Slot[] AlignItems(Item[] left, Item[] right)
     {
@@ -212,13 +245,8 @@ internal static class RunComparisonInventory
         return slots.ToArray();
     }
 
-    private static Slot[] AlignRelics(JsonObject a, JsonObject b)
+    private static Slot[] AlignRelics(Item[] left, Item[] right)
     {
-        // Keep tie-breaking stable when the selectors are exchanged.
-        if (string.CompareOrdinal(a.ToJsonString(), b.ToJsonString()) > 0)
-            return AlignRelics(b, a).Select(s => new Slot(s.B, s.A)).ToArray();
-        var left = Items(a, Inventory(a, "relic"), "relic", "A");
-        var right = Items(b, Inventory(b, "relic"), "relic", "B");
         // One more identical relic outweighs any number of address-only matches.
         var identityWeight = Math.Min(left.Length, right.Length) + 1;
         int Weight(Item x, Item y) => x.Id != null && x.Id == y.Id ? identityWeight : x.Source == y.Source ? 1 : 0;

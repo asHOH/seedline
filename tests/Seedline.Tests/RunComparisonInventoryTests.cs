@@ -31,6 +31,10 @@ public class RunComparisonInventoryTests
         });
     }
 
+    private static RunComparisonInventory.Slot[] MatchCardCopies(JsonObject a, JsonObject b) =>
+        RunComparisonInventory.MatchCardCopies(a, b, RunComparisonInventory.Final(a, null).Left.Cards,
+            RunComparisonInventory.Final(b, null).Left.Cards);
+
     [Fact]
     public void EntryDeckFoldsEqualCopiesInFirstSeenOrderButKeepsSavedVariants()
     {
@@ -59,18 +63,25 @@ public class RunComparisonInventoryTests
         points.Add(new JsonObject { ["player_stats"] = new JsonArray(new JsonObject {
             ["cards_transformed"] = new JsonArray(new JsonObject { ["original_card"] = upgraded }),
             ["cards_removed"] = new JsonArray(Card("removed"), Card("gone", "CARD.BASH")) }) });
-        var copies = RunComparisonInventory.Inventory(h, "card");
+        var copies = RunComparisonInventory.Final(h, null).Left.Cards;
         Assert.Equal(new int?[] { null, 3, 3, 3 }, copies.Select(c => c.Lost));
         Assert.Equal(2, (int?)copies[3].Value["floor_added_to_deck"]);
-        var slots = RunComparisonInventory.AlignCards(h, (JsonObject)h.DeepClone());
+        var slots = RunComparisonInventory.Final(h, (JsonObject)h.DeepClone()).CardSlots;
         Assert.Contains(slots, s => s.A.SequenceEqual(new[] { 0, 1, 3 }));
         Assert.Contains(slots, s => s.A.SequenceEqual(new[] { 2 }));
         CheckpointInventory Enter(int floor) => new(floor, "entry", [Card("kept")], []);
-        Assert.Empty(RunComparisonInventory.EntryDeck(h, null));
-        Assert.Null(Assert.Single(RunComparisonInventory.EntryDeck(h, Enter(3))).Lost);
-        var afterLoss = RunComparisonInventory.EntryDeck(h, Enter(4));
-        Assert.Equal(copies.Select(c => c.Lost), afterLoss.Select(c => c.Lost));
-        var entrySlots = RunComparisonInventory.EntryCardSlots(afterLoss, []);
+        var missing = RunComparisonInventory.AtEntry(h, null, h, Enter(3));
+        Assert.Null(missing.Left.DeckCount);
+        Assert.Null(missing.Left.RelicCount);
+        Assert.Empty(missing.Left.Cards);
+        Assert.Empty(missing.Left.Traces);
+        Assert.Equal(0, missing.Right!.RelicCount);
+        Assert.Null(Assert.Single(missing.Right.Cards).Lost);
+        var afterLoss = RunComparisonInventory.AtEntry(h, Enter(4), null, null);
+        Assert.Null(afterLoss.Right);
+        Assert.Equal(1, afterLoss.Left.DeckCount);
+        Assert.Equal(copies.Select(c => c.Lost), afterLoss.Left.Cards.Select(c => c.Lost));
+        var entrySlots = afterLoss.CardSlots;
         Assert.Contains(entrySlots, s => s.A.SequenceEqual(new[] { 0, 1, 3 }));
         Assert.Contains(entrySlots, s => s.A.SequenceEqual(new[] { 2 }));
     }
@@ -81,7 +92,7 @@ public class RunComparisonInventoryTests
         var a = History("card", Card("start-0"), Card("start-1"), Card("start-2"), Card("start-3"), Card("start-4"));
         a["players"]![0]!["deck"]![4]!["current_upgrade_level"] = 1;
         var b = (JsonObject)a.DeepClone();
-        var slots = RunComparisonInventory.AlignCards(a, b);
+        var slots = RunComparisonInventory.Final(a, b).CardSlots;
         Assert.Equal(2, slots.Length);
         Assert.Equal(4, slots[0].A.Length); Assert.Equal(4, slots[0].B.Length);
         Assert.Single(slots[1].A);
@@ -96,7 +107,7 @@ public class RunComparisonInventoryTests
         Offer(a, "reward-1", "reward", "card", ("b", "CARD.STRIKE", 0));
         Offer(b, "reward-0", "reward", "card", ("a", "CARD.STRIKE", 0));
         Offer(b, "reward-1", "reward", "card", ("c", "CARD.OTHER", 1));
-        var slots = RunComparisonInventory.AlignCards(a, b);
+        var slots = RunComparisonInventory.Final(a, b).CardSlots;
         Assert.Equal(2, slots.Length);
         Assert.Contains(slots, s => s.A.Length == 2 && s.B.SequenceEqual(new[] { 0 }));
         Assert.Contains(slots, s => s.A.Length == 0 && s.B.SequenceEqual(new[] { 1 }));
@@ -109,9 +120,9 @@ public class RunComparisonInventoryTests
         var b = History("card", Card("entry-b", "CARD.B", 7));
         Offer(a, "reward-0", "reward", "card", ("entry-a", "CARD.A", 0));
         Offer(b, "reward-0", "reward", "card", ("entry-b", "CARD.B", 1));
-        var slot = Assert.Single(RunComparisonInventory.Align(a, b, "card"));
+        var slot = Assert.Single(MatchCardCopies(a, b));
         Assert.Equal(0, slot.A); Assert.Equal(0, slot.B);
-        var stack = Assert.Single(RunComparisonInventory.AlignCards(a, b));
+        var stack = Assert.Single(RunComparisonInventory.Final(a, b).CardSlots);
         Assert.Single(stack.A); Assert.Single(stack.B);
     }
 
@@ -123,10 +134,10 @@ public class RunComparisonInventoryTests
         Offer(a, "reward-0", "reward", "card", ("a", "CARD.STRIKE", 0));
         Offer(a, "reward-1", "reward", "card", ("b", "CARD.STRIKE", 0));
         Offer(b, "reward-2", "reward", "card", ("c", "CARD.STRIKE", 0));
-        var slots = RunComparisonInventory.Align(a, b, "card");
+        var slots = MatchCardCopies(a, b);
         Assert.Equal(3, slots.Length);
         Assert.All(slots, s => Assert.True(s.A == null || s.B == null));
-        var stacks = RunComparisonInventory.AlignCards(a, b);
+        var stacks = RunComparisonInventory.Final(a, b).CardSlots;
         Assert.Equal(2, stacks.Length);
         Assert.Contains(stacks, s => s.A.Length == 2 && s.B.Length == 0);
     }
@@ -138,7 +149,7 @@ public class RunComparisonInventoryTests
         var b = History("card", Card("b"), Card("c"));
         foreach (var h in new[] { a, b }) Offer(h, "shop-0", "shop", "card",
             ("a", "CARD.STRIKE", 0), ("b", "CARD.STRIKE", 1), ("c", "CARD.STRIKE", 2));
-        var slots = RunComparisonInventory.Align(a, b, "card");
+        var slots = MatchCardCopies(a, b);
         Assert.Equal(3, slots.Length);
         Assert.Single(slots, s => s.A != null && s.B != null);
         Assert.Single(slots, s => s.A == null);
@@ -152,7 +163,7 @@ public class RunComparisonInventoryTests
         var b = History("card", Card("b"), Card("c"));
         foreach (var h in new[] { a, b }) Offer(h, "reward-0", "reward", "card",
             ("a", "CARD.STRIKE", 0), ("b", "CARD.STRIKE", 1), ("c", "CARD.STRIKE", 2));
-        var slots = RunComparisonInventory.Align(a, b, "card");
+        var slots = MatchCardCopies(a, b);
         Assert.Equal(2, slots.Length);
         Assert.Contains(slots, s => s.A == 1 && s.B == 0);
         Assert.Contains(slots, s => s.A == 0 && s.B == 1);
@@ -166,7 +177,7 @@ public class RunComparisonInventoryTests
         Offer(a, "chest-0", "reward", "relic", ("a", "RELIC.A", 0));
         Offer(b, "chest-0", "reward", "relic", ("b", "RELIC.B", 0));
         b["seedline_comparison"]!["offers"]![0]!["at"]![1] = 4;
-        var slot = Assert.Single(RunComparisonInventory.Align(a, b, "relic"));
+        var slot = Assert.Single(RunComparisonInventory.Final(a, b).RelicSlots);
         Assert.Equal(0, slot.A); Assert.Equal(0, slot.B);
     }
 
@@ -188,7 +199,7 @@ public class RunComparisonInventoryTests
         actions[0]!["result"] = kind == "reward" ? "success" : "bought";
         actions.Add(new JsonObject { ["order"] = 2, ["result"] = "failed", ["items"] = new JsonArray(0) });
 
-        var slots = RunComparisonInventory.Align(a, b, "relic");
+        var slots = RunComparisonInventory.Final(a, b).RelicSlots;
         Assert.Equal(aligned, slots.Any(slot => slot.A == 0 && slot.B == 0));
     }
 
@@ -202,7 +213,7 @@ public class RunComparisonInventoryTests
             Offer(h, "shop-0", "shop", "relic", ("a", h["players"]![0]!["relics"]![0]!["id"]!.GetValue<string>(), 0));
             h["seedline_comparison"]!["offers"]![0]!["actions"]![0]!["result"] = "failed";
         }
-        Assert.Equal(2, RunComparisonInventory.Align(a, b, "relic").Length);
+        Assert.Equal(2, RunComparisonInventory.Final(a, b).RelicSlots.Length);
     }
 
     [Theory]
@@ -219,19 +230,19 @@ public class RunComparisonInventoryTests
             else
                 foreach (var id in new[] { "A", "B", "C" }) Offer(h, "reward-" + id, kind, "relic", (id, "RELIC." + id, 0));
         }
-        var slots = RunComparisonInventory.Align(a, b, "relic");
+        var slots = RunComparisonInventory.Final(a, b).RelicSlots;
         Assert.Equal(new[] { 0, 1, 2 }, slots.Where(s => s.A != null).Select(s => s.A!.Value));
         Assert.Equal(new[] { 0, 1, 2 }, slots.Where(s => s.B != null).Select(s => s.B!.Value));
         Assert.Equal(2, slots.Count(s => s.A != null && s.B != null));
         Assert.Equal(4, slots.Length);
-        Assert.Equal(slots.Select(s => (s.A, s.B)), RunComparisonInventory.Align(b, a, "relic").Select(s => (s.B, s.A)));
+        Assert.Equal(slots.Select(s => (s.A, s.B)), RunComparisonInventory.Final(b, a).RelicSlots.Select(s => (s.B, s.A)));
     }
 
     [Fact]
     public void IdenticalRelicsCanAlignWithoutOffers()
     {
         var a = History("relic", new JsonObject { ["id"] = "RELIC.UNKNOWN", ["floor_added_to_deck"] = 1 });
-        Assert.Single(RunComparisonInventory.Align(a, (JsonObject)a.DeepClone(), "relic"));
+        Assert.Single(RunComparisonInventory.Final(a, (JsonObject)a.DeepClone()).RelicSlots);
     }
 
     [Fact]
@@ -239,7 +250,7 @@ public class RunComparisonInventoryTests
     {
         var runs = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "comparison-histories"), "*.run")
             .Order().Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
-        var slots = RunComparisonInventory.Align(runs[0], runs[1], "relic");
+        var slots = RunComparisonInventory.Final(runs[0], runs[1]).RelicSlots;
         Assert.Equal(new RunComparisonInventory.Slot[] { new(2, null), new(3, 2), new(4, 3), new(5, 4) }, slots[2..6]);
     }
 
@@ -250,12 +261,14 @@ public class RunComparisonInventoryTests
     {
         var h = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, directory), "*.run")
             .Order().Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
+        var view = RunComparisonInventory.Final(h[0], h[1]);
+        var swapped = RunComparisonInventory.Final(h[1], h[0]);
         foreach (var type in new[] { "card", "relic" })
         {
-            var slots = RunComparisonInventory.Align(h[0], h[1], type);
-            var reverse = RunComparisonInventory.Align(h[1], h[0], type);
+            var inventories = type == "card" ? new[] { view.Left.Cards, view.Right!.Cards } : [view.Left.Relics, view.Right!.Relics];
+            var slots = type == "card" ? RunComparisonInventory.MatchCardCopies(h[0], h[1], inventories[0], inventories[1]) : view.RelicSlots;
+            var reverse = type == "card" ? RunComparisonInventory.MatchCardCopies(h[1], h[0], inventories[1], inventories[0]) : swapped.RelicSlots;
             Assert.Equal(slots.Select(s => (s.A, s.B)), reverse.Select(s => (s.B, s.A)));
-            var inventories = h.Select(run => RunComparisonInventory.Inventory(run, type)).ToArray();
             Assert.Equal(Enumerable.Range(0, inventories[0].Length), slots.Where(s => s.A != null).Select(s => s.A!.Value).Order());
             Assert.Equal(Enumerable.Range(0, inventories[1].Length), slots.Where(s => s.B != null).Select(s => s.B!.Value).Order());
             Assert.Contains(slots, s => s.A != null && s.B != null);
@@ -266,8 +279,8 @@ public class RunComparisonInventoryTests
                 Assert.Equal(Enumerable.Range(0, inventories[1].Length), slots.Where(s => s.B != null).Select(s => s.B!.Value));
                 continue;
             }
-            var stacks = RunComparisonInventory.AlignCards(h[0], h[1]);
-            var reversedStacks = RunComparisonInventory.AlignCards(h[1], h[0]);
+            var stacks = view.CardSlots;
+            var reversedStacks = swapped.CardSlots;
             Assert.Equal(stacks.Select(s => (string.Join(',', s.A), string.Join(',', s.B))), reversedStacks.Select(s => (string.Join(',', s.B), string.Join(',', s.A))));
             Assert.Equal(Enumerable.Range(0, inventories[0].Length), stacks.SelectMany(s => s.A).Order());
             Assert.Equal(Enumerable.Range(0, inventories[1].Length), stacks.SelectMany(s => s.B).Order());

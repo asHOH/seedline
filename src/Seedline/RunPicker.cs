@@ -7,6 +7,27 @@ internal sealed partial class RunPicker : Button
     internal PanelContainer Menu { get; } = new() { Visible = false };
     internal ScrollContainer Scroll { get; } = new() { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
     internal VBoxContainer Rows { get; } = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    private Button? selectedRow;
+
+    public RunPicker()
+    {
+        Menu.AddChild(Scroll);
+        Scroll.AddChild(Rows);
+        Menu.Hidden += () =>
+        {
+            selectedRow = null;
+            foreach (var child in Rows.GetChildren()) { Rows.RemoveChild(child); child.QueueFree(); }
+        };
+    }
+
+    internal void OpenMenu(float maxHeight)
+    {
+        Menu.GlobalPosition = GlobalPosition + new Vector2(0, Size.Y);
+        Menu.Size = new(Size.X, Math.Min(Rows.GetCombinedMinimumSize().Y + 12, maxHeight));
+        Menu.MoveToFront();
+        Menu.Show();
+        if (selectedRow != null) Scroll.EnsureControlVisible(selectedRow);
+    }
     internal int Selected { get; private set; }
     internal event Action? ChoiceMade;
     internal void Select(int index) => Selected = index;
@@ -16,6 +37,7 @@ internal sealed partial class RunPicker : Button
     {
         var option = new Button { AccessibilityName = name, Disabled = disabled, CustomMinimumSize = new(0, 38) };
         Rows.AddChild(option);
+        if (index == Selected) selectedRow = option;
         var empty = new StyleBoxEmpty();
         var highlight = new StyleBoxFlat { BgColor = new Color(accent, .16f) };
         foreach (var state in new[] { "normal", "disabled" }) option.AddThemeStyleboxOverride(state, empty);

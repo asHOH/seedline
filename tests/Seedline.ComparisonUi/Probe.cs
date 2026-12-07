@@ -198,7 +198,14 @@ public static class Probe
                 }
                 if (scenario == "solo-switch")
                 {
-                    partner.EmitSignal(Button.SignalName.Pressed); await Delay(.2);
+                    var culture = System.Globalization.CultureInfo.CurrentCulture;
+                    try
+                    {
+                        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fi-FI");
+                        partner.EmitSignal(Button.SignalName.Pressed);
+                    }
+                    finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
+                    await Delay(.2);
                     CheckPickerRows(partner);
                     partner.Rows.GetChild<Button>(initialPartner + 1).EmitSignal(Button.SignalName.Pressed); await Delay(.3);
                     Check(partner.Selected == initialPartner && Descendants(screen).OfType<GridContainer>().Any(c => c.Name == "CardSlots1"),
@@ -427,8 +434,8 @@ public static class Probe
                 Check(!hopperKeys.Contains((string)hopperOffers.Single(RunComparisonOffer.IsReturnedCard)["address"]!) &&
                     hopperKeys.Contains((string)hopperOffers.Single(o => (string?)o["source"] == "CardReward.OnSelect")["address"]!),
                     "Hopper matches the ordinary card offer, not the recovered Stampede's original offer");
-                var deck = RunComparisonInventory.Inventory(ordered[1], "card");
-                var stampedes = RunComparisonInventory.DeckHistory(ordered[1], deck).Where((_, i) => (string?)deck[i].Value["id"] == "CARD.STAMPEDE").ToArray();
+                var inventory = RunComparisonInventory.Final(ordered[1], null).Left;
+                var stampedes = inventory.Traces.Where((_, i) => (string?)inventory.Cards[i].Value["id"] == "CARD.STAMPEDE").ToArray();
                 Check(stampedes.Length == 2 && stampedes.Any(c => c.AcquisitionFloor == 14 && c.UpgradeFloors.SequenceEqual(new[] { 16 })) &&
                     stampedes.Any(c => c.AcquisitionFloor == 46 && c.UpgradeFloors.Length == 0),
                     "returned Stampede keeps its original acquisition and Smith floors, separate from the later shop copy");
@@ -1371,11 +1378,12 @@ public static class Probe
     private static void CheckInventorySlots(Control screen, System.Text.Json.Nodes.JsonObject[] records)
     {
         var all = Descendants(screen).OfType<Control>().ToArray();
+        var inventory = RunComparisonInventory.Final(records[0], records[1]);
         foreach (var (type, prefix) in new[] { ("card", "Card"), ("relic", "Relic") })
         {
             var expected = type == "card"
-                ? RunComparisonInventory.AlignCards(records[0], records[1]).Select(s => (HasA: s.A.Length > 0, HasB: s.B.Length > 0)).ToArray()
-                : RunComparisonInventory.Align(records[0], records[1], type).Select(s => (HasA: s.A != null, HasB: s.B != null)).ToArray();
+                ? inventory.CardSlots.Select(s => (HasA: s.A.Length > 0, HasB: s.B.Length > 0)).ToArray()
+                : inventory.RelicSlots.Select(s => (HasA: s.A != null, HasB: s.B != null)).ToArray();
             var grids = Enumerable.Range(0, 2).Select(side => (GridContainer)all.Single(c => c.Name == $"{prefix}Slots{side}")).ToArray();
             Check(grids.All(g => g.GetChildCount() == expected.Length), $"{type} grids reserve identical slot counts");
             var blank = false;
