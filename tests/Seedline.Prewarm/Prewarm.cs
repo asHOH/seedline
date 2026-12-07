@@ -12,6 +12,7 @@ using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rewards;
@@ -59,6 +60,11 @@ public static class Prewarm
                 target == typeof(Creature) && amount == typeof(decimal))),
             MoveNext(AccessTools.Method(typeof(ThornsPower), nameof(ThornsPower.BeforeDamageReceived))),
             MoveNext(AccessTools.Method(typeof(PoisonPower), nameof(PoisonPower.Trigger))),
+            MoveNext(AccessTools.Method(typeof(TheHunt), "OnPlay")),
+            MoveNext(AccessTools.Method(typeof(PaperCutsPower), nameof(PaperCutsPower.AfterDamageGiven))),
+            MoveNext(AccessTools.Method(typeof(CreatureCmd), nameof(CreatureCmd.LoseMaxHp))),
+            MoveNext(AccessTools.Method(typeof(DoomPower), nameof(DoomPower.DoomKill))),
+            MoveNext(AccessTools.Method(typeof(CreatureCmd), nameof(CreatureCmd.Kill), [typeof(Creature), typeof(CardModel), typeof(bool)])),
             AccessTools.Method(typeof(BlackStar), nameof(BlackStar.TryModifyRewards)),
             MoveNext(AccessTools.Method(typeof(SmallCapsule), nameof(SmallCapsule.AfterObtained))),
             MoveNext(AccessTools.Method(typeof(RewardsCmd), nameof(RewardsCmd.OfferCustom))),
