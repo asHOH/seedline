@@ -362,7 +362,9 @@ internal sealed partial class RunComparisonScreen
         }
         var character = SaveUtil.CharacterOrDeprecated(a.History.Players[0].Character);
         shared.AddChild(Icon(character.IconTexture, character.Title.GetFormattedText()));
-        shared.AddChild(Text(a.History.Seed, 21, Muted));
+        var seedLabel = Text(a.History.Seed, 21, Muted);
+        RunHistoryLabels.SetCopyableSeed(seedLabel, a.History.Seed);
+        shared.AddChild(seedLabel);
         var unverifiedBuild = partner != null && !(setup.Build.Complete && partner.Build.Complete);
         if (!unverifiedBuild) shared.AddChild(Text(setup.Build.Complete ? setup.Build.Observed!.Split('/')[0] : Comparison("Unknown"), 21, Muted));
         if (b == null || a.History.Ascension == b.History.Ascension) shared.AddChild(AscensionBadge(a.History.Ascension.ToString()));

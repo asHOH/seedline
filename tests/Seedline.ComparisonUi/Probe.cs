@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
+using HarmonyLib;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Modding;
@@ -80,6 +81,28 @@ public static partial class Probe
         Move(position);
         foreach (var pressed in new[] { true, false })
             PointerViewport.PushInput(new InputEventMouseButton { Position = position, ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+    }
+
+    private static readonly List<string> copiedSeeds = [];
+    private static bool CaptureClipboard(string __0)
+    {
+        copiedSeeds.Add(__0);
+        return false;
+    }
+
+    private static void CheckSeedClick(Control label, string expected)
+    {
+        // Exercise real pointer routing without replacing the user's clipboard.
+        var patch = new Harmony("Seedline.Checks.SeedCopy");
+        var clipboard = AccessTools.Method(typeof(DisplayServer), nameof(DisplayServer.ClipboardSet));
+        patch.Patch(clipboard, prefix: new HarmonyMethod(typeof(Probe), nameof(CaptureClipboard)));
+        try
+        {
+            copiedSeeds.Clear();
+            Click(label.GetGlobalRect().GetCenter());
+            Check(copiedSeeds.SequenceEqual([expected]), $"clicking {label.GetPath()} copies only {expected} once");
+        }
+        finally { patch.Unpatch(clipboard, HarmonyPatchType.Prefix, patch.Id); }
     }
 
     private static async Task Hover(Control control, string name)
@@ -215,6 +238,20 @@ public static partial class Probe
             {
                 AttachCaptureViewport(history);
                 await Delay(.2);
+                if (scenario is "localized" or "solo-unmatched")
+                {
+                    string Seed(string file) => (string)JsonNode.Parse(before[file])!["seed"]!;
+                    var label = history.GetNode<Control>("%SeedLabel");
+                    if (scenario == "solo-unmatched")
+                    {
+                        history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
+                        await Delay(.6);
+                        CheckSeedClick(label, Seed(files.Min()!));
+                        history.GetNode<NRunHistoryArrowButton>("RightArrow").ForceClick();
+                        await Delay(.6);
+                    }
+                    CheckSeedClick(label, Seed(files.Max()!));
+                }
                 var edge = new Vector2(viewport.End.X - 1, entryRect.GetCenter().Y);
                 Move(edge);
                 await Delay(.2);
@@ -223,6 +260,12 @@ public static partial class Probe
             }
             await Delay(2);
             var screen = history.GetNode<Control>("SeedlineComparison");
+            if (scenario is "localized" or "solo-unmatched")
+            {
+                var seed = (string)JsonNode.Parse(before[files.Max()!])!["seed"]!;
+                var label = screen.FindChild("ComparisonMetadata", true, false)!.GetChildren().OfType<Label>().Single(l => l.Text == seed);
+                CheckSeedClick(label, seed);
+            }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
             if (scenario == "build-warning")
