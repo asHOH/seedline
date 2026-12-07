@@ -102,7 +102,7 @@ public static partial class Probe
         Tree.Quit();
     }
 
-    private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual)
+    private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual, bool landmarks)
     {
         // Render a real running map. Seed its visited prefix from the connected floor-7 branch.
         var sample = SaveManager.Instance.LoadRunHistory("1796588684.run").SaveData!;
@@ -122,6 +122,18 @@ public static partial class Probe
         }
         var map = NMapScreen.Instance!;
         map.SetMap(run.Map, run.Rng.Seed, true);
+        if (landmarks)
+        {
+            await Delay(.3);
+            var version = Descendants(Tree.Root).OfType<Label>().Single(l => l.Name == "SeedlineVersion" && l.IsVisibleInTree());
+            var warning = version.GetParent().GetNode<Label>("ModdedWarning");
+            if (!manual) await Screenshot("run-version");
+            var seed = warning.GetParent().GetNode<Label>("DebugSeed");
+            Check(version.Text == $"Seedline v{ModEntry.Version}" && version.GlobalPosition.Y > warning.GlobalPosition.Y &&
+                Math.Abs((version.GlobalPosition.Y - warning.GlobalPosition.Y) - (warning.GlobalPosition.Y - seed.GlobalPosition.Y)) <= 1 &&
+                Math.Abs(version.GetGlobalRect().End.X - warning.GetGlobalRect().End.X) <= 1,
+                $"installed version {version.Text} appears below MODDED ({version.GetGlobalRect()} vs {warning.GetGlobalRect()} in {warning.GetParent().GetType().Name})");
+        }
         var (picker, ahead) = await OpenRouteSettings(run);
         await Delay(.4);
         Check(Descendants(picker.GetParent()).OfType<Label>().Any(label => label.Text == NoticeText.Comparison("Partner")), "pause menu labels the picker Partner");
@@ -136,8 +148,26 @@ public static partial class Probe
         menu.EmitSignal(PopupMenu.SignalName.IdPressed, (long)menu.GetItemId(item));
         if (!manual) await Screenshot("live-pause-settings");
         var hiddenAhead = !ahead.ButtonPressed;
+        if (landmarks) ahead.ButtonPressed = true;
         ResumeMap(map);
         await Delay(.6);
+        if (landmarks)
+        {
+            var overlay = Descendants(map).OfType<MapRouteInk>().Single(n => !n.IsQueuedForDeletion());
+            foreach (var mark in overlay.Marks.Where(m => m.Target is NAncientMapPoint or NBossMapPoint))
+            {
+                var node = (NMapPoint)mark.Target;
+                map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", node.Point.coord.row).AsSingle()));
+                await Delay(.8);
+                if (!manual) await Screenshot(node is NAncientMapPoint ? "live-ancient" : "live-boss");
+                GD.Print($"Landmark {node.Name} size={node.Size} art={mark.Art.Size} scale={node.Scale} radius={mark.Radius}");
+            }
+            Check(overlay.Marks.Any(m => m.Target is NBossMapPoint && m.Radius > 100) &&
+                overlay.Marks.Any(m => m.Target is NAncientMapPoint && m.Radius > 85), "boss and Ancient have distinct enlarged discs");
+            if (manual) File.WriteAllText(Path.Combine(root, "inspection.ready"), "Live map at the Act 1 boss.");
+            else { Write("passed"); Tree.Quit(); }
+            return;
+        }
         map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle() - 80));
         if (!manual) AttachCaptureViewport(map);
         await Delay(.4);

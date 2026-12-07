@@ -60,9 +60,7 @@ internal static class ComparisonLifecycle
     internal static void EnterEnvironment(ComparisonState state, int reload)
     {
         var mods = ModManager.GetLoadedMods().Where(m => m.manifest != null).Select(m => m.manifest!).ToArray();
-        var version = mods.FirstOrDefault(m => m.id == ModEntry.Id)?.version ??
-            typeof(ModEntry).Assembly.GetName().Version!.ToString(3);
-        state.EnterEnvironment(reload, ModEntry.GameBuild, version,
+        state.EnterEnvironment(reload, ModEntry.GameBuild, ModEntry.Version,
             mods.Where(m => m.id != ModEntry.Id).Select(m => (m.id!, (string?)m.version)));
     }
 

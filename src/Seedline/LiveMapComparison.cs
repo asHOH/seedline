@@ -254,7 +254,12 @@ internal sealed partial class LiveMapComparison : Control
             {
                 target = node;
                 art = MapRouteInk.Artwork(node);
-                radius = Math.Clamp(Math.Min(node.Size.X, node.Size.Y) * .80f, 43, 85);
+                radius = node switch
+                {
+                    NBossMapPoint => Math.Max(node.Size.X, node.Size.Y) * .51f * node.Scale.X,
+                    NAncientMapPoint => 104,
+                    _ => Math.Clamp(Math.Min(node.Size.X, node.Size.Y) * .80f, 43, 85)
+                };
             }
             else if (detached)
             {

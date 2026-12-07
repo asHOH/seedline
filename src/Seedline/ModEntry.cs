@@ -13,6 +13,8 @@ namespace Seedline;
 public static class ModEntry
 {
     public const string Id = "Seedline";
+    internal static string Version => ModManager.GetLoadedMods().FirstOrDefault(m => m.manifest?.id == Id)?.manifest?.version
+        ?? typeof(ModEntry).Assembly.GetName().Version!.ToString(3);
     internal static string GameBuild { get; private set; } = "";
     private static bool loggedMods;
 
