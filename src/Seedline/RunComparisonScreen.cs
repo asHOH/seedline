@@ -596,7 +596,8 @@ internal sealed partial class RunComparisonScreen
                 if (roomOwner == hover) return;
                 ClearRoomDetails();
                 roomOwner = hover;
-                pendingRoom = () => ShowRoomDetails(hover, act, entries);
+                var pairedUpper = side == 0 && entries.Length == 1 && columns[slot].HasB;
+                pendingRoom = () => ShowRoomDetails(hover, act, entries, pairedUpper);
                 hoverDelay.Start();
             }
             void Unfocus() { LeaveRoomDetails(hover); ResetHighlights(); }
@@ -715,7 +716,7 @@ internal sealed partial class RunComparisonScreen
         roomOwner = null;
     }
 
-    private void ShowRoomDetails(Control owner, int act, (SavedRun Run, int Side, int Index)[] entries)
+    private void ShowRoomDetails(Control owner, int act, (SavedRun Run, int Side, int Index)[] entries, bool besideOwner)
     {
         NHoverTipSet.Clear();
         var tip = new RoomDetailsBox { Name = "RoomDetails" };
@@ -726,7 +727,7 @@ internal sealed partial class RunComparisonScreen
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         foreach (var (run, side, index) in entries)
             tip.AddPanel(RoomPanel(run, side, act, index, root.GetViewportRect().Size.Y * .70f, BeltBackground));
-        void Place() => tip.Place(new(owner.GlobalPosition.X, owner.GetGlobalRect().End.Y + 4));
+        void Place() => tip.Place(owner.GetGlobalRect(), besideOwner);
         tip.Resized += Place;
         Place();
     }

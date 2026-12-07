@@ -304,6 +304,24 @@ public static class Probe
                     return Descendants(Tree.Root).OfType<Control>().Single(c => c.Name == $"RoomPanel{side}" && c.IsVisibleInTree());
                 }
                 await Screenshot("overview");
+                var split = RunComparisonData.RouteColumns(runs[0], runs[1], 0).First(c => !c.Shared && c.HasA && c.HasB);
+                var upperNode = Descendants(screen).OfType<Control>().Single(c => c.Name == $"MapHover0_0_{split.A}");
+                var lowerNode = Descendants(screen).OfType<Control>().Single(c => c.Name == $"MapHover1_0_{split.B}");
+                Move(upperNode.GetGlobalRect().GetCenter()); await Delay(.5);
+                var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
+                var bounds = box.GetGlobalRect();
+                Check(!bounds.HasPoint(lowerNode.GetGlobalRect().GetCenter()), "upper room leaves its paired lower node accessible");
+                var from = upperNode.GetGlobalRect().GetCenter();
+                var to = from.Clamp(bounds.Position + Vector2.One * 8, bounds.End - Vector2.One * 8);
+                for (int step = 1; step <= 8; step++)
+                {
+                    Move(from.Lerp(to, step / 8f)); await Delay(.12);
+                }
+                Check(GodotObject.IsInstanceValid(box) && box.IsAncestorOf(PointerViewport.GuiGetHoveredControl()),
+                    "a slow pointer crossing reaches the original upper panel without switching rooms");
+                Move(lowerNode.GetGlobalRect().GetCenter()); await Delay(.5);
+                Check(Descendants(Tree.Root).OfType<PanelContainer>().Any(c => c.IsVisibleInTree() && c.Name == "RoomPanel1"),
+                    "moving directly to the lower node still opens its own room");
                 await Visit(0, 1, 0, "orobas");
                 var reroll = records[0]["offers"]!.AsArray().First(o => (string?)o!["state"] == "rerolled")!;
                 var at = reroll["at"]!;

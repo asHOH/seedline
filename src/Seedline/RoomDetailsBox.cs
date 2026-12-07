@@ -9,7 +9,18 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
     private bool moved;
     internal bool IsGrabbed => grabOffset.HasValue;
 
-    internal void Place(Vector2 anchor) => PositionInsideViewport(moved ? GlobalPosition : anchor);
+    internal void Place(Rect2 owner, bool besideOwner)
+    {
+        var anchor = new Vector2(owner.Position.X, owner.End.Y + 4);
+        if (besideOwner)
+        {
+            // Enter the upper room horizontally without passing through its lower partner.
+            var rightSpace = GetViewportRect().Size.X - owner.End.X;
+            var onRight = Size.X + 12 <= rightSpace || rightSpace >= owner.Position.X;
+            anchor = new(onRight ? owner.End.X : owner.Position.X - Size.X, owner.Position.Y);
+        }
+        PositionInsideViewport(moved ? GlobalPosition : anchor);
+    }
 
     private void PositionInsideViewport(Vector2 position)
     {
