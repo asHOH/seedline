@@ -9,6 +9,7 @@ node_modules/
 # Local artifact workspaces and reproducible scratch results.
 /research/event-workbook/
 /research/event-overlap/*-results.json
+/tests/comparison-prototype/**/ui-results.json
 
 # Local reference code; never distribute with this repository.
 /sts2-decompiled/
