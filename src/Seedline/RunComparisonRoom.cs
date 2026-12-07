@@ -59,6 +59,9 @@ internal sealed partial class RunComparisonScreen
         body.AddChild(header);
         header.AddChild(RoomMetric("floor", floor.ToString(), "Floor", Muted));
         var records = run.Json["seedline_comparison"];
+        var snapshots = Checkpoints(records, floor).ToArray();
+        var combatRoom = point.Rooms.FirstOrDefault(r => r.RoomType.IsCombatRoom());
+        var floorReloads = snapshots.Sum(s => s.Reloads);
         for (int subroom = 0; subroom < point.Rooms.Count; subroom++)
         {
             var room = point.Rooms[subroom];
@@ -86,7 +89,12 @@ internal sealed partial class RunComparisonScreen
                 var offset = new MarginContainer();
                 offset.AddThemeConstantOverride("margin_top", Mathf.RoundToInt(2 * (Baseline(22) - Baseline(17))));
                 header.AddChild(offset);
-                offset.AddChild(turns);
+                var combatStats = Row(7);
+                offset.AddChild(combatStats);
+                combatStats.AddChild(turns);
+                // Reload locations identify the floor and checkpoint, not individual subrooms.
+                if (room == combatRoom && floorReloads > 0)
+                    combatStats.AddChild(Text(ReloadLabel(floorReloads), 17, Muted));
                 if (room.MonsterIds.Count > 0)
                 {
                     var monsters = Row(3);
@@ -100,7 +108,6 @@ internal sealed partial class RunComparisonScreen
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
         var player = Owner(run);
         var finalBoss = run.History.Win && floor == Floors(run.History) && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
-        var snapshots = Checkpoints(records, floor).ToArray();
         var entry = snapshots.FirstOrDefault(c => c.Kind == "entry").Slots;
         var victory = snapshots.LastOrDefault(c => c.Kind == "victory").Slots;
         var fights = Enumerable.Range(0, point.Rooms.Count).SelectMany(i => AtRoom(records, "combat_hp_loss", act, index, i)).ToArray();
@@ -116,7 +123,7 @@ internal sealed partial class RunComparisonScreen
             .Select(item => (string)item!["value"]!["id"]!)).ToArray();
         var potionChanges = entry != null && victory != null && (combatUses.Count > 0 || combatGrants.Length > 0)
             ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
-        var checkpoints = CheckpointRows(snapshots, player, beltBackground, FloorTimes(run, floor, finalBoss), potionChanges != null)
+        var checkpoints = CheckpointRows(snapshots, player, beltBackground, FloorTimes(run, floor, finalBoss), potionChanges != null, showReloads: combatRoom == null)
             .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
         var hpCell = RoomVitals(body, stats, previous, run.History, point, checkpoints, potionChanges);
         if (hpCell != null && fights.Length > 0) HpHistory(body, hpCell, fights, stats.HpHealed);
@@ -521,7 +528,12 @@ internal sealed partial class RunComparisonScreen
     private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<JsonObject> menus)
     {
         var eventKey = point.FirstRoomOfType(RoomType.Event)?.ModelId?.Entry;
-        bool repeat = eventKey is "SLIPPERY_BRIDGE" or "ENDLESS_CONVEYOR";
+        var pages = eventKey switch
+        {
+            "COLOSSAL_FLOWER" => ChoicePages.ChosenOnly,
+            "SLIPPERY_BRIDGE" or "ENDLESS_CONVEYOR" => ChoicePages.Continuous,
+            _ => ChoicePages.Separate
+        };
         var groups = Column(3);
         body.AddChild(groups);
         if (point.MapPointType == MapPointType.Ancient)
@@ -537,15 +549,16 @@ internal sealed partial class RunComparisonScreen
         else if (point.FirstRoomOfType(RoomType.Event)?.ModelId is { } eventId)
             foreach (var choice in stats.EventChoices)
             {
-                SaveUtil.EventOrDeprecated(eventId).DynamicVars.AddTo(choice.Title);
+                var optionTitle = new LocString(choice.Title.LocTable, choice.Title.LocEntryKey);
+                SaveUtil.EventOrDeprecated(eventId).DynamicVars.AddTo(optionTitle);
                 if (choice.Variables != null)
-                    foreach (var (key, value) in choice.Variables) choice.Title.AddObj(key, value);
-                var title = choice.Title.Exists() ? choice.Title.GetFormattedText() : Words(choice.Title.LocEntryKey.Replace(".title", "", StringComparison.Ordinal));
+                    foreach (var (key, value) in choice.Variables) optionTitle.AddObj(key, value);
+                var title = optionTitle.Exists() ? FormatEventTitle(optionTitle) : Words(choice.Title.LocEntryKey.Replace(".title", "", StringComparison.Ordinal));
                 var match = menus.FindIndex(menu => ChosenTitleKey(menu) == choice.Title.LocEntryKey);
                 if (match >= 0)
                 {
-                    foreach (var prior in menus.Take(match)) RecordedMenu(groups, prior, repeat);
-                    RecordedMenu(groups, menus[match], repeat, title);
+                    foreach (var prior in menus.Take(match)) RecordedMenu(groups, prior, pages);
+                    RecordedMenu(groups, menus[match], pages, title);
                     menus.RemoveRange(0, match + 1);
                     continue;
                 }
@@ -565,9 +578,9 @@ internal sealed partial class RunComparisonScreen
                     }
                 }
                 else AddChoice(page, title, true);
-                AddChoiceGroup(groups, page, separate: !repeat);
+                AddChoiceGroup(groups, page, separate: pages == ChoicePages.Separate);
             }
-        foreach (var menu in menus) RecordedMenu(groups, menu, repeat);
+        foreach (var menu in menus) RecordedMenu(groups, menu, pages);
         groups.Visible = groups.GetChildCount() > 0;
         foreach (var offer in offers)
         {

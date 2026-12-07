@@ -111,7 +111,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static IEnumerable<(string Kind, Control Line)> CheckpointRows(IEnumerable<(string Kind, JsonArray? Slots, int Reloads)> snapshots,
-        Player owner, NinePatchRect? background, Dictionary<string, string>? times = null, bool hasCombatChanges = false)
+        Player owner, NinePatchRect? background, Dictionary<string, string>? times = null, bool hasCombatChanges = false, bool showReloads = true)
     {
         JsonArray? previousSlots = null;
         float beltWidth = 0;
@@ -121,7 +121,7 @@ internal sealed partial class RunComparisonScreen
             var span = kind == "entry" && times?.ContainsKey("floor") == true ? "floor" : kind;
             string? duration = null;
             times?.Remove(span, out duration);
-            if (!showBelt && reloads == 0 && duration == null) continue;
+            if (!showBelt && !(showReloads && reloads > 0) && duration == null) continue;
             var line = Row(12);
             line.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             if (showBelt)
@@ -132,7 +132,7 @@ internal sealed partial class RunComparisonScreen
                 beltWidth = belt.GetCombinedMinimumSize().X;
             }
             else if (slots != null) line.AddChild(new Control { CustomMinimumSize = new(beltWidth, 0) });
-            if (reloads > 0) line.AddChild(Text(ReloadLabel(reloads), 17, Muted));
+            if (showReloads && reloads > 0) line.AddChild(Text(ReloadLabel(reloads), 17, Muted));
             if (duration != null) line.AddChild(Duration(duration, span));
             yield return (kind, line);
         }
@@ -306,11 +306,24 @@ internal sealed partial class RunComparisonScreen
         key.StartsWith("SLIPPERY_BRIDGE.", StringComparison.Ordinal) && key.Contains(".options.HOLD_ON_", StringComparison.Ordinal) ||
         key.StartsWith("ENDLESS_CONVEYOR.", StringComparison.Ordinal) && key.Contains(".options.LEAVE", StringComparison.Ordinal);
 
-    private static string EventOptionTitle(string key) =>
-        LocString.GetIfExists("events", key + ".title") is { } title && !title.GetRawText().Contains('{')
-            ? title.GetFormattedText() : ModelName(key);
+    private static bool HasFixedGraveNames(LocString title) =>
+        title.LocEntryKey.StartsWith("GRAVE_OF_THE_FORGOTTEN.", StringComparison.Ordinal);
 
-    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, bool repeat, string? chosenTitle = null)
+    private static string FormatEventTitle(LocString title)
+    {
+        // Grave's relic, curse and enchantment are fixed. History serializes their names in the run's language.
+        if (HasFixedGraveNames(title))
+            ModelDb.Event<MegaCrit.Sts2.Core.Models.Events.GraveOfTheForgotten>().DynamicVars.AddTo(title);
+        return title.GetFormattedText();
+    }
+
+    private static string EventOptionTitle(string key) =>
+        LocString.GetIfExists("events", key + ".title") is { } title &&
+        (HasFixedGraveNames(title) || !title.GetRawText().Contains('{')) ? FormatEventTitle(title) : ModelName(key);
+
+    private enum ChoicePages { Separate, Continuous, ChosenOnly }
+
+    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, ChoicePages pages, string? chosenTitle = null)
     {
         var options = menu["options"]!.AsArray();
         var locked = menu["locked"]?.AsArray().Select(v => (int)v!).ToHashSet() ?? [];
@@ -319,18 +332,19 @@ internal sealed partial class RunComparisonScreen
             var key = (string)(options[i] is JsonArray pair ? pair[0]! : options[i]!)!;
             return !NavigationOption(key) && !locked.Contains(i) && !key.EndsWith("_LOCKED", StringComparison.Ordinal) && !key.EndsWith(".LOCKED", StringComparison.Ordinal);
         }).ToArray();
-        if (selectable.Length < (repeat ? 1 : 2)) return;
+        if (selectable.Length < (pages == ChoicePages.Separate ? 2 : 1)) return;
         var list = Column(2);
 
         foreach (var i in selectable)
         {
-            var name = options[i] is JsonArray pair ? $"{EventOptionTitle((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : EventOptionTitle((string)options[i]!);
             var chosen = (int?)menu["chosen"] == i;
+            if (pages == ChoicePages.ChosenOnly && !chosen) continue;
+            var name = options[i] is JsonArray pair ? $"{EventOptionTitle((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : EventOptionTitle((string)options[i]!);
             if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))
                 name = chosenTitle;
             AddChoice(list, name, menu["chosen"] == null ? null : chosen);
         }
-        AddChoiceGroup(groups, list, separate: !repeat);
+        AddChoiceGroup(groups, list, separate: pages == ChoicePages.Separate);
     }
 
     private static void AddChoice(VBoxContainer page, string name, bool? chosen)

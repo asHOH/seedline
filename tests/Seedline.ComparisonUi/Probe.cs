@@ -162,8 +162,38 @@ public static class Probe
                 Move(combat.GetGlobalRect().GetCenter()); await Delay(.5);
                 Check(Descendants(Tree.Root).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text.EndsWith(" 回合")), "Chinese combat turn count");
                 var room = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.IsVisibleInTree() && c.Name == "RoomPanel0");
-                Check(Descendants(room).OfType<Label>().Any(l => l.Text == "SL 1"), "Chinese checkpoint preserves SL notation");
+                void CheckCombatReloads(Control panel, string expected)
+                {
+                    var sl = Descendants(panel).OfType<Label>().Single(l => l.Text.StartsWith("SL "));
+                    var turns = Descendants(Descendants(panel).Single(n => n.Name == "RoomHeader")).OfType<Label>().Single(l => l.Text.EndsWith(" 回合"));
+                    Check(sl.Text == expected && sl.GetParent() == turns.GetParent() && sl.GetIndex() == turns.GetIndex() + 1,
+                        "one combined SL count follows the turn count in the combat header");
+                }
+                CheckCombatReloads(room, "SL 1");
                 await Screenshot("chinese-room");
+                var saved = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
+                    .Single(r => (int?)r["seedline_comparison"]?["reloads"] == 1);
+                var run = new RunComparisonScreen.SavedRun(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(saved.ToJsonString()).SaveData!, saved);
+                saved["seedline_comparison"]!["reload_locations"]!.AsArray().Add(new JsonArray(19, "victory", 2));
+                var combined = RunComparisonScreen.RoomPanel(run, 0, 1, 1, 800);
+                screen.AddChild(combined);
+                CheckCombatReloads(combined, "SL 3");
+                combined.QueueFree();
+
+                async Task<Control> InspectEvent(string node, string shot)
+                {
+                    await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == node), shot);
+                    return Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.IsVisibleInTree() && c.Name == "RoomPanel0");
+                }
+                var flower = await InspectEvent("MapHover0_1_3", "chinese-flower");
+                var choices = Descendants(flower).OfType<Label>().Where(l => l.Text is "✓" or "×" or "•").ToArray();
+                var taken = choices.Select(l => l.GetParent().GetChild<Label>(1).Text).ToArray();
+                Check(choices.Length == 3 && choices.All(l => l.Text == "✓") && taken[0] == taken[1] && taken[1] != taken[2] &&
+                    !Descendants(flower).Any(n => n.Name == "ChoiceDivider"), "flower shows only the three chosen steps in order without dividers");
+                var grave = await InspectEvent("MapHover0_2_2", "chinese-grave");
+                var soul = MegaCrit.Sts2.Core.Models.ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.ForgottenSoul>().Title.GetFormattedText();
+                Check(soul != "Forgotten Soul" && Descendants(grave).OfType<Label>().Any(l => l.Text.Contains(soul)) &&
+                    !Descendants(grave).OfType<Label>().Any(l => l.Text.Contains("Forgotten Soul")), "grave renders the relic name in the display language");
                 await Finish(history); return;
             }
             if (!manual && scenario is "solo-only" or "solo-unmatched" or "solo-switch")
