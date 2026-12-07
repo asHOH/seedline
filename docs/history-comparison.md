@@ -8,6 +8,18 @@ Search local histories only when inspection opens. Choose the newest eligible pa
 
 Require two single-player Seedline runs with matching seed, character, custom modifier settings and Ascension group (A0, A1–6, A7–10). Standard and Dread can pair; exclude Daily and Blitz. Compare played game builds by version **and commit**. A known conflict within or between runs rules out the pair even if other evidence is missing. Main-menu abandonment adds no played build. Incomplete evidence warrants a warning instead of a shared version; different Seedline versions warrant a separate warning, not rejection. Report exact Ascension and mode separately when they differ.
 
+## Live map prototype
+
+In run history, **Replay Run** starts a fresh run with the selected history’s seed, character, acts, mode, Ascension and modifiers. That history is already the **Partner**, even if it is older than the ten most recent runs. Finish an existing single-player run before starting a replay.
+
+In other explicitly seeded runs, the pause menu shows **Partner** only if one of the ten newest local histories is eligible. Click **Off** to choose one. Unseeded runs and older checkpoints that do not record whether a seed was entered skip the lookup and show no panel.
+
+Blue-gray discs behind the room icons mark the partner's visits. A line connects their centers; a dashed Winged Boots jump leaves horizontally and curves into its destination vertically. Vanilla's path and travel controls stay active.
+
+By default, show only partner visits below the current row. The pause menu’s **Show ahead** includes the rest of the recorded route in this act. Hover a marked room for its details. At a node both runs already left, show their panels together, including different resolutions of the same `?`. A current-run-only node keeps its vanilla hover. **Off** removes the overlay.
+
+On different Act 2 layouts, draw the remaining partner rooms in a hoverable column along the parchment’s right edge. With Golden Compass on one side, share only the Ancient and opening fight. With normal versus Spoils, use up to five floors including the Ancient, stopping at the first missing position, different map marker or missing incoming path, regardless of the player's route. Never rejoin after the split. Align the bosses at the same height and space the final five Compass floors evenly over the last three ordinary floor positions before the boss. The selection and look-ahead setting last until the run is closed.
+
 ## Route correspondence
 
 Merge matching positions and types, as well as Ancient, pre-boss campfire and boss anchors. Different outcomes of one `?` share a position, not a room. When only one run uses Spoils Map, keep non-anchors separate. Golden Compass adds two Act 2 positions **before** the shared campfire, without shifting the other run’s route. Give A10’s second Act 3 boss its own column. Stop each route at its recorded end.

@@ -26,7 +26,7 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color Loss = new("ff8a84");
     private static readonly Color ImageTint = new(1, 1, 1, .85f);
 
-    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, NinePatchRect? beltBackground = null)
+    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, NinePatchRect? beltBackground = null, string? sideTitle = null)
     {
         var point = run.History.MapPointHistory[act][index];
         var stats = point.GetEntry(run.History.Players[0].Id);
@@ -47,13 +47,14 @@ internal sealed partial class RunComparisonScreen
         var color = side == 0 ? Gold : Blue;
         var fill = Ink.Lerp(color, .17f);
         var panel = new PanelContainer { Name = $"RoomPanel{side}", SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
-        var style = Panel(new Color(fill, .7f), fill.Lerp(color, .48f), 4);
+        var style = Panel(new Color(fill, sideTitle == null ? .7f : .95f), fill.Lerp(color, .48f), 4);
         style.ContentMarginTop = style.ContentMarginBottom = 9;
         panel.AddThemeStyleboxOverride("panel", style);
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         panel.AddChild(scroll);
         var body = Column(5);
         scroll.AddChild(body);
+        if (sideTitle != null) body.AddChild(Text(sideTitle, 19, color));
         var header = Row(7);
         header.Name = "RoomHeader";
         body.AddChild(header);

@@ -137,9 +137,12 @@ internal static class RunComparisonData
                 .Any(s => (s?["completed_quests"] as JsonArray)?.Any(q => q?.GetValue<string>() == id) == true);
     }
 
-    internal static string? MismatchedVersions(JsonObject left, JsonObject right)
+    internal static string? MismatchedVersions(JsonObject left, JsonObject right) =>
+        MismatchedRecordVersions(left["seedline_comparison"], right["seedline_comparison"]);
+
+    internal static string? MismatchedRecordVersions(JsonNode? left, JsonNode? right)
     {
-        var versions = new[] { left, right }.SelectMany(h => h["seedline_comparison"]?["environments"] as JsonArray ?? [])
+        var versions = new[] { left, right }.SelectMany(h => h?["environments"] as JsonArray ?? [])
             .OfType<JsonObject>().Select(env => ReadString(env["seedline_version"])).Where(v => v != null).Distinct().ToArray();
         return versions.Length > 1 ? string.Join(", ", versions) : null;
     }
