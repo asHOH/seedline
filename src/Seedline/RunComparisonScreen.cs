@@ -1238,14 +1238,14 @@ internal sealed partial class RunComparisonScreen
             return label;
         }
 
-        private static void AddRebootArt(TextureRect banner)
+        private static void AddRebootArt(TextureRect banner, float centerX)
         {
             // The card's portrait uses a CanvasGroup. Render it before the banner's alpha mask;
             // nesting the two masks directly turns the portrait white.
             var render = new SubViewport { Name = "CardRender", Size = new(360, 484), TransparentBg = true,
                 Disable3D = true, GuiDisableInput = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Once };
             var size = (Vector2)render.Size * .27f;
-            var art = new TextureRect { Name = "RebootArt", Position = new Vector2(266, 90) - size / 2,
+            var art = new TextureRect { Name = "RebootArt", Position = new Vector2(centerX, 102) - size / 2,
                 Size = size, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 MouseFilter = Control.MouseFilterEnum.Ignore };
             banner.AddChild(art);
@@ -1263,17 +1263,18 @@ internal sealed partial class RunComparisonScreen
         private static void Postfix(NRunHistory __instance)
         {
             __instance.GetNode<NShareButton>("ShareButton").Hide();
-            var button = HistoryBanner(__instance, "CompareSeedlineRuns", "Inspect / compare", 204, 0,
+            const int trim = 14;
+            var chinese = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language is "zhs" or "zht";
+            var button = HistoryBanner(__instance, "CompareSeedlineRuns", "Inspect / compare", 204 - trim, 0,
                 new Color(.8f, 1.3f, .75f));
             var banner = button.GetNode<TextureRect>("Image");
             banner.AddChild(Emblem("door-maker", new Rect2(49, 26, 88, 120)));
             banner.AddChild(Emblem("punch-off", new Rect2(322, 47, 98, 74)));
 
-            var replay = HistoryBanner(__instance, "ReplaySeedlineRun", "Replay Run", 100, 116,
+            var replay = HistoryBanner(__instance, "ReplaySeedlineRun", "Play again", chinese ? 100 - trim : 100, 116,
                 new Color(.8f, .95f, 1.55f));
             // Both native banners share a right edge. Measure labels around the same vertical guide.
-            const int guideFromRight = 220;
-            var chinese = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language is "zhs" or "zht";
+            const int guideFromRight = 220 - trim;
             var fontSize = chinese ? 28 : 24;
             var cream = new Color("fff6e2");
             var words = button.AccessibilityName.Split('/', StringSplitOptions.TrimEntries);
@@ -1285,11 +1286,11 @@ internal sealed partial class RunComparisonScreen
             compare.Position = new(slash.Position.X + slash.Size.X + 4, 0);
             var caption = BannerWord(replay, "Caption", replay.AccessibilityName, fontSize, cream);
             caption.Position = new(replay.Size.X - guideFromRight - caption.Size.X / 2, 0);
-            AddRebootArt(replay.GetNode<TextureRect>("Image"));
+            AddRebootArt(replay.GetNode<TextureRect>("Image"), replay.Size.X - 34);
 
             // Keep the native banner on screen when a saved run blocks replay. Native Disable slides it away.
             var blocker = new Control { Name = "SaveBlocker", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false,
-                TooltipText = Comparison("Finish your current run before starting a replay.") };
+                TooltipText = Comparison("Finish your current run before playing again.") };
             replay.AddChild(blocker);
             blocker.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>

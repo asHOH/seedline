@@ -10,7 +10,7 @@ Require two single-player Seedline runs with matching seed, character, custom mo
 
 ## Live map prototype
 
-In run history, **Replay Run** starts a fresh run with the selected history’s seed, character, acts, mode, Ascension and modifiers. That history is already the **Partner**, even if it is older than the ten most recent runs. Finish an existing single-player run before starting a replay.
+In run history, **Play again** starts a fresh run with the selected history’s seed, character, acts, mode, Ascension and modifiers. That history is already the **Partner**, even if it is older than the ten most recent runs. Finish an existing single-player run before playing again.
 
 In other explicitly seeded runs, the pause menu shows **Partner** only if one of the ten newest local histories is eligible. Click **Off** to choose one. Unseeded runs and older checkpoints that do not record whether a seed was entered skip the lookup and show no panel.
 
