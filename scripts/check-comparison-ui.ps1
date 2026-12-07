@@ -30,7 +30,7 @@ if ($Scenario -in 'solo-only', 'solo-unmatched') {
     if ($Scenario -eq 'solo-unmatched') {
         Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir
     }
-} elseif ($Scenario -eq 'boots-branch') {
+} elseif ($Scenario -in 'boots-branch', 'live-map') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-fixtures/boots-branch/1796588684.run') -Destination $historyDir
 } elseif ($Scenario -in 'observations', 'build-warning') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir

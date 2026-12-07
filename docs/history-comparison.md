@@ -8,6 +8,14 @@ Search local histories only when inspection opens. Choose the newest eligible pa
 
 Require two single-player Seedline runs with matching seed, character, custom modifier settings and Ascension group (A0, A1–6, A7–10). Standard and Dread can pair; exclude Daily and Blitz. Compare played game builds by version **and commit**. A known conflict within or between runs rules out the pair even if other evidence is missing. Main-menu abandonment adds no played build. Incomplete evidence warrants a warning instead of a shared version; different Seedline versions warrant a separate warning, not rejection. Report exact Ascension and mode separately when they differ.
 
+## Live map prototype
+
+On the map, **Compare route** selects an eligible local history. A blue ring marks each recorded partner visit on the displayed act. A second line follows its route; dashes mark a recorded Winged Boots jump. Vanilla's path and travel controls stay active.
+
+By default, show only partner visits below the current row. **Show ahead** includes the rest of the recorded route in this act. Hover a blue ring for the partner's room details. At a node both runs already left, show their panels together, including different resolutions of the same `?`. A current-run-only node keeps its vanilla hover. **Off** removes the overlay.
+
+Where layouts differ, show only identifiable shared anchors. Never bridge an omitted visit. The selection and look-ahead setting last until the run is closed.
+
 ## Route correspondence
 
 Merge matching positions and types, as well as Ancient, pre-boss campfire and boss anchors. Different outcomes of one `?` share a position, not a room. When only one run uses Spoils Map, keep non-anchors separate. Golden Compass adds two Act 2 positions **before** the shared campfire, without shifting the other run’s route. Give A10’s second Act 3 boss its own column. Stop each route at its recorded end.

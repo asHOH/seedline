@@ -92,17 +92,17 @@ internal sealed partial class RunComparisonScreen
     private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
     private static bool CanInspect(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) && RunHistoryLabels.IsSeedline(history);
 
-    private static List<SavedRun> LoadRuns(RunHistory selected)
+    private static List<SavedRun> LoadRuns(RunHistory selected) => LocalHistories(selected).ToList();
+
+    internal static IEnumerable<SavedRun> LocalHistories(RunHistory? selected = null)
     {
-        var result = new List<SavedRun>();
-        var selectedFile = $"{selected.StartTime}.run";
+        var selectedFile = selected == null ? null : $"{selected.StartTime}.run";
         foreach (var file in SaveManager.Instance.GetAllRunHistoryNames().OrderDescending())
         {
-            if (file == selectedFile) result.Add(new(selected));
+            if (file == selectedFile && selected != null) yield return new(selected);
             else if (SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } history } && CanInspect(history))
-                result.Add(new(history));
+                yield return new(history);
         }
-        return result;
     }
 
     private void Build(int initial, int match)
@@ -1104,7 +1104,7 @@ internal sealed partial class RunComparisonScreen
         ContentMarginBottom = 0
     };
 
-    private static void SetComparisonFont(Control control)
+    internal static void SetComparisonFont(Control control)
     {
         control.AddThemeFontOverride("font", GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres"));
         control.ApplyLocaleFontSubstitution(FontType.Bold, "font");

@@ -18,7 +18,7 @@ using MegaCrit.Sts2.Core.Saves;
 using Seedline;
 
 [ModInitializer(nameof(Initialize))]
-public static class Probe
+public static partial class Probe
 {
     private static string root = "";
     private static readonly List<string> checks = [];
@@ -26,7 +26,7 @@ public static class Probe
     private static Viewport PointerViewport => captureViewport ?? (Viewport)Tree.Root;
     private static SubViewport? captureViewport;
 
-    private static void AttachCaptureViewport(NRunHistory history)
+    private static void AttachCaptureViewport(Control history)
     {
         // A standalone viewport uses the last pushed mouse event for position queries.
         // A Window (or SubViewportContainer) instead reads the Windows cursor.
@@ -116,6 +116,7 @@ public static class Probe
             var before = files.ToDictionary(f => f, File.ReadAllText);
             var fixtureCount = scenario == "large-profile" ? 100 : scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
             Check(manual ? files.Length >= fixtureCount : files.Length == fixtureCount, "loaded the real histories for this scenario");
+            if (scenario == "live-map") { await CheckLiveMap(before, manual); return; }
             int Reads()
             {
                 using var stream = File.Open(Path.Combine(root, "game.log"), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
