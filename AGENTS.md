@@ -2,11 +2,11 @@
 
 - English is authoritative except for Workshop pages, where Chinese is authoritative. Edit only authoritative documents unless preparing a release.
 - Update only relevant documents. Omit filler and obvious, implied or repeated information.
-- For each chat working on the run comparison UI, leave a fresh game inspection open on the [two A10 replays](tests/comparison-prototype/README.md#reproduce-screenshots) with the left dropdown expanded. Use `check-comparison-ui.ps1 -Scenario millisecond-replay -FixtureDir tests/comparison-prototype/millisecond-replay/histories -KeepOpen` to replace the previous inspection.
+- For each chat working on the run comparison UI, leave a fresh game inspection open on the [two A10 replays](tests/comparison-prototype/README.md#millisecond-replay) with the left dropdown expanded.
 
 ## Design decisions
 
-- First read and fully understand the [design](design/DESIGN.md). Judge tradeoffs by its goals and priorities, and deviations against [preservation](design/DESIGN.md#goals-and-principles). Report policy conflicts and ask about unresolved choices.
+- For design or gameplay work, first read the [design goals, scope, global rules](design/DESIGN.md) and the policies affected by the change. Judge tradeoffs by the design goals and priorities, and deviations against [preservation](design/DESIGN.md#goals-and-principles). Report policy conflicts and ask about unresolved choices.
 - Ground existing-mechanics claims in code or references. Check [mechanics clarifications](.agents/MECHANICS_CLARIFICATIONS.md).
 - Check surprising consequences of verified mechanics against design intent and the rule's other applications. For ambiguities, show the smallest distinguishing example and ask which interpretation is intended before proposing an edit.
 
@@ -14,8 +14,8 @@
 
 - Regenerate game references from the target build into dedicated, gitignored `sts2-decompiled/`. Record version and DLL hash. Never hand-edit generated code.
 - Keep older local builds/code only for version comparisons, labeled with version and purpose. Delete them afterward.
-- Exclude compatibility work for older development saves.
-- Avoid over-engineering and redundant defensive checks. Validate at real input boundaries.
+- Future releases should remain compatible with saves from Seedline 0.2.0 and later.
+- Validate at real input boundaries and avoid repeating those checks internally.
 
 ## Design document structure
 
@@ -25,15 +25,14 @@
 
 ## Design writing
 
-- Write for implementers and design reviewers in brief gameplay wording. Keep only sentences that change meaning or use. Never reference git-untracked files.
-- Separate distinct requirements or exceptions when clearer.
+- Write for implementers and design reviewers in brief gameplay wording. Never reference git-untracked files.
 - Prefer established terms. Define new names before use, only for distinct, reusable concepts. Review terms and policies for necessity, propose clearer names and retire redundancies.
 - Include edge cases affecting implementation or interpretation and name exceptional sources.
 - In address expressions, place purpose before sharing scope.
 
 ## Player-facing writing
 
-- Exclude technical details. Release notes list player-visible changes, one per line.
+- Exclude technical details. Release notes list player-visible changes.
 
 ## Releases
 
