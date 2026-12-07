@@ -370,11 +370,12 @@ internal sealed partial class RunComparisonScreen
         if (!atEntry) selectionFrame.Clear();
         var first = a.Entry(floorA);
         var second = b.Entry(floorB);
+        Control progress;
         if (!atEntry)
         {
             var final = Text("Final", 34, Colors.White);
             final.HorizontalAlignment = HorizontalAlignment.Center;
-            body.AddChild(final);
+            progress = final;
         }
         else
         {
@@ -390,7 +391,7 @@ internal sealed partial class RunComparisonScreen
             heading.AddThemeFontSizeOverride("font_size", 34);
             heading.AddThemeColorOverride("font_color", Colors.White);
             heading.Pressed += () => { selectedRoom = null; RenderInventory(a, b); };
-            body.AddChild(heading);
+            progress = heading;
 
             if (first == null || second == null)
             {
@@ -417,7 +418,7 @@ internal sealed partial class RunComparisonScreen
         // Checkpoints preserve inventory order, including repeated copies with different properties.
         var relicSlots = atEntry ? Positions(first?.Relics.Length ?? 0, second?.Relics.Length ?? 0) : RunComparisonInventory.Align(a.Json, b.Json, "relic");
         Relics(a, 0, Gold, relics, relicSlots, atEntry ? first?.Relics ?? [] : null);
-        relics.AddChild(InventoryHeading("Relics", atEntry ? first?.Relics.Length : a.History.Players[0].Relics.Count(), atEntry ? second?.Relics.Length : b.History.Players[0].Relics.Count()));
+        relics.AddChild(InventoryHeading("Relics", atEntry ? first?.Relics.Length : a.History.Players[0].Relics.Count(), atEntry ? second?.Relics.Length : b.History.Players[0].Relics.Count(), progress));
         Relics(b, 1, Blue, relics, relicSlots, atEntry ? second?.Relics ?? [] : null);
         var decks = Pair();
         body.AddChild(decks);
@@ -582,7 +583,7 @@ internal sealed partial class RunComparisonScreen
             var col = columns[selected.Slot];
             var centers = positions.Where(p => p.Slot == selected.Slot)
                 .Select(p => p.Hover.GetGlobalRect().GetCenter() - root.GlobalPosition).ToArray();
-            var half = new Vector2(21, 21);
+            var half = new Vector2(28, 28);
             var bounds = new Rect2(centers[0] - half, half * 2);
             foreach (var center in centers.Skip(1)) bounds = bounds.Merge(new Rect2(center - half, half * 2));
             selectionFrame.MoveTo(bounds, col.HasA ? LeftOutline : RightOutline, col.HasB ? RightOutline : LeftOutline);
@@ -741,13 +742,14 @@ internal sealed partial class RunComparisonScreen
             frame.AddChild(holder);
             if (saved[index].Lost == null && (model.ShowCounter || model is WingedBoots))
             {
-                var count = Text(model.DisplayAmount.ToString(), 20, Colors.White);
+                var native = NRelicInventoryHolder.Create(model)!;
+                var count = native.GetNode<MegaLabel>("%AmountLabel");
+                count.GetParent().RemoveChild(count);
+                native.Free();
                 count.Name = "RelicCounter";
-                count.AddThemeConstantOverride("outline_size", 4);
-                count.AddThemeColorOverride("font_outline_color", Ink);
+                count.Text = model.DisplayAmount.ToString();
+                count.MouseFilter = Control.MouseFilterEnum.Ignore;
                 holder.AddChild(count);
-                count.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize);
-                count.Position -= new Vector2(4, 2);
             }
             holder.Name = $"Relic{side}_{model.Id.Entry}";
             var ancientAct = ancientChoices.Where(c => c.TextKey == model.Id.Entry && c.Floor == model.FloorAddedToDeck)
@@ -919,15 +921,26 @@ internal sealed partial class RunComparisonScreen
         row.AddChild(column);
         return column;
     }
-    private static Control InventoryHeading(string title, int? a, int? b)
+    private static Control InventoryHeading(string title, int? a, int? b, Control? progress = null)
     {
-        var gutter = new Control { Name = title + "Heading", CustomMinimumSize = new(81, 60), MouseFilter = Control.MouseFilterEnum.Ignore };
-        var heading = new PanelContainer { Position = new(0, 0), Size = new(81, 34), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var gutter = Column(2);
+        gutter.Name = title + "Heading";
+        gutter.MouseFilter = Control.MouseFilterEnum.Ignore;
+        if (progress != null)
+        {
+            var center = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
+            center.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("0b111b") });
+            gutter.AddChild(center);
+            center.AddChild(progress);
+        }
+        var section = new Control { CustomMinimumSize = new(81, 63), SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
+        gutter.AddChild(section);
+        var heading = new PanelContainer { Size = new(81, 34), MouseFilter = Control.MouseFilterEnum.Ignore };
         heading.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("0b111b") });
         var label = Text(title, 26, Muted);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         heading.AddChild(label);
-        gutter.AddChild(heading);
+        section.AddChild(heading);
         foreach (var (count, side) in new[] { (a, 0), (b, 1) })
         {
             var value = Text(count?.ToString() ?? "—", 22, side == 0 ? Gold : Blue);
@@ -935,7 +948,7 @@ internal sealed partial class RunComparisonScreen
             value.Position = new(side == 0 ? 0 : 45, 35);
             value.Size = new(36, 28);
             value.HorizontalAlignment = HorizontalAlignment.Center;
-            gutter.AddChild(value);
+            section.AddChild(value);
         }
         return gutter;
     }

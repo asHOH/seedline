@@ -175,7 +175,12 @@ public static class Probe
                     CheckPickerRows(picker);
                 }
                 Check(screen.IsVisibleInTree(), "manual comparison visible");
-                File.WriteAllText(Path.Combine(root, "inspection.ready"), "");
+                var startFrames = Engine.GetFramesDrawn();
+                var timer = Stopwatch.StartNew();
+                await Delay(3);
+                var fps = (Engine.GetFramesDrawn() - startFrames) / timer.Elapsed.TotalSeconds;
+                File.WriteAllText(Path.Combine(root, "inspection.ready"), FormattableString.Invariant(
+                    $"{fps:F1} FPS measured over {timer.Elapsed.TotalSeconds:F1}s ({(Tree.Root.HasFocus() ? "focused" : "background")}, engine cap {Engine.MaxFps})"));
                 return;
             }
             if (scenario == "boots-branch")
@@ -193,7 +198,7 @@ public static class Probe
                 Check(Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "clicking the selected floor again restores the final deck");
                 await Finish(history); return;
             }
-            if (scenario == "entry-inventory")
+            if (scenario is "entry-inventory" or "counter-pair")
             {
                 var histories = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
                 void ClickControl(Control control)
@@ -204,11 +209,15 @@ public static class Probe
                         Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down }, true);
                 }
                 Control Named(string name) => Descendants(screen).OfType<Control>().Single(n => n.Name == name);
+                var titles = Descendants(Named("RelicsHeading")).OfType<Label>().ToArray();
+                Check(Named("RelicSlots0").GlobalPosition.Y == Named("InventoryBody").GlobalPosition.Y &&
+                    titles.Single(l => l.Text == "Final").GetGlobalRect().End.Y <= titles.Single(l => l.Text == "Relics").GlobalPosition.Y,
+                    "Final occupies the center gutter without pushing either relic inventory down");
                 async Task Visit(string name, int floor)
                 {
                     ClickControl(Named(name)); await Delay(.9);
                     var heading = (Button)Named("InventoryFloor");
-                    var relicHeading = Named("RelicsHeading").GetGlobalRect();
+                    var relicHeading = Descendants(Named("RelicsHeading")).OfType<Label>().Single(l => l.Text == "Relics").GetGlobalRect();
                     Check(heading.Text == floor.ToString() && heading.Icon != null && heading.GetGlobalRect().End.Y <= relicHeading.Position.Y &&
                         Math.Abs(heading.GetGlobalRect().GetCenter().X - relicHeading.GetCenter().X) < 1, $"floor {floor} heading centered above relics");
                     foreach (var side in new[] { 0, 1 })
@@ -246,6 +255,27 @@ public static class Probe
                 bool Edge(float y, string color) => Enumerable.Range(-2, 5).Any(dy =>
                     pixels.GetPixel((int)(rect.GetCenter().X * scale), (int)(y * scale) + dy).IsEqualApprox(new Color(color)));
                 Check(Edge(rect.Position.Y, "dfb35c") && Edge(rect.End.Y, "67c7d8"), "the rendered frame has a gold upper edge and a blue lower edge");
+                if (scenario == "counter-pair")
+                {
+                    var boss = RunComparisonData.RouteColumns(histories[0], histories[1], 0).Last();
+                    ClickControl(Named($"SharedMap_0_{boss.Index}")); await Delay(.5);
+                    foreach (int side in new[] { 0, 1 })
+                    {
+                        var floor = histories[side]["map_point_history"]![0]!.AsArray().Count;
+                        var saved = CheckpointInventories.ReadHistory(histories[side]["seedline_comparison"]!.AsObject())
+                            .Last(s => s.Floor == floor && s.Kind == "entry");
+                        foreach (var (id, prop, modulus) in new[] { ("NUNCHAKU", "AttacksPlayed", 10), ("LASTING_CANDY", "CombatRewardsSeen", 2) })
+                        {
+                            var savedRelic = saved.Relics.Single(r => (string?)r["id"] == "RELIC." + id);
+                            var progress = (int?)savedRelic["props"]?["ints"]?.AsArray().FirstOrDefault(x => (string?)x?["name"] == prop)?["value"] ?? 0;
+                            var count = Named($"Relic{side}_{id}").GetNode<Label>("RelicCounter");
+                            Check(count.Text == (progress % modulus).ToString() && count.GetThemeConstant("outline_size") == 10,
+                                $"run {side} displays the saved {id} counter with the in-game outline");
+                        }
+                        Check(!Named($"Relic{side}_SHURIKEN").HasNode("RelicCounter"), $"run {side} hides the combat-only Shuriken counter");
+                    }
+                    Move(new(20, 20)); await Screenshot("entry-counters");
+                }
                 ClickControl(Named("InventoryFloor")); await Delay(.3);
                 Check(!marker.Visible && Descendants(screen).OfType<Label>().Count(l => l.Text == "Final") == 1 &&
                     ((Label)Named("DeckCount0")).Text == histories[0]["players"]![0]!["deck"]!.AsArray().Count.ToString(), "final inventory resets the checkpoint view");

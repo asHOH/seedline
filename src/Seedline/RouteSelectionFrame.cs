@@ -38,7 +38,7 @@ internal sealed partial class RouteSelectionFrame : Control
             upper = fromTop.Lerp(top, t);
             lower = fromBottom.Lerp(bottom, t);
             QueueRedraw();
-        }), 0f, 1f, .72);
+        }), 0f, 1f, .36);
     }
 
     internal void Clear()

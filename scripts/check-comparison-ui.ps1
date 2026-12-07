@@ -115,5 +115,6 @@ if ($KeepOpen) {
         if ([DateTime]::UtcNow -gt $deadline) { $p.Kill(); throw "Inspection window timed out. See $log" }
     }
     Set-Content -LiteralPath (Join-Path $runDir 'game.pid') -Value $p.Id
-    Write-Output "Comparison left open for manual inspection (PID $($p.Id))."
+    $frameRate = Get-Content -Raw -LiteralPath (Join-Path $runDir 'inspection.ready')
+    Write-Output "Comparison left open for manual inspection (PID $($p.Id)). $frameRate"
 }
