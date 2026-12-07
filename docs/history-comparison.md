@@ -43,4 +43,4 @@ An aligned position selects both **entry** inventories before room effects. Show
 
 Keep rerolls and alternative rewards distinct from skips. Show Relic Trader’s outgoing and offered relics as pairs in menu order. The Future of Potions payment is a trade, not a discard. Reconstruct initial shop shelves and unused removal separately from Courier restocks. Show successful purchases, not failed attempts.
 
-For presentation, see the [rendered checks](../tests/Seedline.ComparisonUi/Probe.cs) and [visual examples](../tests/comparison-prototype/README.md).
+For presentation, see the [rendered checks](../tests/Seedline.ComparisonUi/Probe.cs) and [visual examples](../tests/comparison-fixtures/README.md).

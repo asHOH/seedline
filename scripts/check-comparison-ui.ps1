@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-prototype/histories', [string]$Scenario = 'standard', [switch]$KeepOpen, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng')
+param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-fixtures/histories', [string]$Scenario = 'standard', [switch]$KeepOpen, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
@@ -26,14 +26,14 @@ $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 $historyDir = Join-Path $settingsDir 'modded/profile1/saves/history'
 New-Item -ItemType Directory -Path $historyDir -Force | Out-Null
 if ($Scenario -in 'solo-only', 'solo-unmatched') {
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/counter-pair/histories/1796623212.run') -Destination $historyDir
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/counter-pair/histories/1796623212.run') -Destination $historyDir
     if ($Scenario -eq 'solo-unmatched') {
-        Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/histories/1796503236.run') -Destination $historyDir
+        Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir
     }
 } elseif ($Scenario -eq 'boots-branch') {
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-prototype/boots-branch/1796588684.run') -Destination $historyDir
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-fixtures/boots-branch/1796588684.run') -Destination $historyDir
 } elseif ($Scenario -in 'observations', 'build-warning') {
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-prototype/histories/1796503236.run') -Destination $historyDir
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir
     if ($Scenario -eq 'build-warning') {
         $path = Join-Path $historyDir '1796503236.run'
         $older = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
@@ -54,7 +54,7 @@ if ($Scenario -eq 'large-profile') {
     }
 }
 if ($Scenario -eq 'boots-compass') {
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/boots-compass/alternate/1796563355.run') -Destination $historyDir
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/boots-compass/alternate/1796563355.run') -Destination $historyDir
 }
 @{
     schema_version = 8; volume_master = 0; fullscreen = $false; window_size = @{ X = 2560; Y = 1440 }
@@ -102,7 +102,7 @@ if ($KeepOpen) {
     $fixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File | Sort-Object Name -Descending)
     $start.Environment['COMPARISON_FIXTURES'] = $fixtures.Name -join ','
     $seeds = @($fixtures | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed })
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-prototype') -Recurse -Filter '*.run' -File) {
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-fixtures') -Recurse -Filter '*.run' -File) {
         if (!(Test-Path -LiteralPath (Join-Path $historyDir $file.Name)) -and
             (Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).seed -cin $seeds) {
             Copy-Item -LiteralPath $file.FullName -Destination $historyDir

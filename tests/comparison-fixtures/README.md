@@ -1,4 +1,4 @@
-# Comparison UI prototype
+# Run comparison fixtures
 
 For matching rules, see [Run comparison behavior](../../docs/history-comparison.md). The [Ancient relic hover](boots-compass/screenshots/ancient-relic-hover.png) shows the other run’s choice in the same act.
 
@@ -8,7 +8,7 @@ Room details show entry HP and gold, [signed HP and max-HP changes](boots-compas
 
 Two Ironclad A10 wins on `NATURALDRIFT201` used native relic offers. Both took Winged Boots at Neow and diverged on floor 4. At [Orobas on floor 18](natural-drift/orobas.png), the left run took Driftwood and the right took Electric Shrymp. Hover floor 19 to see [the original and rerolled card offers](natural-drift/rerolled-reward.png) on the left and [SL 1 at the combat entry](natural-drift/checkpoint-reload.png) on the right. The right run exited and continued from its saved checkpoint. The left never reloaded. Both won on floor 49. [Run hashes, choices, Boots uses and all nine rerolls](natural-drift/evidence.json).
 
-Open these two runs with `-Scenario natural-drift -FixtureDir tests/comparison-prototype/natural-drift/histories -KeepOpen`. For a recorded relic loss, the entry-inventory pair shows [Bowler Hat on floor 48](entry-inventory/entry-lost-relic.png), one floor after its trade.
+Open these two runs with `-Scenario natural-drift -FixtureDir tests/comparison-fixtures/natural-drift/histories -KeepOpen`. For a recorded relic loss, the entry-inventory pair shows [Bowler Hat on floor 48](entry-inventory/entry-lost-relic.png), one floor after its trade.
 
 SpireAdvisor 1.2.0 played both Ironclad A7 runs on `SEEDLINEIRONCLADFAST3`, using Seedline 0.1.10 and game v0.114.0/a7b9a9c0. Run A followed its recommendations. Run B substituted four reachable, same-room-type route choices. Both won at floor 48 without reloads.
 
@@ -23,7 +23,7 @@ The histories are unchanged game output. [Evidence](evidence.json) records hashe
 
 Same setup and seed. A9 used four same-room-type route substitutions and died at Test Subject, floor 48. A10 followed SpireAdvisor and won through Aeonglass, floor 49. Both had zero reloads. [Evidence](a9-a10/evidence.json) includes the earlier A9 attempt, which died in Act 2.
 
-Reproduce with `-FixtureDir tests/comparison-prototype/a9-a10/histories -Scenario double-boss`.
+Reproduce with `-FixtureDir tests/comparison-fixtures/a9-a10/histories -Scenario double-boss`.
 
 [Overview](a9-a10/screenshots/overview.png) · [First boss](a9-a10/screenshots/first-boss-hover.png) · [Second boss](a9-a10/screenshots/second-boss-hover.png) · [Frozen routes while scrolling](a9-a10/screenshots/frozen-scrolled.png)
 
@@ -38,13 +38,13 @@ SpireAdvisor 1.2.0 won two new Ironclad runs on `BOOTSCOMPASS197`, the first see
 
 A third run repeated A10 with the same Act 1 route and took Very Hot Cocoa in Act 2. It won on floor 49 without a reload. The two A10s show the ordinary 16-floor Act 2 beside Golden Compass’s 18-floor route. [Very Hot Cocoa run evidence](boots-compass/alternate/evidence.json) · [A10 routes](boots-compass/screenshots/alternate-a10.png) · [Act 2 Ancient choices](boots-compass/screenshots/alternate-ancient.png) · [Consecutive Doll Room choices](boots-compass/screenshots/doll-room.png) · [Slippery Bridge card offers](boots-compass/screenshots/slippery-bridge.png) · [Used and rewarded potions](boots-compass/screenshots/entomancer-potions.png) · [Used potion and removed card](boots-compass/screenshots/hopper-removals.png) · [Unused shop removal](boots-compass/screenshots/unused-shop-removal.png) · [Purchased shop removal](boots-compass/screenshots/purchased-shop-removal.png)
 
-Reproduce with `-FixtureDir tests/comparison-prototype/boots-compass/histories -Scenario boots-compass -KeepOpen`. Manual inspection opens on the two A10s, with the A9 also available in the selectors. [Run evidence](boots-compass/evidence.json) · [Comparison](boots-compass/screenshots/overview.png) · [Boots destination](boots-compass/screenshots/boots-combat.png) · [Tezcatara](boots-compass/screenshots/golden-compass.png) · [A10 extra boss](boots-compass/screenshots/extra-boss.png)
+Reproduce with `-FixtureDir tests/comparison-fixtures/boots-compass/histories -Scenario boots-compass -KeepOpen`. Manual inspection opens on the two A10s, with the A9 also available in the selectors. [Run evidence](boots-compass/evidence.json) · [Comparison](boots-compass/screenshots/overview.png) · [Boots destination](boots-compass/screenshots/boots-combat.png) · [Tezcatara](boots-compass/screenshots/golden-compass.png) · [A10 extra boss](boots-compass/screenshots/extra-boss.png)
 
 ## Millisecond replay
 
 Two new Ironclad A10 runs on `BOOTSCOMPASS197` took Winged Boots at Neow. The Golden Compass run followed the advisor otherwise and won at floor 51. The Very Hot Cocoa run took alternate same-room-type paths after floors 18, 34 and 40 and won at floor 49. Both defeated Aeonglass without reloading. Their histories store milliseconds; the comparison displays tenths. [Choices, times and fixture hashes](millisecond-replay/evidence.json) · [New comparison](millisecond-replay/screenshots/overview.png) · [Act 2 relics](millisecond-replay/screenshots/act-two-ancient.png) · [Relic Trader exchanges](millisecond-replay/screenshots/relic-trader.png) · [Final boss potion belts](millisecond-replay/screenshots/final-boss-potions.png)
 
-Open the pair with `-Scenario millisecond-replay -FixtureDir tests/comparison-prototype/millisecond-replay/histories -KeepOpen`.
+Open the pair with `-Scenario millisecond-replay -FixtureDir tests/comparison-fixtures/millisecond-replay/histories -KeepOpen`.
 
 ## Experimental checkpoint view
 
@@ -54,18 +54,18 @@ Hover floor 8 of the enhanced run to see [entry and victory belts](observations/
 
 ## Reproduce screenshots
 
-Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the prototype, loads copies of the fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. Capture runs on a private Windows desktop and sends pointer events to the game viewport, so you can keep using your monitor and cursor. It does not alter installed mods or player saves.
+Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the comparison UI test project, loads copies of the fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. Capture runs on a private Windows desktop and sends pointer events to the game viewport, so you can keep using your monitor and cursor. It does not alter installed mods or player saves.
 
 Add `-KeepOpen` to replace the previous inspection with the selected pair after the background checks pass. Both selectors start closed. The launcher reports measured FPS for the open comparison after a three-second sample. It opens centered in the primary monitor’s usable area with its title bar in reach. The visible window keeps the selected pair and includes the other recorded histories on the same seed in its selectors. Use `-Scenario boots-branch -KeepOpen` to start with the A10 floor 7 Winged Boots split.
 
-For the checkpoint inventory comparison, use `-Scenario entry-inventory -FixtureDir tests/comparison-prototype/entry-inventory/histories -KeepOpen`. Switch from a shared node to [floor 7](entry-inventory/entry-floor-seven.png). The selection should ease to the split over 0.36 seconds and enclose the enlarged icons on hover. Both inventories show their entry decks and relic counters.
+For the checkpoint inventory comparison, use `-Scenario entry-inventory -FixtureDir tests/comparison-fixtures/entry-inventory/histories -KeepOpen`. Switch from a shared node to [floor 7](entry-inventory/entry-floor-seven.png). The selection should ease to the split over 0.36 seconds and enclose the enlarged icons on hover. Both inventories show their entry decks and relic counters.
 
-Use `-Scenario counter-pair -FixtureDir tests/comparison-prototype/counter-pair/histories -KeepOpen` for two new SpireAdvisor A10 Ironclad wins on `BOOTSCOMPASS197`. Both took Winged Boots from Neow. The test harness substituted Shuriken, Nunchaku and Lasting Candy into the first three generic relic reward draws. The left run followed the Advisor and acquired them on floors 7, 10 and 11. The right run [took a connected fight instead of jumping to the elite on floor 7](counter-pair/route-interventions.jsonl) and acquired them on floors 10, 11 and 13. Both histories are unchanged game output. Select the Act 1 boss to compare [the recorded relic counters](counter-pair/entry-counters.png) or floor 23 to see [one removed Strike on the left and two on the right](counter-pair/entry-card-removals.png).
+Use `-Scenario counter-pair -FixtureDir tests/comparison-fixtures/counter-pair/histories -KeepOpen` for two new SpireAdvisor A10 Ironclad wins on `BOOTSCOMPASS197`. Both took Winged Boots from Neow. The test harness substituted Shuriken, Nunchaku and Lasting Candy into the first three generic relic reward draws. The left run followed the Advisor and acquired them on floors 7, 10 and 11. The right run [took a connected fight instead of jumping to the elite on floor 7](counter-pair/route-interventions.jsonl) and acquired them on floors 10, 11 and 13. Both histories are unchanged game output. Select the Act 1 boss to compare [the recorded relic counters](counter-pair/entry-counters.png) or floor 23 to see [one removed Strike on the left and two on the right](counter-pair/entry-card-removals.png).
 
-Check [single-run inspection](screenshots/single-run.png) with `-Scenario solo-switch -FixtureDir tests/comparison-prototype/counter-pair/histories`. Use `-Scenario solo-only` or `-Scenario solo-unmatched` to check direct single-run inspection with one history or two incompatible histories.
+Check [single-run inspection](screenshots/single-run.png) with `-Scenario solo-switch -FixtureDir tests/comparison-fixtures/counter-pair/histories`. Use `-Scenario solo-only` or `-Scenario solo-unmatched` to check direct single-run inspection with one history or two incompatible histories.
 
 Run `-Scenario large-profile` with the default fixtures to check history loading. The private profile contains two eligible runs and 98 vanilla runs. The check counts file reads while browsing, opening comparison and reopening it.
 
-For the map swipe benchmark, use `-FixtureDir tests/comparison-prototype/boots-compass/histories -Scenario sweep`. It sends 51 pointer moves across shared Act 1 nodes, one per rendered frame, and checks that the last node opens both panels. On the same host, synchronous pointer handling went from 37.75 to 0.82 ms at the median and from 102.04 to 1.67 ms at p95. These timings exclude the final settled panel build.
+For the map swipe benchmark, use `-FixtureDir tests/comparison-fixtures/boots-compass/histories -Scenario sweep`. It sends 51 pointer moves across shared Act 1 nodes, one per rendered frame, and checks that the last node opens both panels. On the same host, synchronous pointer handling went from 37.75 to 0.82 ms at the median and from 102.04 to 1.67 ms at p95. These timings exclude the final settled panel build.
 
 [History entry](screenshots/history-entry.png) · [Overview](screenshots/overview.png) · [Selector menu](screenshots/selector-menu.png) · [Swap hover](screenshots/swap-hover.png) · [Native Back hover](screenshots/back-hover.png) · [Room hover](screenshots/map-hover.png) · [The Obscura](screenshots/obscura-room-hover.png) · [Elite rewards](screenshots/elite-room-hover.png) · [Neow](screenshots/neow-room-hover.png) · [Event choice and rewards](screenshots/event-room-hover.png) · [Shop shelves](screenshots/shop-hover.png) · [Four-card reroll and Pael's Wing (synthetic)](screenshots/synthetic-reroll.png) · [Shared room](screenshots/shared-room-hover.png) · [Shared fight with different offers](screenshots/shared-card-rewards.png) · [Shared boss with the same offer](screenshots/shared-same-reward.png) · [Different resolutions](screenshots/different-resolution-hover.png) · [Card hover](screenshots/card-hover.png) · [Relic hover](screenshots/relic-hover.png)
