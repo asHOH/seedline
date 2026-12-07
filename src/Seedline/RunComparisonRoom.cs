@@ -538,7 +538,8 @@ internal sealed partial class RunComparisonScreen
         foreach (var card in stats.CardsTransformed)
             Symbol($"{CardModel.FromSerializable(card.OriginalCard).Title} → {CardModel.FromSerializable(card.FinalCard).Title}", Muted);
         foreach (var card in stats.CardsEnchanted) Symbol($"{CardModel.FromSerializable(card.Card).Title} · {SaveUtil.EnchantmentOrDeprecated(card.Enchantment).Title.GetFormattedText()}", Blue);
-        foreach (var quest in stats.CompletedQuests) Symbol("✓ " + SaveUtil.CardOrDeprecated(quest).Title, Gain);
+        foreach (var quest in stats.CompletedQuests)
+            AddAction(OutcomeMark(true, 20, Gain), Text(SaveUtil.CardOrDeprecated(quest).Title, 20, Gain));
         if (stats.IsAffectedByFurCoat) Symbol(MegaCrit.Sts2.Core.Models.Relics.FurCoat.HistoryEntry.GetFormattedText(), Muted);
         actions.Visible = actions.GetChildCount() > 0;
     }
@@ -669,7 +670,7 @@ internal sealed partial class RunComparisonScreen
         frame.AddThemeStyleboxOverride("panel", style);
         frame.AddChild(content);
         if (reward && outcome == "skipped")
-            CornerMark(content, Text("×", 24, Muted), "SkippedReward");
+            CornerMark(content, OutcomeMark(false, 24, Muted), "SkippedReward");
         return frame;
     }
 
@@ -678,7 +679,7 @@ internal sealed partial class RunComparisonScreen
         var face = MiniCard(card, player, width);
         if (state == "skipped")
         {
-            CornerMark(face, Text("×", 24, Muted), "SkippedReward");
+            CornerMark(face, OutcomeMark(false, 24, Muted), "SkippedReward");
             var slot = new Control { CustomMinimumSize = face.CustomMinimumSize, MouseFilter = Control.MouseFilterEnum.Ignore };
             slot.AddChild(face);
             face.Size = face.CustomMinimumSize;

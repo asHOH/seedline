@@ -366,7 +366,7 @@ internal sealed partial class RunComparisonScreen
     private static Label ChoiceMark(bool? chosen)
     {
         var color = chosen == true ? Gain : Muted;
-        var mark = Text(chosen switch { true => "✓", false => "×", null => "•" }, 18, color);
+        var mark = chosen.HasValue ? OutcomeMark(chosen.Value, 18, color) : Text("•", 18, color);
         mark.CustomMinimumSize = new(18, 0);
         mark.HorizontalAlignment = HorizontalAlignment.Center;
         return mark;

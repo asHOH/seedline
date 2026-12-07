@@ -1108,20 +1108,24 @@ internal sealed partial class RunComparisonScreen
         ContentMarginBottom = 0
     };
 
-    internal static void SetComparisonFont(Control control)
+    internal static void SetComparisonFont(Control control, bool localize = true)
     {
         control.AddThemeFontOverride("font", GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres"));
-        control.ApplyLocaleFontSubstitution(FontType.Bold, "font");
+        if (localize) control.ApplyLocaleFontSubstitution(FontType.Bold, "font");
     }
 
-    private static Label Text(string value, int size, Color color)
+    private static Label Text(string value, int size, Color color, bool localizeFont = true)
     {
         var label = new Label { Text = value, MouseFilter = Control.MouseFilterEnum.Ignore };
-        SetComparisonFont(label);
+        SetComparisonFont(label, localizeFont);
+        if (!localizeFont) label.Language = "en";
         label.AddThemeFontSizeOverride("font_size", size);
         label.AddThemeColorOverride("font_color", color);
         return label;
     }
+
+    private static Label OutcomeMark(bool taken, int size, Color color) =>
+        Text(taken ? "✓" : "×", size, color, localizeFont: false);
 
     private static StyleBoxFlat Panel(Color fill, Color edge, int width = 1) => new()
     {

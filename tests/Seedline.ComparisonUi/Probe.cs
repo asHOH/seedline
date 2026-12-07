@@ -250,7 +250,8 @@ public static partial class Probe
                 Check(Has(Local("", "对局对比", "對局對比")) && Has(Local("", "遗物", "遺物")) &&
                     Has(Local("", "牌组", "牌組")) && Has(Local("", "胜利", "勝利")), "Chinese comparison and inventory headings");
                 var relicLabel = Descendants(screen).OfType<Label>().First(l => l.Text == Local("", "遗物", "遺物"));
-                Check(relicLabel.GetThemeFont("font").HasChar(relicLabel.Text[0]), "comparison font contains Chinese glyphs");
+                var chineseFont = relicLabel.GetThemeFont("font");
+                Check(chineseFont.HasChar(relicLabel.Text[0]), "comparison font contains Chinese glyphs");
                 partner.EmitSignal(Button.SignalName.Pressed); await Delay(.3);
                 CheckPickerRows(partner);
                 var single = partner.Rows.GetChild<Button>(0);
@@ -270,6 +271,10 @@ public static partial class Probe
                         "one combined SL count follows the turn count in the combat header");
                 }
                 CheckCombatReloads(room, "SL 1");
+                var englishFont = GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres");
+                var skips = Descendants(room).OfType<Label>().Where(l => l.Name == "SkippedReward").ToArray();
+                Check(skips.Length > 0 && skips.All(l => l.Text == "×" && l.GetThemeFont("font") == englishFont),
+                    "skipped cards use the English cross in Chinese");
                 await Screenshot("chinese-room");
                 var saved = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
                     .Single(r => (int?)r["seedline_comparison"]?["reloads"] == 1);
@@ -288,6 +293,9 @@ public static partial class Probe
                 var flower = await InspectEvent("MapHover0_1_3", "chinese-flower");
                 var choices = Descendants(flower).OfType<Label>().Where(l => l.Text is "✓" or "×" or "•").ToArray();
                 var taken = choices.Select(l => l.GetParent().GetChild<Label>(1).Text).ToArray();
+                Check(choices.Length > 0 && choices.All(l => l.GetThemeFont("font") == englishFont &&
+                    l.GetParent().GetChild<Label>(1).GetThemeFont("font") == chineseFont &&
+                    englishFont != chineseFont), "event ticks use the English font beside Chinese option text");
                 Check(choices.Length == 3 && choices.All(l => l.Text == "✓") && taken[0] == taken[1] && taken[1] != taken[2] &&
                     !Descendants(flower).Any(n => n.Name == "ChoiceDivider"), "flower shows only the three chosen steps in order without dividers");
                 var grave = await InspectEvent("MapHover0_2_2", "chinese-grave");
@@ -470,6 +478,10 @@ public static partial class Probe
                 var room = await Visit(1, act, floor - Floor(1, act, 0), "checkpoint-reload");
                 Check((int?)records[0]["reloads"] == 0 && (int?)records[1]["reloads"] == 1 &&
                     Descendants(room).OfType<Label>().Any(l => l.Text == "SL 1"), "one real Continue is labeled SL 1 at its saved checkpoint");
+                var flower = await Visit(1, 1, 3, "flower-options");
+                var tick = Descendants(flower).OfType<Label>().First(l => l.Text == "✓");
+                Check(tick.GetThemeFont("font") == tick.GetParent().GetChild<Label>(1).GetThemeFont("font"),
+                    "event ticks retain the English option font in English");
                 // Both runs took War Paint, but one found it in the chest and the other after Soul Nexus.
                 string[] HighlightedCards(int side)
                 {
