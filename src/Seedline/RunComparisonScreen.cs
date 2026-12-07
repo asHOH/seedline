@@ -325,6 +325,8 @@ internal sealed partial class RunComparisonScreen
         body.QueueRedraw();
         var a = runs[left.Selected];
         var b = runs.ElementAtOrDefault(right.Selected);
+        body.GetParent<ScrollContainer>().VerticalScrollMode = b == null
+            ? ScrollContainer.ScrollMode.Reserve : ScrollContainer.ScrollMode.Auto;
         swap.Visible = b != null;
         screenTitle.Text = b == null ? "Run inspection" : "Run comparison";
         RefreshPicker(left);
@@ -429,6 +431,8 @@ internal sealed partial class RunComparisonScreen
             if (solo != null)
             {
                 var heading = Column(2);
+                // Reserve room for the floor icon and two digits, even on Final.
+                heading.CustomMinimumSize = new(104, 0);
                 heading.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
                 if (floor != null) heading.AddChild(floor);
                 var label = Text(title, 26, Muted);

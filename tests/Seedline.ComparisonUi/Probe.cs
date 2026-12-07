@@ -169,6 +169,13 @@ public static class Probe
                         "the centered single-run layout aligns both grids and spaces the three card columns apart");
                 }
                 CheckSoloLayout(Descendants(screen).OfType<Label>().Single(l => l.Text == "Final"));
+                Vector2 InventoryX()
+                {
+                    var grids = Descendants(screen).OfType<GridContainer>().ToArray();
+                    return new(grids.Single(g => g.Name == "RelicSlots0").GlobalPosition.X,
+                        grids.Single(g => g.Name == "CardSlots0").GlobalPosition.X);
+                }
+                var finalX = InventoryX();
                 await Screenshot("single-run");
                 var point = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_6");
                 var at = point.GetGlobalRect().GetCenter();
@@ -178,6 +185,17 @@ public static class Probe
                 CheckSoloLayout(Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor"));
                 Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 1,
                     "hover shows only the inspected room");
+                Check(InventoryX().IsEqualApprox(finalX), "floor 7 keeps the Final inventory positions");
+                foreach (var (index, floor) in new[] { (3, 21), (5, 23) })
+                {
+                    Move(new(20, 20)); await Delay(.2);
+                    var node = Descendants(screen).OfType<Control>().Single(c => c.Name == $"MapHover0_1_{index}");
+                    Click(node.GetGlobalRect().GetCenter()); await Delay(.4);
+                    var heading = Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor");
+                    var x = InventoryX();
+                    Check(heading.Text == floor.ToString() && x.IsEqualApprox(finalX),
+                        $"floor {floor} keeps the Final relic and card grid x positions ({finalX} vs {x})");
+                }
                 if (scenario == "solo-switch")
                 {
                     partner.EmitSignal(Button.SignalName.Pressed); await Delay(.2);
