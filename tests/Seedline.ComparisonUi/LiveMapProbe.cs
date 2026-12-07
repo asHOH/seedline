@@ -2,6 +2,9 @@ using Godot;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Screens;
+using MegaCrit.Sts2.Core.Nodes.Screens.Capstones;
+using MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
@@ -11,6 +14,19 @@ using Seedline;
 
 public static partial class Probe
 {
+    private static (MenuButton Picker, CheckButton Ahead) OpenRouteSettings(RunState run)
+    {
+        var pause = (NPauseMenu)NRun.Instance!.GlobalUi.SubmenuStack.ShowScreen(CapstoneSubmenuType.PauseMenu);
+        pause.Initialize(run);
+        return (pause.GetNode<MenuButton>("RouteSettings/PartnerPicker"), pause.GetNode<CheckButton>("RouteSettings/ShowAhead"));
+    }
+
+    private static void ResumeMap(NMapScreen map)
+    {
+        NCapstoneContainer.Instance!.Close();
+        map.Open(true);
+    }
+
     private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual)
     {
         // Render a real running map. Seed its visited prefix from the connected floor-7 branch.
@@ -30,14 +46,8 @@ public static partial class Probe
         }
         var map = NMapScreen.Instance!;
         map.SetMap(run.Map, run.Rng.Seed, true);
-        map.Open(true);
-        await Delay(.6);
-        // Center the fork and rejoin together rather than opening with the fork at the bottom edge.
-        map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle() - 80));
-        if (!manual) AttachCaptureViewport(map);
+        var (picker, ahead) = OpenRouteSettings(run);
         await Delay(.4);
-        var picker = map.GetNode<MenuButton>("LiveMapComparison/PartnerPicker");
-        var ahead = map.GetNode<CheckButton>("LiveMapComparison/ShowAhead");
         Check(!ahead.Visible, "partner off by default");
         picker.ShowPopup();
         var menu = picker.GetPopup();
@@ -47,11 +57,27 @@ public static partial class Probe
         var stamp = DateTimeOffset.FromUnixTimeSeconds(boots.StartTime).ToLocalTime().ToString("G");
         var item = Enumerable.Range(1, menu.ItemCount - 1).First(i => menu.GetItemText(i).StartsWith(stamp, StringComparison.Ordinal));
         menu.EmitSignal(PopupMenu.SignalName.IdPressed, (long)menu.GetItemId(item));
+        if (!manual) await Screenshot("live-pause-settings");
+        var hiddenAhead = !ahead.ButtonPressed;
+        ResumeMap(map);
+        await Delay(.6);
+        map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle() - 80));
+        if (!manual) AttachCaptureViewport(map);
         await Delay(.4);
         MapRouteInk Ink() => Descendants(map).OfType<MapRouteInk>().Single(n => !n.IsQueuedForDeletion());
         var ink = Ink();
-        Check(!ahead.ButtonPressed && ink.Marks.Count == 8 && ink.Marks.All(m => m.Index < 8), "no route or edge to current or future rows");
+        Check(map.FindChild("PartnerPicker", true, false) == null && map.FindChild("ShowAhead", true, false) == null, "map has no comparison settings overlay");
+        Check(hiddenAhead && ink.Marks.Count == 8 && ink.Marks.All(m => m.Index < 8), "no route or edge to current or future rows");
         Check(ink.Marks.Single(m => m.Index == 6).Jump, "recorded Boots jump is dashed");
+        var from = ink.Center(ink.Marks[5].Art);
+        var to = ink.Center(ink.Marks[6].Art);
+        using (var curve = MapRouteInk.JumpCurve(from, to))
+        {
+            var length = curve.GetBakedLength();
+            var depart = (curve.SampleBaked(12) - from).Normalized();
+            var arrive = (to - curve.SampleBaked(length - 12)).Normalized();
+            Check(depart.X > .95f && arrive.Y < -.95f, "Boots jump leaves toward the elite horizontally and arrives vertically");
+        }
         if (manual)
         {
             File.WriteAllText(Path.Combine(root, "inspection.ready"), "Live map at the floor-7 split.");
@@ -78,12 +104,19 @@ public static partial class Probe
         await Inspect(1, 6, 0);
         await Inspect(2, 7, 2);
         Move(new(25, 75)); await Delay(.2);
-        ahead.ButtonPressed = true; await Delay(.2);
+        (picker, ahead) = OpenRouteSettings(run);
+        Check(picker.Text.StartsWith(stamp, StringComparison.Ordinal), "pause menu retains the chosen partner");
+        ahead.ButtonPressed = true; ResumeMap(map); await Delay(.2);
         Check(Ink().Marks.Any(m => m.Index > 8), "look-ahead reveals remaining recorded route");
         map.Close(false); map.Open(true); await Delay(.4);
-        Check(ahead.ButtonPressed && Ink().Marks.Count > 8, "same selection and look-ahead after reopening");
+        Check(Ink().Marks.Count > 8, "same selection and look-ahead after reopening");
+        (picker, ahead) = OpenRouteSettings(run);
+        Check(ahead.ButtonPressed, "look-ahead retained in pause menu");
+        picker.ShowPopup(); menu = picker.GetPopup(); menu.Hide();
         menu.EmitSignal(PopupMenu.SignalName.IdPressed, 0L); await Delay(.2);
-        Check(!ahead.Visible && !Descendants(map).OfType<MapRouteInk>().Any(), "Off removes overlay");
+        Check(!ahead.Visible, "Off hides look-ahead in pause menu");
+        ResumeMap(map); await Delay(.2);
+        Check(!Descendants(map).OfType<MapRouteInk>().Any(), "Off removes overlay");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "inspection leaves histories unchanged");
         Write("passed");
         Tree.Quit();

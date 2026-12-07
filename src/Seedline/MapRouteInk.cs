@@ -29,23 +29,45 @@ internal sealed partial class MapRouteInk : Node2D
             if (!b.Connect) continue;
             var start = Center(Marks[i - 1].Art);
             var end = Center(b.Art);
-            if (b.Jump) DrawDashedLine(start, end, Stroke, 7, 13, true, true);
+            if (b.Jump) DrawJump(start, end);
             else DrawLine(start, end, Stroke, 7, true);
         }
         foreach (var mark in Marks) DrawCircle(Center(mark.Art), mark.Radius, Fill, true, -1, true);
+    }
+
+    internal static Curve2D JumpCurve(Vector2 start, Vector2 end)
+    {
+        var delta = end - start;
+        // Even a jump within the same column needs a visible sideways departure.
+        var reach = Math.Max(Math.Abs(delta.X) * .8f, Math.Abs(delta.Y) * .65f);
+        var curve = new Curve2D();
+        curve.AddPoint(start, Vector2.Zero, new Vector2(delta.X > 0 ? reach : -reach, 0));
+        curve.AddPoint(end, new Vector2(0, -delta.Y * .8f));
+        return curve;
+    }
+
+    private void DrawJump(Vector2 start, Vector2 end)
+    {
+        using var curve = JumpCurve(start, end);
+        var length = curve.GetBakedLength();
+        const float dash = 13;
+        for (float from = 0; from < length; from += 2 * dash)
+        {
+            var to = Math.Min(from + dash, length);
+            DrawPolyline([curve.SampleBaked(from), curve.SampleBaked((from + to) / 2), curve.SampleBaked(to)], Stroke, 7, true);
+        }
     }
 }
 
 internal static class LiveActRows
 {
-    // Keep the pre-boss rest and boss level. The two Compass-only visits precede the rest.
+    // Five Compass visits and three ordinary visits span the same first and last centers.
     internal static float OnLiveMap(int row, int liveBossRow, bool partnerGolden, bool liveGolden)
     {
         if (partnerGolden == liveGolden) return row;
         var partnerBoss = liveBossRow + (partnerGolden ? 2 : -2);
-        int rest = partnerBoss - 1;
-        if (row >= rest) return row + liveBossRow - partnerBoss;
-        if (partnerGolden && row >= rest - 2) return rest - 3 + (row - (rest - 3)) / 3f;
-        return row;
+        if (row >= partnerBoss) return row + liveBossRow - partnerBoss;
+        var first = partnerBoss - (partnerGolden ? 5 : 3);
+        return row < first ? row : first + (row - first) * (partnerGolden ? .5f : 2f);
     }
 }

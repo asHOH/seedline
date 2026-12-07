@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
@@ -15,12 +16,11 @@ using SavedRun = Seedline.RunComparisonScreen.SavedRun;
 
 namespace Seedline;
 
-internal sealed partial class LiveMapComparison : VBoxContainer
+internal sealed partial class LiveMapComparison : Control
 {
     private const string ControlName = "LiveMapComparison";
-    private readonly MenuButton picker = new() { Name = "PartnerPicker", Flat = false };
-    private readonly CheckButton ahead = new() { Name = "ShowAhead", Text = Comparison("Show ahead"), Visible = false };
-    private readonly List<SavedRun> partners = [];
+    private readonly List<(SavedRun Run, string Label)> partners = [];
+    private bool showAhead;
     private readonly Dictionary<Control, int> visits = [];
     private RunState run = null!;
     private NMapScreen map = null!;
@@ -36,19 +36,7 @@ internal sealed partial class LiveMapComparison : VBoxContainer
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Open))]
     private static class OpenMap
     {
-        private static void Postfix(NMapScreen __instance)
-        {
-            var state = RunManager.Instance.DebugOnlyGetState();
-            if (state == null || state.Players.Count != 1 || RunCheckpoints.Find(state) == null) return;
-            var view = __instance.GetNodeOrNull<LiveMapComparison>(ControlName);
-            if (view == null)
-            {
-                view = new() { Name = ControlName, run = state, map = __instance, Position = new(32, 245) };
-                __instance.AddChild(view);
-                view.InitializeControls();
-            }
-            view.Refresh();
-        }
+        private static void Postfix(NMapScreen __instance) => __instance.GetNodeOrNull<LiveMapComparison>(ControlName)?.Refresh();
     }
 
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.SetMap))]
@@ -60,25 +48,66 @@ internal sealed partial class LiveMapComparison : VBoxContainer
         }
     }
 
-    private void InitializeControls()
+    [HarmonyPatch(typeof(NPauseMenu), nameof(NPauseMenu.Initialize))]
+    private static class PauseSettings
     {
-        AddChild(picker);
-        AddChild(ahead);
+        private static void Postfix(NPauseMenu __instance, IRunState runState)
+        {
+            if (runState is not RunState state || state.Players.Count != 1 || RunCheckpoints.Find(state) == null ||
+                NMapScreen.Instance is not { } screen || __instance.HasNode("RouteSettings")) return;
+            var view = screen.GetNodeOrNull<LiveMapComparison>(ControlName);
+            if (view == null)
+            {
+                view = new() { Name = ControlName, run = state, map = screen, MouseFilter = MouseFilterEnum.Ignore };
+                screen.AddChild(view);
+                view.InitializeHover();
+            }
+            view.AddSettings(__instance);
+        }
+    }
+
+    private void AddSettings(NPauseMenu pause)
+    {
+        var settings = new VBoxContainer { Name = "RouteSettings", AnchorLeft = .64f, AnchorTop = .42f,
+            AnchorRight = .64f, AnchorBottom = .42f, CustomMinimumSize = new(280, 0) };
+        pause.AddChild(settings);
+        var title = new Label { Text = Comparison("Compare route") };
+        var picker = new MenuButton { Name = "PartnerPicker", Flat = false, Text = partner == null ? Comparison("Off") : PartnerLabel(partner) };
+        var ahead = new CheckButton { Name = "ShowAhead", Text = Comparison("Show ahead"), ButtonPressed = showAhead, Visible = partner != null };
+        foreach (var control in new Control[] { title, picker, ahead })
+        {
+            settings.AddChild(control);
+            RunComparisonScreen.SetComparisonFont(control);
+            control.AddThemeFontSizeOverride("font_size", 22);
+        }
+        var menu = picker.GetPopup();
+        picker.AboutToPopup += () =>
+        {
+            if (menu.ItemCount != 0) return;
+            LoadPartners();
+            menu.AddItem(Comparison("Off"), 0);
+            for (int i = 0; i < partners.Count; i++) menu.AddItem(partners[i].Label, i + 1);
+            if (partners.Count == 0)
+            {
+                menu.AddItem(Comparison("No matching history"));
+                menu.SetItemDisabled(1, true);
+            }
+        };
+        menu.IdPressed += id =>
+        {
+            partner = id == 0 ? null : partners[(int)id - 1].Run;
+            picker.Text = partner == null ? Comparison("Off") : PartnerLabel(partner);
+            ahead.Visible = partner != null;
+            if (map.IsOpen) Refresh();
+        };
+        ahead.Toggled += value => { showAhead = value; if (map.IsOpen) Refresh(); };
+    }
+
+    private void InitializeHover()
+    {
         AddChild(delay);
         AddChild(hoverCheck);
         hoverCheck.Timeout += CheckPointer;
-        RunComparisonScreen.SetComparisonFont(picker);
-        RunComparisonScreen.SetComparisonFont(ahead);
-        picker.Text = Comparison("Compare route");
-        picker.AboutToPopup += FillPicker;
-        picker.GetPopup().IdPressed += id =>
-        {
-            partner = id == 0 ? null : partners[(int)id - 1];
-            picker.Text = partner == null ? Comparison("Compare route") : PartnerLabel(partner);
-            ahead.Visible = partner != null;
-            Refresh();
-        };
-        ahead.Toggled += _ => Refresh();
         delay.Timeout += ShowRoom;
         map.Closed += ClearTip;
         map.Resized += () => Callable.From(() =>
@@ -91,7 +120,7 @@ internal sealed partial class LiveMapComparison : VBoxContainer
     private static string PartnerLabel(SavedRun saved) =>
         $"{DateTimeOffset.FromUnixTimeSeconds(saved.History.StartTime).ToLocalTime():G} · A{saved.History.Ascension} · {Comparison(saved.History.GameMode.ToString())}";
 
-    private void FillPicker()
+    private void LoadPartners()
     {
         ClearTip();
         if (loaded) return;
@@ -103,22 +132,14 @@ internal sealed partial class LiveMapComparison : VBoxContainer
         var setup = new RunComparisonData.Setup(true, 1, run.Players[0].Character.Id.ToString(), run.Rng.StringSeed, true,
             run.AscensionLevel, RunComparisonData.BuildFromRecords(records),
             JsonSerializer.SerializeToNode(mods, JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
-        var menu = picker.GetPopup();
-        menu.AddItem(Comparison("Off"), 0);
         foreach (var saved in RunComparisonScreen.LocalHistories())
         {
             if ((string?)saved.Records?["run_id"] == live.RunId.ToString() || RunComparisonData.Problems(setup, saved.Setup).Length != 0) continue;
-            partners.Add(saved);
             var label = PartnerLabel(saved);
             if (!setup.Build.Complete || !saved.Setup.Build.Complete) label += " · " + Comparison("Game build unverified");
             var versions = RunComparisonData.MismatchedVersions(liveEvidence, saved.Json);
             if (versions != null) label += " · " + Comparison("Seedline version mismatch ({0})", versions);
-            menu.AddItem(label, partners.Count);
-        }
-        if (partners.Count == 0)
-        {
-            menu.AddItem(Comparison("No matching history"));
-            menu.SetItemDisabled(1, true);
+            partners.Add((saved, label));
         }
     }
 
@@ -180,7 +201,7 @@ internal sealed partial class LiveMapComparison : VBoxContainer
             var xy = RunComparisonData.Coordinate(partner.Json, act, i);
             var row = xy?.Row ?? i;
             var liveRow = LiveActRows.OnLiveMap(row, boss.row, golden, liveGolden);
-            if (!ahead.ButtonPressed && liveRow >= currentRow) break;
+            if (!showAhead && liveRow >= currentRow) break;
             var jump = RunComparisonData.UsedBootsOnFloor(partner.Records, firstFloor + i);
             NMapPoint? node = null;
             if (!detached && entry.Rooms.Count != 0)
@@ -222,8 +243,15 @@ internal sealed partial class LiveMapComparison : VBoxContainer
                 if (heights.TryGetValue(lo + 1, out var nextY)) y = Mathf.Lerp(y, nextY, liveRow - lo);
                 var room = entry.Rooms[0];
                 var path = ImageHelper.GetRoomIconPath(type, room.RoomType, type is MapPointType.Ancient or MapPointType.Boss ? room.ModelId : null);
-                var compact = golden && !liveGolden && liveRow >= boss.row - 2 && liveRow <= boss.row - 1;
-                radius = compact ? Math.Min(28, Math.Abs(heights[boss.row - 1] - heights[boss.row - 2]) / 7f) : 33;
+                radius = 33;
+                if (golden && !liveGolden && liveRow >= boss.row - 3 && liveRow <= boss.row - 1)
+                {
+                    // Interpolate the actual endpoints, not each jittered intermediate row.
+                    var firstY = heights[boss.row - 3];
+                    var lastY = heights[boss.row - 1];
+                    y = Mathf.Lerp(firstY, lastY, (liveRow - (boss.row - 3)) / 2f);
+                    radius = Math.Min(radius, Math.Abs(lastY - firstY) / 9f);
+                }
                 var size = Vector2.One * (radius * 1.65f);
                 var icon = new TextureRect { Name = $"PartnerFloor{i + 1}", Texture = path == null ? null : GD.Load<Texture2D>(path),
                     ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,

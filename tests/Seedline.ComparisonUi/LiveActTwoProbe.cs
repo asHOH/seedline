@@ -32,16 +32,16 @@ public static partial class Probe
         map.Open(true);
         await Delay(.5);
         if (!manual) AttachCaptureViewport(map);
-        var picker = map.GetNode<MenuButton>("LiveMapComparison/PartnerPicker");
-        var ahead = map.GetNode<CheckButton>("LiveMapComparison/ShowAhead");
         void Select(RunHistory h)
         {
+            var (picker, _) = OpenRouteSettings(run);
             picker.ShowPopup();
             var menu = picker.GetPopup();
             var stamp = DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("G");
             var id = Enumerable.Range(1, menu.ItemCount - 1).First(i => menu.GetItemText(i).StartsWith(stamp, StringComparison.Ordinal));
             menu.Hide();
             menu.EmitSignal(PopupMenu.SignalName.IdPressed, (long)menu.GetItemId(id));
+            ResumeMap(map);
         }
         MapRouteInk Ink() => Descendants(map).OfType<MapRouteInk>().Single(n => !n.IsQueuedForDeletion());
         void Split(int shared, int count)
@@ -53,7 +53,9 @@ public static partial class Probe
         Select(golden);
         await Delay(.2);
         Split(2, 11);
+        var (_, ahead) = OpenRouteSettings(run);
         ahead.ButtonPressed = true;
+        ResumeMap(map);
         await Delay(.2);
         Split(2, 18);
         var ink = Ink();
@@ -61,6 +63,12 @@ public static partial class Probe
         var bossY = ink.Center(MapRouteInk.Artwork(boss)).Y;
         var lane = ink.Marks.Skip(2).Select(m => ink.Center(m.Art)).ToArray();
         var rail = ink.Marks[^1].Target.GetGlobalRect();
+        float RowY(int row) => Descendants(map).OfType<NMapPoint>().Where(n => n.Point.coord.row == row)
+            .Average(n => ink.Center(MapRouteInk.Artwork(n)).Y);
+        var firstY = RowY(boss.Point.coord.row - 3);
+        var lastY = RowY(boss.Point.coord.row - 1);
+        Check(Enumerable.Range(0, 5).All(i => Math.Abs(lane[^(6 - i)].Y - Mathf.Lerp(firstY, lastY, i / 4f)) < .1f),
+            "five Compass room centers evenly span the last three live floors before the boss");
         var lastLiveColumn = Descendants(map).OfType<NNormalMapPoint>().Max(n => n.GetGlobalRect().End.X);
         var legend = map.GetNode<Control>("%MapLegend").GetGlobalRect();
         Check(rail.Position.X > lastLiveColumn && rail.End.X < legend.Position.X, $"column {rail} in the parchment margin between outer nodes ({lastLiveColumn}) and legend ({legend.Position.X})");
