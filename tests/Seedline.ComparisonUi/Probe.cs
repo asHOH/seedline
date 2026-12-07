@@ -152,15 +152,30 @@ public static class Probe
                 }
                 Check(partner.Selected == -1 && partner.Text == "Single run" && primary.Selected == 0 &&
                     !Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").Visible, "inspection keeps the current run and hides swap");
-                Check(Descendants(screen).OfType<GridContainer>().Where(g => g.Name.ToString().Contains("Slots")).Select(g => g.Columns).SequenceEqual(new[] {11, 3}) &&
-                    Descendants(screen).OfType<GridContainer>().All(g => Math.Abs(g.GetGlobalRect().GetCenter().X - screen.GetGlobalRect().GetCenter().X) < 12),
-                    "one centered inventory keeps eleven relic columns and three deck columns");
+                void CheckSoloLayout(Control progress)
+                {
+                    var controls = Descendants(screen).OfType<Control>().ToArray();
+                    var relics = controls.OfType<GridContainer>().Single(g => g.Name == "RelicSlots0");
+                    var cards = controls.OfType<GridContainer>().Single(g => g.Name == "CardSlots0");
+                    var titles = controls.OfType<Label>().ToArray();
+                    var relicTitle = titles.Single(l => l.Text == "Relics").GetGlobalRect();
+                    var deckTitle = titles.Single(l => l.Text == "Deck").GetGlobalRect();
+                    Check(progress.GetGlobalRect().End.X < relics.GlobalPosition.X && relicTitle.End.X < relics.GlobalPosition.X &&
+                        deckTitle.End.X < cards.GlobalPosition.X && Math.Abs(deckTitle.Position.Y - cards.GlobalPosition.Y) < 2 &&
+                        Math.Abs(progress.GlobalPosition.Y - relics.GlobalPosition.Y) < 2, "the titles sit beside their inventories, starting on the first row");
+                    Check(relics.Columns == 11 && cards.Columns == 3 && cards.GetThemeConstant("h_separation") == 24 &&
+                        Math.Abs(relics.GlobalPosition.X - cards.GlobalPosition.X) < 2 &&
+                        Math.Abs((deckTitle.Position.X + cards.GetGlobalRect().End.X) / 2 - screen.GetGlobalRect().GetCenter().X) < 12,
+                        "the centered single-run layout aligns both grids and spaces the three card columns apart");
+                }
+                CheckSoloLayout(Descendants(screen).OfType<Label>().Single(l => l.Text == "Final"));
                 await Screenshot("single-run");
                 var point = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_6");
                 var at = point.GetGlobalRect().GetCenter();
                 Click(at); await Delay(.5);
                 Check(Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor").Text == "7" &&
                     Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "a single node opens its recorded entry deck");
+                CheckSoloLayout(Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor"));
                 Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 1,
                     "hover shows only the inspected room");
                 if (scenario == "solo-switch")

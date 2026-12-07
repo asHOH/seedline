@@ -415,24 +415,35 @@ internal sealed partial class RunComparisonScreen
         }
         var relicCount = atEntry ? first?.Relics.Length : a.History.Players[0].Relics.Count();
         var deckCount = atEntry ? first?.Deck.Length : a.History.Players[0].Deck.Count();
-        if (b == null) body.AddChild(progress);
-        HBoxContainer Section(string title, int? count)
+        GridContainer? solo = null;
+        if (b == null)
+        {
+            solo = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
+            solo.AddThemeConstantOverride("h_separation", 28);
+            solo.AddThemeConstantOverride("v_separation", body.GetThemeConstant("separation"));
+            body.AddChild(solo);
+        }
+        HBoxContainer Section(string title, int? count, Control? floor = null)
         {
             var row = Pair();
-            if (b == null)
+            if (solo != null)
             {
+                var heading = Column(2);
+                heading.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+                if (floor != null) heading.AddChild(floor);
                 var label = Text(title, 26, Muted);
                 label.HorizontalAlignment = HorizontalAlignment.Center;
-                body.AddChild(label);
+                heading.AddChild(label);
                 var total = Text(count?.ToString() ?? "—", 22, Gold);
                 total.HorizontalAlignment = HorizontalAlignment.Center;
-                body.AddChild(total);
-                row.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+                heading.AddChild(total);
+                solo.AddChild(heading);
+                solo.AddChild(row);
             }
-            body.AddChild(row);
+            else body.AddChild(row);
             return row;
         }
-        var relics = Section("Relics", relicCount);
+        var relics = Section("Relics", relicCount, progress);
         var relicSlots = atEntry ? Positions(first?.Relics.Length ?? 0, second?.Relics.Length ?? 0)
             : b == null ? Positions(RunComparisonInventory.Inventory(a.Json, "relic").Length, 0)
             : RunComparisonInventory.Align(a.Json, b.Json, "relic");
@@ -793,8 +804,9 @@ internal sealed partial class RunComparisonScreen
         var cardHistory = checkpoint == null ? RunComparisonInventory.DeckHistory(run.Json, saved) :
             checkpoint.Select(v => new RunComparisonInventory.CardHistory((int?)v["floor_added_to_deck"], [])).ToArray();
         var grid = new GridContainer { Name = $"CardSlots{side}", Columns = 3 };
-        if (right.Selected == SingleRun) grid.CustomMinimumSize = new(grid.Columns * 270 + (grid.Columns - 1) * 6, 0);
-        grid.AddThemeConstantOverride("h_separation", 6);
+        var gap = right.Selected == SingleRun ? 24 : 6;
+        if (right.Selected == SingleRun) grid.CustomMinimumSize = new(grid.Columns * 270 + (grid.Columns - 1) * gap, 0);
+        grid.AddThemeConstantOverride("h_separation", gap);
         grid.AddThemeConstantOverride("v_separation", 0);
         column.AddChild(grid);
         var owner = Owner(run);
