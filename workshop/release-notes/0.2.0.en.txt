@@ -1,0 +1,7 @@
+[b]v0.2.0[/b]
+
+Choose Inspect / compare in Run History to review one run or compare same-seed runs side by side.
+Review each floor’s rewards, shops, event choices and combat details, including time spent, reload count and HP changes by turn.
+See your deck and relics at the start of each floor.
+See where you gained or lost each relic and card.
+The comparison highlights where the other run offered the matching card reward, even if you picked different cards.

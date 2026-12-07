@@ -1,6 +1,6 @@
 # Run history comparison
 
-Comparison of completed local runs is planned for 0.2.0. Recording began in 0.1.10. A native, read-only [interface prototype](../tests/comparison-prototype/README.md) is available for layout review.
+In Run History, choose **Inspect / compare** to inspect one completed local Seedline run or compare two eligible runs side by side. Recording began in 0.1.10. Older histories show only the details they recorded. See [screenshots and example runs](../tests/comparison-prototype/README.md).
 
 ## Eligibility
 

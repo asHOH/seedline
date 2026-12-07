@@ -49,7 +49,7 @@ In Settings, choose **Seedline diagnostics → Export diagnostics** and send the
 ## Learn more
 
 - [Gameplay design](design/DESIGN.md) — rules and tradeoffs.
-- [Run history comparison](docs/history-comparison.md) — planned for 0.2.0.
+- [Run history comparison](docs/history-comparison.md) — choose **Inspect / compare** in Run History to review one Seedline run or compare two eligible same-seed runs.
 - [Development](docs/development.md) — building, testing and releases.
 - [Research](research/README.md) — evidence and methods.
 
