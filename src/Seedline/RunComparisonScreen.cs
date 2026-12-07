@@ -236,12 +236,7 @@ internal sealed partial class RunComparisonScreen
         column.SizeFlagsStretchRatio = 1;
         row.AddChild(column);
         var accent = picker == right ? Blue : Gold;
-        StyleButton(picker, accent);
-        picker.CustomMinimumSize = new(0, 38);
-        picker.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        picker.Alignment = HorizontalAlignment.Left;
-        picker.AddThemeConstantOverride("icon_max_width", 28);
-        picker.Menu.AddThemeStyleboxOverride("panel", Panel(Ink, new Color("526170")));
+        StylePicker(picker, accent);
         root.AddChild(picker.Menu);
         picker.Disabled = runs.Count == 1;
         picker.Pressed += () =>
@@ -249,36 +244,12 @@ internal sealed partial class RunComparisonScreen
             if (picker.Menu.Visible) { picker.Menu.Hide(); return; }
             (picker == left ? right : left).Menu.Hide();
             var opposite = picker == left ? right.Selected : left.Selected;
-            string? previousDate = null;
             var columns = new MenuColumns();
             if (picker == right)
                 picker.AddOption(SingleRun, SingleRunLabel, false, accent).AddChild(Text(SingleRunLabel, 22, Muted));
             foreach (var (run, i) in runs.Select((run, i) => (run, i)))
             {
-                var date = FormatDate(run.History);
-                var details = picker.AddOption(i, $"{date} · {Result(run.History)}", i == opposite, accent);
-                Control portrait = CharacterIcon(run.History) is { } character ? Icon(character, "") : new Control();
-                portrait.Name = "Character";
-                details.AddChild(portrait);
-                columns.Portrait.Add(portrait);
-                var dateCell = Row(0);
-                dateCell.Name = "RunDate";
-                details.AddChild(dateCell);
-                var year = date[..5]; // Include the separator in the reserved prefix.
-                var color = new Color("ede7d9");
-                var prefix = Text(previousDate?.StartsWith(year, StringComparison.Ordinal) == true ? "" : year, 22, color);
-                prefix.Name = "Year";
-                dateCell.AddChild(prefix);
-                columns.Year.Add(prefix);
-                var day = Text(previousDate == date[..10] ? "" : date[5..10], 22, color);
-                day.Name = "MonthDay";
-                dateCell.AddChild(day);
-                columns.Day.Add(day);
-                previousDate = date[..10];
-                var timestamp = MenuTime(date[10..], 22, color, columns.Clock);
-                dateCell.AddChild(timestamp);
-                details.AddChild(AscensionBadge(run.History.Ascension.ToString()));
-                Summary(run, runs.ElementAtOrDefault(opposite), color, details, columns);
+                AddHistoryRow(picker, run, i, i == opposite, accent, runs.ElementAtOrDefault(opposite), columns);
             }
             columns.Align();
             menuBackdrop.MoveToFront();
@@ -289,6 +260,44 @@ internal sealed partial class RunComparisonScreen
         column.AddChild(picker);
         summary.Name = "RunSummary";
         AttachSummary(picker, summary);
+    }
+
+    internal static void AddHistoryRow(RunPicker picker, SavedRun run, int index, bool disabled, Color accent, SavedRun? other, MenuColumns columns, Label? note = null)
+    {
+        var date = FormatDate(run.History);
+        var details = picker.AddOption(index, $"{date} · {Result(run.History)}", disabled, accent, note);
+        Control portrait = CharacterIcon(run.History) is { } character ? Icon(character, "") : new Control();
+        portrait.Name = "Character";
+        details.AddChild(portrait);
+        columns.Portrait.Add(portrait);
+        var dateCell = Row(0);
+        dateCell.Name = "RunDate";
+        details.AddChild(dateCell);
+        var year = date[..5]; // Include the separator in the reserved prefix.
+        var color = new Color("ede7d9");
+        var prefix = Text(columns.PreviousDate?.StartsWith(year, StringComparison.Ordinal) == true ? "" : year, 22, color);
+        prefix.Name = "Year";
+        dateCell.AddChild(prefix);
+        columns.Year.Add(prefix);
+        var day = Text(columns.PreviousDate == date[..10] ? "" : date[5..10], 22, color);
+        day.Name = "MonthDay";
+        dateCell.AddChild(day);
+        columns.Day.Add(day);
+        columns.PreviousDate = date[..10];
+        var timestamp = MenuTime(date[10..], 22, color, columns.Clock);
+        dateCell.AddChild(timestamp);
+        details.AddChild(AscensionBadge(run.History.Ascension.ToString()));
+        Summary(run, other, color, details, columns);
+    }
+
+    internal static void StylePicker(RunPicker picker, Color accent)
+    {
+        StyleButton(picker, accent);
+        picker.CustomMinimumSize = new(0, 38);
+        picker.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        picker.Alignment = HorizontalAlignment.Left;
+        picker.AddThemeConstantOverride("icon_max_width", 28);
+        picker.Menu.AddThemeStyleboxOverride("panel", Panel(Ink, new Color("526170")));
         var arrow = Icon(DisclosureClosedIcon, "");
         arrow.Name = "SelectorDisclosure";
         arrow.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -500,8 +509,9 @@ internal sealed partial class RunComparisonScreen
         picker.Icon = history == null ? null : CharacterIcon(history);
     }
 
-    private sealed class MenuColumns
+    internal sealed class MenuColumns
     {
+        internal string? PreviousDate;
         internal readonly List<Control> Portrait = [], Year = [], Day = [], Outcome = [];
         internal readonly List<Control>[] Clock = [[], []], Duration = [[], [], []];
 
@@ -1116,7 +1126,7 @@ internal sealed partial class RunComparisonScreen
         if (localize) control.ApplyLocaleFontSubstitution(FontType.Bold, "font");
     }
 
-    private static Label Text(string value, int size, Color color, bool localizeFont = true)
+    internal static Label Text(string value, int size, Color color, bool localizeFont = true)
     {
         var label = new Label { Text = value, MouseFilter = Control.MouseFilterEnum.Ignore };
         SetComparisonFont(label, localizeFont);

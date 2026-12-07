@@ -36,12 +36,10 @@ public static partial class Probe
         async Task Select(RunHistory h)
         {
             var (picker, _) = await OpenRouteSettings(run);
-            picker.ShowPopup();
-            var menu = picker.GetPopup();
+            picker.EmitSignal(Button.SignalName.Pressed);
             var stamp = DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-            var id = Enumerable.Range(1, menu.ItemCount - 1).First(i => menu.GetItemText(i).StartsWith(stamp, StringComparison.Ordinal));
-            menu.Hide();
-            menu.EmitSignal(PopupMenu.SignalName.IdPressed, (long)menu.GetItemId(id));
+            picker.Rows.GetChildren().Cast<Button>().Skip(1).First(row => row.AccessibilityName.StartsWith(stamp, StringComparison.Ordinal))
+                .EmitSignal(Button.SignalName.Pressed);
             ResumeMap(map);
         }
         MapRouteInk Ink() => Descendants(map).OfType<MapRouteInk>().Single(n => !n.IsQueuedForDeletion());

@@ -19,7 +19,7 @@ namespace Seedline;
 internal sealed partial class LiveMapComparison : Control
 {
     private const string ControlName = "LiveMapComparison";
-    private readonly List<(SavedRun Run, string Label)> partners = [];
+    private readonly List<(SavedRun Run, string Warning)> partners = [];
     private bool showAhead;
     private readonly Dictionary<Control, int> visits = [];
     private RunState run = null!;
@@ -87,10 +87,10 @@ internal sealed partial class LiveMapComparison : Control
     private void AddSettings(NPauseMenu pause)
     {
         var settings = new VBoxContainer { Name = "RouteSettings", AnchorLeft = .64f, AnchorTop = .42f,
-            AnchorRight = .64f, AnchorBottom = .42f, CustomMinimumSize = new(280, 0) };
+            AnchorRight = .64f, AnchorBottom = .42f, CustomMinimumSize = new(480, 0) };
         pause.AddChild(settings);
         var title = new Label { Text = Comparison("Partner") };
-        var picker = new MenuButton { Name = "PartnerPicker", Flat = false, Text = partner == null ? Comparison("Off") : PartnerLabel(partner) };
+        var picker = new RunPicker { Name = "PartnerPicker", Text = partner == null ? Comparison("Off") : PartnerLabel(partner) };
         var ahead = new CheckButton { Name = "ShowAhead", Text = Comparison("Show ahead"), ButtonPressed = showAhead, Visible = partner != null };
         foreach (var control in new Control[] { title, picker, ahead })
         {
@@ -98,16 +98,41 @@ internal sealed partial class LiveMapComparison : Control
             RunComparisonScreen.SetComparisonFont(control);
             control.AddThemeFontSizeOverride("font_size", 22);
         }
-        var menu = picker.GetPopup();
-        picker.AboutToPopup += () =>
+        var accent = new Color("82cbd8");
+        RunComparisonScreen.StylePicker(picker, accent);
+        picker.Select(partners.FindIndex(p => p.Run == partner));
+        var backdrop = new Control { Visible = false };
+        pause.AddChild(backdrop);
+        backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        pause.AddChild(picker.Menu);
+        backdrop.GuiInput += input =>
         {
-            if (menu.ItemCount != 0) return;
-            menu.AddItem(Comparison("Off"), 0);
-            for (int i = 0; i < partners.Count; i++) menu.AddItem(partners[i].Label, i + 1);
+            if (input is InputEventMouseButton { Pressed: true })
+            {
+                backdrop.AcceptEvent();
+                picker.Menu.Hide();
+            }
         };
-        menu.IdPressed += id =>
+        picker.Pressed += () =>
         {
-            partner = id == 0 ? null : partners[(int)id - 1].Run;
+            if (picker.Menu.Visible) { picker.Menu.Hide(); return; }
+            picker.AddOption(-1, Comparison("Off"), false, accent).AddChild(RunComparisonScreen.Text(Comparison("Off"), 22, Colors.White));
+            var columns = new RunComparisonScreen.MenuColumns();
+            foreach (var ((saved, warning), index) in partners.Select((p, i) => (p, i)))
+            {
+                var note = warning.Length == 0 ? null : RunComparisonScreen.Text(warning, 16, new Color("dfbb72"));
+                RunComparisonScreen.AddHistoryRow(picker, saved, index, false, accent, null, columns, note);
+            }
+            columns.Align();
+            backdrop.MoveToFront();
+            backdrop.Show();
+            picker.OpenMenu(Math.Min(pause.Size.Y / 2, pause.GetGlobalRect().End.Y - picker.GetGlobalRect().End.Y - 8), fitRows: true);
+        };
+        picker.Menu.Hidden += backdrop.Hide;
+        pause.Hidden += picker.Menu.Hide;
+        picker.ChoiceMade += () =>
+        {
+            partner = picker.Selected < 0 ? null : partners[picker.Selected].Run;
             picker.Text = partner == null ? Comparison("Off") : PartnerLabel(partner);
             ahead.Visible = partner != null;
             if (map.IsOpen) Refresh();
@@ -145,11 +170,11 @@ internal sealed partial class LiveMapComparison : Control
             if (saved.History.Seed != setup.Seed || (string?)saved.Records?["run_id"] == live.RunId.ToString()) return;
             var candidate = saved.Setup;
             if (RunComparisonData.Problems(setup, candidate).Length != 0) return;
-            var label = PartnerLabel(saved);
-            if (!setup.Build.Complete || !candidate.Build.Complete) label += " · " + Comparison("Game build unverified");
+            var warnings = new List<string>();
+            if (!setup.Build.Complete || !candidate.Build.Complete) warnings.Add(Comparison("Game build unverified"));
             var versions = RunComparisonData.MismatchedRecordVersions(records, saved.Records);
-            if (versions != null) label += " · " + Comparison("Seedline version mismatch ({0})", versions);
-            partners.Add((saved, label));
+            if (versions != null) warnings.Add(Comparison("Seedline version mismatch ({0})", versions));
+            partners.Add((saved, string.Join(" · ", warnings)));
         }
         if (replaySource != null) Add(replaySource);
         var tree = GetTree();

@@ -14,13 +14,13 @@ using Seedline;
 
 public static partial class Probe
 {
-    private static async Task<(MenuButton Picker, CheckButton Ahead)> OpenRouteSettings(RunState run)
+    private static async Task<(RunPicker Picker, CheckButton Ahead)> OpenRouteSettings(RunState run)
     {
         var pause = (NPauseMenu)NRun.Instance!.GlobalUi.SubmenuStack.ShowScreen(CapstoneSubmenuType.PauseMenu);
         pause.Initialize(run);
         for (int i = 0; i < 90 && !pause.HasNode("RouteSettings"); i++)
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
-        return (pause.GetNode<MenuButton>("RouteSettings/PartnerPicker"), pause.GetNode<CheckButton>("RouteSettings/ShowAhead"));
+        return (pause.GetNode<RunPicker>("RouteSettings/PartnerPicker"), pause.GetNode<CheckButton>("RouteSettings/ShowAhead"));
     }
 
     private static void ResumeMap(NMapScreen map)
@@ -71,9 +71,9 @@ public static partial class Probe
         var (picker, ahead) = await OpenRouteSettings(run);
         Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(history), StringComparison.Ordinal) && ahead.Visible && !ahead.ButtonPressed,
             "selected history outside the recent ten remains the partner, with looking ahead still opt-in");
-        picker.ShowPopup();
-        Check(picker.GetPopup().ItemCount == 2, "Off and the replay source are available even with no eligible recent runs");
-        picker.GetPopup().Hide();
+        picker.EmitSignal(Button.SignalName.Pressed);
+        Check(picker.Rows.GetChildCount() == 2, "Off and the replay source are available even with no eligible recent runs");
+        picker.Menu.Hide();
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "replay leaves source histories unchanged");
         Write("passed");
         Tree.Quit();
@@ -138,14 +138,28 @@ public static partial class Probe
         await Delay(.4);
         Check(Descendants(picker.GetParent()).OfType<Label>().Any(label => label.Text == NoticeText.Comparison("Partner")), "pause menu labels the picker Partner");
         Check(picker.Text == NoticeText.Comparison("Off") && !ahead.Visible, "partner off by default");
-        picker.ShowPopup();
-        var menu = picker.GetPopup();
-        Check(manual ? menu.ItemCount >= 3 : menu.ItemCount == 3, "eligible fixture pair and Off");
-        menu.Hide();
+        picker.EmitSignal(Button.SignalName.Pressed);
+        var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
+        Check(manual ? rows.Length >= 3 : rows.Length == 3, "eligible fixture pair and Off");
+        if (!manual)
+        {
+            await Screenshot("live-partner-menu");
+            Check(!picker.Scroll.GetVScrollBar().Visible && rows.All(row => picker.Menu.GetGlobalRect().Encloses(row.GetGlobalRect())),
+                "both fixture histories fit inside the Partner popup with their version notes");
+            Click(new(20, 20)); await Delay(.2);
+            Check(!picker.Menu.Visible, "clicking outside dismisses the Partner popup");
+            Click(picker.GetGlobalRect().GetCenter()); await Delay(.2);
+            rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
+        }
         var boots = SaveManager.Instance.LoadRunHistory("1796580527.run").SaveData!;
         var stamp = DateTimeOffset.FromUnixTimeSeconds(boots.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        var item = Enumerable.Range(1, menu.ItemCount - 1).First(i => menu.GetItemText(i).StartsWith(stamp, StringComparison.Ordinal));
-        menu.EmitSignal(PopupMenu.SignalName.IdPressed, (long)menu.GetItemId(item));
+        var item = rows.Skip(1).First(row => row.AccessibilityName.StartsWith(stamp, StringComparison.Ordinal) &&
+            Descendants(row).OfType<Label>().Any(l => l.Text == boots.Ascension.ToString()));
+        Check(item.FindChild("RunDate", true, false) != null && item.FindChild("Outcome", true, false) != null &&
+            item.FindChild("AscensionBadge", true, false) != null, "Partner uses history date, Ascension and outcome columns");
+        if (manual) item.EmitSignal(Button.SignalName.Pressed);
+        else { Click(item.GetGlobalRect().GetCenter()); await Delay(.2); }
+        Check(!picker.Menu.Visible && ahead.Visible, "choosing a Partner row closes the popup and enables look-ahead settings");
         if (!manual) await Screenshot("live-pause-settings");
         var hiddenAhead = !ahead.ButtonPressed;
         if (landmarks) ahead.ButtonPressed = true;
@@ -219,8 +233,7 @@ public static partial class Probe
         Check(Ink().Marks.Count > 8, "same selection and look-ahead after reopening");
         (picker, ahead) = await OpenRouteSettings(run);
         Check(ahead.ButtonPressed, "look-ahead retained in pause menu");
-        picker.ShowPopup(); menu = picker.GetPopup(); menu.Hide();
-        menu.EmitSignal(PopupMenu.SignalName.IdPressed, 0L); await Delay(.2);
+        picker.EmitSignal(Button.SignalName.Pressed); picker.Rows.GetChild<Button>(0).EmitSignal(Button.SignalName.Pressed); await Delay(.2);
         Check(!ahead.Visible, "Off hides look-ahead in pause menu");
         ResumeMap(map); await Delay(.2);
         Check(!Descendants(map).OfType<MapRouteInk>().Any(), "Off removes overlay");

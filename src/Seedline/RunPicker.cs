@@ -20,10 +20,21 @@ internal sealed partial class RunPicker : Button
         };
     }
 
-    internal void OpenMenu(float maxHeight)
+    internal void OpenMenu(float maxHeight, bool fitRows = false)
     {
-        Menu.GlobalPosition = GlobalPosition + new Vector2(0, Size.Y);
-        Menu.Size = new(Size.X, Math.Min(Rows.GetCombinedMinimumSize().Y + 12, maxHeight));
+        var bounds = GetViewportRect();
+        // Buttons don't measure their children. Measure once, after all shared date/metric columns are aligned.
+        if (fitRows)
+            foreach (var option in Rows.GetChildren().Cast<Button>())
+            {
+                var size = option.GetChild<Control>(0).GetCombinedMinimumSize();
+                option.CustomMinimumSize = new(size.X + 3, Math.Max(38, size.Y));
+            }
+        var required = Rows.GetMinimumSize();
+        var width = fitRows ? Math.Min(bounds.Size.X, Math.Max(Size.X, required.X + 44)) : Size.X;
+        Menu.Size = new(width, Math.Min(required.Y + 12, maxHeight));
+        Menu.GlobalPosition = new(Math.Clamp(GlobalPosition.X, bounds.Position.X, Math.Max(bounds.Position.X, bounds.End.X - width)),
+            GlobalPosition.Y + Size.Y);
         Menu.MoveToFront();
         Menu.Show();
         if (selectedRow != null) Scroll.EnsureControlVisible(selectedRow);
@@ -33,7 +44,7 @@ internal sealed partial class RunPicker : Button
     internal void Select(int index) => Selected = index;
     internal void Choose(int index) { Select(index); ChoiceMade?.Invoke(); }
 
-    internal HBoxContainer AddOption(int index, string name, bool disabled, Color accent)
+    internal HBoxContainer AddOption(int index, string name, bool disabled, Color accent, Label? note = null)
     {
         var option = new Button { AccessibilityName = name, Disabled = disabled, CustomMinimumSize = new(0, 38) };
         Rows.AddChild(option);
@@ -47,9 +58,17 @@ internal sealed partial class RunPicker : Button
 
         var content = new HBoxContainer();
         content.AddThemeConstantOverride("separation", 9);
-        option.AddChild(content);
-        content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        content.OffsetLeft = 3;
+        Control layout = content;
+        if (note != null)
+        {
+            var lines = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+            lines.AddChild(content);
+            lines.AddChild(note);
+            layout = lines;
+        }
+        option.AddChild(layout);
+        layout.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        layout.OffsetLeft = 3;
         content.AddChild(new TextureRect
         {
             Name = "SelectionDot",
