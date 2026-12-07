@@ -33,15 +33,15 @@ Seedline automatically retains recent reward, shuffle, selection and enemy-inten
 
 ## Releases
 
-Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Synchronize relevant existing translations. Write the Chinese Workshop notes in `workshop/release-notes/<version>.zh-CN.txt` and translate them in `docs/releases/<version>.md` with one plain-text bullet per change. Run `./scripts/generate-workshop-notes.ps1` to generate `workshop/release-notes/<version>.en.txt`. Run the validation above and commit the generated file with the release.
+Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Synchronize relevant existing translations. Write the Chinese Workshop notes in `workshop/release-notes/<version>.zh-CN.txt` and translate them in `docs/releases/<version>.md` with one plain-text bullet per change. Run `./scripts/generate-workshop-notes.ps1` to generate `workshop/release-notes/<version>.en.txt`.
 
-From a clean working tree, package against the supported game installation:
+With only the intended release changes pending, run the packager once (it runs `verify.ps1`), then commit those changes, including the generated notes:
 
 ```powershell
 ./scripts/package-release.ps1 -GameDir 'D:/Games/Slay the Spire 2'
 ```
 
-Packaging runs `verify.ps1` and creates `artifacts/Seedline-<version>.zip` and its `.sha256` checksum.
+Publish the resulting `artifacts/Seedline-<version>.zip` and its `.sha256` checksum. For notes-only edits, regenerate the English Workshop notes before staging or restaging the upload. Repackage if code, the manifest, `LICENSE`, or dependencies change.
 
 When releasing with verified RitsuLib support, add `-RitsuLibDir '<complete RitsuLib package>'` to validate both load orders. Standalone releases do not require RitsuLib validation.
 
