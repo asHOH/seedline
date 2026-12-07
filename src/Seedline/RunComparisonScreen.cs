@@ -1197,7 +1197,7 @@ internal sealed partial class RunComparisonScreen
         }
 
         private static NConfirmButton HistoryBanner(NRunHistory history, string name, string action,
-            int extraWidth, int offsetY, Color tint, Rect2 captionBounds)
+            int extraWidth, int offsetY, Color tint)
         {
             var button = GD.Load<PackedScene>("res://scenes/ui/confirm_button.tscn").Instantiate<NConfirmButton>();
             button.Name = name;
@@ -1217,15 +1217,25 @@ internal sealed partial class RunComparisonScreen
             banner.SelfModulate = tint;
             // Use the painted silhouette, including the pointed end, as the artwork mask.
             banner.ClipChildren = CanvasItem.ClipChildrenMode.AndDraw;
-            var caption = Text(Comparison(action), 24, new Color("fff6e2"));
-            caption.Name = "Caption";
-            caption.HorizontalAlignment = HorizontalAlignment.Center;
-            caption.VerticalAlignment = VerticalAlignment.Center;
-            caption.Position = captionBounds.Position;
-            caption.Size = captionBounds.Size;
-            button.AddChild(caption);
-            button.AccessibilityName = caption.Text;
+            button.AccessibilityName = Comparison(action);
             return button;
+        }
+
+        private static Label BannerWord(NConfirmButton button, string name, string value, int size, Color color, bool tighten = false)
+        {
+            var label = Text(value, size, color);
+            label.Name = name;
+            button.AddChild(label);
+            if (tighten)
+            {
+                var font = label.GetThemeFont("font");
+                var compact = font is FontVariation variation ? (FontVariation)variation.Duplicate() : new FontVariation { BaseFont = font };
+                compact.SpacingGlyph -= 1;
+                label.AddThemeFontOverride("font", compact);
+            }
+            label.VerticalAlignment = VerticalAlignment.Center;
+            label.Size = new(label.GetMinimumSize().X, button.Size.Y);
+            return label;
         }
 
         private static void AddRebootArt(TextureRect banner)
@@ -1234,8 +1244,8 @@ internal sealed partial class RunComparisonScreen
             // nesting the two masks directly turns the portrait white.
             var render = new SubViewport { Name = "CardRender", Size = new(360, 484), TransparentBg = true,
                 Disable3D = true, GuiDisableInput = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Once };
-            var size = (Vector2)render.Size * .34f;
-            var art = new TextureRect { Name = "RebootArt", Position = new Vector2(294, 97) - size / 2,
+            var size = (Vector2)render.Size * .27f;
+            var art = new TextureRect { Name = "RebootArt", Position = new Vector2(266, 90) - size / 2,
                 Size = size, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 MouseFilter = Control.MouseFilterEnum.Ignore };
             banner.AddChild(art);
@@ -1253,14 +1263,28 @@ internal sealed partial class RunComparisonScreen
         private static void Postfix(NRunHistory __instance)
         {
             __instance.GetNode<NShareButton>("ShareButton").Hide();
-            var button = HistoryBanner(__instance, "CompareSeedlineRuns", "Inspect / compare", 240, 0,
-                new Color(.8f, 1.3f, .75f), new Rect2(110, 0, 208, 110));
+            var button = HistoryBanner(__instance, "CompareSeedlineRuns", "Inspect / compare", 204, 0,
+                new Color(.8f, 1.3f, .75f));
             var banner = button.GetNode<TextureRect>("Image");
-            banner.AddChild(Emblem("door-maker", new Rect2(58, 26, 96, 120)));
-            banner.AddChild(Emblem("punch-off", new Rect2(358, 47, 98, 74)));
+            banner.AddChild(Emblem("door-maker", new Rect2(49, 26, 88, 120)));
+            banner.AddChild(Emblem("punch-off", new Rect2(322, 47, 98, 74)));
 
-            var replay = HistoryBanner(__instance, "ReplaySeedlineRun", "Replay Run", 140, 116,
-                new Color(.8f, .95f, 1.55f), new Rect2(31, 0, 140, 110));
+            var replay = HistoryBanner(__instance, "ReplaySeedlineRun", "Replay Run", 100, 116,
+                new Color(.8f, .95f, 1.55f));
+            // Both native banners share a right edge. Measure labels around the same vertical guide.
+            const int guideFromRight = 220;
+            var chinese = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language is "zhs" or "zht";
+            var fontSize = chinese ? 28 : 24;
+            var cream = new Color("fff6e2");
+            var words = button.AccessibilityName.Split('/', StringSplitOptions.TrimEntries);
+            var inspect = BannerWord(button, "Inspect", words[0], fontSize, cream, tighten: !chinese);
+            var slash = BannerWord(button, "Slash", "/", 17, new Color("b3b3b3"));
+            var compare = BannerWord(button, "Compare", words[1], fontSize, cream, tighten: !chinese);
+            slash.Position = new(button.Size.X - guideFromRight - slash.Size.X / 2, 0);
+            inspect.Position = new(slash.Position.X - 4 - inspect.Size.X, 0);
+            compare.Position = new(slash.Position.X + slash.Size.X + 4, 0);
+            var caption = BannerWord(replay, "Caption", replay.AccessibilityName, fontSize, cream);
+            caption.Position = new(replay.Size.X - guideFromRight - caption.Size.X / 2, 0);
             AddRebootArt(replay.GetNode<TextureRect>("Image"));
 
             // Keep the native banner on screen when a saved run blocks replay. Native Disable slides it away.

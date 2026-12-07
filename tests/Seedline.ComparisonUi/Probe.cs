@@ -152,15 +152,22 @@ public static partial class Probe
             var chinese = language is "zhs" or "zht";
             string Local(string english, string simplified, string traditional) =>
                 language switch { "zhs" => simplified, "zht" => traditional, _ => english };
-            var caption = button.GetNode<Label>("Caption");
-            Check(caption.Text == Local("Inspect / compare", "细看 / 对比", "細看 / 對比") && button.AccessibilityName == caption.Text,
+            var inspectWord = button.GetNode<Label>("Inspect");
+            var slash = button.GetNode<Label>("Slash");
+            var compare = button.GetNode<Label>("Compare");
+            Check(button.AccessibilityName == Local("Inspect / compare", "细看 / 对比", "細看 / 對比") &&
+                $"{inspectWord.Text} {slash.Text} {compare.Text}" == button.AccessibilityName,
                 "history entry names its action in the selected language");
             if (!manual) await Screenshot("history-entry");
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var replayRect = replay.GetGlobalRect();
+            Check(Mathf.IsEqualApprox(slash.GetGlobalRect().GetCenter().X, replay.GetNode<Label>("Caption").GetGlobalRect().GetCenter().X) &&
+                slash.GetThemeFontSize("font_size") < inspectWord.GetThemeFontSize("font_size") &&
+                slash.GetThemeColor("font_color").S < .01f, "subdued separator shares its centerline with the replay caption");
             Check(replay.IsVisibleInTree() && replay.AccessibilityName == Local("Replay Run", "复盘", "復盤") &&
-                replayRect.Position.Y - entryRect.End.Y is >= 0 and <= 12 && replayRect.Size.X < entryRect.Size.X &&
+                replayRect.Position.Y - entryRect.End.Y is >= 0 and <= 12 && replayRect.Size.X <= 300 && entryRect.Size.X <= 404 &&
+                replayRect.Size.X < entryRect.Size.X &&
                 Mathf.IsEqualApprox(entryRect.End.X, replayRect.End.X), $"replay is narrower and below Inspect / compare ({entryRect}, {replayRect})");
             var reboot = replay.GetNode<NCard>("Image/RebootArt/CardRender/Reboot");
             var cardTitle = reboot.GetNode<MegaCrit.Sts2.addons.mega_text.MegaLabel>("%TitleLabel");
@@ -177,12 +184,16 @@ public static partial class Probe
             var banner = button.GetNode<TextureRect>("Image");
             var door = banner.GetNode<TextureRect>("door-maker");
             var fighters = banner.GetNode<TextureRect>("punch-off");
+            var art = replay.GetNode<TextureRect>("Image/RebootArt");
+            var render = art.GetNode<SubViewport>("CardRender");
+            var cardLeft = art.GlobalPosition.X + reboot.GetNode<Control>("%TitleBanner").GetGlobalRect().Position.X * art.Size.X / render.Size.X;
+            Check(Math.Abs(cardLeft - fighters.GlobalPosition.X) <= 5, $"Reboot's title ribbon and the punch artwork share a left edge ({cardLeft}, {fighters.GlobalPosition.X})");
             Check(banner.ClipChildren == CanvasItem.ClipChildrenMode.AndDraw && door.IsVisibleInTree() && fighters.IsVisibleInTree() &&
                 !banner.GetNode<Control>("Icon").Visible, "both illustrations are masked to the painted banner without the tick");
             Check(door.Size.Y >= entryRect.Size.Y && fighters.Size.Y > entryRect.Size.Y / 2 &&
-                fighters.GetGlobalRect().End.X <= viewport.End.X + 4 && caption.VerticalAlignment == VerticalAlignment.Center &&
-                door.GetGlobalRect().End.X < caption.GlobalPosition.X && fighters.GetGlobalRect().GetCenter().X > caption.GetGlobalRect().End.X &&
-                fighters.GetGlobalRect().GetCenter().Y > caption.GetGlobalRect().GetCenter().Y, "oversized portrait at the tip and fighters low on the right");
+                fighters.GetGlobalRect().End.X <= viewport.End.X + 4 && inspectWord.VerticalAlignment == VerticalAlignment.Center &&
+                door.GetGlobalRect().End.X <= inspectWord.GlobalPosition.X && fighters.GetGlobalRect().GetCenter().X > compare.GetGlobalRect().End.X &&
+                fighters.GetGlobalRect().GetCenter().Y > compare.GetGlobalRect().GetCenter().Y, "portrait at the tip and fighters low on the right");
             if (scenario == "replay-entry") { await CheckReplayEntry(replay, before); return; }
             if (manual) button.ForceClick();
             else
