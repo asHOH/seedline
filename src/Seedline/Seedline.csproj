@@ -7,6 +7,7 @@
     <Reference Include="System.IO.Hashing" HintPath="$(GameManagedDir)/System.IO.Hashing.dll" Private="false" />
     <None Include="Seedline.json" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Localization/**/*.json" />
+    <EmbeddedResource Include="Art/*.png" />
     <InternalsVisibleTo Include="Seedline.Checks" />
     <InternalsVisibleTo Include="Seedline.Tests" />
   </ItemGroup>

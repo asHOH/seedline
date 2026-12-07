@@ -146,7 +146,7 @@ public static class Probe
             var chinese = language is "zhs" or "zht";
             string Local(string english, string simplified, string traditional) =>
                 language switch { "zhs" => simplified, "zht" => traditional, _ => english };
-            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == Local("Inspect / compare", "查看 / 对比", "查看 / 對比"), "comparison reuses the native Share button and label");
+            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == Local("Inspect / compare", "细看 / 对比", "細看 / 對比"), "comparison reuses the native Share button and label");
             Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate == new Color("285b3b") && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry uses a green native button with no disabled slash");
             Check(!button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Visible && button.Size.X >= 240 && button.Size.Y >= 70, "comparison entry enlarged and share arrow removed");
             Check(button.Scale.IsEqualApprox(Vector2.One * 1.2f) && button.PivotOffset.IsEqualApprox(button.Size),

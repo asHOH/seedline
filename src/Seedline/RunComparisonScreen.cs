@@ -1164,15 +1164,40 @@ internal sealed partial class RunComparisonScreen
     [HarmonyPatch(typeof(NRunHistory), nameof(NRunHistory._Ready))]
     private static class Entry
     {
+        private static TextureRect Emblem(string name, int height)
+        {
+            using var png = typeof(RunComparisonScreen).Assembly.GetManifestResourceStream($"Seedline.Art.{name}.png")!;
+            using var image = new Image();
+            var bytes = new byte[png.Length];
+            png.ReadExactly(bytes);
+            image.LoadPngFromBuffer(bytes);
+            return new TextureRect
+            {
+                Texture = ImageTexture.CreateFromImage(image),
+                CustomMinimumSize = new(70, height),
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+        }
+
         private static void Postfix(NRunHistory __instance)
         {
             var button = __instance.FindChildren("*", "", true, false).OfType<NShareButton>().Single();
             button.Name = "CompareSeedlineRuns";
-            button.OffsetLeft -= 70;
+            button.OffsetLeft -= 192;
             button.OffsetTop -= 16;
             button.PivotOffset = button.Size;
+            button.Resized += () => button.PivotOffset = button.Size;
             button.Scale *= 1.2f;
-            button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Hide();
+            var row = button.GetNode<HBoxContainer>("LabelContainer/HBoxContainer");
+            row.GetNode<Control>("Icon").Hide();
+            row.AddThemeConstantOverride("separation", 4);
+            var inspect = Emblem("door-maker", 54);
+            row.AddChild(inspect);
+            row.MoveChild(inspect, 0);
+            row.AddChild(Emblem("punch-off", 50));
             button.GetNode<MegaLabel>("%Label").AddThemeFontSizeOverride("font_size", 26);
             button.GetNode<Control>("TextureRect").Hide(); // Native not-implemented slash.
             var image = button.GetNode<Control>("ButtonImage");
