@@ -169,9 +169,11 @@ internal static class RunComparisonData
     {
         var problems = new List<string>();
         if (!left.Seedline || !right.Seedline) problems.Add("Both runs must use Seedline.");
-        if (left.Players != 1 || right.Players != 1) problems.Add("Only single-player runs can be compared.");
-        else if (left.Character != right.Character) problems.Add("Choose the same character.");
-        if (left.Seed != right.Seed) problems.Add("Choose runs with the same seed.");
+        var singlePlayer = left.Players == 1 && right.Players == 1;
+        if (!singlePlayer) problems.Add("Only single-player runs can be compared.");
+        if (singlePlayer && left.Character != right.Character)
+            problems.Add(left.Seed != right.Seed ? "Choose runs with the same character and seed." : "Choose the same character.");
+        else if (left.Seed != right.Seed) problems.Add("Choose runs with the same seed.");
         if (!left.SupportedMode || !right.SupportedMode) problems.Add("Choose Standard or Dread runs.");
         var group = AscensionGroup(left.Ascension);
         if (group < 0 || group != AscensionGroup(right.Ascension)) problems.Add("Ascension groups must match: A0, A1–6 or A7–10.");

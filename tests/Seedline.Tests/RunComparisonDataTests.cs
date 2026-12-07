@@ -61,7 +61,18 @@ public class RunComparisonDataTests
     }
 
     [Theory]
-    [InlineData("seed", "OTHER")]
+    [InlineData("CHARACTER.SILENT", "OTHER", "Choose runs with the same character and seed.")]
+    [InlineData("CHARACTER.SILENT", "TEST", "Choose the same character.")]
+    [InlineData("CHARACTER.IRONCLAD", "OTHER", "Choose runs with the same seed.")]
+    public void ReportsOnlyTheCharacterAndSeedMismatches(string character, string seed, string message)
+    {
+        var b = History();
+        b["players"]![0]!["character"] = character;
+        b["seed"] = seed;
+        Assert.Equal(message, Assert.Single(Problems(History(), b)));
+    }
+
+    [Theory]
     [InlineData("game_mode", "daily")]
     [InlineData("game_mode", "blitz")]
     public void RejectsDifferentSetup(string key, string value)
