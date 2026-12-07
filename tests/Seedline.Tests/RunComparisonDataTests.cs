@@ -44,14 +44,14 @@ public class RunComparisonDataTests
     {
         var a = History();
         var b = History();
-        Assert.Null(RunComparisonData.VersionWarning(a, b));
+        Assert.Null(RunComparisonData.MismatchedVersions(a, b));
         b["game_mode"] = "dread";
         b["ascension"] = 10;
         b["seedline_comparison"]!["environments"]![0]!["seedline_version"] = "0.2.0";
         Assert.Empty(RunComparisonData.Problems(a, b));
-        Assert.Equal("Seedline version mismatch (0.1.10, 0.2.0)", RunComparisonData.VersionWarning(a, b));
+        Assert.Equal("0.1.10, 0.2.0", RunComparisonData.MismatchedVersions(a, b));
         b["seedline_comparison"]!["environments"]!.AsArray().Add(a["seedline_comparison"]!["environments"]![0]!.DeepClone());
-        Assert.Equal("Seedline version mismatch (0.1.10, 0.2.0)", RunComparisonData.VersionWarning(a, b));
+        Assert.Equal("0.1.10, 0.2.0", RunComparisonData.MismatchedVersions(a, b));
     }
 
     [Theory]

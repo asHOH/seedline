@@ -16,6 +16,14 @@ internal static class NoticeText
     internal static string GetTemplate(string language, string key) =>
         Table(language).GetValueOrDefault(key) ?? Table("eng")[key];
 
+    // Comparison catalogs use the English UI phrase as the fallback for other languages.
+    internal static string Comparison(string english, params object[] arguments)
+    {
+        var locale = LocManager.Instance;
+        var template = Table("Comparison." + locale.Language).GetValueOrDefault(english, english);
+        return arguments.Length == 0 ? template : string.Format(locale.CultureInfo, template, arguments);
+    }
+
     private static Dictionary<string, string> Table(string language)
     {
         if (tables.TryGetValue(language, out var table))

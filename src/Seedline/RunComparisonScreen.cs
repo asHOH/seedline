@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.Localization.Fonts;
+using static Seedline.NoticeText;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -50,8 +52,8 @@ internal sealed partial class RunComparisonScreen
     private readonly Control root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
     private readonly List<SavedRun> runs;
     private const int SingleRun = -1;
-    private const string SingleRunLabel = "Single run";
-    private readonly Label screenTitle = Text("Run comparison", 32, Gold);
+    private static string SingleRunLabel => Comparison("Single run");
+    private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
     private readonly Godot.Button swap = Button("", "SwapRuns");
     private readonly List<MapNode> maps = [];
     private readonly List<ItemNode> items = [];
@@ -315,24 +317,24 @@ internal sealed partial class RunComparisonScreen
         body.GetParent<ScrollContainer>().VerticalScrollMode = b == null
             ? ScrollContainer.ScrollMode.Reserve : ScrollContainer.ScrollMode.Auto;
         swap.Visible = b != null;
-        screenTitle.Text = b == null ? "Run inspection" : "Run comparison";
+        screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
         RefreshPicker(left);
         RefreshPicker(right);
         var problems = b == null ? [] : RunComparisonData.Problems(a.Json, b.Json);
         if (problems.Length > 0)
         {
-            shared.AddChild(Text("These runs cannot be compared", 22, Muted));
-            foreach (var problem in problems) body.AddChild(Text(problem, 26, Gold));
+            shared.AddChild(Text(Comparison("These runs cannot be compared"), 22, Muted));
+            foreach (var problem in problems) body.AddChild(Text(Comparison(problem), 26, Gold));
             return;
         }
         var character = SaveUtil.CharacterOrDeprecated(a.History.Players[0].Character);
         shared.AddChild(Icon(character.IconTexture, character.Title.GetFormattedText()));
         shared.AddChild(Text(a.History.Seed, 21, Muted));
-        shared.AddChild(Text(RunComparisonData.DisplayBuild(a.Json), 21, Muted));
+        shared.AddChild(Text(RunComparisonData.DisplayBuild(a.Json) ?? Comparison("Unknown"), 21, Muted));
         if (b == null || a.History.Ascension == b.History.Ascension) shared.AddChild(AscensionBadge(a.History.Ascension.ToString()));
-        if (b == null || a.History.GameMode == b.History.GameMode) shared.AddChild(Text(a.History.GameMode.ToString(), 21, Muted));
-        if (b != null && RunComparisonData.VersionWarning(a.Json, b.Json) is { } warning) shared.AddChild(Text(warning, 21, Gold));
-        if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : "Unknown modifier")), 21, Muted));
+        if (b == null || a.History.GameMode == b.History.GameMode) shared.AddChild(Text(Comparison(a.History.GameMode.ToString()), 21, Muted));
+        if (b != null && RunComparisonData.MismatchedVersions(a.Json, b.Json) is { } versions) shared.AddChild(Text(Comparison("Seedline version mismatch ({0})", versions), 21, Gold));
+        if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : Comparison("Unknown modifier"))), 21, Muted));
         Summary(a, b, Gold, leftSummary);
         if (b != null) Summary(b, a, Blue, rightSummary);
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
@@ -363,7 +365,7 @@ internal sealed partial class RunComparisonScreen
         if (selected == null)
         {
             selectionFrame.Clear();
-            var final = Text("Final", 34, Colors.White);
+            var final = Text(Comparison("Final"), 34, Colors.White);
             final.HorizontalAlignment = HorizontalAlignment.Center;
             progress = final;
         }
@@ -372,7 +374,7 @@ internal sealed partial class RunComparisonScreen
             var floors = string.Join(" / ", new[] { selected.FloorA, selected.FloorB }.OfType<int>().Distinct());
             var heading = new Godot.Button
             {
-                Name = "InventoryFloor", Text = floors, AccessibilityName = $"Floor {floors}, show final inventory",
+                Name = "InventoryFloor", Text = floors, AccessibilityName = Comparison("Floor {0}, show final inventory", floors),
                 Icon = GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_floor.tres"),
                 SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter, MouseDefaultCursorShape = Control.CursorShape.PointingHand
             };
@@ -391,7 +393,7 @@ internal sealed partial class RunComparisonScreen
                 if (second != null) AddNote(selected.FloorB, second, Blue);
                 void AddNote(int? floor, RunComparisonInventory.Side side, Color color)
                 {
-                    var note = Text(floor == null ? "No node" : !side.Recorded ? "Entry not recorded" : "", 22, color);
+                    var note = Text(floor == null ? Comparison("No node") : !side.Recorded ? Comparison("Entry not recorded") : "", 22, color);
                     note.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                     note.HorizontalAlignment = HorizontalAlignment.Center;
                     notes.AddChild(note);
@@ -423,7 +425,7 @@ internal sealed partial class RunComparisonScreen
                 heading.CustomMinimumSize = new(104, 0);
                 heading.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
                 if (floor != null) heading.AddChild(floor);
-                var label = Text(title, 26, Muted);
+                var label = Text(Comparison(title), 26, Muted);
                 label.HorizontalAlignment = HorizontalAlignment.Center;
                 heading.AddChild(label);
                 var total = Text(count?.ToString() ?? "—", 22, Gold);
@@ -454,10 +456,10 @@ internal sealed partial class RunComparisonScreen
         var duration = ms.HasValue ? TimeSpan.FromMilliseconds(ms.Value) : TimeSpan.FromSeconds(run.History.RunTime);
         yield return ("timer_icon", duration.ToString(ms.HasValue ? @"h\:mm\:ss\.f" : @"h\:mm\:ss"), "Duration");
         if ((int?)run.Json["seedline_comparison"]?["reloads"] is { } count)
-            yield return ("", count == 0 ? "NoSL" : $"SL {count}", "");
+            yield return ("", count == 0 ? Comparison("NoSL") : Comparison("SL {0}", count), "");
         if (showAscension)
             yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");
-        if (other != null && run.History.GameMode != other.History.GameMode) yield return ("", run.History.GameMode.ToString(), "");
+        if (other != null && run.History.GameMode != other.History.GameMode) yield return ("", Comparison(run.History.GameMode.ToString()), "");
     }
 
     private void RefreshPicker(RunPicker picker)
@@ -942,7 +944,7 @@ internal sealed partial class RunComparisonScreen
         litItems.Clear();
     }
 
-    private static string Result(RunHistory h) => h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat";
+    private static string Result(RunHistory h) => Comparison(h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat");
     private static int Floors(RunHistory h) => h.MapPointHistory.Sum(a => a.Count);
     private static string Date(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime()
         .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
@@ -972,7 +974,7 @@ internal sealed partial class RunComparisonScreen
         gutter.AddChild(section);
         var heading = new PanelContainer { Size = new(81, 34), MouseFilter = Control.MouseFilterEnum.Ignore };
         heading.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("0b111b") });
-        var label = Text(title, 26, Muted);
+        var label = Text(Comparison(title), 26, Muted);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         heading.AddChild(label);
         section.AddChild(heading);
@@ -1041,7 +1043,7 @@ internal sealed partial class RunComparisonScreen
     private static HBoxContainer Metric(string icon, string value, string accessibleName, Color color, List<Control>[]? timeColumns = null)
     {
         var row = Row(5);
-        row.AddChild(Icon(GD.Load<Texture2D>($"res://images/atlases/ui_atlas.sprites/top_bar/{icon}.tres"), accessibleName));
+        row.AddChild(Icon(GD.Load<Texture2D>($"res://images/atlases/ui_atlas.sprites/top_bar/{icon}.tres"), Comparison(accessibleName)));
         row.AddChild(timeColumns != null ? MenuTime(value, 23, color, timeColumns) : Text(value, 23, color));
         return row;
     }
@@ -1071,10 +1073,16 @@ internal sealed partial class RunComparisonScreen
         ContentMarginBottom = 0
     };
 
+    private static void SetComparisonFont(Control control)
+    {
+        control.AddThemeFontOverride("font", GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres"));
+        control.ApplyLocaleFontSubstitution(FontType.Bold, "font");
+    }
+
     private static Label Text(string value, int size, Color color)
     {
         var label = new Label { Text = value, MouseFilter = Control.MouseFilterEnum.Ignore };
-        label.AddThemeFontOverride("font", GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres"));
+        SetComparisonFont(label);
         label.AddThemeFontSizeOverride("font_size", size);
         label.AddThemeColorOverride("font_color", color);
         return label;
@@ -1100,7 +1108,7 @@ internal sealed partial class RunComparisonScreen
 
     private static void StyleButton(Godot.Button button, Color? accent = null)
     {
-        button.AddThemeFontOverride("font", GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres"));
+        SetComparisonFont(button);
         button.AddThemeFontSizeOverride("font_size", 22);
         button.AddThemeColorOverride("font_color", new Color("ede7d9"));
         button.AddThemeStyleboxOverride("normal", button is RunPicker ? Panel(Ink, new Color("526170")) : ItemStyle());
@@ -1189,7 +1197,7 @@ internal sealed partial class RunComparisonScreen
             if (!button.Visible) return;
             var current = catalog.Runs[catalog.Initial];
             catalog.Match = catalog.Runs.FindIndex(r => r != current && RunComparisonData.Problems(current.Json, r.Json).Length == 0);
-            button.GetNode<MegaLabel>("%Label").SetTextAutoSize(catalog.Match >= 0 ? "Compare runs" : "Inspect run");
+            button.GetNode<MegaLabel>("%Label").SetTextAutoSize(Comparison(catalog.Match >= 0 ? "Compare runs" : "Inspect run"));
             button.Enable();
         }
     }

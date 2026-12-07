@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-prototype/histories', [string]$Scenario = 'standard', [switch]$KeepOpen, [string]$HostDir = '.cache/comparison-ui-host')
+param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-prototype/histories', [string]$Scenario = 'standard', [switch]$KeepOpen, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
@@ -43,7 +43,7 @@ if ($Scenario -eq 'boots-compass') {
 @{
     schema_version = 8; volume_master = 0; fullscreen = $false; window_size = @{ X = 2560; Y = 1440 }
     mod_settings = @{ mods_enabled = $true; mod_list = @('Seedline','Seedline.Checks' | ForEach-Object { @{id=$_;source=1;is_enabled=$true} }) }
-    skip_intro_logo = $true; seen_ea_disclaimer = $true; language = 'eng'; limit_fps_in_background = $false
+    skip_intro_logo = $true; seen_ea_disclaimer = $true; language = $Language; limit_fps_in_background = $false
 } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $settingsDir 'settings.save')
 $start = [Diagnostics.ProcessStartInfo]::new()
 $start.FileName = Join-Path $hostDir 'SlayTheSpire2.exe'

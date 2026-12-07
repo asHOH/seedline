@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
+using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Ascension;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -67,7 +68,7 @@ internal sealed partial class RunComparisonScreen
             {
                 RoomType.Event when room.ModelId != null => SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText(),
                 _ when room.RoomType.IsCombatRoom() && room.ModelId != null => SaveUtil.EncounterOrDeprecated(room.ModelId).Title.GetFormattedText(),
-                _ => room.RoomType.ToString()
+                _ => Comparison(room.RoomType.ToString())
             };
             if (room != point.Rooms[0])
             {
@@ -78,7 +79,7 @@ internal sealed partial class RunComparisonScreen
             if (room.ModelId != null) header.AddChild(Text(name, 22, new Color("c4cbd4")));
             if (room.RoomType.IsCombatRoom())
             {
-                var turns = Text($"{room.TurnsTaken} turns", 17, Muted);
+                var turns = Text(Comparison("{0} turns", room.TurnsTaken), 17, Muted);
                 // Align font baselines, not the bottom of the two different line boxes.
                 var font = turns.GetThemeFont("font");
                 float Baseline(int size) => font.GetAscent(size) - font.GetHeight(size) / 2;
@@ -314,7 +315,8 @@ internal sealed partial class RunComparisonScreen
             if (showHp)
             {
                 var hpMetric = Row(5);
-                hpMetric.AddChild(Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_heart.tres"), "HP"));
+                hpMetric.AddChild(Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_heart.tres"), Comparison("HP")));
+                hpMetric.GetChild<TextureRect>(0).Name = "Heart";
                 hpMetric.GetChild<TextureRect>(0).SelfModulate = ImageTint;
                 var parts = Row(0);
                 hpMetric.AddChild(parts);
@@ -378,7 +380,7 @@ internal sealed partial class RunComparisonScreen
                 }
                 else change = Text(sign + digits, 17, color);
                 change.MouseFilter = Control.MouseFilterEnum.Pass;
-                change.AccessibilityName = reason;
+                change.AccessibilityName = Comparison(reason);
                 row.AddChild(change);
             }
             Change(hpChanges, -stats.DamageTaken, "Damage");
@@ -434,7 +436,7 @@ internal sealed partial class RunComparisonScreen
                 var texture = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Icon : SaveUtil.PotionOrDeprecated(choice.choice).Image;
                 var title = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Title : SaveUtil.PotionOrDeprecated(choice.choice).Title;
                 var outcome = choice.wasPicked ? "success" : "skipped";
-                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {outcome}", reward: true));
+                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {Comparison(outcome)}", reward: true));
             }
         }
         row.Visible = row.GetChildCount() != 0;
@@ -446,7 +448,7 @@ internal sealed partial class RunComparisonScreen
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && RunComparisonOffer.ForItem(o, i).Taken).Select(item => (string?)item!["value"]!["id"])).ToList();
         foreach (var card in stats.CardsGained)
-            if (!taken.Remove(card.Id?.ToString())) body.AddChild(Marked(MiniCard(card, player, 82), "success", "Added to deck"));
+            if (!taken.Remove(card.Id?.ToString())) body.AddChild(Marked(MiniCard(card, player, 82), "success", Comparison("Added to deck")));
         // Do not manufacture offer groups for choices known only from native history.
         var representedSkips = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && !RunComparisonOffer.ForItem(o, i).Taken).Select(item => item!["value"]!)).ToList();
@@ -456,7 +458,7 @@ internal sealed partial class RunComparisonScreen
             var match = representedSkips.FindIndex(c => (string?)c["id"] == choice.Card.Id?.ToString() &&
                 ((int?)c["current_upgrade_level"] ?? 0) == choice.Card.CurrentUpgradeLevel);
             if (match >= 0) representedSkips.RemoveAt(match);
-            else skipped.AddChild(CardReward(choice.Card, player, 82, "skipped", "Skipped"));
+            else skipped.AddChild(CardReward(choice.Card, player, 82, "skipped", Comparison("Skipped")));
         }
         if (skipped.GetChildCount() > 0) body.AddChild(skipped);
         else skipped.Free();
@@ -492,7 +494,7 @@ internal sealed partial class RunComparisonScreen
         {
             var potion = SaveUtil.PotionOrDeprecated(id);
             var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), RewardIconSize);
-            if (tradedPotions.Remove(id.ToString())) AddAction(Text("Traded", 17, Muted), icon);
+            if (tradedPotions.Remove(id.ToString())) AddAction(Text(Comparison("Traded"), 17, Muted), icon);
             else actions.AddChild(Trashed(icon, potion.Title.GetFormattedText()));
         }
         var exchanged = offers.Where(IsRelicTrade).SelectMany(o => o["items"]!.AsArray()
@@ -501,7 +503,7 @@ internal sealed partial class RunComparisonScreen
         {
             if (exchanged.Remove(id.ToString())) continue;
             var relic = SaveUtil.RelicOrDeprecated(id);
-            Removed(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", "removed"));
+            Removed(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", Comparison("removed")));
         }
         foreach (var id in stats.UpgradedCards) Symbol("↑ " + SaveUtil.CardOrDeprecated(id).Title, Gain);
         foreach (var id in stats.DowngradedCards) Symbol("↓ " + SaveUtil.CardOrDeprecated(id).Title, Loss);
@@ -671,7 +673,7 @@ internal sealed partial class RunComparisonScreen
         trash.OffsetRight = 0;
         trash.OffsetTop = -18;
         trash.OffsetBottom = 0;
-        return Marked(visual, "trashed", $"{title} · removed");
+        return Marked(visual, "trashed", $"{title} · {Comparison("removed")}");
     }
 
     private static void CornerMark(Control content, Control mark, string name)
@@ -717,7 +719,7 @@ internal sealed partial class RunComparisonScreen
             var card = value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
             title = CardModel.FromSerializable(card).Title;
             if (!price && type == "card")
-                return CardReward(card, player, cardWidth, outcome.State, $"{title} · {outcome.State}");
+                return CardReward(card, player, cardWidth, outcome.State, $"{title} · {Comparison(outcome.State)}");
             visual = type == "removal" ? RemovedCard(card, player, cardWidth) : MiniCard(card, player, cardWidth);
         }
         else if (type == "relic" || type == "option" && value?["relic"] != null)
@@ -734,11 +736,11 @@ internal sealed partial class RunComparisonScreen
         }
         else
         {
-            title = type switch { "option" => ((string)value!["option_id"]!).Split('.').Last().Replace('_', ' '), "gold" => value!.ToString(), _ => "Removal" };
+            title = type switch { "option" => EventOptionTitle((string)value!["option_id"]!), "gold" => value!.ToString(), _ => Comparison("Removal") };
             visual = type == "removal" ? RoomIcon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), title, cardWidth) : Text(title, 18, Muted);
         }
         var reward = !price && (type is "card" or "relic" or "potion" || type == "option" && value?["relic"] != null);
-        var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {outcome.State}",
+        var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
             reward: reward);
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);
@@ -753,7 +755,7 @@ internal sealed partial class RunComparisonScreen
     {
         const string path = "M5 8h22M11 8V4h10v4M8 10l1 18h14l1-18M13 13v11m6-11v11";
         return RoomIcon(SvgIcon($"<path d='{path}' stroke='#343d47' stroke-width='6'/><path d='{path}' stroke='#aeb7c4' stroke-width='2.8'/>"),
-            "Discard / remove", 18);
+            Comparison("Discard / remove"), 18);
     }
 
     private static void DrawOffer(VBoxContainer body, JsonObject offer, Player player)
@@ -775,12 +777,12 @@ internal sealed partial class RunComparisonScreen
         var actions = offer["actions"]!.AsArray().OfType<JsonObject>().OrderBy(a => (int)a["order"]!).ToArray();
         var alternative = (string?)actions.LastOrDefault()?["alternative"];
         var state = (string?)offer["state"];
-        Control? mark = state == "rerolled" ? RoomIcon(SvgIcon("<path d='M24 14a9 9 0 1 0-1 9m1-16v8h-8'/>"), "Rerolled", 28) : alternative?.ToUpperInvariant() switch
+        Control? mark = state == "rerolled" ? RoomIcon(SvgIcon("<path d='M24 14a9 9 0 1 0-1 9m1-16v8h-8'/>"), Comparison("Rerolled"), 28) : alternative?.ToUpperInvariant() switch
         {
-            "SACRIFICE" => RoomIcon(ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.PaelsWing>().Icon, "Sacrificed to Pael’s Wing", 32),
+            "SACRIFICE" => RoomIcon(ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.PaelsWing>().Icon, Comparison("Sacrificed to {0}", ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.PaelsWing>().Title.GetFormattedText()), 32),
             "SKIP" => null,
-            not null => Text(alternative, 17, Muted),
-            _ when state == "unresolved" => Text("Unresolved", 17, Muted),
+            not null => Text(LocString.GetIfExists("card_reward_ui", $"OPTION_{alternative.ToUpperInvariant()}.name")?.GetFormattedText() ?? alternative, 17, Muted),
+            _ when state == "unresolved" => Text(Comparison("Unresolved"), 17, Muted),
             _ => null
         };
         if (mark != null)

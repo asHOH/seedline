@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Godot;
+using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
@@ -24,10 +25,10 @@ internal sealed partial class RunComparisonScreen
         if (sharedEndpoints && side == 1 && edge.GetNodeOrNull<PanelContainer>("BootsUse0") is { } shared)
         {
             shared.Name = "SharedBootsUse";
-            shared.AccessibilityName = "Both runs used Winged Boots to reach this floor.";
+            shared.AccessibilityName = Comparison("Both runs used {0} to reach this floor.", ModelDb.Relic<WingedBoots>().Title.GetFormattedText());
             return;
         }
-        const string hint = "Winged Boots used to reach this floor.";
+        var hint = Comparison("{0} used to reach this floor.", ModelDb.Relic<WingedBoots>().Title.GetFormattedText());
         var badge = new PanelContainer { Name = $"BootsUse{side}", AccessibilityName = hint, MouseFilter = Control.MouseFilterEnum.Ignore };
         badge.AddThemeStyleboxOverride("panel", ItemStyle());
         var icon = RoomIcon(ModelDb.Relic<WingedBoots>().Icon, hint, 17);
@@ -105,7 +106,7 @@ internal sealed partial class RunComparisonScreen
     {
         var rows = CheckpointRows(Checkpoints(records, floor), owner, background).ToArray();
         if (rows.Length == 0) return;
-        body.AddChild(Text($"Last checkpoint · Floor {floor} (not visited)", 17, Muted));
+        body.AddChild(Text(Comparison("Last checkpoint · Floor {0} (not visited)", floor), 17, Muted));
         foreach (var (_, line) in rows) body.AddChild(line);
     }
 
@@ -125,13 +126,13 @@ internal sealed partial class RunComparisonScreen
             line.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             if (showBelt)
             {
-                var belt = slots!.Count > 0 ? PotionBelt(slots, owner, background) : Text("No slots", 16, Muted);
+                var belt = slots!.Count > 0 ? PotionBelt(slots, owner, background) : Text(Comparison("No slots"), 16, Muted);
                 line.AddChild(belt);
                 previousSlots = slots;
                 beltWidth = belt.GetCombinedMinimumSize().X;
             }
             else if (slots != null) line.AddChild(new Control { CustomMinimumSize = new(beltWidth, 0) });
-            if (reloads > 0) line.AddChild(Text($"SL {reloads}", 17, Muted));
+            if (reloads > 0) line.AddChild(Text(Comparison("SL {0}", reloads), 17, Muted));
             if (duration != null) line.AddChild(Duration(duration, span));
             yield return (kind, line);
         }
@@ -139,7 +140,7 @@ internal sealed partial class RunComparisonScreen
             foreach (var (kind, duration) in times)
             {
                 var line = Row(12);
-                if (kind == "floor") line.AddChild(Text("Floor", 17, Muted));
+                if (kind == "floor") line.AddChild(Text(Comparison("Floor"), 17, Muted));
                 line.AddChild(Duration(duration, kind));
                 yield return (kind, line);
             }
@@ -216,7 +217,7 @@ internal sealed partial class RunComparisonScreen
         if (rows.Length == 0 && !showRoomHealing) return;
         var overlay = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         hpCell.AddChild(overlay);
-        var toggle = new Button { Name = "HpHistoryToggle", Icon = DisclosureClosedIcon, IconAlignment = HorizontalAlignment.Center, Flat = true, AccessibilityName = "HP history",
+        var toggle = new Button { Name = "HpHistoryToggle", Icon = DisclosureClosedIcon, IconAlignment = HorizontalAlignment.Center, Flat = true, AccessibilityName = Comparison("HP history"),
             MouseDefaultCursorShape = Control.CursorShape.PointingHand };
         toggle.Size = new(40, 40);
         foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
@@ -227,7 +228,7 @@ internal sealed partial class RunComparisonScreen
         overlay.AddChild(toggle);
         var grid = hpCell.GetParent<GridContainer>();
         var hearts = grid.GetChildren().OfType<HBoxContainer>().SelectMany(metric => metric.GetChildren())
-            .OfType<TextureRect>().Where(icon => icon.AccessibilityName == "HP").ToArray();
+            .OfType<TextureRect>().Where(icon => icon.Name == "Heart").ToArray();
         void Align()
         {
             var first = hearts[0].GetGlobalRect().GetCenter();
@@ -247,11 +248,11 @@ internal sealed partial class RunComparisonScreen
             {
                 foreach (var group in rows.GroupBy(r => r.Fight))
                 {
-                    if (fights.Length > 1) details.AddChild(Text($"Fight {group.Key}", 16, Muted));
+                    if (fights.Length > 1) details.AddChild(Text(Comparison("Fight {0}", group.Key), 16, Muted));
                     foreach (var row in group)
-                        AddHpRow(details, $"Turn {row.Number}", row.Values);
+                        AddHpRow(details, Comparison("Turn {0}", row.Number), row.Values);
                 }
-                if (showRoomHealing) AddHpRow(details, "Room healing", [roomHealing]);
+                if (showRoomHealing) AddHpRow(details, Comparison("Room healing"), [roomHealing]);
             }
             strip.CustomMinimumSize = new(Math.Min(520, details.GetCombinedMinimumSize().X), 0);
             strip.Visible = !strip.Visible;
@@ -305,6 +306,10 @@ internal sealed partial class RunComparisonScreen
         key.StartsWith("SLIPPERY_BRIDGE.", StringComparison.Ordinal) && key.Contains(".options.HOLD_ON_", StringComparison.Ordinal) ||
         key.StartsWith("ENDLESS_CONVEYOR.", StringComparison.Ordinal) && key.Contains(".options.LEAVE", StringComparison.Ordinal);
 
+    private static string EventOptionTitle(string key) =>
+        LocString.GetIfExists("events", key + ".title") is { } title && !title.GetRawText().Contains('{')
+            ? title.GetFormattedText() : ModelName(key);
+
     private static void RecordedMenu(VBoxContainer groups, JsonObject menu, bool repeat, string? chosenTitle = null)
     {
         var options = menu["options"]!.AsArray();
@@ -317,11 +322,9 @@ internal sealed partial class RunComparisonScreen
         if (selectable.Length < (repeat ? 1 : 2)) return;
         var list = Column(2);
 
-        string Option(string key) => LocString.GetIfExists("events", key + ".title") is { } title &&
-            !title.GetRawText().Contains('{') ? title.GetFormattedText() : ModelName(key);
         foreach (var i in selectable)
         {
-            var name = options[i] is JsonArray pair ? $"{Option((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : Option((string)options[i]!);
+            var name = options[i] is JsonArray pair ? $"{EventOptionTitle((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : EventOptionTitle((string)options[i]!);
             var chosen = (int?)menu["chosen"] == i;
             if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))
                 name = chosenTitle;

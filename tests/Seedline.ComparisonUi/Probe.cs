@@ -126,7 +126,11 @@ public static class Probe
             var button = Descendants(history).OfType<NShareButton>().Single();
             Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
             bool soloEntry = scenario is "solo-only" or "solo-unmatched";
-            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == (!manual && soloEntry ? "Inspect run" : "Compare runs"), "comparison reuses the native Share button and label");
+            var language = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language;
+            var chinese = language is "zhs" or "zht";
+            string Local(string english, string simplified, string traditional) =>
+                language switch { "zhs" => simplified, "zht" => traditional, _ => english };
+            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == (!manual && soloEntry ? Local("Inspect run", "查看对局", "查看對局") : Local("Compare runs", "对比对局", "對比對局")), "comparison reuses the native Share button and label");
             Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate == new Color("285b3b") && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry uses a green native button with no disabled slash");
             Check(!button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Visible && button.Size.X >= 240 && button.Size.Y >= 70, "comparison entry enlarged and share arrow removed");
             Check(button.Scale.IsEqualApprox(Vector2.One * 1.2f) && button.PivotOffset.IsEqualApprox(button.Size),
@@ -137,6 +141,28 @@ public static class Probe
             var screen = history.GetNode<Control>("SeedlineComparison");
             if (!manual) Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (!manual && scenario == "localized")
+            {
+                Check(chinese, "Chinese selected in game settings");
+                var partner = picks.Single(p => p.Name == "RightRun");
+                bool Has(string value) => Descendants(screen).OfType<Label>().Any(l => l.Text == value && l.IsVisibleInTree());
+                Check(Has(Local("", "对局对比", "對局對比")) && Has(Local("", "遗物", "遺物")) &&
+                    Has(Local("", "牌组", "牌組")) && Has(Local("", "胜利", "勝利")), "Chinese comparison and inventory headings");
+                var relicLabel = Descendants(screen).OfType<Label>().First(l => l.Text == Local("", "遗物", "遺物"));
+                Check(relicLabel.GetThemeFont("font").HasChar(relicLabel.Text[0]), "comparison font contains Chinese glyphs");
+                partner.EmitSignal(Button.SignalName.Pressed); await Delay(.3);
+                CheckPickerRows(partner);
+                var single = partner.Rows.GetChild<Button>(0);
+                Check(single.AccessibilityName == Local("", "单局查看", "單局查看"), "localized single-run entry");
+                await Screenshot("chinese-selector");
+                single.EmitSignal(Button.SignalName.Pressed); await Delay(.4);
+                Check(partner.Selected == -1 && Has(Local("", "对局详情", "對局詳情")), "Chinese single-run inspection");
+                var combat = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_1");
+                Move(combat.GetGlobalRect().GetCenter()); await Delay(.5);
+                Check(Descendants(Tree.Root).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text.EndsWith(" 回合")), "Chinese combat turn count");
+                await Screenshot("chinese-room");
+                await Finish(history); return;
+            }
             if (!manual && scenario is "solo-only" or "solo-unmatched" or "solo-switch")
             {
                 var primary = picks.Single(p => p.Name == "LeftRun");
@@ -848,7 +874,7 @@ public static class Probe
         foreach (var row in rows)
         {
             var cells = row.GetChild<HBoxContainer>(0);
-            if (row.AccessibilityName == "Single run") continue;
+            if (!cells.HasNode("RunDate")) continue;
             var year = row.AccessibilityName[..5];
             var prefix = cells.GetNode<Label>("RunDate/Year");
             var date = row.AccessibilityName[..10];
@@ -871,7 +897,7 @@ public static class Probe
             Aligned("duration minutes colon", duration.GetChild<Label>(3));
             Aligned("ascension", cells.GetNode<Control>("AscensionBadge"));
             Aligned("clock", cells.GetNode<Control>("Duration").GetChild<Control>(0));
-            if (cells.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text == "NoSL" || l.Text.StartsWith("SL ")) is { } reloads)
+            if (cells.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text is "NoSL" or "无SL" or "無SL" || l.Text.StartsWith("SL ")) is { } reloads)
                 Aligned("SL status", reloads);
         }
         Check(dots.Count(t => t.Texture != null) == 1 && dots[picker.Selected + (picker.Name == "RightRun" ? 1 : 0)].Texture == picker.GetThemeIcon("radio_checked", "PopupMenu") &&
