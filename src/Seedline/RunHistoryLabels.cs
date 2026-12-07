@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
+using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Runs;
@@ -108,11 +109,30 @@ internal static class RunHistoryLabels
         }
     }
 
+    private static readonly StringName CopyableSeed = new("SeedlineCopyableSeed");
+
+    internal static void SetCopyableSeed(Control label, string seed)
+    {
+        if (!label.HasMeta(CopyableSeed))
+        {
+            label.MouseFilter = Control.MouseFilterEnum.Pass;
+            label.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
+            label.GuiInput += input =>
+            {
+                if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;
+                DisplayServer.ClipboardSet(label.GetMeta(CopyableSeed).AsString());
+                label.AcceptEvent();
+            };
+        }
+        label.SetMeta(CopyableSeed, seed);
+    }
+
     [HarmonyPatch(typeof(NRunHistory), "LoadTimeDetails")]
     private static class Display
     {
         private static void Postfix(RunHistory history, MegaRichTextLabel ____seedLabel)
         {
+            SetCopyableSeed(____seedLabel, history.Seed);
             if (IsSeedline(history))
                 ____seedLabel.Text = NoticeText.Get("HistorySeedPrefix") + ____seedLabel.Text;
         }
