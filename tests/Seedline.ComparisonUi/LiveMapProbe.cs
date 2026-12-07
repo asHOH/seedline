@@ -29,7 +29,7 @@ public static partial class Probe
         map.Open(true);
     }
 
-    private static async Task CheckReplayEntry(Godot.Button button, Dictionary<string, string> originals)
+    private static async Task CheckReplayEntry(MegaCrit.Sts2.Core.Nodes.CommonUi.NConfirmButton button, Dictionary<string, string> originals)
     {
         var history = SaveManager.Instance.LoadRunHistory("1796503236.run").SaveData!;
         // Put the already-displayed source just outside the live lookup window.
@@ -43,7 +43,20 @@ public static partial class Probe
             vanilla["start_time"] = stamp;
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(source.Key)!, $"{stamp}.run"), vanilla.ToJsonString());
         }
-        button.EmitSignal(Godot.Button.SignalName.Pressed);
+        var art = button.GetNode<TextureRect>("Image/RebootArt");
+        var render = art.GetNode<SubViewport>("CardRender");
+        var portrait = render.GetNode<Control>("Reboot/%Portrait").GetGlobalRect();
+        var artPoint = art.GlobalPosition + portrait.GetCenter() / (Vector2)render.Size * art.Size;
+        // The native portrait and the painted banner both use masks. A broken nested mask
+        // leaves the title intact but renders a white rectangle instead of Reboot's cyan glyph.
+        using (var pixels = Tree.Root.GetTexture().GetImage())
+        {
+            var center = (Vector2I)(artPoint * (Vector2)pixels.GetSize() / Tree.Root.GetVisibleRect().Size);
+            var cyan = Enumerable.Range(-12, 25).SelectMany(dx => Enumerable.Range(-12, 25)
+                .Select(dy => pixels.GetPixel(center.X + dx, center.Y + dy))).Count(c => c.R < .55f && c.G > .6f && c.B > .8f);
+            Check(cyan > 8, "Reboot's cyan power glyph is visible in the final banner");
+        }
+        Click(artPoint);
         var deadline = System.Diagnostics.Stopwatch.StartNew();
         while (NMapScreen.Instance?.HasNode("LiveMapComparison") != true && deadline.Elapsed.TotalSeconds < 45)
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);

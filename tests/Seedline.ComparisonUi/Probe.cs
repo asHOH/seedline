@@ -75,6 +75,13 @@ public static partial class Probe
     {
         PointerViewport.PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
     }
+    private static void Click(Vector2 position)
+    {
+        Move(position);
+        foreach (var pressed in new[] { true, false })
+            PointerViewport.PushInput(new InputEventMouseButton { Position = position, ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+    }
+
     private static async Task Hover(Control control, string name)
     {
         Move(new(20, 20)); await Delay(.2);
@@ -150,11 +157,19 @@ public static partial class Probe
                 "history entry names its action in the selected language");
             if (!manual) await Screenshot("history-entry");
             var entryRect = button.GetGlobalRect();
-            var replay = history.GetNode<Godot.Button>("ReplaySeedlineRun");
+            var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var replayRect = replay.GetGlobalRect();
-            Check(replay.IsVisibleInTree() && replay.Text == Local("Replay Run", "复盘", "復盤") &&
+            Check(replay.IsVisibleInTree() && replay.AccessibilityName == Local("Replay Run", "复盘", "復盤") &&
                 replayRect.Position.Y - entryRect.End.Y is >= 0 and <= 12 && replayRect.Size.X < entryRect.Size.X &&
-                history.GetViewportRect().Encloses(replayRect), $"replay is narrower and below Inspect / compare ({entryRect}, {replayRect})");
+                Mathf.IsEqualApprox(entryRect.End.X, replayRect.End.X), $"replay is narrower and below Inspect / compare ({entryRect}, {replayRect})");
+            var reboot = replay.GetNode<NCard>("Image/RebootArt/CardRender/Reboot");
+            var cardTitle = reboot.GetNode<MegaCrit.Sts2.addons.mega_text.MegaLabel>("%TitleLabel");
+            Check(replay.GetNode<Label>("Caption").GetGlobalRect().End.X <= replay.GetNode<TextureRect>("Image/RebootArt").GlobalPosition.X,
+                "Reboot sits to the right of the replay caption");
+            Check(reboot.Model is MegaCrit.Sts2.Core.Models.Cards.Reboot && cardTitle.Text == reboot.Model.Title &&
+                cardTitle.IsVisibleInTree() && !reboot.GetNode<Control>("%DescriptionLabel").Visible &&
+                replay.GetNode<TextureRect>("Image").ClipChildren == CanvasItem.ClipChildrenMode.AndDraw,
+                $"native Reboot face and localized title '{cardTitle.Text}' inside the replay banner");
             var backRect = history.GetNode<NBackButton>("BackButton").GetGlobalRect();
             var viewport = history.GetViewportRect();
             Check(Mathf.IsEqualApprox(entryRect.Size.Y, backRect.Size.Y) &&
@@ -779,12 +794,6 @@ public static partial class Probe
             await Screenshot("overview");
             var pickerArrow = ((RunPicker)summaries[0].GetParent()).GetNode<TextureRect>("SelectorDisclosure");
             var closedArrow = pickerArrow.Texture;
-            void Click(Vector2 position)
-            {
-                Move(position);
-                foreach (var pressed in new[] { true, false })
-                    PointerViewport.PushInput(new InputEventMouseButton { Position = position, ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
-            }
             var selectorCenter = summaries[0].GetGlobalRect().GetCenter();
             Click(selectorCenter);
             await Delay(.3);

@@ -7,11 +7,14 @@ using static Seedline.NoticeText;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
@@ -1193,56 +1196,83 @@ internal sealed partial class RunComparisonScreen
             };
         }
 
-        private static void Postfix(NRunHistory __instance)
+        private static NConfirmButton HistoryBanner(NRunHistory history, string name, string action,
+            int extraWidth, int offsetY, Color tint, Rect2 captionBounds)
         {
-            __instance.GetNode<NShareButton>("ShareButton").Hide();
             var button = GD.Load<PackedScene>("res://scenes/ui/confirm_button.tscn").Instantiate<NConfirmButton>();
-            button.Name = "CompareSeedlineRuns";
-            // Confirm derives its resting position from OffsetRight. Widen toward the inside of the screen.
-            const int extraWidth = 240;
+            button.Name = name;
+            // The native slide animation derives its resting position from these offsets in _Ready.
             button.OffsetRight += extraWidth;
+            button.OffsetTop += offsetY;
+            button.OffsetBottom += offsetY;
             button.PivotOffset += new Vector2(extraWidth, 0);
             button.OverrideHotkeys([]);
             button.Hide();
-            __instance.AddChild(button);
+            history.AddChild(button);
 
             foreach (var layer in new[] { "Shadow", "Image", "Outline" })
                 button.GetNode<TextureRect>(layer).StretchMode = TextureRect.StretchModeEnum.Scale;
             var banner = button.GetNode<TextureRect>("Image");
             banner.GetNode<Control>("Icon").Hide();
-            banner.SelfModulate = new Color(.8f, 1.3f, .75f);
+            banner.SelfModulate = tint;
             // Use the painted silhouette, including the pointed end, as the artwork mask.
             banner.ClipChildren = CanvasItem.ClipChildrenMode.AndDraw;
-            banner.AddChild(Emblem("door-maker", new Rect2(58, 26, 96, 120)));
-            banner.AddChild(Emblem("punch-off", new Rect2(358, 47, 98, 74)));
-
-            var caption = Text(Comparison("Inspect / compare"), 24, new Color("fff6e2"));
+            var caption = Text(Comparison(action), 24, new Color("fff6e2"));
             caption.Name = "Caption";
             caption.HorizontalAlignment = HorizontalAlignment.Center;
             caption.VerticalAlignment = VerticalAlignment.Center;
-            caption.Position = new(110, 0);
-            caption.Size = new(208, button.Size.Y);
+            caption.Position = captionBounds.Position;
+            caption.Size = captionBounds.Size;
             button.AddChild(caption);
             button.AccessibilityName = caption.Text;
-            var replay = Button(Comparison("Replay Run"), "ReplaySeedlineRun");
-            __instance.AddChild(replay);
-            replay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
-            replay.OffsetLeft = -270;
-            replay.OffsetRight = -8;
-            replay.Size = new(replay.Size.X, 54);
-            void PlaceReplay() => replay.Position = new(replay.Position.X, button.Position.Y + button.Size.Y + 6);
-            button.ItemRectChanged += PlaceReplay;
-            PlaceReplay();
-            replay.AddThemeFontSizeOverride("font_size", 24);
-            replay.AddThemeStyleboxOverride("normal", Panel(new Color("334f69"), new Color("81a9c1"), 2));
-            replay.AddThemeStyleboxOverride("hover", Panel(new Color("466b86"), new Color("add2e8"), 2));
-            replay.Hide();
-            replay.Pressed += () =>
+            return button;
+        }
+
+        private static void AddRebootArt(TextureRect banner)
+        {
+            // The card's portrait uses a CanvasGroup. Render it before the banner's alpha mask;
+            // nesting the two masks directly turns the portrait white.
+            var render = new SubViewport { Name = "CardRender", Size = new(360, 484), TransparentBg = true,
+                Disable3D = true, GuiDisableInput = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Once };
+            var size = (Vector2)render.Size * .34f;
+            var art = new TextureRect { Name = "RebootArt", Position = new Vector2(294, 97) - size / 2,
+                Size = size, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                MouseFilter = Control.MouseFilterEnum.Ignore };
+            banner.AddChild(art);
+            art.AddChild(render);
+            var card = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
+            card.Name = "Reboot";
+            card.Model = ModelDb.Card<Reboot>().ToMutable();
+            card.Position = (Vector2)render.Size / 2;
+            render.AddChild(card);
+            card.UpdateVisuals(PileType.None, CardPreviewMode.Normal);
+            card.GetNode<Control>("%DescriptionLabel").Hide();
+            art.Texture = render.GetTexture();
+        }
+
+        private static void Postfix(NRunHistory __instance)
+        {
+            __instance.GetNode<NShareButton>("ShareButton").Hide();
+            var button = HistoryBanner(__instance, "CompareSeedlineRuns", "Inspect / compare", 240, 0,
+                new Color(.8f, 1.3f, .75f), new Rect2(110, 0, 208, 110));
+            var banner = button.GetNode<TextureRect>("Image");
+            banner.AddChild(Emblem("door-maker", new Rect2(58, 26, 96, 120)));
+            banner.AddChild(Emblem("punch-off", new Rect2(358, 47, 98, 74)));
+
+            var replay = HistoryBanner(__instance, "ReplaySeedlineRun", "Replay Run", 140, 116,
+                new Color(.8f, .95f, 1.55f), new Rect2(31, 0, 140, 110));
+            AddRebootArt(replay.GetNode<TextureRect>("Image"));
+
+            // Keep the native banner on screen when a saved run blocks replay. Native Disable slides it away.
+            var blocker = new Control { Name = "SaveBlocker", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false,
+                TooltipText = Comparison("Finish your current run before starting a replay.") };
+            replay.AddChild(blocker);
+            blocker.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
-                if (replay.Disabled || !catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
-                replay.Disabled = true;
+                if (blocker.Visible || !catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
                 MegaCrit.Sts2.Core.Helpers.TaskHelper.RunSafely(HistoryReplay.Start(catalog.Selected));
-            };
+            }));
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
@@ -1274,10 +1304,13 @@ internal sealed partial class RunComparisonScreen
             if (button == null) return;
             button.Visible = CanInspect(history);
             button.SetEnabled(button.Visible);
-            var replay = __instance.GetNode<Godot.Button>("ReplaySeedlineRun");
+            var replay = __instance.GetNode<NConfirmButton>("ReplaySeedlineRun");
             replay.Visible = button.Visible && HistoryReplay.CanReplay(history);
-            replay.Disabled = replay.Visible && SaveManager.Instance.HasRunSave;
-            replay.TooltipText = replay.Disabled ? Comparison("Finish your current run before starting a replay.") : "";
+            replay.SetEnabled(replay.Visible);
+            var blocked = replay.Visible && SaveManager.Instance.HasRunSave;
+            replay.GetNode<Control>("SaveBlocker").Visible = blocked;
+            replay.FocusMode = blocked ? Control.FocusModeEnum.None : Control.FocusModeEnum.All;
+            replay.Modulate = blocked ? new Color(.6f, .6f, .6f) : Colors.White;
             if (!button.Visible) return;
             catalogs.GetValue(__instance, _ => new()).Selected = history;
         }
