@@ -859,6 +859,8 @@ public static partial class Probe
             CheckMapHighlights(all, "Map0_0_16", "ffffff");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover1_1_3"), "obscura-room-hover");
             CheckRoomDetails((recorded[1], 1, 1, 3));
+            await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_14"), "offset-hp");
+            CheckRoomDetails((recorded[0], 0, 0, 14));
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_13"), "elite-room-hover");
             CheckRoomDetails((recorded[0], 0, 0, 13));
             var elite = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
@@ -1314,6 +1316,12 @@ public static partial class Probe
             "both shared elite boxes show the same cached opening Phrog still");
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_0"), "golden-compass");
         await Hover(nodes.Single(c => c.Name == "SharedMap_2_4"), "max-hp-change");
+        foreach (var grid in Descendants(Tree.Root).OfType<GridContainer>().Where(g => g.Name == "RoomVitals" && g.IsVisibleInTree()))
+        {
+            var exit = grid.GetChild(2 * grid.Columns);
+            Check(Descendants(exit).OfType<Label>().Select(l => l.Text).SequenceEqual(new[] { "78", "/", "78" }),
+                "when both HP values change the exit shows both with a slash");
+        }
         var maxLoss = Descendants(Tree.Root).OfType<Label>().First(l => l.IsVisibleInTree() && l.AccessibilityName == "Max HP lost");
         var segments = maxLoss.GetParent().GetParent().GetChildren().OfType<Control>().ToArray();
         var totals = maxLoss.GetParent().GetParent().GetParent().GetParent().GetChild(0).GetChild(1).GetChildren().OfType<Label>().ToArray();
@@ -1495,10 +1503,14 @@ public static partial class Probe
                 .Replace(" / ", "/").Replace("+ ", "+").Replace("− ", "−");
             var hpMoved = cells.Length == 6 && (Values(cells[2]) is not ("" or "0") || Values(cells[0]) != $"{stats["current_hp"]}/{stats["max_hp"]}");
             var goldMoved = cells.Length == 6 && (Values(cells[3]) != "" || Values(cells[1]) != stats["current_gold"]!.ToString());
-            var exitHp = !hpMoved && goldMoved ? "" : $"{stats["current_hp"]}/{stats["max_hp"]}";
+            var entryHp = Values(cells[0]).Split('/');
+            var finalHp = new[] { stats["current_hp"]!.ToString(), stats["max_hp"]!.ToString() };
+            var exitHp = string.Join("/", finalHp.Where((value, i) => cells.Length != 6 || value != entryHp[i]));
             var exitGold = !goldMoved && hpMoved ? "" : stats["current_gold"]!.ToString();
             Check(Values(cells[^2]) == exitHp && Values(cells[^1]) == exitGold,
                 $"floor {floor} shows the saved exit values without repeating an unchanged stat beside a changed one");
+            Check(Descendants(cells[^2]).OfType<TextureRect>().Any(t => t.Name == "Heart") == (exitHp != ""),
+                $"floor {floor} shows the exit heart only with a changed HP total or a standalone total");
             if (cells.Length == 6)
             {
                 Check(!Descendants(cells[2]).OfType<Label>().Any(l => l.Text == "0"), "zero HP variation is omitted");
@@ -1530,6 +1542,9 @@ public static partial class Probe
                 if (floor == 14)
                     Check(Values(cells[2]) == "−4 +6" && Values(cells[3]) == "+33",
                         "elite history retains separate damage, healing and gold changes");
+                if (floor == 15 && entry.Side == 0)
+                    Check(Values(cells[2]) == "−6 +6" && Values(cells[4]) == "",
+                        "equal damage and healing remain visible without repeating exit HP");
             }
             var style = (StyleBoxFlat)room.GetThemeStylebox("panel");
             var runColor = new Color(entry.Side == 0 ? "dfbb72" : "82cbd8");
@@ -1556,7 +1571,9 @@ public static partial class Probe
         var edge = changes.GetChildren().OfType<Label>().Last().GetGlobalRect().End.X;
         Check(totals.Length == 2 && totals.All(parts => parts.Length == 3 && parts[0].Size.X == parts[0].GetMinimumSize().X
             && Math.Abs(parts[maxOnly ? 2 : 0].GetGlobalRect().End.X - edge) <= 1),
-            $"{reason} alone keeps both HP fractions compact and the changes right-aligned below their value");
+            $"{reason} alone keeps the HP totals compact and the changes right-aligned below their value");
+        Check(totals[1][1].Text == "" && totals[1][maxOnly ? 0 : 2].Text == "" && totals[1][maxOnly ? 2 : 0].Text != "",
+            $"{reason} alone shows only the changed exit value in its column without a slash");
     }
 
     private static async Task CheckRareRoomContents(Control screen, JsonObject record)

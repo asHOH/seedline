@@ -298,8 +298,8 @@ internal sealed partial class RunComparisonScreen
         void AlignHpColumns()
         {
             if (hpRows.Count < 2) return;
-            bool maxChanged = stats.MaxHpLost != 0 || stats.MaxHpGained != 0;
-            if (maxChanged && (stats.DamageTaken != 0 || healed != 0))
+            bool maxChanged = stats.MaxHpLost != 0 || stats.MaxHpGained != 0 || maxHp != stats.MaxHp;
+            if (maxChanged && (stats.DamageTaken != 0 || healed != 0 || hp != stats.CurrentHp))
             {
                 for (int i = 0; i < 3; i++)
                 {
@@ -333,9 +333,9 @@ internal sealed partial class RunComparisonScreen
             label.HorizontalAlignment = HorizontalAlignment.Right;
             return label;
         }
-        void Totals(int current, int max, int coins, bool showHp = true, bool showGold = true)
+        void Totals(int? current, int? max, int coins, bool showGold = true)
         {
-            if (showHp)
+            if (current.HasValue || max.HasValue)
             {
                 var hpMetric = Row(5);
                 hpMetric.AddChild(Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_heart.tres"), Comparison("HP")));
@@ -343,7 +343,8 @@ internal sealed partial class RunComparisonScreen
                 hpMetric.GetChild<TextureRect>(0).SelfModulate = ImageTint;
                 var parts = Row(0);
                 hpMetric.AddChild(parts);
-                HpParts(parts, HpText(current.ToString()), Text("/", 16, SeparatorGray), HpText(max.ToString()));
+                HpParts(parts, HpText(current?.ToString() ?? ""), Text(current.HasValue && max.HasValue ? "/" : "", 16, SeparatorGray),
+                    HpText(max?.ToString() ?? ""));
                 grid.AddChild(hpMetric);
             }
             else grid.AddChild(new Control());
@@ -418,7 +419,8 @@ internal sealed partial class RunComparisonScreen
             Change(goldChanges, -stats.GoldStolen, "Stolen");
             Change(goldChanges, stats.GoldGained, "Gained");
             if (grid.Columns == 3) grid.AddChild((Control?)potionChanges ?? new Control());
-            Totals(stats.CurrentHp, stats.MaxHp, stats.CurrentGold, hpChanged || !goldChanged, goldChanged || !hpChanged);
+            Totals(hp != stats.CurrentHp ? stats.CurrentHp : null, maxHp != stats.MaxHp ? stats.MaxHp : null,
+                stats.CurrentGold, goldChanged || !hpChanged);
             AddCheckpoints(atEntry: false);
             return hpLine.GetParent<MarginContainer>();
         }
