@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Nodes;
@@ -20,13 +21,13 @@ internal sealed partial class LiveMapComparison : VBoxContainer
     private readonly MenuButton picker = new() { Name = "PartnerPicker", Flat = false };
     private readonly CheckButton ahead = new() { Name = "ShowAhead", Text = Comparison("Show ahead"), Visible = false };
     private readonly List<SavedRun> partners = [];
-    private readonly Dictionary<NMapPoint, int> visits = [];
+    private readonly Dictionary<Control, int> visits = [];
     private RunState run = null!;
     private NMapScreen map = null!;
     private SavedRun? partner;
     private SavedRun? current;
     private RoomDetailsBox? tip;
-    private NMapPoint? owner;
+    private Control? owner;
     private readonly Godot.Timer delay = new() { OneShot = true, WaitTime = .10 };
     private readonly Godot.Timer hoverCheck = new() { WaitTime = .10 };
     private MapRouteInk? ink;
@@ -80,6 +81,10 @@ internal sealed partial class LiveMapComparison : VBoxContainer
         ahead.Toggled += _ => Refresh();
         delay.Timeout += ShowRoom;
         map.Closed += ClearTip;
+        map.Resized += () => Callable.From(() =>
+        {
+            if (IsInsideTree() && map.IsOpen && partner != null) Refresh();
+        }).CallDeferred();
         TreeExiting += ClearTip;
     }
 
@@ -149,44 +154,100 @@ internal sealed partial class LiveMapComparison : VBoxContainer
         var nodes = points.GetChildren().OfType<NMapPoint>().Where(p => !p.IsQueuedForDeletion()).ToDictionary(p => p.Point.coord);
         var partnerPoints = partner.History.MapPointHistory[act];
         var golden = RunComparisonData.GoldenCompassAct(partner.Json) == act;
-        var liveGolden = RunComparisonData.GoldenCompassAct(current.Json) == act;
+        var liveGolden = run.Map is GoldenPathActMap || run.Map is SavedActMap && RunComparisonData.GoldenCompassAct(current.Json) == act;
+        var liveSpoils = run.Map is SpoilsActMap || run.Map is SavedActMap && RunComparisonData.UsesSpoilsMap(current.Json, act);
         var sameLayout = golden == liveGolden && (golden ||
-            RunComparisonData.UsesSpoilsMap(partner.Json, act) == RunComparisonData.UsesSpoilsMap(current.Json, act));
+            RunComparisonData.UsesSpoilsMap(partner.Json, act) == liveSpoils);
         var firstFloor = partner.History.MapPointHistory.Take(act).Sum(a => a.Count) + 1;
-        var edges = new List<(NMapPoint A, NMapPoint B, bool Jump)>();
+        var paths = map.GetNode<Control>("TheMap/Paths");
+        ink = new() { Name = "PartnerRoute" };
+        paths.AddSibling(ink);
+        paths.GetParent().MoveChild(ink, paths.GetIndex());
+        var heights = nodes.Values.GroupBy(n => n.Point.coord.row)
+            .ToDictionary(g => g.Key, g => g.Average(n => ink.Center(MapRouteInk.Artwork(n)).Y));
+        var boss = run.Map.BossMapPoint.coord;
+        var currentRow = run.CurrentMapCoord?.row ?? 0;
+        var paper = map.GetNode<TextureRect>("%MapBg/MapMid");
+        // MapMid spans the viewport, but the painted Hive scroll occupies only its center.
+        // Half a tile height from center leaves room for the disc inside the ragged edge.
+        var columnX = ink.ToLocal(paper.GetGlobalTransform() * new Vector2(paper.Size.X / 2 + paper.Size.Y * .49f, 0)).X;
+        bool detached = false;
         NMapPoint? previous = null;
-        for (var i = 0; i < partnerPoints.Count; i++)
+        for (int i = 0; i < partnerPoints.Count; i++)
         {
             var entry = partnerPoints[i];
+            var type = entry.MapPointType;
+            var xy = RunComparisonData.Coordinate(partner.Json, act, i);
+            var row = xy?.Row ?? i;
+            var liveRow = LiveActRows.OnLiveMap(row, boss.row, golden, liveGolden);
+            if (!ahead.ButtonPressed && liveRow >= currentRow) break;
+            var jump = RunComparisonData.UsedBootsOnFloor(partner.Records, firstFloor + i);
             NMapPoint? node = null;
-            if (entry.Rooms.Count > 0)
+            if (!detached && entry.Rooms.Count != 0)
             {
-                var type = entry.MapPointType;
-                MapCoord? coord = null;
+                MapCoord? coord = xy is { } pos ? new(pos.Column, pos.Row) : null;
                 if (i == 0 && type == MapPointType.Ancient) coord = run.Map.StartingMapPoint.coord;
-                else if (type == MapPointType.Boss)
-                    coord = i > 0 && partnerPoints[i - 1].MapPointType == MapPointType.Boss ? run.Map.SecondBossMapPoint?.coord : run.Map.BossMapPoint.coord;
-                else if (!sameLayout && type == MapPointType.RestSite && partnerPoints.ElementAtOrDefault(i + 1)?.MapPointType == MapPointType.Boss)
+                else if (sameLayout && type == MapPointType.Boss)
+                    coord = i > 0 && partnerPoints[i - 1].MapPointType == MapPointType.Boss ? run.Map.SecondBossMapPoint?.coord : boss;
+                else if (golden != liveGolden && i == 1 && type == MapPointType.Monster)
                 {
-                    var rests = nodes.Values.Where(n => n.Point.PointType == type && n.Point.Children.Contains(run.Map.BossMapPoint)).ToArray();
-                    if (rests.Length == 1) coord = rests[0].Point.coord;
+                    // Different layouts agree on the opening fight, not its column.
+                    var visited = run.VisitedMapCoords.Where(c => c.row == 1).ToArray();
+                    var starts = run.Map.StartingMapPoint.Children.Where(p => p.PointType == MapPointType.Monster).ToArray();
+                    if (visited.Length == 1) coord = visited[0];
+                    else if (starts.Length == 1) coord = starts[0].coord;
+                    else coord = null; // Don't associate an unchosen fight with an arbitrary branch.
                 }
-                else if (sameLayout && RunComparisonData.Coordinate(partner.Json, act, i) is { } xy) coord = new(xy.Column, xy.Row);
-                if (coord is { } at && (ahead.ButtonPressed || at.row < (run.CurrentMapCoord?.row ?? 0)) &&
-                    nodes.TryGetValue(at, out var found) && found.Point.PointType == type) node = found;
+                if (coord is { } at && nodes.TryGetValue(at, out var found) && found.Point.PointType == type) node = found;
             }
+            if (!sameLayout)
+            {
+                var limit = golden != liveGolden ? 2 : 5;
+                detached |= i >= limit || node == null || i > 0 && previous?.Point.Children.Contains(node.Point) != true;
+                if (detached) node = null;
+            }
+            if (entry.Rooms.Count == 0) { previous = null; continue; }
+            Control target, art;
+            float radius;
             if (node != null)
             {
-                visits[node] = i;
-                var jump = RunComparisonData.UsedBootsOnFloor(partner.Records, firstFloor + i);
-                if (previous != null && (previous.Point.Children.Contains(node.Point) || jump && sameLayout))
-                    edges.Add((previous, node, jump));
+                target = node;
+                art = MapRouteInk.Artwork(node);
+                radius = Math.Clamp(Math.Min(node.Size.X, node.Size.Y) * .80f, 43, 85);
             }
+            else if (detached)
+            {
+                var lo = (int)MathF.Floor(liveRow);
+                if (!heights.TryGetValue(lo, out var y)) continue;
+                if (heights.TryGetValue(lo + 1, out var nextY)) y = Mathf.Lerp(y, nextY, liveRow - lo);
+                var room = entry.Rooms[0];
+                var path = ImageHelper.GetRoomIconPath(type, room.RoomType, type is MapPointType.Ancient or MapPointType.Boss ? room.ModelId : null);
+                var compact = golden && !liveGolden && liveRow >= boss.row - 2 && liveRow <= boss.row - 1;
+                radius = compact ? Math.Min(28, Math.Abs(heights[boss.row - 1] - heights[boss.row - 2]) / 7f) : 33;
+                var size = Vector2.One * (radius * 1.65f);
+                var icon = new TextureRect { Name = $"PartnerFloor{i + 1}", Texture = path == null ? null : GD.Load<Texture2D>(path),
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                    Size = size, Position = new Vector2(columnX, y) - size / 2, MouseFilter = MouseFilterEnum.Pass };
+                ink.AddChild(icon);
+                icon.MouseEntered += () => BeginHover(icon);
+                target = art = icon;
+            }
+            else { previous = null; continue; }
+            visits.Add(target, i);
+            var connect = ink.Marks.LastOrDefault()?.Index == i - 1 &&
+                (detached || jump || node != null && previous?.Point.Children.Contains(node.Point) == true);
+            ink.Marks.Add(new(i, target, art, radius, jump, connect));
             previous = node;
         }
-        ink = new() { Name = "PartnerRoute", Nodes = visits.Keys.ToArray(), Edges = edges };
-        points.AddChild(ink);
-        points.MoveChild(ink, 0);
+    }
+
+    private void BeginHover(Control target)
+    {
+        if (!map.IsOpen || map.IsTraveling || map.Drawings.GetLocalDrawingMode() != DrawingMode.None) return;
+        ClearTip();
+        owner = target;
+        delay.Start();
+        hoverCheck.Start();
     }
 
     [HarmonyPatch(typeof(NMapPoint), "OnFocus")]
@@ -198,10 +259,7 @@ internal sealed partial class LiveMapComparison : VBoxContainer
                 !____screen.IsTraveling && NControllerManager.Instance?.IsUsingDirectionalNavigation != true && ____screen.Drawings.GetLocalDrawingMode() == DrawingMode.None &&
                 view.visits.ContainsKey(__instance))
             {
-                view.ClearTip();
-                view.owner = __instance;
-                view.delay.Start();
-                view.hoverCheck.Start();
+                view.BeginHover(__instance);
                 // Vanilla defers tooltip alignment. Don't create a native tip we would immediately free.
                 return false;
             }
@@ -213,13 +271,14 @@ internal sealed partial class LiveMapComparison : VBoxContainer
     {
         if (owner == null || partner == null || current == null || !visits.TryGetValue(owner, out var index)) return;
         var act = run.CurrentActIndex;
-        var coord = owner.Point.coord;
-        var liveEntry = coord != run.CurrentMapCoord && run.VisitedMapCoords.Contains(coord) ? run.GetHistoryEntryFor(new MapLocation(coord, act)) : null;
+        var location = (owner as NMapPoint)?.Point.coord;
+        var liveEntry = location is { } coord && coord != run.CurrentMapCoord && run.VisitedMapCoords.Contains(coord)
+            ? run.GetHistoryEntryFor(new MapLocation(coord, act)) : null;
         var liveIndex = liveEntry == null ? -1 : current.History.MapPointHistory[act].IndexOf(liveEntry);
         tip = new() { Name = "LiveMapRoomDetails" };
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         var height = GetViewportRect().Size.Y * .66f;
-        if (liveIndex >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(current, 0, act, liveIndex, height, sideTitle: Comparison("Current run")));
+        if (liveIndex >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(current, 0, act, liveIndex, height, sideTitle: Comparison("Current")));
         tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index, height, sideTitle: Comparison("Partner")));
         var box = tip;
         var node = owner;
@@ -245,33 +304,5 @@ internal sealed partial class LiveMapComparison : VBoxContainer
         tip?.QueueFree();
         tip = null;
         owner = null;
-    }
-}
-
-internal sealed partial class MapRouteInk : Node2D
-{
-    internal IReadOnlyList<NMapPoint> Nodes = [];
-    internal IReadOnlyList<(NMapPoint A, NMapPoint B, bool Jump)> Edges = [];
-    private static readonly Color Route = new("64d8ed"), Outline = new("184451");
-    public MapRouteInk() => Draw += DrawRoute;
-
-    private void DrawRoute()
-    {
-        static Vector2 Center(NMapPoint p) => p.Position + p.PivotOffset;
-        static float Radius(NMapPoint p) => Math.Clamp(Math.Min(p.Size.X, p.Size.Y) * .50f, 24, 62);
-        foreach (var (a, b, jump) in Edges)
-        {
-            var direction = Center(a).DirectionTo(Center(b));
-            var offset = direction.Orthogonal() * 9;
-            var start = Center(a) + direction * Radius(a) + offset;
-            var end = Center(b) - direction * Radius(b) + offset;
-            if (jump) DrawDashedLine(start, end, Route, 4, 10, true, true);
-            else { DrawLine(start, end, Outline, 6, true); DrawLine(start, end, Route, 3, true); }
-        }
-        foreach (var node in Nodes)
-        {
-            DrawArc(Center(node), Radius(node), 0, Mathf.Tau, 48, Outline, 6, true);
-            DrawArc(Center(node), Radius(node), 0, Mathf.Tau, 48, Route, 3, true);
-        }
     }
 }

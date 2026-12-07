@@ -117,6 +117,7 @@ public static partial class Probe
             var fixtureCount = scenario == "large-profile" ? 100 : scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
             Check(manual ? files.Length >= fixtureCount : files.Length == fixtureCount, "loaded the real histories for this scenario");
             if (scenario == "live-map") { await CheckLiveMap(before, manual); return; }
+            if (scenario == "live-map-act2") { await CheckActTwoMap(manual); return; }
             int Reads()
             {
                 using var stream = File.Open(Path.Combine(root, "game.log"), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);

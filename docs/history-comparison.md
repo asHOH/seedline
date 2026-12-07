@@ -10,11 +10,11 @@ Require two single-player Seedline runs with matching seed, character, custom mo
 
 ## Live map prototype
 
-On the map, **Compare route** selects an eligible local history. A blue ring marks each recorded partner visit on the displayed act. A second line follows its route; dashes mark a recorded Winged Boots jump. Vanilla's path and travel controls stay active.
+On the map, **Compare route** selects an eligible local history. Blue-gray discs behind the room icons mark the partner's visits. A line connects their centers; dashes mark a recorded Winged Boots jump. Vanilla's path and travel controls stay active.
 
-By default, show only partner visits below the current row. **Show ahead** includes the rest of the recorded route in this act. Hover a blue ring for the partner's room details. At a node both runs already left, show their panels together, including different resolutions of the same `?`. A current-run-only node keeps its vanilla hover. **Off** removes the overlay.
+By default, show only partner visits below the current row. **Show ahead** includes the rest of the recorded route in this act. Hover a marked room for its details. At a node both runs already left, show their panels together, including different resolutions of the same `?`. A current-run-only node keeps its vanilla hover. **Off** removes the overlay.
 
-Where layouts differ, show only identifiable shared anchors. Never bridge an omitted visit. The selection and look-ahead setting last until the run is closed.
+On different Act 2 layouts, draw the remaining partner rooms in a hoverable column along the parchment’s right edge. With Golden Compass on one side, share only the Ancient and opening fight. With normal versus Spoils, use up to five floors including the Ancient, stopping at the first missing position, different map marker or missing incoming path, regardless of the player's route. Never rejoin after the split. Align the bosses at the same height and place the two Compass-only floors before the pre-boss rest. The selection and look-ahead setting last until the run is closed.
 
 ## Route correspondence
 

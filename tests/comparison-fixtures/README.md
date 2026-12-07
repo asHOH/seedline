@@ -6,6 +6,8 @@ Room details show entry HP and gold, [signed HP and max-HP changes](boots-compas
 
 ## Real records
 
+Use `-Scenario live-map-act2` for the [right-hand Act 2 route](millisecond-replay/screenshots/live-compass-column.png). The probe checks both directions of the Compass comparison, room hover in the column, and the first mismatching node on a Spoils map.
+
 Run `scripts/check-comparison-ui.ps1 -GameDir <game directory> -Scenario live-map` to exercise the map prototype. The probe opens a seeded Ironclad run, scripts its visited prefix from the floor-7 connected branch, and overlays the partner's recorded [Winged Boots route](boots-branch/live-route-split.png). It checks mouse hover at the split and [rejoin](boots-branch/live-shared.png), hidden future rows, look-ahead and reopening the map. Add `-KeepOpen` to inspect the fork interactively.
 
 Two Ironclad A10 wins on `NATURALDRIFT201` used native relic offers. Both took Winged Boots at Neow and diverged on floor 4. At [Orobas on floor 18](natural-drift/orobas.png), the left run took Driftwood and the right took Electric Shrymp. Hover floor 19 to see [the original and rerolled card offers](natural-drift/rerolled-reward.png) on the left and [SL 1 at the combat entry](natural-drift/checkpoint-reload.png) on the right. The right run exited and continued from its saved checkpoint. The left never reloaded. Both won on floor 49. [Run hashes, choices, Boots uses and all nine rerolls](natural-drift/evidence.json).

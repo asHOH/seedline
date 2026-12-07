@@ -50,8 +50,8 @@ public static partial class Probe
         await Delay(.4);
         MapRouteInk Ink() => Descendants(map).OfType<MapRouteInk>().Single(n => !n.IsQueuedForDeletion());
         var ink = Ink();
-        Check(!ahead.ButtonPressed && ink.Nodes.Count == 8 && ink.Edges.All(e => e.B.Point.coord.row < 8), "no route or edge to current or future rows");
-        Check(ink.Edges.Single(e => e.B.Point.coord.row == 6).Jump, "recorded Boots jump is dashed");
+        Check(!ahead.ButtonPressed && ink.Marks.Count == 8 && ink.Marks.All(m => m.Index < 8), "no route or edge to current or future rows");
+        Check(ink.Marks.Single(m => m.Index == 6).Jump, "recorded Boots jump is dashed");
         if (manual)
         {
             File.WriteAllText(Path.Combine(root, "inspection.ready"), "Live map at the floor-7 split.");
@@ -68,16 +68,20 @@ public static partial class Probe
             var box = tips.GetNodeOrNull<RoomDetailsBox>("LiveMapRoomDetails");
             Check((box?.GetChildCount() ?? 0) == panels, $"map hover ({x},{row}) shows {panels} comparison panels at {center}; pointer {PointerViewport.GuiGetHoveredControl()?.Name}");
             if (panels == 0) Check(Descendants(tips).Any(n => n is MegaCrit.Sts2.Core.Nodes.HoverTips.NMapPointHistoryHoverTip), "current-only node keeps native history tip");
-            else await Screenshot(panels == 1 ? "live-partner-only" : "live-shared");
+            else
+            {
+                if (panels == 2) Check(Descendants(box!).OfType<Label>().Any(l => l.Text == "Current"), "current side uses the short heading");
+                await Screenshot(panels == 1 ? "live-partner-only" : "live-shared");
+            }
         }
         await Inspect(3, 6, 1);
         await Inspect(1, 6, 0);
         await Inspect(2, 7, 2);
         Move(new(25, 75)); await Delay(.2);
         ahead.ButtonPressed = true; await Delay(.2);
-        Check(Ink().Nodes.Any(n => n.Point.coord.row > 8), "look-ahead reveals remaining recorded route");
+        Check(Ink().Marks.Any(m => m.Index > 8), "look-ahead reveals remaining recorded route");
         map.Close(false); map.Open(true); await Delay(.4);
-        Check(ahead.ButtonPressed && Ink().Nodes.Count > 8, "same selection and look-ahead after reopening");
+        Check(ahead.ButtonPressed && Ink().Marks.Count > 8, "same selection and look-ahead after reopening");
         menu.EmitSignal(PopupMenu.SignalName.IdPressed, 0L); await Delay(.2);
         Check(!ahead.Visible && !Descendants(map).OfType<MapRouteInk>().Any(), "Off removes overlay");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "inspection leaves histories unchanged");
