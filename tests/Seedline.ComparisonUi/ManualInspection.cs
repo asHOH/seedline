@@ -41,6 +41,7 @@ public static partial class Probe
             saves.SeenPopup(NAscensionSingleplayerFtue.id) && saves.SeenPopup(NAscensionMultiplayerFtue.id) &&
             EpochModel.AllEpochIds.All(saves.Progress.IsEpochRevealed), "manual inspection profile unlocked without tutorials");
         await Delay(2.1);
+        if (scenario == "seeded-opt-out") { await CheckSeededOptOut(true); return; }
         if (scenario is "live-map" or "live-landmarks") { await CheckLiveMap([], true, scenario == "live-landmarks"); return; }
         if (scenario == "live-map-act2") { await CheckActTwoMap(true); return; }
 

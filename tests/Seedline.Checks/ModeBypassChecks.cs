@@ -166,6 +166,11 @@ public static partial class Checks
                 Assert(saves.LoadRunSave().Status == ReadSaveStatus.ValidationFailed,
                     $"{mode}: missing Seedline envelope still fails rather than bypassing");
                 var changedMode = JsonNode.Parse(RunCheckpoints.Encode(snapshot))!;
+                var conflicting = changedMode.DeepClone();
+                conflicting[SeededRunOptOut.SavedName] = true;
+                store.WriteFile(path, conflicting.ToJsonString());
+                Assert(saves.LoadRunSave().Status == ReadSaveStatus.ValidationFailed,
+                    $"{mode}: an inactive marker cannot override a Seedline checkpoint");
                 changedMode["game_mode"] = "daily";
                 store.WriteFile(path, changedMode.ToJsonString());
                 Assert(saves.LoadRunSave().Status == ReadSaveStatus.ValidationFailed,

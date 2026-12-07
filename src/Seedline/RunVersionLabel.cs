@@ -10,7 +10,7 @@ internal static class RunVersionLabel
 {
     private static void Postfix(NDebugInfoLabelManager __instance)
     {
-        if (__instance.isMainMenu) return;
+        if (__instance.isMainMenu || RunScope.IsBypassed) return;
         var warning = __instance.GetNode<MegaLabel>("%ModdedWarning");
         var version = (Label)warning.Duplicate(0);
         version.Name = "SeedlineVersion";

@@ -5,13 +5,10 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
-using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
-using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
-using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
 using MegaCrit.Sts2.Core.Saves;
 
 namespace Seedline;
@@ -27,46 +24,45 @@ internal static class SeededRunOptOut
         if (IsMarked(source)) marked.GetOrCreateValue(destination);
     }
 
-    internal static bool HasSeed(StartRunLobby lobby) => lobby.Seed != null || NGame.Instance?.DebugSeedOverride != null;
+    private static bool CanOptOut(StartRunLobby lobby) => lobby.Seed != null && RunContent.Covers(lobby);
 
-    [HarmonyPatch]
+    [HarmonyPatch(typeof(NCustomRunScreen), nameof(NCustomRunScreen._Ready))]
     private static class StartButton
     {
-        private static IEnumerable<MethodBase> TargetMethods() =>
-            new[] { typeof(NCharacterSelectScreen), typeof(NDreadScreen), typeof(NCustomRunScreen) }
-                .Select(type => AccessTools.Method(type, "_Ready"));
-
-        private static void Postfix(Control __instance)
+        private static void Postfix(NCustomRunScreen __instance, NConfirmButton ____confirmButton)
         {
-            var setup = (ICharacterSelectButtonDelegate)__instance;
-            var button = __instance.GetNode<NConfirmButton>(__instance is NDreadScreen ? "%ConfirmButton" : "ConfirmButton");
-            Connect(button, () => setup.Lobby);
+            var button = ____confirmButton;
+            bool pressedOnStart = false;
+            void RightClick(InputEvent input)
+            {
+                if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Right } mouse) return;
+                var inside = new Rect2(Vector2.Zero, button.Size).HasPoint(mouse.Position);
+                var clicked = !mouse.Pressed && pressedOnStart && inside;
+                pressedOnStart = mouse.Pressed && inside;
+                if (clicked && __instance.Lobby is { } lobby && CanOptOut(lobby) && NModalContainer.Instance!.OpenModal == null)
+                    Confirm(__instance, button, lobby);
+            }
+            button.MousePressed += RightClick;
+            button.MouseReleased += RightClick;
         }
     }
 
-    private static void Connect(NConfirmButton button, Func<StartRunLobby?> currentLobby)
+    private static void Confirm(NCustomRunScreen setup, NConfirmButton button, StartRunLobby lobby)
     {
-        button.MouseReleased += input =>
+        var popup = NGenericPopup.Create()!;
+        NModalContainer.Instance!.Add(popup);
+        var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
+        panel.SetText(NoticeText.Get("DiagnosticsModName"), NoticeText.Get("InactiveRun"));
+        panel.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { });
+        panel.InitYesButton(new LocString("main_menu_ui", "GENERIC_POPUP.confirm"), _ => Callable.From(() =>
         {
-            if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Right } mouse ||
-                !button.IsEnabled || !button.IsVisibleInTree() || !new Rect2(Vector2.Zero, button.Size).HasPoint(mouse.Position) ||
-                currentLobby() is not { } lobby || !HasSeed(lobby) || !RunContent.Covers(lobby) ||
-                NModalContainer.Instance!.OpenModal != null) return;
-
-            var popup = NGenericPopup.Create()!;
-            NModalContainer.Instance.Add(popup);
-            var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
-            panel.SetText(NoticeText.Get("DiagnosticsModName"), NoticeText.Get("InactiveRun"));
-            panel.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { });
-            panel.InitYesButton(new LocString("main_menu_ui", "GENERIC_POPUP.confirm"), _ => Callable.From(() =>
-            {
-                if (!GodotObject.IsInstanceValid(button) || !button.IsVisibleInTree() || !button.IsEnabled ||
-                    currentLobby() != lobby) return;
-                marked.GetOrCreateValue(lobby);
-                button.EmitSignal(NClickableControl.SignalName.Released, button);
-            }).CallDeferred());
-            panel.YesButton.GrabFocus();
-        };
+            if (!GodotObject.IsInstanceValid(button) || !button.IsVisibleInTree() || !button.IsEnabled ||
+                setup.Lobby != lobby || !CanOptOut(lobby)) return;
+            marked.GetOrCreateValue(lobby);
+            button.EmitSignal(NClickableControl.SignalName.Released, button);
+        }).CallDeferred());
+        panel.YesButton.FocusMode = panel.NoButton.FocusMode = Control.FocusModeEnum.All;
+        panel.YesButton.GrabFocus();
     }
 
     [HarmonyPatch]

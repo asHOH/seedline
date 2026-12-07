@@ -187,7 +187,19 @@ public static partial class Checks
         setup.Show();
         button.Show();
         button.Enable();
-        void RightClick() => button._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Position = button.Size / 2 });
+        var seedInput = setup.GetNode<LineEdit>("%SeedInput");
+        var viewport = setup.GetViewport();
+        void MouseButtonAt(Vector2 point, MouseButton which, bool down)
+        {
+            viewport.PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
+            viewport.PushInput(new InputEventMouseButton { ButtonIndex = which, Position = point, GlobalPosition = point, Pressed = down }, true);
+        }
+        Vector2 Center(Control control) => control.GetGlobalTransformWithCanvas() * (control.Size / 2);
+        void RightClick()
+        {
+            MouseButtonAt(Center(button), MouseButton.Right, true);
+            MouseButtonAt(Center(button), MouseButton.Right, false);
+        }
         var modal = NModalContainer.Instance!;
         var manager = RunManager.Instance;
         var language = LocManager.Instance.Language;
@@ -195,11 +207,31 @@ public static partial class Checks
         try
         {
             LocManager.Instance.SetLanguage("zhs");
+            await game.ToSignal(game.GetTree().CreateTimer(.45), SceneTreeTimer.SignalName.Timeout);
             RightClick();
             Assert(modal.OpenModal == null && probe.Starts.Count == 0, "random-seed Start ignores right-click");
-            lobby.SetSeed("OPTEDOUT");
+            seedInput.GrabFocus();
+            seedInput.Edit();
+            foreach (var letter in "OPTEDOUT")
+                viewport.PushInput(new InputEventKey { Keycode = (Key)letter, Unicode = letter, Pressed = true }, true);
+            await game.ToSignal(game.GetTree(), SceneTree.SignalName.ProcessFrame);
+            Assert(seedInput.IsEditing() && seedInput.HasFocus() && lobby.Seed == "OPTEDOUT",
+                $"typing a seed updates the lobby before Start (editing={seedInput.IsEditing()}, focus={seedInput.HasFocus()}, text={seedInput.Text}, seed={lobby.Seed})");
+            var outside = Center(button) - new Vector2(0, button.Size.Y + 20);
+            MouseButtonAt(outside, MouseButton.Right, true);
+            MouseButtonAt(Center(button), MouseButton.Right, false);
+            Assert(modal.OpenModal == null, "right press outside Start and release over Start leaves setup unchanged");
+            MouseButtonAt(Center(button), MouseButton.Middle, true);
+            MouseButtonAt(outside, MouseButton.Right, true);
+            MouseButtonAt(Center(button), MouseButton.Right, false);
+            MouseButtonAt(Center(button), MouseButton.Middle, false);
+            Assert(modal.OpenModal == null, "a different button capturing Start cannot turn a right drag-in into a click");
+            seedInput.GrabFocus();
+            seedInput.Edit();
             RightClick();
+            Assert(modal.OpenModal != null, $"seeded Start receives the viewport click at {Center(button)} (hover={viewport.GuiGetHoveredControl()?.GetPath()})");
             var panel = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
+            Assert(panel.YesButton.HasFocus() && !seedInput.HasFocus() && !seedInput.IsEditing(), "confirmation takes keyboard focus away from the seed editor");
             Assert(panel.GetNode<MegaRichTextLabel>("Description").Text == NoticeText.Get("InactiveRun") && panel.NoButton.Visible,
                 "right-click on seeded Start opens the localized inactive-run confirmation");
             RightClick();
@@ -211,12 +243,24 @@ public static partial class Checks
             RightClick();
             panel = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
             panel.YesButton.EmitSignal(NClickableControl.SignalName.Released, panel.YesButton);
+            lobby.SetSeed(null);
+            await game.ToSignal(game.GetTree(), SceneTree.SignalName.ProcessFrame);
+            Assert(probe.Starts.Count == 0 && RunContent.Covers(lobby), "clearing the seed before deferred confirmation cannot mark or start the lobby");
+            lobby.SetSeed("OPTEDOUT");
+            RightClick();
+            panel = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
+            panel.YesButton.EmitSignal(NClickableControl.SignalName.Released, panel.YesButton);
             await game.ToSignal(game.GetTree(), SceneTree.SignalName.ProcessFrame);
             Assert(probe.Starts.Count == 1 && modal.OpenModal == null && !RunContent.Covers(lobby), "Confirm starts once without the full-content grant");
 
             TestMode.IsOn = true;
             var launch = probe.Starts.Single();
-            var run = RunState.CreateForNewRun(lobby.GeneratePlayers(launch.Seed), launch.Acts.Select(a => a.ToMutable()).ToList(),
+            // Once the lobby commits the launch, the opt-out no longer depends on its seed field.
+            lobby.SetSeed(null);
+            var players = lobby.GeneratePlayers(launch.Seed);
+            Assert(SeededRunOptOut.IsMarked(players.Single()) && !HistoryReplay.HasExplicitSeed(players.Single()),
+                "the accepted opt-out reaches the player independently of seed tracking");
+            var run = RunState.CreateForNewRun(players, launch.Acts.Select(a => a.ToMutable()).ToList(),
                 launch.Modifiers, lobby.GameMode, true, lobby.Ascension, launch.Seed);
             manager.SetUpNewSingleplayer(run, true);
             Assert(RunScope.IsBypassed && RunCheckpoints.Find(run) == null && !run.UnlockState.IsEpochRevealed<Fool6Epoch>(),
@@ -226,13 +270,28 @@ public static partial class Checks
             await saves.SaveRun(manager.ToSave(null), false);
             manager.CleanUp();
             var saved = saves.LoadRunSave().SaveData!;
-            var json = JsonNode.Parse(store.ReadFile(RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName))!)!;
+            var path = RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName);
+            var bytes = store.ReadFile(path)!.TrimEnd();
+            var json = JsonNode.Parse(bytes)!;
             Assert((bool?)json[SeededRunOptOut.SavedName] == true && json["seedline"] == null && saved.SerializableRng.Seed == "0PTED0UT",
                 "ordinary seeded save records the opt-out, not a Seedline checkpoint");
+            json[SeededRunOptOut.SavedName] = false;
+            store.WriteFile(path, json.ToJsonString());
+            Assert(saves.LoadRunSave().Status == ReadSaveStatus.ValidationFailed, "a false opt-out marker does not bypass missing checkpoint validation");
+            store.WriteFile(path, bytes);
+            store.WriteFile(path, "{torn");
+            var backup = saves.LoadRunSave();
+            Assert(backup.Success && SeededRunOptOut.IsMarked(backup.SaveData!), "backup recovery retains the opt-out");
+            store.DeleteFile(path + ".backup");
+            store.WriteFile(path, bytes[..^1]);
+            var repaired = saves.LoadRunSave();
+            Assert(repaired.Status == ReadSaveStatus.JsonRepaired && SeededRunOptOut.IsMarked(repaired.SaveData!),
+                "vanilla JSON repair retains the opt-out");
             run = RunState.FromSerializable(saved);
             await manager.SetUpSavedSingleplayer(run, saved);
             Assert(RunScope.IsBypassed && RunCheckpoints.Find(run) == null && RunScope.Bypasses(manager.ToSave(null)),
                 "Continue preserves the opt-out on subsequent saves");
+            CheckOptOutHistories(manager.ToSave(null), saved);
         }
         finally
         {

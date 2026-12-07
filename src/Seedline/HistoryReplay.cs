@@ -23,11 +23,10 @@ internal static class HistoryReplay
     {
         private static void Postfix(StartRunLobby __instance, List<Player> __result)
         {
-            if (__result.Count == 1 && SeededRunOptOut.HasSeed(__instance))
-            {
-                SeededRunOptOut.Carry(__instance, __result[0]);
+            if (__result.Count != 1) return;
+            SeededRunOptOut.Carry(__instance, __result[0]);
+            if (__instance.Seed != null || NGame.Instance?.DebugSeedOverride != null)
                 MarkSeeded(__result[0]);
-            }
         }
     }
 

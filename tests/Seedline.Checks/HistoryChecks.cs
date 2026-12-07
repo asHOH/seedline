@@ -27,6 +27,31 @@ public static partial class Checks
         return false;
     }
 
+    private static void CheckOptOutHistories(SerializableRun finished, SerializableRun menuSave)
+    {
+        var store = new MockGodotFileIo("opt-out-history");
+        var histories = new RunHistorySaveManager(1, store, new MigrationManager(store));
+        histories.CreateRunHistoryDirectory();
+        var probe = new Harmony("Seedline.Checks.OptOutHistory");
+        probe.Patch(AccessTools.Method(typeof(SaveManager), nameof(SaveManager.SaveRunHistory)),
+            prefix: new HarmonyMethod(typeof(Checks), nameof(CaptureHistory)));
+        try
+        {
+            foreach (var (save, abandoned) in new[] { (finished, false), (menuSave, true) })
+            {
+                RunHistoryUtilities.CreateRunHistoryEntry(save, !abandoned, abandoned, default);
+                var history = recordedHistory!;
+                histories.SaveHistory(history);
+                var path = RunHistorySaveManager.GetHistoryPath(1) + $"/{history.StartTime}.run";
+                var json = JsonNode.Parse(store.ReadFile(path)!)!.AsObject();
+                Assert(history.Win == !abandoned && history.WasAbandoned == abandoned &&
+                    !json.ContainsKey(RunHistoryLabels.SavedName) && !json.ContainsKey(RunHistoryLabels.ComparisonName) &&
+                    !json.ContainsKey(SeededRunOptOut.SavedName), $"opted-out history keeps vanilla fields (abandoned={abandoned})");
+            }
+        }
+        finally { probe.UnpatchAll(probe.Id); }
+    }
+
     private static void CheckHistory(SerializableRun snapshot)
     {
         var probe = new Harmony("Seedline.Checks.History");

@@ -158,6 +158,7 @@ public static partial class Probe
             var before = files.ToDictionary(f => f, File.ReadAllText);
             var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
+            if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
             if (scenario is "live-map" or "live-landmarks") { await CheckLiveMap(before, false, scenario == "live-landmarks"); return; }
             if (scenario == "live-map-act2") { await CheckActTwoMap(false); return; }
             if (scenario is "live-no-match" or "live-unseeded") { await CheckHiddenEntry(scenario == "live-unseeded"); return; }

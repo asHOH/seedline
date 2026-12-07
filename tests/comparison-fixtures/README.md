@@ -64,6 +64,8 @@ Hover floor 8 of the enhanced run to see [entry and victory belts](observations/
 
 Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the comparison UI test project, loads copies of the fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. Capture runs on a private Windows desktop, or off screen if Windows cannot initialize the renderer there. Pointer events go to the game viewport. It does not alter installed mods or player saves.
 
+Use `-Scenario seeded-opt-out -Language zhs` to check the seeded Start confirmation, its native Cancel and Select actions, and the inactive HUD. Add `-KeepOpen` to inspect the resulting run.
+
 ## Manual inspection window
 
 The **manual inspection window** is the playable StS2 instance left open after verification. Run `scripts/check-comparison-ui.ps1 -GameDir <game directory> -KeepOpen`. After the checks pass and the new window is ready, the launcher closes older manual inspection windows, including those from other worktrees. It does not close your regular game.
