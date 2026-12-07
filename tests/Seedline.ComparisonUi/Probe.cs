@@ -1318,8 +1318,11 @@ public static partial class Probe
         var segments = maxLoss.GetParent().GetParent().GetChildren().OfType<Control>().ToArray();
         var totals = maxLoss.GetParent().GetParent().GetParent().GetParent().GetChild(0).GetChild(1).GetChildren().OfType<Label>().ToArray();
         Check(maxLoss.Text == "−2" && segments.Length == 3 && totals.Length == 3 &&
-            segments.Zip(totals).All(pair => Math.Abs(pair.First.GetGlobalRect().GetCenter().X - pair.Second.GetGlobalRect().GetCenter().X) <= 1),
-            $"current HP, slash and max HP changes center under their own total segments ({string.Join(", ", segments.Zip(totals).Select(p => $"{p.First.GetGlobalRect().GetCenter().X}/{p.Second.GetGlobalRect().GetCenter().X}"))})");
+            new[] { 0, 2 }.All(i => Math.Abs(segments[i].GetChildren().OfType<Label>().Last().GetGlobalRect().End.X - totals[i].GetGlobalRect().End.X) <= 1 &&
+                totals[i].HorizontalAlignment == HorizontalAlignment.Right) &&
+            totals[1].GetThemeFontSize("font_size") < totals[0].GetThemeFontSize("font_size") &&
+            totals[1].GetThemeColor("font_color") == new Color("b3b3b3"),
+            "HP and max HP changes end under their respective totals with a smaller gray separator");
         await Hover(nodes.Single(c => c.Name == "SharedMap_2_14"), "queen");
         var queenRoom = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
         var cast = Descendants(queenRoom).First(c => c.Name == "MonsterPortrait").GetParent().GetChildren().OfType<TextureRect>().ToArray();
@@ -1516,10 +1519,10 @@ public static partial class Probe
                         Check(changes.All(l => l.GetThemeColor("font_color") == new Color(l.Text switch
                             { "+" => "99df9e", "−" => "ff8a84", _ => "dfbb72" })),
                             $"floor {floor} gold changes color the sign by direction and keep the amount gold");
-                    var center = (changes[0].GlobalPosition.X + changes[^1].GetGlobalRect().End.X) / 2;
                     var total = Descendants(cells[column]).OfType<Label>().First();
-                    Check(Math.Abs(center - total.GetGlobalRect().GetCenter().X) <= 1 && changes.All(l => l.GetThemeFontSize("font_size") < total.GetThemeFontSize("font_size")),
-                        $"floor {floor} column {column} changes are smaller and centered on the numbers alone ({center}, {total.GetGlobalRect().GetCenter().X})");
+                    Check(Math.Abs(changes[^1].GetGlobalRect().End.X - total.GetGlobalRect().End.X) <= 1 &&
+                        total.HorizontalAlignment == HorizontalAlignment.Right && changes.All(l => l.GetThemeFontSize("font_size") < total.GetThemeFontSize("font_size")),
+                        $"floor {floor} column {column} changes are smaller and right-aligned under the number");
                 }
                 if (floor == 1)
                     Check(Values(cells[0]) == "64/80" && Values(cells[2]) == "" && Values(cells[3]) == "+150",
@@ -1550,9 +1553,10 @@ public static partial class Probe
             .Select(t => t.GetParent().GetChild(1).GetChildren().OfType<Label>().ToArray()).ToArray();
         var reason = maxOnly ? "Max HP gained" : "Damage";
         var changes = Descendants(panel).OfType<Label>().First(l => l.AccessibilityName == reason).GetParent<Control>();
-        Check(totals.Length == 2 && totals.All(parts => parts.Length == 3 && parts.All(l => l.Size.X == l.GetMinimumSize().X)
-            && Math.Abs(parts[maxOnly ? 2 : 0].GetGlobalRect().GetCenter().X - changes.GetGlobalRect().GetCenter().X) <= 1),
-            $"{reason} alone keeps both HP fractions compact and the changes centered below their value");
+        var edge = changes.GetChildren().OfType<Label>().Last().GetGlobalRect().End.X;
+        Check(totals.Length == 2 && totals.All(parts => parts.Length == 3 && parts[0].Size.X == parts[0].GetMinimumSize().X
+            && Math.Abs(parts[maxOnly ? 2 : 0].GetGlobalRect().End.X - edge) <= 1),
+            $"{reason} alone keeps both HP fractions compact and the changes right-aligned below their value");
     }
 
     private static async Task CheckRareRoomContents(Control screen, JsonObject record)

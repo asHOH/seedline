@@ -45,7 +45,7 @@ An aligned position selects both **entry** inventories before room effects. Show
 
 ## Room evidence
 
-**HP and gold.** Start Neow after the initial heal. In combat or when values change, show entry, signed changes and exit. If only one column changes, omit the other exit. Outside combat show unchanged totals once. Omit zero HP changes. Preserve hit and heal order, including healing-only turns. For older histories, keep room-only healing separate from turn losses. Use starting monsters, not later spawns.
+**HP and gold.** Start Neow after the initial heal. In combat or when values change, show entry, signed changes and exit. Right-align current HP, max HP and gold within their respective columns. If only one column changes, omit the other exit. Outside combat show unchanged totals once. Omit zero HP changes. Preserve hit and heal order, including healing-only turns. For older histories, keep room-only healing separate from turn losses. Use starting monsters, not later spawns.
 
 **Potions.** Repeat entry and victory belts if capacity, contents or slot order changed, or a combat use or grant occurred. Between them show combat uses and successful combat grants, without changing the snapshots or removing potions from rewards. Without phase records, move only uses supported by net loss of that potion out of floor actions. Exclude post-combat Architect uses at final victory.
 

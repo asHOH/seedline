@@ -65,6 +65,7 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color RightOutline = new("67c7d8");
     private static readonly Color Ink = new("121b26");
     private static readonly Color Muted = new("aeb7c4");
+    private static readonly Color SeparatorGray = new("b3b3b3");
     private readonly Control root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
     private readonly List<SavedRun> runs;
     private const int SingleRun = -1;
@@ -1279,7 +1280,7 @@ internal sealed partial class RunComparisonScreen
             var cream = new Color("fff6e2");
             var words = button.AccessibilityName.Split('/', StringSplitOptions.TrimEntries);
             var inspect = BannerWord(button, "Inspect", words[0], fontSize, cream, tighten: !chinese);
-            var slash = BannerWord(button, "Slash", "/", 17, new Color("b3b3b3"));
+            var slash = BannerWord(button, "Slash", "/", 17, SeparatorGray);
             var compare = BannerWord(button, "Compare", words[1], fontSize, cream, tighten: !chinese);
             slash.Position = new(button.Size.X - guideFromRight - slash.Size.X / 2, 0);
             inspect.Position = new(slash.Position.X - 4 - inspect.Size.X, 0);

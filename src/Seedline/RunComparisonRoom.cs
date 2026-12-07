@@ -286,7 +286,7 @@ internal sealed partial class RunComparisonScreen
             var metric = RoomMetric(icon, value, hint, color);
             var number = metric.GetChild<Label>(1);
             number.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            number.HorizontalAlignment = HorizontalAlignment.Center;
+            number.HorizontalAlignment = HorizontalAlignment.Right;
             grid.AddChild(metric);
         }
         var hpRows = new List<Control[]>();
@@ -308,14 +308,17 @@ internal sealed partial class RunComparisonScreen
                 }
                 return;
             }
-            // Align only the changing value. Put any needed space before the fraction, never inside it.
+            // Keep the fractions compact even when a group of signed changes is wider than its total.
+            // Reserve the same max HP width in both totals if they have different digit counts.
+            var maxValues = hpRows.Select(parts => parts[2]).OfType<Label>().ToArray();
+            var maxWidth = maxValues.Max(label => label.GetCombinedMinimumSize().X);
+            foreach (var label in maxValues) label.CustomMinimumSize = new(maxWidth, 0);
             int anchor = maxChanged ? 2 : 0;
-            float Center(Control[] parts) => parts.Take(anchor).Sum(c => c.GetCombinedMinimumSize().X)
-                + parts[anchor].GetCombinedMinimumSize().X / 2;
-            var center = hpRows.Max(Center);
+            float RightEdge(Control[] parts) => parts.Take(anchor + 1).Sum(c => c.GetCombinedMinimumSize().X);
+            var edge = hpRows.Max(RightEdge);
             foreach (var parts in hpRows)
             {
-                var offset = Mathf.RoundToInt(center - Center(parts));
+                var offset = Mathf.RoundToInt(edge - RightEdge(parts));
                 if (offset == 0) continue;
                 var row = parts[0].GetParent<HBoxContainer>();
                 var spacer = new Control { CustomMinimumSize = new(offset, 0) };
@@ -327,7 +330,7 @@ internal sealed partial class RunComparisonScreen
         Label HpText(string text)
         {
             var label = Text(text, 23, Muted);
-            label.HorizontalAlignment = HorizontalAlignment.Center;
+            label.HorizontalAlignment = HorizontalAlignment.Right;
             return label;
         }
         void Totals(int current, int max, int coins, bool showHp = true, bool showGold = true)
@@ -340,7 +343,7 @@ internal sealed partial class RunComparisonScreen
                 hpMetric.GetChild<TextureRect>(0).SelfModulate = ImageTint;
                 var parts = Row(0);
                 hpMetric.AddChild(parts);
-                HpParts(parts, HpText(current.ToString()), HpText("/"), HpText(max.ToString()));
+                HpParts(parts, HpText(current.ToString()), Text("/", 16, SeparatorGray), HpText(max.ToString()));
                 grid.AddChild(hpMetric);
             }
             else grid.AddChild(new Control());
@@ -373,7 +376,7 @@ internal sealed partial class RunComparisonScreen
                 inset.AddThemeConstantOverride("margin_left", (int)metric.GetChild<Control>(0).CustomMinimumSize.X + metric.GetThemeConstant("separation"));
                 grid.AddChild(inset);
                 var changes = Row(5);
-                changes.Alignment = BoxContainer.AlignmentMode.Center;
+                changes.Alignment = BoxContainer.AlignmentMode.End;
                 inset.AddChild(changes);
                 return changes;
             }
@@ -382,7 +385,7 @@ internal sealed partial class RunComparisonScreen
             hpLine.Alignment = BoxContainer.AlignmentMode.Begin;
             var hpChanges = Row(5);
             var maxChanges = Row(5);
-            hpChanges.Alignment = maxChanges.Alignment = BoxContainer.AlignmentMode.Center;
+            hpChanges.Alignment = maxChanges.Alignment = BoxContainer.AlignmentMode.End;
             var goldChanges = ChangesBelow(grid.GetChild<HBoxContainer>(1));
             void Change(HBoxContainer row, int amount, string reason)
             {
@@ -407,7 +410,7 @@ internal sealed partial class RunComparisonScreen
             Change(hpChanges, healed, "Healing");
             Change(maxChanges, -stats.MaxHpLost, "Max HP lost");
             Change(maxChanges, stats.MaxHpGained, "Max HP gained");
-            var slash = Text(maxChanges.GetChildCount() == 0 ? "" : "/", 17, Muted);
+            var slash = Text(maxChanges.GetChildCount() == 0 ? "" : "/", 12, SeparatorGray);
             slash.HorizontalAlignment = HorizontalAlignment.Center;
             HpParts(hpLine, hpChanges, slash, maxChanges);
             Change(goldChanges, -stats.GoldSpent, "Spent");
