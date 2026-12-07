@@ -1174,7 +1174,7 @@ internal sealed partial class RunComparisonScreen
     [HarmonyPatch(typeof(NRunHistory), nameof(NRunHistory._Ready))]
     private static class Entry
     {
-        private static TextureRect Emblem(string name, int height)
+        private static TextureRect Emblem(string name, Rect2 bounds)
         {
             using var png = typeof(RunComparisonScreen).Assembly.GetManifestResourceStream($"Seedline.Art.{name}.png")!;
             using var image = new Image();
@@ -1185,10 +1185,10 @@ internal sealed partial class RunComparisonScreen
             {
                 Name = name,
                 Texture = ImageTexture.CreateFromImage(image),
-                CustomMinimumSize = new(64, height),
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+                Position = bounds.Position,
+                Size = bounds.Size,
                 MouseFilter = Control.MouseFilterEnum.Ignore
             };
         }
@@ -1208,21 +1208,21 @@ internal sealed partial class RunComparisonScreen
 
             foreach (var layer in new[] { "Shadow", "Image", "Outline" })
                 button.GetNode<TextureRect>(layer).StretchMode = TextureRect.StretchModeEnum.Scale;
-            button.GetNode<Control>("Image/Icon").Hide();
-            button.GetNode<Control>("Image").SelfModulate = new Color(.8f, 1.3f, .75f);
+            var banner = button.GetNode<TextureRect>("Image");
+            banner.GetNode<Control>("Icon").Hide();
+            banner.SelfModulate = new Color(.8f, 1.3f, .75f);
+            // Use the painted silhouette, including the pointed end, as the artwork mask.
+            banner.ClipChildren = CanvasItem.ClipChildrenMode.AndDraw;
+            banner.AddChild(Emblem("door-maker", new Rect2(58, 26, 96, 120)));
+            banner.AddChild(Emblem("punch-off", new Rect2(358, 47, 98, 74)));
 
-            var row = Row(4);
-            row.Name = "Contents";
-            row.MouseFilter = Control.MouseFilterEnum.Ignore;
-            row.Alignment = BoxContainer.AlignmentMode.Center;
-            row.Position = new(36, 0);
-            row.Size = new(356, button.Size.Y);
-            button.AddChild(row);
-            row.AddChild(Emblem("door-maker", 54));
             var caption = Text(Comparison("Inspect / compare"), 24, new Color("fff6e2"));
             caption.Name = "Caption";
-            row.AddChild(caption);
-            row.AddChild(Emblem("punch-off", 50));
+            caption.HorizontalAlignment = HorizontalAlignment.Center;
+            caption.VerticalAlignment = VerticalAlignment.Center;
+            caption.Position = new(110, 0);
+            caption.Size = new(208, button.Size.Y);
+            button.AddChild(caption);
             button.AccessibilityName = caption.Text;
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>

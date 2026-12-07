@@ -141,7 +141,7 @@ public static class Probe
             var chinese = language is "zhs" or "zht";
             string Local(string english, string simplified, string traditional) =>
                 language switch { "zhs" => simplified, "zht" => traditional, _ => english };
-            var caption = button.GetNode<Label>("Contents/Caption");
+            var caption = button.GetNode<Label>("Caption");
             Check(caption.Text == Local("Inspect / compare", "细看 / 对比", "細看 / 對比") && button.AccessibilityName == caption.Text,
                 "history entry names its action in the selected language");
             if (!manual) await Screenshot("history-entry");
@@ -150,10 +150,15 @@ public static class Probe
             var viewport = history.GetViewportRect();
             Check(Mathf.IsEqualApprox(entryRect.Position.Y, backRect.Position.Y) && Mathf.IsEqualApprox(entryRect.Size.Y, backRect.Size.Y) &&
                 entryRect.HasPoint(new(viewport.End.X - 1, backRect.GetCenter().Y)), $"history entry meets the right edge opposite Back (entry {entryRect}, Back {backRect}, viewport {viewport})");
-            var row = button.GetNode<HBoxContainer>("Contents");
-            Check(row.GetChildren().Select(n => n.Name.ToString()).SequenceEqual(new[] { "door-maker", "Caption", "punch-off" }) &&
-                row.GetChildren().Cast<Control>().All(c => c.IsVisibleInTree() && viewport.Encloses(c.GetGlobalRect())) &&
-                !button.GetNode<Control>("Image/Icon").Visible, "both emblems flank the localized label on screen without the tick");
+            var banner = button.GetNode<TextureRect>("Image");
+            var door = banner.GetNode<TextureRect>("door-maker");
+            var fighters = banner.GetNode<TextureRect>("punch-off");
+            Check(banner.ClipChildren == CanvasItem.ClipChildrenMode.AndDraw && door.IsVisibleInTree() && fighters.IsVisibleInTree() &&
+                !banner.GetNode<Control>("Icon").Visible, "both illustrations are masked to the painted banner without the tick");
+            Check(door.Size.Y >= entryRect.Size.Y && fighters.Size.Y > entryRect.Size.Y / 2 &&
+                fighters.GetGlobalRect().End.X <= viewport.End.X + 4 && caption.VerticalAlignment == VerticalAlignment.Center &&
+                door.GetGlobalRect().End.X < caption.GlobalPosition.X && fighters.GetGlobalRect().GetCenter().X > caption.GetGlobalRect().End.X &&
+                fighters.GetGlobalRect().GetCenter().Y > caption.GetGlobalRect().GetCenter().Y, "oversized portrait at the tip and fighters low on the right");
             if (manual) button.ForceClick();
             else
             {
