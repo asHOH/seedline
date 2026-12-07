@@ -66,6 +66,9 @@ public static partial class Checks
             await CardPileCmd.Add(chosen, PileType.Deck, skipVisuals: true);
             Assert(CardOccurrences.Info(chosen).Address == chosenEntry && CardOccurrences.Info(chosen).Key != chosenEntry,
                 "reward acquisition keeps its entry occurrence and assigns an offer key before deck hooks");
+            var clone = (CardModel)AccessTools.Method(typeof(AbstractModel), nameof(AbstractModel.ClonePreservingMutability)).Invoke(chosen, null)!;
+            Assert(CardOccurrences.Info(clone).Address == chosenEntry && CardOccurrences.Info(clone).Key == CardOccurrences.Info(chosen).Key,
+                "cloning a mutable card preserves its occurrence address and selection key");
             var savedCard = chosen.ToSerializable();
             var recreated = CardModel.FromSerializable(savedCard);
             Assert(CardOccurrences.Info(recreated).Address == chosenEntry && CardOccurrences.Info(recreated).Key == CardOccurrences.Info(chosen).Key,

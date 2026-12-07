@@ -43,6 +43,9 @@ public static partial class Checks
                 Assert(entries.Select(e => e.Count).SequenceEqual(counts) && entries.SelectMany(e => e).Select(e => e.Entry!.Identity).Distinct().Count() == counts.Sum(),
                     $"{rarity}: fully unlocked allocations have the documented disjoint sizes");
             }
+            var allocatedRelics = state.Rewards.Supplies.Values.SelectMany(s => s.Positions).Select(p => p.Entry!)
+                .ToDictionary(e => e.Identity);
+            bool HasAllocatedEntry(RelicModel relic) => ReferenceEquals(RewardEntries.Find(relic), allocatedRelics[relic.Id.Entry]);
             var beforeShop = state.Random.Position(RandomAddress.For("relic rarity", "generic"));
             var shop = MerchantInventory.CreateForNormalMerchant(player);
             Assert(shop.CardEntries.Select(e => e.CreationResult!.Card.Id).Distinct().Count() == 7 &&
@@ -53,6 +56,18 @@ public static partial class Checks
             Assert(state.Random.Position(RandomAddress.For("relic rarity", "generic")) == beforeShop &&
                 state.Random.Position(RandomAddress.For("relic rarity", "shop")) == 2,
                 "initial shop relic rarity leaves generic rewards unchanged");
+            Assert(shop.RelicEntries.All(e => HasAllocatedEntry(e.Model!)),
+                "all initial shop relics retain their supply entries after cloning");
+            var relicSlot = shop.RelicEntries[0];
+            AccessTools.Method(typeof(MerchantRelicEntry), "RestockAfterPurchase").Invoke(relicSlot, [shop]);
+            Assert(HasAllocatedEntry(relicSlot.Model!) &&
+                state.Random.Position(RandomAddress.For("relic rarity", "Courier")) == 1,
+                "Courier relic restock preserves its supply entry and advances Courier rarity once");
+            var reward = new RelicReward(player);
+            AccessTools.Method(typeof(RelicReward), nameof(RelicReward.Populate)).Invoke(reward, null);
+            Assert(HasAllocatedEntry(reward.Relic!) &&
+                state.Random.Position(RandomAddress.For("relic rarity", "generic")) == beforeShop + 1,
+                "relic reward population preserves its supply entry and advances generic rarity once");
             var costs = shop.AllEntries.Select(e => e.Cost).ToArray();
             foreach (var entry in shop.AllEntries.Where(e => e is not MerchantCardRemovalEntry))
                 entry.CalcCost();
@@ -288,7 +303,8 @@ public static partial class Checks
             if (acquire)
                 player.AddRelicInternal(offered.ToMutable());
             else
-                chest.OnRoomExited();
+                // Invoke the compiled room exit rather than a fresh inline copy in the check.
+                ((Task)AccessTools.Method(typeof(TreasureRoom), nameof(TreasureRoom.Exit)).Invoke(new TreasureRoom(0), [run])!).GetAwaiter().GetResult();
             Assert(!supply.Positions.Contains(marker) && !supply.Positions.Any(p => p.Remaining == 0) &&
                 (acquire ? supply.Positions.All(p => p.Entry != carried) : supply.Tail([offered.Id.Entry]) == carried),
                 "chest commitment expires zero markers after acquisition retirement or exposes skipped entries to tail borrowing");

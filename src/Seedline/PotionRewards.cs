@@ -191,18 +191,12 @@ internal static class PotionRewards
     {
         harmony.Patch(AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionsOutOfCombat)),
             prefix: new HarmonyMethod(typeof(PotionRewards), nameof(GenerateOutOfCombat)));
-        var keepCalls = new HarmonyMethod(typeof(PotionRewards), nameof(KeepFactoryCalls));
-        foreach (var method in new MethodBase[]
-        {
+        PrecompiledCallers.Refresh(harmony,
             AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionOutOfCombat)),
             AccessTools.Method(typeof(MerchantPotionEntry), "FillSlot"),
             AccessTools.Constructor(typeof(MerchantPotionEntry), [typeof(Player)]),
-            AccessTools.Method(typeof(MerchantInventory), "GetDefaultPotionEntries")
-        })
-            harmony.Patch(method, transpiler: keepCalls);
+            AccessTools.Method(typeof(MerchantInventory), "GetDefaultPotionEntries"));
     }
-
-    private static IEnumerable<CodeInstruction> KeepFactoryCalls(IEnumerable<CodeInstruction> instructions) => instructions;
 
     [HarmonyPatch(typeof(PotionRewardOdds), nameof(PotionRewardOdds.Roll))]
     private static class Drops

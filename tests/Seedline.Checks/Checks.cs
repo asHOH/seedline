@@ -47,12 +47,7 @@ public static partial class Checks
                 await FinishChecks(root);
                 return;
             }
-            if (ModManager.GetLoadedMods().Any(m => m.manifest?.id == "Seedline.Prewarm"))
-            {
-                await CheckRewardSupplies();
-                await FinishChecks(root);
-                return;
-            }
+
             CheckGameCompatibility();
             CheckEnvironmentDiagnostics();
             await CheckExportMenu();

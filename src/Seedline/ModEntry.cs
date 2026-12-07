@@ -1,7 +1,9 @@
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Debug;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace Seedline;
@@ -45,6 +47,9 @@ public static class ModEntry
             foreach (var patch in typeof(ModEntry).Assembly.GetTypes().Where(t => t.IsDefined(typeof(HarmonyPatch), false))
                 .OrderByDescending(t => CombatRouting.IsChoicePatch(t) || DeckRouting.IsChoicePatch(t)))
                 harmony.CreateClassProcessor(patch).Patch();
+            PrecompiledCallers.Refresh(harmony,
+                AccessTools.Method(typeof(Player), nameof(Player.PopulateCombatState)),
+                AccessTools.Method(typeof(TreasureRoom), nameof(TreasureRoom.Exit)));
             DecisionTrace.Initialize(() => Path.Combine(Godot.OS.GetUserDataDir(), "logs", "seedline"), () =>
             {
                 var run = RunManager.Instance.DebugOnlyGetState();

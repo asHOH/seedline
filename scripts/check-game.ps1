@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory = $true)][string]$GameDir,
     [string]$RitsuLibDir,
     [switch]$RitsuFirst,
-    [switch]$PrewarmPotions,
+    [switch]$Prewarm,
     [ValidateSet('Before', 'After', 'Disabled')][string]$DeactivationOrder,
     [ValidateSet('HextechRunes', 'CardAscension')][string]$DeactivationMod = 'HextechRunes',
     [string]$DeactivationModDir,
@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
-$suite = if ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } elseif ($PrewarmPotions) { 'prewarm' } else { 'standalone' }
+$suite = if ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } elseif ($Prewarm) { 'prewarm' } else { 'standalone' }
 $hostDir = Join-Path $repo ".cache/$suite-host"
 $runDir = Join-Path $repo (".cache/$suite-checks/" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
@@ -25,7 +25,7 @@ if ($DeactivationOrder) {
 $modOrder = @($DependencyDirs | ForEach-Object {
     Get-ChildItem -LiteralPath $_ -Filter '*.json' | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).id } | Where-Object { $_ }
 }) + $modOrder
-if ($PrewarmPotions) { $modOrder = @('Seedline.Prewarm') + $modOrder }
+if ($Prewarm) { $modOrder = @('Seedline.Prewarm') + $modOrder }
 $settings = @{
     schema_version = 8
     volume_master = 0
@@ -47,7 +47,7 @@ if ($IntelMacGameAssembly) {
 $hostMods = Join-Path $hostDir 'mods'
 if (Test-Path -LiteralPath $hostMods) { Remove-Item -LiteralPath $hostMods -Recurse -Force }
 $testMods = @('Seedline', 'Seedline.Checks')
-if ($PrewarmPotions) { $testMods += 'Seedline.Prewarm' }
+if ($Prewarm) { $testMods += 'Seedline.Prewarm' }
 foreach ($name in $testMods) {
     $modDir = Join-Path $hostDir "mods/$name"
     New-Item -ItemType Directory -Path $modDir -Force | Out-Null
@@ -93,7 +93,7 @@ $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
 $start.Environment['APPDATA'] = $runDir
 $start.Environment['LOCALAPPDATA'] = $runDir
 $start.Environment['SEEDLINE_CHECK_ROOT'] = $runDir
-if ($PrewarmPotions) { $start.Environment['DOTNET_TieredCompilation'] = '0' }
+if ($Prewarm) { $start.Environment['DOTNET_TieredCompilation'] = '0' }
 $start.Environment['SEEDLINE_RITSU_CHECKS'] = if ($RitsuLibDir) { '1' } else { '0' }
 $start.Environment['SEEDLINE_RITSU_VERSION'] = if ($RitsuLibDir) { $manifest.version } else { '' }
 $start.Environment['SEEDLINE_RITSU_FIRST'] = if ($RitsuFirst) { '1' } else { '0' }
@@ -108,7 +108,7 @@ if (!$process.WaitForExit(180000)) {
     throw "Game checks timed out. Inspect $runDir/game.log"
 }
 $resultPath = Join-Path $runDir 'result.json'
-if ($PrewarmPotions -and !(Select-String -LiteralPath (Join-Path $runDir 'game.log') -SimpleMatch 'Seedline.Prewarm: vanilla potion callers compiled before Seedline.' -Quiet)) {
+if ($Prewarm -and !(Select-String -LiteralPath (Join-Path $runDir 'game.log') -SimpleMatch 'Seedline.Prewarm: vanilla callers compiled before Seedline.' -Quiet)) {
     throw "Precompilation fixture did not run before Seedline. Inspect $runDir/game.log"
 }
 if (!(Test-Path -LiteralPath $resultPath)) { throw "Game checks produced no result. Inspect $runDir/game.log" }
