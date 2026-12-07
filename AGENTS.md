@@ -6,7 +6,7 @@
 
 ## Design decisions
 
-- For design or gameplay work, first read the [design goals, scope, global rules](design/DESIGN.md) and the policies affected by the change. Judge tradeoffs by the design goals and priorities, and deviations against [preservation](design/DESIGN.md#goals-and-principles). Report policy conflicts and ask about unresolved choices.
+- Before design or gameplay work, read the [design goals, scope, global rules](design/DESIGN.md) and affected policies. Keep UI out of `design/`. Judge tradeoffs by the design goals and priorities, and deviations against [preservation](design/DESIGN.md#goals-and-principles). Report policy conflicts and ask about unresolved choices.
 - Ground existing-mechanics claims in code or references. Check [mechanics clarifications](.agents/MECHANICS_CLARIFICATIONS.md).
 - Check surprising consequences of verified mechanics against design intent and the rule's other applications. For ambiguities, show the smallest distinguishing example and ask which interpretation is intended before proposing an edit.
 
@@ -36,4 +36,4 @@
 
 ## Releases
 
-"Prepare a release commit" means validate and commit locally, without pushing or tagging. "Publish" includes GitHub publication and Workshop submission. Follow the [release workflow](docs/development.md#releases).
+"Prepare a release commit" means make documentation changes without commiting. "Publish" includes commiting, pushing, tagging, GitHub publication and Workshop submission. Follow the [release workflow](docs/development.md#releases).

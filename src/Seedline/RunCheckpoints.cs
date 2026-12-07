@@ -55,6 +55,7 @@ internal static class RunCheckpoints
 
     internal static void Capture(RunState run, SerializableRun save)
     {
+        if (run.Players.Count == 1) SeededRunOptOut.Carry(run.Players[0], save);
         if (runs.TryGetValue(run, out var state))
         {
             try
@@ -76,6 +77,7 @@ internal static class RunCheckpoints
 
     internal static void Restore(RunState run, SerializableRun save)
     {
+        if (run.Players.Count == 1) SeededRunOptOut.Carry(save, run.Players[0]);
         if (RunScope.Bypasses(run))
             return;
         ModEntry.LogLoadedMods();
@@ -177,6 +179,8 @@ internal static class RunCheckpoints
         if (root.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Checkpoint root must be an object.");
         var state = RequiredField(root, "seedline");
+        if (root.TryGetProperty(SeededRunOptOut.SavedName, out _))
+            throw new InvalidDataException("Seedline checkpoint also contains an inactive-run marker.");
         if (state.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Checkpoint field seedline must be an object.");
         var version = RequiredField(state, "schema_version");

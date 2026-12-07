@@ -16,9 +16,13 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Ftue;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
+using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
 using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Migrations;
+using MegaCrit.Sts2.Core.Saves.Test;
 using MegaCrit.Sts2.Core.TestSupport;
 using MegaCrit.Sts2.Core.Timeline;
 using MegaCrit.Sts2.Core.Timeline.Epochs;
@@ -150,7 +154,94 @@ public static partial class Checks
         Assert(tutorialResumed && NModalContainer.Instance.OpenModal == null,
             "first-run tutorial callback can resume Start before its own modal closes");
         screen.QueueFree();
+        await CheckSeededStartOptOut(partial);
         await CheckNoticeLocalization();
+    }
+
+    // Capture the vanilla lobby launch without transitioning the test host out of its scene.
+    private sealed class LaunchProbe : IStartRunLobbyListener
+    {
+        internal readonly List<(string Seed, List<ActModel> Acts, IReadOnlyList<ModifierModel> Modifiers)> Starts = [];
+        public void BeginRun(string seed, List<ActModel> acts, IReadOnlyList<ModifierModel> modifiers) => Starts.Add((seed, acts, modifiers));
+        public void PlayerConnected(StartRunLobbyPlayer player) { }
+        public void PlayerChanged(StartRunLobbyPlayer player) { }
+        public void AscensionChanged() { }
+        public void SeedChanged() { }
+        public void ModifiersChanged() { }
+        public void GameModeChanged() { }
+        public void MaxAscensionChanged() { }
+        public void RemotePlayerDisconnected(StartRunLobbyPlayer player) { }
+        public void LocalPlayerDisconnected(NetErrorInfo info) { }
+    }
+
+    private static async Task CheckSeededStartOptOut(UnlockState partial)
+    {
+        var game = NGame.Instance!;
+        var setup = GD.Load<PackedScene>("res://scenes/screens/custom_run/custom_run_screen.tscn").Instantiate<NCustomRunScreen>();
+        var probe = new LaunchProbe();
+        var lobby = new StartRunLobby(GameMode.Standard, true, new NetSingleplayerGameService(), probe, 1);
+        lobby.Players.Add(new StartRunLobbyPlayer { id = lobby.NetService.NetId, character = ModelDb.Character<Fool>(), unlockState = partial.ToSerializable() });
+        AccessTools.Field(typeof(NCustomRunScreen), "_lobby").SetValue(setup, lobby);
+        game.AddChild(setup);
+        var button = setup.GetNode<NConfirmButton>("ConfirmButton");
+        setup.Show();
+        button.Show();
+        button.Enable();
+        void RightClick() => button._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Position = button.Size / 2 });
+        var modal = NModalContainer.Instance!;
+        var manager = RunManager.Instance;
+        var language = LocManager.Instance.Language;
+        var previous = TestMode.IsOn;
+        try
+        {
+            LocManager.Instance.SetLanguage("zhs");
+            RightClick();
+            Assert(modal.OpenModal == null && probe.Starts.Count == 0, "random-seed Start ignores right-click");
+            lobby.SetSeed("OPTEDOUT");
+            RightClick();
+            var panel = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
+            Assert(panel.GetNode<MegaRichTextLabel>("Description").Text == NoticeText.Get("InactiveRun") && panel.NoButton.Visible,
+                "right-click on seeded Start opens the localized inactive-run confirmation");
+            RightClick();
+            Assert(((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup") == panel, "repeated right-click keeps one popup");
+            panel.NoButton.EmitSignal(NClickableControl.SignalName.Released, panel.NoButton);
+            Assert(probe.Starts.Count == 0 && !lobby.LocalPlayer.isReady && modal.OpenModal == null && RunContent.Covers(lobby),
+                "Cancel leaves the seeded lobby active and unstarted");
+
+            RightClick();
+            panel = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
+            panel.YesButton.EmitSignal(NClickableControl.SignalName.Released, panel.YesButton);
+            await game.ToSignal(game.GetTree(), SceneTree.SignalName.ProcessFrame);
+            Assert(probe.Starts.Count == 1 && modal.OpenModal == null && !RunContent.Covers(lobby), "Confirm starts once without the full-content grant");
+
+            TestMode.IsOn = true;
+            var launch = probe.Starts.Single();
+            var run = RunState.CreateForNewRun(lobby.GeneratePlayers(launch.Seed), launch.Acts.Select(a => a.ToMutable()).ToList(),
+                launch.Modifiers, lobby.GameMode, true, lobby.Ascension, launch.Seed);
+            manager.SetUpNewSingleplayer(run, true);
+            Assert(RunScope.IsBypassed && RunCheckpoints.Find(run) == null && !run.UnlockState.IsEpochRevealed<Fool6Epoch>(),
+                "confirmed run uses profile unlocks and no Seedline state");
+            var store = new MockGodotFileIo("seeded-opt-out");
+            var saves = new RunSaveManager(1, store, new MigrationManager(store));
+            await saves.SaveRun(manager.ToSave(null), false);
+            manager.CleanUp();
+            var saved = saves.LoadRunSave().SaveData!;
+            var json = JsonNode.Parse(store.ReadFile(RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName))!)!;
+            Assert((bool?)json[SeededRunOptOut.SavedName] == true && json["seedline"] == null && saved.SerializableRng.Seed == "0PTED0UT",
+                "ordinary seeded save records the opt-out, not a Seedline checkpoint");
+            run = RunState.FromSerializable(saved);
+            await manager.SetUpSavedSingleplayer(run, saved);
+            Assert(RunScope.IsBypassed && RunCheckpoints.Find(run) == null && RunScope.Bypasses(manager.ToSave(null)),
+                "Continue preserves the opt-out on subsequent saves");
+        }
+        finally
+        {
+            manager.CleanUp();
+            TestMode.IsOn = previous;
+            modal.Clear();
+            LocManager.Instance.SetLanguage(language);
+            setup.QueueFree();
+        }
     }
 
     private static async Task CheckNoticeLocalization()

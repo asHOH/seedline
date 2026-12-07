@@ -15,5 +15,6 @@
   "ExportDiagnostics": "Diagnose exportieren",
   "DiagnosticsSaved": "Bericht gespeichert:\n{0}\n\nSende diese ZIP-Datei mit einer kurzen Beschreibung des Problems.",
   "DiagnosticsFailed": "Diagnose konnte nicht exportiert werden:\n{0}",
-  "HistorySeedPrefix": "[green]Seedline[/green] "
+  "HistorySeedPrefix": "[green]Seedline[/green] ",
+  "InactiveRun": "Seedline bleibt für diesen Durchlauf inaktiv. Trotzdem starten?"
 }

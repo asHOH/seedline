@@ -15,5 +15,6 @@
   "ExportDiagnostics": "ส่งออกข้อมูลวินิจฉัย",
   "DiagnosticsSaved": "บันทึกรายงานแล้ว:\n{0}\n\nส่งไฟล์ ZIP นี้พร้อมคำอธิบายปัญหาสั้น ๆ",
   "DiagnosticsFailed": "ไม่สามารถส่งออกข้อมูลวินิจฉัยได้:\n{0}",
-  "HistorySeedPrefix": "[green]Seedline[/green] "
+  "HistorySeedPrefix": "[green]Seedline[/green] ",
+  "InactiveRun": "Seedline จะไม่ทำงานในการเล่นรอบนี้ ต้องการเริ่มหรือไม่?"
 }

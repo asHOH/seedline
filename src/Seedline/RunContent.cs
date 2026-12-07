@@ -23,7 +23,7 @@ namespace Seedline;
 
 internal static class RunContent
 {
-    internal static bool Covers(StartRunLobby lobby) => lobby.NetService.Type == NetGameType.Singleplayer &&
+    internal static bool Covers(StartRunLobby lobby) => lobby.NetService.Type == NetGameType.Singleplayer && !SeededRunOptOut.IsMarked(lobby) &&
         lobby.GameMode is GameMode.Standard or GameMode.Dread && lobby.Modifiers.All(m => RunScope.Supports(m.Id));
 
     internal static void Grant(RunState run)

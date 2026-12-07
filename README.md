@@ -25,6 +25,8 @@ Custom runs may have any combination of **Flight, Murderous, Terminal, Night Ter
 
 Multiplayer, Blitz, Daily and runs containing any other modifier play normally with Seedline inactive. Other multiplayer players do not need Seedline installed.
 
+To play a specific seed without Seedline, enter the seed, right-click **Start**, then confirm.
+
 Seedline runs use fully unlocked content without changing profile unlocks or Ascension limits.
 
 ## Install

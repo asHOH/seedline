@@ -51,7 +51,7 @@ See [Run history recording](history-recording.md) for the schema and capture hoo
 
 Allow altered relic and card pool sizes.
 
-Bypass multiplayer, Blitz, Daily and unsupported [custom-run modifiers](../design/DESIGN.md#custom-run-modifiers).
+Bypass multiplayer, Blitz, Daily, unsupported [custom-run modifiers](../design/DESIGN.md#custom-run-modifiers) and seeded runs explicitly started without Seedline. The last case uses a vanilla run save with `seedline_inactive: true`; an absent Seedline checkpoint alone does not opt out a supported run.
 
 - Preserve save-only modifier payloads until their owning mod consumes them before run setup.
 - Seedline envelopes require strict loading.

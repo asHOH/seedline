@@ -15,5 +15,6 @@
   "ExportDiagnostics": "匯出診斷報告",
   "DiagnosticsSaved": "報告已儲存：\n{0}\n\n請傳送此 ZIP 檔案，並簡要說明遇到的問題。",
   "DiagnosticsFailed": "無法匯出診斷報告：\n{0}",
-  "HistorySeedPrefix": "[green]不歪[/green]"
+  "HistorySeedPrefix": "[green]不歪[/green]",
+  "InactiveRun": "本局不啟用不歪種神器。確定開始嗎？"
 }

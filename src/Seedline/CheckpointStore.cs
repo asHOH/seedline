@@ -111,7 +111,8 @@ internal static class CheckpointStore
     private static bool Bypasses(JsonElement root) => root.ValueKind == JsonValueKind.Object &&
         !root.TryGetProperty("seedline", out _) && root.TryGetProperty("game_mode", out var mode) &&
         mode.ValueKind == JsonValueKind.String && Enum.TryParse<GameMode>(mode.GetString(), true, out var value) &&
-        (RunScope.Bypasses(value) || root.TryGetProperty("modifiers", out var modifiers) && modifiers.ValueKind == JsonValueKind.Array &&
+        (RunScope.Bypasses(value) || root.TryGetProperty(SeededRunOptOut.SavedName, out var inactive) && inactive.ValueKind == JsonValueKind.True ||
+            root.TryGetProperty("modifiers", out var modifiers) && modifiers.ValueKind == JsonValueKind.Array &&
             modifiers.EnumerateArray().Any(m => m.ValueKind == JsonValueKind.Object && m.TryGetProperty("id", out var id) &&
                 id.ValueKind == JsonValueKind.String && !RunScope.Supports(ModelId.Deserialize(id.GetString()!))));
 
