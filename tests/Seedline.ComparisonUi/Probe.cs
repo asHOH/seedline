@@ -269,6 +269,7 @@ public static class Probe
                 {
                     ClickControl(Named(name)); await Delay(.9);
                     var heading = (Button)Named("InventoryFloor");
+                    Check(((StyleBoxFlat)heading.GetThemeStylebox("hover")).BorderColor == new Color("d4d7db"), "floor heading has a neutral hover outline");
                     var relicHeading = Descendants(Named("RelicsHeading")).OfType<Label>().Single(l => l.Text == "Relics").GetGlobalRect();
                     Check(heading.Text == floor.ToString() && heading.Icon != null && heading.GetGlobalRect().End.Y <= relicHeading.Position.Y &&
                         Math.Abs(heading.GetGlobalRect().GetCenter().X - relicHeading.GetCenter().X) < 1, $"floor {floor} heading centered above relics");
@@ -327,6 +328,24 @@ public static class Probe
                         Check(!Named($"Relic{side}_SHURIKEN").HasNode("RelicCounter"), $"run {side} hides the combat-only Shuriken counter");
                     }
                     Move(new(20, 20)); await Screenshot("entry-counters");
+                    foreach (var floor in new[] { 21, 22, 23 })
+                    {
+                        int index = floor - histories[0]["map_point_history"]![0]!.AsArray().Count - 1;
+                        var col = RunComparisonData.RouteColumns(histories[0], histories[1], 1).Single(c => c.A == index);
+                        ClickControl(Named(col.Shared ? $"SharedMap_1_{col.Index}" : $"MapHover0_1_{index}")); await Delay(.4);
+                        for (int side = 0; side < 2; side++)
+                        {
+                            var cards = Descendants(Named($"CardSlots{side}")).OfType<NDeckHistoryEntry>().ToArray();
+                            var strike = cards.Single(c => c.Card.Id.Entry == "STRIKE_IRONCLAD");
+                            int lost = floor == 21 ? 0 : floor == 23 && side == 1 ? 2 : 1;
+                            Check(strike.GetNode("%Label").GetNodeOrNull<Label>("LostCount")?.Text == (lost == 0 ? null : $"(-{lost})"),
+                                $"run {side} shows only Strikes lost before entering floor {floor}");
+                            var hopperCard = cards.Single(c => c.Card.Id.Entry == (side == 0 ? "INFLAME" : "STAMPEDE"));
+                            Check((hopperCard.GetNode<Label>("%Label").GetThemeColor("font_color") == new Color("78828d")) == (side == 1),
+                                "only the card permanently lost to Thieving Hopper is gray");
+                        }
+                    }
+                    Move(new(20, 20)); await Screenshot("entry-card-removals");
                 }
                 ClickControl(Named("InventoryFloor")); await Delay(.3);
                 Check(!marker.Visible && Descendants(screen).OfType<Label>().Count(l => l.Text == "Final") == 1 &&
@@ -741,9 +760,9 @@ public static class Probe
             var prefix = cells.GetNode<Label>("RunDate/Year");
             var date = row.AccessibilityName[..10];
             var day = cells.GetNode<Label>("RunDate/MonthDay");
-            var time = cells.GetNode<Label>("RunDate/Time");
+            var time = cells.GetNode<HBoxContainer>("RunDate/Time");
             Check(prefix.Text == (previousDate?[..5] == year ? "" : year) && day.Text == (previousDate == date ? "" : date[5..]) &&
-                time.Text == row.AccessibilityName[10..16] &&
+                string.Concat(time.GetChildren().Cast<Label>().Select(l => l.Text)) == row.AccessibilityName[10..16] &&
                 prefix.GlobalPosition.X - cells.GetNode<Control>("Character").GetGlobalRect().End.X <= 10,
                 "the date follows the character and omits repeated years and month-day pairs");
             previousDate = date;
@@ -753,7 +772,10 @@ public static class Probe
                 Check(Math.Abs(cell.GlobalPosition.X - columns[column]) <= 1, $"dropdown {column} column aligns across runs");
             }
             Aligned("month and day", day);
-            Aligned("time", time);
+            Aligned("completion time colon", time.GetChild<Label>(1));
+            var duration = cells.GetNode<HBoxContainer>("Duration/Time");
+            Aligned("duration hours colon", duration.GetChild<Label>(1));
+            Aligned("duration minutes colon", duration.GetChild<Label>(3));
             Aligned("ascension", cells.GetNode<Control>("AscensionBadge"));
             Aligned("clock", cells.GetNode<Control>("Duration").GetChild<Control>(0));
             if (cells.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text == "NoSL" || l.Text.StartsWith("SL ")) is { } reloads)

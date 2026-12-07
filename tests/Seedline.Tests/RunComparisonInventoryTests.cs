@@ -39,7 +39,7 @@ public class RunComparisonInventoryTests
         var progressing = Card("progressing");
         progressing["props"]!["ints"] = new JsonArray(new JsonObject { ["name"] = "Progress", ["value"] = 2 });
         var slots = RunComparisonInventory.EntryCardSlots(
-            [Card("a"), Card("bash", "CARD.BASH"), Card("b", floor: 5), upgraded, progressing], [Card("c"), Card("d")]);
+            [new(Card("a")), new(Card("bash", "CARD.BASH")), new(Card("b", floor: 5)), new(upgraded), new(progressing)], [new(Card("c")), new(Card("d"))]);
         Assert.Equal(4, slots.Length);
         Assert.Equal(new[] { 0, 2 }, slots[0].A);
         Assert.Equal(new[] { 0, 1 }, slots[0].B);
@@ -65,6 +65,14 @@ public class RunComparisonInventoryTests
         var slots = RunComparisonInventory.AlignCards(h, (JsonObject)h.DeepClone());
         Assert.Contains(slots, s => s.A.SequenceEqual(new[] { 0, 1, 3 }));
         Assert.Contains(slots, s => s.A.SequenceEqual(new[] { 2 }));
+        CheckpointInventory Enter(int floor) => new(floor, "entry", [Card("kept")], []);
+        Assert.Empty(RunComparisonInventory.EntryDeck(h, null));
+        Assert.Null(Assert.Single(RunComparisonInventory.EntryDeck(h, Enter(3))).Lost);
+        var afterLoss = RunComparisonInventory.EntryDeck(h, Enter(4));
+        Assert.Equal(copies.Select(c => c.Lost), afterLoss.Select(c => c.Lost));
+        var entrySlots = RunComparisonInventory.EntryCardSlots(afterLoss, []);
+        Assert.Contains(entrySlots, s => s.A.SequenceEqual(new[] { 0, 1, 3 }));
+        Assert.Contains(entrySlots, s => s.A.SequenceEqual(new[] { 2 }));
     }
 
     [Fact]

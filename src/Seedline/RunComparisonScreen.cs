@@ -249,13 +249,13 @@ internal sealed partial class RunComparisonScreen
                 day.Name = "MonthDay";
                 dateCell.AddChild(day);
                 previousDate = date[..10];
-                var timestamp = Text(date[10..], 22, color);
-                timestamp.Name = "Time";
+                var timestamp = MenuTime(date[10..], 22, color);
                 dateCell.AddChild(timestamp);
                 details.AddChild(AscensionBadge(run.History.Ascension.ToString()));
                 Summary(run, runs.ElementAtOrDefault(opposite), color, details, menuRow: true);
             }
-            foreach (var path in new[] { "Character", "RunDate/Year", "RunDate/MonthDay", "RunDate/Time", "Outcome", "Duration" })
+            foreach (var path in new[] { "Character", "RunDate/Year", "RunDate/MonthDay", "RunDate/Time/Part0", "RunDate/Time/Part1",
+                "Outcome", "Duration/Time/Part0", "Duration/Time/Part1", "Duration/Time/Part2" })
             {
                 var cells = rows.Select(row => row.GetNode<Control>(path)).ToArray();
                 var width = cells.Max(cell => cell.GetCombinedMinimumSize().X);
@@ -385,7 +385,7 @@ internal sealed partial class RunComparisonScreen
                 Icon = GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_floor.tres"),
                 SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter, MouseDefaultCursorShape = Control.CursorShape.PointingHand
             };
-            StyleButton(heading);
+            StyleButton(heading, new Color("d4d7db"));
             heading.AddThemeConstantOverride("icon_max_width", 34);
             heading.AddThemeFontSizeOverride("font_size", 34);
             heading.AddThemeColorOverride("font_color", Colors.White);
@@ -449,13 +449,17 @@ internal sealed partial class RunComparisonScreen
             : RunComparisonInventory.Align(a.Json, b.Json, "relic");
         Relics(a, 0, Gold, relics, relicSlots, atEntry ? first?.Relics ?? [] : null);
         var decks = Section("Deck", deckCount);
-        var cardSlots = atEntry ? RunComparisonInventory.EntryCardSlots(first?.Deck ?? [], second?.Deck ?? []) : RunComparisonInventory.AlignCards(a.Json, b?.Json);
-        Deck(a, 0, Gold, decks, cardSlots, atEntry ? first?.Deck ?? [] : null);
+        RunComparisonInventory.Copy[] Cards(SavedRun run, CheckpointInventory? entry) => atEntry
+            ? RunComparisonInventory.EntryDeck(run.Json, entry) : RunComparisonInventory.Inventory(run.Json, "card");
+        var cardsA = Cards(a, first);
+        var cardsB = b == null ? [] : Cards(b, second);
+        var cardSlots = atEntry ? RunComparisonInventory.EntryCardSlots(cardsA, cardsB) : RunComparisonInventory.AlignCards(a.Json, b?.Json);
+        Deck(a, 0, decks, cardSlots, cardsA, atEntry ? floorA : null);
         if (b == null) return;
         relics.AddChild(InventoryHeading("Relics", relicCount, atEntry ? second?.Relics.Length : b.History.Players[0].Relics.Count(), progress));
         Relics(b, 1, Blue, relics, relicSlots, atEntry ? second?.Relics ?? [] : null);
         decks.AddChild(InventoryHeading("Deck", deckCount, atEntry ? second?.Deck.Length : b.History.Players[0].Deck.Count()));
-        Deck(b, 1, Blue, decks, cardSlots, atEntry ? second?.Deck ?? [] : null);
+        Deck(b, 1, decks, cardSlots, cardsB, atEntry ? floorB : null);
     }
 
     private static RunComparisonInventory.Slot[] Positions(int left, int right) =>
@@ -499,7 +503,7 @@ internal sealed partial class RunComparisonScreen
             {
                 "" => Text(value, 22, color),
                 "top_bar_ascension" => AscensionBadge(value),
-                _ => Metric(icon, value, hint, color)
+                _ => Metric(icon, value, hint, color, menuRow && icon == "timer_icon")
             };
             if (icon == "timer_icon") cell.Name = "Duration";
             (icon == "top_bar_floor" ? outcome : metrics).AddChild(cell);
@@ -797,12 +801,10 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private void Deck(SavedRun run, int side, Color color, HBoxContainer row, RunComparisonInventory.CardSlot[] slots, JsonObject[]? checkpoint)
+    private void Deck(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.CardSlot[] slots, RunComparisonInventory.Copy[] saved, int? floor)
     {
         var column = InventoryColumn(row);
-        var saved = checkpoint?.Select(v => new RunComparisonInventory.Copy(v)).ToArray() ?? RunComparisonInventory.Inventory(run.Json, "card");
-        var cardHistory = checkpoint == null ? RunComparisonInventory.DeckHistory(run.Json, saved) :
-            checkpoint.Select(v => new RunComparisonInventory.CardHistory((int?)v["floor_added_to_deck"], [])).ToArray();
+        var cardHistory = RunComparisonInventory.DeckHistory(run.Json, saved, floor ?? int.MaxValue);
         var grid = new GridContainer { Name = $"CardSlots{side}", Columns = 3 };
         var gap = right.Selected == SingleRun ? 24 : 6;
         if (right.Selected == SingleRun) grid.CustomMinimumSize = new(grid.Columns * 270 + (grid.Columns - 1) * gap, 0);
@@ -1021,11 +1023,27 @@ internal sealed partial class RunComparisonScreen
         return flame;
     }
 
-    private static HBoxContainer Metric(string icon, string value, string accessibleName, Color color)
+    private static HBoxContainer MenuTime(string value, int size, Color color)
+    {
+        var time = Row(0);
+        time.Name = "Time";
+        var parts = value.Split(':');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (i > 0) time.AddChild(Text(":", size, color));
+            var part = Text(parts[i], size, color);
+            part.Name = $"Part{i}";
+            part.HorizontalAlignment = i + 1 < parts.Length ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            time.AddChild(part);
+        }
+        return time;
+    }
+
+    private static HBoxContainer Metric(string icon, string value, string accessibleName, Color color, bool alignTime = false)
     {
         var row = Row(5);
         row.AddChild(Icon(GD.Load<Texture2D>($"res://images/atlases/ui_atlas.sprites/top_bar/{icon}.tres"), accessibleName));
-        row.AddChild(Text(value, 23, color));
+        row.AddChild(alignTime ? MenuTime(value, 23, color) : Text(value, 23, color));
         return row;
     }
 
