@@ -7,7 +7,7 @@ public class RunComparisonDataTests
 {
     private static RunComparisonData.Setup ReadSetup(JsonObject h) => new((bool?)h["seedline"] == true, (h["players"] as JsonArray)?.Count ?? 0,
         (string?)(h["players"] as JsonArray)?.FirstOrDefault()?["character"], (string?)h["seed"],
-        (string?)h["game_mode"] is "standard" or "dread", (int?)h["ascension"] ?? -1, RunComparisonData.PlayedBuild(h), h["modifiers"] as JsonArray ?? []);
+        (string?)h["game_mode"] is "standard" or "dread", (int?)h["ascension"] ?? -1, RunComparisonData.BuildFromRecords(h["seedline_comparison"] as JsonObject), h["modifiers"] as JsonArray ?? []);
 
     private static string[] Problems(JsonObject left, JsonObject right) => RunComparisonData.Problems(ReadSetup(left), ReadSetup(right));
 
@@ -83,18 +83,36 @@ public class RunComparisonDataTests
     }
 
     [Fact]
-    public void PartialAndMixedBuildsCannotBeBackfilled()
+    public void MissingAndPartialRecordsAllowComparisonWithoutBackfilling()
     {
-        foreach (var mode in new[] { "missing", "partial", "mixed" })
+        foreach (var mode in new[] { "missing", "partial" })
         {
             var b = History();
-            b["build_id"] = "v0.114.0/a";
+            b["build_id"] = "v0.114.0/abandoned-elsewhere";
             if (mode == "missing") b.Remove("seedline_comparison");
-            else if (mode == "partial") b["seedline_comparison"]!["complete"] = false;
-            else b["seedline_comparison"]!["environments"]!.AsArray().Add(new JsonObject { ["game_build"] = "v0.114.0/b" });
-            Assert.Null(RunComparisonData.PlayedBuild(b));
-            Assert.NotEmpty(Problems(History(), b));
+            else b["seedline_comparison"]!["complete"] = false;
+            Assert.False(ReadSetup(b).Build.Complete);
+            Assert.Empty(Problems(History(), b));
+            Assert.Empty(Problems(b, History()));
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RecordedBuildDifferencesBlockEvenWhenEvidenceIsPartial(bool complete)
+    {
+        var a = History();
+        var b = History();
+        var records = b["seedline_comparison"]!;
+        records["complete"] = complete;
+        records["environments"]![0]!["game_build"] = "v0.114.0/b";
+        Assert.NotEmpty(Problems(a, b));
+        a.Remove("seedline_comparison");
+        Assert.Empty(Problems(a, b));
+        records["environments"]!.AsArray().Add(new JsonObject { ["game_build"] = "v0.114.0/a" });
+        Assert.NotEmpty(Problems(a, b));
+        Assert.NotEmpty(Problems(b, a));
     }
 
     [Fact]
@@ -128,8 +146,8 @@ public class RunComparisonDataTests
         {
             var history = History();
             history["seedline_comparison"] = JsonNode.Parse(payload);
-            Assert.Null(RunComparisonData.PlayedBuild(history));
-            Assert.NotEmpty(Problems(History(), history));
+            Assert.False(ReadSetup(history).Build.Complete);
+            Assert.Empty(Problems(History(), history));
         }
     }
 

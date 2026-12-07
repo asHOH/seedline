@@ -79,7 +79,7 @@
   "Choose runs with the same seed.": "请选择相同种子的对局。",
   "Choose Standard or Dread runs.": "请选择标准或恐惧模式的对局。",
   "Ascension groups must match: A0, A1–6 or A7–10.": "进阶等级须在同一组：A0、A1–6 或 A7–10。",
-  "Whole-run game-build agreement cannot be established from these records.": "无法从记录确认两局全程使用相同的游戏版本。",
+  "Game build unverified": "无法确认游戏版本一致",
   "Both runs must use the same game build throughout.": "两局全程须使用相同的游戏版本。",
   "Custom modifiers and their settings must match.": "自定义调整项及其设置须一致。",
   "Seedline version mismatch ({0})": "不歪种神器版本不同（{0}）"

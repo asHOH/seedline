@@ -137,33 +137,44 @@ internal static class RunComparisonData
                 .Any(s => (s?["completed_quests"] as JsonArray)?.Any(q => q?.GetValue<string>() == id) == true);
     }
 
-    internal static string? DisplayBuild(JsonObject history) => PlayedBuild(history)?.Split('/')[0];
-
     internal static string? MismatchedVersions(JsonObject left, JsonObject right)
     {
         var versions = new[] { left, right }.SelectMany(h => h["seedline_comparison"]?["environments"] as JsonArray ?? [])
-            .Select(env => (string?)env?["seedline_version"]).Where(v => !string.IsNullOrWhiteSpace(v)).Distinct().ToArray();
+            .OfType<JsonObject>().Select(env => ReadString(env["seedline_version"])).Where(v => v != null).Distinct().ToArray();
         return versions.Length > 1 ? string.Join(", ", versions) : null;
     }
 
     internal static int AscensionGroup(int value) => value switch { 0 => 0, >= 1 and <= 6 => 1, >= 7 and <= 10 => 2, _ => -1 };
 
-    internal static string? PlayedBuild(JsonObject history) => BuildFromRecords(history["seedline_comparison"] as JsonObject);
-
-    internal static string? BuildFromRecords(JsonObject? records)
+    internal readonly record struct BuildEvidence(string? Observed, bool Complete, bool Mixed)
     {
-        if (records == null ||
-            records["schema_version"] is not JsonValue schema || !schema.TryGetValue<int>(out var version) || version != 1 ||
-            records["complete"] is not JsonValue complete || !complete.TryGetValue<bool>(out var full) || !full ||
-            records["environments"] is not JsonArray { Count: > 0 } environments)
-            return null;
-        var builds = environments.Select(e => e is JsonObject env && env["game_build"] is JsonValue value &&
-            value.TryGetValue<string>(out var build) ? build : null).Distinct().ToArray();
-        return builds.Length == 1 && !string.IsNullOrWhiteSpace(builds[0]) ? builds[0] : null;
+        internal bool ConflictsWith(BuildEvidence other) => Mixed || other.Mixed ||
+            (Observed != null && other.Observed != null && Observed != other.Observed);
+    }
+
+    private static string? ReadString(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) &&
+        !string.IsNullOrWhiteSpace(text) ? text : null;
+
+    internal static bool KnownSchema(JsonObject? records) =>
+        records?["schema_version"] is JsonValue schema && schema.TryGetValue<int>(out var version) && version == 1;
+
+    internal static BuildEvidence BuildFromRecords(JsonObject? records)
+    {
+        if (!KnownSchema(records) || records?["environments"] is not JsonArray { Count: > 0 } environments) return default;
+        var complete = records["complete"] is JsonValue flag && flag.TryGetValue<bool>(out var full) && full;
+        string? observed = null;
+        foreach (var env in environments)
+        {
+            var build = ReadString((env as JsonObject)?["game_build"]);
+            if (build == null) complete = false;
+            else if (observed != null && build != observed) return new(null, false, true);
+            else observed = build;
+        }
+        return new(observed, complete, false);
     }
 
     internal sealed record Setup(bool Seedline, int Players, string? Character, string? Seed, bool SupportedMode,
-        int Ascension, string? Build, JsonArray Modifiers);
+        int Ascension, BuildEvidence Build, JsonArray Modifiers);
 
     internal static string[] Problems(Setup left, Setup right)
     {
@@ -177,8 +188,7 @@ internal static class RunComparisonData
         if (!left.SupportedMode || !right.SupportedMode) problems.Add("Choose Standard or Dread runs.");
         var group = AscensionGroup(left.Ascension);
         if (group < 0 || group != AscensionGroup(right.Ascension)) problems.Add("Ascension groups must match: A0, A1–6 or A7–10.");
-        if (left.Build == null || right.Build == null) problems.Add("Whole-run game-build agreement cannot be established from these records.");
-        else if (left.Build != right.Build) problems.Add("Both runs must use the same game build throughout.");
+        if (left.Build.ConflictsWith(right.Build)) problems.Add("Both runs must use the same game build throughout.");
         static JsonArray Ordered(JsonArray mods) => new(mods.OrderBy(m => (string?)m?["id"], StringComparer.Ordinal).Select(m => m?.DeepClone()).ToArray());
         if (!JsonNode.DeepEquals(Ordered(left.Modifiers), Ordered(right.Modifiers))) problems.Add("Custom modifiers and their settings must match.");
         return problems.ToArray();

@@ -33,8 +33,14 @@ internal sealed partial class RunComparisonScreen
     internal sealed class SavedRun(RunHistory history, JsonObject? json = null)
     {
         internal RunHistory History => history;
-        internal JsonObject Json => json ??= JsonSerializer.SerializeToNode(history, JsonSerializationUtility.GetTypeInfo<RunHistory>())!.AsObject();
-        internal JsonObject? Records => RunHistoryLabels.ComparisonRecords(history);
+        internal JsonObject Json => json ??= DisplayHistory();
+        internal JsonObject? Records { get; } = RunHistoryLabels.ComparisonRecords(history) is { } records && RunComparisonData.KnownSchema(records) ? records : null;
+        private JsonObject DisplayHistory()
+        {
+            var copy = JsonSerializer.SerializeToNode(history, JsonSerializationUtility.GetTypeInfo<RunHistory>())!.AsObject();
+            if (Records == null) copy.Remove(RunHistoryLabels.ComparisonName);
+            return copy;
+        }
         internal RunComparisonData.Setup Setup => new(RunHistoryLabels.IsSeedline(history), history.Players.Count,
             history.Players[0].Character.ToString(), history.Seed, SupportsMode(history.GameMode), history.Ascension, RunComparisonData.BuildFromRecords(Records),
             JsonSerializer.SerializeToNode(history.Modifiers, JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
@@ -331,7 +337,9 @@ internal sealed partial class RunComparisonScreen
         screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
         RefreshPicker(left);
         RefreshPicker(right);
-        var problems = b == null ? [] : RunComparisonData.Problems(a.Setup, b.Setup);
+        var setup = a.Setup;
+        var partner = b?.Setup;
+        var problems = partner == null ? [] : RunComparisonData.Problems(setup, partner);
         if (problems.Length > 0)
         {
             shared.AddChild(Text(Comparison("These runs cannot be compared"), 22, Muted));
@@ -341,10 +349,12 @@ internal sealed partial class RunComparisonScreen
         var character = SaveUtil.CharacterOrDeprecated(a.History.Players[0].Character);
         shared.AddChild(Icon(character.IconTexture, character.Title.GetFormattedText()));
         shared.AddChild(Text(a.History.Seed, 21, Muted));
-        shared.AddChild(Text(RunComparisonData.DisplayBuild(a.Json) ?? Comparison("Unknown"), 21, Muted));
+        var unverifiedBuild = partner != null && !(setup.Build.Complete && partner.Build.Complete);
+        if (!unverifiedBuild) shared.AddChild(Text(setup.Build.Complete ? setup.Build.Observed!.Split('/')[0] : Comparison("Unknown"), 21, Muted));
         if (b == null || a.History.Ascension == b.History.Ascension) shared.AddChild(AscensionBadge(a.History.Ascension.ToString()));
         if (b == null || a.History.GameMode == b.History.GameMode) shared.AddChild(Text(Comparison(a.History.GameMode.ToString()), 21, Muted));
         if (b != null && RunComparisonData.MismatchedVersions(a.Json, b.Json) is { } versions) shared.AddChild(Text(Comparison("Seedline version mismatch ({0})", versions), 21, Gold));
+        if (unverifiedBuild) shared.AddChild(Text(Comparison("Game build unverified"), 21, Gold));
         if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : Comparison("Unknown modifier"))), 21, Muted));
         Summary(a, b, Gold, leftSummary);
         if (b != null) Summary(b, a, Blue, rightSummary);

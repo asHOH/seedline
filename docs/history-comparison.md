@@ -6,11 +6,11 @@ Comparison of completed local runs is planned for 0.2.0. Recording began in 0.1.
 
 Require:
 
-- Matching seed, character, game build (version + commit) and custom modifiers, including their settings.
+- Matching seed, character and custom modifiers, including their settings.
 - The same Ascension group (A0, A1–6 or A7–10).
 - Seedline participation in both runs.
 
-Both runs must use that build throughout. Played `environments` are authoritative. Main-menu abandonment on another build adds no played environment.
+Compare the available history even if the game build (version + commit) is not recorded for the whole of both runs. Show an unverified-build warning beside the Seedline version warning in the header instead of a shared game version. If played `environments` record different builds, within one run or across the pair, do not compare. Main-menu abandonment on another build adds no played environment.
 
 Standard and Dread may differ, as may Seedline versions. Exclude multiplayer, Daily and Blitz until Seedline participates.
 

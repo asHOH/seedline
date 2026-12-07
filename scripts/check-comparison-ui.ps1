@@ -32,8 +32,14 @@ if ($Scenario -in 'solo-only', 'solo-unmatched') {
     }
 } elseif ($Scenario -eq 'boots-branch') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-prototype/boots-branch/1796588684.run') -Destination $historyDir
-} elseif ($Scenario -eq 'observations') {
+} elseif ($Scenario -in 'observations', 'build-warning') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-prototype/histories/1796503236.run') -Destination $historyDir
+    if ($Scenario -eq 'build-warning') {
+        $path = Join-Path $historyDir '1796503236.run'
+        $older = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+        $older.seedline_comparison.complete = $false
+        $older | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
+    }
 } else {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }

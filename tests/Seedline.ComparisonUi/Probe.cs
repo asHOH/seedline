@@ -157,6 +157,18 @@ public static class Probe
             var screen = history.GetNode<Control>("SeedlineComparison");
             if (!manual) Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (!manual && scenario == "build-warning")
+            {
+                var labels = screen.FindChild("ComparisonMetadata", true, false)!.GetChildren().OfType<Label>().ToArray();
+                var version = labels.Single(l => l.Text.StartsWith(Local("Seedline version mismatch", "不歪种神器版本不同", "不歪種神器版本不同"), StringComparison.Ordinal));
+                var build = labels.Single(l => l.Text == Local("Game build unverified", "无法确认游戏版本一致", "無法確認遊戲版本一致"));
+                Check(build.GetIndex() == version.GetIndex() + 1 && build.GetThemeColor("font_color") == version.GetThemeColor("font_color"),
+                    "unverified game build appears beside the Seedline version in the same warning style");
+                Check(picks.Single(p => p.Name == "RightRun").Selected == 1 && screen.FindChild("SharedMap_0_0", true, false) != null &&
+                    !labels.Any(l => l.Text == "v0.114.0"), "incomplete provenance opens a comparison without claiming a shared build");
+                await Screenshot("build-warning");
+                await Finish(history); return;
+            }
             if (scenario == "large-profile")
             {
                 var afterOpen = Reads();

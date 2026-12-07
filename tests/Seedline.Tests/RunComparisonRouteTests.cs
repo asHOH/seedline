@@ -140,8 +140,9 @@ public class RunComparisonRouteTests
             Assert.Contains(columns, c => !c.Shared);
             Assert.Equal(columns, RunComparisonData.RouteColumns(histories[1], histories[0], act));
         }
-        Assert.Equal("v0.114.0", RunComparisonData.DisplayBuild(histories[0]));
-        Assert.Contains("/a7b9a9c0", RunComparisonData.PlayedBuild(histories[0]));
+        var build = RunComparisonData.BuildFromRecords(histories[0]["seedline_comparison"] as JsonObject);
+        Assert.True(build.Complete);
+        Assert.Equal("v0.114.0/a7b9a9c0", build.Observed);
     }
 
     [Theory]
