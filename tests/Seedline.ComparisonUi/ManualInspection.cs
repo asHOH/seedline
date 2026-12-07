@@ -53,7 +53,7 @@ public static partial class Probe
             .Select(name => Array.FindIndex(runs, r => $"{r.History.StartTime}.run" == name)).Where(i => i >= 0).ToArray();
         var left = scenario switch
         {
-            "double-boss" or "defeat-floor" => initial.First(i => runs[i].History.Ascension == 9),
+            "double-boss" or "defeat-floor" or "room-spacing" => initial.First(i => runs[i].History.Ascension == 9),
             "observations" or "solo-only" or "solo-unmatched" or "boots-compass" => initial[0],
             _ => initial.Length > 1 ? initial[1] : initial[0]
         };
@@ -67,6 +67,8 @@ public static partial class Probe
             Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
         if (scenario is "double-boss" or "defeat-floor")
             Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_2_14").GetGlobalRect().GetCenter());
+        if (scenario == "room-spacing")
+            Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover1_1_7").GetGlobalRect().GetCenter());
         Check(screen.IsVisibleInTree() && picks.All(p => !p.Menu.Visible), "manual inspection visible with both selectors closed");
         var startFrames = Engine.GetFramesDrawn();
         var timer = Stopwatch.StartNew();

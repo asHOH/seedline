@@ -390,7 +390,7 @@ public static partial class Probe
                 await Finish(history); return;
             }
             int leftIndex = scenario == "observations" ? 0 : 1;
-            if (scenario is "double-boss" or "defeat-floor")
+            if (scenario is "double-boss" or "defeat-floor" or "room-spacing")
             {
                 var order = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
                     .OrderByDescending(h => (long)h["start_time"]!).ToArray();
@@ -758,6 +758,22 @@ public static partial class Probe
             if (scenario == "defeat-floor")
             {
                 await CheckDefeatFloor(screen);
+                await Finish(history); return;
+            }
+            if (scenario == "room-spacing")
+            {
+                await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover1_1_7"), "room-spacing");
+                var grid = Descendants(Tree.Root).OfType<GridContainer>().Single(g => g.Name == "RoomVitals" && g.IsVisibleInTree());
+                var metric = grid.GetChild(0);
+                var heart = metric.GetChild<TextureRect>(0);
+                var hp = Descendants(metric).OfType<Label>().First();
+                var changes = Descendants(grid.GetChild(grid.Columns)).OfType<Label>().Where(l => l.Text != "").ToArray();
+                var changeStart = changes[0].GetGlobalRect().Position.X;
+                var changeEnd = changes[^1].GetGlobalRect().End.X;
+                Check(changes.Select(l => l.Text).SequenceEqual(["−16", "+22"]) && hp.Text == "74" &&
+                    Math.Abs((changeStart + changeEnd) / 2 - hp.GetGlobalRect().GetCenter().X) <= 1 &&
+                    hp.GetGlobalRect().Position.X - heart.GetGlobalRect().End.X < changeEnd - hp.GetGlobalRect().GetCenter().X,
+                    "floor 25 centers damage and healing under 74 HP without a full change-group indent after the heart");
                 await Finish(history); return;
             }
             var swap = Descendants(screen).OfType<Button>().Single(c => c.Name == "SwapRuns");
@@ -1341,14 +1357,12 @@ public static partial class Probe
                 "when both HP values change the exit shows both with a slash");
         }
         var maxLoss = Descendants(Tree.Root).OfType<Label>().First(l => l.IsVisibleInTree() && l.AccessibilityName == "Max HP lost");
-        var segments = maxLoss.GetParent().GetParent().GetChildren().OfType<Control>().ToArray();
+        var segments = maxLoss.GetParent().GetParent().GetChildren().OfType<HBoxContainer>().ToArray();
         var totals = maxLoss.GetParent().GetParent().GetParent().GetParent().GetChild(0).GetChild(1).GetChildren().OfType<Label>().ToArray();
-        Check(maxLoss.Text == "−2" && segments.Length == 3 && totals.Length == 3 &&
-            new[] { 0, 2 }.All(i => Math.Abs(segments[i].GetChildren().OfType<Label>().Last().GetGlobalRect().End.X - totals[i].GetGlobalRect().End.X) <= 1 &&
-                totals[i].HorizontalAlignment == HorizontalAlignment.Right) &&
-            totals[1].GetThemeFontSize("font_size") < totals[0].GetThemeFontSize("font_size") &&
-            totals[1].GetThemeColor("font_color") == new Color("b3b3b3"),
-            "HP and max HP changes end under their respective totals with a smaller gray separator");
+        Check(maxLoss.Text == "−2" && segments.Length == 2 && totals.Length == 3 &&
+            segments.Select((group, i) => Math.Abs(group.GetGlobalRect().GetCenter().X - totals[2 * i].GetGlobalRect().GetCenter().X) <= 1).All(ok => ok) &&
+            totals[1].GetThemeFontSize("font_size") == 14 && totals[1].GetThemeColor("font_color") == new Color("858585"),
+            "HP and max HP changes center under their respective totals with a subdued slash");
         await Hover(nodes.Single(c => c.Name == "SharedMap_2_14"), "queen");
         var queenRoom = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
         var cast = Descendants(queenRoom).First(c => c.Name == "MonsterPortrait").GetParent().GetChildren().OfType<TextureRect>().ToArray();
@@ -1550,9 +1564,10 @@ public static partial class Probe
                             { "+" => "99df9e", "−" => "ff8a84", _ => "dfbb72" })),
                             $"floor {floor} gold changes color the sign by direction and keep the amount gold");
                     var total = Descendants(cells[column]).OfType<Label>().First();
-                    Check(Math.Abs(changes[^1].GetGlobalRect().End.X - total.GetGlobalRect().End.X) <= 1 &&
+                    var center = (changes[0].GetGlobalRect().Position.X + changes[^1].GetGlobalRect().End.X) / 2;
+                    Check(Math.Abs(center - total.GetGlobalRect().GetCenter().X) <= 1 &&
                         total.HorizontalAlignment == HorizontalAlignment.Right && changes.All(l => l.GetThemeFontSize("font_size") < total.GetThemeFontSize("font_size")),
-                        $"floor {floor} column {column} changes are smaller and right-aligned under the number");
+                        $"floor {floor} column {column} changes are smaller and centered under the number column");
                 }
                 if (floor == 1)
                     Check(Values(cells[0]) == "64/80" && Values(cells[2]) == "" && Values(cells[3]) == "+150",
@@ -1586,10 +1601,12 @@ public static partial class Probe
             .Select(t => t.GetParent().GetChild(1).GetChildren().OfType<Label>().ToArray()).ToArray();
         var reason = maxOnly ? "Max HP gained" : "Damage";
         var changes = Descendants(panel).OfType<Label>().First(l => l.AccessibilityName == reason).GetParent<Control>();
-        var edge = changes.GetChildren().OfType<Label>().Last().GetGlobalRect().End.X;
-        Check(totals.Length == 2 && totals.All(parts => parts.Length == 3 && parts[0].Size.X == parts[0].GetMinimumSize().X
-            && Math.Abs(parts[maxOnly ? 2 : 0].GetGlobalRect().End.X - edge) <= 1),
-            $"{reason} alone keeps the HP totals compact and the changes right-aligned below their value");
+        var column = maxOnly ? 2 : 0;
+        Check(totals.Length == 2 && totals.All(parts => parts.Length == 3 &&
+            Math.Abs(parts[column].GetGlobalRect().GetCenter().X - changes.GetGlobalRect().GetCenter().X) <= 1 &&
+            parts[column].HorizontalAlignment == HorizontalAlignment.Right) &&
+            Math.Abs(totals[0][column].GetGlobalRect().End.X - totals[1][column].GetGlobalRect().End.X) <= 1,
+            $"{reason} centers under its column while the entry and exit totals still align on the right");
         Check(totals[1][1].Text == "" && totals[1][maxOnly ? 0 : 2].Text == "" && totals[1][maxOnly ? 2 : 0].Text != "",
             $"{reason} alone shows only the changed exit value in its column without a slash");
     }

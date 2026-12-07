@@ -31,6 +31,8 @@ Same setup and seed. A9 used four same-room-type route substitutions and died at
 
 Reproduce with `-FixtureDir tests/comparison-fixtures/a9-a10/histories -Scenario double-boss`.
 
+Use the same fixture with `-Scenario room-spacing -KeepOpen` for [floor 25 on the A10 route](a9-a10/screenshots/room-spacing.png). The `−16 +22` changes center under current HP; the entry and exit totals align on their right edge.
+
 [Overview](a9-a10/screenshots/overview.png) · [First boss](a9-a10/screenshots/first-boss-hover.png) · [Second boss](a9-a10/screenshots/second-boss-hover.png) · [Frozen routes while scrolling](a9-a10/screenshots/frozen-scrolled.png)
 
 ## Winged Boots and Golden Compass

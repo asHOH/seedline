@@ -24,6 +24,7 @@ internal sealed partial class RunComparisonScreen
     private const int PotionChangeSize = 21;
     private static readonly Color Gain = new("99df9e");
     private static readonly Color Loss = new("ff8a84");
+    private static readonly Color HpSeparatorGray = new("858585");
     private static readonly Color ImageTint = new(1, 1, 1, .85f);
 
     internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, NinePatchRect? beltBackground = null, string? sideTitle = null)
@@ -299,33 +300,31 @@ internal sealed partial class RunComparisonScreen
         void AlignHpColumns()
         {
             if (hpRows.Count < 2) return;
-            bool maxChanged = stats.MaxHpLost != 0 || stats.MaxHpGained != 0 || maxHp != stats.MaxHp;
-            if (maxChanged && (stats.DamageTaken != 0 || healed != 0 || hp != stats.CurrentHp))
+            // Only entry and exit share digit widths. Center the signed groups, not their last digit.
+            var totals = hpRows.Where(parts => parts[0] is Label).ToArray();
+            for (int i = 0; i < 3; i++)
             {
-                for (int i = 0; i < 3; i++)
+                var width = totals.Max(parts => parts[i].GetCombinedMinimumSize().X);
+                foreach (var parts in totals) parts[i].CustomMinimumSize = new(width, 0);
+            }
+            void CenterOn(int anchor, int insertBefore)
+            {
+                float Center(Control[] parts) => parts[anchor].GetParent().GetChildren().OfType<Control>()
+                    .TakeWhile(c => c != parts[anchor]).Sum(c => c.GetCombinedMinimumSize().X) + parts[anchor].GetCombinedMinimumSize().X / 2;
+                var center = hpRows.Max(Center);
+                foreach (var parts in hpRows)
                 {
-                    var width = hpRows.Max(parts => parts[i].GetCombinedMinimumSize().X);
-                    foreach (var parts in hpRows) parts[i].CustomMinimumSize = new(width, 0);
+                    var offset = Mathf.RoundToInt(center - Center(parts));
+                    if (offset == 0) continue;
+                    var row = parts[0].GetParent<HBoxContainer>();
+                    var spacer = new Control { CustomMinimumSize = new(offset, 0) };
+                    row.AddChild(spacer);
+                    row.MoveChild(spacer, parts[insertBefore].GetIndex());
                 }
-                return;
             }
-            // Keep the fractions compact even when a group of signed changes is wider than its total.
-            // Reserve the same max HP width in both totals if they have different digit counts.
-            var maxValues = hpRows.Select(parts => parts[2]).OfType<Label>().ToArray();
-            var maxWidth = maxValues.Max(label => label.GetCombinedMinimumSize().X);
-            foreach (var label in maxValues) label.CustomMinimumSize = new(maxWidth, 0);
-            int anchor = maxChanged ? 2 : 0;
-            float RightEdge(Control[] parts) => parts.Take(anchor + 1).Sum(c => c.GetCombinedMinimumSize().X);
-            var edge = hpRows.Max(RightEdge);
-            foreach (var parts in hpRows)
-            {
-                var offset = Mathf.RoundToInt(edge - RightEdge(parts));
-                if (offset == 0) continue;
-                var row = parts[0].GetParent<HBoxContainer>();
-                var spacer = new Control { CustomMinimumSize = new(offset, 0) };
-                row.AddChild(spacer);
-                row.MoveChild(spacer, 0);
-            }
+            bool hasHpChanges = stats.DamageTaken != 0 || healed != 0;
+            if (hasHpChanges) CenterOn(0, 0);
+            if (stats.MaxHpLost != 0 || stats.MaxHpGained != 0) CenterOn(2, hasHpChanges ? 1 : 0);
         }
         grid.Ready += AlignHpColumns;
         Label HpText(string text)
@@ -344,7 +343,7 @@ internal sealed partial class RunComparisonScreen
                 hpMetric.GetChild<TextureRect>(0).SelfModulate = ImageTint;
                 var parts = Row(0);
                 hpMetric.AddChild(parts);
-                HpParts(parts, HpText(current?.ToString() ?? ""), Text(current.HasValue && max.HasValue ? "/" : "", 16, SeparatorGray),
+                HpParts(parts, HpText(current?.ToString() ?? ""), Text(current.HasValue && max.HasValue ? "/" : "", 14, HpSeparatorGray),
                     HpText(max?.ToString() ?? ""));
                 grid.AddChild(hpMetric);
             }
@@ -378,7 +377,7 @@ internal sealed partial class RunComparisonScreen
                 inset.AddThemeConstantOverride("margin_left", (int)metric.GetChild<Control>(0).CustomMinimumSize.X + metric.GetThemeConstant("separation"));
                 grid.AddChild(inset);
                 var changes = Row(5);
-                changes.Alignment = BoxContainer.AlignmentMode.End;
+                changes.Alignment = BoxContainer.AlignmentMode.Center;
                 inset.AddChild(changes);
                 return changes;
             }
@@ -387,7 +386,7 @@ internal sealed partial class RunComparisonScreen
             hpLine.Alignment = BoxContainer.AlignmentMode.Begin;
             var hpChanges = Row(5);
             var maxChanges = Row(5);
-            hpChanges.Alignment = maxChanges.Alignment = BoxContainer.AlignmentMode.End;
+            hpChanges.Alignment = maxChanges.Alignment = BoxContainer.AlignmentMode.Center;
             var goldChanges = ChangesBelow(grid.GetChild<HBoxContainer>(1));
             void Change(HBoxContainer row, int amount, string reason)
             {
@@ -412,7 +411,7 @@ internal sealed partial class RunComparisonScreen
             Change(hpChanges, healed, "Healing");
             Change(maxChanges, -stats.MaxHpLost, "Max HP lost");
             Change(maxChanges, stats.MaxHpGained, "Max HP gained");
-            var slash = Text(maxChanges.GetChildCount() == 0 ? "" : "/", 12, SeparatorGray);
+            var slash = Text(maxChanges.GetChildCount() == 0 ? "" : "/", 11, HpSeparatorGray);
             slash.HorizontalAlignment = HorizontalAlignment.Center;
             HpParts(hpLine, hpChanges, slash, maxChanges);
             Change(goldChanges, -stats.GoldSpent, "Spent");
