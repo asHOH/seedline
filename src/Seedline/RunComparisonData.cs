@@ -148,9 +148,11 @@ internal static class RunComparisonData
 
     internal static int AscensionGroup(int value) => value switch { 0 => 0, >= 1 and <= 6 => 1, >= 7 and <= 10 => 2, _ => -1 };
 
-    internal static string? PlayedBuild(JsonObject history)
+    internal static string? PlayedBuild(JsonObject history) => BuildFromRecords(history["seedline_comparison"] as JsonObject);
+
+    internal static string? BuildFromRecords(JsonObject? records)
     {
-        if (history["seedline_comparison"] is not JsonObject records ||
+        if (records == null ||
             records["schema_version"] is not JsonValue schema || !schema.TryGetValue<int>(out var version) || version != 1 ||
             records["complete"] is not JsonValue complete || !complete.TryGetValue<bool>(out var full) || !full ||
             records["environments"] is not JsonArray { Count: > 0 } environments)
@@ -160,33 +162,25 @@ internal static class RunComparisonData
         return builds.Length == 1 && !string.IsNullOrWhiteSpace(builds[0]) ? builds[0] : null;
     }
 
-    internal static string[] Problems(JsonObject left, JsonObject right)
+    internal sealed record Setup(bool Seedline, int Players, string? Character, string? Seed, bool SupportedMode,
+        int Ascension, string? Build, JsonArray Modifiers);
+
+    internal static string[] Problems(Setup left, Setup right)
     {
         var problems = new List<string>();
-        if (left["seedline"]?.GetValue<bool>() != true || right["seedline"]?.GetValue<bool>() != true)
-            problems.Add("Both runs must use Seedline.");
-        var a = left["players"] as JsonArray;
-        var b = right["players"] as JsonArray;
-        if (a?.Count != 1 || b?.Count != 1) problems.Add("Only single-player runs can be compared.");
-        else if (!JsonNode.DeepEquals(a[0]?["character"], b[0]?["character"])) problems.Add("Choose the same character.");
-        if (left["seed"]?.GetValue<string>() != right["seed"]?.GetValue<string>()) problems.Add("Choose runs with the same seed.");
-        if (!SupportedMode(left) || !SupportedMode(right)) problems.Add("Choose Standard or Dread runs.");
-        var group = AscensionGroup(left["ascension"]?.GetValue<int>() ?? -1);
-        if (group < 0 || group != AscensionGroup(right["ascension"]?.GetValue<int>() ?? -1))
-            problems.Add("Ascension groups must match: A0, A1–6 or A7–10.");
-        var build = PlayedBuild(left);
-        var otherBuild = PlayedBuild(right);
-        if (build == null || otherBuild == null) problems.Add("Whole-run game-build agreement cannot be established from these records.");
-        else if (build != otherBuild) problems.Add("Both runs must use the same game build throughout.");
-        if (!JsonNode.DeepEquals(Modifiers(left), Modifiers(right))) problems.Add("Custom modifiers and their settings must match.");
+        if (!left.Seedline || !right.Seedline) problems.Add("Both runs must use Seedline.");
+        if (left.Players != 1 || right.Players != 1) problems.Add("Only single-player runs can be compared.");
+        else if (left.Character != right.Character) problems.Add("Choose the same character.");
+        if (left.Seed != right.Seed) problems.Add("Choose runs with the same seed.");
+        if (!left.SupportedMode || !right.SupportedMode) problems.Add("Choose Standard or Dread runs.");
+        var group = AscensionGroup(left.Ascension);
+        if (group < 0 || group != AscensionGroup(right.Ascension)) problems.Add("Ascension groups must match: A0, A1–6 or A7–10.");
+        if (left.Build == null || right.Build == null) problems.Add("Whole-run game-build agreement cannot be established from these records.");
+        else if (left.Build != right.Build) problems.Add("Both runs must use the same game build throughout.");
+        static JsonArray Ordered(JsonArray mods) => new(mods.OrderBy(m => (string?)m?["id"], StringComparer.Ordinal).Select(m => m?.DeepClone()).ToArray());
+        if (!JsonNode.DeepEquals(Ordered(left.Modifiers), Ordered(right.Modifiers))) problems.Add("Custom modifiers and their settings must match.");
         return problems.ToArray();
     }
-
-    private static bool SupportedMode(JsonObject history) =>
-        history["game_mode"]?.GetValue<string>() is "standard" or "dread";
-
-    private static JsonArray Modifiers(JsonObject history) => new((history["modifiers"]?.AsArray() ?? [])
-        .OrderBy(m => m?["id"]?.ToJsonString(), StringComparer.Ordinal).Select(m => m?.DeepClone()).ToArray());
 
     internal static bool UsedBootsOnFloor(JsonNode? records, int floor) =>
         records?["winged_boots_floors"] is JsonArray used && used.Any(f => (int)f! == floor);

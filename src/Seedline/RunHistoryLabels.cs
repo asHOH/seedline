@@ -24,6 +24,8 @@ internal static class RunHistoryLabels
 
     internal static bool IsSeedline(RunHistory history) => marked.TryGetValue(history, out _);
 
+    internal static JsonObject? ComparisonRecords(RunHistory history) => comparisons.TryGetValue(history, out var data) ? data : null;
+
     internal static CheckpointInventory[] Inventories(RunHistory history) =>
         comparisons.TryGetValue(history, out var data) ? CheckpointInventories.ReadHistory(data) : [];
 

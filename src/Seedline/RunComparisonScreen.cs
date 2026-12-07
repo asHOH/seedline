@@ -30,8 +30,15 @@ namespace Seedline;
 // A read-only prototype built from the same interactive controls as vanilla history.
 internal sealed partial class RunComparisonScreen
 {
-    internal sealed record SavedRun(RunHistory History, JsonObject Json)
+    internal sealed class SavedRun(RunHistory history, JsonObject? json = null)
     {
+        internal RunHistory History => history;
+        internal JsonObject Json => json ??= JsonSerializer.SerializeToNode(history, JsonSerializationUtility.GetTypeInfo<RunHistory>())!.AsObject();
+        internal JsonObject? Records => RunHistoryLabels.ComparisonRecords(history);
+        internal RunComparisonData.Setup Setup => new(RunHistoryLabels.IsSeedline(history), history.Players.Count,
+            history.Players[0].Character.ToString(), history.Seed, SupportsMode(history.GameMode), history.Ascension, RunComparisonData.BuildFromRecords(Records),
+            JsonSerializer.SerializeToNode(history.Modifiers, JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
+
         private Dictionary<int, CheckpointInventory>? entries;
         internal CheckpointInventory? Entry(int? floor)
         {
@@ -76,14 +83,18 @@ internal sealed partial class RunComparisonScreen
         this.runs = runs;
     }
 
-    private static List<SavedRun> LoadRuns()
+    private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
+    private static bool CanInspect(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) && RunHistoryLabels.IsSeedline(history);
+
+    private static List<SavedRun> LoadRuns(RunHistory selected)
     {
         var result = new List<SavedRun>();
+        var selectedFile = $"{selected.StartTime}.run";
         foreach (var file in SaveManager.Instance.GetAllRunHistoryNames().OrderDescending())
         {
-            var read = SaveManager.Instance.LoadRunHistory(file);
-            if (read.Success && read.SaveData is { Players.Count: 1, GameMode: GameMode.Standard or GameMode.Dread } history && RunHistoryLabels.IsSeedline(history))
-                result.Add(new(history, JsonNode.Parse(JsonSerializationUtility.ToJson(history))!.AsObject()));
+            if (file == selectedFile) result.Add(new(selected));
+            else if (SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } history } && CanInspect(history))
+                result.Add(new(history));
         }
         return result;
     }
@@ -320,7 +331,7 @@ internal sealed partial class RunComparisonScreen
         screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
         RefreshPicker(left);
         RefreshPicker(right);
-        var problems = b == null ? [] : RunComparisonData.Problems(a.Json, b.Json);
+        var problems = b == null ? [] : RunComparisonData.Problems(a.Setup, b.Setup);
         if (problems.Length > 0)
         {
             shared.AddChild(Text(Comparison("These runs cannot be compared"), 22, Muted));
@@ -456,11 +467,11 @@ internal sealed partial class RunComparisonScreen
     private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, SavedRun? other, bool showAscension)
     {
         if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
-        var record = run.Json["seedline_comparison"];
+        var record = run.Records;
         var ms = (long?)record?["elapsed_ms"] ?? (long?)record?["run_time_ds"] * 100;
         var duration = ms.HasValue ? TimeSpan.FromMilliseconds(ms.Value) : TimeSpan.FromSeconds(run.History.RunTime);
         yield return ("timer_icon", duration.ToString(ms.HasValue ? @"h\:mm\:ss\.f" : @"h\:mm\:ss"), "Duration");
-        if ((int?)run.Json["seedline_comparison"]?["reloads"] is { } count)
+        if ((int?)record?["reloads"] is { } count)
             yield return ("", ReloadLabel(count), "");
         if (showAscension)
             yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");
@@ -585,7 +596,7 @@ internal sealed partial class RunComparisonScreen
             hover.GuiInput += input =>
             {
                 if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } ||
-                    input is InputEventKey { Pressed: true, Echo: false } && input.IsActionPressed("ui_accept"))
+                    input.IsActionPressed(MegaInput.select) || input is InputEventKey && input.IsActionPressed("ui_accept"))
                 {
                     hover.AcceptEvent();
                     SelectEntry();
@@ -1171,28 +1182,27 @@ internal sealed partial class RunComparisonScreen
             button.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => image.Modulate = new Color("387b51")));
             button.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => image.Modulate = restingTint));
             button.Hide();
+            __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
-                var entry = catalogs.GetValue(__instance, _ => new());
-                if (entry.Initial >= 0 && !__instance.HasNode("SeedlineComparison"))
-                    new RunComparisonScreen(__instance, entry.Runs).Build(entry.Initial, entry.Match);
+                if (__instance.HasNode("SeedlineComparison") || !catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
+                var runs = catalog.Runs ??= LoadRuns(catalog.Selected);
+                var initial = runs.FindIndex(r => r.History.StartTime == catalog.Selected.StartTime);
+                if (initial < 0) return;
+                var current = runs[initial];
+                var setup = current.Setup;
+                var match = runs.FindIndex(r => r != current && RunComparisonData.Problems(setup, r.Setup).Length == 0);
+                new RunComparisonScreen(__instance, runs).Build(initial, match);
             }));
         }
     }
 
     private sealed class Catalog
     {
-        internal readonly List<SavedRun> Runs = LoadRuns();
-        internal int Initial = -1;
-        internal int Match = -1;
+        internal List<SavedRun>? Runs;
+        internal RunHistory? Selected;
     }
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NRunHistory, Catalog> catalogs = new();
-
-    [HarmonyPatch(typeof(NRunHistory), nameof(NRunHistory.OnSubmenuOpened))]
-    private static class ResetCatalog
-    {
-        private static void Prefix(NRunHistory __instance) => catalogs.Remove(__instance);
-    }
 
     [HarmonyPatch(typeof(NRunHistory), "DisplayRun")]
     private static class SelectedHistory
@@ -1201,13 +1211,10 @@ internal sealed partial class RunComparisonScreen
         {
             var button = __instance.FindChild("CompareSeedlineRuns", true, false) as NShareButton;
             if (button == null) return;
-            var catalog = catalogs.GetValue(__instance, _ => new());
-            catalog.Initial = catalog.Runs.FindIndex(r => r.History.StartTime == history.StartTime);
-            button.Visible = catalog.Initial >= 0;
+            button.Visible = CanInspect(history);
             if (!button.Visible) return;
-            var current = catalog.Runs[catalog.Initial];
-            catalog.Match = catalog.Runs.FindIndex(r => r != current && RunComparisonData.Problems(current.Json, r.Json).Length == 0);
-            button.GetNode<MegaLabel>("%Label").SetTextAutoSize(Comparison(catalog.Match >= 0 ? "Compare runs" : "Inspect run"));
+            catalogs.GetValue(__instance, _ => new()).Selected = history;
+            button.GetNode<MegaLabel>("%Label").SetTextAutoSize(Comparison("Inspect / compare"));
             button.Enable();
         }
     }

@@ -5,13 +5,19 @@ namespace Seedline.Tests;
 
 public class RunComparisonDataTests
 {
+    private static RunComparisonData.Setup ReadSetup(JsonObject h) => new((bool?)h["seedline"] == true, (h["players"] as JsonArray)?.Count ?? 0,
+        (string?)(h["players"] as JsonArray)?.FirstOrDefault()?["character"], (string?)h["seed"],
+        (string?)h["game_mode"] is "standard" or "dread", (int?)h["ascension"] ?? -1, RunComparisonData.PlayedBuild(h), h["modifiers"] as JsonArray ?? []);
+
+    private static string[] Problems(JsonObject left, JsonObject right) => RunComparisonData.Problems(ReadSetup(left), ReadSetup(right));
+
     [Fact]
     public void RealA9AndA10HistoriesShareFirstBossAndKeepSecondBossSeparate()
     {
         var histories = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "a9-a10-histories"), "*.run")
             .Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).OrderBy(h => h["ascension"]!.GetValue<int>()).ToArray();
         Assert.Equal(new[] { 9, 10 }, histories.Select(h => h["ascension"]!.GetValue<int>()));
-        Assert.Empty(RunComparisonData.Problems(histories[0], histories[1]));
+        Assert.Empty(Problems(histories[0], histories[1]));
         var columns = RunComparisonData.RouteColumns(histories[0], histories[1], 2);
         Assert.Equal(16, columns.Length);
         Assert.True(columns[^2].Shared);
@@ -26,7 +32,7 @@ public class RunComparisonDataTests
         var histories = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "comparison-histories"), "*.run")
             .Order().Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
         Assert.Equal(2, histories.Length);
-        Assert.Empty(RunComparisonData.Problems(histories[0], histories[1]));
+        Assert.Empty(Problems(histories[0], histories[1]));
         Assert.False(JsonNode.DeepEquals(histories[0]["seedline_comparison"]!["map_coords"], histories[1]["seedline_comparison"]!["map_coords"]));
         Assert.False(JsonNode.DeepEquals(histories[0]["players"]![0]!["deck"], histories[1]["players"]![0]!["deck"]));
     }
@@ -48,7 +54,7 @@ public class RunComparisonDataTests
         b["game_mode"] = "dread";
         b["ascension"] = 10;
         b["seedline_comparison"]!["environments"]![0]!["seedline_version"] = "0.2.0";
-        Assert.Empty(RunComparisonData.Problems(a, b));
+        Assert.Empty(Problems(a, b));
         Assert.Equal("0.1.10, 0.2.0", RunComparisonData.MismatchedVersions(a, b));
         b["seedline_comparison"]!["environments"]!.AsArray().Add(a["seedline_comparison"]!["environments"]![0]!.DeepClone());
         Assert.Equal("0.1.10, 0.2.0", RunComparisonData.MismatchedVersions(a, b));
@@ -62,7 +68,7 @@ public class RunComparisonDataTests
     {
         var b = History();
         b[key] = value;
-        Assert.NotEmpty(RunComparisonData.Problems(History(), b));
+        Assert.NotEmpty(Problems(History(), b));
     }
 
     [Fact]
@@ -76,7 +82,7 @@ public class RunComparisonDataTests
             else if (mode == "partial") b["seedline_comparison"]!["complete"] = false;
             else b["seedline_comparison"]!["environments"]!.AsArray().Add(new JsonObject { ["game_build"] = "v0.114.0/b" });
             Assert.Null(RunComparisonData.PlayedBuild(b));
-            Assert.NotEmpty(RunComparisonData.Problems(History(), b));
+            Assert.NotEmpty(Problems(History(), b));
         }
     }
 
@@ -94,7 +100,7 @@ public class RunComparisonDataTests
         foreach (var change in mutations)
         {
             var b = History(); change(b);
-            Assert.NotEmpty(RunComparisonData.Problems(History(), b));
+            Assert.NotEmpty(Problems(History(), b));
         }
     }
 
@@ -112,7 +118,7 @@ public class RunComparisonDataTests
             var history = History();
             history["seedline_comparison"] = JsonNode.Parse(payload);
             Assert.Null(RunComparisonData.PlayedBuild(history));
-            Assert.NotEmpty(RunComparisonData.Problems(History(), history));
+            Assert.NotEmpty(Problems(History(), history));
         }
     }
 
@@ -123,9 +129,9 @@ public class RunComparisonDataTests
         var b = History();
         a["modifiers"] = JsonNode.Parse("[{\"id\":\"A\",\"value\":1},{\"id\":\"B\",\"value\":2}]");
         b["modifiers"] = JsonNode.Parse("[{\"value\":2,\"id\":\"B\"},{\"value\":1,\"id\":\"A\"}]");
-        Assert.Empty(RunComparisonData.Problems(a, b));
+        Assert.Empty(Problems(a, b));
         b["modifiers"]![0]!["value"] = 3;
-        Assert.NotEmpty(RunComparisonData.Problems(a, b));
+        Assert.NotEmpty(Problems(a, b));
     }
 
     [Fact]
@@ -136,7 +142,7 @@ public class RunComparisonDataTests
         Assert.Equal((2, 0), RunComparisonData.Coordinate(h, 0, 0));
         Assert.Null(RunComparisonData.Coordinate(h, 0, 1));
         Assert.Null(RunComparisonData.Coordinate(h, 2, 0));
-        Assert.Empty(RunComparisonData.Problems(h, History()));
+        Assert.Empty(Problems(h, History()));
         Assert.Equal(before, h.ToJsonString());
     }
 }

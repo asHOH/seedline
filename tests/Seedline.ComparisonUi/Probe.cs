@@ -113,9 +113,18 @@ public static class Probe
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
             var before = files.ToDictionary(f => f, File.ReadAllText);
-            var fixtureCount = scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
+            var fixtureCount = scenario == "large-profile" ? 100 : scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
             Check(manual ? files.Length >= fixtureCount : files.Length == fixtureCount, "loaded the real histories for this scenario");
+            int Reads()
+            {
+                using var stream = File.Open(Path.Combine(root, "game.log"), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(stream);
+                return reader.ReadToEnd().Split("Successfully loaded run history:", StringSplitOptions.None).Length - 1;
+            }
+            var historyReads = scenario == "large-profile" ? Reads() : 0;
+            var opened = Stopwatch.GetTimestamp();
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
+            var openTime = Stopwatch.GetElapsedTime(opened);
             await Delay(2);
             if (!manual)
             {
@@ -124,13 +133,20 @@ public static class Probe
                 await Delay(.2);
             }
             var button = Descendants(history).OfType<NShareButton>().Single();
+            if (scenario == "large-profile")
+            {
+                Check(!button.IsVisibleInTree() && Reads() == historyReads + 1, $"opening a 100-history profile on a vanilla run loads just that run ({openTime.TotalMilliseconds:F0} ms)");
+                history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
+                await Delay(.6);
+                Check(Reads() == historyReads + 2, "browsing to a Seedline history loads just the selected run");
+            }
             Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
             bool soloEntry = scenario is "solo-only" or "solo-unmatched";
             var language = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language;
             var chinese = language is "zhs" or "zht";
             string Local(string english, string simplified, string traditional) =>
                 language switch { "zhs" => simplified, "zht" => traditional, _ => english };
-            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == (!manual && soloEntry ? Local("Inspect run", "查看对局", "查看對局") : Local("Compare runs", "对比对局", "對比對局")), "comparison reuses the native Share button and label");
+            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == Local("Inspect / compare", "查看 / 对比", "查看 / 對比"), "comparison reuses the native Share button and label");
             Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate == new Color("285b3b") && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry uses a green native button with no disabled slash");
             Check(!button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Visible && button.Size.X >= 240 && button.Size.Y >= 70, "comparison entry enlarged and share arrow removed");
             Check(button.Scale.IsEqualApprox(Vector2.One * 1.2f) && button.PivotOffset.IsEqualApprox(button.Size),
@@ -141,6 +157,16 @@ public static class Probe
             var screen = history.GetNode<Control>("SeedlineComparison");
             if (!manual) Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario == "large-profile")
+            {
+                var afterOpen = Reads();
+                Check(afterOpen <= historyReads + fixtureCount + 1 && picks.Single(p => p.Name == "RightRun").Selected == 1,
+                    "opening comparison selects the newest eligible partner without redundant history loads");
+                screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
+                button.ForceClick(); await Delay(.3);
+                Check(history.HasNode("SeedlineComparison") && Reads() == afterOpen, "reopening comparison in the same visit reuses its catalog");
+                await Finish(history); return;
+            }
             if (!manual && scenario == "localized")
             {
                 Check(chinese, "Chinese selected in game settings");
@@ -854,6 +880,17 @@ public static class Probe
             Check(!GodotObject.IsInstanceValid(screen), "Back closes comparison");
             button.ForceClick(); await Delay(.5);
             Check(history.GetNodeOrNull<Control>("SeedlineComparison") != null, "native entry reopens comparison before testing Back hotkey");
+            var focusedFloor = history.GetNode<Control>("SeedlineComparison").FindChild("SharedMap_0_15", true, false) as Control;
+            focusedFloor!.GrabFocus();
+            foreach (var selected in new[] { true, false })
+            {
+                foreach (var down in new[] { true, false })
+                    PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
+                await Delay(.1);
+                Check((history.GetNode<Control>("SeedlineComparison").FindChild("InventoryFloor", true, false) != null) == selected,
+                    selected ? "controller confirm selects the focused floor" : "a second confirm returns to Final");
+            }
+            focusedFloor.ReleaseFocus();
             Tree.Root.GrabFocus(); await Delay(.4);
             Check(NGame.IsGameFocusedWindow(), "game window focused for Back hotkey");
             Tree.Root.PushInput(new InputEventAction { Action = MegaInput.pauseAndBack, Pressed = true }, true);

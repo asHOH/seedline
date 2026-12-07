@@ -37,6 +37,16 @@ if ($Scenario -in 'solo-only', 'solo-unmatched') {
 } else {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
+if ($Scenario -eq 'large-profile') {
+    $sample = Get-Content -Raw -LiteralPath (Join-Path $historyDir '1796503236.run') | ConvertFrom-Json -AsHashtable
+    $sample.Remove('seedline')
+    $sample.Remove('seedline_comparison')
+    # One newer vanilla history and 97 older ones surround the two eligible fixtures.
+    foreach ($stamp in @(1796503237) + (1796502935..1796503031)) {
+        $sample.start_time = $stamp
+        $sample | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir "$stamp.run")
+    }
+}
 if ($Scenario -eq 'boots-compass') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-prototype/boots-compass/alternate/1796563355.run') -Destination $historyDir
 }
