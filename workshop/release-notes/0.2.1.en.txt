@@ -1,0 +1,7 @@
+[b]v0.2.1[/b]
+
+Choose Play again in Run History to replay with the same settings and see the original route and room details on the map.
+If you enter a seed manually, you can also select a recent matching run in the pause menu to compare.
+Click the seed in Run History or the comparison screen to copy it.
+After entering a seed, right-click Start to turn off Seedline for that run.
+Made minor adjustments to the comparison screen.

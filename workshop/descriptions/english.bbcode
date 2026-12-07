@@ -1,42 +1,48 @@
-The same seed can play out very differently in Slay the Spire 2 — an amazing seed you share with a friend turns into a nightmare for them, while a brutal seed that ended your win streak feels easy when you replay it.
+[h1]Same-seed consistency, replays and run comparison[/h1]
+An amazing seed you share with a friend can turn into a nightmare for them. A seed that ended your win streak can feel easy on replay. In the base game, one extra shuffle can change your opening hand in the next fight, and one more or one fewer fight can change every boss Rare-card reward.
 
-This happens because vanilla randomness is deeply tangled, so seemingly unrelated actions alter later outcomes: how many times you shuffle can [b]change the next fight's draw order[/b], and fighting one more or one fewer battle can [b]replace every boss Rare-card reward[/b].
+With over 200 hours of design and refinement, [b]Seedline[/b] reworks randomness inside and outside combat so [b]seed sharing is more relatable, win-streak reviews are more useful, and same-seed competition is fairer[/b].
 
-[quote]With over 200 hours of design and refinement, [b]Seedline[/b] rewrites all in-combat and out-of-combat random effects to eliminate same-seed divergence — making [b]seed sharing more relatable, replays more useful, and same-seed competition fairer[/b].
-Unnoticeable during play: just install it and forget it's there.[/quote]
+[quote]Unnoticeable during play: just install it and forget it's there.[/quote]
+
+[h1]Features[/h1]
+[list]
+[*][b]Same-seed consistency[/b]: Unrelated actions no longer change later luck. Seedline preserves vanilla probabilities closely enough for everyday play and win streaks.
+[*][b]Compare runs[/b]: In Run History, compare rewards, shops, events, deck and relic changes, and combat details floor by floor. Highlight a reward to [b]see where it appeared in the other run[/b].
+[*][b]Replay a seed[/b]: Choose Play again in Run History to start with the original settings. The map marks the original route. Hover over a marked room to see its details.
+[*][b]Consistency across profiles[/b]: Runs use fully unlocked content without changing your profile's unlock progress.
+[/list]
 
 [h1]Usage[/h1]
 [list]
-[*]Supports [b]StS2 v0.114.0 on Windows[/b], with [b]no required mods[/b]. Support for Apple Silicon and Intel Macs is experimental and has not been tested on a Mac.
-[*]For same-seed replays, [b]the original run must also have used Seedline[/b]. Vanilla runs are not compatible.
-[*]Choose [b]Inspect / compare[/b] in Run History to review one run or compare two eligible same-seed runs side by side.
-[*]Automatically uses fully unlocked content without changing your profile's unlock progress.
-[*]Applies to [b]Standard, Dread, and selected Custom single-player modes[/b]; stays inactive in Multiplayer, Blitz, and Daily runs.
-[*]Supports [b]modded characters[/b] (most in-combat randomness still follows vanilla rules).
-[*]Supports [b]SpireAdvisor[/b].
-[*][b]Currently incompatible with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3790899961]Combat Solver[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3747531952]Random Foreseer[/url].[/b]
-[*][b]Do not enable or disable Seedline mid-run.[/b]
+[*][b]Requirements[/b]: Supports [b]StS2 v0.114.0 on Windows[/b], with [b]no required mods[/b]. Mac support is experimental and has not been tested on a Mac.
+[*][b]Modes[/b]: Active in single-player Standard, Dread and selected Custom runs. Inactive in Multiplayer, Blitz and Daily runs. [b]Your multiplayer partners do not need Seedline.[/b]
+[*][b]Replay eligibility[/b]: The original run must also have used Seedline. Vanilla runs are not compatible.
+[*][b]Vanilla seeds[/b]: Enter a seed, right-click Start and confirm to turn off Seedline for that run only.
+[*][b]Saves[/b]: Do not enable or disable the mod mid-run.
+[/list]
+
+[h1]Mod compatibility[/h1]
+[list]
+[*][b]Supported[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3845124339]SpireAdvisor[/url] and modded characters (most in-combat randomness for modded characters follows vanilla rules).
+[*][b]Currently incompatible[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3790899961]Combat Solver[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3747531952]Random Foreseer[/url].
 [/list]
 
 [h1]Q&A[/h1]
+[b]Does this guarantee identical outcomes?[/b]
+[b]Yes[/b], unless major decisions differ (such as taking or skipping Prismatic Gem). Please report unexpected divergence.
 
-[h3]Does this guarantee identical outcomes?[/h3]
-[b]Yes[/b], unless major decisions differ (such as taking or skipping Prismatic Gem). If you encounter unexpected divergence, please report it.
+[b]Does it change vanilla probabilities?[/b]
+[b]Almost not at all[/b] — the difference is unnoticeable during normal play.
 
-[h3]Does it change vanilla probabilities?[/h3]
-[b]Almost not at all[/b] — unnoticeable during normal play.
+[b]How does this compare to Catfood?[/b]
+Catfood pioneered same-seed consistency. Seedline offers [b]broader coverage[/b] and focuses on [b]preserving the vanilla experience[/b] for everyday play and win streaks.
 
-[h3]How does this compare to Catfood?[/h3]
-Catfood pioneered same-seed consistency. Seedline offers [b]broader coverage[/b] and focuses on [b]preserving the vanilla experience[/b], making it better suited to everyday and win-streak play.
+[b]Does it support save/load?[/b]
+[b]Yes[/b], though reloading gives you much less room to manipulate luck. Support for vanilla-style save/load is planned.
 
-[h3]Does it support save/load?[/h3]
-[b]Yes[/b], though the scope for save/load experimentation is greatly reduced (better support for vanilla-style save/load is planned).
-
-[h3]Was this written by AI?[/h3]
-The code was written by AI, while [b]the core mechanics were designed by the author[/b] — designing it took far longer than writing the code.
-
-[h1]Feedback & Open Source[/h1]
+[h1]Feedback & open source[/h1]
 [list]
-[*][b]Feedback[/b]: Leave a comment on this page or join QQ group [b]609823795[/b]. Simply describe the issue and send the diagnostic report exported from Settings.
-[*][b]Source & Design[/b]: Available on [url=https://github.com/asHOH/seedline]GitHub[/url]. Design suggestions are welcome — a [b]CNY 100 bounty[/b] for each adopted suggestion (excluding card ordering).
+[*][b]Feedback[/b]: Leave a comment on this page or join QQ group [b]609823795[/b]. Describe the problem and send the diagnostic report exported from Settings.
+[*][b]Source & design[/b]: See [url=https://github.com/asHOH/seedline]GitHub[/url]. The maintainer offers [b]CNY 100 for each design suggestion adopted[/b] (excluding card ordering).
 [/list]

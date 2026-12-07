@@ -1261,12 +1261,24 @@ internal sealed partial class RunComparisonScreen
         {
             // The card's portrait uses a CanvasGroup. Render it before the banner's alpha mask;
             // nesting the two masks directly turns the portrait white.
-            var render = new SubViewport { Name = "CardRender", Size = new(360, 484), TransparentBg = true,
-                Disable3D = true, GuiDisableInput = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Once };
+            var render = new SubViewport
+            {
+                Name = "CardRender",
+                Size = new(360, 484),
+                TransparentBg = true,
+                Disable3D = true,
+                GuiDisableInput = true,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Once
+            };
             var size = (Vector2)render.Size * .27f;
-            var art = new TextureRect { Name = "RebootArt", Position = new Vector2(centerX, 102) - size / 2,
-                Size = size, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                MouseFilter = Control.MouseFilterEnum.Ignore };
+            var art = new TextureRect
+            {
+                Name = "RebootArt",
+                Position = new Vector2(centerX, 102) - size / 2,
+                Size = size,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
             banner.AddChild(art);
             art.AddChild(render);
             var card = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
@@ -1308,8 +1320,13 @@ internal sealed partial class RunComparisonScreen
             AddRebootArt(replay.GetNode<TextureRect>("Image"), replay.Size.X - 34);
 
             // Keep the native banner on screen when a saved run blocks replay. Native Disable slides it away.
-            var blocker = new Control { Name = "SaveBlocker", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false,
-                TooltipText = Comparison("Finish your current run before playing again.") };
+            var blocker = new Control
+            {
+                Name = "SaveBlocker",
+                MouseFilter = Control.MouseFilterEnum.Stop,
+                Visible = false,
+                TooltipText = Comparison("Finish your current run before playing again.")
+            };
             replay.AddChild(blocker);
             blocker.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>

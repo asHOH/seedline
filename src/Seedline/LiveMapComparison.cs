@@ -86,8 +86,15 @@ internal sealed partial class LiveMapComparison : Control
 
     private void AddSettings(NPauseMenu pause)
     {
-        var settings = new VBoxContainer { Name = "RouteSettings", AnchorLeft = .64f, AnchorTop = .42f,
-            AnchorRight = .64f, AnchorBottom = .42f, CustomMinimumSize = new(480, 0) };
+        var settings = new VBoxContainer
+        {
+            Name = "RouteSettings",
+            AnchorLeft = .64f,
+            AnchorTop = .42f,
+            AnchorRight = .64f,
+            AnchorBottom = .42f,
+            CustomMinimumSize = new(480, 0)
+        };
         pause.AddChild(settings);
         var title = new Label { Text = Comparison("Partner") };
         var picker = new RunPicker { Name = "PartnerPicker", Text = partner == null ? Comparison("Off") : PartnerLabel(partner) };
@@ -194,7 +201,8 @@ internal sealed partial class LiveMapComparison : Control
         var player = run.Players[0];
         var history = new RunHistory
         {
-            Ascension = run.AscensionLevel, GameMode = run.GameMode,
+            Ascension = run.AscensionLevel,
+            GameMode = run.GameMode,
             Players = [new() { Id = player.NetId, Character = player.Character.Id,
                 Deck = player.Deck.Cards.Select(c => c.ToSerializable()).ToList(),
                 Relics = player.Relics.Select(r => r.ToSerializable()).ToList() }],
@@ -303,9 +311,16 @@ internal sealed partial class LiveMapComparison : Control
                     radius = Math.Min(radius, Math.Abs(lastY - firstY) / 9f);
                 }
                 var size = Vector2.One * (radius * 1.65f);
-                var icon = new TextureRect { Name = $"PartnerFloor{i + 1}", Texture = path == null ? null : GD.Load<Texture2D>(path),
-                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                    Size = size, Position = new Vector2(columnX, y) - size / 2, MouseFilter = MouseFilterEnum.Pass };
+                var icon = new TextureRect
+                {
+                    Name = $"PartnerFloor{i + 1}",
+                    Texture = path == null ? null : GD.Load<Texture2D>(path),
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                    Size = size,
+                    Position = new Vector2(columnX, y) - size / 2,
+                    MouseFilter = MouseFilterEnum.Pass
+                };
                 ink.AddChild(icon);
                 icon.MouseEntered += () => BeginHover(icon);
                 target = art = icon;
