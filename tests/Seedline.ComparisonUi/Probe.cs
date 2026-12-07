@@ -281,6 +281,15 @@ public static class Probe
                 var reward = await Visit(0, (int)at[0]!, (int)at[1]!, "rerolled-reward");
                 Check(Descendants(reward).OfType<Control>().Any(c => c.AccessibilityName == "Rerolled"),
                     "the Driftwood reward shows the reroll arrow");
+                var oldOffer = Descendants(reward).OfType<GridContainer>().Single(g => g.HasMeta("offer_items") &&
+                    g.GetChild(0).GetMeta("outcome").AsString() == "rerolled");
+                var line = oldOffer.GetChildren(true).OfType<Line2D>().Single();
+                var cards = oldOffer.GetChildren().Cast<PanelContainer>().ToArray();
+                var y = cards[0].GetRect().GetCenter().Y;
+                Check(line.Points.SequenceEqual(new Vector2[] { new(cards[0].Position.X, y), new(cards[^1].GetRect().End.X, y) }) &&
+                    line.DefaultColor.R == line.DefaultColor.G && line.DefaultColor.G == line.DefaultColor.B && line.DefaultColor.A is > 0 and < 1 &&
+                    cards.All(c => ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor.A == 0),
+                    "one translucent gray line crosses the original cards without colored outlines");
                 var reload = records[1]["reload_locations"]!.AsArray().Single()!;
                 int floor = (int)reload[0]!;
                 var acts = runs[1]["map_point_history"]!.AsArray();

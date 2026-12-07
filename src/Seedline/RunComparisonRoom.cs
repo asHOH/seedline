@@ -627,7 +627,6 @@ internal sealed partial class RunComparisonScreen
             "skipped" when reward => Loss,
             "trashed" => new Color("626d7a"),
             "failed" => Loss,
-            "rerolled" => Blue,
             _ => Colors.Transparent
         };
         var style = ItemStyle(stroke);
@@ -769,6 +768,7 @@ internal sealed partial class RunComparisonScreen
             var grid = new GridContainer { Columns = Math.Min(4, Math.Max(1, group.Length)) };
             grid.SetMeta("offer_items", true);
             foreach (var i in group) grid.AddChild(OfferItem(offer, i, player, 103));
+            if ((string?)offer["state"] == "rerolled") StrikeRerolledRows(grid);
             body.AddChild(grid);
         }
         if (!items.Any(i => (string?)i?["type"] == "card")) return;
@@ -787,6 +787,22 @@ internal sealed partial class RunComparisonScreen
         {
             mark.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
             body.AddChild(mark);
+        }
+    }
+
+    private static void StrikeRerolledRows(GridContainer grid)
+    {
+        foreach (var row in grid.GetChildren().OfType<Control>().Chunk(grid.Columns))
+        {
+            var line = new Line2D { Width = 2, DefaultColor = new Color(.7f, .7f, .7f, .65f), Antialiased = true };
+            grid.AddChild(line, false, Node.InternalMode.Back);
+            grid.SortChildren += () =>
+            {
+                var first = row[0].GetRect();
+                var last = row[^1].GetRect();
+                var y = first.GetCenter().Y;
+                line.Points = [new(first.Position.X, y), new(last.End.X, y)];
+            };
         }
     }
 
