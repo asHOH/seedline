@@ -297,6 +297,20 @@ public static class Probe
                 var room = await Visit(1, act, floor - Floor(1, act, 0), "checkpoint-reload");
                 Check((int?)records[0]["reloads"] == 0 && (int?)records[1]["reloads"] == 1 &&
                     Descendants(room).OfType<Label>().Any(l => l.Text == "SL 1"), "one real Continue is labeled SL 1 at its saved checkpoint");
+                // Both runs took War Paint, but one found it in the chest and the other after Soul Nexus.
+                string[] HighlightedCards(int side)
+                {
+                    var deck = Descendants(screen).OfType<GridContainer>().Single(g => g.Name == $"CardSlots{side}");
+                    return Descendants(deck).OfType<NDeckHistoryEntry>()
+                        .Where(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderColor.A > 0)
+                        .Select(c => $"{c.Card.Id.Entry}+{c.Card.CurrentUpgradeLevel}").Order(StringComparer.Ordinal).ToArray();
+                }
+                await Visit(0, 2, 11, "war-paint-chest");
+                Check(HighlightedCards(0).SequenceEqual(["DEFEND_IRONCLAD+1", "PANIC_BUTTON+1"]) && HighlightedCards(1).Length == 0,
+                    "floor 45 highlights only the two skills upgraded by the left run's War Paint");
+                await Visit(1, 2, 12, "war-paint-elite");
+                Check(HighlightedCards(0).Length == 0 && HighlightedCards(1).SequenceEqual(["DEFEND_IRONCLAD+1", "FLAME_BARRIER+1", "STONE_ARMOR+1"]),
+                    "floor 46 clears the left upgrades and highlights the right run's two upgrades and acquired Stone Armor+");
                 await Finish(history); return;
             }
             if (scenario == "boots-branch")
