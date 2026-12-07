@@ -203,9 +203,16 @@ internal sealed partial class RunComparisonScreen
         var cells = new List<TextureRect>();
         foreach (var monster in monsters)
         {
-            var cell = new TextureRect { Name = "MonsterPortrait", CustomMinimumSize = PortraitSize, SelfModulate = ImageTint,
-                SizeFlagsVertical = Control.SizeFlags.ShrinkEnd, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, AccessibilityName = monster.Title.GetFormattedText() };
+            var cell = new TextureRect
+            {
+                Name = "MonsterPortrait",
+                CustomMinimumSize = PortraitSize,
+                SelfModulate = ImageTint,
+                SizeFlagsVertical = Control.SizeFlags.ShrinkEnd,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                AccessibilityName = monster.Title.GetFormattedText()
+            };
             row.AddChild(cell);
             cells.Add(cell);
         }
@@ -228,8 +235,13 @@ internal sealed partial class RunComparisonScreen
 
     private static async Task<Portrait> CapturePortrait(MonsterModel monster, SceneTree tree)
     {
-        var view = new SubViewport { Size = new(156, 128), TransparentBg = true, World2D = new World2D(),
-            RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        var view = new SubViewport
+        {
+            Size = new(156, 128),
+            TransparentBg = true,
+            World2D = new World2D(),
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always
+        };
         var art = monster.CreateVisuals();
         view.AddChild(art);
         tree.Root.AddChild(view);
@@ -837,7 +849,9 @@ internal sealed partial class RunComparisonScreen
                 var row = offer["parent"]?["item"] != null ? (Container)courier : (string?)item["type"] switch
                 {
                     "card" => (int?)item["slot"] < 5 ? top : colorless,
-                    "relic" => relics, "potion" => potions, _ => removal
+                    "relic" => relics,
+                    "potion" => potions,
+                    _ => removal
                 };
                 row.AddChild(OfferItem(offer, i, player, 92, true));
             }
@@ -850,8 +864,13 @@ internal sealed partial class RunComparisonScreen
         lower.AddChild(removal);
         body.AddChild(lower);
         if (courier.GetChildCount() == 0) { courier.Free(); return; }
-        var strip = new ScrollContainer { Name = "CourierStock", VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Auto, CustomMinimumSize = new(490, 170) };
+        var strip = new ScrollContainer
+        {
+            Name = "CourierStock",
+            VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+            CustomMinimumSize = new(490, 170)
+        };
         strip.AddChild(courier);
         body.AddChild(strip);
     }

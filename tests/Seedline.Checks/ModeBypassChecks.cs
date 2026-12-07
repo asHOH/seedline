@@ -206,6 +206,12 @@ public static partial class Checks
             $"{label}: purchasing an untracked shop card preserves the vanilla path without occurrence lookup");
         _ = RelicFactory.PullNextRelicFromFront(player, RelicRarity.Common);
         _ = PotionFactory.CreateRandomPotionsOutOfCombat(player, 2, player.PlayerRng.Rewards).ToArray();
+        var potionRng = new Rng(player.PlayerRng.Rewards.ToSerializable());
+        var expectedPotion = PotionFactory.CreateRandomPotionOutOfCombat(player, potionRng);
+        var potionReward = new PotionReward(player);
+        potionReward.Populate();
+        Assert(potionReward.Potion?.Id == expectedPotion.Id && potionRng.ToSerializable().Equals(player.PlayerRng.Rewards.ToSerializable()),
+            $"{label}: random potion offers preserve the vanilla identity and reward RNG");
         _ = run.Odds.UnknownMapPoint.Roll([], run);
         _ = run.Act.PullNextEvent(run);
 

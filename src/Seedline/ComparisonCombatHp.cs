@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
@@ -69,7 +70,7 @@ internal static class ComparisonCombatHp
         }
     }
 
-    [HarmonyPatch(typeof(CombatManager), nameof(CombatManager.Reset))]
+    [HarmonyPatch(typeof(CombatManager), "CancelCombat")]
     private static class Cleanup
     {
         private static void Prefix()
@@ -111,15 +112,21 @@ internal static class ComparisonCombatHp
 
     // Resolve the immediate emitter before the command awaits. Do not search past another
     // game subsystem for an outer card or monster: a reaction can have a different cause.
-    private static JsonNode? Cause(CardModel? card = null, PlayerChoiceContext? context = null)
+    private static JsonNode? Cause(CardModel? card = null, PlayerChoiceContext? context = null, bool enteringMaxHpLoss = false)
     {
         foreach (var frame in new StackTrace().GetFrames())
         {
-            var type = frame.GetMethod()?.DeclaringType;
-            // Both the damage and the later clamp are issued by LoseMaxHp itself.
-            if (type == loseMaxHpContinuation) return source.Value;
+            var type = frame.GetMethod()?.DeclaringType ?? Harmony.GetOriginalMethodFromStackframe(frame)?.DeclaringType;
+            if (type == loseMaxHpContinuation)
+            {
+                // On entry look past our own frame. Nested damage and the later clamp inherit the bound cause.
+                if (!enteringMaxHpLoss) return source.Value;
+                enteringMaxHpLoss = false;
+                continue;
+            }
             while (type?.DeclaringType != null && !typeof(AbstractModel).IsAssignableFrom(type)) type = type.DeclaringType;
             if (type == null || type == typeof(CreatureCmd)) continue;
+            if (type == typeof(AttackCommand)) return source.Value;
             if (!type.IsAbstract && typeof(AbstractModel).IsAssignableFrom(type)) return ModelDb.GetId(type).ToString();
             if (type.Assembly == typeof(CreatureCmd).Assembly) break;
         }
@@ -127,20 +134,32 @@ internal static class ComparisonCombatHp
     }
 
     [HarmonyPatch]
-    private static class Damage
+    private static class DamageAndMaxHpLoss
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
         [
-            AccessTools.GetDeclaredMethods(typeof(CreatureCmd)).Single(m => m.Name == nameof(CreatureCmd.Damage) &&
-                m.GetParameters().Length == 8 && m.GetParameters()[1].ParameterType == typeof(IEnumerable<Creature>)),
-            AccessTools.Method(typeof(CreatureCmd), nameof(CreatureCmd.LoseMaxHp))
+            RewardPatches.AsyncMethod(AccessTools.GetDeclaredMethods(typeof(CreatureCmd)).Single(m =>
+                m.Name == nameof(CreatureCmd.Damage) && m.GetParameters()[1].ParameterType == typeof(IEnumerable<DamageTargetData>))),
+            AccessTools.DeclaredMethod(loseMaxHpContinuation, "MoveNext")
         ];
-        private static void Prefix(PlayerChoiceContext choiceContext, CardModel? cardSource, out JsonNode? __state)
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
-            __state = source.Value;
-            if (fight?.Losses != null) source.Value = Cause(cardSource, choiceContext);
+            foreach (var field in new[] { "<>1__state", "choiceContext", "cardSource" })
+            {
+                yield return new(OpCodes.Ldarg_0);
+                yield return new(OpCodes.Ldfld, AccessTools.Field(__originalMethod.DeclaringType, field));
+            }
+            yield return new(__originalMethod.DeclaringType == loseMaxHpContinuation ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+            yield return CodeInstruction.Call(typeof(DamageAndMaxHpLoss), nameof(Begin));
+            foreach (var instruction in instructions) yield return instruction;
         }
-        private static void Finalizer(JsonNode? __state) => source.Value = __state;
+
+        // Bind once inside the async operation so later continuations inherit the cause, not the resuming caller's.
+        private static void Begin(int state, PlayerChoiceContext context, CardModel? card, bool enteringMaxHpLoss)
+        {
+            if (state == -1 && fight?.Losses != null) source.Value = Cause(card, context, enteringMaxHpLoss);
+        }
     }
 
     [HarmonyPatch]

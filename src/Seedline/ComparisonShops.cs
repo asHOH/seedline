@@ -66,6 +66,8 @@ internal static class ComparisonShops
         }
         if (entry.Id.HasValue) item.Data["slot"] = entry.Id.Value;
         item.Data["initial_price"] = entry.Cost;
+        if (!entries.TryGetValue(entry, out _))
+            entry.PurchaseFailed += RecordFailure;
         entries.AddOrUpdate(entry, item);
     }
 
@@ -136,13 +138,9 @@ internal static class ComparisonShops
         }
     }
 
-    [HarmonyPatch(typeof(MerchantEntry), nameof(MerchantEntry.InvokePurchaseFailed))]
-    private static class Failure
+    private static void RecordFailure(PurchaseStatus status)
     {
-        private static void Prefix(PurchaseStatus status)
-        {
-            if (current.Value is { } purchase) purchase.Failure = status;
-        }
+        if (current.Value is { } purchase) purchase.Failure = status;
     }
 
     [HarmonyPatch(typeof(PlayerCmd), nameof(PlayerCmd.LoseGold))]

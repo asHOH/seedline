@@ -48,7 +48,8 @@ The following were tested on StS2 v0.113.1, not revalidated for v0.114.0.
 ## Incompatible mods
 
 - HextechRunes (海克斯大乱斗) and CardAscension — enabling either disables Seedline, regardless of settings or load order.
-- Combat Solver (战斗求解器) — rejects Seedline's card-play patches.
+- [Combat Solver (战斗求解器)](https://steamcommunity.com/sharedfiles/filedetails/?id=3790899961) — rejects Seedline's card-play patches.
+- [Random Foreseer (随机数预测)](https://steamcommunity.com/sharedfiles/filedetails/?id=3747531952) — support pending.
 
 ## Saves
 

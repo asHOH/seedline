@@ -1,5 +1,7 @@
 {
   "visibility": "private",
+  "minBranch": "public-beta",
+  "maxBranch": "public-beta",
   "tags": ["QoL", "Utility", "English", "Simplified Chinese"],
   "dependencies": [],
   "contentDescriptors": []

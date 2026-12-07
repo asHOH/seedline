@@ -1,0 +1,4 @@
+[b]v0.1.11[/b]
+
+Improve shuffle and random card selection consistency for cards copied by Bing Bong or Hoarder.
+Mark the Workshop release as compatible with public-beta only.

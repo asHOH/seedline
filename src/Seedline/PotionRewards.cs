@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent.CrystalSphereItems;
@@ -15,6 +16,7 @@ using MegaCrit.Sts2.Core.Models.Potions;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Odds;
 using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -118,25 +120,82 @@ internal static class PotionRewards
         }
     }
 
-    [HarmonyPatch(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionsOutOfCombat))]
-    private static class Factory
+    [HarmonyPatch(typeof(PotionReward), nameof(PotionReward.Populate))]
+    private static class Populate
     {
-        private static bool Prefix(Player player, int count, Rng rng, IEnumerable<PotionModel>? blacklist,
-            ref IEnumerable<PotionModel> __result)
+        private sealed class Offer(Offer? previous, Player? player)
         {
-            if (RunScope.Bypasses(player.RunState)) return true;
-            var source = ReferenceEquals(rng, player.PlayerRng.Shops) ? (ShopRewards.IsInitial ? "shop" : "Courier") : "generic";
-            var options = PotionFactory.GetPotionOptions(player).Except(blacklist ?? []).ToList();
-            var result = new List<PotionModel>();
-            for (var i = 0; i < count; i++)
-            {
-                var potion = Draw(player, source, options);
-                result.Add(potion);
-                options.Remove(potion);
-            }
-            __result = result;
-            return false;
+            internal readonly Offer? Previous = previous;
+            internal readonly Player? Player = player;
+            internal SupplyEntry? FirstDraw;
+            internal int Count;
         }
+
+        [ThreadStatic] private static Offer? current;
+
+        [HarmonyPriority(Priority.First)]
+        private static void Prefix(PotionReward __instance, out Offer __state)
+        {
+            var player = __instance.Player;
+            current = __state = new(current, __instance.IsPopulated || RunScope.Bypasses(player.RunState) ? null : player);
+        }
+
+        internal static void RecordDraw(Player player, PotionModel potion)
+        {
+            if (current?.Player != player) return;
+            current.FirstDraw ??= RewardEntries.Find(potion);
+            current.Count++;
+        }
+
+        [HarmonyPriority(Priority.Last)]
+        private static void Finalizer(PotionReward __instance, Offer? __state, Exception? __exception)
+        {
+            if (__state == null) return;
+            current = __state.Previous;
+            if (__exception != null || __state.Player == null) return;
+            var potion = __instance.Potion;
+            var observed = potion == null ? null : RewardEntries.Find(potion);
+            var draw = __state.FirstDraw;
+            if (__state.Count == 1 && draw != null && ReferenceEquals(draw, observed)) return;
+            DecisionTrace.Record(__state.Count == 0 ? "potion-reward-populate-bypassed" : "potion-reward-mismatch", () => new
+            {
+                drawCount = __state.Count,
+                expected = draw?.Identity,
+                address = draw?.Address,
+                identity = potion?.Id.Entry,
+                observedAddress = observed?.Address
+            });
+        }
+    }
+
+    private static bool GenerateOutOfCombat(Player player, int count, Rng rng, IEnumerable<PotionModel>? blacklist,
+        ref IEnumerable<PotionModel> __result)
+    {
+        if (RunScope.Bypasses(player.RunState)) return true;
+        var source = ReferenceEquals(rng, player.PlayerRng.Shops) ? (ShopRewards.IsInitial ? "shop" : "Courier") : "generic";
+        var options = PotionFactory.GetPotionOptions(player).Except(blacklist ?? []).ToList();
+        var result = new List<PotionModel>();
+        for (var i = 0; i < count; i++)
+        {
+            var potion = Draw(player, source, options);
+            Populate.RecordDraw(player, potion);
+            result.Add(potion);
+            options.Remove(potion);
+        }
+        __result = result;
+        return false;
+    }
+
+    // Install from the factory outwards, before patches compile the outer merchant and reward methods.
+    internal static void PatchFactory(Harmony harmony)
+    {
+        harmony.Patch(AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionsOutOfCombat)),
+            prefix: new HarmonyMethod(typeof(PotionRewards), nameof(GenerateOutOfCombat)));
+        PrecompiledCallers.Refresh(harmony,
+            AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionOutOfCombat)),
+            AccessTools.Method(typeof(MerchantPotionEntry), "FillSlot"),
+            AccessTools.Constructor(typeof(MerchantPotionEntry), [typeof(Player)]),
+            AccessTools.Method(typeof(MerchantInventory), "GetDefaultPotionEntries"));
     }
 
     [HarmonyPatch(typeof(PotionRewardOdds), nameof(PotionRewardOdds.Roll))]

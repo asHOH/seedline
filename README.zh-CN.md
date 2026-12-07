@@ -21,7 +21,7 @@ Seedline 通过减少无关操作对后续运气的影响来实现这一点。�
 
 ## 支持环境
 
-需要 Windows 版 **StS2 v0.114.0+**。支持标准和恐惧单人对局。
+需要 **StS2 v0.114.0+**，适用于标准和恐惧单人对局。支持 Windows；macOS（Apple 芯片和 Intel 芯片）为实验性支持，尚未在 Mac 上实测。
 
 自定义对局支持任意组合的**飞行、嗜杀成性、身患绝症、暗夜惊魂、点金手、精英猎手、各角色卡牌、囤积癖、选牌**。
 
@@ -33,7 +33,10 @@ Seedline 通过减少无关操作对后续运气的影响来实现这一点。�
 
 推荐在 [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3843171761)订阅。
 
-手动安装时，从[最新发布](https://github.com/asHOH/seedline/releases/latest)下载 `Seedline-<version>.zip`。关闭游戏，将 `Seedline` 文件夹解压到游戏的 `mods` 文件夹（例如D:\Programs\Steam\steamapps\common\Slay the Spire 2\mods）；若不存在则创建 `mods`。
+手动安装时，两个平台均从[最新发布](https://github.com/asHOH/seedline/releases/latest)下载 `Seedline-<version>.zip`。关闭游戏，将 `Seedline` 文件夹解压到 `mods` 中；若不存在则创建 `mods`。
+
+- **Windows：** 使用 `SlayTheSpire2.exe` 同级的 `mods` 文件夹。
+- **macOS：** 在访达中右键点按 `SlayTheSpire2.app`，选择**显示包内容**，打开 `Contents/MacOS/mods`。
 
 ## 存档
 

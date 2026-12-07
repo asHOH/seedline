@@ -52,9 +52,12 @@ internal sealed partial class RunPicker : Button
         content.OffsetLeft = 3;
         content.AddChild(new TextureRect
         {
-            Name = "SelectionDot", Texture = index == Selected ? GetThemeIcon("radio_checked", "PopupMenu") : null,
-            CustomMinimumSize = new(16, 16), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, SizeFlagsVertical = SizeFlags.ShrinkCenter
+            Name = "SelectionDot",
+            Texture = index == Selected ? GetThemeIcon("radio_checked", "PopupMenu") : null,
+            CustomMinimumSize = new(16, 16),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter
         });
         return content;
     }

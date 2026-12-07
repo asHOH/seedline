@@ -217,8 +217,15 @@ internal sealed partial class RunComparisonScreen
         if (rows.Length == 0 && !showRoomHealing) return;
         var overlay = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         hpCell.AddChild(overlay);
-        var toggle = new Button { Name = "HpHistoryToggle", Icon = DisclosureClosedIcon, IconAlignment = HorizontalAlignment.Center, Flat = true, AccessibilityName = Comparison("HP history"),
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+        var toggle = new Button
+        {
+            Name = "HpHistoryToggle",
+            Icon = DisclosureClosedIcon,
+            IconAlignment = HorizontalAlignment.Center,
+            Flat = true,
+            AccessibilityName = Comparison("HP history"),
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand
+        };
         toggle.Size = new(40, 40);
         foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
             toggle.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
@@ -369,8 +376,13 @@ internal sealed partial class RunComparisonScreen
     {
         if (page.GetChildCount() == 0) { page.Free(); return; }
         if (separate && groups.GetChildCount() > 0)
-            groups.AddChild(new ColorRect { Name = "ChoiceDivider", Color = new Color(Muted, .25f),
-                CustomMinimumSize = new(0, 1), MouseFilter = Control.MouseFilterEnum.Ignore });
+            groups.AddChild(new ColorRect
+            {
+                Name = "ChoiceDivider",
+                Color = new Color(Muted, .25f),
+                CustomMinimumSize = new(0, 1),
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            });
         groups.AddChild(page);
     }
 }

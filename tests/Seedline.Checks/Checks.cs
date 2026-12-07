@@ -44,10 +44,10 @@ public static partial class Checks
             if (System.Environment.GetEnvironmentVariable("SEEDLINE_DEACTIVATION_ORDER") is { Length: > 0 } deactivationOrder)
             {
                 await CheckModDeactivation(System.Environment.GetEnvironmentVariable("SEEDLINE_DEACTIVATION_MOD")!, deactivationOrder);
-                await System.IO.File.WriteAllTextAsync(Path.Combine(root, "result.json"), System.Text.Json.JsonSerializer.Serialize(new { success = true, checks = passed }));
-                ((SceneTree)Engine.GetMainLoop()).Quit();
+                await FinishChecks(root);
                 return;
             }
+
             CheckGameCompatibility();
             CheckEnvironmentDiagnostics();
             await CheckExportMenu();
@@ -125,18 +125,24 @@ public static partial class Checks
             Assert(RunCheckpoints.Require(fresh).Random.NextUInt64(address) == openingRoll && live.Position(address) == 2,
                 "same-seed runs reproduce rolls independently of UUID and other run consumption");
             manager.CleanUp();
+            await CheckSpoilsMap();
             await CheckModifierCheckpoints();
             await CheckGameplayRewards();
             CheckDecisionEvidence();
             CheckDecisionRecordingCost();
-            await System.IO.File.WriteAllTextAsync(Path.Combine(root, "result.json"), System.Text.Json.JsonSerializer.Serialize(new { success = true, checks = passed }));
-            ((SceneTree)Engine.GetMainLoop()).Quit();
+            await FinishChecks(root);
         }
         catch (Exception error)
         {
             await System.IO.File.WriteAllTextAsync(Path.Combine(root, "result.json"), System.Text.Json.JsonSerializer.Serialize(new { success = false, checks = passed, error = error.ToString() }));
             ((SceneTree)Engine.GetMainLoop()).Quit(1);
         }
+    }
+
+    private static async Task FinishChecks(string root)
+    {
+        await System.IO.File.WriteAllTextAsync(Path.Combine(root, "result.json"), System.Text.Json.JsonSerializer.Serialize(new { success = true, checks = passed }));
+        ((SceneTree)Engine.GetMainLoop()).Quit();
     }
 
     private static async Task CheckStores(SerializableRun snapshot, int schema, byte[] original, CheckpointState provenance)

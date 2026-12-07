@@ -19,7 +19,7 @@ See the [detailed gameplay changes](design/DESIGN.md#shared-vanilla-deviations).
 
 ## Supported setup
 
-Requires **StS2 v0.114.0+** on Windows. Supports standard and Dread single-player.
+Requires **StS2 v0.114.0+** for standard and Dread single-player. Windows is supported. macOS support (Apple Silicon and Intel) is experimental and has not been tested on a Mac.
 
 Custom runs may have any combination of **Flight, Murderous, Terminal, Night Terrors, Midas, Big Game Hunter, Character Cards, Hoarder and Draft**.
 
@@ -31,7 +31,10 @@ Seedline runs use fully unlocked content without changing profile unlocks or Asc
 
 Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3843171761) (recommended).
 
-For manual installation, download `Seedline-<version>.zip` from the [latest release](https://github.com/asHOH/seedline/releases/latest). Close the game and extract the `Seedline` folder into the game's `mods` folder (for example, D:\Programs\Steam\steamapps\common\Slay the Spire 2\mods), creating `mods` if needed.
+For manual installation, download `Seedline-<version>.zip` from the [latest release](https://github.com/asHOH/seedline/releases/latest) on either platform. Close the game and extract the `Seedline` folder into `mods`, creating `mods` if needed.
+
+- **Windows:** Use the `mods` folder next to `SlayTheSpire2.exe`.
+- **macOS:** In Finder, right-click `SlayTheSpire2.app`, choose **Show Package Contents**, and open `Contents/MacOS/mods`.
 
 ## Saves
 

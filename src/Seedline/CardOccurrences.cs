@@ -6,7 +6,6 @@ using System.Text.Json.Serialization;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
-using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Hooks;
@@ -36,7 +35,6 @@ internal static class CardOccurrences
         internal int NextIndex;
     }
     private static readonly AsyncLocal<CopyGrant?> copyGrant = new();
-    private static readonly AsyncLocal<string?> purchasedAddress = new();
     internal const string SavedName = "SeedlineOccurrence";
 
     [HarmonyPatch(typeof(ModelIdSerializationCache), nameof(ModelIdSerializationCache.Init))]
@@ -164,18 +162,6 @@ internal static class CardOccurrences
         }
     }
 
-    [HarmonyPatch(typeof(MerchantCardEntry), "OnTryPurchaseInternal")]
-    private static class Purchase
-    {
-        private static void Prefix(MerchantCardEntry __instance, out string? __state)
-        {
-            __state = purchasedAddress.Value;
-            purchasedAddress.Value = RunScope.Bypasses(__instance.Player.RunState)
-                ? null : Info(__instance.CreationResult!.Card).Address;
-        }
-        private static void Finalizer(string? __state) => purchasedAddress.Value = __state;
-    }
-
     [HarmonyPatch]
     private static class AcquisitionCopies
     {
@@ -190,9 +176,9 @@ internal static class CardOccurrences
                 return;
             var state = RunCheckpoints.Require((RunState)card.Owner.RunState);
             // Keep the enclosing acquisition batch, but identify each trigger independently of traversal order.
-            var address = Info(card).Address;
-            copyGrant.Value = new(RandomAddress.For("card copy", __instance.Id.Entry).With(address), state.Random, null,
-                purchasedAddress.Value == address);
+            var info = Info(card);
+            copyGrant.Value = new(RandomAddress.For("card copy", __instance.Id.Entry).With(info.Key), state.Random, null,
+                CardHistory.IsInitialSourceAcquisition(info.Address));
         }
         private static void Finalizer(CopyGrant? __state) => copyGrant.Value = __state;
     }

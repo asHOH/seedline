@@ -17,7 +17,9 @@ Later runs reuse game files whose sizes and modification times match. Test mods 
 - To test RitsuLib integration, add `-RitsuLibDir '<complete RitsuLib package>'`. Check the [current compatibility status](compatibility.md#ritsulib) first.
 - To deploy after all checks pass, close the game and add `-Deploy`.
 
-The validated package is written to `artifacts/Seedline/`. Close the game, then deploy:
+For experimental macOS support, run `./scripts/check-macos.ps1 -GameDir '<Windows game directory>' -MacApp '<matching SlayTheSpire2.app>'` on Windows. It builds against both Mac architectures and runs the Intel Mac game assembly in a Windows host. Native startup, combat, and save/resume still need a Mac test.
+
+`verify.ps1` writes the validated package to `artifacts/Seedline/`. Close the game, then deploy:
 
 ```powershell
 ./scripts/deploy.ps1 -GameDir 'D:/Games/Slay the Spire 2'
@@ -31,19 +33,19 @@ Seedline automatically retains recent reward, shuffle, selection and enemy-inten
 
 ## Releases
 
-Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Add short release notes in `docs/releases/<version>.md`, then commit the changes.
+Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Synchronize relevant existing translations. Write the Chinese Workshop notes in `workshop/release-notes/<version>.zh-CN.txt` and translate them in `docs/releases/<version>.md` with one plain-text bullet per change. Run `./scripts/generate-workshop-notes.ps1` to generate `workshop/release-notes/<version>.en.txt`.
 
-From a clean working tree, package against the supported game installation:
+With only the intended release changes pending, run the packager once (it runs `verify.ps1`), then commit those changes, including the generated notes:
 
 ```powershell
 ./scripts/package-release.ps1 -GameDir 'D:/Games/Slay the Spire 2'
 ```
 
-Packaging runs `verify.ps1` and creates `artifacts/Seedline-<version>.zip` and its `.sha256` checksum.
+Publish the resulting `artifacts/Seedline-<version>.zip` and its `.sha256` checksum. For notes-only edits, regenerate the English Workshop notes before staging or restaging the upload. Repackage if code, the manifest, `LICENSE`, or dependencies change.
 
 When releasing with verified RitsuLib support, add `-RitsuLibDir '<complete RitsuLib package>'` to validate both load orders. Standalone releases do not require RitsuLib validation.
 
-For Steam Workshop, follow the [private publication workflow](../workshop/README.md). Page text and artwork sources live in `workshop/`; upload workspaces stay in ignored `artifacts/`.
+For Steam Workshop, follow the [publication workflow](../workshop/README.md). Page text and artwork sources live in `workshop/`; upload workspaces stay in ignored `artifacts/`.
 
 With GitHub CLI authenticated for repository write access, tag the tested commit and create a draft:
 

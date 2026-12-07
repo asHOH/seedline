@@ -2,17 +2,21 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $fixture = Join-Path $repo ('.cache/workshop-package-tests/' + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path "$fixture/scripts", "$fixture/src/Seedline", "$fixture/artifacts",
-    "$fixture/workshop/descriptions", "$fixture/workshop/release-notes", "$fixture/workshop/artwork/gallery" -Force | Out-Null
+    "$fixture/docs/releases", "$fixture/workshop/descriptions", "$fixture/workshop/release-notes", "$fixture/workshop/artwork/gallery" -Force | Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot/prepare-workshop.ps1" -Destination "$fixture/scripts/prepare-workshop.ps1"
 # Exercise preparation independently of live release versions, page drafts and artwork.
 $manifest = [pscustomobject]@{ id = 'Seedline'; version = '0.1.0' }
 $manifest | ConvertTo-Json | Set-Content -LiteralPath "$fixture/src/Seedline/Seedline.json"
 $version = $manifest.version
-'{"visibility":"private","tags":[],"dependencies":[],"contentDescriptors":[]}' |
-    Set-Content -LiteralPath "$fixture/workshop/workshop.json"
+Copy-Item -LiteralPath "$repo/workshop/workshop.json" -Destination "$fixture/workshop/workshop.json"
 '{"english":"Test mod","schinese":"测试模组"}' | Set-Content -LiteralPath "$fixture/workshop/titles.json"
 'Test description' | Set-Content -LiteralPath "$fixture/workshop/descriptions/english.bbcode"
-'English release note' | Set-Content -LiteralPath "$fixture/workshop/release-notes/$version.en.txt"
+Copy-Item -LiteralPath "$PSScriptRoot/generate-workshop-notes.ps1" -Destination "$fixture/scripts"
+"# Seedline $version", '', '- First change.', '- Second change.' | Set-Content -LiteralPath "$fixture/docs/releases/$version.md"
+& "$fixture/scripts/generate-workshop-notes.ps1"
+if (((Get-Content -LiteralPath "$fixture/workshop/release-notes/$version.en.txt") -join "`n") -cne "[b]v$version[/b]`n`nFirst change.`nSecond change.") {
+    throw 'English Workshop notes must preserve the release bullets as separate plain-text lines.'
+}
 '中文发布说明' | Set-Content -LiteralPath "$fixture/workshop/release-notes/$version.zh-CN.txt"
 $archivePath = "$fixture/artifacts/Seedline-$version.zip"
 $png = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=')
@@ -53,6 +57,7 @@ Write-TestArchive
 $initial = Prepare
 $config = Get-Content -Raw -LiteralPath "$initial/workshop.json" | ConvertFrom-Json -AsHashtable
 if ($config.visibility -ne 'private' -or !$config.title -or !$config.description) { throw 'Initial page metadata is incomplete.' }
+if ($config.minBranch -cne 'public-beta' -or $config.maxBranch -cne 'public-beta') { throw 'Initial upload must target public-beta only.' }
 $expectedNotes = @('en', 'zh-CN' | ForEach-Object {
     (Get-Content -Raw -LiteralPath "$fixture/workshop/release-notes/$version.$_.txt").Trim()
 }) -join "`n`n"
@@ -72,7 +77,8 @@ if (!(Test-Path -LiteralPath "$withGallery/previews/01-test.png")) { throw 'Gall
 Expect-Failure { Prepare } '*Use -Update*'
 $update = Prepare -Update
 $config = Get-Content -Raw -LiteralPath "$update/workshop.json" | ConvertFrom-Json -AsHashtable
-if ((@($config.Keys | Sort-Object) -join ',') -ne 'changeNote,dependencies') { throw 'Update staging would overwrite online page metadata.' }
+if ((@($config.Keys | Sort-Object) -join ',') -ne 'changeNote,dependencies,maxBranch,minBranch') { throw 'Unexpected update metadata fields.' }
+if ($config.minBranch -cne 'public-beta' -or $config.maxBranch -cne 'public-beta') { throw 'Update must target public-beta only.' }
 if ($config.dependencies.Count -ne 0) { throw 'Optional dependencies became required.' }
 if ((Get-Content -Raw -LiteralPath "$update/mod_id.txt").Trim() -ne '1234567890') { throw 'Update lost the item ID.' }
 if (!(Test-Path -LiteralPath "$initial/workshop.json")) { throw 'Preparation removed an earlier workspace.' }

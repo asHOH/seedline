@@ -14,20 +14,30 @@ public class RunComparisonInventoryTests
 
     private static JsonObject Card(string entry, string id = "CARD.STRIKE", int floor = 2) => new()
     {
-        ["id"] = id, ["floor_added_to_deck"] = floor,
-        ["props"] = new JsonObject { ["strings"] = new JsonArray(new JsonObject
-        { ["name"] = "SeedlineOccurrence", ["value"] = new JsonObject { ["Address"] = entry }.ToJsonString() }) }
+        ["id"] = id,
+        ["floor_added_to_deck"] = floor,
+        ["props"] = new JsonObject
+        {
+            ["strings"] = new JsonArray(new JsonObject
+            { ["name"] = "SeedlineOccurrence", ["value"] = new JsonObject { ["Address"] = entry }.ToJsonString() })
+        }
     };
 
     private static void Offer(JsonObject h, string address, string kind, string type, params (string Entry, string Id, int Slot)[] items)
     {
         h["seedline_comparison"]!["offers"]!.AsArray().Add(new JsonObject
         {
-            ["address"] = address, ["kind"] = kind, ["at"] = new JsonArray(0, 1, 0),
+            ["address"] = address,
+            ["kind"] = kind,
+            ["at"] = new JsonArray(0, 1, 0),
             ["items"] = new JsonArray(items.Select(i => (JsonNode)new JsonObject
             { ["type"] = type, ["entry"] = i.Entry, ["slot"] = i.Slot, ["value"] = new JsonObject { ["id"] = i.Id } }).ToArray()),
-            ["actions"] = new JsonArray(new JsonObject { ["order"] = 1, ["result"] = "success",
-                ["items"] = new JsonArray(items.Select((_, i) => (JsonNode)JsonValue.Create(i)!).ToArray()) })
+            ["actions"] = new JsonArray(new JsonObject
+            {
+                ["order"] = 1,
+                ["result"] = "success",
+                ["items"] = new JsonArray(items.Select((_, i) => (JsonNode)JsonValue.Create(i)!).ToArray())
+            })
         });
     }
 
@@ -82,9 +92,14 @@ public class RunComparisonInventoryTests
         var points = h["map_point_history"]![0]!.AsArray();
         points.Add(new JsonObject());
         points.Add(new JsonObject());
-        points.Add(new JsonObject { ["player_stats"] = new JsonArray(new JsonObject {
-            ["cards_transformed"] = new JsonArray(new JsonObject { ["original_card"] = upgraded }),
-            ["cards_removed"] = new JsonArray(Card("removed"), Card("gone", "CARD.BASH")) }) });
+        points.Add(new JsonObject
+        {
+            ["player_stats"] = new JsonArray(new JsonObject
+            {
+                ["cards_transformed"] = new JsonArray(new JsonObject { ["original_card"] = upgraded }),
+                ["cards_removed"] = new JsonArray(Card("removed"), Card("gone", "CARD.BASH"))
+            })
+        });
         var copies = RunComparisonInventory.Final(h, null).Left.Cards;
         Assert.Equal(new int?[] { null, 3, 3, 3 }, copies.Select(c => c.Lost));
         Assert.Equal(2, (int?)copies[3].Value["floor_added_to_deck"]);

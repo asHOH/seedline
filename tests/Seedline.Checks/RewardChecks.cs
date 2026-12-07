@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Merchant;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Commands;
@@ -42,14 +43,31 @@ public static partial class Checks
                 Assert(entries.Select(e => e.Count).SequenceEqual(counts) && entries.SelectMany(e => e).Select(e => e.Entry!.Identity).Distinct().Count() == counts.Sum(),
                     $"{rarity}: fully unlocked allocations have the documented disjoint sizes");
             }
+            var allocatedRelics = state.Rewards.Supplies.Values.SelectMany(s => s.Positions).Select(p => p.Entry!)
+                .ToDictionary(e => e.Identity);
+            bool HasAllocatedEntry(RelicModel relic) => ReferenceEquals(RewardEntries.Find(relic), allocatedRelics[relic.Id.Entry]);
             var beforeShop = state.Random.Position(RandomAddress.For("relic rarity", "generic"));
             var shop = MerchantInventory.CreateForNormalMerchant(player);
             Assert(shop.CardEntries.Select(e => e.CreationResult!.Card.Id).Distinct().Count() == 7 &&
                 shop.CharacterCardEntries.Count(e => e.IsOnSale) == 1 && shop.PotionEntries.Select(e => e.Model!.Id).Distinct().Count() == 3,
                 "shop generates seven distinct cards, one sale and three distinct potions");
+            Assert(state.Random.Position(RandomAddress.For("potion rarity", "shop", "standard")) == 3 &&
+                shop.PotionEntries.All(e => RewardEntries.Find(e.Model!) != null), "all three initial shop potions carry addressed draws");
             Assert(state.Random.Position(RandomAddress.For("relic rarity", "generic")) == beforeShop &&
                 state.Random.Position(RandomAddress.For("relic rarity", "shop")) == 2,
                 "initial shop relic rarity leaves generic rewards unchanged");
+            Assert(shop.RelicEntries.All(e => HasAllocatedEntry(e.Model!)),
+                "all initial shop relics retain their supply entries after cloning");
+            var relicSlot = shop.RelicEntries[0];
+            AccessTools.Method(typeof(MerchantRelicEntry), "RestockAfterPurchase").Invoke(relicSlot, [shop]);
+            Assert(HasAllocatedEntry(relicSlot.Model!) &&
+                state.Random.Position(RandomAddress.For("relic rarity", "Courier")) == 1,
+                "Courier relic restock preserves its supply entry and advances Courier rarity once");
+            var reward = new RelicReward(player);
+            AccessTools.Method(typeof(RelicReward), nameof(RelicReward.Populate)).Invoke(reward, null);
+            Assert(HasAllocatedEntry(reward.Relic!) &&
+                state.Random.Position(RandomAddress.For("relic rarity", "generic")) == beforeShop + 1,
+                "relic reward population preserves its supply entry and advances generic rarity once");
             var costs = shop.AllEntries.Select(e => e.Cost).ToArray();
             foreach (var entry in shop.AllEntries.Where(e => e is not MerchantCardRemovalEntry))
                 entry.CalcCost();
@@ -63,9 +81,21 @@ public static partial class Checks
                 state.Random.Position(RandomAddress.For("potion rarity", "Courier", "standard")) == 1 &&
                 state.Random.Position(RandomAddress.For("potion rarity", "shop", "standard")) == 3,
                 "Courier potion restocking has an independent source");
+            var shopRng = player.PlayerRng.Shops.ToSerializable();
+            var slot = (MerchantPotionEntry)AccessTools.Constructor(typeof(MerchantPotionEntry), [typeof(Player)]).Invoke([player]);
+            Assert(slot.Model != null && RewardEntries.Find(slot.Model) != null &&
+                state.Random.Position(RandomAddress.For("potion rarity", "Courier", "standard")) == 2 &&
+                shopRng.Equals(player.PlayerRng.Shops.ToSerializable()), "a random merchant slot uses the Courier draw outside initial setup");
             var snapshot = RunManager.Instance.ToSave(null);
             var bytes = RunCheckpoints.Encode(snapshot);
-            var expected = PotionFactory.CreateRandomPotionOutOfCombat(player, player.PlayerRng.Rewards).Id;
+            var vanillaRewards = player.PlayerRng.Rewards.ToSerializable();
+            // Enter the prepared wrapper itself; this checking method must not inline a fresh copy.
+            var factory = AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionOutOfCombat));
+            var direct = (PotionModel)factory.Invoke(null, [player, player.PlayerRng.Rewards, null])!;
+            var expected = direct.Id;
+            Assert(RewardEntries.Find(direct)?.Address == RandomAddress.For("potion identity", "generic", direct.Rarity.ToString()).At(0).Key &&
+                state.Random.Position(RandomAddress.For("potion rarity", "generic", "standard")) == 1 &&
+                vanillaRewards.Equals(player.PlayerRng.Rewards.ToSerializable()), "direct single-potion calls consume one generic draw and no vanilla RNG");
             var relic = RelicFactory.PullNextRelicForRewardFromFront(player).Id;
             Assert(RunCheckpoints.Encode(snapshot).SequenceEqual(bytes), "reward supply mutation leaves captured checkpoint isolated");
             var decoded = RunCheckpoints.Decode(Encoding.UTF8.GetString(bytes), snapshot.SchemaVersion);
@@ -166,6 +196,7 @@ public static partial class Checks
             CheckChestDepletion();
             CheckChestFallbackLifetime();
             CheckChestCommitmentAndCarriedFallback();
+            CheckRandomPotionOffers();
             await CheckUniformPotionEvents();
             foreach (var (source, firstDonor, secondDonor) in new[]
                 { ("generic", "Courier", "shop"), ("shop", "Courier", "generic"), ("Courier", "generic", "shop") })
@@ -272,7 +303,8 @@ public static partial class Checks
             if (acquire)
                 player.AddRelicInternal(offered.ToMutable());
             else
-                chest.OnRoomExited();
+                // Invoke the compiled room exit rather than a fresh inline copy in the check.
+                ((Task)AccessTools.Method(typeof(TreasureRoom), nameof(TreasureRoom.Exit)).Invoke(new TreasureRoom(0), [run])!).GetAwaiter().GetResult();
             Assert(!supply.Positions.Contains(marker) && !supply.Positions.Any(p => p.Remaining == 0) &&
                 (acquire ? supply.Positions.All(p => p.Entry != carried) : supply.Tail([offered.Id.Entry]) == carried),
                 "chest commitment expires zero markers after acquisition retirement or exposes skipped entries to tail borrowing");

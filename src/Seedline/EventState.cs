@@ -37,14 +37,8 @@ internal sealed class EventState
 
     internal static string[] Merge(string seed, int act, string condition, string[] survivors, string[] incoming)
     {
-        IEnumerable<(string Id, double Priority)> Assign(string[] ids, string cohort)
-        {
-            var priorities = Enumerable.Range(0, ids.Length).Select(i => AddressRandom.Unit(AddressRandom.UInt64(seed,
-                RandomAddress.For("insertion", condition, cohort).At(act).At(i)))).Order().ToArray();
-            return ids.Select((id, i) => (id, priorities[i]));
-        }
-        return Assign(survivors, "surviving").Concat(Assign(incoming, "incoming"))
-            .OrderBy(p => p.Priority).ThenBy(p => p.Id, StringComparer.Ordinal).Select(p => p.Id).ToArray();
+        RandomAddress Address(string cohort) => RandomAddress.For("insertion", condition, cohort).At(act);
+        return SortedInterleaving.Merge(seed, survivors, Address("surviving"), incoming, Address("incoming"), StringComparer.Ordinal);
     }
 
     internal string? Select(string seed, HashSet<string> visited, Func<string, bool> conditionPasses, Func<string, bool> eligible)

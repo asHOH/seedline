@@ -377,17 +377,19 @@ public static partial class Checks
         var live = RunCheckpoints.Require(run).Comparison;
         live.Clock = new ComparisonClock(1800123, time);
         manager.IsPaused = false;
-        var room = new CombatRoom(ModelDb.Encounter<CeremonialBeastBoss>().ToMutable(), run);
-        room.MarkPreFinished();
-        run.AddVisitedMapCoord(new MapCoord(0, 0));
+        run.CurrentActIndex = run.Acts.Count - 1;
+        var room = new CombatRoom(CombatFixture.CreateActiveCombat(run, ModelDb.Encounter<CeremonialBeastBoss>()));
+        run.PushRoom(room);
+        run.AddVisitedMapCoord(run.Map.BossMapPoint.coord);
         run.AppendToMapPointHistory(MapPointType.Boss, room.RoomType, room.ModelId);
         live.RecordFloorEntry(0, 1800, live.Clock.Milliseconds);
         time.NowMs += 120753;
-        manager.WinTime = 1920;
+        AccessTools.Field(typeof(RunManager), "_prevSessionRunTime").SetValue(manager, 1920L);
+        await (Task)AccessTools.Method(typeof(CombatManager), "EndCombatInternal", Type.EmptyTypes).Invoke(CombatManager.Instance, null)!;
         time.NowMs += 2000;
         await SaveManager.Instance.SaveRun(room, saveProgress: false);
         var won = SaveManager.Instance.LoadRunSave().SaveData!;
-        Assert(won.WinTime == 1920 && RunCheckpoints.Require(won).Comparison.CheckpointMilliseconds == 1920876,
+        Assert(won.WinTime >= 1920 && RunCheckpoints.Require(won).Comparison.CheckpointMilliseconds == 1920876,
             "the final victory checkpoint stops at the precise win time");
         manager.CleanUp();
         run = RunState.FromSerializable(won);

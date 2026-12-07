@@ -374,9 +374,12 @@ internal sealed partial class RunComparisonScreen
             var floors = string.Join(" / ", new[] { selected.FloorA, selected.FloorB }.OfType<int>().Distinct());
             var heading = new Godot.Button
             {
-                Name = "InventoryFloor", Text = floors, AccessibilityName = Comparison("Floor {0}, show final inventory", floors),
+                Name = "InventoryFloor",
+                Text = floors,
+                AccessibilityName = Comparison("Floor {0}, show final inventory", floors),
                 Icon = GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_floor.tres"),
-                SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter, MouseDefaultCursorShape = Control.CursorShape.PointingHand
+                SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
+                MouseDefaultCursorShape = Control.CursorShape.PointingHand
             };
             StyleButton(heading, new Color("d4d7db"));
             heading.AddThemeConstantOverride("icon_max_width", 34);
@@ -817,8 +820,12 @@ internal sealed partial class RunComparisonScreen
         var models = new List<CardModel>();
         foreach (var (slot, slotIndex) in slots.Select((s, i) => (s, i)))
         {
-            var frame = new PanelContainer { Name = $"CardSlot{side}_{slotIndex}", CustomMinimumSize = new(270, 40),
-                SizeFlagsHorizontal = right.Selected == SingleRun ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ExpandFill };
+            var frame = new PanelContainer
+            {
+                Name = $"CardSlot{side}_{slotIndex}",
+                CustomMinimumSize = new(270, 40),
+                SizeFlagsHorizontal = right.Selected == SingleRun ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ExpandFill
+            };
             frame.AddThemeStyleboxOverride("panel", ItemStyle());
             grid.AddChild(frame);
             var indices = side == 0 ? slot.A : slot.B;

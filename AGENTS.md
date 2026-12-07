@@ -34,3 +34,7 @@
 ## Player-facing writing
 
 - Exclude technical details. Release notes list player-visible changes, one per line.
+
+## Releases
+
+"Prepare a release commit" means validate and commit locally, without pushing or tagging. "Publish" includes GitHub publication and Workshop submission. Follow the [release workflow](docs/development.md#releases).

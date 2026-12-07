@@ -1,7 +1,10 @@
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Debug;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace Seedline;
@@ -30,18 +33,26 @@ public static class ModEntry
             Log.Info($"Seedline: inactive because {incompatible.manifest!.id} is enabled.");
             return;
         }
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("Seedline requires Windows.");
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+            throw new PlatformNotSupportedException("This Seedline build requires Windows or macOS.");
+        if (OperatingSystem.IsMacOS())
+            Log.Info($"Seedline: starting experimental macOS build ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}).");
         var release = ReleaseInfoManager.Instance.ReleaseInfo;
         GameBuild = GameCompatibility.Check(release?.Version, release?.Commit, message => Log.Warn(message));
 
         var harmony = new Harmony(Id);
         try
         {
+            PotionRewards.PatchFactory(harmony);
             // Install choice entry points before rewritten callers can inline their original async stubs.
             foreach (var patch in typeof(ModEntry).Assembly.GetTypes().Where(t => t.IsDefined(typeof(HarmonyPatch), false))
                 .OrderByDescending(t => CombatRouting.IsChoicePatch(t) || DeckRouting.IsChoicePatch(t)))
                 harmony.CreateClassProcessor(patch).Patch();
+            PrecompiledCallers.Refresh(harmony,
+                AccessTools.Method(typeof(Player), nameof(Player.PopulateCombatState)),
+                AccessTools.Method(typeof(TreasureRoom), nameof(TreasureRoom.Exit)),
+                RewardPatches.AsyncMethod(AccessTools.GetDeclaredMethods(typeof(CombatManager))
+                    .Single(m => m.Name == "EndCombatInternal" && m.GetParameters().Length == 1)));
             DecisionTrace.Initialize(() => Path.Combine(Godot.OS.GetUserDataDir(), "logs", "seedline"), () =>
             {
                 var run = RunManager.Instance.DebugOnlyGetState();
