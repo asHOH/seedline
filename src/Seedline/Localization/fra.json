@@ -16,5 +16,5 @@
   "DiagnosticsSaved": "Rapport enregistré :\n{0}\n\nEnvoyez ce fichier ZIP avec une brève description du problème.",
   "DiagnosticsFailed": "Impossible d’exporter le diagnostic :\n{0}",
   "HistorySeedPrefix": "[green]Seedline[/green] ",
-  "InactiveRun": "Seedline sera désactivé pour cette partie. Commencer quand même ?"
+  "InactiveRun": "Seedline sera [color=#FFADAD]désactivé[/color] pour cette partie. Commencer quand même ?"
 }

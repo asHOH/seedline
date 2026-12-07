@@ -16,5 +16,5 @@
   "DiagnosticsSaved": "Rapor kaydedildi:\n{0}\n\nBu ZIP dosyasını sorunun kısa bir açıklamasıyla birlikte gönderin.",
   "DiagnosticsFailed": "Tanılama dışa aktarılamadı:\n{0}",
   "HistorySeedPrefix": "[green]Seedline[/green] ",
-  "InactiveRun": "Seedline bu koşuda devre dışı olacak. Yine de başlatılsın mı?"
+  "InactiveRun": "Seedline bu koşuda [color=#FFADAD]devre dışı[/color] olacak. Yine de başlatılsın mı?"
 }

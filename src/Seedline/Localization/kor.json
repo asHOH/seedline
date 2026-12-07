@@ -16,5 +16,5 @@
   "DiagnosticsSaved": "보고서 저장 완료:\n{0}\n\n이 ZIP 파일과 함께 문제에 대한 간단한 설명을 보내 주세요.",
   "DiagnosticsFailed": "진단 정보를 내보낼 수 없습니다:\n{0}",
   "HistorySeedPrefix": "[green]Seedline[/green] ",
-  "InactiveRun": "이번 등반에서는 Seedline이 비활성화됩니다. 시작할까요?"
+  "InactiveRun": "이번 등반에서는 Seedline이 [color=#FFADAD]비활성화[/color]됩니다. 시작할까요?"
 }

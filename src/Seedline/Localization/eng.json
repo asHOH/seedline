@@ -16,5 +16,5 @@
   "DiagnosticsSaved": "Report saved:\n{0}\n\nSend this ZIP with a short description of the problem.",
   "DiagnosticsFailed": "Could not export diagnostics:\n{0}",
   "HistorySeedPrefix": "[green]Seedline[/green] ",
-  "InactiveRun": "Seedline will be inactive for this run. Start anyway?"
+  "InactiveRun": "Seedline will be [color=#FFADAD]inactive[/color] for this run. Start anyway?"
 }

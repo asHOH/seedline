@@ -16,5 +16,5 @@
   "DiagnosticsSaved": "Отчёт сохранён:\n{0}\n\nОтправьте этот ZIP-файл с кратким описанием проблемы.",
   "DiagnosticsFailed": "Не удалось экспортировать диагностику:\n{0}",
   "HistorySeedPrefix": "[green]Seedline[/green] ",
-  "InactiveRun": "В этом забеге Seedline будет отключён. Начать забег?"
+  "InactiveRun": "В этом забеге Seedline будет [color=#FFADAD]отключён[/color]. Начать забег?"
 }

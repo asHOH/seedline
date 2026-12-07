@@ -16,5 +16,5 @@
   "DiagnosticsSaved": "Laporan disimpan:\n{0}\n\nKirim berkas ZIP ini beserta deskripsi singkat masalahnya.",
   "DiagnosticsFailed": "Tidak dapat mengekspor diagnostik:\n{0}",
   "HistorySeedPrefix": "[green]Seedline[/green] ",
-  "InactiveRun": "Seedline tidak akan aktif selama permainan ini. Tetap mulai?"
+  "InactiveRun": "Seedline [color=#FFADAD]tidak akan aktif[/color] selama permainan ini. Tetap mulai?"
 }

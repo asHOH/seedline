@@ -16,5 +16,5 @@
   "DiagnosticsSaved": "Rapporto salvato:\n{0}\n\nInvia questo file ZIP con una breve descrizione del problema.",
   "DiagnosticsFailed": "Impossibile esportare la diagnostica:\n{0}",
   "HistorySeedPrefix": "[green]Seedline[/green] ",
-  "InactiveRun": "Seedline sarà disattivato per questa partita. Vuoi iniziare comunque?"
+  "InactiveRun": "Seedline sarà [color=#FFADAD]disattivato[/color] per questa partita. Vuoi iniziare comunque?"
 }
