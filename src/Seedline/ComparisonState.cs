@@ -37,6 +37,7 @@ internal sealed class ComparisonState
 
     internal ComparisonState Copy() => new(ToJson());
     internal JsonObject ToJson() => (JsonObject)data.DeepClone();
+    internal JsonObject Records => data;
 
     internal JsonObject ToHistory(Guid runId, int reloads)
     {

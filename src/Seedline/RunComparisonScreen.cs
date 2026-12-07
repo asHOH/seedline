@@ -90,7 +90,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
-    private static bool CanInspect(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) && RunHistoryLabels.IsSeedline(history);
+    internal static bool CanInspect(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) && RunHistoryLabels.IsSeedline(history);
 
     private static List<SavedRun> LoadRuns(RunHistory selected) => LocalHistories(selected).ToList();
 
@@ -1224,6 +1224,25 @@ internal sealed partial class RunComparisonScreen
             caption.Size = new(208, button.Size.Y);
             button.AddChild(caption);
             button.AccessibilityName = caption.Text;
+            var replay = Button(Comparison("Replay Run"), "ReplaySeedlineRun");
+            __instance.AddChild(replay);
+            replay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+            replay.OffsetLeft = -270;
+            replay.OffsetRight = -8;
+            replay.Size = new(replay.Size.X, 54);
+            void PlaceReplay() => replay.Position = new(replay.Position.X, button.Position.Y + button.Size.Y + 6);
+            button.ItemRectChanged += PlaceReplay;
+            PlaceReplay();
+            replay.AddThemeFontSizeOverride("font_size", 24);
+            replay.AddThemeStyleboxOverride("normal", Panel(new Color("334f69"), new Color("81a9c1"), 2));
+            replay.AddThemeStyleboxOverride("hover", Panel(new Color("466b86"), new Color("add2e8"), 2));
+            replay.Hide();
+            replay.Pressed += () =>
+            {
+                if (replay.Disabled || !catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
+                replay.Disabled = true;
+                MegaCrit.Sts2.Core.Helpers.TaskHelper.RunSafely(HistoryReplay.Start(catalog.Selected));
+            };
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
@@ -1255,6 +1274,10 @@ internal sealed partial class RunComparisonScreen
             if (button == null) return;
             button.Visible = CanInspect(history);
             button.SetEnabled(button.Visible);
+            var replay = __instance.GetNode<Godot.Button>("ReplaySeedlineRun");
+            replay.Visible = button.Visible && HistoryReplay.CanReplay(history);
+            replay.Disabled = replay.Visible && SaveManager.Instance.HasRunSave;
+            replay.TooltipText = replay.Disabled ? Comparison("Finish your current run before starting a replay.") : "";
             if (!button.Visible) return;
             catalogs.GetValue(__instance, _ => new()).Selected = history;
         }

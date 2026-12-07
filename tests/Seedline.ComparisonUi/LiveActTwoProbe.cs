@@ -15,6 +15,7 @@ public static partial class Probe
         var golden = SaveManager.Instance.LoadRunHistory("1796580527.run").SaveData!;
         var normal = SaveManager.Instance.LoadRunHistory("1796580546.run").SaveData!;
         var player = Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(normal.Players[0].Character), UnlockState.all, 1);
+        HistoryReplay.MarkSeeded(player);
         var run = await NGame.Instance!.StartNewSingleplayerRun(player, false, normal.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
             [], normal.Seed, normal.GameMode, false, normal.Ascension);
         await RunManager.Instance.SetActInternal(1);
@@ -32,9 +33,9 @@ public static partial class Probe
         map.Open(true);
         await Delay(.5);
         if (!manual) AttachCaptureViewport(map);
-        void Select(RunHistory h)
+        async Task Select(RunHistory h)
         {
-            var (picker, _) = OpenRouteSettings(run);
+            var (picker, _) = await OpenRouteSettings(run);
             picker.ShowPopup();
             var menu = picker.GetPopup();
             var stamp = DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
@@ -50,10 +51,10 @@ public static partial class Probe
             Check(marks.Count == count && marks.Take(shared).All(m => m.Target is NMapPoint) &&
                 marks.Skip(shared).All(m => m.Target is TextureRect), $"first {shared} visits on live nodes, remaining visits in column ({count} total)");
         }
-        Select(golden);
+        await Select(golden);
         await Delay(.2);
         Split(2, 11);
-        var (_, ahead) = OpenRouteSettings(run);
+        var (_, ahead) = await OpenRouteSettings(run);
         ahead.ButtonPressed = true;
         ResumeMap(map);
         await Delay(.2);
@@ -88,7 +89,7 @@ public static partial class Probe
         Check(NGame.Instance.HoverTipsContainer!.GetNodeOrNull<RoomDetailsBox>("LiveMapRoomDetails")?.GetChildCount() == 1,
             $"detached floor opens just its partner room at {icon.GetGlobalRect()}; hovered {PointerViewport.GuiGetHoveredControl()?.Name}");
         Move(new(30, 50));
-        Select(normal);
+        await Select(normal);
         run.Map = new GoldenPathActMap(run);
         map.SetMap(run.Map, run.Rng.Seed, true);
         await Delay(.3);
@@ -96,7 +97,7 @@ public static partial class Probe
         run.ClearVisitedMapCoordsDebug();
         run.AddVisitedMapCoord(run.Map.StartingMapPoint.coord);
         run.AddVisitedMapCoord(run.Map.StartingMapPoint.Children.Single().coord);
-        Select(normal);
+        await Select(normal);
         await Delay(.2);
         Split(2, 16);
         ink = Ink();
@@ -119,7 +120,7 @@ public static partial class Probe
         {
             var xy = RunComparisonData.Coordinate(coords, 1, 1)!.Value;
             run.Map.GetPoint(new(xy.Column, xy.Row))!.PointType = MapPointType.Shop;
-            Select(normal); await Delay(.2);
+            await Select(normal); await Delay(.2);
             Split(1, 16);
         }
         Write("passed");

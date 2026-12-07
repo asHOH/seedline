@@ -14,10 +14,12 @@ using Seedline;
 
 public static partial class Probe
 {
-    private static (MenuButton Picker, CheckButton Ahead) OpenRouteSettings(RunState run)
+    private static async Task<(MenuButton Picker, CheckButton Ahead)> OpenRouteSettings(RunState run)
     {
         var pause = (NPauseMenu)NRun.Instance!.GlobalUi.SubmenuStack.ShowScreen(CapstoneSubmenuType.PauseMenu);
         pause.Initialize(run);
+        for (int i = 0; i < 90 && !pause.HasNode("RouteSettings"); i++)
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
         return (pause.GetNode<MenuButton>("RouteSettings/PartnerPicker"), pause.GetNode<CheckButton>("RouteSettings/ShowAhead"));
     }
 
@@ -27,12 +29,73 @@ public static partial class Probe
         map.Open(true);
     }
 
+    private static async Task CheckReplayEntry(Godot.Button button, Dictionary<string, string> originals)
+    {
+        var history = SaveManager.Instance.LoadRunHistory("1796503236.run").SaveData!;
+        // Put the already-displayed source just outside the live lookup window.
+        var source = originals.Single(p => Path.GetFileName(p.Key) == "1796503236.run");
+        var vanilla = System.Text.Json.Nodes.JsonNode.Parse(source.Value)!.AsObject();
+        vanilla.Remove("seedline");
+        vanilla.Remove("seedline_comparison");
+        for (int i = 1; i <= LiveMapComparison.RecentHistoryLimit; i++)
+        {
+            var stamp = history.StartTime + i;
+            vanilla["start_time"] = stamp;
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(source.Key)!, $"{stamp}.run"), vanilla.ToJsonString());
+        }
+        button.EmitSignal(Godot.Button.SignalName.Pressed);
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        while (NMapScreen.Instance?.HasNode("LiveMapComparison") != true && deadline.Elapsed.TotalSeconds < 45)
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        var run = RunManager.Instance.DebugOnlyGetState()!;
+        Check(RunCheckpoints.Require(run).ExplicitSeed && run.Rng.StringSeed == history.Seed &&
+            run.GameMode == history.GameMode && run.AscensionLevel == history.Ascension && run.IsCustomGame == history.IsCustomGame &&
+            run.Players.Single().Character.Id == history.Players[0].Character && run.Acts.Select(a => a.Id).SequenceEqual(history.Acts) &&
+            run.Modifiers.Select(m => m.Id).SequenceEqual(history.Modifiers.Select(m => m.Id)), "replay starts the selected seed and setup");
+        var map = NMapScreen.Instance!;
+        map.Open(true);
+        Check(Descendants(map).OfType<MapRouteInk>().Any(), "partner route is active before first pause");
+        var (picker, ahead) = await OpenRouteSettings(run);
+        Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(history), StringComparison.Ordinal) && ahead.Visible && !ahead.ButtonPressed,
+            "selected history outside the recent ten remains the partner, with looking ahead still opt-in");
+        picker.ShowPopup();
+        Check(picker.GetPopup().ItemCount == 2, "Off and the replay source are available even with no eligible recent runs");
+        picker.GetPopup().Hide();
+        Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "replay leaves source histories unchanged");
+        Write("passed");
+        Tree.Quit();
+    }
+
+    private static async Task CheckHiddenEntry(bool unseeded)
+    {
+        var h = SaveManager.Instance.LoadRunHistory("1796503236.run").SaveData!;
+        var player = Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(h.Players[0].Character), UnlockState.all, 1);
+        if (!unseeded) HistoryReplay.MarkSeeded(player);
+        var run = await NGame.Instance!.StartNewSingleplayerRun(player, false, h.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
+            [], h.Seed, h.GameMode, false, h.Ascension);
+        var before = HistoryReads();
+        for (int i = 0; i < 2; i++)
+        {
+            var pause = (NPauseMenu)NRun.Instance!.GlobalUi.SubmenuStack.ShowScreen(CapstoneSubmenuType.PauseMenu);
+            pause.Initialize(run);
+            for (int j = 0; j < LiveMapComparison.RecentHistoryLimit + 5; j++)
+                await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+            Check(!pause.HasNode("RouteSettings"), "no Partner panel");
+            Check(HistoryReads() - before == (unseeded ? 0 : LiveMapComparison.RecentHistoryLimit),
+                "unseeded bypass or bounded cached lookup, pause " + (i + 1));
+            NCapstoneContainer.Instance!.Close();
+        }
+        Write("passed");
+        Tree.Quit();
+    }
+
     private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual)
     {
         // Render a real running map. Seed its visited prefix from the connected floor-7 branch.
         var sample = SaveManager.Instance.LoadRunHistory("1796588684.run").SaveData!;
         var path = new RunComparisonScreen.SavedRun(sample);
         var player = Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(sample.Players[0].Character), UnlockState.all, 1);
+        HistoryReplay.MarkSeeded(player);
         var run = await NGame.Instance!.StartNewSingleplayerRun(player, false, sample.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
             [], sample.Seed, sample.GameMode, false, sample.Ascension);
         for (var i = run.MapPointHistory.FirstOrDefault()?.Count ?? 0; i < 9; i++)
@@ -46,7 +109,7 @@ public static partial class Probe
         }
         var map = NMapScreen.Instance!;
         map.SetMap(run.Map, run.Rng.Seed, true);
-        var (picker, ahead) = OpenRouteSettings(run);
+        var (picker, ahead) = await OpenRouteSettings(run);
         await Delay(.4);
         Check(Descendants(picker.GetParent()).OfType<Label>().Any(label => label.Text == "Partner"), "pause menu labels the picker Partner");
         Check(picker.Text == "Off" && !ahead.Visible, "partner off by default");
@@ -105,13 +168,13 @@ public static partial class Probe
         await Inspect(1, 6, 0);
         await Inspect(2, 7, 2);
         Move(new(25, 75)); await Delay(.2);
-        (picker, ahead) = OpenRouteSettings(run);
+        (picker, ahead) = await OpenRouteSettings(run);
         Check(picker.Text.StartsWith(stamp, StringComparison.Ordinal), "pause menu retains the chosen partner");
         ahead.ButtonPressed = true; ResumeMap(map); await Delay(.2);
         Check(Ink().Marks.Any(m => m.Index > 8), "look-ahead reveals remaining recorded route");
         map.Close(false); map.Open(true); await Delay(.4);
         Check(Ink().Marks.Count > 8, "same selection and look-ahead after reopening");
-        (picker, ahead) = OpenRouteSettings(run);
+        (picker, ahead) = await OpenRouteSettings(run);
         Check(ahead.ButtonPressed, "look-ahead retained in pause menu");
         picker.ShowPopup(); menu = picker.GetPopup(); menu.Hide();
         menu.EmitSignal(PopupMenu.SignalName.IdPressed, 0L); await Delay(.2);

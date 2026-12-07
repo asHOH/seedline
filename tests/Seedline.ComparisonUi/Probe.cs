@@ -101,6 +101,13 @@ public static partial class Probe
         window.Position = work.Position + (work.Size - window.GetSizeWithDecorations()).Max(Vector2I.Zero) / 2 + clientOffset;
     }
 
+    private static int HistoryReads()
+    {
+        using var stream = File.Open(Path.Combine(root, "game.log"), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().Split("Successfully loaded run history:", StringSplitOptions.None).Length - 1;
+    }
+
     private static async Task Run()
     {
         bool manual = System.Environment.GetEnvironmentVariable("COMPARISON_INSPECT") == "1";
@@ -114,17 +121,12 @@ public static partial class Probe
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
             var before = files.ToDictionary(f => f, File.ReadAllText);
-            var fixtureCount = scenario == "large-profile" ? 100 : scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
+            var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
             Check(manual ? files.Length >= fixtureCount : files.Length == fixtureCount, "loaded the real histories for this scenario");
             if (scenario == "live-map") { await CheckLiveMap(before, manual); return; }
             if (scenario == "live-map-act2") { await CheckActTwoMap(manual); return; }
-            int Reads()
-            {
-                using var stream = File.Open(Path.Combine(root, "game.log"), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
-                using var reader = new StreamReader(stream);
-                return reader.ReadToEnd().Split("Successfully loaded run history:", StringSplitOptions.None).Length - 1;
-            }
-            var historyReads = scenario == "large-profile" ? Reads() : 0;
+            if (scenario is "live-no-match" or "live-unseeded") { await CheckHiddenEntry(scenario == "live-unseeded"); return; }
+            var historyReads = scenario == "large-profile" ? HistoryReads() : 0;
             var opened = Stopwatch.GetTimestamp();
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
             var openTime = Stopwatch.GetElapsedTime(opened);
@@ -132,10 +134,10 @@ public static partial class Probe
             var button = history.GetNode<NConfirmButton>("CompareSeedlineRuns");
             if (scenario == "large-profile")
             {
-                Check(!button.IsVisibleInTree() && Reads() == historyReads + 1, $"opening a 100-history profile on a vanilla run loads just that run ({openTime.TotalMilliseconds:F0} ms)");
+                Check(!button.IsVisibleInTree() && HistoryReads() == historyReads + 1, $"opening a 100-history profile on a vanilla run loads just that run ({openTime.TotalMilliseconds:F0} ms)");
                 history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
                 await Delay(.6);
-                Check(Reads() == historyReads + 2, "browsing to a Seedline history loads just the selected run");
+                Check(HistoryReads() == historyReads + 2, "browsing to a Seedline history loads just the selected run");
             }
             Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
             bool soloEntry = scenario is "solo-only" or "solo-unmatched";
@@ -148,10 +150,15 @@ public static partial class Probe
                 "history entry names its action in the selected language");
             if (!manual) await Screenshot("history-entry");
             var entryRect = button.GetGlobalRect();
+            var replay = history.GetNode<Godot.Button>("ReplaySeedlineRun");
+            var replayRect = replay.GetGlobalRect();
+            Check(replay.IsVisibleInTree() && replay.Text == Local("Replay Run", "复盘", "復盤") &&
+                replayRect.Position.Y - entryRect.End.Y is >= 0 and <= 12 && replayRect.Size.X < entryRect.Size.X &&
+                history.GetViewportRect().Encloses(replayRect), $"replay is narrower and below Inspect / compare ({entryRect}, {replayRect})");
             var backRect = history.GetNode<NBackButton>("BackButton").GetGlobalRect();
             var viewport = history.GetViewportRect();
-            Check(Mathf.IsEqualApprox(entryRect.Position.Y, backRect.Position.Y) && Mathf.IsEqualApprox(entryRect.Size.Y, backRect.Size.Y) &&
-                entryRect.HasPoint(new(viewport.End.X - 1, backRect.GetCenter().Y)), $"history entry meets the right edge opposite Back (entry {entryRect}, Back {backRect}, viewport {viewport})");
+            Check(Mathf.IsEqualApprox(entryRect.Size.Y, backRect.Size.Y) &&
+                entryRect.HasPoint(new(viewport.End.X - 1, entryRect.GetCenter().Y)), $"history entry meets the right edge (entry {entryRect}, Back {backRect}, viewport {viewport})");
             var banner = button.GetNode<TextureRect>("Image");
             var door = banner.GetNode<TextureRect>("door-maker");
             var fighters = banner.GetNode<TextureRect>("punch-off");
@@ -161,12 +168,13 @@ public static partial class Probe
                 fighters.GetGlobalRect().End.X <= viewport.End.X + 4 && caption.VerticalAlignment == VerticalAlignment.Center &&
                 door.GetGlobalRect().End.X < caption.GlobalPosition.X && fighters.GetGlobalRect().GetCenter().X > caption.GetGlobalRect().End.X &&
                 fighters.GetGlobalRect().GetCenter().Y > caption.GetGlobalRect().GetCenter().Y, "oversized portrait at the tip and fighters low on the right");
+            if (scenario == "replay-entry") { await CheckReplayEntry(replay, before); return; }
             if (manual) button.ForceClick();
             else
             {
                 AttachCaptureViewport(history);
                 await Delay(.2);
-                var edge = new Vector2(viewport.End.X - 1, backRect.GetCenter().Y);
+                var edge = new Vector2(viewport.End.X - 1, entryRect.GetCenter().Y);
                 Move(edge);
                 await Delay(.2);
                 Check(button.GetNode<Control>("Outline").Modulate.A > .9f, "hovering at the screen edge lights the native outline");
@@ -190,12 +198,12 @@ public static partial class Probe
             }
             if (scenario == "large-profile")
             {
-                var afterOpen = Reads();
+                var afterOpen = HistoryReads();
                 Check(afterOpen <= historyReads + fixtureCount + 1 && picks.Single(p => p.Name == "RightRun").Selected == 1,
                     "opening comparison selects the newest eligible partner without redundant history loads");
                 screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
                 button.ForceClick(); await Delay(.3);
-                Check(history.HasNode("SeedlineComparison") && Reads() == afterOpen, "reopening comparison in the same visit reuses its catalog");
+                Check(history.HasNode("SeedlineComparison") && HistoryReads() == afterOpen, "reopening comparison in the same visit reuses its catalog");
                 await Finish(history); return;
             }
             if (!manual && scenario == "localized")

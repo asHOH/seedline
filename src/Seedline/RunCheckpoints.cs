@@ -17,6 +17,7 @@ internal sealed record CheckpointState(Guid RunId, string Seed, RandomState Rand
     internal EventState Events { get; init; } = new();
     internal CardHistory Cards { get; init; } = new();
     internal ComparisonState Comparison { get; init; } = new();
+    internal bool ExplicitSeed { get; init; }
     internal CheckpointState Copy(bool copyRitsu = true) => this with
     {
         Random = Random.Copy(),
@@ -44,7 +45,8 @@ internal static class RunCheckpoints
         RunContent.Grant(run);
         runs.Add(run, new CheckpointState(Guid.NewGuid(), run.Rng.StringSeed, new RandomState(run.Rng.StringSeed), RitsuBridge.Capture(run))
         {
-            Comparison = new(complete: true)
+            Comparison = new(complete: true),
+            ExplicitSeed = HistoryReplay.HasExplicitSeed(run.Players[0])
         });
         ComparisonLifecycle.EnterEnvironment(Require(run).Comparison, 0);
         Log.Info($"Seedline: run state initialized; {Describe(run)}.");
@@ -146,6 +148,7 @@ internal static class RunCheckpoints
             writer.WriteString("game_build", ModEntry.GameBuild);
             writer.WriteString("run_id", state.RunId);
             writer.WriteString("seed", state.Seed);
+            if (state.ExplicitSeed) writer.WriteBoolean("explicit_seed", true);
             state.Random.Write(writer);
             state.Rewards.Write(writer);
             state.Selection.Write(writer);
@@ -227,6 +230,7 @@ internal static class RunCheckpoints
             Selection = SelectionState.Read(selection),
             Events = EventState.Read(events),
             Cards = CardHistory.Read(cards),
+            ExplicitSeed = state.TryGetProperty("explicit_seed", out var explicitSeed) && explicitSeed.GetBoolean(),
             Comparison = state.TryGetProperty("comparison", out var comparison) ? ComparisonState.Read(comparison) : new()
         };
         Validate(save, restored);

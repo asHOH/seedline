@@ -10,7 +10,11 @@ Require two single-player Seedline runs with matching seed, character, custom mo
 
 ## Live map prototype
 
-In the pause menu, click **Off** under **Partner** and choose an eligible local history. The button then shows its local start date and time, as in history comparison. Blue-gray discs behind the room icons mark the partner's visits. A line connects their centers; a dashed Winged Boots jump leaves horizontally and curves into its destination vertically. Vanilla's path and travel controls stay active.
+In run history, **Replay Run** starts a fresh run with the selected history’s seed, character, acts, mode, Ascension and modifiers. That history is already the **Partner**, even if it is older than the ten most recent runs. Finish an existing single-player run before starting a replay.
+
+In other explicitly seeded runs, the pause menu shows **Partner** only if one of the ten newest local histories is eligible. Click **Off** to choose one. Unseeded runs and older checkpoints that do not record whether a seed was entered skip the lookup and show no panel.
+
+Blue-gray discs behind the room icons mark the partner's visits. A line connects their centers; a dashed Winged Boots jump leaves horizontally and curves into its destination vertically. Vanilla's path and travel controls stay active.
 
 By default, show only partner visits below the current row. The pause menu’s **Show ahead** includes the rest of the recorded route in this act. Hover a marked room for its details. At a node both runs already left, show their panels together, including different resolutions of the same `?`. A current-run-only node keeps its vanilla hover. **Off** removes the overlay.
 

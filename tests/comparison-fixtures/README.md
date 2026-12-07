@@ -6,6 +6,8 @@ Room details show entry HP and gold, [signed HP and max-HP changes](boots-compas
 
 ## Real records
 
+Use `-Scenario replay-entry` to start a fresh run from [Replay Run](screenshots/history-entry.png) and check its partner before opening the pause menu. Use `-Language zhs` for [复盘](screenshots/history-entry-zhs.png). The `live-no-match` and `live-unseeded` scenarios count history reads across two pauses in a 100-history profile.
+
 Use `-Scenario live-map-act2` for the [right-hand Act 2 route](millisecond-replay/screenshots/live-compass-column.png). The probe checks both directions of the Compass comparison, room hover in the column, and the first mismatching node on a Spoils map.
 
 Run `scripts/check-comparison-ui.ps1 -GameDir <game directory> -Scenario live-map` to exercise the map prototype. The probe opens a seeded Ironclad run, scripts its visited prefix from the floor-7 connected branch, and overlays the partner's recorded [Winged Boots route](boots-branch/live-route-split.png). It checks mouse hover at the split and [rejoin](boots-branch/live-shared.png), hidden future rows, look-ahead and reopening the map. Add `-KeepOpen` to inspect the fork interactively.

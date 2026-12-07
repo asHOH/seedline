@@ -45,12 +45,13 @@ if ($Scenario -in 'solo-only', 'solo-unmatched') {
 } else {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
-if ($Scenario -eq 'large-profile') {
+if ($Scenario -in 'large-profile', 'live-no-match', 'live-unseeded') {
     $sample = Get-Content -Raw -LiteralPath (Join-Path $historyDir '1796503236.run') | ConvertFrom-Json -AsHashtable
     $sample.Remove('seedline')
     $sample.Remove('seedline_comparison')
     # One newer vanilla history and 97 older ones surround the two eligible fixtures.
-    foreach ($stamp in @(1796503237) + (1796502935..1796503031)) {
+    $stamps = if ($Scenario -eq 'large-profile') { @(1796503237) + (1796502935..1796503031) } else { 1796503237..1796503334 }
+    foreach ($stamp in $stamps) {
         $sample.start_time = $stamp
         $sample | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir "$stamp.run")
     }

@@ -31,7 +31,9 @@ internal sealed partial class LiveMapComparison : Control
     private readonly Godot.Timer delay = new() { OneShot = true, WaitTime = .10 };
     private readonly Godot.Timer hoverCheck = new() { WaitTime = .10 };
     private MapRouteInk? ink;
-    private bool loaded;
+    internal const int RecentHistoryLimit = 10;
+    private Task? search;
+    private SavedRun? replaySource;
 
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Open))]
     private static class OpenMap
@@ -53,17 +55,33 @@ internal sealed partial class LiveMapComparison : Control
     {
         private static void Postfix(NPauseMenu __instance, IRunState runState)
         {
-            if (runState is not RunState state || state.Players.Count != 1 || RunCheckpoints.Find(state) == null ||
+            if (runState is not RunState state || state.Players.Count != 1 || RunCheckpoints.Find(state)?.ExplicitSeed != true ||
                 NMapScreen.Instance is not { } screen || __instance.HasNode("RouteSettings")) return;
-            var view = screen.GetNodeOrNull<LiveMapComparison>(ControlName);
-            if (view == null)
-            {
-                view = new() { Name = ControlName, run = state, map = screen, MouseFilter = MouseFilterEnum.Ignore };
-                screen.AddChild(view);
-                view.InitializeHover();
-            }
-            view.AddSettings(__instance);
+            TaskHelper.RunSafely(ForMap(state, screen).ShowSettingsIfEligible(__instance));
         }
+    }
+
+    private static LiveMapComparison ForMap(RunState state, NMapScreen screen)
+    {
+        if (screen.GetNodeOrNull<LiveMapComparison>(ControlName) is { } existing) return existing;
+        var view = new LiveMapComparison { Name = ControlName, run = state, map = screen, MouseFilter = MouseFilterEnum.Ignore };
+        screen.AddChild(view);
+        view.InitializeHover();
+        return view;
+    }
+
+    internal static void SelectReplay(RunState state, RunHistory history)
+    {
+        var view = ForMap(state, NMapScreen.Instance!);
+        view.partner = view.replaySource = new(history);
+        if (view.map.IsOpen) view.Refresh();
+    }
+
+    private async Task ShowSettingsIfEligible(NPauseMenu pause)
+    {
+        await (search ??= LoadPartners());
+        if (partners.Count > 0 && IsInstanceValid(pause) && pause.IsInsideTree() && !pause.HasNode("RouteSettings"))
+            AddSettings(pause);
     }
 
     private void AddSettings(NPauseMenu pause)
@@ -84,14 +102,8 @@ internal sealed partial class LiveMapComparison : Control
         picker.AboutToPopup += () =>
         {
             if (menu.ItemCount != 0) return;
-            LoadPartners();
             menu.AddItem(Comparison("Off"), 0);
             for (int i = 0; i < partners.Count; i++) menu.AddItem(partners[i].Label, i + 1);
-            if (partners.Count == 0)
-            {
-                menu.AddItem(Comparison("No matching history"));
-                menu.SetItemDisabled(1, true);
-            }
         };
         menu.IdPressed += id =>
         {
@@ -120,26 +132,34 @@ internal sealed partial class LiveMapComparison : Control
     private static string PartnerLabel(SavedRun saved) =>
         $"{RunComparisonScreen.FormatDate(saved.History)} · A{saved.History.Ascension} · {Comparison(saved.History.GameMode.ToString())}";
 
-    private void LoadPartners()
+    private async Task LoadPartners()
     {
-        ClearTip();
-        if (loaded) return;
-        loaded = true;
         var live = RunCheckpoints.Require(run);
-        var records = live.Comparison.ToJson();
-        var liveEvidence = new JsonObject { ["seedline_comparison"] = records };
+        var records = live.Comparison.Records;
         var mods = run.Modifiers.Select(m => m.ToSerializable()).ToList();
         var setup = new RunComparisonData.Setup(true, 1, run.Players[0].Character.Id.ToString(), run.Rng.StringSeed, true,
             run.AscensionLevel, RunComparisonData.BuildFromRecords(records),
             JsonSerializer.SerializeToNode(mods, JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
-        foreach (var saved in RunComparisonScreen.LocalHistories())
+        void Add(SavedRun saved)
         {
-            if ((string?)saved.Records?["run_id"] == live.RunId.ToString() || RunComparisonData.Problems(setup, saved.Setup).Length != 0) continue;
+            if (saved.History.Seed != setup.Seed || (string?)saved.Records?["run_id"] == live.RunId.ToString()) return;
+            var candidate = saved.Setup;
+            if (RunComparisonData.Problems(setup, candidate).Length != 0) return;
             var label = PartnerLabel(saved);
-            if (!setup.Build.Complete || !saved.Setup.Build.Complete) label += " · " + Comparison("Game build unverified");
-            var versions = RunComparisonData.MismatchedVersions(liveEvidence, saved.Json);
+            if (!setup.Build.Complete || !candidate.Build.Complete) label += " · " + Comparison("Game build unverified");
+            var versions = RunComparisonData.MismatchedRecordVersions(records, saved.Records);
             if (versions != null) label += " · " + Comparison("Seedline version mismatch ({0})", versions);
             partners.Add((saved, label));
+        }
+        if (replaySource != null) Add(replaySource);
+        var tree = GetTree();
+        foreach (var file in SaveManager.Instance.GetAllRunHistoryNames().OrderDescending(StringComparer.Ordinal).Take(RecentHistoryLimit))
+        {
+            if (replaySource != null && file == $"{replaySource.History.StartTime}.run") continue;
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            if (!IsInstanceValid(this) || !IsInsideTree()) return;
+            if (SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } h } && RunComparisonScreen.CanInspect(h))
+                Add(new(h));
         }
     }
 
