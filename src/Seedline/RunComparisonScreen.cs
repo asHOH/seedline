@@ -1183,8 +1183,9 @@ internal sealed partial class RunComparisonScreen
             image.LoadPngFromBuffer(bytes);
             return new TextureRect
             {
+                Name = name,
                 Texture = ImageTexture.CreateFromImage(image),
-                CustomMinimumSize = new(70, height),
+                CustomMinimumSize = new(64, height),
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
@@ -1194,29 +1195,35 @@ internal sealed partial class RunComparisonScreen
 
         private static void Postfix(NRunHistory __instance)
         {
-            var button = __instance.FindChildren("*", "", true, false).OfType<NShareButton>().Single();
+            __instance.GetNode<NShareButton>("ShareButton").Hide();
+            var button = GD.Load<PackedScene>("res://scenes/ui/confirm_button.tscn").Instantiate<NConfirmButton>();
             button.Name = "CompareSeedlineRuns";
-            button.OffsetLeft -= 192;
-            button.OffsetTop -= 16;
-            button.PivotOffset = button.Size;
-            button.Resized += () => button.PivotOffset = button.Size;
-            button.Scale *= 1.2f;
-            var row = button.GetNode<HBoxContainer>("LabelContainer/HBoxContainer");
-            row.GetNode<Control>("Icon").Hide();
-            row.AddThemeConstantOverride("separation", 4);
-            var inspect = Emblem("door-maker", 54);
-            row.AddChild(inspect);
-            row.MoveChild(inspect, 0);
-            row.AddChild(Emblem("punch-off", 50));
-            button.GetNode<MegaLabel>("%Label").AddThemeFontSizeOverride("font_size", 26);
-            button.GetNode<Control>("TextureRect").Hide(); // Native not-implemented slash.
-            var image = button.GetNode<Control>("ButtonImage");
-            var restingTint = new Color("285b3b");
-            image.Modulate = restingTint;
-            button.GetNode<Control>("LabelContainer").Modulate = Colors.White;
-            button.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => image.Modulate = new Color("387b51")));
-            button.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => image.Modulate = restingTint));
+            // Confirm derives its resting position from OffsetRight. Widen toward the inside of the screen.
+            const int extraWidth = 240;
+            button.OffsetRight += extraWidth;
+            button.PivotOffset += new Vector2(extraWidth, 0);
+            button.OverrideHotkeys([]);
             button.Hide();
+            __instance.AddChild(button);
+
+            foreach (var layer in new[] { "Shadow", "Image", "Outline" })
+                button.GetNode<TextureRect>(layer).StretchMode = TextureRect.StretchModeEnum.Scale;
+            button.GetNode<Control>("Image/Icon").Hide();
+            button.GetNode<Control>("Image").SelfModulate = new Color(.8f, 1.3f, .75f);
+
+            var row = Row(4);
+            row.Name = "Contents";
+            row.MouseFilter = Control.MouseFilterEnum.Ignore;
+            row.Alignment = BoxContainer.AlignmentMode.Center;
+            row.Position = new(36, 0);
+            row.Size = new(356, button.Size.Y);
+            button.AddChild(row);
+            row.AddChild(Emblem("door-maker", 54));
+            var caption = Text(Comparison("Inspect / compare"), 24, new Color("fff6e2"));
+            caption.Name = "Caption";
+            row.AddChild(caption);
+            row.AddChild(Emblem("punch-off", 50));
+            button.AccessibilityName = caption.Text;
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
@@ -1244,13 +1251,12 @@ internal sealed partial class RunComparisonScreen
     {
         private static void Postfix(NRunHistory __instance, RunHistory history)
         {
-            var button = __instance.FindChild("CompareSeedlineRuns", true, false) as NShareButton;
+            var button = __instance.GetNodeOrNull<NConfirmButton>("CompareSeedlineRuns");
             if (button == null) return;
             button.Visible = CanInspect(history);
+            button.SetEnabled(button.Visible);
             if (!button.Visible) return;
             catalogs.GetValue(__instance, _ => new()).Selected = history;
-            button.GetNode<MegaLabel>("%Label").SetTextAutoSize(Comparison("Inspect / compare"));
-            button.Enable();
         }
     }
 }

@@ -109,7 +109,8 @@ public static class Probe
         {
             await NGame.Instance!.GameStartupComplete;
             if (manual) PlaceInspectionWindow(Tree.Root);
-            await Delay(1);
+            // The main menu fades in over two seconds of game time, not wall time.
+            await Tree.ToSignal(Tree.CreateTimer(2.1), SceneTreeTimer.SignalName.Timeout);
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
             var before = files.ToDictionary(f => f, File.ReadAllText);
@@ -126,13 +127,7 @@ public static class Probe
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
             var openTime = Stopwatch.GetElapsedTime(opened);
             await Delay(2);
-            if (!manual)
-            {
-                AttachCaptureViewport(history);
-                Move(new(20, 20));
-                await Delay(.2);
-            }
-            var button = Descendants(history).OfType<NShareButton>().Single();
+            var button = history.GetNode<NConfirmButton>("CompareSeedlineRuns");
             if (scenario == "large-profile")
             {
                 Check(!button.IsVisibleInTree() && Reads() == historyReads + 1, $"opening a 100-history profile on a vanilla run loads just that run ({openTime.TotalMilliseconds:F0} ms)");
@@ -146,13 +141,30 @@ public static class Probe
             var chinese = language is "zhs" or "zht";
             string Local(string english, string simplified, string traditional) =>
                 language switch { "zhs" => simplified, "zht" => traditional, _ => english };
-            Check(button.Name == "CompareSeedlineRuns" && button.GetNode("%Label").Get("text").AsString() == Local("Inspect / compare", "细看 / 对比", "細看 / 對比"), "comparison reuses the native Share button and label");
-            Check(!button.GetNode<Control>("TextureRect").Visible && button.GetNode<Control>("ButtonImage").Modulate == new Color("285b3b") && button.GetNode<Control>("LabelContainer").Modulate == Colors.White, "comparison entry uses a green native button with no disabled slash");
-            Check(!button.GetNode<Control>("LabelContainer/HBoxContainer/Icon").Visible && button.Size.X >= 240 && button.Size.Y >= 70, "comparison entry enlarged and share arrow removed");
-            Check(button.Scale.IsEqualApprox(Vector2.One * 1.2f) && button.PivotOffset.IsEqualApprox(button.Size),
-                "the comparison button and label scale up 20% from the bottom right");
+            var caption = button.GetNode<Label>("Contents/Caption");
+            Check(caption.Text == Local("Inspect / compare", "细看 / 对比", "細看 / 對比") && button.AccessibilityName == caption.Text,
+                "history entry names its action in the selected language");
             if (!manual) await Screenshot("history-entry");
-            button.ForceClick();
+            var entryRect = button.GetGlobalRect();
+            var backRect = history.GetNode<NBackButton>("BackButton").GetGlobalRect();
+            var viewport = history.GetViewportRect();
+            Check(Mathf.IsEqualApprox(entryRect.Position.Y, backRect.Position.Y) && Mathf.IsEqualApprox(entryRect.Size.Y, backRect.Size.Y) &&
+                entryRect.HasPoint(new(viewport.End.X - 1, backRect.GetCenter().Y)), $"history entry meets the right edge opposite Back (entry {entryRect}, Back {backRect}, viewport {viewport})");
+            var row = button.GetNode<HBoxContainer>("Contents");
+            Check(row.GetChildren().Select(n => n.Name.ToString()).SequenceEqual(new[] { "door-maker", "Caption", "punch-off" }) &&
+                row.GetChildren().Cast<Control>().All(c => c.IsVisibleInTree() && viewport.Encloses(c.GetGlobalRect())) &&
+                !button.GetNode<Control>("Image/Icon").Visible, "both emblems flank the localized label on screen without the tick");
+            if (manual) button.ForceClick();
+            else
+            {
+                AttachCaptureViewport(history);
+                await Delay(.2);
+                var edge = new Vector2(viewport.End.X - 1, backRect.GetCenter().Y);
+                Move(edge);
+                await Delay(.2);
+                Check(button.GetNode<Control>("Outline").Modulate.A > .9f, "hovering at the screen edge lights the native outline");
+                Click(edge);
+            }
             await Delay(2);
             var screen = history.GetNode<Control>("SeedlineComparison");
             if (!manual) Move(new(20, 20));
@@ -922,7 +934,7 @@ public static class Probe
         {
             if (history.GetNodeOrNull<Control>("SeedlineComparison") == null)
             {
-                Descendants(history).OfType<NShareButton>().Single().ForceClick();
+                history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
                 await Delay(.5);
                 var picks = Descendants(history.GetNode("SeedlineComparison")).OfType<RunPicker>().ToArray();
                 picks.Single(c => c.Name == "LeftRun").Select(1);
