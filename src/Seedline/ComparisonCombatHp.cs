@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
@@ -62,7 +63,7 @@ internal static class ComparisonCombatHp
         }
     }
 
-    [HarmonyPatch(typeof(CombatManager), nameof(CombatManager.Reset))]
+    [HarmonyPatch(typeof(CombatManager), "CancelCombat")]
     private static class Cleanup
     {
         private static void Prefix()
@@ -113,6 +114,7 @@ internal static class ComparisonCombatHp
             if (type == loseMaxHpContinuation) return source.Value;
             while (type?.DeclaringType != null && !typeof(AbstractModel).IsAssignableFrom(type)) type = type.DeclaringType;
             if (type == null || type == typeof(CreatureCmd)) continue;
+            if (type == typeof(AttackCommand)) return source.Value;
             if (!type.IsAbstract && typeof(AbstractModel).IsAssignableFrom(type)) return ModelDb.GetId(type).ToString();
             if (type.Assembly == typeof(CreatureCmd).Assembly) break;
         }
@@ -122,12 +124,30 @@ internal static class ComparisonCombatHp
     [HarmonyPatch]
     private static class Damage
     {
-        private static IEnumerable<MethodBase> TargetMethods() =>
-        [
-            AccessTools.GetDeclaredMethods(typeof(CreatureCmd)).Single(m => m.Name == nameof(CreatureCmd.Damage) &&
-                m.GetParameters().Length == 8 && m.GetParameters()[1].ParameterType == typeof(IEnumerable<Creature>)),
-            AccessTools.Method(typeof(CreatureCmd), nameof(CreatureCmd.LoseMaxHp))
-        ];
+        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(AccessTools.GetDeclaredMethods(typeof(CreatureCmd))
+            .Single(m => m.Name == nameof(CreatureCmd.Damage) && m.GetParameters()[1].ParameterType == typeof(IEnumerable<DamageTargetData>)));
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
+        {
+            foreach (var field in new[] { "<>1__state", "choiceContext", "cardSource" })
+            {
+                yield return new(OpCodes.Ldarg_0);
+                yield return new(OpCodes.Ldfld, AccessTools.Field(__originalMethod.DeclaringType, field));
+            }
+            yield return CodeInstruction.Call(typeof(Damage), nameof(Begin));
+            foreach (var instruction in instructions) yield return instruction;
+        }
+
+        // Bind once inside the async operation so later continuations inherit the cause, not the resuming caller's.
+        private static void Begin(int state, PlayerChoiceContext context, CardModel? card)
+        {
+            if (state == -1 && fight?.Losses != null) source.Value = Cause(card, context);
+        }
+    }
+
+    [HarmonyPatch(typeof(CreatureCmd), nameof(CreatureCmd.LoseMaxHp))]
+    private static class LoseMaxHp
+    {
         private static void Prefix(PlayerChoiceContext choiceContext, CardModel? cardSource, out JsonNode? __state)
         {
             __state = source.Value;

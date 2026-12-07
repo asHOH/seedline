@@ -7,11 +7,11 @@ namespace Seedline;
 
 internal static class RewardPatches
 {
-    internal static MethodInfo AsyncMethod(Type type, string name, Type[]? parameters = null)
-    {
-        var method = AccessTools.Method(type, name, parameters);
-        return AccessTools.Method(method.GetCustomAttribute<AsyncStateMachineAttribute>()!.StateMachineType, "MoveNext");
-    }
+    internal static MethodInfo AsyncMethod(Type type, string name, Type[]? parameters = null) =>
+        AsyncMethod(AccessTools.Method(type, name, parameters));
+
+    internal static MethodInfo AsyncMethod(MethodInfo method) =>
+        AccessTools.Method(method.GetCustomAttribute<AsyncStateMachineAttribute>()!.StateMachineType, "MoveNext");
 
     internal static IEnumerable<CodeInstruction> Replace(IEnumerable<CodeInstruction> instructions,
         Func<MethodInfo, bool> match, MethodInfo replacement, int expected = 1)

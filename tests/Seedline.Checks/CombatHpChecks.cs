@@ -99,6 +99,8 @@ public static partial class Checks
             JsonNode.DeepEquals(Record(), RunCheckpoints.Require(restored).Comparison.ToHistory(Guid.NewGuid(), 1)["combat_hp_loss"]![0]),
             "entry rollback discards combat losses and the later checkpoint carries them into history");
         RunManager.Instance.CleanUp();
+        var oldCreature = creature;
+        var previousTurns = Record()["turns"]!.ToJsonString();
 
         foreach (var abandon in new[] { false, true })
         {
@@ -110,6 +112,8 @@ public static partial class Checks
             creature = run.Players[0].Creature;
             await Hook.BeforeCombatStart(run, combat);
             await Hook.BeforeSideTurnStart(combat, CombatSide.Player, [creature]);
+            oldCreature.SetCurrentHpInternal(oldCreature.CurrentHp - 1);
+            Assert(Record()["turns"]!.ToJsonString() == previousTurns, "ending combat detaches its HP recorder before the next fight");
             var hp = creature.CurrentHp;
             if (abandon)
                 await (Task)AccessTools.Method(typeof(RunManager), "AbandonInternal").Invoke(RunManager.Instance, null)!;

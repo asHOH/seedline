@@ -9,9 +9,9 @@ namespace Seedline.Checks;
 internal static class CombatFixture
 {
     // Standard single-player Axebots setup, without room-entry or turn-start hooks.
-    internal static CombatState CreateActiveCombat(RunState run)
+    internal static CombatState CreateActiveCombat(RunState run, EncounterModel? encounter = null)
     {
-        var combat = new CombatState(ModelDb.Encounter<AxebotsNormal>().ToMutable(), run);
+        var combat = new CombatState((encounter ?? ModelDb.Encounter<AxebotsNormal>()).ToMutable(), run);
         combat.AddPlayer(run.Players[0]);
         combat.Encounter!.GenerateMonstersWithSlots(run);
         foreach (var (monster, slot) in combat.Encounter.MonstersWithSlots)

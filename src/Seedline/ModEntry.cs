@@ -1,4 +1,5 @@
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Debug;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Logging;
@@ -49,7 +50,9 @@ public static class ModEntry
                 harmony.CreateClassProcessor(patch).Patch();
             PrecompiledCallers.Refresh(harmony,
                 AccessTools.Method(typeof(Player), nameof(Player.PopulateCombatState)),
-                AccessTools.Method(typeof(TreasureRoom), nameof(TreasureRoom.Exit)));
+                AccessTools.Method(typeof(TreasureRoom), nameof(TreasureRoom.Exit)),
+                RewardPatches.AsyncMethod(AccessTools.GetDeclaredMethods(typeof(CombatManager))
+                    .Single(m => m.Name == "EndCombatInternal" && m.GetParameters().Length == 1)));
             DecisionTrace.Initialize(() => Path.Combine(Godot.OS.GetUserDataDir(), "logs", "seedline"), () =>
             {
                 var run = RunManager.Instance.DebugOnlyGetState();
