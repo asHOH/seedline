@@ -40,6 +40,7 @@ public static class ModEntry
         var harmony = new Harmony(Id);
         try
         {
+            PotionRewards.PatchFactory(harmony);
             // Install choice entry points before rewritten callers can inline their original async stubs.
             foreach (var patch in typeof(ModEntry).Assembly.GetTypes().Where(t => t.IsDefined(typeof(HarmonyPatch), false))
                 .OrderByDescending(t => CombatRouting.IsChoicePatch(t) || DeckRouting.IsChoicePatch(t)))

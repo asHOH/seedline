@@ -39,6 +39,7 @@ try {
         param($scripts, $gameDir)
         $ErrorActionPreference = 'Stop'
         & (Join-Path $scripts 'check-game.ps1') -GameDir $gameDir
+        & (Join-Path $scripts 'check-game.ps1') -GameDir $gameDir -PrewarmPotions
     }
     foreach ($mod in 'HextechRunes', 'CardAscension') {
         foreach ($order in 'Before', 'After', 'Disabled') {

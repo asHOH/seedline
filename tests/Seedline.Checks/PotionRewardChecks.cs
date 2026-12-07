@@ -20,6 +20,8 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static int singlePotionCalls;
+
     private static void CheckRandomPotionOffers()
     {
         RunManager.Instance.CleanUp();
@@ -33,11 +35,11 @@ public static partial class Checks
         var bypasses = DecisionRecords(bypass).Length;
         var replacements = DecisionRecords(replaced).Length;
         var patch = new Harmony("Seedline.Checks.PotionRewardOverride");
-        var populate = AccessTools.Method(typeof(PotionReward), nameof(PotionReward.Populate));
+        var factory = AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionOutOfCombat));
         try
         {
-            patch.Patch(AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionOutOfCombat)),
-                prefix: new HarmonyMethod(typeof(Checks), nameof(UnexpectedPotionFactoryCall)));
+            singlePotionCalls = 0;
+            patch.Patch(factory, prefix: new HarmonyMethod(typeof(Checks), nameof(CountSinglePotionCall)));
             foreach (var id in new[] { "FLEX_POTION", "GIGANTIFICATION_POTION" })
             {
                 var reward = new PotionReward(player);
@@ -51,41 +53,54 @@ public static partial class Checks
             var fixedPotion = ModelDb.Potion<FirePotion>().ToMutable();
             var fixedReward = new PotionReward(fixedPotion, player);
             fixedReward.Populate();
-            Assert(ReferenceEquals(fixedReward.Potion, fixedPotion) && random.Position(generic) == 2 &&
+            Assert(singlePotionCalls == 2 && ReferenceEquals(fixedReward.Potion, fixedPotion) && random.Position(generic) == 2 &&
                 vanilla.Equals(player.PlayerRng.Rewards.ToSerializable()) && DecisionRecords(bypass).Length == bypasses &&
-                DecisionRecords(replaced).Length == replacements, "valid, fixed and repeated offers report no potion anomaly");
+                DecisionRecords(replaced).Length == replacements, "only new random offers invoke public factory hooks, without potion anomalies");
 
-            var overrideFactory = AccessTools.Method(typeof(Checks), nameof(OverridePotionFactory));
-            patch.Patch(populate, transpiler: new HarmonyMethod(overrideFactory));
+            var overrideFactory = AccessTools.Method(typeof(Checks), nameof(SkipPotionDraw));
+            patch.Patch(factory, prefix: new HarmonyMethod(overrideFactory));
             new PotionReward(player).Populate();
             var record = LastDecisionRecord(bypass)["data"]!;
             Assert(DecisionRecords(bypass).Length == bypasses + 1 && (string?)record["identity"] == "FLEX_POTION" &&
                 record["address"] == null && (string?)record["observedAddress"] == RandomAddress.For("potion identity", "generic", "Common").At(0).Key &&
                 random.Position(generic) == 2, "a bypassed reward reports its inherited entry separately from its missing draw");
-            patch.Unpatch(populate, overrideFactory);
+            patch.Unpatch(factory, overrideFactory);
 
-            patch.Patch(populate, postfix: new HarmonyMethod(typeof(Checks), nameof(ReplaceOfferedPotion)));
+            var replace = AccessTools.Method(typeof(Checks), nameof(ReplaceFactoryPotion));
+            patch.Patch(factory, postfix: new HarmonyMethod(replace));
             new PotionReward(player).Populate();
             var mismatch = LastDecisionRecord(replaced)["data"]!;
             Assert(DecisionRecords(replaced).Length == replacements + 1 && (string?)mismatch["identity"] == "FLEX_POTION" &&
                 (string?)mismatch["address"] != null && (string?)mismatch["expected"] != "FLEX_POTION" &&
                 random.Position(generic) == 3, "a replaced potion reports the original draw and final offer");
+            patch.Unpatch(factory, replace);
+
+            patch.Patch(factory, prefix: new HarmonyMethod(typeof(Checks), nameof(OfferSecondPotion)));
+            var extra = new PotionReward(player);
+            extra.Populate();
+            mismatch = LastDecisionRecord(replaced)["data"]!;
+            Assert(DecisionRecords(replaced).Length == replacements + 2 && (string?)mismatch["drawCount"] == "2" &&
+                (string?)mismatch["identity"] == extra.Potion!.Id.Entry && (string?)mismatch["expected"] != extra.Potion.Id.Entry &&
+                random.Position(generic) == 5, "a hook offering its second draw preserves the offer and reports both draws consumed");
         }
         finally { patch.UnpatchAll(patch.Id); }
     }
 
-    private static void UnexpectedPotionFactoryCall() =>
-        throw new InvalidOperationException("PotionReward.Populate delegated to the vanilla single-potion wrapper.");
+    private static void CountSinglePotionCall() => singlePotionCalls++;
 
-    private static IEnumerable<CodeInstruction> OverridePotionFactory(IEnumerable<CodeInstruction> instructions) =>
-        instructions.MethodReplacer(AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionOutOfCombat)),
-            AccessTools.Method(typeof(Checks), nameof(OldFlexPotion)));
+    private static bool SkipPotionDraw(ref PotionModel __result)
+    {
+        __result = ModelDb.Potion<FlexPotion>();
+        return false;
+    }
 
-    private static PotionModel OldFlexPotion(Player player, Rng rng, IEnumerable<PotionModel>? blacklist) => ModelDb.Potion<FlexPotion>();
+    private static void ReplaceFactoryPotion(ref PotionModel __result) => __result = ModelDb.Potion<FlexPotion>();
 
-    private static void ReplaceOfferedPotion(PotionReward __instance) =>
-        AccessTools.PropertySetter(typeof(PotionReward), nameof(PotionReward.Potion))
-            .Invoke(__instance, [ModelDb.Potion<FlexPotion>().ToMutable()]);
+    private static bool OfferSecondPotion(Player player, Rng rng, IEnumerable<PotionModel>? blacklist, ref PotionModel __result)
+    {
+        __result = PotionFactory.CreateRandomPotionsOutOfCombat(player, 2, rng, blacklist).Last();
+        return false;
+    }
 
     private static async Task CheckPotionRewardPolicies()
     {

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Merchant;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Commands;
@@ -47,6 +48,8 @@ public static partial class Checks
             Assert(shop.CardEntries.Select(e => e.CreationResult!.Card.Id).Distinct().Count() == 7 &&
                 shop.CharacterCardEntries.Count(e => e.IsOnSale) == 1 && shop.PotionEntries.Select(e => e.Model!.Id).Distinct().Count() == 3,
                 "shop generates seven distinct cards, one sale and three distinct potions");
+            Assert(state.Random.Position(RandomAddress.For("potion rarity", "shop", "standard")) == 3 &&
+                shop.PotionEntries.All(e => RewardEntries.Find(e.Model!) != null), "all three initial shop potions carry addressed draws");
             Assert(state.Random.Position(RandomAddress.For("relic rarity", "generic")) == beforeShop &&
                 state.Random.Position(RandomAddress.For("relic rarity", "shop")) == 2,
                 "initial shop relic rarity leaves generic rewards unchanged");
@@ -63,9 +66,21 @@ public static partial class Checks
                 state.Random.Position(RandomAddress.For("potion rarity", "Courier", "standard")) == 1 &&
                 state.Random.Position(RandomAddress.For("potion rarity", "shop", "standard")) == 3,
                 "Courier potion restocking has an independent source");
+            var shopRng = player.PlayerRng.Shops.ToSerializable();
+            var slot = (MerchantPotionEntry)AccessTools.Constructor(typeof(MerchantPotionEntry), [typeof(Player)]).Invoke([player]);
+            Assert(slot.Model != null && RewardEntries.Find(slot.Model) != null &&
+                state.Random.Position(RandomAddress.For("potion rarity", "Courier", "standard")) == 2 &&
+                shopRng.Equals(player.PlayerRng.Shops.ToSerializable()), "a random merchant slot uses the Courier draw outside initial setup");
             var snapshot = RunManager.Instance.ToSave(null);
             var bytes = RunCheckpoints.Encode(snapshot);
-            var expected = PotionFactory.CreateRandomPotionOutOfCombat(player, player.PlayerRng.Rewards).Id;
+            var vanillaRewards = player.PlayerRng.Rewards.ToSerializable();
+            // Enter the prepared wrapper itself; this checking method must not inline a fresh copy.
+            var factory = AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionOutOfCombat));
+            var direct = (PotionModel)factory.Invoke(null, [player, player.PlayerRng.Rewards, null])!;
+            var expected = direct.Id;
+            Assert(RewardEntries.Find(direct)?.Address == RandomAddress.For("potion identity", "generic", direct.Rarity.ToString()).At(0).Key &&
+                state.Random.Position(RandomAddress.For("potion rarity", "generic", "standard")) == 1 &&
+                vanillaRewards.Equals(player.PlayerRng.Rewards.ToSerializable()), "direct single-potion calls consume one generic draw and no vanilla RNG");
             var relic = RelicFactory.PullNextRelicForRewardFromFront(player).Id;
             Assert(RunCheckpoints.Encode(snapshot).SequenceEqual(bytes), "reward supply mutation leaves captured checkpoint isolated");
             var decoded = RunCheckpoints.Decode(Encoding.UTF8.GetString(bytes), snapshot.SchemaVersion);
