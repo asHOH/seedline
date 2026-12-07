@@ -139,6 +139,9 @@ public static partial class Probe
             var openTime = Stopwatch.GetElapsedTime(opened);
             await Delay(2);
             var button = history.GetNode<NConfirmButton>("CompareSeedlineRuns");
+            // Measure resting banners even if the desktop pointer started over one.
+            Move(new(20, 20));
+            await Delay(.6);
             if (scenario == "large-profile")
             {
                 Check(!button.IsVisibleInTree() && HistoryReads() == historyReads + 1, $"opening a 100-history profile on a vanilla run loads just that run ({openTime.TotalMilliseconds:F0} ms)");
@@ -175,7 +178,8 @@ public static partial class Probe
                 slash.GetThemeFontSize("font_size") < inspectWord.GetThemeFontSize("font_size") &&
                 slash.GetThemeColor("font_color").S < .01f, $"subdued separator shares its centerline with the replay caption (offset {centerOffset})");
             Check(replay.IsVisibleInTree() && replay.AccessibilityName == Local("Play again", "复盘", "復盤") &&
-                replayRect.Position.Y - entryRect.End.Y is >= 0 and <= 12 && replayRect.Size.X == (chinese ? 286 : 300) && entryRect.Size.X == 390 &&
+                replayRect.Position.Y - entryRect.End.Y is >= 0 and <= 12 &&
+                Mathf.IsEqualApprox(replayRect.Size.X, chinese ? 286 : 300) && Mathf.IsEqualApprox(entryRect.Size.X, 390) &&
                 replayRect.Size.X < entryRect.Size.X &&
                 Mathf.IsEqualApprox(entryRect.End.X, replayRect.End.X), $"replay is narrower and below Inspect / compare ({entryRect}, {replayRect})");
             var reboot = replay.GetNode<NCard>("Image/RebootArt/CardRender/Reboot");
@@ -384,7 +388,7 @@ public static partial class Probe
                 await Finish(history); return;
             }
             int leftIndex = scenario == "observations" ? 0 : 1;
-            if (scenario == "double-boss")
+            if (scenario is "double-boss" or "defeat-floor")
             {
                 var fixtureNames = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")?.Split(',');
                 var order = files.Where(f => fixtureNames == null || fixtureNames.Contains(Path.GetFileName(f))).Select(f => JsonNode.Parse(before[f])!.AsObject())
@@ -412,6 +416,8 @@ public static partial class Probe
             {
                 if (scenario == "observations")
                     Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
+                if (scenario is "double-boss" or "defeat-floor")
+                    Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_2_14").GetGlobalRect().GetCenter());
                 if (scenario == "boots-branch") Check(files.Length >= 6, "Winged Boots library includes the other same-seed histories");
                 Check(picks.All(p => !p.Menu.Visible), "inspection opens with both run selectors closed");
                 Check(screen.IsVisibleInTree(), "manual comparison visible");
@@ -770,6 +776,11 @@ public static partial class Probe
             {
                 await DoubleBoss(screen, files);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
+                await Finish(history); return;
+            }
+            if (scenario == "defeat-floor")
+            {
+                await CheckDefeatFloor(screen);
                 await Finish(history); return;
             }
             var swap = Descendants(screen).OfType<Button>().Single(c => c.Name == "SwapRuns");
@@ -1283,10 +1294,28 @@ public static partial class Probe
         CheckInventorySlots(screen, records);
         await Screenshot("overview");
         await CheckFrozen(screen);
-        await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_2_14"), "first-boss-hover");
-        Check(Descendants(Tree.Root).OfType<PanelContainer>().Count(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel")) == 2, "first boss hover preserves both histories");
+        await CheckDefeatFloor(screen);
         await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover1_2_15"), "second-boss-hover");
         CheckRoomDetails((records[1], 1, 2, 15));
+    }
+
+    private static async Task CheckDefeatFloor(Control screen)
+    {
+        var all = Descendants(screen).ToArray();
+        var loss = new Color("ff8a84");
+        var summaryFloor = Descendants(all.OfType<RunPicker>().Single(p => p.Name == "LeftRun"))
+            .OfType<Label>().Single(l => l.Text == "48" && l.IsVisibleInTree());
+        Check(summaryFloor.GetThemeColor("font_color") == loss, "the defeated A9 summary shows its final floor in red");
+        await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_2_14"), "first-boss-hover");
+        var panels = Descendants(Tree.Root).OfType<PanelContainer>().Where(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel"))
+            .OrderBy(c => c.Name.ToString()).ToArray();
+        var floorColors = panels.Select(p => Descendants(p).OfType<HBoxContainer>().Single(c => c.Name == "RoomHeader")
+            .GetChild(0).GetChild<Label>(1).GetThemeColor("font_color"));
+        Check(floorColors.SequenceEqual(new[] { loss, new Color("aeb7c4") }), "only the run defeated at Test Subject shows floor 48 in red");
+        var vitals = Descendants(panels[0]).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
+        string[] HpRow(int row) => Descendants(vitals.GetChild(row * vitals.Columns)).OfType<Label>().Select(l => l.Text).Where(s => s != "").ToArray();
+        Check(HpRow(0).SequenceEqual(["63", "/", "80"]) && HpRow(1).SequenceEqual(["−65", "+2"]) && HpRow(2).SequenceEqual(["0"]),
+            "the A9 death preserves Blood Vial healing and the zero-HP exit");
     }
 
     private static async Task BootsCompass(Control screen, string[] files)

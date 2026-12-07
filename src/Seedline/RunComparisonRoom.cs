@@ -58,7 +58,8 @@ internal sealed partial class RunComparisonScreen
         var header = Row(7);
         header.Name = "RoomHeader";
         body.AddChild(header);
-        header.AddChild(RoomMetric("floor", floor.ToString(), "Floor", Muted));
+        var lastFloor = floor == Floors(run.History);
+        header.AddChild(RoomMetric("floor", floor.ToString(), "Floor", lastFloor && run.Defeated ? Loss : Muted));
         var records = run.Json["seedline_comparison"];
         var snapshots = Checkpoints(records, floor).ToArray();
         var combatRoom = point.Rooms.FirstOrDefault(r => r.RoomType.IsCombatRoom());
@@ -108,7 +109,7 @@ internal sealed partial class RunComparisonScreen
         }
         var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
         var player = Owner(run);
-        var finalBoss = run.History.Win && floor == Floors(run.History) && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
+        var finalBoss = run.History.Win && lastFloor && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
         var entry = snapshots.FirstOrDefault(c => c.Kind == "entry").Slots;
         var victory = snapshots.LastOrDefault(c => c.Kind == "victory").Slots;
         var fights = Enumerable.Range(0, point.Rooms.Count).SelectMany(i => AtRoom(records, "combat_hp_loss", act, index, i)).ToArray();
@@ -128,7 +129,7 @@ internal sealed partial class RunComparisonScreen
             .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
         var hpCell = RoomVitals(body, stats, previous, run.History, point, checkpoints, potionChanges);
         if (hpCell != null && fights.Length > 0) HpHistory(body, hpCell, fights, stats.HpHealed);
-        if (floor == Floors(run.History)) UnvisitedCheckpoint(body, records, floor + 1, player, beltBackground);
+        if (lastFloor) UnvisitedCheckpoint(body, records, floor + 1, player, beltBackground);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
             (string?)o["kind"] == "shop" && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "option")).ToArray();
         var menus = Enumerable.Range(0, point.Rooms.Count).SelectMany(room => AtRoom(records, "event_menus", act, index, room)).ToList();

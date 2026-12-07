@@ -177,7 +177,7 @@ internal sealed partial class LiveMapComparison : Control
         };
         var json = JsonSerializer.SerializeToNode(history, JsonSerializationUtility.GetTypeInfo<RunHistory>())!.AsObject();
         json["seedline_comparison"] = RunCheckpoints.Require(run).Comparison.ToJson();
-        return new(history, json);
+        return new(history, json, ongoing: true);
     }
 
     private void Refresh()
