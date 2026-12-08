@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer;
@@ -114,7 +115,8 @@ public static partial class Checks
             Assert(!RunContent.Covers(lobby), $"{mode}: content grant excludes unsupported lobbies");
         }
         lobby.GameMode = GameMode.Standard;
-        var custom = new StartRunLobby(GameMode.Standard, true, new NetSingleplayerGameService(), null!, 1);
+        var launch = new LaunchProbe();
+        var custom = new StartRunLobby(GameMode.Standard, true, new NetSingleplayerGameService(), launch, 1);
         Assert(RunContent.Covers(custom), "custom lobby without modifiers receives the content grant");
         foreach (var type in new[] { typeof(NCharacterSelectScreen), typeof(NDreadScreen) })
             Assert(Harmony.GetPatchInfo(AccessTools.Method(type, "OnEmbarkPressed"))?.Owners.Contains(ModEntry.Id) == true,
@@ -154,6 +156,11 @@ public static partial class Checks
         Assert(tutorialResumed && NModalContainer.Instance.OpenModal == null,
             "first-run tutorial callback can resume Start before its own modal closes");
         screen.QueueFree();
+        custom.Players.Add(lobby.LocalPlayer);
+        custom.SetSeed("ACT1");
+        custom.SetReady(true);
+        Assert(launch.Starts.Single().Acts[0] is Overgrowth && !SaveManager.Instance.Progress.DiscoveredActs.Contains(ModelDb.GetId<Underdocks>()),
+            "ACT1 selects Overgrowth without discovering Underdocks on the profile");
         await CheckSeededStartOptOut(partial);
         await CheckNoticeLocalization();
     }
@@ -212,10 +219,10 @@ public static partial class Checks
             Assert(modal.OpenModal == null && probe.Starts.Count == 0, "random-seed Start ignores right-click");
             seedInput.GrabFocus();
             seedInput.Edit();
-            foreach (var letter in "OPTEDOUT")
+            foreach (var letter in "ACTI")
                 viewport.PushInput(new InputEventKey { Keycode = (Key)letter, Unicode = letter, Pressed = true }, true);
             await game.ToSignal(game.GetTree(), SceneTree.SignalName.ProcessFrame);
-            Assert(seedInput.IsEditing() && seedInput.HasFocus() && lobby.Seed == "OPTEDOUT",
+            Assert(seedInput.IsEditing() && seedInput.HasFocus() && lobby.Seed == "ACTI",
                 $"typing a seed updates the lobby before Start (editing={seedInput.IsEditing()}, focus={seedInput.HasFocus()}, text={seedInput.Text}, seed={lobby.Seed})");
             var outside = Center(button) - new Vector2(0, button.Size.Y + 20);
             MouseButtonAt(outside, MouseButton.Right, true);
@@ -246,12 +253,13 @@ public static partial class Checks
             lobby.SetSeed(null);
             await game.ToSignal(game.GetTree(), SceneTree.SignalName.ProcessFrame);
             Assert(probe.Starts.Count == 0 && RunContent.Covers(lobby), "clearing the seed before deferred confirmation cannot mark or start the lobby");
-            lobby.SetSeed("OPTEDOUT");
+            lobby.SetSeed("ACTI");
             RightClick();
             panel = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
             panel.YesButton.EmitSignal(NClickableControl.SignalName.Released, panel.YesButton);
             await game.ToSignal(game.GetTree(), SceneTree.SignalName.ProcessFrame);
             Assert(probe.Starts.Count == 1 && modal.OpenModal == null && !RunContent.Covers(lobby), "Confirm starts once without the full-content grant");
+            Assert(probe.Starts.Single().Acts[0] is Underdocks, "the same ACT1 seed keeps vanilla Underdocks discovery priority on opt-out");
 
             TestMode.IsOn = true;
             var launch = probe.Starts.Single();
@@ -273,7 +281,7 @@ public static partial class Checks
             var path = RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName);
             var bytes = store.ReadFile(path)!.TrimEnd();
             var json = JsonNode.Parse(bytes)!;
-            Assert((bool?)json[SeededRunOptOut.SavedName] == true && json["seedline"] == null && saved.SerializableRng.Seed == "0PTED0UT",
+            Assert((bool?)json[SeededRunOptOut.SavedName] == true && json["seedline"] == null && saved.SerializableRng.Seed == "ACT1",
                 "ordinary seeded save records the opt-out, not a Seedline checkpoint");
             json[SeededRunOptOut.SavedName] = false;
             store.WriteFile(path, json.ToJsonString());

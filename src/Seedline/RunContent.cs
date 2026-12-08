@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using Godot;
 using HarmonyLib;
@@ -96,6 +97,19 @@ internal static class LobbyContentPatch
         if (RunContent.Covers(__instance))
             __result = UnlockState.all;
     }
+}
+
+[HarmonyPatch(typeof(StartRunLobby), "BeginRunLocally")]
+internal static class LobbyActSelectionPatch
+{
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+        // GetRandomList's multiplayer flag skips local act discovery. Keep its normal seeded draw and unlock filtering.
+        new CodeMatcher(instructions)
+            .MatchStartForward(new CodeMatch(OpCodes.Call, AccessTools.Method(typeof(ActModel), nameof(ActModel.GetRandomList))))
+            .ThrowIfInvalid("Expected the lobby act selection call.")
+            .Insert(new CodeInstruction(OpCodes.Ldarg_0), CodeInstruction.Call(typeof(RunContent), nameof(RunContent.Covers)),
+                new CodeInstruction(OpCodes.Or))
+            .InstructionEnumeration();
 }
 
 [HarmonyPatch]
