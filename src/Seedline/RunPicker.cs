@@ -8,13 +8,13 @@ internal sealed partial class RunPicker : Button
     internal ScrollContainer Scroll { get; } = new() { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
     internal VBoxContainer Rows { get; } = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
     private Button? selectedRow;
-    internal bool HasNavigated { get; private set; }
+    private bool hasNavigated;
 
     public RunPicker()
     {
         Menu.AddChild(Scroll);
         Scroll.AddChild(Rows);
-        Scroll.GetVScrollBar().ValueChanged += _ => HasNavigated = true;
+        Scroll.GetVScrollBar().ValueChanged += _ => hasNavigated = true;
         Menu.Hidden += () =>
         {
             selectedRow = null;
@@ -38,7 +38,7 @@ internal sealed partial class RunPicker : Button
         Menu.GlobalPosition = new(Math.Clamp(GlobalPosition.X, bounds.Position.X, Math.Max(bounds.Position.X, bounds.End.X - width)),
             GlobalPosition.Y + Size.Y);
         Menu.MoveToFront();
-        if (!Menu.Visible) HasNavigated = false;
+        if (!Menu.Visible) hasNavigated = false;
         Menu.Show();
         if (revealSelection && selectedRow is { } active) RevealAfterLayout(active);
     }
@@ -48,7 +48,7 @@ internal sealed partial class RunPicker : Button
         // Newly appended rows do not have their final scroll coordinates yet.
         var tree = GetTree();
         await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-        if (GodotObject.IsInstanceValid(Menu) && Menu.IsVisibleInTree() && selectedRow == active && !HasNavigated)
+        if (GodotObject.IsInstanceValid(Menu) && Menu.IsVisibleInTree() && selectedRow == active && !hasNavigated)
             Scroll.EnsureControlVisible(active);
     }
     internal int Selected { get; private set; }

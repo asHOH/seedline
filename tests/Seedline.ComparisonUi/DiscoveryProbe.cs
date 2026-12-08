@@ -88,13 +88,13 @@ public static partial class Probe
         var search = (Label)screen.FindChild("HistorySearch", true, false)!;
         var partner = (RunPicker)screen.FindChild("RightRun", true, false)!;
         while (search.Visible) await Draw();
-        var reads = HistoryReads() - firstRead;
         Check((partner.Selected < 0) == none, none ? "no match leaves single-run inspection" : "newest eligible partner selected");
-        if (!late && !none) Check(reads == 1, "early match stops after one additional history");
-        else Check(reads == fileCount - 1 + (interrupt ? 2 : 0), $"scan reads each file once plus native history browsing ({reads})");
+        if (late || none)
+        {
+            var reads = HistoryReads() - firstRead;
+            Check(reads == fileCount - 1 + (interrupt ? 2 : 0), $"scan reads each file once plus native history browsing ({reads})");
+        }
         Check(longest < 2000, $"worst frame {longest:F0} ms through settled view ({clock.Elapsed.TotalMilliseconds:F0} ms total)");
-        if (small) await CheckAppendedSelection(screen);
-        await Screenshot("discovery-settled");
         Write("passed");
         Tree.Quit();
     }
@@ -105,23 +105,23 @@ public static partial class Probe
         screen.AddChild(picker);
         screen.AddChild(picker.Menu);
         picker.Select(24);
-        for (var i = 0; i < 30; i++)
+        foreach (var scrollFirst in new[] { false, true })
         {
-            picker.AddOption(i, $"Run {i}", false, Colors.White);
-            if (i == 12)
-            {
-                picker.OpenMenu(160);
-                await Delay(.1);
-            }
-            if (i == 24) picker.OpenMenu(160);
+            for (var i = 0; i < 12; i++) picker.AddOption(i, $"Run {i}", false, Colors.White);
+            picker.OpenMenu(160);
+            await Delay(.1);
+            if (scrollFirst) picker.Scroll.ScrollVertical = 60;
+            for (var i = 12; i <= 24; i++) picker.AddOption(i, $"Run {i}", false, Colors.White);
+            picker.OpenMenu(160);
+            await Delay(.15);
+            var active = picker.Rows.GetChild<Button>(24);
+            var visible = picker.Scroll.GetGlobalRect().Intersects(active.GetGlobalRect());
+            if (scrollFirst)
+                Check(!visible && picker.Scroll.ScrollVertical == 60, "appending the selected row preserves the player's scroll position");
+            else
+                Check(visible, "late selected row revealed after layout");
+            picker.Menu.Hide();
         }
-        await Delay(.15);
-        var active = picker.Rows.GetChild<Button>(24);
-        Check(picker.Scroll.GetGlobalRect().Intersects(active.GetGlobalRect()), "late selected row revealed after layout");
-        picker.Scroll.ScrollVertical = 0;
-        picker.OpenMenu(160, revealSelection: false);
-        await Delay(.1);
-        Check(picker.Scroll.ScrollVertical == 0, "further appends do not pull the player back to the selected row");
         picker.Menu.QueueFree();
         picker.QueueFree();
     }

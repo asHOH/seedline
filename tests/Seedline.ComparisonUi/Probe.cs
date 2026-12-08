@@ -300,8 +300,10 @@ public static partial class Probe
             if (scenario == "large-profile")
             {
                 var afterOpen = HistoryReads();
-                Check(afterOpen <= historyReads + fixtureCount + 1 && picks.Single(p => p.Name == "RightRun").Selected == 1,
-                    "opening comparison selects the newest eligible partner without redundant history loads");
+                // Two native browsing reads, then discovery reads the newer vanilla run and the partner.
+                Check(afterOpen == historyReads + 4 && picks.Single(p => p.Name == "RightRun").Selected == 1,
+                    $"discovery stops at the newest eligible partner without reading the 97 older files ({afterOpen - historyReads} total reads)");
+                await CheckAppendedSelection(screen);
                 screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
                 button.ForceClick(); await Delay(.3);
                 Check(history.HasNode("SeedlineComparison") && HistoryReads() == afterOpen, "reopening comparison in the same visit reuses its catalog");

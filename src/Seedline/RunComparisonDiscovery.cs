@@ -104,7 +104,7 @@ internal sealed partial class RunComparisonScreen
             if (added)
             {
                 menuColumns.Align();
-                picker.OpenMenu(root.Size.Y / 2, revealSelection: reveal && !picker.HasNavigated);
+                picker.OpenMenu(root.Size.Y / 2, revealSelection: reveal);
             }
             FinishSlice(menuCursor < count);
             return;
