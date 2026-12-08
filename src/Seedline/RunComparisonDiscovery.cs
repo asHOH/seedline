@@ -74,7 +74,7 @@ internal sealed partial class RunComparisonScreen
     private readonly Label loading = Text(Comparison("Finding runs…"), 21, Muted);
     private bool rendered, autoPair = true;
     private int menuCursor;
-    private MenuColumns menuColumns = new();
+    private RunPickerRows menuRows = new();
     private static readonly TimeSpan discoveryBudget = TimeSpan.FromMilliseconds(4);
 
     private void Discover()
@@ -93,8 +93,7 @@ internal sealed partial class RunComparisonScreen
                 menuCursor++;
                 if (id >= 0)
                 {
-                    AddHistoryRow(picker, runs[id], id, id == opposite, picker == left ? Gold : Blue,
-                        runs.ElementAtOrDefault(opposite)?.History.GameMode, menuColumns);
+                    menuRows.Add(picker, runs[id], id, id == opposite, picker == left ? Gold : Blue);
                     added = true;
                     reveal |= id == picker.Selected;
                 }
@@ -102,7 +101,7 @@ internal sealed partial class RunComparisonScreen
             }
             if (added)
             {
-                menuColumns.Align();
+                menuRows.Align();
                 picker.OpenMenu(root.Size.Y / 2, revealSelection: reveal);
             }
             FinishSlice(menuCursor < count);

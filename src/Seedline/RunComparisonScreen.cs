@@ -261,7 +261,7 @@ internal sealed partial class RunComparisonScreen
             (picker == left ? right : left).Menu.Hide();
             autoPair = false;
             menuCursor = 0;
-            menuColumns = new();
+            menuRows = new();
             if (picker == right)
                 picker.AddOption(SingleRun, SingleRunLabel, false, accent).AddChild(Text(SingleRunLabel, 22, Muted));
             menuBackdrop.MoveToFront();
@@ -273,36 +273,7 @@ internal sealed partial class RunComparisonScreen
         picker.Menu.Hidden += menuBackdrop.Hide;
         column.AddChild(picker);
         summary.Name = "RunSummary";
-        AttachSummary(picker, summary);
-    }
-
-    internal static void AddHistoryRow(RunPicker picker, SavedRun run, int index, bool disabled, Color accent, GameMode? otherMode, MenuColumns columns, Label? note = null)
-    {
-        var start = LocalStart(run.History);
-        var date = start.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-        var details = picker.AddOption(index, $"{date} · {Result(run.History)}", disabled, accent, note);
-        Control portrait = CharacterIcon(run.History) is { } character ? Icon(character, "") : new Control();
-        portrait.Name = "Character";
-        details.AddChild(portrait);
-        columns.Portrait.Add(portrait);
-        var dateCell = Row(0);
-        dateCell.Name = "RunDate";
-        details.AddChild(dateCell);
-        var year = date[..5]; // Include the separator in the reserved prefix.
-        var color = new Color("ede7d9");
-        var prefix = Text(columns.PreviousDate?.StartsWith(year, StringComparison.Ordinal) == true ? "" : year, 22, color);
-        prefix.Name = "Year";
-        dateCell.AddChild(prefix);
-        columns.AddYear(prefix, start);
-        var day = Text(columns.PreviousDate == date[..10] ? "" : date[5..10], 22, color);
-        day.Name = "MonthDay";
-        dateCell.AddChild(day);
-        columns.Day.Add(day);
-        columns.PreviousDate = date[..10];
-        var timestamp = MenuTime(date[10..], 22, color, columns.Clock);
-        dateCell.AddChild(timestamp);
-        details.AddChild(AscensionBadge(run.History.Ascension.ToString()));
-        Summary(run, otherMode, color, details, columns);
+        picker.AttachSummary(summary);
     }
 
     internal static void StylePicker(RunPicker picker, Color accent)
@@ -326,18 +297,10 @@ internal sealed partial class RunComparisonScreen
         arrow.OffsetBottom = 14;
     }
 
-    private static void AttachSummary(Godot.Button button, HBoxContainer summary)
-    {
-        button.AddChild(summary);
-        void Arrange() => summary.Position = new(button.Size.X - summary.Size.X - 36, (button.Size.Y - summary.Size.Y) / 2);
-        button.Resized += Arrange;
-        summary.Resized += Arrange;
-    }
-
-    private static Texture2D? CharacterIcon(RunHistory run) => run.Players.Count == 1
+    internal static Texture2D? CharacterIcon(RunHistory run) => run.Players.Count == 1
         ? SaveUtil.CharacterOrDeprecated(run.Players[0].Character).IconTexture : null;
 
-    private static Label ResultLabel(RunHistory run) => Text(Result(run), 22, run.Win ? Gain : Loss);
+    internal static Label ResultLabel(RunHistory run) => Text(Result(run), 22, run.Win ? Gain : Loss);
 
     private void Refresh()
     {
@@ -365,6 +328,9 @@ internal sealed partial class RunComparisonScreen
         swap.Visible = b != null;
         screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
         RefreshPickers();
+        var showAscension = b != null && a.History.Ascension != b.History.Ascension;
+        Summary(a, Gold, leftSummary, showAscension: showAscension);
+        if (b != null) Summary(b, Blue, rightSummary, showAscension: showAscension);
         var setup = a.Setup;
         var partner = b?.Setup;
         var problems = partner == null ? [] : RunComparisonData.Problems(setup, partner);
@@ -386,9 +352,6 @@ internal sealed partial class RunComparisonScreen
         if (b != null && RunComparisonData.MismatchedVersions(a.Json, b.Json) is { } versions) shared.AddChild(Text(Comparison("Seedline version mismatch ({0})", versions), 21, Gold));
         if (unverifiedBuild) shared.AddChild(Text(Comparison("Game build unverified"), 21, Gold));
         if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : Comparison("Unknown modifier"))), 21, Muted));
-        var showAscension = b != null && a.History.Ascension != b.History.Ascension;
-        Summary(a, b?.History.GameMode, Gold, leftSummary, showAscension: showAscension);
-        if (b != null) Summary(b, a.History.GameMode, Blue, rightSummary, showAscension: showAscension);
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
             .Select(act => RunComparisonData.RouteColumns(a.Json, b?.Json, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
@@ -505,7 +468,7 @@ internal sealed partial class RunComparisonScreen
 
     private static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
 
-    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, GameMode? otherMode, bool showAscension)
+    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, bool showAscension)
     {
         if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
         var record = run.Records;
@@ -518,7 +481,7 @@ internal sealed partial class RunComparisonScreen
             yield return ("", ReloadLabel(count), "");
         if (showAscension)
             yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");
-        if (otherMode != null && run.History.GameMode != otherMode) yield return ("", Comparison(run.History.GameMode.ToString()), "");
+        if (RunPickerRows.ModeLabel(run.History.GameMode) is { } mode) yield return ("", mode, "");
     }
 
     private void RefreshPickers()
@@ -533,68 +496,24 @@ internal sealed partial class RunComparisonScreen
         void Set(RunPicker picker, RunHistory? history)
         {
             picker.Text = history == null ? SingleRunLabel : FormatDate(history, showYear);
+            picker.AccessibilityName = history == null ? picker.Text : RunPickerRows.AccessibleName(picker.Text, history.GameMode);
             picker.Icon = history == null ? null : CharacterIcon(history);
         }
     }
 
-    internal sealed class MenuColumns
-    {
-        internal string? PreviousDate;
-        internal readonly List<Control> Portrait = [], Day = [], Outcome = [];
-        internal readonly List<Control>[] Clock = [[], []], Duration = [[], [], []];
-        private readonly List<Control> years = [];
-        private readonly DateTime today = DateTime.Today;
-        private bool showYears;
-
-        private readonly Dictionary<List<Control>, (int Count, float Width)> aligned = new();
-
-        internal void AddYear(Label prefix, DateTime start)
-        {
-            if (!showYears && NeedsYear(start, today))
-            {
-                showYears = true;
-                foreach (var earlier in years) earlier.Show();
-            }
-            prefix.Visible = showYears;
-            years.Add(prefix);
-        }
-
-        internal void Align()
-        {
-            List<Control>[] columns = [Portrait, years, Day, .. Clock, Outcome, .. Duration];
-            foreach (var cells in columns)
-            {
-                var (previous, width) = aligned.GetValueOrDefault(cells);
-                var widest = width;
-                for (var i = previous; i < cells.Count; i++)
-                    widest = Math.Max(widest, cells[i].GetCombinedMinimumSize().X);
-                for (var i = widest > width ? 0 : previous; i < cells.Count; i++)
-                    cells[i].CustomMinimumSize = new(widest, cells[i].CustomMinimumSize.Y);
-                aligned[cells] = (cells.Count, widest);
-            }
-        }
-    }
-
-    private static void Summary(SavedRun run, GameMode? otherMode, Color color, HBoxContainer metrics, MenuColumns? columns = null, bool showAscension = false)
+    internal static void Summary(SavedRun run, Color color, HBoxContainer metrics, bool showAscension = false, HBoxContainer? outcome = null, List<Control>[]? duration = null)
     {
         metrics.Visible = true;
-        var outcome = metrics;
-        if (columns != null)
-        {
-            outcome = Row(metrics.GetThemeConstant("separation"));
-            outcome.Name = "Outcome";
-            metrics.AddChild(outcome);
-            columns.Outcome.Add(outcome);
-        }
+        outcome ??= metrics;
         outcome.AddChild(ResultLabel(run.History));
-        foreach (var (icon, value, hint) in SelectorMetrics(run, otherMode, showAscension))
+        foreach (var (icon, value, hint) in SelectorMetrics(run, showAscension))
         {
             Control cell = icon switch
             {
                 "" => Text(value, 22, color),
                 "top_bar_ascension" => AscensionBadge(value),
                 "top_bar_floor" when run.Defeated => Metric(icon, value, hint, Loss),
-                _ => Metric(icon, value, hint, color, icon == "timer_icon" ? columns?.Duration : null)
+                _ => Metric(icon, value, hint, color, icon == "timer_icon" ? duration : null)
             };
             if (icon == "timer_icon") cell.Name = "Duration";
             (icon == "top_bar_floor" ? outcome : metrics).AddChild(cell);
@@ -1040,9 +959,9 @@ internal sealed partial class RunComparisonScreen
         litItems.Clear();
     }
 
-    private static string Result(RunHistory h) => Comparison(h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat");
+    internal static string Result(RunHistory h) => Comparison(h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat");
     private static int Floors(RunHistory h) => h.MapPointHistory.Sum(a => a.Count);
-    private static DateTime LocalStart(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).LocalDateTime;
+    internal static DateTime LocalStart(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).LocalDateTime;
     internal static bool NeedsYear(DateTime start, DateTime today) =>
         start.Year < today.Year && start.Date <= today.AddMonths(-11);
 
@@ -1053,7 +972,7 @@ internal sealed partial class RunComparisonScreen
             CultureInfo.InvariantCulture);
     }
     private static VBoxContainer Column(int gap) { var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
-    private static HBoxContainer Row(int gap) { var box = new HBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
+    internal static HBoxContainer Row(int gap) { var box = new HBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Pair() => Row(0);
     private MarginContainer InventoryColumn(HBoxContainer row)
     {
@@ -1094,7 +1013,7 @@ internal sealed partial class RunComparisonScreen
         return gutter;
     }
 
-    private static TextureRect Icon(Texture2D texture, string accessibleName) => new()
+    internal static TextureRect Icon(Texture2D texture, string accessibleName) => new()
     {
         Texture = texture,
         AccessibilityName = accessibleName,
@@ -1104,7 +1023,7 @@ internal sealed partial class RunComparisonScreen
         MouseFilter = Control.MouseFilterEnum.Pass
     };
 
-    private static TextureRect AscensionBadge(string level)
+    internal static TextureRect AscensionBadge(string level)
     {
         var flame = Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_ascension.tres"), "");
         flame.Name = "AscensionBadge";
@@ -1127,7 +1046,7 @@ internal sealed partial class RunComparisonScreen
         return flame;
     }
 
-    private static HBoxContainer MenuTime(string value, int size, Color color, List<Control>[] columns)
+    internal static HBoxContainer MenuTime(string value, int size, Color color, List<Control>[] columns)
     {
         var time = Row(0);
         time.Name = "Time";

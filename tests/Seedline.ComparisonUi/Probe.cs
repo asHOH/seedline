@@ -161,7 +161,7 @@ public static partial class Probe
                 return;
             }
             var before = files.ToDictionary(f => f, File.ReadAllText);
-            var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario is "boots-compass" or "run-years" ? 3 : 2;
+            var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario is "boots-compass" or "run-years" or "history-picker-modes" ? 3 : 2;
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
             if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
             if (scenario == "blocked-replay") { await CheckBlockedReplay(false); return; }
@@ -292,6 +292,30 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario == "history-picker-modes")
+            {
+                var dread = Local("Dread", "恐惧", "恐懼");
+                var standard = NoticeText.Comparison("Standard");
+                Check(picks.Count(p => ShowsLabel(p, dread)) == 1 && picks.All(p => !ShowsLabel(p, standard)),
+                    "only the closed Dread history selector shows a mode");
+                var secondary = picks.Single(p => p.Name == "RightRun");
+                secondary.EmitSignal(Button.SignalName.Pressed);
+                await Delay(.5);
+                var modeRows = secondary.Rows.GetChildren().Cast<Button>().ToArray();
+                Check(modeRows.Length == 4 && modeRows.Count(p => ShowsLabel(p, dread)) == 1 &&
+                    modeRows.Single(p => ShowsLabel(p, dread)).AccessibilityName.Contains(dread) &&
+                    modeRows.All(p => !ShowsLabel(p, standard)), "only the Dread history row shows a mode");
+                await Screenshot("history-picker-modes");
+                secondary.Menu.Hide();
+                var primary = picks.Single(p => p.Name == "LeftRun");
+                primary.EmitSignal(Button.SignalName.Pressed);
+                await Delay(.5);
+                primary.Rows.GetChild<Button>(-1).EmitSignal(Button.SignalName.Pressed);
+                Check(ShowsLabel(screen, NoticeText.Comparison("These runs cannot be compared")) &&
+                    ShowsLabel(secondary, dread) && secondary.AccessibilityName.Contains(dread),
+                    "an incompatible pair retains the Dread run's visible and accessible mode");
+                Write("passed"); Tree.Quit(); return;
+            }
             if (scenario == "run-years")
             {
                 var today = new DateTime(2026, 11, 30);

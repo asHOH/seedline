@@ -17,10 +17,13 @@ internal static class NoticeText
         Table(language).GetValueOrDefault(key) ?? Table("eng")[key];
 
     // Comparison catalogs use the English UI phrase as the fallback for other languages.
+    internal static string ComparisonLabel(string key, string english) =>
+        Table("Comparison." + LocManager.Instance.Language).GetValueOrDefault(key, english);
+
     internal static string Comparison(string english, params object[] arguments)
     {
         var locale = LocManager.Instance;
-        var template = Table("Comparison." + locale.Language).GetValueOrDefault(english, english);
+        var template = ComparisonLabel(english, english);
         return arguments.Length == 0 ? template : string.Format(locale.CultureInfo, template, arguments);
     }
 

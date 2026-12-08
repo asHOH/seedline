@@ -117,7 +117,7 @@ internal sealed partial class LiveMapComparison : Control
         };
         pause.AddChild(settings);
         var title = new Label { Text = Comparison("Partner") };
-        var picker = new RunPicker { Name = "PartnerPicker", Text = partner == null ? Comparison("Off") : PartnerLabel(partner) };
+        var picker = new RunPicker { Name = "PartnerPicker" };
         foreach (var control in new Control[] { title, picker })
         {
             settings.AddChild(control);
@@ -133,6 +133,10 @@ internal sealed partial class LiveMapComparison : Control
         ahead.FocusNeighborTop = picker.GetPath();
         var accent = new Color("82cbd8");
         RunComparisonScreen.StylePicker(picker, accent);
+        var summary = RunComparisonScreen.Row(12);
+        summary.MouseFilter = MouseFilterEnum.Ignore;
+        picker.AttachSummary(summary);
+        UpdatePartnerSummary();
         picker.Select(partners.FindIndex(p => p.Run == partner));
         var backdrop = new Control { Visible = false };
         pause.AddChild(backdrop);
@@ -143,13 +147,13 @@ internal sealed partial class LiveMapComparison : Control
         {
             if (picker.Menu.Visible) { picker.Menu.Hide(); return; }
             picker.AddOption(-1, Comparison("Off"), false, accent).AddChild(RunComparisonScreen.Text(Comparison("Off"), 22, Colors.White));
-            var columns = new RunComparisonScreen.MenuColumns();
+            var rows = new RunPickerRows();
             foreach (var ((saved, warning), index) in partners.Select((p, i) => (p, i)))
             {
                 var note = warning.Length == 0 ? null : RunComparisonScreen.Text(warning, 16, new Color("dfbb72"));
-                RunComparisonScreen.AddHistoryRow(picker, saved, index, false, accent, run.GameMode, columns, note);
+                rows.Add(picker, saved, index, false, accent, note);
             }
-            columns.Align();
+            rows.Align();
             backdrop.MoveToFront();
             backdrop.Show();
             picker.OpenMenu(Math.Min(pause.Size.Y / 2, pause.GetGlobalRect().End.Y - picker.GetGlobalRect().End.Y - 8), fitRows: true);
@@ -159,7 +163,7 @@ internal sealed partial class LiveMapComparison : Control
         picker.ChoiceMade += () =>
         {
             partner = picker.Selected < 0 ? null : partners[picker.Selected].Run;
-            picker.Text = partner == null ? Comparison("Off") : PartnerLabel(partner);
+            UpdatePartnerSummary();
             ahead.Visible = partner != null;
             Remember();
             if (map.IsOpen) Refresh();
@@ -170,6 +174,25 @@ internal sealed partial class LiveMapComparison : Control
             Remember();
             if (map.IsOpen) Refresh();
         };
+
+        void UpdatePartnerSummary()
+        {
+            foreach (var child in summary.GetChildren()) { summary.RemoveChild(child); child.QueueFree(); }
+            summary.Visible = partner != null;
+            var history = partner?.History;
+            picker.Icon = history == null ? null : RunComparisonScreen.CharacterIcon(history);
+            picker.Text = history == null ? Comparison("Off") : RunComparisonScreen.FormatDate(history);
+            picker.AccessibilityName = picker.Text;
+            if (history == null) return;
+            summary.AddChild(RunComparisonScreen.AscensionBadge(history.Ascension.ToString()));
+            summary.AddChild(RunComparisonScreen.ResultLabel(history));
+            picker.AccessibilityName += $" · {Comparison("Ascension")} {history.Ascension} · {RunComparisonScreen.Result(history)}";
+            if (RunPickerRows.ModeLabel(history.GameMode) is { } dread)
+            {
+                summary.AddChild(RunComparisonScreen.Text(dread, 22, accent));
+                picker.AccessibilityName += $" · {dread}";
+            }
+        }
     }
 
     private void InitializeHover()
@@ -185,9 +208,6 @@ internal sealed partial class LiveMapComparison : Control
         }).CallDeferred();
         TreeExiting += ClearTip;
     }
-
-    private static string PartnerLabel(SavedRun saved) =>
-        $"{RunComparisonScreen.FormatDate(saved.History)} · A{saved.History.Ascension} · {Comparison(saved.History.GameMode.ToString())}";
 
     private void Remember()
     {

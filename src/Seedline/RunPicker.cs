@@ -22,6 +22,15 @@ internal sealed partial class RunPicker : Button
         };
     }
 
+    internal void AttachSummary(HBoxContainer summary)
+    {
+        AddChild(summary);
+        void Arrange() => summary.Position = new(Size.X - summary.Size.X - 36, (Size.Y - summary.Size.Y) / 2);
+        summary.MinimumSizeChanged += summary.ResetSize;
+        Resized += Arrange;
+        summary.Resized += Arrange;
+    }
+
     internal void OpenMenu(float maxHeight, bool fitRows = false, bool revealSelection = true)
     {
         var bounds = GetViewportRect();

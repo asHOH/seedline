@@ -81,6 +81,7 @@ public static partial class Probe
     {
         await HistoryReplay.Start(SaveManager.Instance.LoadRunHistory("1796508426.run").SaveData!);
         var (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        var dreadLabel = RunPickerRows.ModeLabel(GameMode.Dread)!;
         var box = ahead.GetNode<Control>("%TickboxVisuals");
         var caption = ahead.GetNode<Label>("Caption");
         await Delay(.3);
@@ -89,7 +90,11 @@ public static partial class Probe
         await Screenshot("live-show-ahead");
         if (manual)
         {
-            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Pause menu with the native Show ahead tickbox checked.");
+            picker.EmitSignal(Button.SignalName.Pressed);
+            picker.Rows.GetChildren().Cast<Button>().First(row => ShowsLabel(row, dreadLabel))
+                .EmitSignal(Button.SignalName.Pressed);
+            await Screenshot("selected-partner");
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Pause menu with a Dread victory selected and Show ahead checked.");
             return;
         }
         Click(box.GetGlobalRect().GetCenter());
@@ -117,13 +122,25 @@ public static partial class Probe
         picker.EmitSignal(Button.SignalName.Pressed);
         await Screenshot("live-partner-modes");
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
-        bool HasMode(Button row, string mode) => Descendants(row).OfType<Label>()
-            .Any(l => l.Text == NoticeText.Comparison(mode) && l.IsVisibleInTree());
-        Check(rows.Length == 3 && !HasMode(rows[1], "Standard") && HasMode(rows[2], "Dread"),
-            "Standard replay: only the Dread candidate shows its mode before selection");
+        Check(rows.Length == 3 && !ShowsLabel(rows[1], NoticeText.Comparison("Standard")) &&
+            !ShowsLabel(rows[1], dreadLabel) && ShowsLabel(rows[2], dreadLabel),
+            "only the Dread candidate shows a compact mode label");
+        Check(ShowsLabel(picker, NoticeText.Comparison("Defeat")), "closed Standard partner shows defeat");
+        rows[2].EmitSignal(Button.SignalName.Pressed);
+        await Screenshot("selected-partner");
+        var badge = picker.FindChild("AscensionBadge", true, false) as Control;
+        Check(!picker.Menu.Visible && badge != null && ShowsLabel(badge, "10") &&
+            ShowsLabel(picker, dreadLabel) && ShowsLabel(picker, NoticeText.Comparison("Victory")),
+            "closed Dread partner shows ascension, victory and compact mode");
+        picker.Choose(-1);
+        Check(picker.Text == NoticeText.Comparison("Off") && picker.Icon == null && !ahead.Visible &&
+            !ShowsLabel(picker, dreadLabel), "Off clears the selected run summary");
         Write("passed");
         Tree.Quit();
     }
+
+    private static bool ShowsLabel(Control control, string text) =>
+        Descendants(control).OfType<Label>().Any(label => label.IsVisibleInTree() && label.Text == text);
 
     private static async Task CheckReplayEntry(MegaCrit.Sts2.Core.Nodes.CommonUi.NConfirmButton button, Dictionary<string, string> originals)
     {
