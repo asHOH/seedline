@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Potions;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.Capstones;
 using MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu;
@@ -270,7 +271,7 @@ public static partial class Probe
         }
         await Screenshot("live-route-split");
         var tips = NGame.Instance.HoverTipsContainer!;
-        async Task Inspect(int x, int row, int panels)
+        async Task Inspect(int x, int row, int panels, string? shot = null)
         {
             Move(new(25, 75)); await Delay(.3);
             var node = Descendants(map).OfType<NMapPoint>().Single(n => n.Point.coord == new MapCoord(x, row));
@@ -281,13 +282,23 @@ public static partial class Probe
             if (panels == 0) Check(Descendants(tips).Any(n => n is MegaCrit.Sts2.Core.Nodes.HoverTips.NMapPointHistoryHoverTip), "current-only node keeps native history tip");
             else
             {
-                if (panels == 2) Check(Descendants(box!).OfType<Label>().Any(l => l.Text == "Current"), "current side uses the short heading");
-                await Screenshot(panels == 1 ? "live-partner-only" : "live-shared");
+                if (panels == 2) Check(Descendants(box!).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Current")), "current side uses the short heading");
+                await Screenshot(shot ?? (panels == 1 ? "live-partner-only" : "live-shared"));
             }
         }
         await Inspect(3, 6, 1);
         await Inspect(1, 6, 0);
         await Inspect(2, 7, 2);
+        map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 3).AsSingle()));
+        await Delay(.8);
+        await Inspect(0, 3, 2, "live-tablet");
+        var tablet = tips.GetNode<PanelContainer>("LiveMapRoomDetails/RoomPanel1");
+        var slots = Descendants(tablet).OfType<NPotionHolder>().ToArray();
+        Check(slots.Select(h => h.Potion?.Model.Id.Entry).SequenceEqual(["LIQUID_BRONZE", "ENERGY_POTION"]) &&
+            slots[0].GetParent<NinePatchRect>().Texture != null && slots[0].GetParent() == slots[1].GetParent(),
+            "the partner's two recorded potions share a textured belt on the Tablet of Truth");
+        Check(Mathf.IsEqualApprox(((StyleBoxFlat)tablet.GetThemeStylebox("panel")).BgColor.A, .85f),
+            "live room panels use 85% opacity");
         Move(new(25, 75)); await Delay(.2);
         (picker, ahead) = await OpenRouteSettings(run);
         Check(picker.Text.StartsWith(stamp, StringComparison.Ordinal), "pause menu retains the chosen partner");

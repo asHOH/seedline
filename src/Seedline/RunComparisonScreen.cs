@@ -445,8 +445,8 @@ internal sealed partial class RunComparisonScreen
         {
             var last = Pair();
             body.AddChild(last);
-            UnvisitedStart(last, a, 0, BeltBackground);
-            if (b != null) UnvisitedStart(last, b, 1, BeltBackground);
+            UnvisitedStart(last, a, 0);
+            if (b != null) UnvisitedStart(last, b, 1);
         }
         GridContainer? solo = null;
         if (b == null)
@@ -745,7 +745,6 @@ internal sealed partial class RunComparisonScreen
         return points.ToArray();
     }
 
-    private NinePatchRect BeltBackground => parent.GetNode<Control>("%PotionHolders").GetNode<NinePatchRect>("../../PotionBg");
 
     private RoomDetailsBox? roomDetails;
     private Control? roomOwner;
@@ -771,7 +770,7 @@ internal sealed partial class RunComparisonScreen
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         foreach (var (run, side, index) in entries)
-            tip.AddPanel(RoomPanel(run, side, act, index, root.GetViewportRect().Size.Y * .70f, BeltBackground));
+            tip.AddPanel(RoomPanel(run, side, act, index, root.GetViewportRect().Size.Y * RoomHeightFraction));
         void Place() => tip.Place(owner.GetGlobalRect(), besideOwner);
         tip.Resized += Place;
         Place();

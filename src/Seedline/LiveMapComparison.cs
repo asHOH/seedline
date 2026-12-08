@@ -371,7 +371,7 @@ internal sealed partial class LiveMapComparison : Control
         var liveIndex = liveEntry == null ? -1 : current.History.MapPointHistory[act].IndexOf(liveEntry);
         tip = new() { Name = "LiveMapRoomDetails" };
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
-        var height = GetViewportRect().Size.Y * .66f;
+        var height = GetViewportRect().Size.Y * RunComparisonScreen.RoomHeightFraction;
         if (liveIndex >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(current, 0, act, liveIndex, height, sideTitle: Comparison("Current")));
         tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index, height, sideTitle: Comparison("Partner")));
         var box = tip;

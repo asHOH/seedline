@@ -44,13 +44,13 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    internal static void UnvisitedStart(HBoxContainer row, SavedRun run, int side, NinePatchRect? background = null)
+    internal static void UnvisitedStart(HBoxContainer row, SavedRun run, int side)
     {
         var box = Column(2);
         box.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(box);
         if (Floors(run.History) != 0) return;
-        UnvisitedCheckpoint(box, run.Json["seedline_comparison"], 1, Owner(run), background);
+        UnvisitedCheckpoint(box, run.Json["seedline_comparison"], 1, Owner(run));
         if (box.GetChildCount() > 0)
             box.GetChild<Label>(0).AddThemeColorOverride("font_color", side == 0 ? Gold : Blue);
     }
@@ -102,16 +102,16 @@ internal sealed partial class RunComparisonScreen
         foreach (var (kind, count) in reloads) yield return (kind, null, count);
     }
 
-    private static void UnvisitedCheckpoint(VBoxContainer body, JsonNode? records, int floor, Player owner, NinePatchRect? background)
+    private static void UnvisitedCheckpoint(VBoxContainer body, JsonNode? records, int floor, Player owner)
     {
-        var rows = CheckpointRows(Checkpoints(records, floor), owner, background).ToArray();
+        var rows = CheckpointRows(Checkpoints(records, floor), owner).ToArray();
         if (rows.Length == 0) return;
         body.AddChild(Text(Comparison("Last checkpoint · Floor {0} (not visited)", floor), 17, Muted));
         foreach (var (_, line) in rows) body.AddChild(line);
     }
 
     private static IEnumerable<(string Kind, Control Line)> CheckpointRows(IEnumerable<(string Kind, JsonArray? Slots, int Reloads)> snapshots,
-        Player owner, NinePatchRect? background, Dictionary<string, string>? times = null, bool hasCombatChanges = false, bool showReloads = true)
+        Player owner, Dictionary<string, string>? times = null, bool hasCombatChanges = false, bool showReloads = true)
     {
         JsonArray? previousSlots = null;
         float beltWidth = 0;
@@ -126,7 +126,7 @@ internal sealed partial class RunComparisonScreen
             line.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             if (showBelt)
             {
-                var belt = slots!.Count > 0 ? PotionBelt(slots, owner, background) : Text(Comparison("No slots"), 16, Muted);
+                var belt = slots!.Count > 0 ? PotionBelt(slots, owner) : Text(Comparison("No slots"), 16, Muted);
                 line.AddChild(belt);
                 previousSlots = slots;
                 beltWidth = belt.GetCombinedMinimumSize().X;
@@ -155,17 +155,17 @@ internal sealed partial class RunComparisonScreen
         return row;
     }
 
-    private static Control PotionBelt(JsonArray slots, Player owner, NinePatchRect? background)
+    private static Control PotionBelt(JsonArray slots, Player owner)
     {
         const float scale = .5f;
         var size = new Vector2(30 + slots.Count * 62, 71);
         var frame = new Control { CustomMinimumSize = size * scale, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
-        var belt = background == null ? new NinePatchRect() : (NinePatchRect)background.Duplicate(0);
-        belt.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
-        belt.Position = Vector2.Zero;
-        belt.Size = size;
-        belt.Scale = Vector2.One * scale;
-        belt.Modulate = ImageTint;
+        var belt = new NinePatchRect
+        {
+            Texture = GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_char_backdrop.tres"),
+            PatchMarginLeft = 32, PatchMarginRight = 32, PatchMarginTop = 32, PatchMarginBottom = 32,
+            Size = size, Scale = Vector2.One * scale, Modulate = ImageTint
+        };
         frame.AddChild(belt);
         for (int i = 0; i < slots.Count; i++)
         {

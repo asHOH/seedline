@@ -27,7 +27,9 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color HpSeparatorGray = new("858585");
     private static readonly Color ImageTint = new(1, 1, 1, .85f);
 
-    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, NinePatchRect? beltBackground = null, string? sideTitle = null)
+    internal const float RoomHeightFraction = .70f;
+
+    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null)
     {
         var point = run.History.MapPointHistory[act][index];
         var stats = point.GetEntry(run.History.Players[0].Id);
@@ -48,7 +50,7 @@ internal sealed partial class RunComparisonScreen
         var color = side == 0 ? Gold : Blue;
         var fill = Ink.Lerp(color, .17f);
         var panel = new PanelContainer { Name = $"RoomPanel{side}", SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
-        var style = Panel(new Color(fill, sideTitle == null ? .7f : .95f), fill.Lerp(color, .48f), 4);
+        var style = Panel(new Color(fill, sideTitle == null ? .7f : .85f), fill.Lerp(color, .48f), 4);
         style.ContentMarginTop = style.ContentMarginBottom = 9;
         panel.AddThemeStyleboxOverride("panel", style);
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -126,11 +128,11 @@ internal sealed partial class RunComparisonScreen
             .Select(item => (string)item!["value"]!["id"]!)).ToArray();
         var potionChanges = entry != null && victory != null && (combatUses.Count > 0 || combatGrants.Length > 0)
             ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
-        var checkpoints = CheckpointRows(snapshots, player, beltBackground, FloorTimes(run, floor, finalBoss), potionChanges != null, showReloads: combatRoom == null)
+        var checkpoints = CheckpointRows(snapshots, player, FloorTimes(run, floor, finalBoss), potionChanges != null, showReloads: combatRoom == null)
             .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
         var hpCell = RoomVitals(body, stats, previous, run.History, point, checkpoints, potionChanges);
         if (hpCell != null && fights.Length > 0) HpHistory(body, hpCell, fights, stats.HpHealed);
-        if (lastFloor) UnvisitedCheckpoint(body, records, floor + 1, player, beltBackground);
+        if (lastFloor) UnvisitedCheckpoint(body, records, floor + 1, player);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
             (string?)o["kind"] == "shop" && o["items"]!.AsArray().Any(i => (string?)i?["type"] == "option")).ToArray();
         var menus = Enumerable.Range(0, point.Rooms.Count).SelectMany(room => AtRoom(records, "event_menus", act, index, room)).ToList();
