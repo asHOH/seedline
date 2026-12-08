@@ -31,6 +31,10 @@ Follow the [activation steps](../README.md#install).
 
 Seedline automatically retains recent reward, shuffle, selection and enemy-intent decisions (up to 8 MiB). Settings → Export diagnostics includes them with the game's logs and saves.
 
+## Workshop subscriber history
+
+[Hourly observations](https://github.com/asHOH/seedline/blob/stats/subscribers.csv) record the UTC sample time, current subscribers and version heading from the newest public Workshop change note. A blank version means it was not verified. The date-only manual entry uses Shanghai time. To take an extra sample, [run the workflow](https://github.com/asHOH/seedline/actions/workflows/workshop-stats.yml) on `main`.
+
 ## Releases
 
 Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Synchronize relevant existing translations. Write the Chinese Workshop notes in `workshop/release-notes/<version>.zh-CN.txt` and translate them in `docs/releases/<version>.md` with one plain-text bullet per change. Run `./scripts/generate-workshop-notes.ps1` to generate `workshop/release-notes/<version>.en.txt`.

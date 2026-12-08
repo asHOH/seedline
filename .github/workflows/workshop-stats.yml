@@ -1,0 +1,38 @@
+name: Workshop subscriber history
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: workshop-stats
+  cancel-in-progress: false
+
+jobs:
+  record:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: stats
+          path: stats
+      - name: Sample Steam Workshop
+        shell: pwsh
+        run: ./scripts/record-workshop-stats.ps1 -CsvPath stats/subscribers.csv
+      - name: Save observation
+        working-directory: stats
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- subscribers.csv
+          git commit -m 'Record Workshop subscriber count'
+          git push origin HEAD:stats
