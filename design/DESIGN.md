@@ -981,6 +981,8 @@ Baseline: [room restrictions and chance updates](#unknown-room-resolution-1).
 
 **Conditions:** group event IDs by equivalent eligibility predicates, excluding act availability and [late eligibility checks](#event-eligibility), with one key per condition. Act availability determines participating IDs; evaluate late checks when selecting an ID.
 
+In Overgrowth, Tea Master shares Luminous Choir's gold ≥ 149 condition but still requires gold ≥ 150 at ID selection.
+
 Before grouping, exclude Shrine of the Warlord for Act 3 Tanx and Thermae Nonupeipe for Nonupeipe.
 
 #### Act entry and carryover
