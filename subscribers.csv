@@ -1,5 +1,5 @@
-observed_at,subscribers,workshop_notes_version,source
-2026-12-06T21:54:25Z,124,,manual
-2026-12-07T11:29:38Z,181,,manual
-2026-12-08,254,v0.2.1,manual
-2026-12-08T04:48:08Z,254,v0.2.1,github_actions
+observed_at,subscribers,workshop_notes_version,source,lifetime_subscriptions,views
+2026-12-06T21:54:25Z,124,,manual,139,
+2026-12-07T11:29:38Z,181,,manual,,449
+2026-12-08,254,v0.2.1,manual,,
+2026-12-08T04:48:08Z,254,v0.2.1,github_actions,,
