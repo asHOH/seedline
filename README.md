@@ -46,6 +46,8 @@ Both runs need the same seed, character, custom modifiers and settings, and Asce
 
 Choose **Play again** to replay an eligible run with its route marked on your map. Hover over a marked room to see what happened there. If you enter a seed yourself, you can select a **Partner** in the pause menu when one of your ten most recent runs matches. Turn on **Show ahead** to see the partner’s route beyond the floors you’ve passed.
 
+For vanilla runs, please use other mods like [SeedReview](https://github.com/938936/Sts2-SeedReview).
+
 ## Saves
 
 Keep the game version, Seedline and RitsuLib setup fixed during a run. A Seedline run may load with Seedline disabled but show a black screen on Save and Quit. See [compatibility and save guidance](docs/compatibility.md).
