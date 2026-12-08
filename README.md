@@ -44,7 +44,7 @@ In **Run History**, open a completed Seedline run and choose **Inspect / compare
 
 Both runs need the same seed, character, custom modifiers and settings, and Ascension group (A0, A1–6 or A7–10). A known game-build mismatch blocks comparison. If the build is unknown for part of either run, you can still compare them with a warning.
 
-Choose **Play again** to replay an eligible run with its route marked on your map. Hover over a marked room to see what happened there. If you enter a seed yourself, you can select a **Partner** in the pause menu when one of your ten most recent runs matches. Turn on **Show ahead** to see the partner’s route beyond the floors you’ve passed.
+Choose **Play again** to replay an eligible run with its route marked on your map. Hover over a marked room to see what happened there. If you enter a seed yourself, you can select a **Partner** in the pause menu when one of your ten most recent runs matches. Turn on **Show ahead** to see the partner's route beyond the floors you've passed.
 
 For vanilla runs, please use other mods like [SeedReview](https://github.com/938936/Sts2-SeedReview).
 

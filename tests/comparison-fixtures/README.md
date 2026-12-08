@@ -1,8 +1,8 @@
 # Run comparison fixtures
 
-For matching rules, see [Run comparison behavior](../../docs/history-comparison.md). The [Ancient relic hover](boots-compass/screenshots/ancient-relic-hover.png) shows the other run’s choice in the same act.
+For matching rules, see [Run comparison behavior](../../docs/history-comparison.md). The [Ancient relic hover](boots-compass/screenshots/ancient-relic-hover.png) shows the other run's choice in the same act.
 
-Room details show entry HP and gold, [signed HP and max-HP changes](boots-compass/screenshots/max-hp-change.png) and only the HP totals that changed. [Floor 15, Swarm of Slimes](screenshots/offset-hp.png) shows 6 damage and 6 healing without repeating exit HP. Event and campfire choices precede rewards. Between recorded entry and victory belts, show potion uses. Acquired potions stay in the item rewards row, followed by card offers. Shops show their recorded shelves. Card, relic and potion rewards have a [green outline when taken](boots-compass/screenshots/prism-potion.png). Skipped cards stay centered at 90% size with a gray cross and no outline. Skipped relics and potions retain a [red outline and gray cross](boots-compass/screenshots/nexus-potion.png). [The Future of Potions](boots-compass/screenshots/future-potions.png) shows the traded potion separately from the skipped card reward. Other offers retain their choice marks. Courier replacements share a separate row. Explanations of reward differences remain deferred. Comparison and single-run inspection follow the game’s Simplified or Traditional Chinese setting. Use `-Scenario localized -Language zhs` with the natural-drift histories for the rendered language check. Controller navigation and other aspect ratios still need work.
+Room details show entry HP and gold, [signed HP and max-HP changes](boots-compass/screenshots/max-hp-change.png) and only the HP totals that changed. [Floor 15, Swarm of Slimes](screenshots/offset-hp.png) shows 6 damage and 6 healing without repeating exit HP. Event and campfire choices precede rewards. Between recorded entry and victory belts, show potion uses. Acquired potions stay in the item rewards row, followed by card offers. Shops show their recorded shelves. Card, relic and potion rewards have a [green outline when taken](boots-compass/screenshots/prism-potion.png). Skipped cards stay centered at 90% size with a gray cross and no outline. Skipped relics and potions retain a [red outline and gray cross](boots-compass/screenshots/nexus-potion.png). [The Future of Potions](boots-compass/screenshots/future-potions.png) shows the traded potion separately from the skipped card reward. Other offers retain their choice marks. Courier replacements share a separate row. Explanations of reward differences remain deferred. Comparison and single-run inspection follow the game's Simplified or Traditional Chinese setting. Use `-Scenario localized -Language zhs` with the natural-drift histories for the rendered language check. Controller navigation and other aspect ratios still need work.
 
 ## Real records
 
@@ -39,14 +39,14 @@ Use the same fixture with `-Scenario room-spacing -KeepOpen` for [floor 25 on th
 
 ## Winged Boots and Golden Compass
 
-SpireAdvisor 1.2.0 won two new Ironclad runs on `BOOTSCOMPASS197`, the first seed in the `BOOTSCOMPASS0` sequence matching both Ancient offers. Both runs followed its recommendation to take Winged Boots from Neow. At the Act 2 Ancient, both selected Tezcatara’s offered Golden Compass instead of the recommended option. SpireAdvisor made the remaining decisions. Neither run reloaded.
+SpireAdvisor 1.2.0 won two new Ironclad runs on `BOOTSCOMPASS197`, the first seed in the `BOOTSCOMPASS0` sequence matching both Ancient offers. Both runs followed its recommendation to take Winged Boots from Neow. At the Act 2 Ancient, both selected Tezcatara's offered Golden Compass instead of the recommended option. SpireAdvisor made the remaining decisions. Neither run reloaded.
 
 | Ascension | Boots destination floors | Golden Compass floor | Final boss | Victory floor |
 |---|---|---|---|---:|
 | A9 | 7, 14, 15 | 18 | Queen | 50 |
 | A10 | 7, 14, 15 | 18 | Aeonglass | 51 |
 
-A third run repeated A10 with the same Act 1 route and took Very Hot Cocoa in Act 2. It won on floor 49 without a reload. The two A10s show the ordinary 16-floor Act 2 beside Golden Compass’s 18-floor route. [Very Hot Cocoa run evidence](boots-compass/alternate/evidence.json) · [A10 routes](boots-compass/screenshots/alternate-a10.png) · [Act 2 Ancient choices](boots-compass/screenshots/alternate-ancient.png) · [Consecutive Doll Room choices](boots-compass/screenshots/doll-room.png) · [Slippery Bridge card offers](boots-compass/screenshots/slippery-bridge.png) · [Used and rewarded potions](boots-compass/screenshots/entomancer-potions.png) · [Used potion and removed card](boots-compass/screenshots/hopper-removals.png) · [Unused shop removal](boots-compass/screenshots/unused-shop-removal.png) · [Purchased shop removal](boots-compass/screenshots/purchased-shop-removal.png)
+A third run repeated A10 with the same Act 1 route and took Very Hot Cocoa in Act 2. It won on floor 49 without a reload. The two A10s show the ordinary 16-floor Act 2 beside Golden Compass's 18-floor route. [Very Hot Cocoa run evidence](boots-compass/alternate/evidence.json) · [A10 routes](boots-compass/screenshots/alternate-a10.png) · [Act 2 Ancient choices](boots-compass/screenshots/alternate-ancient.png) · [Consecutive Doll Room choices](boots-compass/screenshots/doll-room.png) · [Slippery Bridge card offers](boots-compass/screenshots/slippery-bridge.png) · [Used and rewarded potions](boots-compass/screenshots/entomancer-potions.png) · [Used potion and removed card](boots-compass/screenshots/hopper-removals.png) · [Unused shop removal](boots-compass/screenshots/unused-shop-removal.png) · [Purchased shop removal](boots-compass/screenshots/purchased-shop-removal.png)
 
 Reproduce with `-FixtureDir tests/comparison-fixtures/boots-compass/histories -Scenario boots-compass -KeepOpen`. Manual inspection opens on the two A10s, with the A9 also available in the selectors. [Run evidence](boots-compass/evidence.json) · [Comparison](boots-compass/screenshots/overview.png) · [Boots destination](boots-compass/screenshots/boots-combat.png) · [Tezcatara](boots-compass/screenshots/golden-compass.png) · [A10 extra boss](boots-compass/screenshots/extra-boss.png)
 
@@ -60,7 +60,7 @@ Open the pair with `-Scenario millisecond-replay -FixtureDir tests/comparison-fi
 
 Run the UI check with `-Scenario observations -KeepOpen` to compare a [real enhanced A7 capture](observations/1796546499.run) against the original Run B. Both used `SEEDLINEIRONCLADFAST3`. The enhanced capture came from pre-release validation of recorder commit `448acd5`; its environment still reports 0.1.12. Its SHA-256 is `c02f85fc74dcfacea003d2b1326942d1fb560c4f56551a7f85ecdb7d2767b14e`.
 
-Hover floor 8 of the enhanced run to see [entry and victory belts](observations/checkpoint-belts.png) and split timing. Select the disclosure beside the HP change for [turns 1 and 3 plus the room’s 6 HP of healing](observations/turn-losses.png). This recording grouped damage by source. New recordings retain the order of hits and healing, including turns with healing alone. Floor 9 shows the [entry reload](observations/reload-checkpoint.png). The older run has no checkpoint observations. Synthetic cases cover randomized menu choices, Winged Boots destinations and abandonment before the first visit, without altering the fixtures.
+Hover floor 8 of the enhanced run to see [entry and victory belts](observations/checkpoint-belts.png) and split timing. Select the disclosure beside the HP change for [turns 1 and 3 plus the room's 6 HP of healing](observations/turn-losses.png). This recording grouped damage by source. New recordings retain the order of hits and healing, including turns with healing alone. Floor 9 shows the [entry reload](observations/reload-checkpoint.png). The older run has no checkpoint observations. Synthetic cases cover randomized menu choices, Winged Boots destinations and abandonment before the first visit, without altering the fixtures.
 
 ## Reproduce screenshots
 
@@ -72,7 +72,7 @@ Use `-Scenario seeded-opt-out -Language zhs` to check the seeded Start confirmat
 
 Use `-Scenario run-years -Language zhs -KeepOpen` for two recent selections and a two-year-old dropdown entry. Open either selector to see year prefixes, then select the older run to show years on both closed selectors.
 
-Use `-Scenario live-partner-resume -Language zhs -KeepOpen` to check partner persistence across a game restart and leave a continued run open on its partner’s route.
+Use `-Scenario live-partner-resume -Language zhs -KeepOpen` to check partner persistence across a game restart and leave a continued run open on its partner's route.
 
 Use `-Scenario live-partner-modes -Language zhs -KeepOpen` to inspect the pause-menu Partner list. The Standard A9 replay has a same-mode candidate and an A10 candidate marked Dread in the private fixture copy.
 
