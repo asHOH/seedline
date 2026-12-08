@@ -25,14 +25,19 @@ public static partial class Probe
         var (_, ahead) = await OpenRouteSettings(run);
         ahead.ButtonPressed = true;
         NCapstoneContainer.Instance!.Close();
+        var scrolls = new HashSet<Type>();
         async Task ShowScroll()
         {
             map.Open(true);
             map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle()));
             await Delay(3.5);
             var ink = Descendants(map).OfType<MapRouteInk>().Single(n => !n.IsQueuedForDeletion());
-            Check(ink.Marks.Count(m => m.Connect) >= 3, $"connected previous route on {run.Act.Id}");
+            bool OnScreen(MapRouteInk.Mark m) => map.GetViewportRect().HasPoint(m.Art.GetGlobalTransformWithCanvas() * (m.Art.Size / 2));
+            Check(ink.IsVisibleInTree() && ink.Marks.Zip(ink.Marks.Skip(1))
+                .Any(pair => pair.Second.Connect && OnScreen(pair.First) && OnScreen(pair.Second)),
+                $"connected previous route in view on {run.Act.Id}");
             if (!manual) await Screenshot("route-" + run.Act.Id.Entry.ToLowerInvariant());
+            scrolls.Add(run.Act.GetType());
         }
         await ShowScroll();
         map.Close(false);
@@ -47,6 +52,8 @@ public static partial class Probe
             await ShowScroll();
             if (act + 1 < run.Acts.Count) map.Close(false);
         }
+        Check(scrolls.SetEquals([typeof(Overgrowth), typeof(Underdocks), typeof(Hive), typeof(Glory)]),
+            "previous route shown on Overgrowth, Underdocks, Hive and Glory");
         if (manual) File.WriteAllText(Path.Combine(root, "inspection.ready"), "Act 3 previous route on the Glory scroll.");
         else { Write("passed"); Tree.Quit(); }
     }
