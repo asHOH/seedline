@@ -278,6 +278,30 @@ public static partial class Checks
         }
 
         await Reset();
+        RoomSelection.EnterActs(run);
+        var order = RunCheckpoints.Require(run).Events.Conditions["always"].Order;
+        var survivor = order.Select(id => fallback.SingleOrDefault(e => e.Id.Entry == id))
+            .Last(e => e != null && e.IsAllowed(run))!;
+        var beforeFilter = RunManager.Instance.ToSave(null);
+        var savedQueue = RunCheckpoints.Encode(beforeFilter);
+        var catalog = AccessTools.Field(typeof(ModelDb), "_allEvents");
+        var originalCatalog = catalog.GetValue(null);
+        try
+        {
+            catalog.SetValue(null, new EventModel[] { survivor });
+            Assert(run.Act.PullNextEvent(run).Id == survivor.Id, "a shrinking catalog skips removed queued events");
+            var afterSelection = JsonSerializer.Serialize(RunCheckpoints.Require(run).Events);
+            RunManager.Instance.CleanUp();
+            var save = RunCheckpoints.Decode(Encoding.UTF8.GetString(savedQueue), beforeFilter.SchemaVersion);
+            run = RunState.FromSerializable(save);
+            await RunManager.Instance.SetUpSavedSingleplayer(run, save);
+            Assert(run.Act.PullNextEvent(run).Id == survivor.Id && JsonSerializer.Serialize(RunCheckpoints.Require(run).Events) == afterSelection,
+                "restoring a queue with removed IDs reproduces the surviving event and selection state");
+            Assert(run.Act.PullNextEvent(run).Id == survivor.Id, "exhausted fallback skips removed events but still permits visited events");
+        }
+        finally { catalog.SetValue(null, originalCatalog); }
+
+        await Reset();
         foreach (var canonical in new AncientEventModel[] { ModelDb.AncientEvent<Orobas>(), ModelDb.AncientEvent<Pael>(), ModelDb.AncientEvent<Tezcatara>(), ModelDb.AncientEvent<Tanx>(), ModelDb.AncientEvent<Nonupeipe>() })
         {
             var source = (AncientEventModel)await Begin(canonical);

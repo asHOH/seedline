@@ -102,6 +102,7 @@ internal static class RoomSelection
         var state = RunCheckpoints.Require(run);
         var models = ModelDb.AllEvents.ToDictionary(e => e.Id.Entry, StringComparer.Ordinal);
         var player = run.Players[0];
+        bool IsEligible(string id) => models.TryGetValue(id, out var model) && model.IsAllowed(run);
         bool Passes(string condition) => condition switch
         {
             "always" => true,
@@ -114,11 +115,15 @@ internal static class RoomSelection
             "gold 150" => player.Gold >= 150,
             "HP 10" => player.Creature.CurrentHp >= 10,
             "floor over 6" => run.TotalFloor > 6,
-            _ => models[condition].IsAllowed(run)
+            _ => IsEligible(condition)
         };
-        var selected = state.Events.Select(state.Seed, run.VisitedEventIds.Select(id => id.Entry).ToHashSet(StringComparer.Ordinal), Passes,
-            id => models[id].IsAllowed(run));
-        return selected == null ? fallback[(int)((state.Events.Ordinal - 1) % fallback.Count)] : models[selected];
+        var selected = state.Events.Select(state.Seed, run.VisitedEventIds.Select(id => id.Entry).ToHashSet(StringComparer.Ordinal), Passes, IsEligible);
+        if (selected != null)
+            return models[selected];
+        var remaining = fallback.Where(e => models.ContainsKey(e.Id.Entry)).ToArray();
+        if (remaining.Length == 0)
+            throw new InvalidOperationException("No events from the act's fallback list remain in the event pool.");
+        return remaining[(int)((state.Events.Ordinal - 1) % remaining.Length)];
     }
 
     [HarmonyPatch(typeof(ActModel), nameof(ActModel.PullNextEvent))]

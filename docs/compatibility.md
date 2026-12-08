@@ -28,6 +28,7 @@ Rewards, shops, chests, base-game rooms/events and base-game enemies remain alig
 
 Tested on StS2 v0.114.0.
 
+- [Isolate Character Mods (角色模组隔离)](https://steamcommunity.com/sharedfiles/filedetails/?id=3850255698) 0.3.4 — tested cross-character card rewards and mid-act event isolation, including after reload.
 - [SpireAdvisor — AI 决策顾问 & 自动打牌](https://steamcommunity.com/sharedfiles/filedetails/?id=3845124339)
 
 The following were tested on StS2 v0.113.1, not revalidated for v0.114.0.
