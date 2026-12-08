@@ -70,6 +70,8 @@ Use `-Scenario seeded-opt-out -Language zhs` to check the seeded Start confirmat
 
 ## Manual inspection window
 
+Use `-Scenario run-years -Language zhs -KeepOpen` for two recent selections and a two-year-old dropdown entry. Open either selector to see year prefixes, then select the older run to show years on both closed selectors.
+
 Use `-Scenario live-partner-resume -Language zhs -KeepOpen` to check partner persistence across a game restart and leave a continued run open on its partner’s route.
 
 Use `-Scenario live-partner-modes -Language zhs -KeepOpen` to inspect the pause-menu Partner list. The Standard A9 replay has a same-mode candidate and an A10 candidate marked Dread in the private fixture copy.

@@ -54,6 +54,20 @@ if ($Scenario -in 'solo-only', 'solo-unmatched') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -eq 'run-years') {
+    # Date only the disposable copies. The selected pair is recent; the third row reveals the year column.
+    $now = [DateTimeOffset]::Now
+    $pair = @($inspectionFixtures | Sort-Object Name -Descending | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json -AsHashtable })
+    $inspectionFixtures | Remove-Item
+    $inspectionFixtures = @(foreach ($i in 0..2) {
+        $history = $pair[$i % 2]
+        $start = if ($i -eq 2) { $now.AddYears(-2) } else { $now.AddMinutes(-$i) }
+        $history.start_time = $start.ToUnixTimeSeconds()
+        $path = Join-Path $historyDir "$($history.start_time).run"
+        $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
+        Get-Item -LiteralPath $path
+    })
+}
 if ($Scenario -eq 'long-duration') {
     foreach ($file in $inspectionFixtures) {
         $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
