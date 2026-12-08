@@ -302,9 +302,9 @@ public static partial class Probe
                 secondary.EmitSignal(Button.SignalName.Pressed);
                 await Delay(.5);
                 var modeRows = secondary.Rows.GetChildren().Cast<Button>().ToArray();
-                Check(modeRows.Length == 4 && modeRows.Count(p => ShowsLabel(p, dread)) == 1 &&
-                    modeRows.Single(p => ShowsLabel(p, dread)).AccessibilityName.Contains(dread) &&
-                    modeRows.All(p => !ShowsLabel(p, standard)), "only the Dread history row shows a mode");
+                Check(modeRows.Length == 2 && modeRows[0].AccessibilityName == NoticeText.Comparison("Single run") &&
+                    ShowsLabel(modeRows[1], dread) && modeRows[1].AccessibilityName.Contains(dread) &&
+                    modeRows.All(p => !ShowsLabel(p, standard)), "the second selector offers only Single run and the compatible Dread run");
                 await Screenshot("history-picker-modes");
                 secondary.Menu.Hide();
                 var primary = picks.Single(p => p.Name == "LeftRun");
@@ -314,6 +314,10 @@ public static partial class Probe
                 Check(ShowsLabel(screen, NoticeText.Comparison("These runs cannot be compared")) &&
                     ShowsLabel(secondary, dread) && secondary.AccessibilityName.Contains(dread),
                     "an incompatible pair retains the Dread run's visible and accessible mode");
+                secondary.EmitSignal(Button.SignalName.Pressed);
+                await Delay(.5);
+                Check(secondary.Rows.GetChildCount() == 1 && secondary.Rows.GetChild<Button>(0).AccessibilityName == NoticeText.Comparison("Single run"),
+                    "switching the primary to an unmatched seed leaves only Single run in the second selector");
                 Write("passed"); Tree.Quit(); return;
             }
             if (scenario == "run-years")
@@ -325,7 +329,7 @@ public static partial class Probe
                     "years require both a prior year and eleven full calendar months");
                 var yearPicker = picks.Single(p => p.Name == "RightRun");
                 yearPicker.EmitSignal(Button.SignalName.Pressed); await Delay(.5);
-                CheckPickerRows(yearPicker);
+                CheckPickerRows(yearPicker, 1);
                 Check(picks.All(p => p.Text.Length == 11), "an old dropdown row does not expand the recent selected pair");
                 await Screenshot("mixed-year-selector");
                 yearPicker.Rows.GetChild<Button>(-1).EmitSignal(Button.SignalName.Pressed);
@@ -376,7 +380,7 @@ public static partial class Probe
                 var chineseFont = relicLabel.GetThemeFont("font");
                 Check(chineseFont.HasChar(relicLabel.Text[0]), "comparison font contains Chinese glyphs");
                 partner.EmitSignal(Button.SignalName.Pressed); await Delay(.3);
-                CheckPickerRows(partner);
+                CheckPickerRows(partner, 1);
                 var single = partner.Rows.GetChild<Button>(0);
                 Check(single.AccessibilityName == Local("", "单局查看", "單局查看"), "localized single-run entry");
                 await Screenshot("chinese-selector");
@@ -500,8 +504,8 @@ public static partial class Probe
                 }
                 finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
                 await Delay(.2);
-                CheckPickerRows(partner);
-                partner.Rows.GetChild<Button>(initialPartner + 1).EmitSignal(Button.SignalName.Pressed); await WaitForComparison(screen);
+                CheckPickerRows(partner, 0);
+                partner.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed); await WaitForComparison(screen);
                 Check(partner.Selected == initialPartner && Descendants(screen).OfType<GridContainer>().Any(c => c.Name == "CardSlots1"),
                     "choosing a partner restores the two inventories");
                 await Finish(history); return;
@@ -995,7 +999,7 @@ public static partial class Probe
             Check(options.All(o => Descendants(o).Any(c => c.Name == "AscensionBadge") &&
                 Descendants(o).OfType<Label>().Any(l => l.Text == "NoSL")) && options.Count(o => o.Disabled) == 1,
                 "dropdown rows show ascension and reload count and disable the opposite run");
-            CheckPickerRows(selector);
+            CheckPickerRows(selector, selector.Selected);
             await Screenshot("selector-menu");
             Click(options.Single(o => !o.Disabled).GetGlobalRect().GetCenter());
             await Delay(.2);
@@ -1087,9 +1091,9 @@ public static partial class Probe
             var right = all.OfType<RunPicker>().Single(c => c.Name == "RightRun");
             right.EmitSignal(Button.SignalName.Pressed);
             await Delay(.2);
-            Check(right.Rows.GetChild<Button>(left.Selected + 1).Disabled && !right.Rows.GetChild<Button>(right.Selected + 1).Disabled,
-                "right selector disables the opposite run");
-            CheckPickerRows(right);
+            Check(right.Rows.GetChildCount() == 2 && !right.Rows.GetChild<Button>(1).Disabled,
+                "right selector offers Single run and the partner, not the primary run");
+            CheckPickerRows(right, 1);
             Check(right.GetThemeStylebox("hover") is StyleBoxFlat rightHover && rightHover.BorderColor == new Color("82cbd8") &&
                 right.Rows.GetChild<Button>(0).GetThemeStylebox("hover") is StyleBoxFlat rightMenu &&
                 rightMenu.BgColor == new Color(rightHover.BorderColor, .16f), "right selector has a blue outline and its rows a blue hover fill");
@@ -1176,7 +1180,7 @@ public static partial class Probe
         Check(!GodotObject.IsInstanceValid(box), "dragged room details dismiss after leaving");
     }
 
-    private static void CheckPickerRows(RunPicker picker)
+    private static void CheckPickerRows(RunPicker picker, int selectedRow)
     {
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         var dots = rows.Select(row => Descendants(row).OfType<TextureRect>().Single(t => t.Name == "SelectionDot")).ToArray();
@@ -1217,7 +1221,7 @@ public static partial class Probe
             if (cells.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text == "NoSL" || l.Text.StartsWith("SL ")) is { } reloads)
                 Aligned("SL status", reloads);
         }
-        Check(dots.Count(t => t.Texture != null) == 1 && dots[picker.Selected + (picker.Name == "RightRun" ? 1 : 0)].Texture == picker.GetThemeIcon("radio_checked", "PopupMenu") &&
+        Check(dots.Count(t => t.Texture != null) == 1 && dots[selectedRow].Texture == picker.GetThemeIcon("radio_checked", "PopupMenu") &&
             dots.All(t => t.Size == dots[0].Size), "only the selected run shows the radio dot in a fixed-width column");
         Check(rows.All(row => new[] { "normal", "disabled", "hover", "pressed", "focus" }.All(state =>
             row.GetThemeStylebox(state) is StyleBoxEmpty or StyleBoxFlat { BorderWidthTop: 0, BorderWidthBottom: 0, BorderWidthLeft: 0, BorderWidthRight: 0 })),
@@ -1571,7 +1575,7 @@ public static partial class Probe
         left.EmitSignal(Button.SignalName.Pressed);
         await Delay(.2);
         Check(left.Selected == 1 && left.Rows.GetChild<Button>(right.Selected).Disabled, "reopening keeps the new choice and disables the opposite run");
-        CheckPickerRows(left);
+        CheckPickerRows(left, left.Selected);
         left.Menu.Hide();
         var cocoa = histories.Single(r => RunComparisonData.GoldenCompassAct(r) != 1);
         var cols = RunComparisonData.RouteColumns(records[1], cocoa, 1);

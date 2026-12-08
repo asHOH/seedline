@@ -87,8 +87,9 @@ public static partial class Probe
             Click(room!.GetGlobalRect().GetCenter());
             var secondary = (RunPicker)screen.FindChild("RightRun", true, false)!;
             Click(secondary.GetGlobalRect().GetCenter());
-            while (secondary.Rows.GetChildCount() < 4) await Draw();
-            Check(secondary.Menu.Visible && secondary.Selected == -1, "discovering the late compatible partner preserves the open picker");
+            while (((Label)screen.FindChild("HistorySearch", true, false)!).Visible) await Draw();
+            Check(secondary.Menu.Visible && secondary.Selected == -1 && secondary.Rows.GetChildCount() == 2,
+                "the open picker stays on Single run and lists only the late compatible partner");
             Click(secondary.Rows.GetChild<Button>(0).GetGlobalRect().GetCenter());
             await Draw();
             Check(!secondary.Menu.Visible && secondary.Selected == -1, "explicit Single run closes the partial picker");
@@ -140,6 +141,16 @@ public static partial class Probe
         // Leave headroom for host variance, but reject the old synchronous build on these fixtures.
         var ceiling = small || scenario == "discovery-early" ? 180 : 2000;
         Check(worstAcrossOpens < ceiling, $"worst frame across opens {worstAcrossOpens:F0} ms (limit {ceiling} ms)");
+        if (scenario == "discovery-sparse")
+        {
+            var partner = (RunPicker)screen.FindChild("RightRun", true, false)!;
+            Click(partner.GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            Check(partner.Menu.Visible && partner.Rows.GetChildCount() == 2 &&
+                partner.Rows.GetChild<Button>(0).AccessibilityName == NoticeText.Comparison("Single run"),
+                "the 1,000-history second selector contains only Single run and the selected seed's partner");
+            CheckPickerRows(partner, 1);
+        }
         Write("passed");
         Tree.Quit();
     }

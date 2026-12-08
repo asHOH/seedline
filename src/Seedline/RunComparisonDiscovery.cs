@@ -53,6 +53,9 @@ internal sealed partial class RunComparisonScreen
         private int cursor;
         internal int? Result { get; private set; }
 
+        internal bool IsPartner(Catalog catalog, int selected, int candidate) =>
+            candidate >= 0 && candidate != selected && RunComparisonData.Problems(setup, catalog.Runs[candidate].Setup).Length == 0;
+
         internal void Advance(Catalog catalog, int selected, long started)
         {
             var count = catalog.FileCount;
@@ -60,8 +63,7 @@ internal sealed partial class RunComparisonScreen
             {
                 var id = catalog.Read(cursor);
                 cursor++;
-                if (id >= 0 && id != selected && RunComparisonData.Problems(setup, catalog.Runs[id].Setup).Length == 0)
-                    Result = id;
+                if (IsPartner(catalog, selected, id)) Result = id;
                 if (Stopwatch.GetElapsedTime(started) >= discoveryBudget) break;
             }
             if (cursor == count) Result ??= SingleRun;
@@ -124,7 +126,7 @@ internal sealed partial class RunComparisonScreen
             {
                 var id = catalog.Read(menuCursor);
                 menuCursor++;
-                if (id >= 0)
+                if (picker == left ? id >= 0 : search.IsPartner(catalog, left.Selected, id))
                 {
                     menuRows.Add(picker, runs[id], id, id == opposite, picker == left ? Gold : Blue);
                     added = true;
