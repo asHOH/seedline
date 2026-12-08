@@ -56,6 +56,10 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
+    // TheMap can be reparented (e.g. by map zoom mods); use the screen's own reference.
+    private static readonly AccessTools.FieldRef<NMapScreen, Control> mapContainer =
+        AccessTools.FieldRefAccess<NMapScreen, Control>("_mapContainer");
+
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Open))]
     private static class OpenMap
     {
@@ -354,7 +358,8 @@ internal sealed partial class LiveMapComparison : Control
         var act = run.CurrentActIndex;
         if (!comparisonEnabled || partner == null) return;
         current = RoomSnapshot();
-        var points = map.GetNode<Control>("TheMap/Points");
+        var theMap = mapContainer(map);
+        var points = theMap.GetNode<Control>("Points");
         var nodes = points.GetChildren().OfType<NMapPoint>().Where(p => !p.IsQueuedForDeletion()).ToDictionary(p => p.Point.coord);
         foreach (var coord in run.VisitedMapCoords)
         {
@@ -372,7 +377,7 @@ internal sealed partial class LiveMapComparison : Control
         var sameLayout = golden == liveGolden && (golden ||
             RunComparisonData.UsesSpoilsMap(partner.Json, act) == liveSpoils);
         var firstFloor = partner.History.MapPointHistory.Take(act).Sum(a => a.Count) + 1;
-        var paths = map.GetNode<Control>("TheMap/Paths");
+        var paths = theMap.GetNode<Control>("Paths");
         ink = MapRouteInk.ForAct(run.Act);
         ink.Name = "PartnerRoute";
         paths.AddSibling(ink);
@@ -381,7 +386,7 @@ internal sealed partial class LiveMapComparison : Control
             .ToDictionary(g => g.Key, g => g.Average(n => ink.Center(MapRouteInk.Artwork(n)).Y));
         var boss = run.Map.BossMapPoint.coord;
         var currentRow = run.CurrentMapCoord?.row ?? 0;
-        var paper = map.GetNode<TextureRect>("%MapBg/MapMid");
+        var paper = theMap.GetNode<TextureRect>("MapBg/MapMid");
         // MapMid spans the viewport, but the painted Hive scroll occupies only its center.
         // Half a tile height from center leaves room for the disc inside the ragged edge.
         var columnX = ink.ToLocal(paper.GetGlobalTransform() * new Vector2(paper.Size.X / 2 + paper.Size.Y * .49f, 0)).X;
