@@ -244,7 +244,7 @@ internal sealed partial class RunComparisonScreen
         ClearRoomDetails();
         NHoverTipSet.Clear();
         root.QueueFree();
-        parent.GetNode<NConfirmButton>("CompareSeedlineRuns").GrabFocus();
+        parent.GetNode<NConfirmButton>("CompareSeedlineRuns").TryGrabFocus();
     }
 
     private void ConfigurePicker(RunPicker picker, HBoxContainer summary, HBoxContainer row)

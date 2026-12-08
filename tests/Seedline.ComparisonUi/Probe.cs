@@ -1102,9 +1102,10 @@ public static partial class Probe
             await Hover(close, "back-hover");
             Check(close.Scale.X > 1 && close.GetNode<Control>("Outline").Modulate.A > .5f, "native Back animates its outline and scale");
             Check(close.GetGlobalRect().End.Y <= Tree.Root.GetVisibleRect().End.Y, "Back banner remains inside the viewport");
-            close.ForceClick();
+            Click(close.GetGlobalRect().GetCenter());
             await Delay(.5);
             Check(!GodotObject.IsInstanceValid(screen), "Back closes comparison");
+            Check(!button.Get("IsFocused").AsBool(), "clicking Back leaves Inspect / compare unhighlighted");
             button.ForceClick(); await Delay(.5);
             Check(history.GetNodeOrNull<Control>("SeedlineComparison") != null, "native entry reopens comparison before testing Back hotkey");
             var focusedFloor = history.GetNode<Control>("SeedlineComparison").FindChild("SharedMap_0_15", true, false) as Control;
@@ -1120,12 +1121,15 @@ public static partial class Probe
             focusedFloor.ReleaseFocus();
             Tree.Root.GrabFocus(); await Delay(.4);
             Check(NGame.IsGameFocusedWindow(), "game window focused for Back hotkey");
+            foreach (var down in new[] { true, false })
+                Tree.Root.PushInput(new InputEventAction { Action = Controller.dPadDown, Pressed = down }, true);
             Tree.Root.PushInput(new InputEventAction { Action = MegaInput.pauseAndBack, Pressed = true }, true);
             await Delay(.5);
             Tree.Root.PushInput(new InputEventAction { Action = MegaInput.pauseAndBack, Pressed = false }, true);
             await Delay(.3);
             Check(history.GetNodeOrNull<Control>("SeedlineComparison") == null && history.IsVisibleInTree(),
                 $"Back hotkey closes only comparison (comparison exists={history.GetNodeOrNull<Control>("SeedlineComparison") != null}, history visible={history.IsVisibleInTree()})");
+            Check(button.HasFocus(), "controller Back restores focus to Inspect / compare");
             Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
             await Finish(history);
         }
