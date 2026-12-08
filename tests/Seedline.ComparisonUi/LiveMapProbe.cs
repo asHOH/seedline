@@ -313,6 +313,7 @@ public static partial class Probe
         await Inspect(3, 6, 1);
         await Inspect(1, 6, 0);
         await Inspect(2, 7, 2);
+        CheckRoomPanelGap(tips.GetNode<Control>("LiveMapRoomDetails/RoomPanel0"), tips.GetNode<Control>("LiveMapRoomDetails/RoomPanel1"));
         for (var side = 0; side < 2; side++)
         {
             var room = tips.GetNode<PanelContainer>($"LiveMapRoomDetails/RoomPanel{side}");

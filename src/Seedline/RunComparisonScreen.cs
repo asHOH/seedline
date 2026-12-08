@@ -788,7 +788,6 @@ internal sealed partial class RunComparisonScreen
         NHoverTipSet.Clear();
         autoPair = false;
         var tip = new RoomDetailsBox { Name = "RoomDetails" };
-        tip.AddThemeConstantOverride("separation", 12);
         tip.MouseFilter = Control.MouseFilterEnum.Pass;
         roomDetails = tip;
         roomOwner = owner;

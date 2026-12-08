@@ -1590,10 +1590,17 @@ public static partial class Probe
 
     }
 
+    private static void CheckRoomPanelGap(Control left, Control right)
+    {
+        var gap = right.Position.X - left.GetRect().End.X;
+        Check(Mathf.IsEqualApprox(gap, 12), $"paired room panels have a 12-unit gap (actual {gap})");
+    }
+
     private static void CheckRoomDetails(params (System.Text.Json.Nodes.JsonObject Run, int Side, int Act, int Index)[] expected)
     {
         var rooms = Descendants(Tree.Root).OfType<PanelContainer>().Where(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel")).OrderBy(c => c.GlobalPosition.X).ToArray();
         Check(rooms.Length == expected.Length, $"hover shows exactly {expected.Length} room histories");
+        if (rooms.Length == 2) CheckRoomPanelGap(rooms[0], rooms[1]);
         foreach (var (room, entry) in rooms.Zip(expected))
         {
             var acts = entry.Run["map_point_history"]!.AsArray();

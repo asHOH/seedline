@@ -9,6 +9,8 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
     private bool moved;
     internal bool IsGrabbed => grabOffset.HasValue;
 
+    public RoomDetailsBox() => AddThemeConstantOverride("separation", 12);
+
     internal void Place(Rect2 owner, bool besideOwner)
     {
         var anchor = new Vector2(owner.Position.X, owner.End.Y + 4);
