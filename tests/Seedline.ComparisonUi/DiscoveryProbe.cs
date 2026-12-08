@@ -7,6 +7,18 @@ using Seedline;
 
 public static partial class Probe
 {
+    private static async Task WaitForComparison(Control screen)
+    {
+        var work = screen.GetNode<Godot.Timer>("ComparisonWork");
+        var elapsed = Stopwatch.StartNew();
+        do
+        {
+            await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (elapsed.Elapsed.TotalSeconds > 60) throw new TimeoutException("Comparison did not settle");
+        } while (!work.IsStopped() || ((Label)screen.FindChild("HistorySearch", true, false)!).Visible);
+        await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+    }
+
     private static async Task CheckDiscovery(string scenario, int fileCount)
     {
         var small = scenario is "discovery-small" or "discovery-same-start";
@@ -21,12 +33,13 @@ public static partial class Probe
         var inspect = history.GetNode<NConfirmButton>("CompareSeedlineRuns");
         var firstRead = HistoryReads();
         var clock = new Stopwatch();
-        double previous = 0, longest = 0;
+        double previous = 0, longest = 0, worstAcrossOpens = 0;
         async Task Draw()
         {
             await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             var now = clock.Elapsed.TotalMilliseconds;
             longest = Math.Max(longest, now - previous);
+            worstAcrossOpens = Math.Max(worstAcrossOpens, longest);
             previous = now;
             if (now > 60000) throw new TimeoutException("Discovery did not finish");
         }
@@ -46,7 +59,8 @@ public static partial class Probe
         if (interrupt)
         {
             // Interrupt a long stretch of non-Seedline files, then inspect a different history.
-            for (var i = 0; i < 12; i++) await Draw();
+            while (screen.FindChild("CardSlots0", true, false) is not Godot.GridContainer { } cards ||
+                cards.GetChildCount() == 0) await Draw();
             var pausedAt = HistoryReads();
             Check(pausedAt > firstRead && pausedAt < firstRead + 997, "Back is available during a partial scan");
             Click(back.GetGlobalRect().GetCenter());
@@ -71,30 +85,61 @@ public static partial class Probe
             }
             await Draw();
             Click(room!.GetGlobalRect().GetCenter());
-            var floor = screen.FindChild("InventoryFloor", true, false);
             var secondary = (RunPicker)screen.FindChild("RightRun", true, false)!;
             Click(secondary.GetGlobalRect().GetCenter());
             while (secondary.Rows.GetChildCount() < 4) await Draw();
-            Check(secondary.Menu.Visible && secondary.Selected == -1 && floor != null &&
-                screen.FindChild("InventoryFloor", true, false) == floor, "discovering the late compatible partner preserves the selected floor and open picker");
+            Check(secondary.Menu.Visible && secondary.Selected == -1, "discovering the late compatible partner preserves the open picker");
             Click(secondary.Rows.GetChild<Button>(0).GetGlobalRect().GetCenter());
             await Draw();
             Check(!secondary.Menu.Visible && secondary.Selected == -1, "explicit Single run closes the partial picker");
+            while (!screen.GetNode<Godot.Timer>("ComparisonWork").IsStopped()) await Draw();
+            Check(screen.FindChild("InventoryFloor", true, false) is Button { Text: "2" } &&
+                screen.FindChild("CardSlots0", true, false) is GridContainer entry && entry.GetChildCount() == 0 &&
+                Descendants(screen).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Entry not recorded")),
+                "the selected floor finishes with its missing-entry note and no stale final cards");
             Click(screen.GetNode<NBackButton>("CloseComparison").GetGlobalRect().GetCenter());
             await Delay(.35);
             screen = Open();
         }
 
-        var search = (Label)screen.FindChild("HistorySearch", true, false)!;
-        var partner = (RunPicker)screen.FindChild("RightRun", true, false)!;
-        while (search.Visible) await Draw();
-        Check((partner.Selected < 0) == none, none ? "no match leaves single-run inspection" : "newest eligible partner selected");
+        async Task Measure(string visit)
+        {
+            var search = (Label)screen.FindChild("HistorySearch", true, false)!;
+            var partner = (RunPicker)screen.FindChild("RightRun", true, false)!;
+            var work = screen.GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
+            var routes = (Control)screen.FindChild("FrozenRoutes", true, false)!;
+            double? firstRoute = null, inventoryReady = null;
+            do
+            {
+                await Draw();
+                if (firstRoute == null && routes.FindChild("RouteAct0", true, false) != null)
+                    firstRoute = previous;
+                if (work.Building) inventoryReady = null;
+                else if (firstRoute != null) inventoryReady ??= previous;
+            } while (search.Visible || !work.IsStopped());
+            await Draw();
+            await Draw();
+            Check((partner.Selected < 0) == none, none ? "no match leaves single-run inspection" : "newest eligible partner selected");
+            Check(firstRoute != null && inventoryReady != null && screen.FindChild("CardSlots0", true, false) is GridContainer deck && deck.GetChildCount() > 0,
+                $"{visit}: first route {firstRoute:F0} ms, inventory {inventoryReady:F0} ms, settled {previous:F0} ms, worst frame {longest:F0} ms");
+        }
+        await Measure("open");
         if (late || none)
         {
             var reads = HistoryReads() - firstRead;
             Check(reads == fileCount - 1 + (interrupt ? 2 : 0), $"scan reads each file once plus native history browsing ({reads})");
         }
-        Check(longest < 2000, $"worst frame {longest:F0} ms through settled view ({clock.Elapsed.TotalMilliseconds:F0} ms total)");
+        var cachedReads = HistoryReads();
+        Click(screen.GetNode<NBackButton>("CloseComparison").GetGlobalRect().GetCenter());
+        await Delay(.3);
+        screen = Open();
+        Check(!((Label)screen.FindChild("HistorySearch", true, false)!).Visible,
+            "cached reopen does not announce a history search");
+        await Measure("cached reopen");
+        Check(HistoryReads() == cachedReads, "cached reopen reads no histories");
+        // Leave headroom for host variance, but reject the old synchronous build on these fixtures.
+        var ceiling = small || scenario == "discovery-early" ? 180 : 2000;
+        Check(worstAcrossOpens < ceiling, $"worst frame across opens {worstAcrossOpens:F0} ms (limit {ceiling} ms)");
         Write("passed");
         Tree.Quit();
     }

@@ -380,7 +380,7 @@ public static partial class Probe
                 var single = partner.Rows.GetChild<Button>(0);
                 Check(single.AccessibilityName == Local("", "单局查看", "單局查看"), "localized single-run entry");
                 await Screenshot("chinese-selector");
-                single.EmitSignal(Button.SignalName.Pressed); await Delay(.4);
+                single.EmitSignal(Button.SignalName.Pressed); await WaitForComparison(screen);
                 Check(partner.Selected == -1 && Has(Local("", "对局详情", "對局詳情")), "Chinese single-run inspection");
                 var combat = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_1_1");
                 Move(combat.GetGlobalRect().GetCenter()); await Delay(.5);
@@ -438,7 +438,7 @@ public static partial class Probe
                     partner.EmitSignal(Button.SignalName.Pressed); await Delay(.2);
                     var single = partner.Rows.GetChild<Button>(0);
                     Check(single.AccessibilityName == "Single run", "single-run inspection is the first right selector option");
-                    single.EmitSignal(Button.SignalName.Pressed); await Delay(.4);
+                    single.EmitSignal(Button.SignalName.Pressed); await WaitForComparison(screen);
                 }
                 Check(partner.Selected == -1 && partner.Text == "Single run" && primary.Selected == 0 &&
                     !Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").Visible, "inspection keeps the current run and hides swap");
@@ -475,7 +475,7 @@ public static partial class Probe
                 await Screenshot("single-run");
                 var point = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_6");
                 var at = point.GetGlobalRect().GetCenter();
-                Click(at); await Delay(.5);
+                Click(at); await WaitForComparison(screen);
                 Check(Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor").Text == "7" &&
                     Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "a single node opens its recorded entry deck");
                 CheckSoloLayout(Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor"));
@@ -486,7 +486,7 @@ public static partial class Probe
                 {
                     Move(new(20, 20)); await Delay(.2);
                     var node = Descendants(screen).OfType<Control>().Single(c => c.Name == $"MapHover0_1_{index}");
-                    Click(node.GetGlobalRect().GetCenter()); await Delay(.4);
+                    Click(node.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
                     var heading = Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor");
                     var x = InventoryX();
                     Check(heading.Text == floor.ToString() && x.IsEqualApprox(finalX),
@@ -501,7 +501,7 @@ public static partial class Probe
                 finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
                 await Delay(.2);
                 CheckPickerRows(partner);
-                partner.Rows.GetChild<Button>(initialPartner + 1).EmitSignal(Button.SignalName.Pressed); await Delay(.3);
+                partner.Rows.GetChild<Button>(initialPartner + 1).EmitSignal(Button.SignalName.Pressed); await WaitForComparison(screen);
                 Check(partner.Selected == initialPartner && Descendants(screen).OfType<GridContainer>().Any(c => c.Name == "CardSlots1"),
                     "choosing a partner restores the two inventories");
                 await Finish(history); return;
@@ -526,7 +526,7 @@ public static partial class Probe
             }
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
-            picks[0].Choose(leftIndex); await Delay(.5);
+            picks[0].Choose(leftIndex); await WaitForComparison(screen);
             if (scenario == "natural-drift")
             {
                 var runs = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
@@ -610,10 +610,10 @@ public static partial class Probe
                     "the selected runs branched in Act 1");
                 await Hover(map, "boots-branch");
                 await CheckRoomDrag();
-                Click(map.GetGlobalRect().GetCenter()); await Delay(.3);
+                Click(map.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
                 Check(Descendants(screen).OfType<Label>().Count(l => l.Text == "Entry not recorded") == 2 &&
                     !Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "legacy histories never show a final deck as a checkpoint deck");
-                Click(map.GetGlobalRect().GetCenter()); await Delay(.3);
+                Click(map.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
                 Check(Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "clicking the selected floor again restores the final deck");
                 await Finish(history); return;
             }
@@ -634,7 +634,7 @@ public static partial class Probe
                     "Final occupies the center gutter without pushing either relic inventory down");
                 async Task Visit(string name, int floor)
                 {
-                    ClickControl(Named(name)); await Delay(.9);
+                    ClickControl(Named(name)); await WaitForComparison(screen);
                     var heading = (Button)Named("InventoryFloor");
                     Check(((StyleBoxFlat)heading.GetThemeStylebox("hover")).BorderColor == new Color("d4d7db"), "floor heading has a neutral hover outline");
                     var relicHeading = Descendants(Named("RelicsHeading")).OfType<Label>().Single(l => l.Text == "Relics").GetGlobalRect();
@@ -665,8 +665,12 @@ public static partial class Probe
                 Check(marker.Visible && marker.Size.X == marker.Size.Y && marker.GetGlobalRect().HasPoint(Named("SharedMap_0_0").GetGlobalRect().GetCenter()),
                     "one square marks the shared entry");
                 await Visit("MapHover0_0_6", 7);
-                Check(marker.Size.Y > marker.Size.X && new[] { "MapHover0_0_6", "MapHover1_0_6" }.All(n =>
-                    marker.GetGlobalRect().HasPoint(Named(n).GetGlobalRect().GetCenter())), "one rectangle spans both branches at the selected floor");
+                bool SpansBranches() => marker.Size.Y > marker.Size.X && new[] { "MapHover0_0_6", "MapHover1_0_6" }.All(n =>
+                    marker.GetGlobalRect().HasPoint(Named(n).GetGlobalRect().GetCenter()));
+                var animation = Stopwatch.StartNew();
+                while (!SpansBranches() && animation.Elapsed.TotalSeconds < 2)
+                    await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                Check(SpansBranches(), "one rectangle spans both branches at the selected floor");
                 Move(new(20, 20)); await Delay(.5);
                 await Screenshot("entry-floor-seven");
                 var pixels = Tree.Root.GetTexture().GetImage();
@@ -678,7 +682,7 @@ public static partial class Probe
                 if (scenario == "counter-pair")
                 {
                     var boss = RunComparisonData.RouteColumns(histories[0], histories[1], 0).Last();
-                    ClickControl(Named($"SharedMap_0_{boss.Index}")); await Delay(.5);
+                    ClickControl(Named($"SharedMap_0_{boss.Index}")); await WaitForComparison(screen);
                     foreach (int side in new[] { 0, 1 })
                     {
                         var floor = histories[side]["map_point_history"]![0]!.AsArray().Count;
@@ -699,7 +703,7 @@ public static partial class Probe
                     {
                         int index = floor - histories[0]["map_point_history"]![0]!.AsArray().Count - 1;
                         var col = RunComparisonData.RouteColumns(histories[0], histories[1], 1).Single(c => c.A == index);
-                        ClickControl(Named(col.Shared ? $"SharedMap_1_{col.Index}" : $"MapHover0_1_{index}")); await Delay(.4);
+                        ClickControl(Named(col.Shared ? $"SharedMap_1_{col.Index}" : $"MapHover0_1_{index}")); await WaitForComparison(screen);
                         for (int side = 0; side < 2; side++)
                         {
                             var cards = Descendants(Named($"CardSlots{side}")).OfType<NDeckHistoryEntry>().ToArray();
@@ -714,7 +718,7 @@ public static partial class Probe
                     }
                     Move(new(20, 20)); await Screenshot("entry-card-removals");
                 }
-                ClickControl(Named("InventoryFloor")); await Delay(.3);
+                ClickControl(Named("InventoryFloor")); await WaitForComparison(screen);
                 Check(!marker.Visible && Descendants(screen).OfType<Label>().Count(l => l.Text == "Final") == 1 &&
                     ((Label)Named("DeckCount0")).Text == histories[0]["players"]![0]!["deck"]!.AsArray().Count.ToString(), "final inventory resets the checkpoint view");
                 if (scenario == "entry-inventory")
@@ -723,7 +727,7 @@ public static partial class Probe
                     foreach (var (index, lost) in new[] { (11, false), (12, true) })
                     {
                         var col = cols.Single(c => c.B == index);
-                        ClickControl(Named(col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}")); await Delay(.5);
+                        ClickControl(Named(col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}")); await WaitForComparison(screen);
                         var hat = Named("Relic1_BOWLER_HAT");
                         var held = Descendants(Named("RelicSlots1")).OfType<NRelic>().Count(r => r.GetParent<Control>().Modulate.A == 1);
                         Check(Math.Abs(hat.Modulate.A - (lost ? .2f : 1f)) < .01f &&
@@ -911,7 +915,17 @@ public static partial class Probe
             Check(picks.Single(c => c.Name == "LeftRun").Selected == 0 && picks.Single(c => c.Name == "RightRun").Selected == 1,
                 "swap exchanges both run selections");
             Check(Descendants(screen).OfType<Label>().Single(c => c.Name == "DeckCount0").Text == "45", "swap rebuilds the displayed decks");
-            swap.EmitSignal(BaseButton.SignalName.Pressed); await Delay(.7);
+            swap.EmitSignal(BaseButton.SignalName.Pressed);
+            var routeWait = Stopwatch.StartNew();
+            while (screen.FindChild("Map0_0_9", true, false) == null && routeWait.Elapsed.TotalSeconds < 5)
+                await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var sourceRoom = (Control)screen.FindChild("Map0_0_9", true, false)!;
+            var sourceFocus = sourceRoom.GetParent().GetChild<Control>(sourceRoom.GetIndex() + 1);
+            Check(screen.FindChild("Relic0_BOOK_OF_FIVE_RINGS", true, false) == null, "route accepts focus before inventory construction");
+            sourceFocus.GrabFocus();
+            await WaitForComparison(screen);
+            CheckRoundedHighlight((Control)screen.FindChild("Relic0_BOOK_OF_FIVE_RINGS", true, false)!);
+            sourceFocus.ReleaseFocus();
             Move(new(20, 20)); await Delay(.2);
             var all = Descendants(screen).ToArray();
             Check(!all.OfType<Label>().Any(c => c.Text.Contains("a7b9a9c0")), "build commit omitted from comparison labels");

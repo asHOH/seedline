@@ -17,6 +17,7 @@ internal sealed partial class RunComparisonScreen
         private readonly List<int> checkedFiles = [];
         private readonly Dictionary<int, PartnerSearch> searches = [];
         internal bool Complete => files != null && checkedFiles.Count == files.Length;
+        internal bool HasSearchResult(int id) => searches.TryGetValue(id, out var search) && search.Result.HasValue;
 
         internal PartnerSearch SearchFor(int id)
         {
@@ -69,19 +70,51 @@ internal sealed partial class RunComparisonScreen
 
     // A native one-shot timer runs at most one slice per idle frame. It belongs to the
     // overlay, so closing the screen (or a failed slice) cannot leave callbacks running.
-    private readonly Godot.Timer discovery = new() { WaitTime = .001, OneShot = true };
+    internal sealed partial class ViewWork : Godot.Timer
+    {
+        internal System.Collections.IEnumerator? Routes, Inventory;
+        internal bool Building => Routes != null || Inventory != null;
+
+        internal void RenderSlice(long started)
+        {
+            // Cap newly attached controls as well as callback time: layout runs after this slice.
+            for (var unit = 0; unit < 6 && Building; unit++)
+            {
+                if (Routes != null)
+                {
+                    if (!Routes.MoveNext()) Routes = null;
+                }
+                else if (!Inventory!.MoveNext()) Inventory = null;
+                if (Stopwatch.GetElapsedTime(started) >= renderBudget) break;
+            }
+        }
+    }
+
+    private readonly ViewWork work = new() { Name = "ComparisonWork", WaitTime = .001, OneShot = true };
 
     private readonly Label loading = Text(Comparison("Finding runs…"), 21, Muted);
     private bool rendered, autoPair = true;
     private int menuCursor;
     private RunPickerRows menuRows = new();
     private static readonly TimeSpan discoveryBudget = TimeSpan.FromMilliseconds(4);
+    private static readonly TimeSpan renderBudget = TimeSpan.FromMilliseconds(8);
+    private bool renderTurn;
 
     private void Discover()
     {
         var started = Stopwatch.GetTimestamp();
         var count = catalog.FileCount;
         var picker = left.Menu.Visible ? left : right.Menu.Visible ? right : null;
+        var search = catalog.SearchFor(left.Selected);
+        var searching = picker != null ? menuCursor < count : autoPair && search.Result == null;
+        if (work.Building && (!searching || renderTurn))
+        {
+            renderTurn = false;
+            work.RenderSlice(started);
+            FinishSlice(searching);
+            return;
+        }
+        renderTurn = true;
         if (picker != null)
         {
             var opposite = picker == left ? right.Selected : left.Selected;
@@ -108,7 +141,6 @@ internal sealed partial class RunComparisonScreen
             return;
         }
 
-        var search = catalog.SearchFor(left.Selected);
         if (autoPair) search.Advance(catalog, left.Selected, started);
         if (!rendered || (autoPair && search.Result is >= 0 && right.Selected != search.Result))
         {
@@ -123,6 +155,6 @@ internal sealed partial class RunComparisonScreen
     private void FinishSlice(bool more)
     {
         loading.Visible = more;
-        if (more) discovery.Start();
+        if (more || work.Building) work.Start();
     }
 }

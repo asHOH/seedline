@@ -92,6 +92,8 @@ Check [single-run inspection](screenshots/single-run.png) with `-Scenario solo-s
 
 For opt-in timing comparisons, run `-Scenario discovery-small` with two histories or `discovery-early` with 1,000. Both measure the first frame with Back and the longest frame through partner selection. `discovery-late` and `discovery-none` check a full 1,000-history scan. `discovery-interrupt` checks Back during discovery, changing the selected history, and preserving a floor selection while a picker finds a late match.
 
+For a playable 1,000-history profile, run `-Scenario discovery-sparse -Language zhs -KeepOpen`. Optionally point `-FixtureDir` at an existing history library. The launcher copies one history per distinct seed and fills remaining slots with distinct-seed copies of recorded fixtures. Only `BOOTSCOMPASS197` and `SEEDLINEIRONCLADFAST3` repeat. It times the first route, settled inventory, and worst drawn frame on open and cached reopen, then opens a fresh copy of the same library without expanding either selector.
+
 Run `-Scenario large-profile` with the default fixtures to check that browsing loads only the selected history, discovery stops at the first compatible partner, and reopening does not reread files. It also checks whether a selected row that arrives late is revealed or left offscreen after the player scrolls.
 
 For the map swipe benchmark, use `-FixtureDir tests/comparison-fixtures/boots-compass/histories -Scenario sweep`. It sends 51 pointer moves across shared Act 1 nodes, one per rendered frame, and checks that the last node opens both panels. On the same host, synchronous pointer handling went from 37.75 to 0.82 ms at the median and from 102.04 to 1.67 ms at p95. These timings exclude the final settled panel build.

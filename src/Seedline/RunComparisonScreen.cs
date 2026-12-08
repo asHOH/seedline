@@ -154,7 +154,7 @@ internal sealed partial class RunComparisonScreen
             if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
                 Callable.From(swap.ReleaseFocus).CallDeferred();
         };
-        swap.Pressed += () => { var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
+        swap.Pressed += () => { autoPair = false; var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
         pickers.AddChild(swap);
         ConfigurePicker(right, rightSummary, pickers);
         var routeCenter = new CenterContainer { Name = "FrozenRoutes" };
@@ -206,6 +206,7 @@ internal sealed partial class RunComparisonScreen
         }).CallDeferred();
         root.TreeExiting += () =>
         {
+            work.Routes = work.Inventory = null;
             ClearRoomDetails();
             hotkeys.RemoveBlockingScreen(root);
         };
@@ -218,8 +219,9 @@ internal sealed partial class RunComparisonScreen
         screenTitle.Text = Comparison("Run inspection");
         RefreshPickers();
         loading.Name = "HistorySearch";
-        root.AddChild(discovery);
-        discovery.Timeout += () =>
+        loading.Visible = !catalog.HasSearchResult(initial);
+        root.AddChild(work);
+        work.Timeout += () =>
         {
             if (!root.IsQueuedForDeletion() && root.IsVisibleInTree()) Discover();
         };
@@ -228,7 +230,7 @@ internal sealed partial class RunComparisonScreen
         void StartAfterDraw()
         {
             root.Draw -= StartAfterDraw;
-            discovery.Start();
+            work.Start();
         }
     }
 
@@ -267,7 +269,7 @@ internal sealed partial class RunComparisonScreen
             menuBackdrop.MoveToFront();
             menuBackdrop.Show();
             picker.OpenMenu(root.Size.Y / 2);
-            discovery.Start();
+            work.Start();
             loading.Show();
         };
         picker.Menu.Hidden += menuBackdrop.Hide;
@@ -304,6 +306,7 @@ internal sealed partial class RunComparisonScreen
 
     private void Refresh()
     {
+        work.Routes = work.Inventory = null;
         selectedRoom = null;
         selectionFrame.Clear();
         ClearRoomDetails();
@@ -318,6 +321,8 @@ internal sealed partial class RunComparisonScreen
         }
         maps.Clear();
         items.Clear();
+        activeMap = null;
+        activeItem = null;
         litNodes.Clear();
         litItems.Clear();
         body.QueueRedraw();
@@ -340,6 +345,13 @@ internal sealed partial class RunComparisonScreen
             foreach (var problem in problems) body.AddChild(Text(Comparison(problem), 26, Gold));
             return;
         }
+        work.Routes = BuildRoutes(a, b, setup, partner);
+        work.Inventory = BuildInventory(a, b);
+        work.Start();
+    }
+
+    private System.Collections.IEnumerator BuildRoutes(SavedRun a, SavedRun? b, RunComparisonData.Setup setup, RunComparisonData.Setup? partner)
+    {
         var character = SaveUtil.CharacterOrDeprecated(a.History.Players[0].Character);
         shared.AddChild(Icon(character.IconTexture, character.Title.GetFormattedText()));
         var seedLabel = Text(a.History.Seed, 21, Muted);
@@ -349,31 +361,46 @@ internal sealed partial class RunComparisonScreen
         if (!unverifiedBuild) shared.AddChild(Text(setup.Build.Complete ? setup.Build.Observed!.Split('/')[0] : Comparison("Unknown"), 21, Muted));
         if (b == null || a.History.Ascension == b.History.Ascension) shared.AddChild(AscensionBadge(a.History.Ascension.ToString()));
         if (b == null || a.History.GameMode == b.History.GameMode) shared.AddChild(Text(Comparison(a.History.GameMode.ToString()), 21, Muted));
-        if (b != null && RunComparisonData.MismatchedVersions(a.Json, b.Json) is { } versions) shared.AddChild(Text(Comparison("Seedline version mismatch ({0})", versions), 21, Gold));
+        if (b != null && RunComparisonData.MismatchedRecordVersions(a.Records, b.Records) is { } versions) shared.AddChild(Text(Comparison("Seedline version mismatch ({0})", versions), 21, Gold));
         if (unverifiedBuild) shared.AddChild(Text(Comparison("Game build unverified"), 21, Gold));
         if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : Comparison("Unknown modifier"))), 21, Muted));
+        yield return null;
+        var leftJson = a.Json;
+        yield return null;
+        var rightJson = b?.Json;
+        yield return null;
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
-            .Select(act => RunComparisonData.RouteColumns(a.Json, b?.Json, act)).ToArray();
+            .Select(act => RunComparisonData.RouteColumns(leftJson, rightJson, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
         var matches = new[] { RunComparisonData.HoverMatches(a.Json), b == null ? null : RunComparisonData.HoverMatches(b.Json) };
+        yield return null;
         routes.CustomMinimumSize = new(Math.Min(root.GetViewportRect().Size.X - 80, 182 + 54 + 68 * Math.Max(0, slots - 1)), 0);
         for (var act = 0; act < routeColumns.Length; act++)
         {
             var title = act < a.History.Acts.Count ? SaveUtil.ActOrDeprecated(a.History.Acts[act]).Title.GetFormattedText() :
                 SaveUtil.ActOrDeprecated(b!.History.Acts[act]).Title.GetFormattedText();
             Route(a, b, act, title, slots, routeColumns[act], matches);
+            yield return null;
         }
-        RenderInventory(a, b);
     }
 
     private void RenderInventory(SavedRun a, SavedRun? b)
     {
+        var hovered = activeMap;
         ResetHighlights();
+        activeMap = hovered;
         items.Clear();
         foreach (var child in body.GetChildren()) { body.RemoveChild(child); child.QueueFree(); }
+        work.Inventory = BuildInventory(a, b);
+        work.Start();
+    }
+
+    private System.Collections.IEnumerator BuildInventory(SavedRun a, SavedRun? b)
+    {
         var selected = selectedRoom;
         var inventory = selected == null ? RunComparisonInventory.Final(a.Json, b?.Json)
             : RunComparisonInventory.AtEntry(a.Json, a.Entry(selected.FloorA), b?.Json, b?.Entry(selected.FloorB));
+        yield return null;
         var first = inventory.Left;
         var second = inventory.Right;
         Control progress;
@@ -457,13 +484,37 @@ internal sealed partial class RunComparisonScreen
         }
         var relics = Section("Relics", first.RelicCount, progress);
         var decks = Section("Deck", first.DeckCount);
-        Relics(a, 0, relics, inventory.RelicSlots, first.Relics);
-        Deck(a, 0, decks, inventory.CardSlots, first);
-        if (b == null || second == null) return;
-        relics.AddChild(InventoryHeading("Relics", first.RelicCount, second.RelicCount, progress));
-        Relics(b, 1, relics, inventory.RelicSlots, second.Relics);
-        decks.AddChild(InventoryHeading("Deck", first.DeckCount, second.DeckCount));
-        Deck(b, 1, decks, inventory.CardSlots, second);
+        var leftOwner = Owner(a);
+        var leftRelic = RelicSlots(a, leftOwner, 0, relics, inventory.RelicSlots, first.Relics);
+        if (second != null) relics.AddChild(InventoryHeading("Relics", first.RelicCount, second.RelicCount, progress));
+        yield return null;
+        var leftCard = CardSlots(leftOwner, 0, decks, inventory.CardSlots, first);
+        if (second != null) decks.AddChild(InventoryHeading("Deck", first.DeckCount, second.DeckCount));
+        yield return null;
+        Action<int>? rightRelic = null, rightCard = null;
+        if (b != null && second != null)
+        {
+            var rightOwner = Owner(b);
+            rightRelic = RelicSlots(b, rightOwner, 1, relics, inventory.RelicSlots, second.Relics);
+            yield return null;
+            rightCard = CardSlots(rightOwner, 1, decks, inventory.CardSlots, second);
+            yield return null;
+        }
+        for (int i = 0; i < inventory.RelicSlots.Length; i++)
+        {
+            leftRelic(i);
+            rightRelic?.Invoke(i);
+            yield return null;
+        }
+        for (int i = 0; i < inventory.CardSlots.Length; i++)
+        {
+            leftCard(i);
+            rightCard?.Invoke(i);
+            yield return null;
+        }
+        // Focus may have arrived before the matching controls were attached.
+        if (activeMap != null) HighlightMap(activeMap);
+        else if (activeItem != null) HighlightItem(activeItem);
     }
 
     private static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
@@ -760,7 +811,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Player Owner(SavedRun run) => Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character), UnlockState.all, run.History.Players[0].Id);
 
-    private void Relics(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.Copy[] saved)
+    private Action<int> RelicSlots(SavedRun run, Player owner, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.Copy[] saved)
     {
         var column = InventoryColumn(row);
         var flow = new GridContainer { Name = $"RelicSlots{side}", Columns = 11 };
@@ -768,21 +819,21 @@ internal sealed partial class RunComparisonScreen
         flow.AddThemeConstantOverride("h_separation", 1);
         flow.AddThemeConstantOverride("v_separation", 0);
         column.AddChild(flow);
-        var owner = Owner(run);
         var models = saved.Select(c => RelicModel.FromSerializable(c.Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!)).ToList();
+        foreach (var model in models) model.Owner = owner;
         var ancientChoices = run.History.MapPointHistory.SelectMany((points, act) => points
             .Where(point => act > 0 && point.MapPointType == MegaCrit.Sts2.Core.Map.MapPointType.Ancient)
             .SelectMany(point => point.GetEntry(run.History.Players[0].Id).AncientChoices.Where(c => c.WasChosen)
                 .Select(c => (c.TextKey, Act: act, Floor: run.History.MapPointHistory.Take(act).Sum(a => a.Count) + points.IndexOf(point) + 1))))
             .ToArray();
-        foreach (var (slot, slotIndex) in slots.Select((s, i) => (s, i)))
+        return slotIndex =>
         {
+            var slot = slots[slotIndex];
             var frame = new PanelContainer { Name = $"RelicSlot{side}_{slotIndex}", CustomMinimumSize = new(72, 68) };
             frame.AddThemeStyleboxOverride("panel", ItemStyle());
             flow.AddChild(frame);
-            if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame, false); continue; }
+            if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame, false); return; }
             var model = models[index];
-            model.Owner = owner;
             var holder = NRelicBasicHolder.Create(model)!;
             if (saved[index].Lost != null) holder.Modulate = new Color(1, 1, 1, .2f);
             holder.AddToGroup(NoComparisonHoverTip);
@@ -809,10 +860,10 @@ internal sealed partial class RunComparisonScreen
             holder.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
             holder.Connect(NClickableControl.SignalName.Released, Callable.From<NClickableControl>(_ =>
                 { autoPair = false; NGame.Instance!.GetInspectRelicScreen().Open(models, model); }));
-        }
+        };
     }
 
-    private void Deck(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.CardSlot[] slots, RunComparisonInventory.Side inventory)
+    private Action<int> CardSlots(Player owner, int side, HBoxContainer row, RunComparisonInventory.CardSlot[] slots, RunComparisonInventory.Side inventory)
     {
         var column = InventoryColumn(row);
         var grid = new GridContainer { Name = $"CardSlots{side}", Columns = 3 };
@@ -821,10 +872,20 @@ internal sealed partial class RunComparisonScreen
         grid.AddThemeConstantOverride("h_separation", gap);
         grid.AddThemeConstantOverride("v_separation", 0);
         column.AddChild(grid);
-        var owner = Owner(run);
         var models = new List<CardModel>();
-        foreach (var (slot, slotIndex) in slots.Select((s, i) => (s, i)))
+        foreach (var slot in slots)
         {
+            var indices = side == 0 ? slot.A : slot.B;
+            if (indices.Length == 0) continue;
+            var card = inventory.Cards[indices[0]].Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
+            var model = CardModel.FromSerializable(card);
+            model.Owner = owner;
+            models.Add(model);
+        }
+        var nextModel = 0;
+        return slotIndex =>
+        {
+            var slot = slots[slotIndex];
             var frame = new PanelContainer
             {
                 Name = $"CardSlot{side}_{slotIndex}",
@@ -834,17 +895,15 @@ internal sealed partial class RunComparisonScreen
             frame.AddThemeStyleboxOverride("panel", ItemStyle());
             grid.AddChild(frame);
             var indices = side == 0 ? slot.A : slot.B;
-            if (indices.Length == 0) { EmptySlot(frame, true); continue; }
+            if (indices.Length == 0) { EmptySlot(frame, true); return; }
             var group = indices.Select(i => inventory.Cards[i]).ToArray();
-            var card = group[0].Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
-            var model = CardModel.FromSerializable(card);
-            model.Owner = owner;
-            models.Add(model);
+            var modelIndex = nextModel++;
+            var model = models[modelIndex];
             var histories = indices.Select(i => inventory.Traces[i]).ToArray();
             var floors = histories.Select(h => h.AcquisitionFloor).OfType<int>().Distinct().ToArray();
             var remaining = group.Count(c => c.Lost == null);
             var entry = NDeckHistoryEntry.Create(model, remaining == 0 ? group.Length : remaining, floors);
-            entry.Name = $"Card{side}_{models.Count}_{model.Id.Entry}";
+            entry.Name = $"Card{side}_{modelIndex + 1}_{model.Id.Entry}";
             frame.AddChild(entry);
             if (remaining < group.Length) MarkCardLoss(entry, remaining, group.Length - remaining);
             var tracedFloors = floors.Concat(group.Select(c => c.Lost).OfType<int>()).Distinct().ToArray();
@@ -853,8 +912,8 @@ internal sealed partial class RunComparisonScreen
             entry.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightItem(item)));
             entry.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
             entry.Connect(NDeckHistoryEntry.SignalName.Clicked, Callable.From<NDeckHistoryEntry>(_ =>
-                { autoPair = false; NGame.Instance!.GetInspectCardScreen().Open(models, models.IndexOf(model)); }));
-        }
+                { autoPair = false; NGame.Instance!.GetInspectCardScreen().Open(models, modelIndex); }));
+        };
     }
 
     private static void MarkCardLoss(NDeckHistoryEntry entry, int remaining, int lost)
@@ -891,6 +950,7 @@ internal sealed partial class RunComparisonScreen
     private void HighlightMap(NMapPointHistoryEntry selected)
     {
         ResetHighlights();
+        activeMap = selected;
         var entries = maps.Where(m => m.Node == selected).ToArray();
         var highlighted = new List<MapNode>(entries);
         foreach (var map in entries)
@@ -923,6 +983,7 @@ internal sealed partial class RunComparisonScreen
     private void HighlightItem(ItemNode selected)
     {
         ResetHighlights();
+        activeItem = selected;
         var matching = items.Where(i => i.Id == selected.Id || selected.AncientAct != null && i.Side != selected.Side && i.AncientAct == selected.AncientAct).ToArray();
         foreach (var item in matching) Highlight(item);
         var acquisitions = maps.Where(m => matching.Any(i => i.Side == m.Side && i.Floors.Contains(m.Floor)));
@@ -931,6 +992,8 @@ internal sealed partial class RunComparisonScreen
 
     private readonly HashSet<NMapPointHistoryEntry> litNodes = [];
     private readonly List<ItemNode> litItems = [];
+    private NMapPointHistoryEntry? activeMap;
+    private ItemNode? activeItem;
     private void HighlightNodes(IEnumerable<MapNode> nodes)
     {
         foreach (var group in nodes.GroupBy(m => m.Node))
@@ -950,6 +1013,8 @@ internal sealed partial class RunComparisonScreen
 
     private void ResetHighlights()
     {
+        activeMap = null;
+        activeItem = null;
         foreach (var node in litNodes)
         {
             node.Unhighlight();

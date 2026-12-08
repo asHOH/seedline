@@ -26,7 +26,43 @@ foreach ($name in 'Seedline', 'Seedline.Checks') {
 $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 $historyDir = Join-Path $settingsDir 'modded/profile1/saves/history'
 New-Item -ItemType Directory -Path $historyDir -Force | Out-Null
-if ($Scenario -in 'solo-only', 'solo-unmatched') {
+if ($Scenario -eq 'discovery-sparse') {
+    # Two recorded pairs; all other seeds occur only once. Read the source library, never write to it.
+    $anchors = @('histories/1796503033.run','histories/1796503236.run','boots-compass/histories/1796556208.run','millisecond-replay/histories/1796580546.run')
+    $seeds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($relative in $anchors) {
+        $file = Join-Path $repo "tests/comparison-fixtures/$relative"
+        Copy-Item -LiteralPath $file -Destination $historyDir
+        $null = $seeds.Add((Get-Content -Raw -LiteralPath $file | ConvertFrom-Json).seed)
+    }
+    $n = $anchors.Count
+    $sourceLibrary = if ([IO.Path]::IsPathRooted($FixtureDir)) { $FixtureDir } else { Join-Path $repo $FixtureDir }
+    foreach ($file in Get-ChildItem -LiteralPath $sourceLibrary -Recurse -Filter '*.run' -File | Sort-Object Name -Descending) {
+        # Keep the newest recorded pair as the natural entry into comparison.
+        if ($file.Name -cge '1796580546.run' -or (Test-Path -LiteralPath (Join-Path $historyDir $file.Name))) { continue }
+        $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
+        if (!$history.seed -or !$seeds.Add($history.seed)) { continue }
+        Copy-Item -LiteralPath $file.FullName -Destination $historyDir
+        if (++$n -eq 1000) { break }
+    }
+    $originalCount = $n
+    $templates = @(Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-fixtures') -Recurse -Filter '*.run' -File |
+        ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json -AsHashtable })
+    $stamp = 1796570000
+    while ($n -lt 1000) {
+        $stamp++
+        $path = Join-Path $historyDir "$stamp.run"
+        $seed = "SPARSE$stamp"
+        if ((Test-Path -LiteralPath $path) -or !$seeds.Add($seed)) { continue }
+        $copy = $templates[$n % $templates.Count]
+        $copy.start_time = $stamp
+        $copy.seed = $seed
+        if ($copy.seedline_comparison) { $copy.seedline_comparison.run_id = [Guid]::NewGuid().ToString() }
+        $copy | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $path
+        $n++
+    }
+    Write-Output "Sparse library: $originalCount recorded histories, $(1000 - $originalCount) distinct-seed fixture copies."
+} elseif ($Scenario -in 'solo-only', 'solo-unmatched') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/counter-pair/histories/1796623212.run') -Destination $historyDir
     if ($Scenario -eq 'solo-unmatched') {
         Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir
@@ -194,14 +230,23 @@ if ($KeepOpen) {
     $library = Join-Path $manualSettings 'modded/profile1/saves/history'
     New-Item -ItemType Directory -Path $library -Force | Out-Null
     $fixtures = @($inspectionFixtures | Sort-Object Name -Descending)
+    if ($Scenario -eq 'discovery-sparse') {
+        # Keep the exact test library. Only these four histories are needed to configure unlocks.
+        if ($fixtures.Count -ne 1000) { throw 'The sparse inspection profile needs 1,000 histories.' }
+        foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
+        $anchorNames = $anchors | ForEach-Object { Split-Path -Leaf $_ }
+        $fixtures = @($fixtures | Where-Object Name -In $anchorNames)
+    }
     $start.Environment['COMPARISON_FIXTURES'] = $fixtures.Name -join ','
-    foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
-    $seeds = @($fixtures | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed })
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-fixtures') -Recurse -Filter '*.run' -File) {
-        if (Test-Path -LiteralPath (Join-Path $library $file.Name)) { continue }
-        $referencePair = $file.Directory.Name -eq 'histories' -and $file.Directory.Parent.Name -in 'a9-a10', 'boots-compass'
-        if ($referencePair -or (Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).seed -cin $seeds) {
-            Copy-Item -LiteralPath $file.FullName -Destination $library
+    if ($Scenario -ne 'discovery-sparse') {
+        foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
+        $seeds = @($fixtures | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed })
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-fixtures') -Recurse -Filter '*.run' -File) {
+            if (Test-Path -LiteralPath (Join-Path $library $file.Name)) { continue }
+            $referencePair = $file.Directory.Name -eq 'histories' -and $file.Directory.Parent.Name -in 'a9-a10', 'boots-compass'
+            if ($referencePair -or (Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).seed -cin $seeds) {
+                Copy-Item -LiteralPath $file.FullName -Destination $library
+            }
         }
     }
     $manual = Get-Content -Raw -LiteralPath (Join-Path $settingsDir 'settings.save') | ConvertFrom-Json -AsHashtable

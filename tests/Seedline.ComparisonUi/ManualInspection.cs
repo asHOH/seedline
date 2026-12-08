@@ -15,7 +15,10 @@ public static partial class Probe
     private static async Task OpenManualInspection(string? scenario)
     {
         var saves = SaveManager.Instance;
-        var runs = RunComparisonScreen.LocalHistories().ToArray();
+        var fixtureNames = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',');
+        var runs = scenario == "discovery-sparse"
+            ? fixtureNames.Select(name => RunComparisonScreen.LoadInspectable(name)!).ToArray()
+            : RunComparisonScreen.LocalHistories().ToArray();
         // Count independent seed pairs using the same eligibility rules as the picker.
         var pairs = runs.GroupBy(r => r.History.Seed).Count(group => group.Any(a =>
             group.Any(b => a != b && RunComparisonData.Problems(a.Setup, b.Setup).Length == 0)));
@@ -52,27 +55,35 @@ public static partial class Probe
         var history = NGame.Instance!.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);
         history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
-        await Delay(.5);
         var screen = history.GetNode<Control>("SeedlineComparison");
-        var initial = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',')
-            .Select(name => Array.FindIndex(runs, r => r.HistoryId.FileName == name)).Where(i => i >= 0).ToArray();
-        var left = scenario switch
-        {
-            "double-boss" or "defeat-floor" or "room-spacing" => initial.First(i => runs[i].History.Ascension == 9),
-            "observations" or "solo-only" or "solo-unmatched" or "boots-compass" => initial[0],
-            _ => initial.Length > 1 ? initial[1] : initial[0]
-        };
-        var right = scenario is "solo-only" or "solo-unmatched" ? -1 :
-            initial.FirstOrDefault(i => i != left && RunComparisonData.Problems(runs[left].Setup, runs[i].Setup).Length == 0, -1);
+        await WaitForComparison(screen);
         var picks = Descendants(screen).OfType<RunPicker>().ToArray();
-        // Request the full library as a player would before selecting a non-default fixture.
-        var selector = picks.Single(p => p.Name == "LeftRun");
-        selector.EmitSignal(Button.SignalName.Pressed);
-        while (selector.Rows.GetChildCount() < runs.Length) await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
-        selector.Menu.Hide();
-        picks.Single(p => p.Name == "RightRun").Select(right);
-        picks.Single(p => p.Name == "LeftRun").Choose(left);
-        await Delay(.5);
+        if (scenario == "discovery-sparse")
+        {
+            Check(saves.GetAllRunHistoryNames().Count == 1000 && picks.Single(p => p.Name == "RightRun").Selected >= 0,
+                "sparse inspection opened the discovered pair in the full 1,000-history library");
+        }
+        else
+        {
+            var initial = fixtureNames
+                .Select(name => Array.FindIndex(runs, r => r.HistoryId.FileName == name)).Where(i => i >= 0).ToArray();
+            var left = scenario switch
+            {
+                "double-boss" or "defeat-floor" or "room-spacing" => initial.First(i => runs[i].History.Ascension == 9),
+                "observations" or "solo-only" or "solo-unmatched" or "boots-compass" => initial[0],
+                _ => initial.Length > 1 ? initial[1] : initial[0]
+            };
+            var right = scenario is "solo-only" or "solo-unmatched" ? -1 :
+                initial.FirstOrDefault(i => i != left && RunComparisonData.Problems(runs[left].Setup, runs[i].Setup).Length == 0, -1);
+            // Request the full library as a player would before selecting a non-default fixture.
+            var selector = picks.Single(p => p.Name == "LeftRun");
+            selector.EmitSignal(Button.SignalName.Pressed);
+            while (selector.Rows.GetChildCount() < runs.Length) await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+            selector.Menu.Hide();
+            picks.Single(p => p.Name == "RightRun").Select(right);
+            picks.Single(p => p.Name == "LeftRun").Choose(left);
+            await WaitForComparison(screen);
+        }
         if (scenario == "observations")
             Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
         if (scenario is "double-boss" or "defeat-floor")
