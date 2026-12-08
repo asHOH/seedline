@@ -1,0 +1,182 @@
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace Seedline.Tests;
+
+public class LiveRoomMatchTests
+{
+    private static JsonObject History() => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "live-room.run")))!.AsObject();
+    private static JsonObject Stats(JsonObject run, int index) => run["map_point_history"]![0]![index]!["player_stats"]![0]!.AsObject();
+    private static JsonObject Records(JsonObject run) => run["seedline_comparison"]!.AsObject();
+    private static JsonObject Offer(JsonObject run, int index, string source) => Records(run)["offers"]!.AsArray().OfType<JsonObject>()
+        .First(o => (int?)o["at"]![0] == 0 && (int?)o["at"]![1] == index && (string?)o["source"] == source);
+    private static bool Match(JsonObject a, JsonObject b, int index = 1) =>
+        new LiveRoomMatch(a, Records(a), 0).Matches(index, new LiveRoomMatch(b, Records(b), 0), index);
+
+    [Fact]
+    public void NetChangesIgnoreBaselinesAndCombatDetailsButNotDecisions()
+    {
+        var a = History();
+        var b = History();
+        Stats(b, 0)["current_hp"] = 60;
+        Stats(b, 1)["current_hp"] = 59;
+        Stats(b, 0)["current_gold"] = 150;
+        Stats(b, 1)["current_gold"] = 157;
+        Stats(b, 1)["damage_taken"] = 21;
+        Stats(b, 1)["hp_healed"] = 20;
+        var room = b["map_point_history"]![0]![1]!["rooms"]![0]!;
+        room["turns_taken"] = 5;
+        room["monster_ids"]!.AsArray().Add("MONSTER.SUMMON");
+        var belts = Records(b)["potion_belts"]!;
+        belts[0]![2] = new JsonArray("POTION.ENERGY_POTION", null, null);
+        belts[4]![2] = new JsonArray(null, "POTION.LIQUID_BRONZE", "POTION.ENERGY_POTION");
+        Assert.True(Match(a, b));
+        Records(b)["combat_hp_loss"]![0]!["potion_uses"]!.AsArray().Add("POTION.ENERGY_POTION");
+        Assert.False(Match(a, b));
+        Records(b)["combat_hp_loss"]![0]!["potion_uses"]!.AsArray().Clear();
+        Stats(b, 1)["current_hp"] = 58;
+        Assert.False(Match(a, b));
+        Stats(b, 1)["current_hp"] = 59;
+        belts[4]![2]![1] = "POTION.OTHER";
+        Assert.False(Match(a, b));
+        belts[4]![2]![1] = "POTION.LIQUID_BRONZE";
+        belts[4]![2]!.AsArray().Add(null);
+        Assert.False(Match(a, b));
+    }
+
+    [Fact]
+    public void OnlyAnAdditionalUnchosenCandyCardIsExempt()
+    {
+        var a = History();
+        var b = History();
+        var offer = Offer(b, 1, "CardReward.OnSelect");
+        var items = offer["items"]!.AsArray();
+        var card = new JsonObject { ["id"] = "CARD.INFLAME" };
+        var extra = new JsonObject { ["type"] = "card", ["value"] = card };
+        items.Add(extra);
+        Stats(b, 1)["card_choices"]!.AsArray().Add(new JsonObject { ["card"] = card.DeepClone(), ["was_picked"] = false });
+        Assert.False(Match(a, b));
+        extra["entry"] = "[\"card identity\",\"Power\",\"IRONCLAD_CARD_POOL\",\"Uncommon\",0]";
+        Assert.True(Match(a, b));
+        Assert.True(Match(b, a));
+        extra.Remove("entry");
+        extra["lasting_candy"] = true;
+        // A later reward can independently offer and skip the same Power.
+        foreach (var run in new[] { a, b })
+        {
+            var other = Offer(run, 1, "CardReward.OnSelect").DeepClone();
+            other["source"] = "RELIC.PRAYER_WHEEL";
+            other["items"] = new JsonArray();
+            foreach (var id in new[] { "CARD.BASH", "CARD.INFLAME" })
+            {
+                var value = new JsonObject { ["id"] = id };
+                other["items"]!.AsArray().Add(new JsonObject { ["type"] = "card", ["value"] = value });
+                Stats(run, 1)["card_choices"]!.AsArray().Add(new JsonObject { ["card"] = value.DeepClone(), ["was_picked"] = false });
+            }
+            other["actions"] = new JsonArray();
+            Records(run)["offers"]!.AsArray().Add(other);
+        }
+        Assert.True(Match(a, b));
+        offer["actions"]![0]!["items"]![0] = 3;
+        Assert.False(Match(a, b));
+        offer["actions"]![0]!["items"]![0] = 2;
+        items[0]!["value"]!["id"] = "CARD.DIFFERENT_UNPICKED";
+        Assert.False(Match(a, b));
+        items[0]!["value"]!["id"] = "CARD.TREMBLE";
+        var reroll = offer.DeepClone();
+        reroll["state"] = "rerolled";
+        Records(b)["offers"]!.AsArray().Add(reroll);
+        Assert.False(Match(a, b));
+    }
+
+    [Fact]
+    public void CourierPurchasesDoNotDependOnShelfPosition()
+    {
+        var a = History();
+        var shop = Offer(a, 4, "MerchantInventory.Setup");
+        var offers = Records(a)["offers"]!.AsArray();
+        var replacement = shop.DeepClone();
+        replacement["source"] = "MerchantEntry.RestockAfterPurchase";
+        replacement["parent"] = new JsonObject { ["offer"] = offers.IndexOf(shop), ["item"] = 5 };
+        replacement["items"] = new JsonArray(shop["items"]![0]!.DeepClone());
+        replacement["actions"] = new JsonArray(new JsonObject { ["order"] = 9, ["items"] = new JsonArray(0), ["result"] = "bought", ["paid"] = 40 });
+        offers.Add(replacement);
+        var b = a.DeepClone().AsObject();
+        var other = Offer(b, 4, "MerchantInventory.Setup");
+        other["items"]![1] = other["items"]![5]!.DeepClone();
+        other["actions"]![0]!["items"]![0] = 1;
+        Records(b)["offers"]!.AsArray().Last()!["parent"]!["item"] = 1;
+        Assert.True(Match(a, b, 4));
+        Records(b)["offers"]!.AsArray().Last()!["actions"]![0]!["paid"] = 41;
+        Assert.False(Match(a, b, 4));
+    }
+
+    [Fact]
+    public void ShopMatchesOrdinalAndActualTransactionsOnly()
+    {
+        var a = History();
+        var b = History();
+        var shop = Offer(b, 4, "MerchantInventory.Setup");
+        shop["items"]![0]!["value"]!["id"] = "CARD.DIFFERENT";
+        shop["items"]![0]!["initial_price"] = 999;
+        Stats(b, 4)["card_choices"]![0]!["card"]!["id"] = "CARD.DIFFERENT";
+        Assert.True(Match(a, b, 4));
+        shop["actions"]![0]!["paid"] = 82;
+        Assert.False(Match(a, b, 4));
+        shop["actions"]![0]!["paid"] = 83;
+        shop["address"] = "[\"shop\",2]";
+        Assert.False(Match(a, b, 4));
+        shop["address"] = "[\"shop\",0]";
+        Stats(b, 4)["cards_removed"] = new JsonArray(new JsonObject { ["id"] = "CARD.STRIKE" });
+        Assert.False(Match(a, b, 4));
+    }
+
+    [Fact]
+    public void CampfireTargetsEventOptionsAndStartingEnemiesMatter()
+    {
+        var a = History();
+        var b = History();
+        Assert.True(Match(a, b, 5));
+        Stats(b, 5)["upgraded_cards"]![0] = "CARD.BASH";
+        Assert.False(Match(a, b, 5));
+        Assert.True(Match(a, b, 3));
+        Records(b)["event_menus"]![0]!["options"]![0] = "DIFFERENT";
+        Assert.False(Match(a, b, 3));
+        b["map_point_history"]![0]![1]!["rooms"]![0]!["monster_ids"]![0] = "MONSTER.OTHER";
+        Assert.False(Match(a, b));
+    }
+
+    [Fact]
+    public void RepeatedRoomEntryDoesNotChangeThePriorRoomsExit()
+    {
+        var a = History();
+        var b = History();
+        Records(b)["potion_belts"]!.AsArray().Insert(5, new JsonArray(3, "entry", new JsonArray(null, null)));
+        var source = b.ToJsonString();
+        var left = new LiveRoomMatch(a, Records(a), 0);
+        var right = new LiveRoomMatch(b, Records(b), 0);
+        Assert.False(left.Matches(2, right, 2));
+        Assert.True(left.Matches(1, right, 1));
+        Assert.Equal(source, b.ToJsonString());
+    }
+
+    [Fact]
+    public void MissingEvidenceNeverEstablishesAMatch()
+    {
+        var a = History();
+        Records(a)["potion_belts"]!.AsArray().RemoveAt(4); // No next entry, but victory belt is present.
+        Assert.False(Match(a, a));
+        a = History();
+        Records(a)["combat_hp_loss"]![0]!.AsObject().Remove("potion_uses");
+        Assert.False(Match(a, a));
+        a = History();
+        Records(a)["complete"] = false;
+        Assert.False(Match(a, a, 4));
+        a = History();
+        Records(a)["offers"]!.AsArray().Remove(Offer(a, 1, "CardReward.OnSelect"));
+        Assert.False(Match(a, a));
+        a = History();
+        Offer(a, 4, "MerchantInventory.Setup")["actions"]![0]!["items"]![0] = 999;
+        Assert.False(Match(a, a, 4));
+    }
+}

@@ -206,6 +206,12 @@ internal static class RunComparisonInventory
     private static string CardVariant(JsonNode? card)
     {
         var value = (JsonObject)card!.DeepClone();
+        RemoveCardProvenance(value);
+        return value.ToJsonString();
+    }
+
+    internal static void RemoveCardProvenance(JsonObject value)
+    {
         value.Remove("floor_added_to_deck");
         if (value["props"] is JsonObject props)
         {
@@ -214,7 +220,6 @@ internal static class RunComparisonInventory
             foreach (var key in props.Where(p => p.Value is JsonArray { Count: 0 }).Select(p => p.Key).ToArray()) props.Remove(key);
             if (props.Count == 0) value.Remove("props");
         }
-        return value.ToJsonString();
     }
 
     internal static Slot[] MatchCardCopies(JsonObject a, JsonObject b, Copy[] cardsA, Copy[] cardsB) =>

@@ -273,6 +273,9 @@ public static partial class Probe
         var ink = Ink();
         Check(map.FindChild("PartnerPicker", true, false) == null && map.FindChild("ShowAhead", true, false) == null, "map has no comparison settings overlay");
         Check(hiddenAhead && ink.Marks.Count == 8 && ink.Marks.All(m => m.Index < 8), "no route or edge to current or future rows");
+        Check(ink.Marks.Single(m => m.Index == 1).Match, "shared Shrinker Beetle fight with the same rewards is green");
+        Check(!ink.Marks.Single(m => m.Index == 6).Match && !ink.Marks.Single(m => m.Index == 7).Match,
+            "partner-only elite and shared node with different encounters stay blue");
         Check(ink.Marks.Single(m => m.Index == 6).Jump, "recorded Boots jump is dashed");
         var from = ink.Center(ink.Marks[5].Art);
         var to = ink.Center(ink.Marks[6].Art);
@@ -348,6 +351,7 @@ public static partial class Probe
         Check(picker.Text.StartsWith(stamp, StringComparison.Ordinal), "pause menu retains the chosen partner");
         ahead.ButtonPressed = true; ResumeMap(map); await Delay(.2);
         Check(Ink().Marks.Any(m => m.Index > 8), "look-ahead reveals remaining recorded route");
+        Check(!Ink().Marks.Any(m => m.Index >= 8 && m.Match), "current and future discs stay blue");
         map.Close(false); map.Open(true); await Delay(.4);
         Check(Ink().Marks.Count > 8, "same selection and look-ahead after reopening");
         (picker, ahead) = await OpenRouteSettings(run);

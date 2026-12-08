@@ -315,7 +315,7 @@ internal sealed class ComparisonState
     private static bool IsCheckpointKind(JsonNode? node) => node?.GetValue<string>() is "entry" or "victory" or "ancient";
     private static bool IsName(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var name) && !string.IsNullOrEmpty(name);
 
-    private static void ValidateOffer(JsonNode? node, int index)
+    internal static void ValidateOffer(JsonNode? node, int index)
     {
         if (node is not JsonObject offer || offer["items"] is not JsonArray items || offer["actions"] is not JsonArray actions ||
             offer["kind"]?.GetValue<string>() is not ("reward" or "shop" or "shop_removal" or "fake_merchant" or "ancient" or "grant" or "transform" or "trade") ||

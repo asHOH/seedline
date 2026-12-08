@@ -45,6 +45,10 @@ internal static class ComparisonRewards
             models is [var model] && model is not CardModel ? RewardEntries.Find(model)?.Address : null;
         var offer = ComparisonRecorder.Begin(reward.Player, "reward", source, models, address, parent);
         if (offer == null) return;
+        if (reward is CardReward)
+            for (var i = 0; i < models.Length; i++)
+                if (models[i] is CardModel card && CardOffers.Find(card)?.Candy == true)
+                    offer.Items[i]!["lasting_candy"] = true;
         if (reward is GoldReward gold)
             offer.Items.Add(new JsonObject { ["type"] = "gold", ["value"] = gold.Amount });
         if (reward is CardReward cardReward && alternatives.TryGetValue(cardReward, out var ids))

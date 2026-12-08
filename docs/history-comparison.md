@@ -14,7 +14,7 @@ In run history, **Play again** starts a fresh run with the selected history’s 
 
 In other explicitly seeded runs, the pause menu shows **Partner** only if one of the ten newest local histories is eligible. Click **Off** to choose one. Unseeded runs and older checkpoints that do not record whether a seed was entered skip the lookup and show no panel.
 
-Muted blue discs behind the room icons mark the partner's visits. A line in the same blue connects them. A dashed Winged Boots jump leaves horizontally and curves into its destination vertically. Vanilla's path and travel controls stay active.
+Discs behind the room icons mark the partner’s visits. A green disc means both runs finished the same node with matching recorded encounters, offers, decisions and net changes to HP, max HP, gold and the potion belt. Starting totals, timing, combat length and intermediate damage or healing do not need to match. Using or discarding a potion still counts. An extra unchosen Lasting Candy card alone does not break a match. At a regular shop, compare the visit number, purchases, prices paid and removal targets, not unbought stock. Other discs stay blue, including when the records are incomplete. Connecting lines stay blue. A dashed Winged Boots jump leaves horizontally and curves into its destination vertically. Vanilla's path and travel controls stay active.
 
 By default, show only partner visits below the current row. The pause menu’s **Show ahead** includes the rest of the recorded route in this act. Hover a marked room for its details. At a node both runs already left, show their panels together, including different resolutions of the same `?`. A current-run-only node keeps its vanilla hover. **Off** removes the overlay.
 

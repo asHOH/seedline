@@ -21,7 +21,7 @@ internal sealed partial class LiveMapComparison : Control
     private const string ControlName = "LiveMapComparison";
     private readonly List<(SavedRun Run, string Warning)> partners = [];
     private bool showAhead;
-    private readonly Dictionary<Control, int> visits = [];
+    private readonly Dictionary<Control, (int Current, int Partner)> visits = [];
     private RunState run = null!;
     private NMapScreen map = null!;
     private SavedRun? partner;
@@ -208,9 +208,8 @@ internal sealed partial class LiveMapComparison : Control
                 Relics = player.Relics.Select(r => r.ToSerializable()).ToList() }],
             MapPointHistory = run.MapPointHistory.Select(act => act.ToList()).ToList()
         };
-        var json = JsonSerializer.SerializeToNode(history, JsonSerializationUtility.GetTypeInfo<RunHistory>())!.AsObject();
-        json["seedline_comparison"] = RunCheckpoints.Require(run).Comparison.ToJson();
-        return new(history, json, ongoing: true);
+        // Room panels and the matcher only read the live recorder on the game thread.
+        return new(history, liveRecords: RunCheckpoints.Require(run).Comparison.Records);
     }
 
     private void Refresh()
@@ -227,6 +226,8 @@ internal sealed partial class LiveMapComparison : Control
         var points = map.GetNode<Control>("TheMap/Points");
         var nodes = points.GetChildren().OfType<NMapPoint>().Where(p => !p.IsQueuedForDeletion()).ToDictionary(p => p.Point.coord);
         var partnerPoints = partner.History.MapPointHistory[act];
+        var currentRooms = new LiveRoomMatch(current.Json, current.Records, act);
+        var partnerRooms = new LiveRoomMatch(partner.Json, partner.Records, act);
         var golden = RunComparisonData.GoldenCompassAct(partner.Json) == act;
         var liveGolden = run.Map is GoldenPathActMap || run.Map is SavedActMap && RunComparisonData.GoldenCompassAct(current.Json) == act;
         var liveSpoils = run.Map is SpoilsActMap || run.Map is SavedActMap && RunComparisonData.UsesSpoilsMap(current.Json, act);
@@ -327,10 +328,14 @@ internal sealed partial class LiveMapComparison : Control
                 target = art = icon;
             }
             else { previous = null; continue; }
-            visits.Add(target, i);
+            var liveEntry = node?.Point.coord is { } coordHere && coordHere != run.CurrentMapCoord && run.VisitedMapCoords.Contains(coordHere)
+                ? run.GetHistoryEntryFor(new MapLocation(coordHere, act)) : null;
+            var liveIndex = liveEntry == null ? -1 : current.History.MapPointHistory[act].IndexOf(liveEntry);
+            visits.Add(target, (liveIndex, i));
             var connect = ink.Marks.LastOrDefault()?.Index == i - 1 &&
                 (detached || jump || node != null && previous?.Point.Children.Contains(node.Point) == true);
-            ink.Marks.Add(new(i, target, art, radius, jump, connect));
+            var match = liveIndex >= 0 && currentRooms.Matches(liveIndex, partnerRooms, i);
+            ink.Marks.Add(new(i, target, art, radius, jump, connect, match));
             previous = node;
         }
     }
@@ -365,15 +370,11 @@ internal sealed partial class LiveMapComparison : Control
     {
         if (owner == null || partner == null || current == null || !visits.TryGetValue(owner, out var index)) return;
         var act = run.CurrentActIndex;
-        var location = (owner as NMapPoint)?.Point.coord;
-        var liveEntry = location is { } coord && coord != run.CurrentMapCoord && run.VisitedMapCoords.Contains(coord)
-            ? run.GetHistoryEntryFor(new MapLocation(coord, act)) : null;
-        var liveIndex = liveEntry == null ? -1 : current.History.MapPointHistory[act].IndexOf(liveEntry);
         tip = new() { Name = "LiveMapRoomDetails" };
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         var height = GetViewportRect().Size.Y * RunComparisonScreen.RoomHeightFraction;
-        if (liveIndex >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(current, 0, act, liveIndex, height, sideTitle: Comparison("Current")));
-        tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index, height, sideTitle: Comparison("Partner")));
+        if (index.Current >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(current, 0, act, index.Current, height, sideTitle: Comparison("Current")));
+        tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index.Partner, height, sideTitle: Comparison("Partner")));
         var box = tip;
         var node = owner;
         void Place() => box.Place(node.GetGlobalRect(), true);

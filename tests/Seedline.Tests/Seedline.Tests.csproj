@@ -5,6 +5,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../comparison-fixtures/boots-branch/1796588684.run" Link="live-room.run" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Seedline/Seedline.csproj" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
     <None Include="../comparison-fixtures/histories/*.run" Link="comparison-histories/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

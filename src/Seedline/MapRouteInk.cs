@@ -7,9 +7,10 @@ namespace Seedline;
 
 internal sealed partial class MapRouteInk : Node2D
 {
-    internal sealed record Mark(int Index, Control Target, Control Art, float Radius, bool Jump, bool Connect);
+    internal sealed record Mark(int Index, Control Target, Control Art, float Radius, bool Jump, bool Connect, bool Match);
     internal List<Mark> Marks { get; } = [];
     private Color routeColor;
+    private static readonly Color MatchColor = new("94bf86");
 
     public MapRouteInk() => Draw += DrawRoute;
 
@@ -47,7 +48,7 @@ internal sealed partial class MapRouteInk : Node2D
             if (b.Jump) DrawJump(start, end);
             else DrawLine(start, end, routeColor, 7, true);
         }
-        foreach (var mark in Marks) DrawCircle(Center(mark.Art), mark.Radius, routeColor, true, -1, true);
+        foreach (var mark in Marks) DrawCircle(Center(mark.Art), mark.Radius, mark.Match ? MatchColor : routeColor, true, -1, true);
     }
 
     internal static Curve2D JumpCurve(Vector2 start, Vector2 end)

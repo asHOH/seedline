@@ -58,7 +58,7 @@ internal sealed partial class RunComparisonScreen
     private static Dictionary<string, string> FloorTimes(SavedRun run, int floor, bool finalBoss)
     {
         var spans = new Dictionary<string, string>();
-        var records = run.Json["seedline_comparison"];
+        var records = run.Records;
         var ms = records?["floor_times_ms"] as JsonArray;
         var ds = records?["floor_times_ds"] as JsonArray;
         var times = ms ?? ds ?? records?["floor_times"] as JsonArray;

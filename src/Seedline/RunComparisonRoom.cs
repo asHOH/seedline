@@ -34,7 +34,8 @@ internal sealed partial class RunComparisonScreen
         var point = run.History.MapPointHistory[act][index];
         var stats = point.GetEntry(run.History.Players[0].Id);
         var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1;
-        var allOffers = run.Json["seedline_comparison"]?["offers"] as JsonArray ?? [];
+        var records = run.Records;
+        var allOffers = records?["offers"] as JsonArray ?? [];
         // A reroll may have been recorded after other rewards on the same screen.
         int ChainStart(int i)
         {
@@ -63,7 +64,6 @@ internal sealed partial class RunComparisonScreen
         body.AddChild(header);
         var lastFloor = floor == Floors(run.History);
         header.AddChild(RoomMetric("floor", floor.ToString(), "Floor", lastFloor && run.Defeated ? Loss : Muted));
-        var records = run.Json["seedline_comparison"];
         var snapshots = Checkpoints(records, floor).ToArray();
         var combatRoom = point.Rooms.FirstOrDefault(r => r.RoomType.IsCombatRoom());
         var floorReloads = snapshots.Sum(s => s.Reloads);
