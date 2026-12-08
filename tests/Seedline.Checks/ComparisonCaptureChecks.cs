@@ -113,6 +113,7 @@ public static partial class Checks
             player.Gold = 0;
             var shop = MerchantInventory.CreateForNormalMerchant(player);
             var stock = state.Offers.Single(o => o!["kind"]!.GetValue<string>() == "shop")!;
+            Assert((string?)stock["address"] == """["shop",0]""", "normal shop stock records its generated address");
             var entry = shop.CharacterCardEntries[0];
             await entry.OnTryPurchaseUnsynchronized(shop);
             Assert(stock["actions"]!.AsArray().Count == 0, "comparison ignores unaffordable shop clicks");
@@ -202,6 +203,8 @@ public static partial class Checks
             var chestGold = await (Task<int>)AccessTools.Method(typeof(OneOffSynchronizer), "DoTreasureRoomRewards")
                 .Invoke(RunManager.Instance.OneOffSynchronizer, [player])!;
             var goldGrant = state.Offers.Last()!;
+            Assert((string?)chestOffer["address"] == """["chest",0]""" && (string?)goldGrant["address"] == """["chest gold",0]""",
+                "chest relics and gold record distinct addresses for the same chest");
             chest.OnPicked(player, null, 0);
             Assert(chestOffer["state"]!.GetValue<string>() == "unresolved",
                 "comparison keeps a dismissed chest offer unresolved until final room departure");
@@ -213,6 +216,11 @@ public static partial class Checks
                 "comparison separates automatic chest gold from a skipped chest relic");
 
             await MeasureComparisonFixture("rewards-shop-transform-grid", run, measurements);
+            var beforeSetup = state.Offers.Count;
+            new MerchantInventory(player).Setup();
+            var customStock = state.Offers.Skip(beforeSetup).Single(o => (string?)o!["kind"] == "shop")!;
+            Assert((string?)JsonNode.Parse((string)customStock["address"]!)![0] == "history",
+                "inventory set up outside normal shop generation records an observation address, not the previous shop address");
             RunManager.Instance.CleanUp();
             run = StartGoldRun();
             player = run.Players[0];

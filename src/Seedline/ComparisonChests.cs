@@ -38,10 +38,9 @@ internal static class ComparisonChests
     {
         private static void Postfix(TreasureRoomRelicSynchronizer __instance, IRunState ____runState)
         {
-            if (____runState is not RunState run || RunCheckpoints.Find(run) is not { } state || __instance.CurrentRelics is not { Count: > 0 } relics) return;
-            var ordinal = state.Random.Position(RandomAddress.For("chest")) - 1;
+            if (____runState is not RunState run || __instance.CurrentRelics is not { Count: > 0 } relics) return;
             var offer = ComparisonRecorder.Begin(run.Players[0], "reward", "TreasureRoomRelicSynchronizer.BeginRelicPicking", relics,
-                ordinal >= 0 ? RandomAddress.For("chest").At(ordinal).Key : null);
+                ChestRewards.RelicAddress(run));
             if (offer != null) offers.AddOrUpdate(__instance, offer);
         }
     }
@@ -64,10 +63,8 @@ internal static class ComparisonChests
                 AccessTools.Method(typeof(Gold), nameof(Grant)));
         private static async Task Grant(decimal amount, Player player, bool wasGoldStolenBack)
         {
-            var run = ComparisonRecorder.Run(player);
-            var ordinal = run == null ? -1 : RunCheckpoints.Require(run).Random.Position(RandomAddress.For("chest")) - 1;
-            var offer = ComparisonRecorder.Begin(player, "grant", "OneOffSynchronizer.DoTreasureRoomRewards", [],
-                ordinal >= 0 ? RandomAddress.For("chest gold").At(ordinal).Key : null);
+            var address = ComparisonRecorder.Run(player) is { } run ? ChestRewards.GoldAddress(run) : null;
+            var offer = ComparisonRecorder.Begin(player, "grant", "OneOffSynchronizer.DoTreasureRoomRewards", [], address);
             var order = offer == null ? 0 : ComparisonRecorder.Order(offer.Run);
             offer?.Items.Add(new JsonObject { ["type"] = "gold", ["value"] = (int)amount });
             await PlayerCmd.GainGold(amount, player, wasGoldStolenBack);

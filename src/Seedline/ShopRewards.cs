@@ -27,6 +27,8 @@ internal static class ShopRewards
         internal int Slot { get; set; }
     }
     private static Shop? current;
+    private static readonly RandomAddress shops = RandomAddress.For("shop");
+    internal static string? InitialAddress => current == null ? null : shops.At(current.Ordinal).Key;
     private static Rng? fakePrices;
     internal static bool IsInitial => current != null;
 
@@ -39,7 +41,7 @@ internal static class ShopRewards
             return;
         }
         var state = RunCheckpoints.Require((RunState)player.RunState);
-        current = new(state, state.Random.Advance(RandomAddress.For("shop")));
+        current = new(state, state.Random.Advance(shops));
     }
     private static void Finalizer(Shop? __state) => current = __state;
 

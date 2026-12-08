@@ -163,6 +163,8 @@ public static partial class Checks
                 "chest gold preserves Poverty rounding and leaves combat-gold progression unchanged");
             chest.OnPicked(player, null, roundIndex: 0);
             chest.OnRoomExited();
+            Assert(ChestRewards.RelicAddress(run) == null && ChestRewards.GoldAddress(run) == null,
+                "leaving the chest clears its relic and gold addresses");
             Assert(!state.Rewards.RetiredRelics.Contains(offered.Id.Entry) &&
                 state.Rewards.Supplies.Values.SelectMany(s => s.Positions).Any(p => p.Carried?.Identity == offered.Id.Entry),
                 "skipping the chest relic retains its carried entry for later ordinary rewards");

@@ -12,7 +12,11 @@ namespace Seedline;
 internal static class ChestRewards
 {
     private sealed record Chest(long Ordinal, int Gold);
+    private static readonly RandomAddress chests = RandomAddress.For("chest");
+    private static readonly RandomAddress gold = RandomAddress.For("chest gold");
     private static readonly ConditionalWeakTable<RunState, Chest> current = new();
+    internal static string? RelicAddress(RunState run) => current.TryGetValue(run, out var chest) ? chests.At(chest.Ordinal).Key : null;
+    internal static string? GoldAddress(RunState run) => current.TryGetValue(run, out var chest) ? gold.At(chest.Ordinal).Key : null;
     private static Chest Current(RunState run) => current.TryGetValue(run, out var chest) ? chest
         : throw new InvalidOperationException("Chest rewards have not been generated.");
 
@@ -32,9 +36,9 @@ internal static class ChestRewards
             if (RunScope.IsBypassed) return RelicFactory.RollRarity(rng);
             var run = RunManager.Instance.DebugOnlyGetState()!;
             var state = RunCheckpoints.Require(run);
-            var ordinal = state.Random.Advance(RandomAddress.For("chest"));
+            var ordinal = state.Random.Advance(chests);
             current.Remove(run);
-            current.Add(run, new(ordinal, AddressRandom.IntInclusive(state.Seed, RandomAddress.For("chest gold").At(ordinal), 42, 52)));
+            current.Add(run, new(ordinal, AddressRandom.IntInclusive(state.Seed, gold.At(ordinal), 42, 52)));
             return RelicRewards.Roll(run.Players[0], "generic");
         }
 
@@ -60,7 +64,10 @@ internal static class ChestRewards
         private static void Postfix(IRunState ____runState)
         {
             if (____runState is RunState run && RunCheckpoints.Find(run) is { } state)
+            {
+                current.Remove(run);
                 RelicRewards.ExpireZero(state.Rewards);
+            }
         }
     }
 }

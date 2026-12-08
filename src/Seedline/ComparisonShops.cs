@@ -78,10 +78,8 @@ internal static class ComparisonShops
         {
             var source = fakeMerchant.Value?.Id.ToString() ?? ComparisonRecorder.Source("MerchantInventory.Setup");
             var fake = source == ModelDb.GetId<FakeMerchant>().ToString();
-            var run = ComparisonRecorder.Run(__instance.Player);
-            var ordinal = run == null ? -1 : RunCheckpoints.Require(run).Random.Position(RandomAddress.For("shop")) - 1;
             var offer = ComparisonRecorder.Begin(__instance.Player, fake ? "fake_merchant" : "shop", source, [],
-                !fake && ordinal >= 0 ? RandomAddress.For("shop").At(ordinal).Key : null);
+                fake ? null : ShopRewards.InitialAddress);
             if (offer == null) return;
             foreach (var entry in __instance.AllEntries.Where(e => e.IsStocked))
             {
