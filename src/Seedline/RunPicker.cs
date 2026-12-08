@@ -8,6 +8,8 @@ internal sealed partial class RunPicker : Button
     internal ScrollContainer Scroll { get; } = new() { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
     internal VBoxContainer Rows { get; } = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
     private Button? selectedRow;
+    internal bool KeepRows { get; init; }
+    private readonly Dictionary<int, (Button Row, TextureRect Dot)> retained = [];
     private bool hasNavigated;
 
     public RunPicker()
@@ -17,6 +19,7 @@ internal sealed partial class RunPicker : Button
         Scroll.GetVScrollBar().ValueChanged += _ => hasNavigated = true;
         Menu.Hidden += () =>
         {
+            if (KeepRows) return;
             selectedRow = null;
             foreach (var child in Rows.GetChildren()) { Rows.RemoveChild(child); child.QueueFree(); }
         };
@@ -65,6 +68,16 @@ internal sealed partial class RunPicker : Button
     internal void Select(int index) => Selected = index;
     internal void Choose(int index) { Select(index); ChoiceMade?.Invoke(); }
 
+    internal void UpdateRetainedChoices(int opposite)
+    {
+        foreach (var (id, option) in retained)
+        {
+            option.Row.Disabled = id == opposite;
+            option.Row.Modulate = option.Row.Disabled ? new Color(1, 1, 1, .48f) : Colors.White;
+            option.Dot.Texture = id == Selected ? GetThemeIcon("radio_checked", "PopupMenu") : null;
+        }
+    }
+
     internal InputEventMouseButton? DismissOnBackdropClick(Control backdrop, InputEvent input)
     {
         if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } click)
@@ -99,7 +112,7 @@ internal sealed partial class RunPicker : Button
         option.AddChild(layout);
         layout.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         layout.OffsetLeft = 3;
-        content.AddChild(new TextureRect
+        var dot = new TextureRect
         {
             Name = "SelectionDot",
             Texture = index == Selected ? GetThemeIcon("radio_checked", "PopupMenu") : null,
@@ -107,7 +120,9 @@ internal sealed partial class RunPicker : Button
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             SizeFlagsVertical = SizeFlags.ShrinkCenter
-        });
+        };
+        content.AddChild(dot);
+        if (KeepRows) retained.Add(index, (option, dot));
         return content;
     }
 }

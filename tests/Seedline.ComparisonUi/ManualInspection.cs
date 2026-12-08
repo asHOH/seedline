@@ -78,7 +78,12 @@ public static partial class Probe
             // Request the full library as a player would before selecting a non-default fixture.
             var selector = picks.Single(p => p.Name == "LeftRun");
             selector.EmitSignal(Button.SignalName.Pressed);
-            while (selector.Rows.GetChildCount() < runs.Length) await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+            await WaitForComparison(screen);
+            while (selector.Rows.GetNodeOrNull<Button>("ShowMore") is { } more)
+            {
+                more.EmitSignal(Button.SignalName.Pressed);
+                await WaitForComparison(screen);
+            }
             selector.Menu.Hide();
             picks.Single(p => p.Name == "RightRun").Select(right);
             picks.Single(p => p.Name == "LeftRun").Choose(left);

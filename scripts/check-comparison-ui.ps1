@@ -132,10 +132,16 @@ if ($Scenario -in 'discovery-early', 'discovery-late', 'discovery-none', 'discov
         $sample.start_time = 1796503235
         $sample.seed = 'OTHERHISTORY'
         $sample | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath (Join-Path $historyDir '1796503235.run')
-        $sample.start_time = 1796499000
+        $sample.start_time = if ($Scenario -eq 'discovery-late') { 1696499000 } else { 1796499000 }
         if ($Scenario -ne 'discovery-none') { $sample.seed = (Get-Content -Raw -LiteralPath $source | ConvertFrom-Json).seed }
-        $sample | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath (Join-Path $historyDir '1796499000.run')
+        $sample | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath (Join-Path $historyDir "$($sample.start_time).run")
         Remove-Item -LiteralPath $source
+    }
+    if ($Scenario -eq 'discovery-late') {
+        # Leave 39 inspectable non-partners among the vanilla files for the 20/40/final page check.
+        $sample.seed = 'OTHERHISTORY'
+        $sample.start_time = 1234567890
+        $inspectable = $sample | ConvertTo-Json -Compress -Depth 100
     }
     $sample.Remove('seedline')
     $sample.Remove('seedline_comparison')
@@ -143,7 +149,8 @@ if ($Scenario -in 'discovery-early', 'discovery-late', 'discovery-none', 'discov
     $template = $sample | ConvertTo-Json -Compress -Depth 100
     $stamps = if ($Scenario -eq 'discovery-early') { 1796400000..1796400997 } else { 1796500000..1796500996 }
     foreach ($stamp in $stamps) {
-        [IO.File]::WriteAllText((Join-Path $historyDir "$stamp.run"), $template.Replace('"start_time":1234567890', ('"start_time":' + $stamp)))
+        $row = if ($Scenario -eq 'discovery-late' -and $stamp % 25 -eq 24) { $inspectable } else { $template }
+        [IO.File]::WriteAllText((Join-Path $historyDir "$stamp.run"), $row.Replace('"start_time":1234567890', ('"start_time":' + $stamp)))
     }
 }
 if ($Scenario -in 'large-profile', 'live-no-match', 'live-unseeded') {

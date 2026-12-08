@@ -151,6 +151,46 @@ public static partial class Probe
                 "the 1,000-history second selector contains only Single run and the selected seed's partner");
             CheckPickerRows(partner, 1);
         }
+        if (scenario == "discovery-late")
+        {
+            var primary = (RunPicker)screen.FindChild("LeftRun", true, false)!;
+            Click(primary.GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            var more = primary.Rows.GetNode<Button>("ShowMore");
+            var first = primary.Rows.GetChild<Button>(0);
+            Check(primary.Rows.GetChildCount() == 21 && more.GetIndex() == 20 && more.Text == NoticeText.Comparison("Show more"),
+                "first page contains 20 inspectable runs followed by Show more");
+            primary.Scroll.EnsureControlVisible(more);
+            await Draw();
+            await Screenshot("primary-picker-page");
+            int scroll = primary.Scroll.ScrollVertical;
+            Click(more.GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            Check(scroll > 0 && primary.Scroll.ScrollVertical == scroll && more.GetIndex() == 40,
+                "Show more appends the next 20 without moving the viewport");
+            var loaded = primary.Rows.GetChildren().ToArray();
+            var loadedNeedsYear = loaded.OfType<Button>().Where(row => row != more).Any(row =>
+                RunComparisonScreen.NeedsYear(DateTime.ParseExact(row.AccessibilityName[..10], "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture), DateTime.Today));
+            Check(first.GetChild(0).GetNode<Label>("RunDate/Year").Visible == loadedNeedsYear,
+                "only loaded runs determine year visibility");
+            var reads = HistoryReads();
+            primary.Menu.Hide();
+            Click(((Button)screen.FindChild("SwapRuns", true, false)!).GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            Click(primary.GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            Check(primary.Rows.GetChildren().SequenceEqual(loaded) && primary.Scroll.ScrollVertical == scroll && HistoryReads() == reads,
+                "reopening reuses the same rows and scroll position without reading or loading another page");
+            Check(first.Disabled && primary.Rows.GetChildren().SelectMany(Descendants).OfType<TextureRect>()
+                    .Where(t => t.Name == "SelectionDot").All(t => t.Texture == null),
+                "swapping to a primary outside the loaded pages updates the opposite row without loading its page");
+            more.EmitSignal(Button.SignalName.Pressed);
+            await WaitForComparison(screen);
+            Check(primary.Rows.GetChildCount() == 42 && !primary.Rows.HasNode("ShowMore") &&
+                first.GetChild(0).GetNode<Label>("RunDate/Year").Visible,
+                "the last page adds the old run, reveals years, and removes Show more");
+        }
         Write("passed");
         Tree.Quit();
     }
