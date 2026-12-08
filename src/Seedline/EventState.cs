@@ -24,7 +24,7 @@ internal sealed class EventState
         foreach (var (key, initial) in initialOrders)
         {
             Conditions.TryGetValue(key, out var previous);
-            var survivors = previous?.Order.Where(id => available.Contains(id) && !visited.Contains(id)).ToArray() ?? [];
+            var survivors = previous?.Order.Where(id => initial.Contains(id) && available.Contains(id) && !visited.Contains(id)).ToArray() ?? [];
             var incoming = initial.Where(id => available.Contains(id) && !visited.Contains(id) && !survivors.Contains(id)).ToArray();
             var order = act == 0 ? incoming : Merge(seed, act, key, survivors, incoming);
             Conditions[key] = new() { Order = [.. order], Remaining = order.Length };

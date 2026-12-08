@@ -1,6 +1,7 @@
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Odds;
@@ -47,7 +48,7 @@ internal static class RoomSelection
         }
     }
 
-    internal static string Condition(EventModel model) => model switch
+    private static string Condition(EventModel model, ActModel act) => model switch
     {
         WhisperingHollow => "gold 44",
         WaterloggedScriptorium => "gold 55",
@@ -55,6 +56,7 @@ internal static class RoomSelection
         EndlessConveyor => "gold 120",
         ZenWeaver => "gold 125",
         LuminousChoir => "gold 149",
+        TeaMaster when act is Overgrowth => "gold 149",
         TeaMaster => "gold 150",
         TheLegendsWereTrue => "HP 10",
         SlipperyBridge => "floor over 6",
@@ -80,15 +82,15 @@ internal static class RoomSelection
             return;
         var all = ModelDb.AllEvents.Where(e => e is not WarHistorianRepy &&
             !(e is ShrineOfTheWarlord && run.Acts[2].Ancient is Tanx) && !(e is ThermaeNonupeipe && run.Acts[2].Ancient is Nonupeipe));
-        var orders = all.GroupBy(Condition).ToDictionary(g => g.Key, g =>
-        {
-            var ids = g.Select(e => e.Id.Entry).Order(StringComparer.Ordinal).ToArray();
-            RelicRewards.Shuffle(ids, state.Seed, RandomAddress.For("ID order", g.Key));
-            return ids;
-        });
         var visited = run.VisitedEventIds.Select(id => id.Entry).ToHashSet(StringComparer.Ordinal);
         for (var act = state.Events.Act + 1; act <= run.CurrentActIndex; act++)
         {
+            var orders = all.GroupBy(e => Condition(e, run.Acts[act])).ToDictionary(g => g.Key, g =>
+            {
+                var ids = g.Select(e => e.Id.Entry).Order(StringComparer.Ordinal).ToArray();
+                RelicRewards.Shuffle(ids, state.Seed, RandomAddress.For("ID order", g.Key));
+                return ids;
+            });
             var available = run.Acts[act].AllEvents.Concat(ModelDb.AllSharedEvents).Where(e => Available(e, act)).Select(e => e.Id.Entry).ToHashSet(StringComparer.Ordinal);
             state.Events.Enter(state.Seed, act, orders, available, visited);
         }

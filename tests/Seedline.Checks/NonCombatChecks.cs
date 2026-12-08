@@ -223,6 +223,43 @@ public static partial class Checks
             "act entry resets unknown chances and starts a separate ordinal without advancing the previous act");
         CheckUnknownRoll(fightsAllowed: false);
 
+        var tea = ModelDb.Event<TeaMaster>().Id.Entry;
+        var choir = ModelDb.Event<LuminousChoir>().Id.Entry;
+        await Reset();
+        run.SetActDebug(ModelDb.Act<MegaCrit.Sts2.Core.Models.Acts.Underdocks>().ToMutable());
+        RoomSelection.EnterActs(run);
+        Assert(RunCheckpoints.Require(run).Events.Conditions["gold 150"].Order.SequenceEqual([tea]),
+            "Underdocks keeps Tea Master under gold 150");
+
+        foreach (var gold in new[] { 148, 149, 150 })
+        {
+            await Reset();
+            player.Gold = gold;
+            RoomSelection.EnterActs(run);
+            var conditions = RunCheckpoints.Require(run).Events.Conditions;
+            var pair = conditions["gold 149"];
+            Assert(pair.Order.Count == 2 && pair.Order.Contains(tea) && pair.Order.Contains(choir),
+                "Overgrowth groups Tea Master with Luminous Choir");
+            // Exercise Tea Master first, with both group attempts ahead of the other conditions.
+            pair.Order = [tea, choir];
+            foreach (var condition in conditions.Values)
+                condition.Priority = 100;
+            pair.Priority = 0;
+            var selected = run.Act.PullNextEvent(run).Id.Entry;
+            Assert(gold switch
+            {
+                148 => pair.Position == 0 && selected != tea && selected != choir,
+                149 => pair.Position == 2 && selected == choir,
+                _ => selected == tea
+            }, $"Overgrowth gold {gold}: group gate and Tea Master's entry check");
+
+            run.CurrentActIndex = 1;
+            RoomSelection.EnterActs(run);
+            Assert(conditions["gold 149"].Order.Count == 0 &&
+                conditions["gold 150"].Order.SequenceEqual(gold == 150 ? Array.Empty<string>() : [tea]),
+                "only unvisited Tea Master carries over to the Hive gold 150 group");
+        }
+
         await Reset();
         for (var i = 0; i < 12; i++)
         {
