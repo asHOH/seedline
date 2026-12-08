@@ -163,8 +163,13 @@ internal sealed partial class RunComparisonScreen
         var belt = new NinePatchRect
         {
             Texture = GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_char_backdrop.tres"),
-            PatchMarginLeft = 32, PatchMarginRight = 32, PatchMarginTop = 32, PatchMarginBottom = 32,
-            Size = size, Scale = Vector2.One * scale, Modulate = ImageTint
+            PatchMarginLeft = 32,
+            PatchMarginRight = 32,
+            PatchMarginTop = 32,
+            PatchMarginBottom = 32,
+            Size = size,
+            Scale = Vector2.One * scale,
+            Modulate = ImageTint
         };
         frame.AddChild(belt);
         for (int i = 0; i < slots.Count; i++)
