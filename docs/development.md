@@ -33,7 +33,9 @@ Seedline automatically retains recent reward, shuffle, selection and enemy-inten
 
 ## Workshop subscriber history
 
-[Hourly observations](https://github.com/asHOH/seedline/blob/stats/subscribers.csv) record the UTC sample time, current subscribers and version heading from the newest public Workshop change note. A blank version means it was not verified. The date-only manual entry uses Shanghai time. To take an extra sample, [run the workflow](https://github.com/asHOH/seedline/actions/workflows/workshop-stats.yml) on `main`.
+[Hourly observations](https://github.com/asHOH/seedline/blob/stats/subscribers.csv) include current subscribers, lifetime subscriptions, Workshop views and the newest public change note’s version. Blank fields mean unknown. Times are UTC except the date-only manual entry (Shanghai). To take an extra sample, [run the workflow](https://github.com/asHOH/seedline/actions/workflows/workshop-stats.yml) on `main`.
+
+Run `./scripts/show-workshop-stats.ps1` for the latest sample’s age and 1- and 7-day net subscriber changes. Each change compares the latest sample with the closest timestamp within one hour of the target.
 
 ## Releases
 

@@ -15,6 +15,16 @@ if ($item.result -ne 1 -or $item.publishedfileid -ne $itemId -or
 }
 $observedAt = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
 
+$counters = foreach ($field in 'lifetime_subscriptions', 'views') {
+    $value = $item.$field
+    if (($value -is [long] -or $value -is [int]) -and $value -ge 0) {
+        $value
+    } else {
+        Write-Warning "Steam did not return a valid $field. Leaving it blank."
+        ''
+    }
+}
+
 $version = ''
 try {
     $page = Invoke-WebRequest @request -Uri "https://steamcommunity.com/sharedfiles/filedetails/changelog/${itemId}?l=english"
@@ -30,4 +40,4 @@ try {
     if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $message }
 }
 
-Add-Content -LiteralPath $CsvPath -Value "$observedAt,$($item.subscriptions),$version,github_actions"
+Add-Content -LiteralPath $CsvPath -Value "$observedAt,$($item.subscriptions),$version,github_actions,$($counters -join ',')"
