@@ -219,7 +219,7 @@ internal sealed partial class RunComparisonScreen
         screenTitle.Text = Comparison("Run inspection");
         RefreshPickers();
         loading.Name = "HistorySearch";
-        loading.Visible = !catalog.HasSearchResult(initial);
+        loading.Hide();
         root.AddChild(work);
         work.Timeout += () =>
         {
@@ -271,9 +271,9 @@ internal sealed partial class RunComparisonScreen
             menuBackdrop.Show();
             picker.OpenMenu(root.Size.Y / 2, revealSelection: picker == right);
             work.Start();
-            loading.Show();
+            ResetSearchNotice();
         };
-        picker.Menu.Hidden += menuBackdrop.Hide;
+        picker.Menu.Hidden += () => { menuBackdrop.Hide(); ResetSearchNotice(); };
         column.AddChild(picker);
         summary.Name = "RunSummary";
         picker.AttachSummary(summary);

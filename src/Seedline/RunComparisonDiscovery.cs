@@ -17,7 +17,6 @@ internal sealed partial class RunComparisonScreen
         private readonly List<int> checkedFiles = [];
         private readonly Dictionary<int, PartnerSearch> searches = [];
         internal bool Complete => files != null && checkedFiles.Count == files.Length;
-        internal bool HasSearchResult(int id) => searches.TryGetValue(id, out var search) && search.Result.HasValue;
 
         internal PartnerSearch SearchFor(int id)
         {
@@ -96,6 +95,7 @@ internal sealed partial class RunComparisonScreen
 
     private readonly Label loading = Text(Comparison("Finding runs…"), 21, Muted);
     private bool rendered, autoPair = true;
+    private readonly Stopwatch searchTime = new();
     private sealed class MenuScan
     {
         internal int Cursor;
@@ -195,7 +195,15 @@ internal sealed partial class RunComparisonScreen
 
     private void FinishSlice(bool more)
     {
-        loading.Visible = more;
+        if (more) searchTime.Start();
+        else searchTime.Reset();
+        loading.Visible = searchTime.Elapsed >= TimeSpan.FromSeconds(1);
         if (more || work.Building) work.Start();
+    }
+
+    private void ResetSearchNotice()
+    {
+        searchTime.Reset();
+        loading.Hide();
     }
 }

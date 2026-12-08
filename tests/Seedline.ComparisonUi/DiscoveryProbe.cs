@@ -87,7 +87,7 @@ public static partial class Probe
             Click(room!.GetGlobalRect().GetCenter());
             var secondary = (RunPicker)screen.FindChild("RightRun", true, false)!;
             Click(secondary.GetGlobalRect().GetCenter());
-            while (((Label)screen.FindChild("HistorySearch", true, false)!).Visible) await Draw();
+            do { await Draw(); } while (!screen.GetNode<Godot.Timer>("ComparisonWork").IsStopped());
             Check(secondary.Menu.Visible && secondary.Selected == -1 && secondary.Rows.GetChildCount() == 2,
                 "the open picker stays on Single run and lists only the late compatible partner");
             Click(secondary.Rows.GetChild<Button>(0).GetGlobalRect().GetCenter());
@@ -110,9 +110,11 @@ public static partial class Probe
             var work = screen.GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
             var routes = (Control)screen.FindChild("FrozenRoutes", true, false)!;
             double? firstRoute = null, inventoryReady = null;
+            double? firstNotice = null;
             do
             {
                 await Draw();
+                if (search.Visible) firstNotice ??= previous;
                 if (firstRoute == null && routes.FindChild("RouteAct0", true, false) != null)
                     firstRoute = previous;
                 if (work.Building) inventoryReady = null;
@@ -120,6 +122,9 @@ public static partial class Probe
             } while (search.Visible || !work.IsStopped());
             await Draw();
             await Draw();
+            Check(firstNotice == null || firstNotice >= 1000, $"{visit}: no search notice in the first second");
+            if (scenario == "discovery-late" && visit == "open")
+                Check(firstNotice != null && !search.Visible, "a long search shows the notice and clears it on completion");
             Check((partner.Selected < 0) == none, none ? "no match leaves single-run inspection" : "newest eligible partner selected");
             Check(firstRoute != null && inventoryReady != null && screen.FindChild("CardSlots0", true, false) is GridContainer deck && deck.GetChildCount() > 0,
                 $"{visit}: first route {firstRoute:F0} ms, inventory {inventoryReady:F0} ms, settled {previous:F0} ms, worst frame {longest:F0} ms");
