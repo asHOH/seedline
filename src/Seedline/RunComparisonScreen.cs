@@ -84,7 +84,7 @@ internal sealed partial class RunComparisonScreen
     private readonly VBoxContainer body = new();
     private readonly VBoxContainer routes = Column(8);
     private readonly HBoxContainer shared = Row(16);
-    private readonly RunPicker left = new() { Name = "LeftRun" };
+    private readonly RunPicker left = new() { Name = "LeftRun", KeepRows = true };
     private readonly RunPicker right = new() { Name = "RightRun" };
     private readonly Control menuBackdrop = new() { Visible = false, MouseFilter = Control.MouseFilterEnum.Stop };
     private readonly HBoxContainer leftSummary = Row(12);
@@ -219,7 +219,7 @@ internal sealed partial class RunComparisonScreen
         screenTitle.Text = Comparison("Run inspection");
         RefreshPickers();
         loading.Name = "HistorySearch";
-        loading.Visible = !catalog.HasSearchResult(initial);
+        loading.Hide();
         root.AddChild(work);
         work.Timeout += () =>
         {
@@ -262,17 +262,18 @@ internal sealed partial class RunComparisonScreen
             if (picker.Menu.Visible) { picker.Menu.Hide(); return; }
             (picker == left ? right : left).Menu.Hide();
             autoPair = false;
-            menuCursor = 0;
-            menuRows = new();
             if (picker == right)
+            {
+                rightScan = new();
                 picker.AddOption(SingleRun, SingleRunLabel, false, accent).AddChild(Text(SingleRunLabel, 22, Muted));
+            }
             menuBackdrop.MoveToFront();
             menuBackdrop.Show();
-            picker.OpenMenu(root.Size.Y / 2);
+            picker.OpenMenu(root.Size.Y / 2, revealSelection: picker == right);
             work.Start();
-            loading.Show();
+            ResetSearchNotice();
         };
-        picker.Menu.Hidden += menuBackdrop.Hide;
+        picker.Menu.Hidden += () => { menuBackdrop.Hide(); ResetSearchNotice(); };
         column.AddChild(picker);
         summary.Name = "RunSummary";
         picker.AttachSummary(summary);
@@ -537,6 +538,7 @@ internal sealed partial class RunComparisonScreen
 
     private void RefreshPickers()
     {
+        left.UpdateRetainedChoices(right.Selected);
         var first = runs[left.Selected].History;
         var second = runs.ElementAtOrDefault(right.Selected)?.History;
         var today = DateTime.Today;

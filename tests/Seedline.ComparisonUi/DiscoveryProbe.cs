@@ -87,7 +87,7 @@ public static partial class Probe
             Click(room!.GetGlobalRect().GetCenter());
             var secondary = (RunPicker)screen.FindChild("RightRun", true, false)!;
             Click(secondary.GetGlobalRect().GetCenter());
-            while (((Label)screen.FindChild("HistorySearch", true, false)!).Visible) await Draw();
+            do { await Draw(); } while (!screen.GetNode<Godot.Timer>("ComparisonWork").IsStopped());
             Check(secondary.Menu.Visible && secondary.Selected == -1 && secondary.Rows.GetChildCount() == 2,
                 "the open picker stays on Single run and lists only the late compatible partner");
             Click(secondary.Rows.GetChild<Button>(0).GetGlobalRect().GetCenter());
@@ -110,9 +110,11 @@ public static partial class Probe
             var work = screen.GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
             var routes = (Control)screen.FindChild("FrozenRoutes", true, false)!;
             double? firstRoute = null, inventoryReady = null;
+            double? firstNotice = null;
             do
             {
                 await Draw();
+                if (search.Visible) firstNotice ??= previous;
                 if (firstRoute == null && routes.FindChild("RouteAct0", true, false) != null)
                     firstRoute = previous;
                 if (work.Building) inventoryReady = null;
@@ -120,6 +122,9 @@ public static partial class Probe
             } while (search.Visible || !work.IsStopped());
             await Draw();
             await Draw();
+            Check(firstNotice == null || firstNotice >= 1000, $"{visit}: no search notice in the first second");
+            if (scenario == "discovery-late" && visit == "open")
+                Check(firstNotice != null && !search.Visible, "a long search shows the notice and clears it on completion");
             Check((partner.Selected < 0) == none, none ? "no match leaves single-run inspection" : "newest eligible partner selected");
             Check(firstRoute != null && inventoryReady != null && screen.FindChild("CardSlots0", true, false) is GridContainer deck && deck.GetChildCount() > 0,
                 $"{visit}: first route {firstRoute:F0} ms, inventory {inventoryReady:F0} ms, settled {previous:F0} ms, worst frame {longest:F0} ms");
@@ -150,6 +155,46 @@ public static partial class Probe
                 partner.Rows.GetChild<Button>(0).AccessibilityName == NoticeText.Comparison("Single run"),
                 "the 1,000-history second selector contains only Single run and the selected seed's partner");
             CheckPickerRows(partner, 1);
+        }
+        if (scenario == "discovery-late")
+        {
+            var primary = (RunPicker)screen.FindChild("LeftRun", true, false)!;
+            Click(primary.GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            var more = primary.Rows.GetNode<Button>("ShowMore");
+            var first = primary.Rows.GetChild<Button>(0);
+            Check(primary.Rows.GetChildCount() == 21 && more.GetIndex() == 20 && more.Text == NoticeText.Comparison("Show more"),
+                "first page contains 20 inspectable runs followed by Show more");
+            primary.Scroll.EnsureControlVisible(more);
+            await Draw();
+            await Screenshot("primary-picker-page");
+            int scroll = primary.Scroll.ScrollVertical;
+            Click(more.GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            Check(scroll > 0 && primary.Scroll.ScrollVertical == scroll && more.GetIndex() == 40,
+                "Show more appends the next 20 without moving the viewport");
+            var loaded = primary.Rows.GetChildren().ToArray();
+            var loadedNeedsYear = loaded.OfType<Button>().Where(row => row != more).Any(row =>
+                RunComparisonScreen.NeedsYear(DateTime.ParseExact(row.AccessibilityName[..10], "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture), DateTime.Today));
+            Check(first.GetChild(0).GetNode<Label>("RunDate/Year").Visible == loadedNeedsYear,
+                "only loaded runs determine year visibility");
+            var reads = HistoryReads();
+            primary.Menu.Hide();
+            Click(((Button)screen.FindChild("SwapRuns", true, false)!).GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            Click(primary.GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            Check(primary.Rows.GetChildren().SequenceEqual(loaded) && primary.Scroll.ScrollVertical == scroll && HistoryReads() == reads,
+                "reopening reuses the same rows and scroll position without reading or loading another page");
+            Check(first.Disabled && primary.Rows.GetChildren().SelectMany(Descendants).OfType<TextureRect>()
+                    .Where(t => t.Name == "SelectionDot").All(t => t.Texture == null),
+                "swapping to a primary outside the loaded pages updates the opposite row without loading its page");
+            more.EmitSignal(Button.SignalName.Pressed);
+            await WaitForComparison(screen);
+            Check(primary.Rows.GetChildCount() == 42 && !primary.Rows.HasNode("ShowMore") &&
+                first.GetChild(0).GetNode<Label>("RunDate/Year").Visible,
+                "the last page adds the old run, reveals years, and removes Show more");
         }
         Write("passed");
         Tree.Quit();

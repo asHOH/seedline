@@ -17,7 +17,6 @@ internal sealed partial class RunComparisonScreen
         private readonly List<int> checkedFiles = [];
         private readonly Dictionary<int, PartnerSearch> searches = [];
         internal bool Complete => files != null && checkedFiles.Count == files.Length;
-        internal bool HasSearchResult(int id) => searches.TryGetValue(id, out var search) && search.Result.HasValue;
 
         internal PartnerSearch SearchFor(int id)
         {
@@ -96,8 +95,18 @@ internal sealed partial class RunComparisonScreen
 
     private readonly Label loading = Text(Comparison("Finding runs…"), 21, Muted);
     private bool rendered, autoPair = true;
-    private int menuCursor;
-    private RunPickerRows menuRows = new();
+    private readonly Stopwatch searchTime = new();
+    private sealed class MenuScan
+    {
+        internal int Cursor;
+        internal readonly RunPickerRows Rows = new();
+    }
+
+    private readonly MenuScan leftScan = new();
+    private MenuScan rightScan = new();
+    private const int PageSize = 20;
+    private int leftRemaining = PageSize;
+    private Godot.Button? showMore;
     private static readonly TimeSpan discoveryBudget = TimeSpan.FromMilliseconds(4);
     private static readonly TimeSpan renderBudget = TimeSpan.FromMilliseconds(8);
     private bool renderTurn;
@@ -108,7 +117,9 @@ internal sealed partial class RunComparisonScreen
         var count = catalog.FileCount;
         var picker = left.Menu.Visible ? left : right.Menu.Visible ? right : null;
         var search = catalog.SearchFor(left.Selected);
-        var searching = picker != null ? menuCursor < count : autoPair && search.Result == null;
+        var scan = picker == left ? leftScan : rightScan;
+        bool MenuNeedsWork() => scan.Cursor < count && !(picker == left && showMore is { Disabled: false });
+        var searching = picker != null ? MenuNeedsWork() : autoPair && search.Result == null;
         if (work.Building && (!searching || renderTurn))
         {
             renderTurn = false;
@@ -122,24 +133,52 @@ internal sealed partial class RunComparisonScreen
             var opposite = picker == left ? right.Selected : left.Selected;
             var added = false;
             var reveal = false;
-            while (menuCursor < count)
+            while (MenuNeedsWork())
             {
-                var id = catalog.Read(menuCursor);
-                menuCursor++;
+                var id = catalog.Read(scan.Cursor);
+                // Peek past a full page: only offer another page if an inspectable run exists.
+                if (picker == left && id >= 0 && leftRemaining == 0)
+                {
+                    if (showMore == null)
+                    {
+                        showMore = Button(Comparison("Show more"), "ShowMore");
+                        left.Rows.AddChild(showMore);
+                        showMore.Pressed += () =>
+                        {
+                            leftRemaining = PageSize;
+                            showMore.Disabled = true;
+                            work.Start();
+                        };
+                    }
+                    showMore.Disabled = false;
+                    break;
+                }
+                scan.Cursor++;
                 if (picker == left ? id >= 0 : search.IsPartner(catalog, left.Selected, id))
                 {
-                    menuRows.Add(picker, runs[id], id, id == opposite, picker == left ? Gold : Blue);
+                    scan.Rows.Add(picker, runs[id], id, id == opposite, picker == left ? Gold : Blue);
+                    if (picker == left) leftRemaining--;
                     added = true;
                     reveal |= id == picker.Selected;
                 }
                 if (Stopwatch.GetElapsedTime(started) >= discoveryBudget) break;
             }
+            if (picker == left && showMore != null)
+            {
+                if (scan.Cursor == count)
+                {
+                    left.Rows.RemoveChild(showMore);
+                    showMore.QueueFree();
+                    showMore = null;
+                }
+                else if (added) left.Rows.MoveChild(showMore, -1);
+            }
             if (added)
             {
-                menuRows.Align();
-                picker.OpenMenu(root.Size.Y / 2, revealSelection: reveal);
+                scan.Rows.Align();
+                picker.OpenMenu(root.Size.Y / 2, revealSelection: picker == right && reveal);
             }
-            FinishSlice(menuCursor < count);
+            FinishSlice(MenuNeedsWork());
             return;
         }
 
@@ -156,7 +195,15 @@ internal sealed partial class RunComparisonScreen
 
     private void FinishSlice(bool more)
     {
-        loading.Visible = more;
+        if (more) searchTime.Start();
+        else searchTime.Reset();
+        loading.Visible = searchTime.Elapsed >= TimeSpan.FromSeconds(1);
         if (more || work.Building) work.Start();
+    }
+
+    private void ResetSearchNotice()
+    {
+        searchTime.Reset();
+        loading.Hide();
     }
 }
