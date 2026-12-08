@@ -6,6 +6,8 @@
 
 Open the selected run without waiting for the whole history list. Search newest first and show the first eligible partner, or stay in single-run inspection if none matches. Once the player inspects a floor, scrolls or opens a selector, keep their view in place. The selectors load the remaining runs on demand. Switching to **Single run** retains the left run.
 
+Show years when a selected run started in a previous year and its local date is at least 11 months before today. Both selected dates use the same format. Each dropdown applies the rule to its own rows, including the pause menu’s **Partner** dropdown.
+
 Require two single-player Seedline runs with matching seed, character, custom modifier settings and Ascension group (A0, A1–6, A7–10). Standard and Dread can pair; exclude Daily and Blitz. Compare played game builds by version **and commit**. A known conflict within or between runs rules out the pair even if other evidence is missing. Main-menu abandonment adds no played build. Incomplete evidence warrants a warning instead of a shared version; different Seedline versions warrant a separate warning, not rejection. Report exact Ascension and mode separately when they differ.
 
 ## Live map prototype

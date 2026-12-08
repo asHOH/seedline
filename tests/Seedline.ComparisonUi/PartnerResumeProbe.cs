@@ -44,7 +44,7 @@ public static partial class Probe
         picker.EmitSignal(Button.SignalName.Pressed);
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         Check(picker.Selected >= 0 && rows[picker.Selected + 1].AccessibilityName.StartsWith(
-            RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!), StringComparison.Ordinal),
+            RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!, showYear: true), StringComparison.Ordinal),
             "picker selects the restored replay source");
         if (!manual) Check(rows.Length == 3, "recent replay source is not duplicated");
         picker.Menu.Hide();

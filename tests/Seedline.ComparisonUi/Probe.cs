@@ -161,7 +161,7 @@ public static partial class Probe
                 return;
             }
             var before = files.ToDictionary(f => f, File.ReadAllText);
-            var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
+            var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario is "boots-compass" or "run-years" ? 3 : 2;
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
             if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
             if (scenario == "blocked-replay") { await CheckBlockedReplay(false); return; }
@@ -292,6 +292,22 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario == "run-years")
+            {
+                var today = new DateTime(2026, 11, 30);
+                Check(!RunComparisonScreen.NeedsYear(new(2025, 12, 31), today) &&
+                    RunComparisonScreen.NeedsYear(new(2025, 12, 30), today) &&
+                    !RunComparisonScreen.NeedsYear(new(2026, 1, 1), new(2026, 12, 31)),
+                    "years require both a prior year and eleven full calendar months");
+                var yearPicker = picks.Single(p => p.Name == "RightRun");
+                yearPicker.EmitSignal(Button.SignalName.Pressed); await Delay(.5);
+                CheckPickerRows(yearPicker);
+                Check(picks.All(p => p.Text.Length == 11), "an old dropdown row does not expand the recent selected pair");
+                await Screenshot("mixed-year-selector");
+                yearPicker.Rows.GetChild<Button>(-1).EmitSignal(Button.SignalName.Pressed);
+                Check(picks.All(p => p.Text.Length == 16), "selecting the old row restores years on both closed selectors");
+                await Finish(history); return;
+            }
             if (scenario == "long-duration")
             {
                 var durations = picks.Select(p => p.FindChild("Duration", true, false)!.GetChild<Label>(1).Text).ToArray();
@@ -1126,6 +1142,12 @@ public static partial class Probe
     {
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         var dots = rows.Select(row => Descendants(row).OfType<TextureRect>().Single(t => t.Name == "SelectionDot")).ToArray();
+        var today = DateTime.Today;
+        var showYears = rows.Where(r => r.FindChild("RunDate", true, false) != null).Any(r =>
+        {
+            var start = DateTime.ParseExact(r.AccessibilityName[..10], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            return start.Year < today.Year && start <= today.AddMonths(-11);
+        });
         string? previousDate = null;
         var columns = new Dictionary<string, float>();
         foreach (var row in rows)
@@ -1137,9 +1159,9 @@ public static partial class Probe
             var date = row.AccessibilityName[..10];
             var day = cells.GetNode<Label>("RunDate/MonthDay");
             var time = cells.GetNode<HBoxContainer>("RunDate/Time");
-            Check(prefix.Text == (previousDate?[..5] == year ? "" : year) && day.Text == (previousDate == date ? "" : date[5..]) &&
+            Check(prefix.Visible == showYears && prefix.Text == (previousDate?[..5] == year ? "" : year) && day.Text == (previousDate == date ? "" : date[5..]) &&
                 string.Concat(time.GetChildren().Cast<Label>().Select(l => l.Text)) == row.AccessibilityName[10..16] &&
-                prefix.GlobalPosition.X - cells.GetNode<Control>("Character").GetGlobalRect().End.X <= 10,
+                (showYears ? prefix : day).GlobalPosition.X - cells.GetNode<Control>("Character").GetGlobalRect().End.X <= 10,
                 "the date follows the character and omits repeated years and month-day pairs");
             previousDate = date;
             void Aligned(string column, Control cell)

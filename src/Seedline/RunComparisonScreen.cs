@@ -216,8 +216,7 @@ internal sealed partial class RunComparisonScreen
         left.ChoiceMade += Refresh;
         right.ChoiceMade += Refresh;
         screenTitle.Text = Comparison("Run inspection");
-        RefreshPicker(left);
-        RefreshPicker(right);
+        RefreshPickers();
         loading.Name = "HistorySearch";
         root.AddChild(discovery);
         discovery.Timeout += () =>
@@ -279,7 +278,8 @@ internal sealed partial class RunComparisonScreen
 
     internal static void AddHistoryRow(RunPicker picker, SavedRun run, int index, bool disabled, Color accent, GameMode? otherMode, MenuColumns columns, Label? note = null)
     {
-        var date = FormatDate(run.History);
+        var start = LocalStart(run.History);
+        var date = start.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         var details = picker.AddOption(index, $"{date} · {Result(run.History)}", disabled, accent, note);
         Control portrait = CharacterIcon(run.History) is { } character ? Icon(character, "") : new Control();
         portrait.Name = "Character";
@@ -293,7 +293,7 @@ internal sealed partial class RunComparisonScreen
         var prefix = Text(columns.PreviousDate?.StartsWith(year, StringComparison.Ordinal) == true ? "" : year, 22, color);
         prefix.Name = "Year";
         dateCell.AddChild(prefix);
-        columns.Year.Add(prefix);
+        columns.AddYear(prefix, start);
         var day = Text(columns.PreviousDate == date[..10] ? "" : date[5..10], 22, color);
         day.Name = "MonthDay";
         dateCell.AddChild(day);
@@ -364,8 +364,7 @@ internal sealed partial class RunComparisonScreen
             ? ScrollContainer.ScrollMode.Reserve : ScrollContainer.ScrollMode.Auto;
         swap.Visible = b != null;
         screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
-        RefreshPicker(left);
-        RefreshPicker(right);
+        RefreshPickers();
         var setup = a.Setup;
         var partner = b?.Setup;
         var problems = partner == null ? [] : RunComparisonData.Problems(setup, partner);
@@ -522,24 +521,47 @@ internal sealed partial class RunComparisonScreen
         if (otherMode != null && run.History.GameMode != otherMode) yield return ("", Comparison(run.History.GameMode.ToString()), "");
     }
 
-    private void RefreshPicker(RunPicker picker)
+    private void RefreshPickers()
     {
-        var history = runs.ElementAtOrDefault(picker.Selected)?.History;
-        picker.Text = history == null ? SingleRunLabel : FormatDate(history);
-        picker.Icon = history == null ? null : CharacterIcon(history);
+        var first = runs[left.Selected].History;
+        var second = runs.ElementAtOrDefault(right.Selected)?.History;
+        var today = DateTime.Today;
+        var showYear = NeedsYear(LocalStart(first), today) || (second != null && NeedsYear(LocalStart(second), today));
+        Set(left, first);
+        Set(right, second);
+
+        void Set(RunPicker picker, RunHistory? history)
+        {
+            picker.Text = history == null ? SingleRunLabel : FormatDate(history, showYear);
+            picker.Icon = history == null ? null : CharacterIcon(history);
+        }
     }
 
     internal sealed class MenuColumns
     {
         internal string? PreviousDate;
-        internal readonly List<Control> Portrait = [], Year = [], Day = [], Outcome = [];
+        internal readonly List<Control> Portrait = [], Day = [], Outcome = [];
         internal readonly List<Control>[] Clock = [[], []], Duration = [[], [], []];
+        private readonly List<Control> years = [];
+        private readonly DateTime today = DateTime.Today;
+        private bool showYears;
 
         private readonly Dictionary<List<Control>, (int Count, float Width)> aligned = new();
 
+        internal void AddYear(Label prefix, DateTime start)
+        {
+            if (!showYears && NeedsYear(start, today))
+            {
+                showYears = true;
+                foreach (var earlier in years) earlier.Show();
+            }
+            prefix.Visible = showYears;
+            years.Add(prefix);
+        }
+
         internal void Align()
         {
-            List<Control>[] columns = [Portrait, Year, Day, .. Clock, Outcome, .. Duration];
+            List<Control>[] columns = [Portrait, years, Day, .. Clock, Outcome, .. Duration];
             foreach (var cells in columns)
             {
                 var (previous, width) = aligned.GetValueOrDefault(cells);
@@ -1020,8 +1042,16 @@ internal sealed partial class RunComparisonScreen
 
     private static string Result(RunHistory h) => Comparison(h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat");
     private static int Floors(RunHistory h) => h.MapPointHistory.Sum(a => a.Count);
-    internal static string FormatDate(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime()
-        .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    private static DateTime LocalStart(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).LocalDateTime;
+    internal static bool NeedsYear(DateTime start, DateTime today) =>
+        start.Year < today.Year && start.Date <= today.AddMonths(-11);
+
+    internal static string FormatDate(RunHistory h, bool? showYear = null)
+    {
+        var start = LocalStart(h);
+        return start.ToString((showYear ?? NeedsYear(start, DateTime.Today)) ? "yyyy-MM-dd HH:mm" : "MM-dd HH:mm",
+            CultureInfo.InvariantCulture);
+    }
     private static VBoxContainer Column(int gap) { var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Row(int gap) { var box = new HBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Pair() => Row(0);

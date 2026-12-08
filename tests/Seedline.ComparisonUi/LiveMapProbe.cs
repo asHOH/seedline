@@ -351,7 +351,7 @@ public static partial class Probe
         }
         Move(new(25, 75)); await Delay(.2);
         (picker, ahead) = await OpenRouteSettings(run);
-        Check(picker.Text.StartsWith(stamp, StringComparison.Ordinal), "pause menu retains the chosen partner");
+        Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(boots), StringComparison.Ordinal), "pause menu retains the chosen partner");
         ahead.ButtonPressed = true; ResumeMap(map); await Delay(.2);
         Check(Ink().Marks.Any(m => m.Index > 8), "look-ahead reveals remaining recorded route");
         Check(!Ink().Marks.Any(m => m.Index >= 8 && m.Match), "current and future discs stay blue");
