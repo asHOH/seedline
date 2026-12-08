@@ -298,7 +298,7 @@ public static partial class Probe
                 Check(Has("NoSL") && Has("SL 1"), "Chinese selectors preserve SL notation");
                 var partner = picks.Single(p => p.Name == "RightRun");
                 bool Has(string value) => Descendants(screen).OfType<Label>().Any(l => l.Text == value && l.IsVisibleInTree());
-                Check(Has(Local("", "对局对比", "對局對比")) && Has(Local("", "遗物", "遺物")) &&
+                Check(Has(Local("", "同种对比", "同種對比")) && Has(Local("", "遗物", "遺物")) &&
                     Has(Local("", "牌组", "牌組")) && Has(Local("", "胜利", "勝利")), "Chinese comparison and inventory headings");
                 var relicLabel = Descendants(screen).OfType<Label>().First(l => l.Text == Local("", "遗物", "遺物"));
                 var chineseFont = relicLabel.GetThemeFont("font");
