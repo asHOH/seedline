@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Godot;
 using MegaCrit.Sts2.Core.Saves;
-using MegaCrit.Sts2.Core.Runs;
 using static Seedline.NoticeText;
 
 namespace Seedline;
@@ -12,7 +11,7 @@ internal sealed partial class RunComparisonScreen
     // Stable option IDs are independent of when the selected history was first opened.
     private sealed class Catalog
     {
-        internal RunHistory? Selected;
+        internal SavedRun? Selected;
         internal readonly List<SavedRun> Runs = [];
         private readonly Dictionary<string, int> known = [];
         private readonly List<int> checkedFiles = [];

@@ -70,6 +70,8 @@ Use `-Scenario seeded-opt-out -Language zhs` to check the seeded Start confirmat
 
 ## Manual inspection window
 
+Use `-Scenario live-partner-resume -Language zhs -KeepOpen` to check partner persistence across a game restart and leave a continued run open on its partner’s route.
+
 Use `-Scenario live-partner-modes -Language zhs -KeepOpen` to inspect the pause-menu Partner list. The Standard A9 replay has a same-mode candidate and an A10 candidate marked Dread in the private fixture copy.
 
 The **manual inspection window** is the playable StS2 instance left open after verification. Run `scripts/check-comparison-ui.ps1 -GameDir <game directory> -KeepOpen`. After the checks pass and the new window is ready, the launcher closes older manual inspection windows, including those from other worktrees. It does not close your regular game.

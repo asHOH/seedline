@@ -119,36 +119,46 @@ $gameArgs = '--windowed --resolution 1280x720 --position 100,100 --audio-driver 
 $start.Arguments = "$gameArgs --log-file `"$log`""
 
 if (-not ('ComparisonDesktop' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'ComparisonDesktop.cs') }
-$desktop = [ComparisonDesktop]::new()
-$p = $null
-try {
-    $p = $desktop.Start($start)
-    Write-Output "Rendering comparison on a private desktop in $runDir"
-    $deadline = [DateTime]::UtcNow.AddMinutes(3)
-    while (!$p.WaitForExit(1000)) {
-        if ([DateTime]::UtcNow -gt $deadline) { throw "UI checks timed out. Inspect $log" }
+function Invoke-RenderProbe {
+    $desktop = [ComparisonDesktop]::new()
+    $p = $null
+    try {
+        $p = $desktop.Start($start)
+        Write-Output "Rendering comparison on a private desktop in $runDir"
+        $deadline = [DateTime]::UtcNow.AddMinutes(3)
+        while (!$p.WaitForExit(1000)) {
+            if ([DateTime]::UtcNow -gt $deadline) { throw "UI checks timed out. Inspect $log" }
+        }
+        # Some Windows sessions cannot initialize a game process on a private desktop (STATUS_DLL_INIT_FAILED).
+        if ($p.ExitCode -eq -1073741502 -and !(Test-Path -LiteralPath $log)) {
+            $p.Dispose()
+            $start.Arguments = $start.Arguments.Replace('--position 100,100', '--position -16000,-16000')
+            $p = [Diagnostics.Process]::Start($start)
+            Write-Output "Retrying the renderer off screen in $runDir"
+            if (!$p.WaitForExit(180000)) { throw "Off-screen UI checks timed out. Inspect $log" }
+        }
+        $resultFile = Join-Path $runDir 'result.json'
+        $logNote = if (Test-Path -LiteralPath $log -PathType Leaf) { "See $log" } else { 'No game.log was written.' }
+        if (!(Test-Path -LiteralPath $resultFile)) {
+            $exitCode = '{0} / 0x{0:X8}' -f $p.ExitCode
+            throw "Renderer exited ($exitCode) without result.json. Requested desktop: $($desktop.Name). Run directory: $runDir. $logNote"
+        }
+        $result = Get-Content -Raw -LiteralPath $resultFile | ConvertFrom-Json
+        if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "UI checks failed (exit $($p.ExitCode)). $($result.error) $logNote" }
+        Write-Output "$($result.checks.Count) rendered UI checks passed. Screenshots and results in $runDir"
+    } finally {
+        if ($p -and !$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+        if ($p) { $p.Dispose() }
+        $desktop.Dispose()
     }
-    # Some Windows sessions cannot initialize a game process on a private desktop (STATUS_DLL_INIT_FAILED).
-    if ($p.ExitCode -eq -1073741502 -and !(Test-Path -LiteralPath $log)) {
-        $p.Dispose()
-        $start.Arguments = $start.Arguments.Replace('--position 100,100', '--position -16000,-16000')
-        $p = [Diagnostics.Process]::Start($start)
-        Write-Output "Retrying the renderer off screen in $runDir"
-        if (!$p.WaitForExit(180000)) { throw "Off-screen UI checks timed out. Inspect $log" }
-    }
-    $resultFile = Join-Path $runDir 'result.json'
-    $logNote = if (Test-Path -LiteralPath $log -PathType Leaf) { "See $log" } else { 'No game.log was written.' }
-    if (!(Test-Path -LiteralPath $resultFile)) {
-        $exitCode = '{0} / 0x{0:X8}' -f $p.ExitCode
-        throw "Renderer exited ($exitCode) without result.json. Requested desktop: $($desktop.Name). Run directory: $runDir. $logNote"
-    }
-    $result = Get-Content -Raw -LiteralPath $resultFile | ConvertFrom-Json
-    if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "UI checks failed (exit $($p.ExitCode)). $($result.error) $logNote" }
-    Write-Output "$($result.checks.Count) rendered UI checks passed. Screenshots and results in $runDir"
-} finally {
-    if ($p -and !$p.HasExited) { $p.Kill(); $p.WaitForExit() }
-    if ($p) { $p.Dispose() }
-    $desktop.Dispose()
+}
+
+Invoke-RenderProbe
+if ($Scenario -eq 'live-partner-resume') {
+    Move-Item -LiteralPath (Join-Path $runDir 'result.json') -Destination (Join-Path $runDir 'before-restart.json')
+    $log = Join-Path $runDir 'continue.log'
+    $start.Arguments = "$gameArgs --log-file `"$log`""
+    Invoke-RenderProbe
 }
 
 if ($KeepOpen) {

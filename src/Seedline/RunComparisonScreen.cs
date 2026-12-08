@@ -33,9 +33,10 @@ namespace Seedline;
 // A read-only prototype built from the same interactive controls as vanilla history.
 internal sealed partial class RunComparisonScreen
 {
-    internal sealed class SavedRun(RunHistory history, JsonObject? json = null, JsonObject? liveRecords = null)
+    internal sealed class SavedRun(RunHistory history, JsonObject? json = null, JsonObject? liveRecords = null, string? file = null)
     {
         internal RunHistory History => history;
+        internal LiveHistoryId HistoryId => LiveHistoryId.From(history.StartTime, file);
         internal bool Defeated => liveRecords == null && !history.Win && !history.WasAbandoned;
         internal JsonObject Json => json ??= DisplayHistory();
         internal JsonObject? Records { get; } = (liveRecords ?? json?[RunHistoryLabels.ComparisonName] as JsonObject ??
@@ -105,8 +106,8 @@ internal sealed partial class RunComparisonScreen
             if (LoadInspectable(file) is { } run) yield return run;
     }
 
-    private static SavedRun? LoadInspectable(string file) =>
-        SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } history } && CanInspect(history) ? new(history) : null;
+    internal static SavedRun? LoadInspectable(string file) =>
+        SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } history } && CanInspect(history) ? new(history, file: file) : null;
 
     private void Build(int initial)
     {
@@ -1359,35 +1360,38 @@ internal sealed partial class RunComparisonScreen
             replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
                 if (!catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
-                MegaCrit.Sts2.Core.Helpers.TaskHelper.RunSafely(HistoryReplay.Start(catalog.Selected));
+                MegaCrit.Sts2.Core.Helpers.TaskHelper.RunSafely(HistoryReplay.Start(catalog.Selected.History, catalog.Selected.HistoryId.FileName));
             }));
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
                 if (__instance.HasNode("SeedlineComparison") || !catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
-                new RunComparisonScreen(__instance, catalog).Build(catalog.Remember(new(catalog.Selected)));
+                new RunComparisonScreen(__instance, catalog).Build(catalog.Remember(catalog.Selected));
             }));
         }
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NRunHistory, Catalog> catalogs = new();
 
-    [HarmonyPatch(typeof(NRunHistory), "DisplayRun")]
+    [HarmonyPatch(typeof(NRunHistory), "RefreshAndSelectRun")]
     private static class SelectedHistory
     {
-        private static void Postfix(NRunHistory __instance, RunHistory history)
+        private static void Postfix(NRunHistory __instance, int index, List<string> ____runNames,
+            RunHistory? ____history, Control ____outOfDateVisual)
         {
             var button = __instance.GetNodeOrNull<NConfirmButton>("CompareSeedlineRuns");
             if (button == null) return;
-            button.Visible = CanInspect(history);
+            if (index < 0 || index >= ____runNames.Count) return;
+            var selected = !____outOfDateVisual.Visible && ____history != null && CanInspect(____history)
+                ? new SavedRun(____history, file: ____runNames[index]) : null;
+            button.Visible = selected != null;
             button.SetEnabled(button.Visible);
             var replay = __instance.GetNode<NConfirmButton>("ReplaySeedlineRun");
-            replay.Visible = button.Visible && HistoryReplay.CanReplay(history);
+            replay.Visible = selected != null && HistoryReplay.CanReplay(selected.History);
             replay.SetEnabled(replay.Visible);
             var blocked = replay.Visible && SaveManager.Instance.HasRunSave;
             replay.Modulate = blocked ? new Color(.6f, .6f, .6f) : Colors.White;
-            if (!button.Visible) return;
-            catalogs.GetValue(__instance, _ => new()).Selected = history;
+            catalogs.GetValue(__instance, _ => new()).Selected = selected;
         }
     }
 }

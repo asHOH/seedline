@@ -33,7 +33,24 @@ internal sealed partial class LiveMapComparison : Control
     private MapRouteInk? ink;
     internal const int RecentHistoryLimit = 10;
     private Task? search;
-    private SavedRun? replaySource;
+    private LiveHistoryId? replaySource;
+
+    [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Initialize))]
+    private static class RestorePartner
+    {
+        private static void Postfix(NMapScreen __instance, RunState runState)
+        {
+            if (!RunManager.Instance.ShouldSave || RunCheckpoints.Find(runState) is not { ExplicitSeed: true } live ||
+                LiveMapPreference.Read(live.RunId) is not { } preference) return;
+            var view = ForMap(runState, __instance);
+            var setup = view.CurrentSetup();
+            view.replaySource = preference.ReplaySource;
+            SavedRun? Load(LiveHistoryId? id) => id == null ? null : view.LoadPartner(id.FileName, setup, id);
+            var source = Load(preference.ReplaySource);
+            view.partner = preference.Partner == preference.ReplaySource ? source : Load(preference.Partner);
+            view.showAhead = preference.ShowAhead;
+        }
+    }
 
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Open))]
     private static class OpenMap
@@ -70,10 +87,13 @@ internal sealed partial class LiveMapComparison : Control
         return view;
     }
 
-    internal static void SelectReplay(RunState state, RunHistory history)
+    internal static void SelectReplay(RunState state, RunHistory history, string? file)
     {
         var view = ForMap(state, NMapScreen.Instance!);
-        view.partner = view.replaySource = new(history);
+        var source = new SavedRun(history, file: file);
+        view.replaySource = source.HistoryId;
+        view.partner = view.AddPartner(source, view.CurrentSetup());
+        view.Remember();
         if (view.map.IsOpen) view.Refresh();
     }
 
@@ -142,9 +162,10 @@ internal sealed partial class LiveMapComparison : Control
             partner = picker.Selected < 0 ? null : partners[picker.Selected].Run;
             picker.Text = partner == null ? Comparison("Off") : PartnerLabel(partner);
             ahead.Visible = partner != null;
+            Remember();
             if (map.IsOpen) Refresh();
         };
-        ahead.Toggled += value => { showAhead = value; if (map.IsOpen) Refresh(); };
+        ahead.Toggled += value => { showAhead = value; Remember(); if (map.IsOpen) Refresh(); };
     }
 
     private void InitializeHover()
@@ -164,34 +185,63 @@ internal sealed partial class LiveMapComparison : Control
     private static string PartnerLabel(SavedRun saved) =>
         $"{RunComparisonScreen.FormatDate(saved.History)} · A{saved.History.Ascension} · {Comparison(saved.History.GameMode.ToString())}";
 
-    private async Task LoadPartners()
+    private void Remember()
+    {
+        if (RunManager.Instance.ShouldSave)
+            new LiveMapPreference(RunCheckpoints.Require(run).RunId, partner?.HistoryId, replaySource, showAhead).Write();
+    }
+
+    private RunComparisonData.Setup CurrentSetup()
     {
         var live = RunCheckpoints.Require(run);
         var records = live.Comparison.Records;
         var mods = run.Modifiers.Select(m => m.ToSerializable()).ToList();
-        var setup = new RunComparisonData.Setup(true, 1, run.Players[0].Character.Id.ToString(), run.Rng.StringSeed, true,
+        return new RunComparisonData.Setup(true, 1, run.Players[0].Character.Id.ToString(), run.Rng.StringSeed, true,
             run.AscensionLevel, RunComparisonData.BuildFromRecords(records),
             JsonSerializer.SerializeToNode(mods, JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
-        void Add(SavedRun saved)
+    }
+
+    private SavedRun? AddPartner(SavedRun saved, RunComparisonData.Setup setup)
+    {
+        var live = RunCheckpoints.Require(run);
+        if (saved.History.Seed != setup.Seed || (string?)saved.Records?["run_id"] == live.RunId.ToString()) return null;
+        var candidate = saved.Setup;
+        if (RunComparisonData.Problems(setup, candidate).Length != 0) return null;
+        var warnings = new List<string>();
+        if (!setup.Build.Complete || !candidate.Build.Complete) warnings.Add(Comparison("Game build unverified"));
+        var versions = RunComparisonData.MismatchedRecordVersions(live.Comparison.Records, saved.Records);
+        if (versions != null) warnings.Add(Comparison("Seedline version mismatch ({0})", versions));
+        partners.Add((saved, string.Join(" · ", warnings)));
+        return saved;
+    }
+
+    private SavedRun? LoadPartner(string file, RunComparisonData.Setup setup, LiveHistoryId? expected = null)
+    {
+        try
         {
-            if (saved.History.Seed != setup.Seed || (string?)saved.Records?["run_id"] == live.RunId.ToString()) return;
-            var candidate = saved.Setup;
-            if (RunComparisonData.Problems(setup, candidate).Length != 0) return;
-            var warnings = new List<string>();
-            if (!setup.Build.Complete || !candidate.Build.Complete) warnings.Add(Comparison("Game build unverified"));
-            var versions = RunComparisonData.MismatchedRecordVersions(records, saved.Records);
-            if (versions != null) warnings.Add(Comparison("Seedline version mismatch ({0})", versions));
-            partners.Add((saved, string.Join(" · ", warnings)));
+            // Only trust an imported filename from the preference if the history directory lists it.
+            if (expected?.Alias != null && !SaveManager.Instance.GetAllRunHistoryNames().Contains(file)) return null;
+            var saved = RunComparisonScreen.LoadInspectable(file);
+            return saved != null && (expected == null || saved.History.StartTime == expected.StartTime) ? AddPartner(saved, setup) : null;
         }
-        if (replaySource != null) Add(replaySource);
+        catch (Exception error)
+        {
+            MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: could not load comparison history {file}: {error.Message}");
+            return null;
+        }
+    }
+
+    private async Task LoadPartners()
+    {
+        var setup = CurrentSetup();
+        var pinned = partners.Select(p => p.Run.HistoryId.FileName).ToHashSet(StringComparer.Ordinal);
         var tree = GetTree();
         foreach (var file in SaveManager.Instance.GetAllRunHistoryNames().OrderDescending(StringComparer.Ordinal).Take(RecentHistoryLimit))
         {
-            if (replaySource != null && file == $"{replaySource.History.StartTime}.run") continue;
+            if (pinned.Contains(file)) continue;
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             if (!IsInstanceValid(this) || !IsInsideTree()) return;
-            if (SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } h } && RunComparisonScreen.CanInspect(h))
-                Add(new(h));
+            LoadPartner(file, setup);
         }
     }
 

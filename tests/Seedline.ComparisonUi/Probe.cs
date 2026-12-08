@@ -165,6 +165,7 @@ public static partial class Probe
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
             if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
             if (scenario == "blocked-replay") { await CheckBlockedReplay(false); return; }
+            if (scenario == "live-partner-resume") { await CheckPartnerResume(false); return; }
             if (scenario is "live-map" or "live-landmarks") { await CheckLiveMap(before, false, scenario == "live-landmarks"); return; }
             if (scenario == "live-map-act2") { await CheckActTwoMap(false); return; }
             if (scenario == "live-route-colors") { await CheckRouteColors(false); return; }
@@ -243,7 +244,21 @@ public static partial class Probe
                 Math.Abs(viewport.End.X - fighters.GlobalPosition.X - fighters.Size.X * 160 / 190) <= 2 && inspectWord.VerticalAlignment == VerticalAlignment.Center &&
                 door.GetGlobalRect().End.X <= inspectWord.GlobalPosition.X && fighters.GetGlobalRect().GetCenter().X > compare.GetGlobalRect().End.X &&
                 fighters.GetGlobalRect().GetCenter().Y > compare.GetGlobalRect().GetCenter().Y, "portrait at the tip and fighters low on the right");
-            if (scenario == "replay-entry") { await CheckReplayEntry(replay, before); return; }
+            if (scenario == "replay-entry")
+            {
+                var older = before.Keys.Single(f => Path.GetFileName(f) == "1796503033.run");
+                File.Move(older, older + ".hidden");
+                try
+                {
+                    history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
+                    Check(!replay.Visible && !button.Visible, "an unreadable history cannot replay the previously displayed run");
+                }
+                finally { File.Move(older + ".hidden", older); }
+                history.GetNode<NRunHistoryArrowButton>("RightArrow").ForceClick();
+                await Delay(.6);
+                await CheckReplayEntry(replay, before);
+                return;
+            }
             {
                 AttachCaptureViewport(history);
                 await Delay(.2);

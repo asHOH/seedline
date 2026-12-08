@@ -38,7 +38,7 @@ internal static class HistoryReplay
         !RunComparisonData.BuildFromRecords(RunHistoryLabels.ComparisonRecords(h))
             .ConflictsWith(new(ModEntry.GameBuild, true, false));
 
-    internal static async Task Start(RunHistory h)
+    internal static async Task Start(RunHistory h, string? file = null)
     {
         if (launching || RunManager.Instance.IsInProgress || SaveManager.Instance.HasRunSave) return;
         launching = true;
@@ -51,7 +51,7 @@ internal static class HistoryReplay
             var modifiers = h.Modifiers.Select(ModifierModel.FromSerializable).ToList();
             await game.Transition.FadeOut(.8f, player.Character.CharacterSelectTransitionPath);
             var run = await game.StartNewSingleplayerRun(player, true, acts, modifiers, h.Seed, h.GameMode, h.IsCustomGame, h.Ascension);
-            LiveMapComparison.SelectReplay(run, h);
+            LiveMapComparison.SelectReplay(run, h, file);
         }
         catch (Exception error)
         {

@@ -1,0 +1,103 @@
+using Godot;
+using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+using Seedline;
+
+public static partial class Probe
+{
+    private static async Task CheckPartnerResume(bool manual)
+    {
+        const long source = 1796503236;
+        const long other = 1796503033;
+        var saves = SaveManager.Instance;
+        var game = NGame.Instance!;
+        if (manual || !File.Exists(Path.Combine(root, "before-restart.json")))
+        {
+            await HistoryReplay.Start(saves.LoadRunHistory($"{source}.run").SaveData!);
+            Check(saves.HasRunSave, "replay has a resumable checkpoint before visiting Pause");
+            await game.ReturnToMainMenu();
+            if (!manual) { Write("passed"); Tree.Quit(); return; }
+        }
+
+        async Task Continue()
+        {
+            while (game.Transition.InTransition) await Delay(.1);
+            game.MainMenu!.RefreshButtons();
+            await (Task)HarmonyLib.AccessTools.Method(game.MainMenu.GetType(), "OnContinueButtonPressedAsync")
+                .Invoke(game.MainMenu, null)!;
+            Check(NRun.Instance != null, "Continue opens the saved run");
+        }
+        MapRouteInk? Overlay()
+        {
+            var map = NMapScreen.Instance!;
+            if (!map.IsOpen) map.Open(true);
+            return Descendants(map).OfType<MapRouteInk>().SingleOrDefault(n => !n.IsQueuedForDeletion());
+        }
+        var library = Path.GetDirectoryName(Directory.GetFiles(root, $"{source}.run", SearchOption.AllDirectories).Single())!;
+        const string imported = "000-friend.run";
+        if (!manual) File.Move(Path.Combine(library, $"{other}.run"), Path.Combine(library, imported));
+        await Continue();
+        Check(Overlay() != null, "replay source restored before Pause");
+        var (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        picker.EmitSignal(Button.SignalName.Pressed);
+        var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
+        Check(picker.Selected >= 0 && rows[picker.Selected + 1].AccessibilityName.StartsWith(
+            RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!), StringComparison.Ordinal),
+            "picker selects the restored replay source");
+        if (!manual) Check(rows.Length == 3, "recent replay source is not duplicated");
+        picker.Menu.Hide();
+        ahead.ButtonPressed = true;
+        if (manual)
+        {
+            await game.ReturnToMainMenu();
+            await Continue();
+            Check(Overlay()?.Marks.Count > 1, "restored route visible for inspection");
+            await Screenshot("continued-partner");
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Continued run with its partner route and Show ahead restored.");
+            return;
+        }
+
+        picker.Choose(1);
+        Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(saves.LoadRunHistory(imported).SaveData!),
+            StringComparison.Ordinal), "manually selected a renamed history");
+        var filler = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(library, $"{source}.run")))!;
+        filler["seed"] = "UNRELATED";
+        for (int i = 1; i <= LiveMapComparison.RecentHistoryLimit; i++)
+        {
+            filler["start_time"] = source + i;
+            File.WriteAllText(Path.Combine(library, $"{source + i}.run"), filler.ToJsonString());
+        }
+        await game.ReturnToMainMenu();
+        await Continue();
+        Check(Overlay()?.Marks.Count > 1, "manually selected partner and Show ahead survive immediate quit");
+        (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        picker.EmitSignal(Button.SignalName.Pressed);
+        Check(picker.Rows.GetChildCount() == 3 && picker.Selected == 1 && ahead.ButtonPressed,
+            "picker includes exactly the source and selected partner from outside the recent ten, plus Off");
+        ((Button)picker.Rows.GetChild(0)).EmitSignal(Button.SignalName.Pressed);
+        await game.ReturnToMainMenu();
+        await Continue();
+        Check(Overlay() == null, "explicit Off survives Continue without reselecting the source");
+        (picker, _) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        Check(picker.Selected == -1, "replay source remains available to turn comparison back on");
+        File.Move(Path.Combine(library, imported), Path.Combine(library, $"{other}.run"));
+        picker.Choose(0);
+        await game.ReturnToMainMenu();
+        var sourceFile = Path.Combine(library, $"{source}.run");
+        File.Move(sourceFile, sourceFile + ".hidden");
+        try
+        {
+            await Continue();
+            Check(Overlay() == null, "a missing history does not block Continue");
+        }
+        finally { File.Move(sourceFile + ".hidden", sourceFile); }
+        await game.ReturnToMainMenu();
+        File.WriteAllText(Directory.GetFiles(root, LiveMapPreference.FileName, SearchOption.AllDirectories).Single(), "{");
+        await Continue();
+        Check(Overlay() == null, "an unreadable preference does not block Continue");
+        Write("passed");
+        Tree.Quit();
+    }
+}
