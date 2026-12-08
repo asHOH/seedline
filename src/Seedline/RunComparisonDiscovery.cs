@@ -28,7 +28,7 @@ internal sealed partial class RunComparisonScreen
 
         internal int Remember(SavedRun run)
         {
-            var name = $"{run.History.StartTime}.run";
+            var name = run.HistoryId.FileName;
             if (known.TryGetValue(name, out var id)) return id;
             known.Add(name, id = Runs.Count);
             Runs.Add(run);

@@ -9,7 +9,7 @@ public static partial class Probe
 {
     private static async Task CheckDiscovery(string scenario, int fileCount)
     {
-        var small = scenario == "discovery-small";
+        var small = scenario is "discovery-small" or "discovery-same-start";
         var interrupt = scenario == "discovery-interrupt";
         var late = interrupt || scenario == "discovery-late";
         var none = scenario == "discovery-none";

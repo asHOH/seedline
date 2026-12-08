@@ -60,6 +60,12 @@ if ($Scenario -in 'solo-only', 'solo-unmatched') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -eq 'discovery-same-start') {
+    $newer, $older = $inspectionFixtures | Sort-Object Name -Descending
+    $imported = Get-Content -Raw -LiteralPath $older.FullName | ConvertFrom-Json -AsHashtable
+    $imported.start_time = (Get-Content -Raw -LiteralPath $newer.FullName | ConvertFrom-Json).start_time
+    $imported | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $older.FullName
+}
 if ($Scenario -eq 'run-years') {
     # Date only the disposable copies. The selected pair is recent; the third row reveals the year column.
     $now = [DateTimeOffset]::Now

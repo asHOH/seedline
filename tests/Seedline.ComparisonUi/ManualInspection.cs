@@ -55,7 +55,7 @@ public static partial class Probe
         await Delay(.5);
         var screen = history.GetNode<Control>("SeedlineComparison");
         var initial = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',')
-            .Select(name => Array.FindIndex(runs, r => $"{r.History.StartTime}.run" == name)).Where(i => i >= 0).ToArray();
+            .Select(name => Array.FindIndex(runs, r => r.HistoryId.FileName == name)).Where(i => i >= 0).ToArray();
         var left = scenario switch
         {
             "double-boss" or "defeat-floor" or "room-spacing" => initial.First(i => runs[i].History.Ascension == 9),
