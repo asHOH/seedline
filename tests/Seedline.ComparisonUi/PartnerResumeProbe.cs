@@ -48,7 +48,7 @@ public static partial class Probe
             "picker selects the restored replay source");
         if (!manual) Check(rows.Length == 3, "recent replay source is not duplicated");
         picker.Menu.Hide();
-        ahead.ButtonPressed = true;
+        ahead.ForceToggleTick();
         if (manual)
         {
             await game.ReturnToMainMenu();
@@ -74,7 +74,7 @@ public static partial class Probe
         Check(Overlay()?.Marks.Count > 1, "manually selected partner and Show ahead survive immediate quit");
         (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
         picker.EmitSignal(Button.SignalName.Pressed);
-        Check(picker.Rows.GetChildCount() == 3 && picker.Selected == 1 && ahead.ButtonPressed,
+        Check(picker.Rows.GetChildCount() == 3 && picker.Selected == 1 && ahead.IsTicked,
             "picker includes exactly the source and selected partner from outside the recent ten, plus Off");
         ((Button)picker.Rows.GetChild(0)).EmitSignal(Button.SignalName.Pressed);
         await game.ReturnToMainMenu();

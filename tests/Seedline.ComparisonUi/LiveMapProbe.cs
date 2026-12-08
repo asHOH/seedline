@@ -1,4 +1,5 @@
 using Godot;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Map;
@@ -26,7 +27,7 @@ public static partial class Probe
         var run = RunManager.Instance.DebugOnlyGetState()!;
         var map = NMapScreen.Instance!;
         var (_, ahead) = await OpenRouteSettings(run);
-        ahead.ButtonPressed = true;
+        ahead.ForceToggleTick();
         NCapstoneContainer.Instance!.Close();
         var scrolls = new HashSet<Type>();
         async Task ShowScroll()
@@ -61,13 +62,13 @@ public static partial class Probe
         else { Write("passed"); Tree.Quit(); }
     }
 
-    private static async Task<(RunPicker Picker, CheckButton Ahead)> OpenRouteSettings(RunState run)
+    private static async Task<(RunPicker Picker, NTickbox Ahead)> OpenRouteSettings(RunState run)
     {
         var pause = (NPauseMenu)NRun.Instance!.GlobalUi.SubmenuStack.ShowScreen(CapstoneSubmenuType.PauseMenu);
         pause.Initialize(run);
         for (int i = 0; i < 90 && !pause.HasNode("RouteSettings"); i++)
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
-        return (pause.GetNode<RunPicker>("RouteSettings/PartnerPicker"), pause.GetNode<CheckButton>("RouteSettings/ShowAhead"));
+        return (pause.GetNode<RunPicker>("RouteSettings/PartnerPicker"), pause.GetNode<NTickbox>("RouteSettings/ShowAhead"));
     }
 
     private static void ResumeMap(NMapScreen map)
@@ -79,12 +80,40 @@ public static partial class Probe
     private static async Task CheckPartnerModes(bool manual)
     {
         await HistoryReplay.Start(SaveManager.Instance.LoadRunHistory("1796508426.run").SaveData!);
-        var (picker, _) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        var (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        var box = ahead.GetNode<Control>("%TickboxVisuals");
+        var caption = ahead.GetNode<Label>("Caption");
+        await Delay(.3);
+        Click(caption.GlobalPosition + new Vector2(15, caption.Size.Y / 2));
+        Check(ahead.IsTicked && box.GetNode<Control>("Ticked").Visible, "clicking the caption checks Show ahead");
+        await Screenshot("live-show-ahead");
         if (manual)
         {
-            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Pause menu; open Partner to compare Standard and Dread.");
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Pause menu with the native Show ahead tickbox checked.");
             return;
         }
+        Click(box.GetGlobalRect().GetCenter());
+        Check(!ahead.IsTicked && box.GetNode<Control>("NotTicked").Visible, "clicking the box unchecks Show ahead");
+        async Task Pad(JoyButton button)
+        {
+            foreach (var down in new[] { true, false })
+            {
+                Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = down });
+                await Delay(.12);
+            }
+        }
+        Tree.Root.GrabFocus();
+        await Pad(JoyButton.DpadRight);
+        var resume = picker.GetParent().GetParent().GetNode<Control>("%ButtonContainer/Resume");
+        resume.GrabFocus();
+        await Pad(JoyButton.DpadRight);
+        Check(picker.HasFocus(), "D-pad Right reaches Partner from Resume");
+        await Pad(JoyButton.DpadDown);
+        Check(ahead.HasFocus(), "D-pad Down focuses the Show ahead row");
+        await Pad(JoyButton.A);
+        Check(ahead.HasFocus() && ahead.IsTicked, "controller confirm toggles Show ahead once");
+        await Pad(JoyButton.DpadLeft);
+        Check(resume.HasFocus(), "D-pad Left returns to Resume");
         picker.EmitSignal(Button.SignalName.Pressed);
         await Screenshot("live-partner-modes");
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
@@ -136,7 +165,7 @@ public static partial class Probe
         map.Open(true);
         Check(Descendants(map).OfType<MapRouteInk>().Any(), "partner route is active before first pause");
         var (picker, ahead) = await OpenRouteSettings(run);
-        Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(history), StringComparison.Ordinal) && ahead.Visible && !ahead.ButtonPressed,
+        Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(history), StringComparison.Ordinal) && ahead.Visible && !ahead.IsTicked,
             "selected history outside the recent ten remains the partner, with looking ahead still opt-in");
         picker.EmitSignal(Button.SignalName.Pressed);
         Check(picker.Rows.GetChildCount() == 2, "Off and the replay source are available even with no eligible recent runs");
@@ -247,8 +276,8 @@ public static partial class Probe
         else { Click(item.GetGlobalRect().GetCenter()); await Delay(.2); }
         Check(!picker.Menu.Visible && ahead.Visible, "choosing a Partner row closes the popup and enables look-ahead settings");
         if (!manual) await Screenshot("live-pause-settings");
-        var hiddenAhead = !ahead.ButtonPressed;
-        if (landmarks) ahead.ButtonPressed = true;
+        var hiddenAhead = !ahead.IsTicked;
+        if (landmarks) ahead.ForceToggleTick();
         ResumeMap(map);
         await Delay(.6);
         if (landmarks)
@@ -352,13 +381,13 @@ public static partial class Probe
         Move(new(25, 75)); await Delay(.2);
         (picker, ahead) = await OpenRouteSettings(run);
         Check(picker.Text.StartsWith(stamp, StringComparison.Ordinal), "pause menu retains the chosen partner");
-        ahead.ButtonPressed = true; ResumeMap(map); await Delay(.2);
+        ahead.ForceToggleTick(); ResumeMap(map); await Delay(.2);
         Check(Ink().Marks.Any(m => m.Index > 8), "look-ahead reveals remaining recorded route");
         Check(!Ink().Marks.Any(m => m.Index >= 8 && m.Match), "current and future discs stay blue");
         map.Close(false); map.Open(true); await Delay(.4);
         Check(Ink().Marks.Count > 8, "same selection and look-ahead after reopening");
         (picker, ahead) = await OpenRouteSettings(run);
-        Check(ahead.ButtonPressed, "look-ahead retained in pause menu");
+        Check(ahead.IsTicked, "look-ahead retained in pause menu");
         picker.EmitSignal(Button.SignalName.Pressed); picker.Rows.GetChild<Button>(0).EmitSignal(Button.SignalName.Pressed); await Delay(.2);
         Check(!ahead.Visible, "Off hides look-ahead in pause menu");
         ResumeMap(map); await Delay(.2);

@@ -53,7 +53,7 @@ public static partial class Probe
         await Delay(.2);
         Split(2, 11);
         var (_, ahead) = await OpenRouteSettings(run);
-        ahead.ButtonPressed = true;
+        ahead.ForceToggleTick();
         ResumeMap(map);
         await Delay(.2);
         Split(2, 18);

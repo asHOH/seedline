@@ -118,13 +118,19 @@ internal sealed partial class LiveMapComparison : Control
         pause.AddChild(settings);
         var title = new Label { Text = Comparison("Partner") };
         var picker = new RunPicker { Name = "PartnerPicker", Text = partner == null ? Comparison("Off") : PartnerLabel(partner) };
-        var ahead = new CheckButton { Name = "ShowAhead", Text = Comparison("Show ahead"), ButtonPressed = showAhead, Visible = partner != null };
-        foreach (var control in new Control[] { title, picker, ahead })
+        foreach (var control in new Control[] { title, picker })
         {
             settings.AddChild(control);
             RunComparisonScreen.SetComparisonFont(control);
             control.AddThemeFontSizeOverride("font_size", 22);
         }
+        var ahead = new ShowAheadTickbox { Name = "ShowAhead", Visible = partner != null };
+        settings.AddChild(ahead);
+        ahead.IsTicked = showAhead;
+        var resume = pause.GetNode<Control>("%ButtonContainer/Resume");
+        resume.FocusNeighborRight = picker.GetPath();
+        picker.FocusNeighborLeft = ahead.FocusNeighborLeft = resume.GetPath();
+        ahead.FocusNeighborTop = picker.GetPath();
         var accent = new Color("82cbd8");
         RunComparisonScreen.StylePicker(picker, accent);
         picker.Select(partners.FindIndex(p => p.Run == partner));
@@ -158,7 +164,12 @@ internal sealed partial class LiveMapComparison : Control
             Remember();
             if (map.IsOpen) Refresh();
         };
-        ahead.Toggled += value => { showAhead = value; Remember(); if (map.IsOpen) Refresh(); };
+        ahead.Toggled += tickbox =>
+        {
+            showAhead = tickbox.IsTicked;
+            Remember();
+            if (map.IsOpen) Refresh();
+        };
     }
 
     private void InitializeHover()
