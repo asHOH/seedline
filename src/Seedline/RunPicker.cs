@@ -56,6 +56,15 @@ internal sealed partial class RunPicker : Button
     internal void Select(int index) => Selected = index;
     internal void Choose(int index) { Select(index); ChoiceMade?.Invoke(); }
 
+    internal InputEventMouseButton? DismissOnBackdropClick(Control backdrop, InputEvent input)
+    {
+        if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } click)
+            return null;
+        backdrop.AcceptEvent();
+        Menu.Hide();
+        return click;
+    }
+
     internal HBoxContainer AddOption(int index, string name, bool disabled, Color accent, Label? note = null)
     {
         var option = new Button { AccessibilityName = name, Disabled = disabled, CustomMinimumSize = new(0, 38) };

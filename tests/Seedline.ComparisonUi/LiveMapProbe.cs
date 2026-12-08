@@ -230,8 +230,10 @@ public static partial class Probe
             await Screenshot("live-partner-menu");
             Check(!picker.Scroll.GetVScrollBar().Visible && rows.All(row => picker.Menu.GetGlobalRect().Encloses(row.GetGlobalRect())),
                 "both fixture histories fit inside the Partner popup with their version notes");
-            Click(new(20, 20)); await Delay(.2);
-            Check(!picker.Menu.Visible, "clicking outside dismisses the Partner popup");
+            Click(new(20, 20), MouseButton.WheelDown);
+            Check(picker.Menu.Visible, "scrolling outside keeps the Partner popup open");
+            Click(new(20, 20), MouseButton.Right); await Delay(.2);
+            Check(!picker.Menu.Visible, "right-clicking outside dismisses the Partner popup");
             Click(picker.GetGlobalRect().GetCenter()); await Delay(.2);
             rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         }

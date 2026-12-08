@@ -76,11 +76,11 @@ public static partial class Probe
     {
         PointerViewport.PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
     }
-    private static void Click(Vector2 position)
+    private static void Click(Vector2 position, MouseButton button = MouseButton.Left)
     {
         Move(position);
         foreach (var pressed in new[] { true, false })
-            PointerViewport.PushInput(new InputEventMouseButton { Position = position, ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
+            PointerViewport.PushInput(new InputEventMouseButton { Position = position, GlobalPosition = position, ButtonIndex = button, Pressed = pressed }, true);
     }
 
     private static readonly List<string> copiedSeeds = [];
@@ -922,8 +922,15 @@ public static partial class Probe
             Check(!selector.Menu.Visible && transitions == 1, "clicking the open selector closes it exactly once");
             Click(selectorCenter); await Delay(.2);
             Check(selector.Menu.Visible && transitions == 2, "the third click reopens the selector");
+            Click(new(20, 20), MouseButton.WheelDown);
+            Check(selector.Menu.Visible && transitions == 2, "scrolling outside keeps the run selector open");
             Click(new Vector2(20, 20)); await Delay(.2);
             Check(!selector.Menu.Visible && transitions == 3, $"an outside click dismisses the selector (visible={selector.Menu.Visible}, transitions={transitions})");
+            Click(selectorCenter); await Delay(.2);
+            var otherSelector = (RunPicker)summaries[1].GetParent();
+            Click(otherSelector.GetGlobalRect().GetCenter()); await Delay(.2);
+            Check(!selector.Menu.Visible && otherSelector.Menu.Visible,
+                $"one click switches to the opposite selector (original={selector.Menu.Visible}, opposite={otherSelector.Menu.Visible})");
             Click(selectorCenter); await Delay(.2);
             var options = selector.Rows.GetChildren().Cast<Button>().ToArray();
             var activeResult = Descendants(summaries[0]).OfType<Label>().Single(l => l.Text == "Victory");

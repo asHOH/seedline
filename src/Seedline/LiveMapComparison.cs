@@ -132,14 +132,7 @@ internal sealed partial class LiveMapComparison : Control
         pause.AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         pause.AddChild(picker.Menu);
-        backdrop.GuiInput += input =>
-        {
-            if (input is InputEventMouseButton { Pressed: true })
-            {
-                backdrop.AcceptEvent();
-                picker.Menu.Hide();
-            }
-        };
+        backdrop.GuiInput += input => picker.DismissOnBackdropClick(backdrop, input);
         picker.Pressed += () =>
         {
             if (picker.Menu.Visible) { picker.Menu.Hide(); return; }

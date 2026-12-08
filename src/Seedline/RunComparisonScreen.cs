@@ -124,12 +124,10 @@ internal sealed partial class RunComparisonScreen
         menuBackdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         menuBackdrop.GuiInput += input =>
         {
-            if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } mouse) return;
             var open = left.Menu.Visible ? left : right;
             var other = open == left ? right : left;
-            menuBackdrop.AcceptEvent();
-            open.Menu.Hide();
-            if (mouse.ButtonIndex == MouseButton.Left && other.GetGlobalRect().HasPoint(mouse.GlobalPosition))
+            if (open.DismissOnBackdropClick(menuBackdrop, input) is { ButtonIndex: MouseButton.Left } click &&
+                other.GetGlobalRect().HasPoint(click.GlobalPosition))
                 other.EmitSignal(Godot.Button.SignalName.Pressed);
         };
         margin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
