@@ -42,6 +42,7 @@ public static partial class Probe
             EpochModel.AllEpochIds.All(saves.Progress.IsEpochRevealed), "manual inspection profile unlocked without tutorials");
         await Delay(2.1);
         if (scenario == "seeded-opt-out") { await CheckSeededOptOut(true); return; }
+        if (scenario == "blocked-replay") { await CheckBlockedReplay(true); return; }
         if (scenario is "live-map" or "live-landmarks") { await CheckLiveMap([], true, scenario == "live-landmarks"); return; }
         if (scenario == "live-map-act2") { await CheckActTwoMap(true); return; }
         if (scenario == "live-route-colors") { await CheckRouteColors(true); return; }

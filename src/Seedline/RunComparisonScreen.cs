@@ -1223,6 +1223,7 @@ internal sealed partial class RunComparisonScreen
         {
             var button = GD.Load<PackedScene>("res://scenes/ui/confirm_button.tscn").Instantiate<NConfirmButton>();
             button.Name = name;
+            button.FocusMode = Control.FocusModeEnum.All;
             // The native slide animation derives its resting position from these offsets in _Ready.
             button.OffsetRight += extraWidth;
             button.OffsetTop += offsetY;
@@ -1322,19 +1323,18 @@ internal sealed partial class RunComparisonScreen
             caption.Position = new(replay.Size.X - guideFromRight - caption.Size.X / 2, 0);
             AddRebootArt(replay.GetNode<TextureRect>("Image"), replay.Size.X - 34);
 
-            // Keep the native banner on screen when a saved run blocks replay. Native Disable slides it away.
-            var blocker = new Control
+            // Disabling the native banner slides it away. Keep it focusable; Start guards the save.
+            replay.Focused += _ =>
             {
-                Name = "SaveBlocker",
-                MouseFilter = Control.MouseFilterEnum.Stop,
-                Visible = false,
-                TooltipText = Comparison("Finish your current run before playing again.")
+                if (SaveManager.Instance.HasRunSave)
+                    NHoverTipSet.CreateAndShow(replay, new HoverTip(
+                        new MegaCrit.Sts2.Core.Localization.LocString("main_menu_ui", "CHARACTER_SELECT.locked.title"),
+                        Comparison("Finish your current run before playing again.")), HoverTipAlignment.Left);
             };
-            replay.AddChild(blocker);
-            blocker.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            replay.Unfocused += _ => NHoverTipSet.Remove(replay);
             replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
-                if (blocker.Visible || !catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
+                if (!catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
                 MegaCrit.Sts2.Core.Helpers.TaskHelper.RunSafely(HistoryReplay.Start(catalog.Selected));
             }));
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
@@ -1372,8 +1372,6 @@ internal sealed partial class RunComparisonScreen
             replay.Visible = button.Visible && HistoryReplay.CanReplay(history);
             replay.SetEnabled(replay.Visible);
             var blocked = replay.Visible && SaveManager.Instance.HasRunSave;
-            replay.GetNode<Control>("SaveBlocker").Visible = blocked;
-            replay.FocusMode = blocked ? Control.FocusModeEnum.None : Control.FocusModeEnum.All;
             replay.Modulate = blocked ? new Color(.6f, .6f, .6f) : Colors.White;
             if (!button.Visible) return;
             catalogs.GetValue(__instance, _ => new()).Selected = history;
