@@ -497,7 +497,9 @@ internal sealed partial class RunComparisonScreen
         var record = run.Records;
         var ms = (long?)record?["elapsed_ms"] ?? (long?)record?["run_time_ds"] * 100;
         var duration = ms.HasValue ? TimeSpan.FromMilliseconds(ms.Value) : TimeSpan.FromSeconds(run.History.RunTime);
-        yield return ("timer_icon", duration.ToString(ms.HasValue ? @"h\:mm\:ss\.f" : @"h\:mm\:ss"), "Duration");
+        var hours = duration.Ticks / TimeSpan.TicksPerHour;
+        var remainder = duration.ToString(ms.HasValue ? @"mm\:ss\.f" : @"mm\:ss");
+        yield return ("timer_icon", $"{hours}:{remainder}", "Duration");
         if ((int?)record?["reloads"] is { } count)
             yield return ("", ReloadLabel(count), "");
         if (showAscension)

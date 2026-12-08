@@ -54,6 +54,14 @@ if ($Scenario -in 'solo-only', 'solo-unmatched') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -eq 'long-duration') {
+    foreach ($file in $inspectionFixtures) {
+        $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
+        $history.run_time = 90000
+        if ($file.Name -eq '1796503236.run') { $history.seedline_comparison.elapsed_ms = 90000000 }
+        $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $file.FullName
+    }
+}
 if ($Scenario -in 'large-profile', 'live-no-match', 'live-unseeded') {
     $sample = Get-Content -Raw -LiteralPath (Join-Path $historyDir '1796503236.run') | ConvertFrom-Json -AsHashtable
     $sample.Remove('seedline')

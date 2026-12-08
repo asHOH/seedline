@@ -271,6 +271,14 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario == "long-duration")
+            {
+                var durations = picks.Select(p => p.FindChild("Duration", true, false)!.GetChild<Label>(1).Text).ToArray();
+                Check(durations.Contains("25:00:00.0") && durations.Contains("25:00:00"),
+                    "25-hour runs retain total hours and their recorded precision");
+                await Screenshot("long-duration");
+                await Finish(history); return;
+            }
             if (scenario == "build-warning")
             {
                 var labels = screen.FindChild("ComparisonMetadata", true, false)!.GetChildren().OfType<Label>().ToArray();
