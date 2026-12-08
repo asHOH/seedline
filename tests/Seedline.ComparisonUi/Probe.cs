@@ -161,6 +161,7 @@ public static partial class Probe
             if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
             if (scenario is "live-map" or "live-landmarks") { await CheckLiveMap(before, false, scenario == "live-landmarks"); return; }
             if (scenario == "live-map-act2") { await CheckActTwoMap(false); return; }
+            if (scenario == "live-route-colors") { await CheckRouteColors(false); return; }
             if (scenario is "live-no-match" or "live-unseeded") { await CheckHiddenEntry(scenario == "live-unseeded"); return; }
             var historyReads = scenario == "large-profile" ? HistoryReads() : 0;
             var opened = Stopwatch.GetTimestamp();

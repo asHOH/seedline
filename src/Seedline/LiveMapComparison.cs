@@ -234,7 +234,8 @@ internal sealed partial class LiveMapComparison : Control
             RunComparisonData.UsesSpoilsMap(partner.Json, act) == liveSpoils);
         var firstFloor = partner.History.MapPointHistory.Take(act).Sum(a => a.Count) + 1;
         var paths = map.GetNode<Control>("TheMap/Paths");
-        ink = new() { Name = "PartnerRoute" };
+        ink = MapRouteInk.ForAct(run.Act);
+        ink.Name = "PartnerRoute";
         paths.AddSibling(ink);
         paths.GetParent().MoveChild(ink, paths.GetIndex());
         var heights = nodes.Values.GroupBy(n => n.Point.coord.row)

@@ -1,6 +1,8 @@
 using Godot;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.Capstones;
@@ -14,6 +16,41 @@ using Seedline;
 
 public static partial class Probe
 {
+    private static async Task CheckRouteColors(bool manual)
+    {
+        var history = SaveManager.Instance.LoadRunHistory("1796503236.run").SaveData!;
+        await HistoryReplay.Start(history);
+        var run = RunManager.Instance.DebugOnlyGetState()!;
+        var map = NMapScreen.Instance!;
+        var (_, ahead) = await OpenRouteSettings(run);
+        ahead.ButtonPressed = true;
+        NCapstoneContainer.Instance!.Close();
+        async Task ShowScroll()
+        {
+            map.Open(true);
+            map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle()));
+            await Delay(3.5);
+            var ink = Descendants(map).OfType<MapRouteInk>().Single(n => !n.IsQueuedForDeletion());
+            Check(ink.Marks.Count(m => m.Connect) >= 3, $"connected previous route on {run.Act.Id}");
+            if (!manual) await Screenshot("route-" + run.Act.Id.Entry.ToLowerInvariant());
+        }
+        await ShowScroll();
+        map.Close(false);
+        // Reuse the fixture's Act 1 route on the other scroll without editing the history file.
+        var docks = ModelDb.Act<Underdocks>().ToMutable();
+        docks.GenerateRooms(run);
+        run.SetActDebug(docks);
+        history.Acts[0] = docks.Id;
+        for (var act = 0; act < run.Acts.Count; act++)
+        {
+            await RunManager.Instance.SetActInternal(act);
+            await ShowScroll();
+            if (act + 1 < run.Acts.Count) map.Close(false);
+        }
+        if (manual) File.WriteAllText(Path.Combine(root, "inspection.ready"), "Act 3 previous route on the Glory scroll.");
+        else { Write("passed"); Tree.Quit(); }
+    }
+
     private static async Task<(RunPicker Picker, CheckButton Ahead)> OpenRouteSettings(RunState run)
     {
         var pause = (NPauseMenu)NRun.Instance!.GlobalUi.SubmenuStack.ShowScreen(CapstoneSubmenuType.PauseMenu);

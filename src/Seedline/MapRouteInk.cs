@@ -1,4 +1,6 @@
 using Godot;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 
 namespace Seedline;
@@ -7,9 +9,22 @@ internal sealed partial class MapRouteInk : Node2D
 {
     internal sealed record Mark(int Index, Control Target, Control Art, float Radius, bool Jump, bool Connect);
     internal List<Mark> Marks { get; } = [];
-    private static readonly Color Fill = new("839fa4"), Stroke = new("69868c");
+    private Color routeColor;
 
     public MapRouteInk() => Draw += DrawRoute;
+
+    internal static MapRouteInk ForAct(ActModel act) => new()
+    {
+        // About 1.5:1 contrast against each painted scroll.
+        routeColor = new Color(act switch
+        {
+            Overgrowth => "95b6cc",
+            Underdocks => "9fc1e2",
+            Hive => "9fbcd5",
+            Glory => "98bee0",
+            _ => "839fa4"
+        })
+    };
 
     internal static Control Artwork(NMapPoint node) => node switch
     {
@@ -30,9 +45,9 @@ internal sealed partial class MapRouteInk : Node2D
             var start = Center(Marks[i - 1].Art);
             var end = Center(b.Art);
             if (b.Jump) DrawJump(start, end);
-            else DrawLine(start, end, Stroke, 7, true);
+            else DrawLine(start, end, routeColor, 7, true);
         }
-        foreach (var mark in Marks) DrawCircle(Center(mark.Art), mark.Radius, Fill, true, -1, true);
+        foreach (var mark in Marks) DrawCircle(Center(mark.Art), mark.Radius, routeColor, true, -1, true);
     }
 
     internal static Curve2D JumpCurve(Vector2 start, Vector2 end)
@@ -54,7 +69,7 @@ internal sealed partial class MapRouteInk : Node2D
         for (float from = 0; from < length; from += 2 * dash)
         {
             var to = Math.Min(from + dash, length);
-            DrawPolyline([curve.SampleBaked(from), curve.SampleBaked((from + to) / 2), curve.SampleBaked(to)], Stroke, 7, true);
+            DrawPolyline([curve.SampleBaked(from), curve.SampleBaked((from + to) / 2), curve.SampleBaked(to)], routeColor, 7, true);
         }
     }
 }
