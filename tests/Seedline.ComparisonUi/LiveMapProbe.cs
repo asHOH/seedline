@@ -1,9 +1,11 @@
 using Godot;
+using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Potions;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.Capstones;
@@ -167,24 +169,41 @@ public static partial class Probe
         Tree.Quit();
     }
 
+    private static void InstallLiveMapPrefix(RunState run, RunComparisonScreen.SavedRun source)
+    {
+        const int floors = 9;
+        for (var i = 0; i < floors; i++)
+        {
+            var entry = source.History.MapPointHistory[0][i];
+            if (i >= (run.MapPointHistory.FirstOrDefault()?.Count ?? 0))
+            {
+                var (x, y) = RunComparisonData.Coordinate(source.Json, 0, i)!.Value;
+                run.AddVisitedMapCoord(new(x, y));
+                run.ActFloor = y + 1;
+                run.AppendToMapPointHistory(entry.MapPointType, entry.Rooms[0].RoomType, entry.Rooms[0].ModelId);
+            }
+            // Include Neow's completed stats even when starting the game already created its entry.
+            ((List<MapPointHistoryEntry>)run.MapPointHistory[0])[i] = entry;
+        }
+
+        var saved = source.Records!;
+        var live = RunCheckpoints.Require(run).Comparison.Records;
+        static JsonArray CopyRows(IEnumerable<JsonNode?> rows) => new(rows.Select(r => r?.DeepClone()).ToArray());
+        foreach (var key in new[] { "offers", "event_menus", "combat_hp_loss" })
+            live[key] = CopyRows(saved[key]!.AsArray().Where(r => (int)r!["at"]![0]! == 0 && (int)r["at"]![1]! < floors));
+        live["potion_belts"] = CopyRows(saved["potion_belts"]!.AsArray().Where(r => (int)r![0]! <= floors));
+        foreach (var key in new[] { "floor_times", "floor_times_ms" })
+            live[key] = CopyRows(saved[key]!.AsArray().Take(floors));
+    }
+
     private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual, bool landmarks)
     {
-        // Render a real running map. Seed its visited prefix from the connected floor-7 branch.
         var sample = SaveManager.Instance.LoadRunHistory("1796588684.run").SaveData!;
-        var path = new RunComparisonScreen.SavedRun(sample);
         var player = Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(sample.Players[0].Character), UnlockState.all, 1);
         HistoryReplay.MarkSeeded(player);
         var run = await NGame.Instance!.StartNewSingleplayerRun(player, false, sample.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
             [], sample.Seed, sample.GameMode, false, sample.Ascension);
-        for (var i = run.MapPointHistory.FirstOrDefault()?.Count ?? 0; i < 9; i++)
-        {
-            var (x, y) = RunComparisonData.Coordinate(path.Json, 0, i)!.Value;
-            run.AddVisitedMapCoord(new(x, y));
-            var entry = sample.MapPointHistory[0][i];
-            run.ActFloor = y + 1;
-            run.AppendToMapPointHistory(entry.MapPointType, entry.Rooms[0].RoomType, entry.Rooms[0].ModelId);
-            ((List<MapPointHistoryEntry>)run.MapPointHistory[0])[i] = entry;
-        }
+        InstallLiveMapPrefix(run, new(sample));
         var map = NMapScreen.Instance!;
         map.SetMap(run.Map, run.Rng.Seed, true);
         if (landmarks)
@@ -289,6 +308,13 @@ public static partial class Probe
         await Inspect(3, 6, 1);
         await Inspect(1, 6, 0);
         await Inspect(2, 7, 2);
+        for (var side = 0; side < 2; side++)
+        {
+            var room = tips.GetNode<PanelContainer>($"LiveMapRoomDetails/RoomPanel{side}");
+            var belt = Descendants(room).OfType<NPotionHolder>().Select(h => h.Potion?.Model.Id.Entry);
+            Check(belt.SequenceEqual(["STRENGTH_POTION", side == 0 ? "ENERGY_POTION" : null]),
+                $"floor 8 side {side} uses its own run's potion belt");
+        }
         map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 3).AsSingle()));
         await Delay(.8);
         await Inspect(0, 3, 2, "live-tablet");
@@ -299,6 +325,24 @@ public static partial class Probe
             "the partner's two recorded potions share a textured belt on the Tablet of Truth");
         Check(Mathf.IsEqualApprox(((StyleBoxFlat)tablet.GetThemeStylebox("panel")).BgColor.A, .85f),
             "live room panels use 85% opacity");
+        map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 1).AsSingle()));
+        await Delay(.8);
+        await Inspect(2, 1, 2, "live-floor-two");
+        for (var side = 0; side < 2; side++)
+        {
+            var room = tips.GetNode<PanelContainer>($"LiveMapRoomDetails/RoomPanel{side}");
+            var vitals = Descendants(room).OfType<GridContainer>().Single(g => g.Name == "RoomVitals");
+            string Cell(int column) => string.Concat(Descendants(vitals.GetChild(column)).OfType<Label>().Select(l => l.Text));
+            Check(Cell(0) == "64/80" && Cell(1) == "99", $"floor 2 side {side} enters with Neow's final HP and gold");
+            var belt = Descendants(vitals).OfType<NPotionHolder>().ToArray();
+            var times = Descendants(vitals).OfType<Label>().Select(l => l.Text);
+            Check(belt.Length == 2 && belt.All(h => h.Potion == null) && times.Contains("0:02.9") && times.Contains("0:00.8"),
+                $"floor 2 side {side} shows the empty two-slot belt and both split times");
+            var offer = Descendants(room).OfType<GridContainer>().Single(g => g.HasMeta("offer_items"));
+            Check(offer.Columns == 3 && Descendants(offer).OfType<NCard>().Select(c => c.Model!.Id.Entry)
+                .SequenceEqual(["TREMBLE", "ARMAMENTS", "IRON_WAVE"]) && Descendants(room).OfType<NCard>().Count() == 3,
+                $"floor 2 side {side} shows all three reward candidates once in one row");
+        }
         Move(new(25, 75)); await Delay(.2);
         (picker, ahead) = await OpenRouteSettings(run);
         Check(picker.Text.StartsWith(stamp, StringComparison.Ordinal), "pause menu retains the chosen partner");
