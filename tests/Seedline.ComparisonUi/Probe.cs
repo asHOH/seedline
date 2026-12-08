@@ -155,6 +155,11 @@ public static partial class Probe
             await Tree.ToSignal(Tree.CreateTimer(2.1), SceneTreeTimer.SignalName.Timeout);
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
+            if (scenario?.StartsWith("discovery-", StringComparison.Ordinal) == true)
+            {
+                await CheckDiscovery(scenario, files.Length);
+                return;
+            }
             var before = files.ToDictionary(f => f, File.ReadAllText);
             var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario == "boots-compass" ? 3 : 2;
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
@@ -455,6 +460,10 @@ public static partial class Probe
             if (scenario == "boots-compass")
             {
                 // Newest first: Cocoa A10, Compass A10, Compass A9.
+                var fixturePicker = picks.Single(c => c.Name == "LeftRun");
+                fixturePicker.EmitSignal(Button.SignalName.Pressed);
+                while (fixturePicker.Rows.GetChildCount() < 3) await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+                fixturePicker.Menu.Hide();
                 leftIndex = 2;
                 rightIndex = 1;
             }

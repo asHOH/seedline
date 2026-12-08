@@ -64,6 +64,11 @@ public static partial class Probe
         var right = scenario is "solo-only" or "solo-unmatched" ? -1 :
             initial.FirstOrDefault(i => i != left && RunComparisonData.Problems(runs[left].Setup, runs[i].Setup).Length == 0, -1);
         var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+        // Request the full library as a player would before selecting a non-default fixture.
+        var selector = picks.Single(p => p.Name == "LeftRun");
+        selector.EmitSignal(Button.SignalName.Pressed);
+        while (selector.Rows.GetChildCount() < runs.Length) await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        selector.Menu.Hide();
         picks.Single(p => p.Name == "RightRun").Select(right);
         picks.Single(p => p.Name == "LeftRun").Choose(left);
         await Delay(.5);

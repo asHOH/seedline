@@ -86,6 +86,8 @@ Use `-Scenario counter-pair -FixtureDir tests/comparison-fixtures/counter-pair/h
 
 Check [single-run inspection](screenshots/single-run.png) with `-Scenario solo-switch -FixtureDir tests/comparison-fixtures/counter-pair/histories`. Use `-Scenario solo-only` or `-Scenario solo-unmatched` to check direct single-run inspection with one history or two incompatible histories.
 
+Use `-Scenario discovery-small` as the two-history timing baseline. With the default fixtures, `discovery-early`, `discovery-late` and `discovery-none` measure the first frame with Back and the longest frame through partner selection with 1,000 histories. `discovery-interrupt` checks Back during discovery, changing the selected history, and preserving a floor selection while a picker finds a late match.
+
 Run `-Scenario large-profile` with the default fixtures to check history loading. The private profile contains two eligible runs and 98 vanilla runs. The check counts file reads while browsing, opening comparison and reopening it.
 
 For the map swipe benchmark, use `-FixtureDir tests/comparison-fixtures/boots-compass/histories -Scenario sweep`. It sends 51 pointer moves across shared Act 1 nodes, one per rendered frame, and checks that the last node opens both panels. On the same host, synchronous pointer handling went from 37.75 to 0.82 ms at the median and from 102.04 to 1.67 ms at p95. These timings exclude the final settled panel build.

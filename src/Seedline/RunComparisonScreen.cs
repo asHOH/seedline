@@ -68,7 +68,8 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color Muted = new("aeb7c4");
     private static readonly Color SeparatorGray = new("b3b3b3");
     private readonly Control root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
-    private readonly List<SavedRun> runs;
+    private readonly Catalog catalog;
+    private List<SavedRun> runs => catalog.Runs;
     private const int SingleRun = -1;
     private static string SingleRunLabel => Comparison("Single run");
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
@@ -88,29 +89,25 @@ internal sealed partial class RunComparisonScreen
     private readonly HBoxContainer rightSummary = Row(12);
     private readonly Control parent;
 
-    private RunComparisonScreen(Control parent, List<SavedRun> runs)
+    private RunComparisonScreen(Control parent, Catalog catalog)
     {
         this.parent = parent;
-        this.runs = runs;
+        this.catalog = catalog;
     }
 
     private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
     internal static bool CanInspect(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) && RunHistoryLabels.IsSeedline(history);
 
-    private static List<SavedRun> LoadRuns(RunHistory selected) => LocalHistories(selected).ToList();
-
-    internal static IEnumerable<SavedRun> LocalHistories(RunHistory? selected = null)
+    internal static IEnumerable<SavedRun> LocalHistories()
     {
-        var selectedFile = selected == null ? null : $"{selected.StartTime}.run";
         foreach (var file in SaveManager.Instance.GetAllRunHistoryNames().OrderDescending())
-        {
-            if (file == selectedFile && selected != null) yield return new(selected);
-            else if (SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } history } && CanInspect(history))
-                yield return new(history);
-        }
+            if (LoadInspectable(file) is { } run) yield return run;
     }
 
-    private void Build(int initial, int match)
+    private static SavedRun? LoadInspectable(string file) =>
+        SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } history } && CanInspect(history) ? new(history) : null;
+
+    private void Build(int initial)
     {
         parent.AddChild(root);
         root.AddChild(hoverDelay);
@@ -143,6 +140,7 @@ internal sealed partial class RunComparisonScreen
         shared.Name = "ComparisonMetadata";
         shared.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         heading.AddChild(shared);
+        heading.AddChild(loading);
         var pickers = Row(16);
         page.AddChild(pickers);
         ConfigurePicker(left, leftSummary, pickers);
@@ -150,7 +148,7 @@ internal sealed partial class RunComparisonScreen
         swap.Icon = SvgIcon("<path d='M5 10h22m-6-6 6 6-6 6'/><path stroke='#82cbd8' d='M27 23H5m6-6-6 6 6 6'/>");
         swap.IconAlignment = HorizontalAlignment.Center;
         swap.ExpandIcon = false;
-        swap.Disabled = runs.Count < 2;
+        swap.Hide();
         swap.GuiInput += input =>
         {
             if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
@@ -170,6 +168,7 @@ internal sealed partial class RunComparisonScreen
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
         page.AddChild(scroll);
+        scroll.GetVScrollBar().ValueChanged += _ => autoPair = false;
         body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         body.Name = "InventoryBody";
         body.AddThemeConstantOverride("separation", 8);
@@ -199,6 +198,9 @@ internal sealed partial class RunComparisonScreen
             close.OffsetTop = close.OffsetBottom - original.Size.Y;
             root.AddChild(close);
             close.Released += _ => Close();
+            // _Ready hides the banner offscreen. Start its enable tween at rest so Back
+            // is clickable on the first painted frame, before any history reads.
+            close.Position = new(-40, BackY());
             close.Enable();
             routeCenter.ItemRectChanged += () => close.Position = new(close.Position.X, BackY());
         }).CallDeferred();
@@ -210,10 +212,25 @@ internal sealed partial class RunComparisonScreen
         root.FocusMode = Control.FocusModeEnum.All;
         root.GrabFocus();
         left.Select(initial);
-        right.Select(match);
+        right.Select(SingleRun);
         left.ChoiceMade += Refresh;
         right.ChoiceMade += Refresh;
-        Refresh();
+        screenTitle.Text = Comparison("Run inspection");
+        RefreshPicker(left);
+        RefreshPicker(right);
+        loading.Name = "HistorySearch";
+        root.AddChild(discovery);
+        discovery.Timeout += () =>
+        {
+            if (!root.IsQueuedForDeletion() && root.IsVisibleInTree()) Discover();
+        };
+        // Wait for the shell (including Back) to draw before spending time on other runs.
+        root.Draw += StartAfterDraw;
+        void StartAfterDraw()
+        {
+            root.Draw -= StartAfterDraw;
+            discovery.Start();
+        }
     }
 
     private void Close()
@@ -226,7 +243,7 @@ internal sealed partial class RunComparisonScreen
         ClearRoomDetails();
         NHoverTipSet.Clear();
         root.QueueFree();
-        parent.GrabFocus();
+        parent.GetNode<NConfirmButton>("CompareSeedlineRuns").GrabFocus();
     }
 
     private void ConfigurePicker(RunPicker picker, HBoxContainer summary, HBoxContainer row)
@@ -238,23 +255,21 @@ internal sealed partial class RunComparisonScreen
         var accent = picker == right ? Blue : Gold;
         StylePicker(picker, accent);
         root.AddChild(picker.Menu);
-        picker.Disabled = runs.Count == 1;
+        picker.Disabled = true;
         picker.Pressed += () =>
         {
             if (picker.Menu.Visible) { picker.Menu.Hide(); return; }
             (picker == left ? right : left).Menu.Hide();
-            var opposite = picker == left ? right.Selected : left.Selected;
-            var columns = new MenuColumns();
+            autoPair = false;
+            menuCursor = 0;
+            menuColumns = new();
             if (picker == right)
                 picker.AddOption(SingleRun, SingleRunLabel, false, accent).AddChild(Text(SingleRunLabel, 22, Muted));
-            foreach (var (run, i) in runs.Select((run, i) => (run, i)))
-            {
-                AddHistoryRow(picker, run, i, i == opposite, accent, runs.ElementAtOrDefault(opposite)?.History.GameMode, columns);
-            }
-            columns.Align();
             menuBackdrop.MoveToFront();
             menuBackdrop.Show();
             picker.OpenMenu(root.Size.Y / 2);
+            discovery.Start();
+            loading.Show();
         };
         picker.Menu.Hidden += menuBackdrop.Hide;
         column.AddChild(picker);
@@ -520,13 +535,20 @@ internal sealed partial class RunComparisonScreen
         internal readonly List<Control> Portrait = [], Year = [], Day = [], Outcome = [];
         internal readonly List<Control>[] Clock = [[], []], Duration = [[], [], []];
 
+        private readonly Dictionary<List<Control>, (int Count, float Width)> aligned = new();
+
         internal void Align()
         {
             List<Control>[] columns = [Portrait, Year, Day, .. Clock, Outcome, .. Duration];
             foreach (var cells in columns)
             {
-                var width = cells.Max(cell => cell.GetCombinedMinimumSize().X);
-                foreach (var cell in cells) cell.CustomMinimumSize = new(width, cell.CustomMinimumSize.Y);
+                var (previous, width) = aligned.GetValueOrDefault(cells);
+                var widest = width;
+                for (var i = previous; i < cells.Count; i++)
+                    widest = Math.Max(widest, cells[i].GetCombinedMinimumSize().X);
+                for (var i = widest > width ? 0 : previous; i < cells.Count; i++)
+                    cells[i].CustomMinimumSize = new(widest, cells[i].CustomMinimumSize.Y);
+                aligned[cells] = (cells.Count, widest);
             }
         }
     }
@@ -617,6 +639,7 @@ internal sealed partial class RunComparisonScreen
             canvas.AddChild(hover);
             void SelectEntry()
             {
+                autoPair = false;
                 var col = columns[slot];
                 var room = new SelectedRoom(act, slot, col.A is int x ? Floor(a, x) : null, col.B is int y ? Floor(b!, y) : null);
                 selectedRoom = selectedRoom == room ? null : room;
@@ -763,6 +786,7 @@ internal sealed partial class RunComparisonScreen
     private void ShowRoomDetails(Control owner, int act, (SavedRun Run, int Side, int Index)[] entries, bool besideOwner)
     {
         NHoverTipSet.Clear();
+        autoPair = false;
         var tip = new RoomDetailsBox { Name = "RoomDetails" };
         tip.AddThemeConstantOverride("separation", 12);
         tip.MouseFilter = Control.MouseFilterEnum.Pass;
@@ -844,7 +868,7 @@ internal sealed partial class RunComparisonScreen
             holder.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightItem(item)));
             holder.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
             holder.Connect(NClickableControl.SignalName.Released, Callable.From<NClickableControl>(_ =>
-                NGame.Instance!.GetInspectRelicScreen().Open(models, model)));
+                { autoPair = false; NGame.Instance!.GetInspectRelicScreen().Open(models, model); }));
         }
     }
 
@@ -889,7 +913,7 @@ internal sealed partial class RunComparisonScreen
             entry.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightItem(item)));
             entry.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
             entry.Connect(NDeckHistoryEntry.SignalName.Clicked, Callable.From<NDeckHistoryEntry>(_ =>
-                NGame.Instance!.GetInspectCardScreen().Open(models, models.IndexOf(model))));
+                { autoPair = false; NGame.Instance!.GetInspectCardScreen().Open(models, models.IndexOf(model)); }));
         }
     }
 
@@ -1340,22 +1364,11 @@ internal sealed partial class RunComparisonScreen
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
                 if (__instance.HasNode("SeedlineComparison") || !catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
-                var runs = catalog.Runs ??= LoadRuns(catalog.Selected);
-                var initial = runs.FindIndex(r => r.History.StartTime == catalog.Selected.StartTime);
-                if (initial < 0) return;
-                var current = runs[initial];
-                var setup = current.Setup;
-                var match = runs.FindIndex(r => r != current && RunComparisonData.Problems(setup, r.Setup).Length == 0);
-                new RunComparisonScreen(__instance, runs).Build(initial, match);
+                new RunComparisonScreen(__instance, catalog).Build(catalog.Remember(new(catalog.Selected)));
             }));
         }
     }
 
-    private sealed class Catalog
-    {
-        internal List<SavedRun>? Runs;
-        internal RunHistory? Selected;
-    }
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NRunHistory, Catalog> catalogs = new();
 
     [HarmonyPatch(typeof(NRunHistory), "DisplayRun")]

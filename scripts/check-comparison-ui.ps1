@@ -62,6 +62,28 @@ if ($Scenario -eq 'long-duration') {
         $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $file.FullName
     }
 }
+if ($Scenario -in 'discovery-early', 'discovery-late', 'discovery-none', 'discovery-interrupt') {
+    $source = Join-Path $historyDir '1796503033.run'
+    $sample = Get-Content -Raw -LiteralPath $source | ConvertFrom-Json -AsHashtable
+    if ($Scenario -ne 'discovery-early') {
+        # Leave an incompatible neighbor for the Back / change selected history check.
+        $sample.start_time = 1796503235
+        $sample.seed = 'OTHERHISTORY'
+        $sample | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath (Join-Path $historyDir '1796503235.run')
+        $sample.start_time = 1796499000
+        if ($Scenario -ne 'discovery-none') { $sample.seed = (Get-Content -Raw -LiteralPath $source | ConvertFrom-Json).seed }
+        $sample | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath (Join-Path $historyDir '1796499000.run')
+        Remove-Item -LiteralPath $source
+    }
+    $sample.Remove('seedline')
+    $sample.Remove('seedline_comparison')
+    $sample.start_time = 1234567890
+    $template = $sample | ConvertTo-Json -Compress -Depth 100
+    $stamps = if ($Scenario -eq 'discovery-early') { 1796400000..1796400997 } else { 1796500000..1796500996 }
+    foreach ($stamp in $stamps) {
+        [IO.File]::WriteAllText((Join-Path $historyDir "$stamp.run"), $template.Replace('"start_time":1234567890', ('"start_time":' + $stamp)))
+    }
+}
 if ($Scenario -in 'large-profile', 'live-no-match', 'live-unseeded') {
     $sample = Get-Content -Raw -LiteralPath (Join-Path $historyDir '1796503236.run') | ConvertFrom-Json -AsHashtable
     $sample.Remove('seedline')
