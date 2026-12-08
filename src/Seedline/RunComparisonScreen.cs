@@ -249,7 +249,7 @@ internal sealed partial class RunComparisonScreen
                 picker.AddOption(SingleRun, SingleRunLabel, false, accent).AddChild(Text(SingleRunLabel, 22, Muted));
             foreach (var (run, i) in runs.Select((run, i) => (run, i)))
             {
-                AddHistoryRow(picker, run, i, i == opposite, accent, runs.ElementAtOrDefault(opposite), columns);
+                AddHistoryRow(picker, run, i, i == opposite, accent, runs.ElementAtOrDefault(opposite)?.History.GameMode, columns);
             }
             columns.Align();
             menuBackdrop.MoveToFront();
@@ -262,7 +262,7 @@ internal sealed partial class RunComparisonScreen
         AttachSummary(picker, summary);
     }
 
-    internal static void AddHistoryRow(RunPicker picker, SavedRun run, int index, bool disabled, Color accent, SavedRun? other, MenuColumns columns, Label? note = null)
+    internal static void AddHistoryRow(RunPicker picker, SavedRun run, int index, bool disabled, Color accent, GameMode? otherMode, MenuColumns columns, Label? note = null)
     {
         var date = FormatDate(run.History);
         var details = picker.AddOption(index, $"{date} · {Result(run.History)}", disabled, accent, note);
@@ -287,7 +287,7 @@ internal sealed partial class RunComparisonScreen
         var timestamp = MenuTime(date[10..], 22, color, columns.Clock);
         dateCell.AddChild(timestamp);
         details.AddChild(AscensionBadge(run.History.Ascension.ToString()));
-        Summary(run, other, color, details, columns);
+        Summary(run, otherMode, color, details, columns);
     }
 
     internal static void StylePicker(RunPicker picker, Color accent)
@@ -372,8 +372,9 @@ internal sealed partial class RunComparisonScreen
         if (b != null && RunComparisonData.MismatchedVersions(a.Json, b.Json) is { } versions) shared.AddChild(Text(Comparison("Seedline version mismatch ({0})", versions), 21, Gold));
         if (unverifiedBuild) shared.AddChild(Text(Comparison("Game build unverified"), 21, Gold));
         if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : Comparison("Unknown modifier"))), 21, Muted));
-        Summary(a, b, Gold, leftSummary);
-        if (b != null) Summary(b, a, Blue, rightSummary);
+        var showAscension = b != null && a.History.Ascension != b.History.Ascension;
+        Summary(a, b?.History.GameMode, Gold, leftSummary, showAscension: showAscension);
+        if (b != null) Summary(b, a.History.GameMode, Blue, rightSummary, showAscension: showAscension);
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
             .Select(act => RunComparisonData.RouteColumns(a.Json, b?.Json, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
@@ -490,7 +491,7 @@ internal sealed partial class RunComparisonScreen
 
     private static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
 
-    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, SavedRun? other, bool showAscension)
+    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, GameMode? otherMode, bool showAscension)
     {
         if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
         var record = run.Records;
@@ -501,7 +502,7 @@ internal sealed partial class RunComparisonScreen
             yield return ("", ReloadLabel(count), "");
         if (showAscension)
             yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");
-        if (other != null && run.History.GameMode != other.History.GameMode) yield return ("", Comparison(run.History.GameMode.ToString()), "");
+        if (otherMode != null && run.History.GameMode != otherMode) yield return ("", Comparison(run.History.GameMode.ToString()), "");
     }
 
     private void RefreshPicker(RunPicker picker)
@@ -528,7 +529,7 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private static void Summary(SavedRun run, SavedRun? other, Color color, HBoxContainer metrics, MenuColumns? columns = null)
+    private static void Summary(SavedRun run, GameMode? otherMode, Color color, HBoxContainer metrics, MenuColumns? columns = null, bool showAscension = false)
     {
         metrics.Visible = true;
         var outcome = metrics;
@@ -540,7 +541,7 @@ internal sealed partial class RunComparisonScreen
             columns.Outcome.Add(outcome);
         }
         outcome.AddChild(ResultLabel(run.History));
-        foreach (var (icon, value, hint) in SelectorMetrics(run, other, columns == null && other != null && run.History.Ascension != other.History.Ascension))
+        foreach (var (icon, value, hint) in SelectorMetrics(run, otherMode, showAscension))
         {
             Control cell = icon switch
             {

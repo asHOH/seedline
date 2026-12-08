@@ -33,6 +33,13 @@ if ($Scenario -in 'solo-only', 'solo-unmatched') {
     }
 } elseif ($Scenario -eq 'live-map-act2') {
     Copy-Item -Path (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/*.run') -Destination $historyDir
+} elseif ($Scenario -eq 'live-partner-modes') {
+    Copy-Item -Path (Join-Path $repo 'tests/comparison-fixtures/a9-a10/histories/*.run') -Destination $historyDir
+    # Change only the private copy of the A10 victory so the popup contains both modes.
+    $path = Join-Path $historyDir '1796508184.run'
+    $dread = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+    $dread.game_mode = 'dread'
+    $dread | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
 } elseif ($Scenario -in 'boots-branch', 'live-map', 'live-landmarks') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-fixtures/boots-branch/1796588684.run') -Destination $historyDir
 } elseif ($Scenario -in 'observations', 'build-warning') {

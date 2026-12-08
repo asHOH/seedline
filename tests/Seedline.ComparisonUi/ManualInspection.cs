@@ -45,6 +45,7 @@ public static partial class Probe
         if (scenario is "live-map" or "live-landmarks") { await CheckLiveMap([], true, scenario == "live-landmarks"); return; }
         if (scenario == "live-map-act2") { await CheckActTwoMap(true); return; }
         if (scenario == "live-route-colors") { await CheckRouteColors(true); return; }
+        if (scenario == "live-partner-modes") { await CheckPartnerModes(true); return; }
 
         var history = NGame.Instance!.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);

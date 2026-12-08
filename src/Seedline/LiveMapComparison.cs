@@ -128,7 +128,7 @@ internal sealed partial class LiveMapComparison : Control
             foreach (var ((saved, warning), index) in partners.Select((p, i) => (p, i)))
             {
                 var note = warning.Length == 0 ? null : RunComparisonScreen.Text(warning, 16, new Color("dfbb72"));
-                RunComparisonScreen.AddHistoryRow(picker, saved, index, false, accent, null, columns, note);
+                RunComparisonScreen.AddHistoryRow(picker, saved, index, false, accent, run.GameMode, columns, note);
             }
             columns.Align();
             backdrop.MoveToFront();

@@ -70,6 +70,8 @@ Use `-Scenario seeded-opt-out -Language zhs` to check the seeded Start confirmat
 
 ## Manual inspection window
 
+Use `-Scenario live-partner-modes -Language zhs -KeepOpen` to inspect the pause-menu Partner list. The Standard A9 replay has a same-mode candidate and an A10 candidate marked Dread in the private fixture copy.
+
 The **manual inspection window** is the playable StS2 instance left open after verification. Run `scripts/check-comparison-ui.ps1 -GameDir <game directory> -KeepOpen`. After the checks pass and the new window is ready, the launcher closes older manual inspection windows, including those from other worktrees. It does not close your regular game.
 
 The window defaults to Simplified Chinese even when the automated check runs in English. Pass `-Language eng` to explicitly use English for both. The window uses a separate disposable profile with Fast mode, the game's full content and Ascension unlocks, and tutorials disabled. The selected fixture opens with both selectors closed. The profile includes compatible pairs on at least two different seeds: the A9/A10 Test Subject pair on `SEEDLINEIRONCLADFAST3` and the Golden Compass pair on `BOOTSCOMPASS197`. To switch seeds, choose one run in the left selector and its matching partner in the right. The launcher keeps other recorded histories on the fixture's seed available too.

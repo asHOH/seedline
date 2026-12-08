@@ -66,6 +66,26 @@ public static partial class Probe
         map.Open(true);
     }
 
+    private static async Task CheckPartnerModes(bool manual)
+    {
+        await HistoryReplay.Start(SaveManager.Instance.LoadRunHistory("1796508426.run").SaveData!);
+        var (picker, _) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        if (manual)
+        {
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Pause menu; open Partner to compare Standard and Dread.");
+            return;
+        }
+        picker.EmitSignal(Button.SignalName.Pressed);
+        await Screenshot("live-partner-modes");
+        var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
+        bool HasMode(Button row, string mode) => Descendants(row).OfType<Label>()
+            .Any(l => l.Text == NoticeText.Comparison(mode) && l.IsVisibleInTree());
+        Check(rows.Length == 3 && !HasMode(rows[1], "Standard") && HasMode(rows[2], "Dread"),
+            "Standard replay: only the Dread candidate shows its mode before selection");
+        Write("passed");
+        Tree.Quit();
+    }
+
     private static async Task CheckReplayEntry(MegaCrit.Sts2.Core.Nodes.CommonUi.NConfirmButton button, Dictionary<string, string> originals)
     {
         var history = SaveManager.Instance.LoadRunHistory("1796503236.run").SaveData!;
