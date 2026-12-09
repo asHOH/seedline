@@ -932,7 +932,7 @@ public static partial class Probe
                 swap.GetThemeStylebox(s).ContentMarginLeft == 4 && swap.GetThemeStylebox(s).ContentMarginTop == 4), "swap icon keeps its size and padding on hover");
             foreach (var pressed in new[] { true, false })
                 PointerViewport.PushInput(new InputEventMouseButton { Position = swapBounds.GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
-            Move(new(20, 20)); await Delay(.7);
+            Move(new(20, 20)); await WaitForComparison(screen);
             Check(swap.GetDrawMode() == BaseButton.DrawMode.Normal && !swap.HasFocus(), "swap returns to rest after a mouse click and pointer exit");
             Check(picks.Single(c => c.Name == "LeftRun").Selected == 0 && picks.Single(c => c.Name == "RightRun").Selected == 1,
                 "swap exchanges both run selections");

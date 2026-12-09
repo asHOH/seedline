@@ -1,6 +1,10 @@
 param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-fixtures/histories', [string]$Scenario = 'standard', [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng')
 $ErrorActionPreference = 'Stop'
 if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
+if (!$InspectionOnly -and $Scenario -eq 'standard' -and $Language -ne 'eng') {
+    throw "The standard rendered checks expect English. Use -Scenario localized -Language $Language -FixtureDir tests/comparison-fixtures/natural-drift/histories for Chinese checks."
+}
+Add-Type -Path (Join-Path $PSScriptRoot 'ComparisonDesktop.cs')
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $runtime = Join-Path $repo $HostDir
@@ -190,7 +194,6 @@ $log = Join-Path $runDir 'game.log'
 $gameArgs = '--windowed --resolution 1280x720 --position 100,100 --audio-driver Dummy --force-steam=off'
 $start.Arguments = "$gameArgs --log-file `"$log`""
 
-if (-not ('ComparisonDesktop' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'ComparisonDesktop.cs') }
 function Invoke-RenderProbe {
     $desktop = [ComparisonDesktop]::new()
     $p = $null

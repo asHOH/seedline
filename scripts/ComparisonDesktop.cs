@@ -19,6 +19,21 @@ public sealed class ComparisonDesktop : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct StartupInfoEx
+    {
+        public StartupInfo Startup;
+        public IntPtr Attributes;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SecurityAttributes
+    {
+        public int Size;
+        public IntPtr Descriptor;
+        public int InheritHandle;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct ProcessInfo
     {
         public IntPtr Process, Thread;
@@ -26,12 +41,19 @@ public sealed class ComparisonDesktop : IDisposable
     }
 
     [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, int access, IntPtr security);
+    private static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, int access, ref SecurityAttributes security);
     [DllImport("user32")]
     private static extern bool CloseDesktop(IntPtr desktop);
     [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool CreateProcess(string exe, StringBuilder command, IntPtr processSecurity, IntPtr threadSecurity,
-        bool inheritHandles, int flags, string environment, string directory, ref StartupInfo startup, out ProcessInfo info);
+        bool inheritHandles, int flags, string environment, string directory, ref StartupInfoEx startup, out ProcessInfo info);
+    [DllImport("kernel32", SetLastError = true)]
+    private static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
+    [DllImport("kernel32", SetLastError = true)]
+    private static extern bool UpdateProcThreadAttribute(IntPtr list, int flags, IntPtr attribute, IntPtr value,
+        IntPtr size, IntPtr previous, IntPtr returned);
+    [DllImport("kernel32")]
+    private static extern void DeleteProcThreadAttributeList(IntPtr list);
     [DllImport("kernel32")]
     private static extern bool CloseHandle(IntPtr handle);
 
@@ -40,30 +62,57 @@ public sealed class ComparisonDesktop : IDisposable
 
     public ComparisonDesktop()
     {
-        desktop = CreateDesktop(Name, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000 /* GENERIC_ALL */, IntPtr.Zero);
+        var security = new SecurityAttributes { Size = Marshal.SizeOf<SecurityAttributes>(), InheritHandle = 1 };
+        desktop = CreateDesktop(Name, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000 /* GENERIC_ALL */, ref security);
         if (desktop == IntPtr.Zero) throw new Win32Exception();
     }
 
     public Process Start(ProcessStartInfo start)
     {
-        var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = Name };
-        return Start(start, startup);
+        IntPtr size = IntPtr.Zero;
+        InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+        if (size == IntPtr.Zero) throw new Win32Exception();
+        var list = Marshal.AllocHGlobal(size);
+        var handles = IntPtr.Zero;
+        bool initialized = false;
+        try
+        {
+            if (!InitializeProcThreadAttributeList(list, 1, 0, ref size)) throw new Win32Exception();
+            initialized = true;
+            handles = Marshal.AllocHGlobal(IntPtr.Size);
+            Marshal.WriteIntPtr(handles, desktop);
+            if (!UpdateProcThreadAttribute(list, 0, (IntPtr)0x20002 /* PROC_THREAD_ATTRIBUTE_HANDLE_LIST */,
+                handles, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero)) throw new Win32Exception();
+
+            // Empty selects the inherited desktop. Null can select the user's default desktop instead.
+            return Start(start, new StartupInfo { Size = Marshal.SizeOf<StartupInfoEx>(), Desktop = "" }, list);
+        }
+        finally
+        {
+            if (initialized) DeleteProcThreadAttributeList(list);
+            Marshal.FreeHGlobal(handles);
+            Marshal.FreeHGlobal(list);
+        }
     }
 
     public static Process StartMinimized(ProcessStartInfo start)
     {
         // ProcessWindowStyle.Minimized activates the window. Request SW_SHOWMINNOACTIVE on its first show.
-        return Start(start, new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Flags = 1 /* STARTF_USESHOWWINDOW */, Show = 7 });
+        return Start(start, new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Flags = 1 /* STARTF_USESHOWWINDOW */, Show = 7 }, IntPtr.Zero);
     }
 
-    private static Process Start(ProcessStartInfo start, StartupInfo startup)
+    private static Process Start(ProcessStartInfo start, StartupInfo startup, IntPtr attributes)
     {
         var environment = string.Join("\0", start.Environment.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
             .Select(p => p.Key + "=" + p.Value)) + "\0\0";
         ProcessInfo info;
         var command = new StringBuilder("\"" + start.FileName + "\" " + start.Arguments);
-        if (!CreateProcess(start.FileName, command, IntPtr.Zero, IntPtr.Zero,
-            false, 0x08000400 /* CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT */, environment, start.WorkingDirectory, ref startup, out info))
+        var infoEx = new StartupInfoEx { Startup = startup, Attributes = attributes };
+        bool inherit = attributes != IntPtr.Zero;
+        int flags = 0x08000400 /* CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT */;
+        if (inherit) flags |= 0x80000 /* EXTENDED_STARTUPINFO_PRESENT */;
+        if (!CreateProcess(start.FileName, command, IntPtr.Zero, IntPtr.Zero, inherit, flags,
+            environment, start.WorkingDirectory, ref infoEx, out info))
             throw new Win32Exception();
         try
         {
