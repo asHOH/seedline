@@ -1358,8 +1358,13 @@ internal sealed partial class RunComparisonScreen
             AddRebootArt(replay.GetNode<TextureRect>("Image"), replay.Size.X - 34);
 
             // Disabling the native banner slides it away. Let the hint take input while it stays on screen.
-            var hint = new LockedReplayHint { Name = "LockedHint", Visible = false,
-                FocusMode = Control.FocusModeEnum.All, AccessibilityName = replay.AccessibilityName };
+            var hint = new LockedReplayHint
+            {
+                Name = "LockedHint",
+                Visible = false,
+                FocusMode = Control.FocusModeEnum.All,
+                AccessibilityName = replay.AccessibilityName
+            };
             replay.AddChild(hint);
             hint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>

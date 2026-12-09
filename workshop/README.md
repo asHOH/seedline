@@ -25,3 +25,5 @@ For localized page updates, edit `titles.json`, `descriptions/english.bbcode` an
 It uploads both languages' titles and descriptions to the existing item without changing binaries, visibility or release notes. It is separate from release publishing and does not compare or skip unchanged text.
 
 Keep local text synchronized with online edits. QQ placeholders are acceptable privately.
+
+Keep the Bilibili video link in the Chinese description only, because the video relies on Chinese narration and memes.

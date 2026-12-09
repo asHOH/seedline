@@ -57,7 +57,10 @@ internal sealed partial class RunComparisonScreen
         var panel = new PanelContainer { Name = $"RoomPanel{side}", SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
         panel.AddThemeStyleboxOverride("panel", new StyleBoxEmpty
         {
-            ContentMarginLeft = 20, ContentMarginRight = 16, ContentMarginTop = 16, ContentMarginBottom = 12
+            ContentMarginLeft = 20,
+            ContentMarginRight = 16,
+            ContentMarginTop = 16,
+            ContentMarginBottom = 12
         });
         var frame = RoomFrameScene.Value.Instantiate<CanvasGroup>();
         panel.AddChild(frame);
