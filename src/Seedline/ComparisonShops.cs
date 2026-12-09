@@ -64,7 +64,7 @@ internal static class ComparisonShops
             item = new(offer, offer.Items.Count);
             offer.Items.Add(new JsonObject { ["type"] = "removal", ["value"] = null });
         }
-        if (entry.Id.HasValue) item.Data["slot"] = entry.Id.Value;
+        if (entry.Id.HasValue) item.Data["slot"] = checked((int)entry.Id.Value);
         item.Data["initial_price"] = entry.Cost;
         if (!entries.TryGetValue(entry, out _))
             entry.PurchaseFailed += RecordFailure;

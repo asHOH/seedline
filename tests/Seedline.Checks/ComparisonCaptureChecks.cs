@@ -115,6 +115,8 @@ public static partial class Checks
             var stock = state.Offers.Single(o => o!["kind"]!.GetValue<string>() == "shop")!;
             Assert((string?)stock["address"] == """["shop",0]""", "normal shop stock records its generated address");
             var entry = shop.CharacterCardEntries[0];
+            Assert((int?)stock["items"]![0]!["slot"] == entry.Id && entry.Id.HasValue,
+                "live shop shelves can read a newly recorded card slot before saving");
             await entry.OnTryPurchaseUnsynchronized(shop);
             Assert(stock["actions"]!.AsArray().Count == 0, "comparison ignores unaffordable shop clicks");
             player.Gold = 5000;

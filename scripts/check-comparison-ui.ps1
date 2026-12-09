@@ -87,7 +87,7 @@ if ($Scenario -eq 'discovery-sparse') {
         $dread.start_time = 1796500000
         $dread | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir '1796500000.run')
     }
-} elseif ($Scenario -in 'boots-branch', 'live-map', 'live-landmarks') {
+} elseif ($Scenario -in 'boots-branch', 'live-map', 'live-landmarks', 'live-shop') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-fixtures/boots-branch/1796588684.run') -Destination $historyDir
 } elseif ($Scenario -in 'observations', 'build-warning') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir

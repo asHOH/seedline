@@ -70,6 +70,8 @@ Use `-Scenario seeded-opt-out -Language zhs` to check the seeded Start confirmat
 
 ## Manual inspection window
 
+Use `-Scenario live-shop -Language zhs -KeepOpen` to inspect the blue floor-5 shop below the rest site. Hover it to see the live run's second shop beside the partner's first.
+
 Use `-Scenario run-years -Language zhs -KeepOpen` for two recent selections and a two-year-old dropdown entry. Open either selector to see year prefixes, then select the older run to show years on both closed selectors.
 
 Use `-Scenario live-partner-resume -Language zhs -KeepOpen` to check partner persistence across a game restart and leave a continued run open on its partner's route.

@@ -9,6 +9,7 @@ using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Potions;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
@@ -273,9 +274,8 @@ public static partial class Probe
         Tree.Quit();
     }
 
-    private static void InstallLiveMapPrefix(RunState run, RunComparisonScreen.SavedRun source)
+    private static void InstallLiveMapPrefix(RunState run, RunComparisonScreen.SavedRun source, int floors = 9)
     {
-        const int floors = 9;
         for (var i = 0; i < floors; i++)
         {
             var entry = source.History.MapPointHistory[0][i];
@@ -298,6 +298,44 @@ public static partial class Probe
         live["potion_belts"] = CopyRows(saved["potion_belts"]!.AsArray().Where(r => (int)r![0]! <= floors));
         foreach (var key in new[] { "floor_times", "floor_times_ms" })
             live[key] = CopyRows(saved[key]!.AsArray().Take(floors));
+    }
+
+    private static async Task CheckLiveShop(bool manual)
+    {
+        SaveManager.Instance.SetFtuesEnabled(false);
+        var partner = RunComparisonScreen.LoadInspectable("1796580527.run")!;
+        await HistoryReplay.Start(partner.History);
+        var manager = RunManager.Instance;
+        var run = manager.DebugOnlyGetState()!;
+        InstallLiveMapPrefix(run, partner, floors: 3);
+        // Resolve the preceding ? as a shop so floor 5 has fresh stock at a different ordinal.
+        run.ActFloor = 4;
+        await manager.EnterMapCoordDebug(new(0, 3), RoomType.Shop, MapPointType.Unknown, showTransition: false);
+        await manager.EnterMapCoord(new(0, 4));
+        await manager.EnterMapCoord(new(1, 5));
+        var map = NMapScreen.Instance!;
+        map.Open(true);
+        var mark = Descendants(map).OfType<MapRouteInk>().Single(n => !n.IsQueuedForDeletion()).Marks.Single(m => m.Index == 4);
+        static string? ShopAddress(JsonObject records) => (string?)records["offers"]!.AsArray()
+            .Single(o => (string?)o!["source"] == "MerchantInventory.Setup" && (int)o["at"]![1]! == 4 && (int)o["at"]![0]! == 0)!["address"];
+        Check(ShopAddress(RunCheckpoints.Require(run).Comparison.Records) == """["shop",1]""" &&
+            ShopAddress(partner.Records!) == """["shop",0]""" && !mark.Match, "shared floor-5 shop with different visit numbers stays blue");
+        map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 4).AsSingle()));
+        if (manual)
+        {
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Hover the blue floor-5 shop below the current rest site.");
+            return;
+        }
+        AttachCaptureViewport(map);
+        await Delay(.8);
+        Move(mark.Target.GetGlobalRect().GetCenter());
+        await Delay(.6);
+        var box = NGame.Instance!.HoverTipsContainer!.GetNode<RoomDetailsBox>("LiveMapRoomDetails");
+        foreach (var side in new[] { 0, 1 })
+            Check(Descendants(box.GetNode<Control>($"RoomPanel{side}")).OfType<NCard>().Any(), $"shared shop shows card stock on side {side}");
+        await Screenshot("live-shared-shop");
+        Write("passed");
+        Tree.Quit();
     }
 
     private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual, bool landmarks)
