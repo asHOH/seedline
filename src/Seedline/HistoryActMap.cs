@@ -148,18 +148,26 @@ internal sealed partial class RunComparisonScreen
         private readonly List<(Sheet Base, Sheet? Partner, bool Right)> sheets = [];
         private readonly Dictionary<MapPointType, Texture2D> icons = [];
         private static readonly Texture2D QuestMarker = GD.Load<Texture2D>("res://images/packed/map/icons/map_spoils_map_marker.png");
-        private static readonly Texture2D MarkerMask = MakeMarkerMask();
-        private Color coatInk = Colors.White;
+        private static readonly Texture2D GoldMarker = RecolorMarker(Gold, GoldRoomFill);
+        private static readonly Texture2D BlueMarker = RecolorMarker(Blue, BlueRoomFill);
+        private Texture2D coatMarker = QuestMarker;
 
-        private static Texture2D MakeMarkerMask()
+        private static Texture2D RecolorMarker(Color ink, Color border)
         {
-            // The native X is already red. Keep its alpha so route ink isn't multiplied by red.
             using var image = QuestMarker.GetImage();
             if (image.IsCompressed()) image.Decompress();
             image.Convert(Image.Format.Rgba8);
+            var red = new Color("b02b1c");
+            var brown = new Color("a48e74");
             for (int y = 0; y < image.GetHeight(); y++)
                 for (int x = 0; x < image.GetWidth(); x++)
-                    image.SetPixel(x, y, new Color(Colors.White, image.GetPixel(x, y).A));
+                {
+                    var pixel = image.GetPixel(x, y);
+                    // Both red inks have the same green channel to within one byte, including the darker dashed tail.
+                    var borderMix = Mathf.Clamp(Mathf.InverseLerp(red.G, brown.G, pixel.G), 0, 1);
+                    var shadedInk = ink * (pixel.R / red.R);
+                    image.SetPixel(x, y, new Color(shadedInk.Lerp(border, borderMix), pixel.A));
+                }
             return ImageTexture.CreateFromImage(image);
         }
 
@@ -173,7 +181,7 @@ internal sealed partial class RunComparisonScreen
             var view = new ActMiniMap { Name = "ActMapPreview", MouseFilter = MouseFilterEnum.Ignore };
             var leftCoat = HadFurCoat(a);
             var rightCoat = b != null && HadFurCoat(b);
-            if (leftCoat != rightCoat) view.coatInk = leftCoat ? Gold : Blue;
+            if (leftCoat != rightCoat) view.coatMarker = leftCoat ? GoldMarker : BlueMarker;
             if (left != null && right != null && left.SameLayout(right))
                 view.sheets.Add((left, right, false));
             else
@@ -362,7 +370,7 @@ internal sealed partial class RunComparisonScreen
                     if (sheet.SpoilsChests.Contains(coord) || partner?.SpoilsChests.Contains(coord) == true)
                         DrawTextureRect(QuestMarker, marker, false);
                     else if (sheet.CoatFights.Contains(coord) || partner?.CoatFights.Contains(coord) == true)
-                        DrawTextureRect(coatInk == Colors.White ? QuestMarker : MarkerMask, marker, false, coatInk);
+                        DrawTextureRect(coatMarker, marker, false);
                 }
             }
         }

@@ -389,12 +389,16 @@ public static partial class Probe
                         var actual = rendered.GetPixelv(pixel);
                         Check(actual.IsEqualApprox(new Color(ink)), $"{actName} route ink at {local} uses {ink}, got {actual.ToHtml(false)}");
                     }
-                    // Sample the upper-right stroke outside the route disc.
-                    bool HasMarker(int col, int row, string ink)
+                    bool HasMarker(int col, int row, string ink, bool border = false)
                     {
                         var center = new Vector2(24 + col * 260f / 6, map.Size.Y - 23 - (row + .1f) * 514 / 15);
-                        var pixel = (Vector2I)((map.GetGlobalTransform() * (center + new Vector2(10, -11))) * pixels);
-                        return rendered.GetPixelv(pixel).IsEqualApprox(new Color(ink));
+                        // Upper-right stroke outside the disc, or the native border beside the dashed tail.
+                        var offset = border ? new Vector2(7, -2) : new Vector2(10, -11);
+                        var pixel = (Vector2I)((map.GetGlobalTransform() * (center + offset)) * pixels);
+                        var difference = rendered.GetPixelv(pixel) - new Color(ink);
+                        // Downsampling the narrow border blends a little ink into this pixel.
+                        return border ? new Vector3(difference.R, difference.G, difference.B).Length() <= 4f / 255 :
+                            difference.IsEqualApprox(new Color(0, 0, 0, 0));
                     }
                     const string red = "b02b1c";
                     if (scenario is "act-map-fur-coat" or "act-map-shared-coat")
@@ -402,6 +406,8 @@ public static partial class Probe
                         var ink = scenario == "act-map-shared-coat" ? red : swapped ? gold : blue;
                         Check(new (int C, int R)[] { (3,8), (1,9), (0,6), (4,12), (1,8), (5,12), (4,10), (2,11) }
                             .All(p => HasMarker(p.C, p.R, ink)) && !HasMarker(3, 10, ink), $"all eight Fur Coat Xs use {ink}, not an ordinary fight");
+                        var border = scenario == "act-map-shared-coat" ? "a48e74" : swapped ? "574b1e" : "233c4d";
+                        Check(HasMarker(3, 8, border, border: true), $"the Fur Coat marker retains its two-tone artwork on the route disc ({border})");
                     }
                     if (scenario == "act-map-modifiers" && act == 1)
                         Check(HasMarker(3, 8, red), "the unvisited Spoils treasure has the red quest marker");
