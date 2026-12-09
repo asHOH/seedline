@@ -70,6 +70,8 @@ Use `-Scenario seeded-opt-out -Language zhs` to check the seeded Start confirmat
 
 ## Manual inspection window
 
+Use `-Scenario live-grant -Language zhs -KeepOpen` for the green floor-2 Shrinker Beetle fight. Both fixture copies receive Liquid Bronze from Alchemize instead of a combat reward.
+
 Use `-Scenario live-shop -Language zhs -KeepOpen` to inspect the blue floor-5 shop below the rest site. Hover it to see the live run's second shop beside the partner's first.
 
 Use `-Scenario run-years -Language zhs -KeepOpen` for two recent selections and a two-year-old dropdown entry. Open either selector to see year prefixes, then select the older run to show years on both closed selectors.

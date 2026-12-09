@@ -81,6 +81,7 @@ internal sealed class LiveRoomMatch(JsonObject run, JsonObject? data, int act)
             menus.Add(copy);
         }
         var encounters = new JsonArray();
+        var hasCombat = false;
         for (var n = 0; n < rooms.Count; n++)
         {
             var room = rooms[n]!;
@@ -90,10 +91,11 @@ internal sealed class LiveRoomMatch(JsonObject run, JsonObject? data, int act)
             switch (type)
             {
                 case "boss" or "elite" or "monster":
+                    hasCombat = true;
                     var fight = (roomFights ??= ByRoom(data["combat_hp_loss"] as JsonArray))[index].FirstOrDefault(InSubroom);
                     if (room["model_id"] == null || room["monster_ids"] is not JsonArray monsters ||
                         (int?)fight?["initial_count"] is not int count || count <= 0 || count > monsters.Count ||
-                        fight!["potion_uses"] is not JsonArray uses || !CombatChoicesRecorded(stats, local)) return null;
+                        fight!["potion_uses"] is not JsonArray uses) return null;
                     encounter.Add(new JsonArray(monsters.Take(count).Select(m => m!.DeepClone()).ToArray()));
                     encounter.Add(uses.DeepClone());
                     break;
@@ -114,6 +116,7 @@ internal sealed class LiveRoomMatch(JsonObject run, JsonObject? data, int act)
             }
             encounters.Add(encounter);
         }
+        if (hasCombat && !CombatFloorChoicesRecorded(stats, local)) return null;
 
         var previous = index > 0 ? acts[act]![index - 1] : acts.Take(act).OfType<JsonArray>().LastOrDefault(a => a.Count > 0)?.Last();
         var decisions = RoomDecisions(stats, previous?["player_stats"]?[0], rooms[0], (int?)run["ascension"] ?? 0);
@@ -133,16 +136,31 @@ internal sealed class LiveRoomMatch(JsonObject run, JsonObject? data, int act)
         return new(encounters, decisions, BeltChange(entry.Last, exit.First), menus, observations);
     }
 
-    private static bool CombatChoicesRecorded(JsonObject stats, IEnumerable<JsonObject> local)
+    private static bool CombatFloorChoicesRecorded(JsonObject stats, IEnumerable<JsonObject> local)
     {
-        var offered = local.Where(o => (string?)o["kind"] == "reward")
-            .SelectMany(o => o["items"]!.AsArray()).Select(i => i?["value"] as JsonObject)
-            .Select(v => (string?)v?["id"]).ToList();
-        foreach (var key in new[] { "card_choices", "potion_choices", "relic_choices" })
-            foreach (var choice in stats[key] as JsonArray ?? [])
+        // Vanilla pools choices across subrooms. Each recorded item can explain at most one choice.
+        var evidence = new List<(string Type, string Id, bool Picked)>();
+        foreach (var offer in local)
+        {
+            var kind = (string?)offer["kind"];
+            if (kind is not ("reward" or "grant" or "fake_merchant")) continue;
+            var items = offer["items"]!.AsArray();
+            for (var i = 0; i < items.Count; i++)
             {
-                var id = (string?)(key == "card_choices" ? choice?["card"]?["id"] : choice?["choice"]);
-                if (id == null || !offered.Remove(id)) return false;
+                var item = items[i]!;
+                var type = (string?)item["type"];
+                if (type is not ("card" or "relic" or "potion") || item["value"]?["id"] is not JsonValue id) continue;
+                var taken = RunComparisonOffer.ForItem(offer, i).Taken;
+                // Direct relic/potion grants write native choices only on acquisition. Card grants aren't card offers.
+                if (kind == "grant" && (!taken || type == "card")) continue;
+                evidence.Add((type, (string)id!, taken));
+            }
+        }
+        foreach (var type in new[] { "card", "potion", "relic" })
+            foreach (var choice in stats[type + "_choices"] as JsonArray ?? [])
+            {
+                var id = (string?)(type == "card" ? choice?["card"]?["id"] : choice?["choice"]);
+                if (id == null || (bool?)choice?["was_picked"] is not bool picked || !evidence.Remove((type, id, picked))) return false;
             }
         return true;
     }

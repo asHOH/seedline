@@ -87,8 +87,26 @@ if ($Scenario -eq 'discovery-sparse') {
         $dread.start_time = 1796500000
         $dread | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir '1796500000.run')
     }
-} elseif ($Scenario -in 'boots-branch', 'live-map', 'live-landmarks', 'live-shop') {
+} elseif ($Scenario -in 'boots-branch', 'live-map', 'live-landmarks', 'live-shop', 'live-grant') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-fixtures/boots-branch/1796588684.run') -Destination $historyDir
+    if ($Scenario -eq 'live-grant') {
+        # Keep the floor's actual potion and belt changes, but supply the potion through Alchemize.
+        foreach ($file in Get-ChildItem -LiteralPath $historyDir -Filter '*.run') {
+            $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
+            $floor = $history.seedline_comparison.offers.Where({ ($_.at -join ',') -eq '0,1,0' })
+            $potion = $floor.Where({ $_.items[0].type -eq 'potion' })[0]
+            foreach ($offer in $floor) { $offer.actions[0].order++ }
+            $potion.actions[0].order = 2
+            $potion.kind = 'grant'
+            $potion.source = 'CARD.ALCHEMIZE'
+            $potion.address = $potion.items[0].entry = '["potion identity","effects","Uncommon",0]'
+            $potion.items[0].in_combat = $true
+            $belts = $history.seedline_comparison.potion_belts
+            $belts[3] = @(2, 'victory', $belts[4][2])
+            $belts[4] = @(3, 'entry')
+            $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file.FullName
+        }
+    }
 } elseif ($Scenario -in 'observations', 'build-warning') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir
     if ($Scenario -eq 'build-warning') {

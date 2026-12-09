@@ -338,8 +338,9 @@ public static partial class Probe
         Tree.Quit();
     }
 
-    private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual, bool landmarks)
+    private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual, string scenario)
     {
+        var landmarks = scenario == "live-landmarks";
         var sample = SaveManager.Instance.LoadRunHistory("1796588684.run").SaveData!;
         var player = Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(sample.Players[0].Character), UnlockState.all, 1);
         HistoryReplay.MarkSeeded(player);
@@ -424,7 +425,7 @@ public static partial class Probe
         var ink = Ink();
         Check(map.GetNode("MapLegend/RouteSettings").IsAncestorOf(picker), "picker is attached to the fixed map legend");
         Check(hiddenAhead && ink.Marks.Count == 8 && ink.Marks.All(m => m.Index < 8), "no route or edge to current or future rows");
-        Check(ink.Marks.Single(m => m.Index == 1).Match, "shared Shrinker Beetle fight with the same rewards is green");
+        Check(ink.Marks.Single(m => m.Index == 1).Match, "shared Shrinker Beetle fight with identical recorded choices is green");
         Check(!ink.Marks.Single(m => m.Index == 6).Match && !ink.Marks.Single(m => m.Index == 7).Match,
             "partner-only elite and shared node with different encounters stay blue");
         Check(ink.Marks.Single(m => m.Index == 6).Jump, "recorded Boots jump is dashed");
@@ -439,7 +440,9 @@ public static partial class Probe
         }
         if (manual)
         {
-            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Live map at the floor-7 split.");
+            if (scenario == "live-grant") map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 1).AsSingle()));
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), scenario == "live-grant"
+                ? "Green floor-2 fight with a matching Alchemize potion grant." : "Live map at the floor-7 split.");
             return;
         }
         await Screenshot("live-route-split");
@@ -491,8 +494,9 @@ public static partial class Probe
             Check(Cell(0) == "64/80" && Cell(1) == "99", $"floor 2 side {side} enters with Neow's final HP and gold");
             var belt = Descendants(vitals).OfType<NPotionHolder>().ToArray();
             var times = Descendants(vitals).OfType<Label>().Select(l => l.Text);
-            Check(belt.Length == 2 && belt.All(h => h.Potion == null) && times.Contains("0:02.9") && times.Contains("0:00.8"),
-                $"floor 2 side {side} shows the empty two-slot belt and both split times");
+            string?[] expectedBelt = scenario == "live-grant" ? [null, null, "LIQUID_BRONZE", null] : [null, null];
+            Check(belt.Select(h => h.Potion?.Model.Id.Entry).SequenceEqual(expectedBelt) && times.Contains("0:02.9") && times.Contains("0:00.8"),
+                $"floor 2 side {side} shows the recorded potion belt and both split times");
             var offer = Descendants(room).OfType<GridContainer>().Single(g => g.HasMeta("offer_items"));
             Check(offer.Columns == 3 && Descendants(offer).OfType<NCard>().Select(c => c.Model!.Id.Entry)
                 .SequenceEqual(["TREMBLE", "ARMAMENTS", "IRON_WAVE"]) && Descendants(room).OfType<NCard>().Count() == 3,

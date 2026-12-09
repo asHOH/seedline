@@ -45,6 +45,59 @@ public class LiveRoomMatchTests
     }
 
     [Fact]
+    public void CombatPotionGrantCoversOnePickedChoiceOnly()
+    {
+        var run = History();
+        // Alchemize granted the same potion as the normal reward.
+        var grant = Offer(run, 1, "MegaCrit.Sts2.Core.Rewards.PotionReward.OnSelect").DeepClone();
+        grant["kind"] = "grant";
+        grant["source"] = "CARD.ALCHEMIZE";
+        grant["items"]![0]!["in_combat"] = true;
+        grant["actions"]![0]!["order"] = 1;
+        Records(run)["offers"]!.AsArray().Add(grant);
+        var choices = Stats(run, 1)["potion_choices"]!.AsArray();
+        choices.Add(choices[0]!.DeepClone());
+        Assert.True(Match(run, run));
+        choices.Add(choices[0]!.DeepClone());
+        Assert.False(Match(run, run));
+        choices.RemoveAt(2);
+        grant["actions"]![0]!["result"] = "failed";
+        Assert.False(Match(run, run));
+        choices[1]!["was_picked"] = false;
+        Assert.False(Match(run, run));
+    }
+
+    [Fact]
+    public void FakeMerchantStockCoversPurchasesLootAndSkippedLootAcrossSubrooms()
+    {
+        var run = History();
+        var records = Records(run);
+        var rooms = run["map_point_history"]![0]![1]!["rooms"]!.AsArray();
+        rooms.Insert(0, new JsonObject { ["room_type"] = "event", ["model_id"] = "EVENT.FAKE_MERCHANT" });
+        foreach (var offer in records["offers"]!.AsArray().Where(o => (int?)o!["at"]![0] == 0 && (int?)o["at"]![1] == 1))
+            offer!["at"]![2] = 1;
+        records["combat_hp_loss"]![0]!["at"]![2] = 1;
+        var stock = JsonNode.Parse("""
+            {"kind":"fake_merchant","source":"EVENT.FAKE_MERCHANT","at":[0,1,0],"state":"closed","address":"[\"observed\",0]",
+             "items":[{"type":"relic","value":{"id":"RELIC.FAKE_ANCHOR"}},
+                      {"type":"relic","value":{"id":"RELIC.FAKE_MANGO"}},
+                      {"type":"relic","value":{"id":"RELIC.FAKE_BLOOD_VIAL"}}],
+             "actions":[{"order":1,"items":[0],"result":"bought","paid":50},{"order":5,"items":[1],"result":"combat_reward"}]}
+            """)!;
+        records["offers"]!.AsArray().Add(stock);
+        var choices = new JsonArray();
+        Stats(run, 1)["relic_choices"] = choices;
+        foreach (var item in stock["items"]!.AsArray())
+            choices.Add(new JsonObject { ["choice"] = (string?)item!["value"]!["id"], ["was_picked"] = choices.Count < 2 });
+        Assert.True(Match(run, run));
+        var other = run.DeepClone().AsObject();
+        Offer(other, 1, "EVENT.FAKE_MERCHANT")["actions"]![0]!["paid"] = 40;
+        Assert.False(Match(run, other));
+        choices[2]!["was_picked"] = true;
+        Assert.False(Match(run, run));
+    }
+
+    [Fact]
     public void OnlyAnAdditionalUnchosenCandyCardIsExempt()
     {
         var a = History();

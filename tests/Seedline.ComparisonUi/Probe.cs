@@ -184,7 +184,7 @@ public static partial class Probe
             if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
             if (scenario == "blocked-replay") { await CheckBlockedReplay(false); return; }
             if (scenario == "live-partner-resume") { await CheckPartnerResume(false); return; }
-            if (scenario is "live-map" or "live-landmarks") { await CheckLiveMap(before, false, scenario == "live-landmarks"); return; }
+            if (scenario is "live-map" or "live-landmarks" or "live-grant") { await CheckLiveMap(before, false, scenario); return; }
             if (scenario == "live-map-act2") { await CheckActTwoMap(false); return; }
             if (scenario == "live-shop") { await CheckLiveShop(false); return; }
             if (scenario == "live-route-colors") { await CheckRouteColors(false); return; }
