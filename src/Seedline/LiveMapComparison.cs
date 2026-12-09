@@ -350,11 +350,17 @@ internal sealed partial class LiveMapComparison : Control
         ink = null;
         current = null;
         var act = run.CurrentActIndex;
-        if (!comparisonEnabled || partner == null || partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id ||
-            act >= partner.History.MapPointHistory.Count) return;
+        if (!comparisonEnabled || partner == null) return;
         current = RoomSnapshot();
         var points = map.GetNode<Control>("TheMap/Points");
         var nodes = points.GetChildren().OfType<NMapPoint>().Where(p => !p.IsQueuedForDeletion()).ToDictionary(p => p.Point.coord);
+        foreach (var coord in run.VisitedMapCoords)
+        {
+            if (coord != run.CurrentMapCoord && nodes.TryGetValue(coord, out var node) &&
+                run.GetHistoryEntryFor(new MapLocation(coord, act)) is { } entry)
+                visits[node] = (current.History.MapPointHistory[act].IndexOf(entry), -1);
+        }
+        if (partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id || act >= partner.History.MapPointHistory.Count) return;
         var partnerPoints = partner.History.MapPointHistory[act];
         var currentRooms = new LiveRoomMatch(current.Json, current.Records, act);
         var partnerRooms = new LiveRoomMatch(partner.Json, partner.Records, act);
@@ -458,10 +464,8 @@ internal sealed partial class LiveMapComparison : Control
                 target = art = icon;
             }
             else { previous = null; continue; }
-            var liveEntry = node?.Point.coord is { } coordHere && coordHere != run.CurrentMapCoord && run.VisitedMapCoords.Contains(coordHere)
-                ? run.GetHistoryEntryFor(new MapLocation(coordHere, act)) : null;
-            var liveIndex = liveEntry == null ? -1 : current.History.MapPointHistory[act].IndexOf(liveEntry);
-            visits.Add(target, (liveIndex, i));
+            var liveIndex = visits.TryGetValue(target, out var visit) ? visit.Current : -1;
+            visits[target] = (liveIndex, i);
             var connect = ink.Marks.LastOrDefault()?.Index == i - 1 &&
                 (detached || jump || node != null && previous?.Point.Children.Contains(node.Point) == true);
             var match = liveIndex >= 0 && currentRooms.Matches(liveIndex, partnerRooms, i);
@@ -504,7 +508,7 @@ internal sealed partial class LiveMapComparison : Control
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         var height = GetViewportRect().Size.Y * RunComparisonScreen.RoomHeightFraction;
         if (index.Current >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(current, 0, act, index.Current, height, sideTitle: Comparison("Current")));
-        tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index.Partner, height, sideTitle: Comparison("Partner")));
+        if (index.Partner >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index.Partner, height, sideTitle: Comparison("Partner")));
         var box = tip;
         var node = owner;
         void Place() => box.Place(node.GetGlobalRect(), true);

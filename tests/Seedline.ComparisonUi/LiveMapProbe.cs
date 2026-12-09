@@ -455,15 +455,19 @@ public static partial class Probe
             Move(center); await Delay(.6);
             var box = tips.GetNodeOrNull<RoomDetailsBox>("LiveMapRoomDetails");
             Check((box?.GetChildCount() ?? 0) == panels, $"map hover ({x},{row}) shows {panels} comparison panels at {center}; pointer {PointerViewport.GuiGetHoveredControl()?.Name}");
-            if (panels == 0) Check(Descendants(tips).Any(n => n is MegaCrit.Sts2.Core.Nodes.HoverTips.NMapPointHistoryHoverTip), "current-only node keeps native history tip");
+            var native = Descendants(tips).Any(n => n is MegaCrit.Sts2.Core.Nodes.HoverTips.NMapPointHistoryHoverTip);
+            if (panels == 0) Check(native, "Compare off restores the native room history tip");
             else
             {
+                Check(!native, "comparison room details replace the native tip");
                 if (panels == 2) Check(Descendants(box!).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Current")), "current side uses the short heading");
                 await Screenshot(shot ?? (panels == 1 ? "live-partner-only" : "live-shared"));
             }
         }
         await Inspect(3, 6, 1);
-        await Inspect(1, 6, 0);
+        Check(tips.HasNode("LiveMapRoomDetails/RoomPanel1"), "partner-only node shows the partner's room");
+        await Inspect(1, 6, 1, "live-current-only");
+        Check(tips.HasNode("LiveMapRoomDetails/RoomPanel0"), "current-only node shows the current run's room");
         await Inspect(2, 7, 2);
         CheckRoomPanelGap(tips.GetNode<Control>("LiveMapRoomDetails/RoomPanel0"), tips.GetNode<Control>("LiveMapRoomDetails/RoomPanel1"));
         for (var side = 0; side < 2; side++)
@@ -516,6 +520,9 @@ public static partial class Probe
         Check(!picker.Visible && !ahead.Visible, "disabling comparison hides both dependent controls");
         await Delay(.2);
         Check(!Descendants(map).OfType<MapRouteInk>().Any(), "Off removes overlay");
+        map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle() - 80));
+        await Delay(.8);
+        await Inspect(1, 6, 0);
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "inspection leaves histories unchanged");
         Write("passed");
         Tree.Quit();
