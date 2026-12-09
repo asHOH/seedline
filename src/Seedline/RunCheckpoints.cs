@@ -216,7 +216,7 @@ internal static class RunCheckpoints
             save = root.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRun>())
                 ?? throw new InvalidDataException("Seedline checkpoint has no run.");
         }
-        catch (JsonException error)
+        catch (Exception error) when (error is JsonException or ArgumentException)
         {
             throw new InvalidDataException("Seedline checkpoint contains invalid run data. Save preserved.", error);
         }

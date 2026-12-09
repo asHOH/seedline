@@ -200,6 +200,25 @@ public static partial class Checks
     {
         var path = RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName);
         var json = Encoding.UTF8.GetString(original);
+        (bool Envelope, string[] Ids)[] invalidModifiers =
+        [
+            (false, ["bad-id"]), (false, ["MODIFIER_MODEL.TEST"]),
+            (false, ["MODIFIER.DEPRECATED_MODIFIER", "bad-id"]), (true, ["MODIFIER_MODEL.TEST"])
+        ];
+        foreach (var (envelope, ids) in invalidModifiers)
+        {
+            var malformed = JsonNode.Parse(json)!.AsObject();
+            if (!envelope) malformed.Remove("seedline");
+            malformed["modifiers"] = new JsonArray(ids.Select(id => (JsonNode)new JsonObject { ["id"] = id }).ToArray());
+            var primary = malformed.ToJsonString();
+            var store = new MockGodotFileIo("malformed-modifier");
+            store.WriteFile(path, primary);
+            store.WriteFile(path + ".backup", original);
+            var manager = new RunSaveManager(1, store, new MigrationManager(store));
+            Assert(manager.LoadRunSave().Status == ReadSaveStatus.ValidationFailed &&
+                store.ReadFile(path) == primary && store.ReadFile(path + ".backup") == json,
+                $"malformed modifier in {string.Join(", ", ids)} (envelope={envelope}) rejects the save and preserves both files");
+        }
         var gameVersion = SemanticVersion.FromString(ModEntry.GameBuild.Split('/', 2)[0]);
         var patchVersion = new SemanticVersion(gameVersion.Major, gameVersion.Minor, gameVersion.Patch + 1,
             prerelease: gameVersion.Prerelease).ToString();

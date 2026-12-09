@@ -112,9 +112,22 @@ internal static class CheckpointStore
         !root.TryGetProperty("seedline", out _) && root.TryGetProperty("game_mode", out var mode) &&
         mode.ValueKind == JsonValueKind.String && Enum.TryParse<GameMode>(mode.GetString(), true, out var value) &&
         (RunScope.Bypasses(value) || root.TryGetProperty(SeededRunOptOut.SavedName, out var inactive) && inactive.ValueKind == JsonValueKind.True ||
-            root.TryGetProperty("modifiers", out var modifiers) && modifiers.ValueKind == JsonValueKind.Array &&
-            modifiers.EnumerateArray().Any(m => m.ValueKind == JsonValueKind.Object && m.TryGetProperty("id", out var id) &&
-                id.ValueKind == JsonValueKind.String && !RunScope.Supports(ModelId.Deserialize(id.GetString()!))));
+            root.TryGetProperty("modifiers", out var modifiers) && HasUnsupportedModifier(modifiers));
+
+    private static bool HasUnsupportedModifier(JsonElement modifiers)
+    {
+        if (modifiers.ValueKind != JsonValueKind.Array) return false;
+        var unsupported = false;
+        foreach (var modifier in modifiers.EnumerateArray())
+        {
+            if (modifier.ValueKind != JsonValueKind.Object || !modifier.TryGetProperty("id", out var id) ||
+                id.ValueKind != JsonValueKind.String) return false;
+            // Only a well-formed modifier list can route a save without an envelope to vanilla.
+            try { unsupported |= !RunScope.Supports(ModelId.Deserialize(id.GetString()!)); }
+            catch (Exception error) when (error is JsonException or ArgumentException) { return false; }
+        }
+        return unsupported;
+    }
 
     private static string Field(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) &&
