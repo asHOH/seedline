@@ -312,19 +312,21 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
-            if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks" or "act-map-extra-boss" or "act-map-modifiers")
+            if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks" or "act-map-extra-boss" or "act-map-modifiers" or "act-map-fur-coat")
             {
                 int[] acts = scenario switch
                 {
                     "act-map-extra-boss" => [2, 2],
                     "act-map-modifiers" => [0, 1],
+                    "act-map" => [0, 2, 1, 1],
+                    "act-map-fur-coat" => [2],
                     "act-map-underdocks" => [0],
                     _ => [0, 1, 2]
                 };
                 for (var pass = 0; pass < acts.Length; pass++)
                 {
                     var act = acts[pass];
-                    var swapped = scenario == "act-map-extra-boss" && pass == 1;
+                    var swapped = (scenario == "act-map-extra-boss" || scenario == "act-map") && pass == acts.Length - 1;
                     if (swapped)
                     {
                         Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").EmitSignal(Button.SignalName.Pressed);
@@ -338,8 +340,8 @@ public static partial class Probe
                         $"act {act + 1} map fits inside comparison");
                     Check(Mathf.IsEqualApprox(map.Scale.X, 1.25f), "full-size preview enlarged by 25%");
                     var split = scenario == "act-map" && act == 1;
-                    var sheetCount = split ? 2 : 1;
-                    Check(map.Size.X == 308 * sheetCount, $"{actName} shows {sheetCount} full map sheet(s)");
+                    float[] widths = !split ? [308] : swapped ? [92.4f, 308] : [308, 92.4f];
+                    Check(Mathf.IsEqualApprox(map.Size.X, widths.Sum()), $"{actName} preview width matches its layouts");
                     using var rendered = PointerViewport.GetTexture().GetImage();
                     var pixels = rendered.GetSize() / PointerViewport.GetVisibleRect().Size;
                     var rect = map.GetGlobalRect();
@@ -352,10 +354,12 @@ public static partial class Probe
                     await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                     using var backed = PointerViewport.GetTexture().GetImage();
                     backdrop.QueueFree();
-                    for (var sheet = 0; sheet < sheetCount; sheet++)
+                    float startX = 0;
+                    foreach (var width in widths)
                     {
-                        var origin = rect.Position + new Vector2(rect.Size.X * sheet / sheetCount, 0);
-                        var sheetSize = new Vector2(rect.Size.X / sheetCount, rect.Size.Y);
+                        var origin = map.GetGlobalTransform() * new Vector2(startX, 0);
+                        var sheetSize = new Vector2(rect.Size.X * width / map.Size.X, rect.Size.Y);
+                        startX += width;
                         foreach (var corner in new[] { Vector2.Zero, Vector2.Right, Vector2.Down, Vector2.One })
                         {
                             var xy = (Vector2I)((origin + corner * sheetSize + (Vector2.One - 2 * corner) * 2) * pixels);
@@ -370,8 +374,8 @@ public static partial class Probe
                         ("act-map-modifiers", _) => [(172, 23, green)], // Outer edge of the shared Ancient disc.
                         ("act-map-extra-boss", _) => [(111, 42, green), (154, betweenBosses, swapped ? blue : gold)],
                         ("act-map", 0) => [(132, 41, green)],
-                        ("act-map", 1) => [(132, 42, gold), (462, 39, blue)],
-                        ("act-map", 2) => [(219, 42, gold), (111, 42, blue), (154, betweenBosses, green)],
+                        ("act-map", 1) => swapped ? [(46, 39, gold), (224, 42, blue)] : [(132, 42, gold), (354, 39, blue)],
+                        ("act-map" or "act-map-fur-coat", 2) => [(219, 42, gold), (111, 42, blue), (154, betweenBosses, green)],
                         (_, 0) => [(197, 41, green), (241, 139, gold), (284, 139, blue)],
                         (_, 1) => [(89, 42, gold), (176, 42, blue), (67, 386, green)],
                         _ => [(132, 42, green), (284, 283, gold), (89, 249, blue)]
@@ -383,6 +387,21 @@ public static partial class Probe
                         var actual = rendered.GetPixelv(pixel);
                         Check(actual.IsEqualApprox(new Color(ink)), $"{actName} route ink at {local} uses {ink}, got {actual.ToHtml(false)}");
                     }
+                    // Sample the native red X above-right of these known fixture rooms.
+                    bool HasMarker(int col, int row)
+                    {
+                        var center = new Vector2(24 + col * 260f / 6, map.Size.Y - 23 - (row + .1f) * 514 / 15);
+                        for (var x = 2; x <= 16; x++)
+                            for (var y = -16; y <= -2; y++)
+                                if (rendered.GetPixelv((Vector2I)((map.GetGlobalTransform() * (center + new Vector2(x, y))) * pixels))
+                                    .IsEqualApprox(new Color("b02b1c"))) return true;
+                        return false;
+                    }
+                    if (scenario == "act-map-fur-coat")
+                        Check(new (int C, int R)[] { (3,8), (1,9), (0,6), (4,12), (1,8), (5,12), (4,10), (2,11) }
+                            .All(p => HasMarker(p.C, p.R)) && !HasMarker(3, 10), "all eight Fur Coat fights are marked, not an ordinary fight");
+                    if (scenario == "act-map-modifiers" && act == 1)
+                        Check(HasMarker(3, 8), "the unvisited Spoils treasure has the quest marker");
                     Move(new(20, 20)); await Delay(.2);
                     Check(!map.IsVisibleInTree(), "leaving the act title hides its map");
                 }

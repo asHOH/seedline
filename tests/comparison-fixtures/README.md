@@ -76,6 +76,8 @@ Use `-Scenario run-end-floor-one -Language zhs -KeepOpen` to inspect the map aft
 
 Use `-Scenario act-map -FixtureDir tests/comparison-fixtures/millisecond-replay/histories -Language zhs -KeepOpen` for the act-title previews. Hover Glory to see the routes split on one map, or Hive to compare the ordinary and Golden Compass maps side by side.
 
+Use `-Scenario act-map-fur-coat` with the same fixtures to see the eight marked Glory fights. The inspection copy of the Compass run receives Fur Coat with the coordinates the game selected on that seed.
+
 Use `-Scenario act-map-extra-boss -FixtureDir tests/comparison-fixtures/boots-compass/histories -Language zhs -KeepOpen` for the A9/A10 pair. Hover Glory to see the shared route through the first boss and the A10-only path to the second.
 
 The [four act previews](natural-drift/act-map-overlap.png) show shared rooms and paths in green. Use `-Scenario act-map-overlap -FixtureDir tests/comparison-fixtures/natural-drift/histories -Language zhs -KeepOpen` for the recorded pair. Use `-Scenario act-map-underdocks` with the same fixtures for the fourth capture. It substitutes Underdocks and its Waterfall Giant boss in the disposable histories, keeping the Act 1 routes on their original seeded topology.

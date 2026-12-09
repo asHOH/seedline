@@ -119,6 +119,22 @@ if ($Scenario -eq 'discovery-sparse') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -eq 'act-map-fur-coat') {
+    # Saved by vanilla Fur Coat on the BOOTSCOMPASS197 Glory layout, including six off-route fights.
+    $file = Join-Path $historyDir '1796580527.run'
+    $history = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
+    $history.players[0].relics += @{
+        id = 'RELIC.FUR_COAT'; floor_added_to_deck = 36
+        props = @{
+            ints = @(@{ name = 'FurCoatActIndex'; value = 2 })
+            bools = @(@{ name = 'FurCoatCoordsSet'; value = $true })
+            int_arrays = @(@{ name = 'FurCoatCoordCols'; value = @(3,1,0,4,1,5,4,2) },
+                          @{ name = 'FurCoatCoordRows'; value = @(8,9,6,12,8,12,10,11) })
+        }
+    }
+    foreach ($point in 8,11) { $history.map_point_history[2][$point].player_stats[0].is_affected_by_fur_coat = $true }
+    $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file
+}
 if ($Scenario -eq 'act-map-modifiers') {
     # Hunter changes the branches. Keep the known start of each route and exercise Hunter + Spoils in Act 2.
     foreach ($file in $inspectionFixtures) {

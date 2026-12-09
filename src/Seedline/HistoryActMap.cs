@@ -3,7 +3,9 @@ using MegaCrit.Sts2.Core.Entities.Ascension;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Modifiers;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
@@ -77,6 +79,8 @@ internal sealed partial class RunComparisonScreen
             internal readonly Dictionary<MapCoord, MapPointType> Nodes = [];
             internal readonly HashSet<(MapCoord From, MapCoord To)> Paths = [];
             internal readonly Dictionary<MapCoord, Visit> Visits = [];
+            internal readonly HashSet<MapCoord> Markers = [];
+            internal float DisplayWidth = Width;
             internal readonly Dictionary<(MapCoord From, MapCoord To), bool> Steps = [];
             internal (MapCoord From, MapCoord To)? ExtraBoss;
             internal readonly Dictionary<int, float> RowOffsets = [];
@@ -122,14 +126,17 @@ internal sealed partial class RunComparisonScreen
         {
             Code = """
                 shader_type canvas_item;
-                uniform vec2 sheet_size;
+                uniform vec2 preview_size;
+                uniform float split_x;
                 uniform vec4 frame_color : source_color;
                 varying vec2 map_position;
                 void vertex() { map_position = VERTEX; }
                 void fragment() {
                     // Round each parchment separately, including the three-unit inset frame.
-                    vec2 half_size = sheet_size * 0.5;
-                    vec2 q = abs(mod(map_position, sheet_size) - half_size) - half_size + 12.0;
+                    bool right = map_position.x >= split_x && split_x < preview_size.x;
+                    vec2 origin = vec2(right ? split_x : 0.0, 0.0);
+                    vec2 half_size = vec2(right ? preview_size.x - split_x : split_x, preview_size.y) * 0.5;
+                    vec2 q = abs(map_position - origin - half_size) - half_size + 12.0;
                     float edge = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 12.0;
                     float aa = max(fwidth(edge) * 0.5, 0.001);
                     COLOR.rgb = mix(COLOR.rgb, frame_color.rgb, smoothstep(-3.0 - aa, -3.0 + aa, edge));
@@ -139,6 +146,7 @@ internal sealed partial class RunComparisonScreen
         };
         private readonly List<(Sheet Base, Sheet? Partner, bool Right)> sheets = [];
         private readonly Dictionary<MapPointType, Texture2D> icons = [];
+        private static readonly Texture2D QuestMarker = GD.Load<Texture2D>("res://images/packed/map/icons/map_spoils_map_marker.png");
 
         public ActMiniMap() => Draw += DrawMaps;
 
@@ -152,15 +160,22 @@ internal sealed partial class RunComparisonScreen
                 view.sheets.Add((left, right, false));
             else
             {
+                if (left != null && right != null)
+                {
+                    var leftCompass = RunComparisonData.GoldenCompassAct(a.Json) == act;
+                    var rightCompass = RunComparisonData.GoldenCompassAct(b!.Json) == act;
+                    if (leftCompass != rightCompass) (leftCompass ? left : right).DisplayWidth = Width * .3f;
+                }
                 if (left != null) view.sheets.Add((left, null, false));
                 if (right != null) view.sheets.Add((right, null, true));
             }
             var height = BaseHeight;
             foreach (var (sheet, partner, _) in view.sheets)
                 height = Math.Max(height, sheet.ArrangeRows(partner));
-            view.Size = new(Width * view.sheets.Count, height);
+            view.Size = new(view.sheets.Sum(s => s.Base.DisplayWidth), height);
             var parchment = new ShaderMaterial { Shader = RoundedParchment };
-            parchment.SetShaderParameter("sheet_size", new Vector2(Width, height));
+            parchment.SetShaderParameter("preview_size", view.Size);
+            parchment.SetShaderParameter("split_x", view.sheets[0].Base.DisplayWidth);
             parchment.SetShaderParameter("frame_color", Ink);
             view.Material = parchment;
             return view;
@@ -189,6 +204,8 @@ internal sealed partial class RunComparisonScreen
                 var path = type is MapPointType.Ancient or MapPointType.Boss && room.ModelId != null
                     ? ImageHelper.GetRoomIconPath(type, room.RoomType, room.ModelId) : null;
                 sheet.Visits[coord] = new(type, path == null ? null : GD.Load<Texture2D>(path));
+                if (entry.PlayerStats.Any(s => s.IsAffectedByFurCoat || s.CompletedQuests.Contains(ModelDb.GetId<SpoilsMap>())))
+                    sheet.Markers.Add(coord);
                 if (previous is { } from && from != coord && (from.col == Unlocated) == (coord.col == Unlocated))
                     sheet.Steps[(from, coord)] = RunComparisonData.UsedBootsOnFloor(run.Records, prior + i + 1);
                 previous = coord;
@@ -203,8 +220,24 @@ internal sealed partial class RunComparisonScreen
                 foreach (var node in nodes)
                 {
                     sheet.Nodes[node.coord] = node.PointType;
+                    if (map is SpoilsActMap && node.PointType == MapPointType.Treasure) sheet.Markers.Add(node.coord);
                     foreach (var child in node.Children)
                         if (child != map.SecondBossMapPoint) sheet.Paths.Add((node.coord, child.coord));
+                }
+            }
+            foreach (var coat in run.History.Players[0].Relics.Where(r => r.Id == ModelDb.GetId<FurCoat>()))
+            {
+                var props = coat.Props;
+                if (props?.ints?.Any(p => p.name == nameof(FurCoat.FurCoatActIndex) && p.value == act) != true ||
+                    props.bools?.Any(p => p.name == "FurCoatCoordsSet" && p.value) != true) continue;
+                var cols = props.intArrays?.Find(p => p.name == "FurCoatCoordCols").value;
+                var rows = props.intArrays?.Find(p => p.name == "FurCoatCoordRows").value;
+                if (cols == null || rows == null || rows.Length != cols.Length) continue;
+                for (var i = 0; i < rows.Length; i++)
+                {
+                    var at = new MapCoord(cols[i], rows[i]);
+                    var type = map?.GetPoint(at)?.PointType ?? sheet.Visits.GetValueOrDefault(at)?.Type;
+                    if (type is MapPointType.Monster or MapPointType.Elite) sheet.Markers.Add(at);
                 }
             }
             return sheet;
@@ -242,8 +275,8 @@ internal sealed partial class RunComparisonScreen
             for (var i = 0; i < sheets.Count; i++)
             {
                 var (sheet, partner, right) = sheets[i];
-                var offset = new Vector2(i * Width, 0);
-                var area = new Rect2(offset, new(Width, Size.Y));
+                var offset = new Vector2(i == 0 ? 0 : sheets[0].Base.DisplayWidth, 0);
+                var area = new Rect2(offset, new(sheet.DisplayWidth, Size.Y));
                 DrawRect(area, Ink);
                 // Use the painted center of the act's parchment, not its transparent widescreen margins.
                 var paper = sheet.Model.MapMidBg;
@@ -251,7 +284,7 @@ internal sealed partial class RunComparisonScreen
                 DrawTextureRectRegion(paper, area.Grow(-3), new Rect2(source.X * .15f, 0, source.X * .7f, source.Y));
                 var nodes = sheet.Nodes;
                 var maxCol = Math.Max(6, nodes.Keys.Max(c => c.col));
-                Vector2 Center(MapCoord c) => offset + new Vector2(24 + c.col * (Width - 48) / maxCol,
+                Vector2 Center(MapCoord c) => offset + new Vector2(24 + c.col * (sheet.DisplayWidth - 48) / maxCol,
                     Size.Y - EndMargin - sheet.RowOffsets[c.row]);
                 foreach (var (from, to) in sheet.Paths)
                     DrawDashedLine(Center(from), Center(to), sheet.Model.MapUntraveledColor, 1.6f, 4, true, true);
@@ -299,6 +332,8 @@ internal sealed partial class RunComparisonScreen
                     if (icon == null) { DrawCircle(center, iconSize / 6f, Ink, true, -1, true); continue; }
                     var size = icon.GetSize() * ((float)iconSize / Math.Max(icon.GetWidth(), icon.GetHeight()));
                     DrawTextureRect(icon, new Rect2(center - size / 2, size), false);
+                    if (sheet.Markers.Contains(coord) || partner?.Markers.Contains(coord) == true)
+                        DrawTextureRect(QuestMarker, new Rect2(center + new Vector2(1, -18), new Vector2(18, 18)), false);
                 }
             }
         }
