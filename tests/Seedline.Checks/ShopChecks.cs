@@ -121,7 +121,7 @@ public static partial class Checks
                 Assert(JsonSerializer.Serialize(state.Rewards) == before, "unaffordable Wongos featured stock consumes no relic entry or marker");
             else
                 Assert(featured.Rarity == RelicRarity.Rare && featured.IsAllowedInShops &&
-                    RewardEntries.Find(featured) == expectedFeatured && rareSupply.Positions.All(p => p.Entry != null) &&
+                    RewardEntries.Find(featured) == null && EventRelicDraws.Entry(source, 0, featured) == expectedFeatured && rareSupply.Positions.All(p => p.Entry != null) &&
                     state.Rewards.RetiredRelics.Contains(featured.Id.Entry),
                     "affordable Wongos featured Rare removes the first eligible shop entry without a marker when offered");
             var commonSupply = state.Rewards.Supply(RelicRewards.Address("generic", RelicRarity.Common));

@@ -103,8 +103,12 @@ public static partial class Checks
                     "comparison chest fallback fixture has no supply entry");
                 chest.OnPicked(player, 0, 0);
                 // The UI's patched AnimateRelicAwards calls this exact acquisition-copy seam.
-                await RelicCmd.Obtain(ComparisonChests.AcquisitionCopy(canonical), player);
+                var acquired = ComparisonChests.AcquisitionCopy(canonical);
+                await RelicCmd.Obtain(acquired, player);
                 var offer = state.Comparison.Offers.Single()!;
+                Assert(RewardEntries.Find(canonical) == null && (RewardEntries.Find(acquired) == null) == fallback &&
+                    (string?)offer["items"]![0]!["entry"] == RewardEntries.Find(acquired)?.Address,
+                    "the chest offer and its pickup share only the selected slot's draw");
                 Assert(offer["actions"]!.AsArray().Count == 1 && offer["actions"]![0]!["result"]!.GetValue<string>() == "success",
                     $"comparison records {(fallback ? "fallback" : "ordinary")} chest pickup on the original offer without a duplicate grant");
                 if (fallback)

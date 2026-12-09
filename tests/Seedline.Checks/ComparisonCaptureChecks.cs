@@ -251,6 +251,12 @@ public static partial class Checks
                 if (children.Length == 1)
                     Assert(children[0]!["items"]!.AsArray().Count == 1 && children[0]!["actions"]!.AsArray().Count == 1,
                         $"comparison Wongos {optionSuffix} acquisition is not duplicated");
+                if (optionSuffix == "FEATURED_ITEM")
+                {
+                    var featured = offer["items"]!.AsArray().Single(i => ((string?)i!["value"]!["option_id"])!.EndsWith(".FEATURED_ITEM", StringComparison.Ordinal));
+                    Assert((string?)featured!["entry"] is { } address && (string?)children.Single()!["items"]![0]!["entry"] == address,
+                        "Wongos preserves the featured slot's supply entry from offer through purchase");
+                }
                 await MeasureComparisonFixture("wongos-" + optionSuffix.ToLowerInvariant(), run, measurements);
             }
 

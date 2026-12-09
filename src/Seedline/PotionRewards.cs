@@ -28,7 +28,7 @@ internal static class PotionRewards
     private static readonly ConditionalWeakTable<PotionModel, Pending> pending = new();
     internal static string? GrantOrigin(PotionModel potion) => pending.TryGetValue(potion, out var grant) ? grant.Origin : null;
 
-    internal static PotionModel Draw(Player player, string source, IEnumerable<PotionModel> eligible,
+    internal static RewardDraw<PotionModel> Draw(Player player, string source, IEnumerable<PotionModel> eligible,
         PotionRarity? fixedRarity = null, bool uniform = false, CheckpointState? preview = null)
     {
         var state = preview ?? RunCheckpoints.Require((RunState)player.RunState);
@@ -53,7 +53,6 @@ internal static class PotionRewards
         var entry = state.Rewards.Draw(state.Seed, RandomAddress.For("potion identity", source, rarity.ToString()!),
             pool.Select(p => p.Id.Entry), options.Where(p => p.Rarity == rarity).Select(p => p.Id.Entry), preview: preview != null);
         var potion = pool.Single(p => p.Id.Entry == entry.Identity);
-        RewardEntries.Attach(potion, entry);
         DecisionTrace.Record("potion-generation", () => new
         {
             seed = state.Seed,
@@ -68,7 +67,7 @@ internal static class PotionRewards
             entry.Identity,
             entry.Address
         });
-        return potion;
+        return new(potion, entry);
     }
 
     private static async Task<PotionProcureResult> Grant(Player player, string source, bool combat,
@@ -85,7 +84,7 @@ internal static class PotionRewards
         var preview = state with { Random = state.Random.Copy(), Rewards = rewards };
         var eligible = PotionFactory.GetPotionOptions(player).Where(p => (!combat || p.CanBeGeneratedInCombat) &&
             (excluded == null || !excluded.Contains(p.Id.Entry)));
-        var potion = Draw(player, source, eligible, preview: preview).ToMutable();
+        var potion = Draw(player, source, eligible, preview: preview).Materialize();
         pending.Add(potion, new(preview, source, origin));
         try
         {
@@ -140,10 +139,10 @@ internal static class PotionRewards
             current = __state = new(current, __instance.IsPopulated || RunScope.Bypasses(player.RunState) ? null : player);
         }
 
-        internal static void RecordDraw(Player player, PotionModel potion)
+        internal static void RecordDraw(Player player, SupplyEntry? entry)
         {
             if (current?.Player != player) return;
-            current.FirstDraw ??= RewardEntries.Find(potion);
+            current.FirstDraw ??= entry;
             current.Count++;
         }
 
@@ -177,8 +176,9 @@ internal static class PotionRewards
         var result = new List<PotionModel>();
         for (var i = 0; i < count; i++)
         {
-            var potion = Draw(player, source, options);
-            Populate.RecordDraw(player, potion);
+            var draw = Draw(player, source, options);
+            Populate.RecordDraw(player, draw.Entry);
+            var potion = draw.Publish();
             result.Add(potion);
             options.Remove(potion);
         }
@@ -301,9 +301,15 @@ internal static class PotionRewards
             AccessTools.Method(typeof(CrystalSpherePotion), "ToReward")
         ];
 
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
-            RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Rng) && m.Name == "NextItem" &&
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var chosen = RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Rng) && m.Name == "NextItem" &&
                 m.IsGenericMethod && m.GetGenericArguments()[0] == typeof(PotionModel), AccessTools.Method(typeof(EventPotions), nameof(Choose)));
+            return RewardPatches.Replace(chosen, m => m.DeclaringType == typeof(PotionModel) && m.Name == nameof(PotionModel.ToMutable),
+                AccessTools.Method(typeof(EventPotions), nameof(Offered)));
+        }
+
+        private static PotionModel Offered(PotionModel model) => model.IsMutable ? model : model.ToMutable();
 
         private static PotionModel? Choose(Rng rng, IEnumerable<PotionModel> candidates)
         {
@@ -313,7 +319,7 @@ internal static class PotionRewards
                 return null;
             var rarities = options.Select(p => p.Rarity).Distinct().ToArray();
             var player = RunManager.Instance.DebugOnlyGetState()!.Players[0];
-            return Draw(player, "generic", options, rarities.Length == 1 ? rarities[0] : null, uniform: true);
+            return Draw(player, "generic", options, rarities.Length == 1 ? rarities[0] : null, uniform: true).Materialize();
         }
     }
 }

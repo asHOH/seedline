@@ -86,14 +86,14 @@ public static partial class Checks
                     var snapshot = RunManager.Instance.ToSave(null);
                     var bytes = RunCheckpoints.Encode(snapshot);
                     var expected = new[] { "generic", "shop", "Courier" }
-                        .Select(source => RelicRewards.Draw(player, source, RelicRarity.Common).Id).ToArray();
+                        .Select(source => RelicRewards.Draw(player, source, RelicRarity.Common).Model.Id).ToArray();
                     var loaded = RunCheckpoints.Decode(Encoding.UTF8.GetString(bytes), snapshot.SchemaVersion);
                     RunManager.Instance.CleanUp();
                     run = RunState.FromSerializable(loaded);
                     await RunManager.Instance.SetUpSavedSingleplayer(run, loaded);
                     player = run.Players[0];
                     Assert(new[] { "generic", "shop", "Courier" }
-                        .Select(source => RelicRewards.Draw(player, source, RelicRarity.Common).Id).SequenceEqual(expected),
+                        .Select(source => RelicRewards.Draw(player, source, RelicRarity.Common).Model.Id).SequenceEqual(expected),
                         $"{name}: checkpoint reload reproduces all source draws");
 
                     RunManager.Instance.CleanUp();
@@ -102,10 +102,10 @@ public static partial class Checks
                     var eligible = RelicRewards.Pool(player).Where(r => r.Rarity != RelicRarity.Shop && r.IsAllowed(run))
                         .Select(r => r.Id).OrderBy(id => id.Entry, StringComparer.Ordinal).ToArray();
                     var drawn = Enumerable.Range(0, eligible.Length)
-                        .Select(_ => RelicRewards.Draw(player, "generic", RelicRarity.Common).Id)
+                        .Select(_ => RelicRewards.Draw(player, "generic", RelicRarity.Common).Model.Id)
                         .OrderBy(id => id.Entry, StringComparer.Ordinal).ToArray();
                     Assert(drawn.SequenceEqual(eligible) &&
-                        RelicRewards.Draw(player, "generic", RelicRarity.Common) == RelicFactory.FallbackRelic,
+                        RelicRewards.Draw(player, "generic", RelicRarity.Common).Model == RelicFactory.FallbackRelic,
                         $"{name}: borrowing and rarity fallback expose all eligible ordinary stock once, then Circlet");
                 }
             }

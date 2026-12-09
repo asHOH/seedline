@@ -83,7 +83,7 @@ internal static class RelicRewards
 
     internal static RelicRarity Rarity(double value) => value < 0.5 ? RelicRarity.Common : value < 0.83 ? RelicRarity.Uncommon : RelicRarity.Rare;
 
-    internal static RelicModel Draw(Player player, string source, RelicRarity rarity, Func<RelicModel, bool>? filter = null,
+    internal static RewardDraw<RelicModel> Draw(Player player, string source, RelicRarity rarity, Func<RelicModel, bool>? filter = null,
         bool remove = false, bool chest = false, long chestOrdinal = 0, bool tail = false)
     {
         Initialize(player);
@@ -156,8 +156,6 @@ internal static class RelicRewards
             chest,
             chestOrdinal
         });
-        if (chosen != null)
-            RewardEntries.Attach(result, chosen);
         if (chest)
             rewards.ChestOffers.Add(result.Id.Entry);
         else
@@ -166,7 +164,7 @@ internal static class RelicRewards
             player.RelicGrabBag.Remove(result);
         }
         player.RunState.SharedRelicGrabBag.Remove(result);
-        return result;
+        return new(result, chosen);
     }
 
     internal static void Retire(RewardState state, string identity)
@@ -212,7 +210,7 @@ internal static class RelicRewards
             if (filter != null && rarity == RelicRarity.Rare && player.Gold < 200)
                 __result = RelicFactory.FallbackRelic;
             else
-                __result = Draw(player, filter != null && rarity == RelicRarity.Rare ? "shop" : "generic", rarity, filter, remove: filter != null);
+                __result = Draw(player, filter != null && rarity == RelicRarity.Rare ? "shop" : "generic", rarity, filter, remove: filter != null).Publish();
             return false;
         }
     }
@@ -223,7 +221,7 @@ internal static class RelicRewards
         private static bool Prefix(Player player, RelicRarity rarity, Func<RelicModel, bool> filter, ref RelicModel __result)
         {
             if (RunScope.Bypasses(player.RunState)) return true;
-            __result = Draw(player, ShopRewards.IsInitial ? "shop" : "Courier", rarity, filter);
+            __result = Draw(player, ShopRewards.IsInitial ? "shop" : "Courier", rarity, filter).Publish();
             return false;
         }
     }
@@ -249,9 +247,10 @@ internal static class RelicRewards
             if (____newRelics == null)
             {
                 var state = RunCheckpoints.Require((RunState)__instance.Owner!.RunState);
-                ____newRelics = Enumerable.Range(0, 3).Select(i => Draw(__instance.Owner, "Courier",
+                var draws = Enumerable.Range(0, 3).Select(i => Draw(__instance.Owner, "Courier",
                     Rarity(AddressRandom.Unit(AddressRandom.UInt64(state.Seed,
                         RandomAddress.For("replacement rarity", __instance.Id.Entry).At(i)))), tail: true)).ToArray();
+                ____newRelics = EventRelicDraws.Stock(draws);
             }
             __result = ____newRelics;
             return false;

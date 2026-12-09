@@ -94,11 +94,11 @@ internal static class ComparisonRecorder
         return offer;
     }
 
-    internal static Item Add(Offer offer, AbstractModel model)
+    internal static Item Add(Offer offer, AbstractModel model, SupplyEntry? draw = null)
     {
         var item = new Item(offer, offer.Items.Count);
         var data = new JsonObject { ["type"] = model is CardModel ? "card" : model is RelicModel ? "relic" : "potion", ["value"] = Snapshot(model) };
-        if (RewardEntries.Find(model) is { } entry) data["entry"] = entry.Address;
+        if ((draw ?? RewardEntries.Find(model)) is { } entry) data["entry"] = entry.Address;
         offer.Items.Add(data);
         Bind(model, item);
         return item;

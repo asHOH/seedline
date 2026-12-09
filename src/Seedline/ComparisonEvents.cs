@@ -71,7 +71,8 @@ internal static class ComparisonEvents
             if (relic != null) value["relic"] = ComparisonRecorder.Snapshot(relic);
             var item = new ComparisonRecorder.Item(offer, offer.Items.Count);
             offer.Items.Add(new JsonObject { ["type"] = "option", ["value"] = value });
-            if (relic != null && RewardEntries.Find(relic) is { } entry) item.Data["entry"] = entry.Address;
+            if (relic != null && (source is WelcomeToWongos ? EventRelicDraws.Entry(source, 0, relic) : RewardEntries.Find(relic)) is { } entry)
+                item.Data["entry"] = entry.Address;
             if (source is WelcomeToWongos)
             {
                 var cost = option.TextKey.Contains("FEATURED_ITEM", StringComparison.Ordinal) ? "FeaturedItemCost" :
@@ -122,7 +123,7 @@ internal static class ComparisonEvents
             if (offer == null) return;
             for (var i = 0; i < Math.Min(____ownedRelics.Count, ____newRelics.Count); i++)
             {
-                var item = ComparisonRecorder.Add(offer, ____newRelics[i]);
+                var item = ComparisonRecorder.Add(offer, ____newRelics[i], EventRelicDraws.Entry(____newRelics, i, ____newRelics[i]));
                 item.Data["original"] = ComparisonRecorder.Snapshot(____ownedRelics[i]);
                 if (RewardEntries.Find(____ownedRelics[i]) is { } entry) item.Data["original_entry"] = entry.Address;
                 options.AddOrUpdate(__result[i], item);

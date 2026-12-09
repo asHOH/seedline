@@ -2,6 +2,7 @@ using System.Text.Json;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
@@ -62,8 +63,8 @@ public static partial class Checks
             new PotionReward(player).Populate();
             var record = LastDecisionRecord(bypass)["data"]!;
             Assert(DecisionRecords(bypass).Length == bypasses + 1 && (string?)record["identity"] == "FLEX_POTION" &&
-                record["address"] == null && (string?)record["observedAddress"] == RandomAddress.For("potion identity", "generic", "Common").At(0).Key &&
-                random.Position(generic) == 2, "a bypassed reward reports its inherited entry separately from its missing draw");
+                record["address"] == null && record["observedAddress"] == null &&
+                random.Position(generic) == 2, "a bypassed reward does not inherit a previous draw of the same potion");
             patch.Unpatch(factory, overrideFactory);
 
             var replace = AccessTools.Method(typeof(Checks), nameof(ReplaceFactoryPotion));
@@ -71,7 +72,7 @@ public static partial class Checks
             new PotionReward(player).Populate();
             var mismatch = LastDecisionRecord(replaced)["data"]!;
             Assert(DecisionRecords(replaced).Length == replacements + 1 && (string?)mismatch["identity"] == "FLEX_POTION" &&
-                (string?)mismatch["address"] != null && (string?)mismatch["expected"] != "FLEX_POTION" &&
+                mismatch["observedAddress"] == null && (string?)mismatch["address"] != null && (string?)mismatch["expected"] != "FLEX_POTION" &&
                 random.Position(generic) == 3, "a replaced potion reports the original draw and final offer");
             patch.Unpatch(factory, replace);
 
@@ -81,9 +82,25 @@ public static partial class Checks
             mismatch = LastDecisionRecord(replaced)["data"]!;
             Assert(DecisionRecords(replaced).Length == replacements + 2 && (string?)mismatch["drawCount"] == "2" &&
                 (string?)mismatch["identity"] == extra.Potion!.Id.Entry && (string?)mismatch["expected"] != extra.Potion.Id.Entry &&
-                random.Position(generic) == 5, "a hook offering its second draw preserves the offer and reports both draws consumed");
+                RewardEntries.Find(extra.Potion)?.Address is { } secondAddress && secondAddress == (string?)LastDecisionRecord("potion-generation")["data"]!["Address"] &&
+                secondAddress != (string?)mismatch["address"] && secondAddress == (string?)mismatch["observedAddress"] &&
+                random.Position(generic) == 5, "a hook offering its second draw preserves its own address and reports both draws consumed");
+
+            patch.Patch(AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionsOutOfCombat)),
+                postfix: new HarmonyMethod(typeof(Checks), nameof(DuplicateFirstStockPotion)));
+            var stock = (List<MerchantPotionEntry>)AccessTools.Method(typeof(MerchantInventory), "GetDefaultPotionEntries").Invoke(null, [player])!;
+            Assert(stock[0].Model!.Id == stock[1].Model!.Id && stock[0].Model != stock[1].Model &&
+                RewardEntries.Find(stock[0].Model!) == null && RewardEntries.Find(stock[1].Model!) == null && RewardEntries.Find(stock[2].Model!) != null,
+                "duplicating one factory result into two shop slots cannot assign one draw to both bottles");
         }
         finally { patch.UnpatchAll(patch.Id); }
+    }
+
+    private static void DuplicateFirstStockPotion(ref IEnumerable<PotionModel> __result)
+    {
+        var stock = __result.ToArray();
+        stock[1] = stock[0];
+        __result = stock;
     }
 
     private static void CountSinglePotionCall() => singlePotionCalls++;

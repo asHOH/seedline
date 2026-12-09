@@ -17,7 +17,8 @@ internal static class ComparisonChests
 
     internal static RelicModel AcquisitionCopy(RelicModel relic)
     {
-        var copy = relic.ToMutable();
+        var entry = RunManager.Instance.DebugOnlyGetState() is { } run ? ChestRewards.Entry(run, relic) : null;
+        var copy = new RewardDraw<RelicModel>(relic, entry).Materialize();
         if (offers.TryGetValue(RunManager.Instance.TreasureRoomRelicSynchronizer, out var offer) && offer.Open &&
             ComparisonRecorder.Find(offer.Run.Players[0], relic) is { Resolved: false } item && item.Offer == offer)
             ComparisonRecorder.Bind(copy, item);
@@ -39,9 +40,11 @@ internal static class ComparisonChests
         private static void Postfix(TreasureRoomRelicSynchronizer __instance, IRunState ____runState)
         {
             if (____runState is not RunState run || __instance.CurrentRelics is not { Count: > 0 } relics) return;
-            var offer = ComparisonRecorder.Begin(run.Players[0], "reward", "TreasureRoomRelicSynchronizer.BeginRelicPicking", relics,
+            var offer = ComparisonRecorder.Begin(run.Players[0], "reward", "TreasureRoomRelicSynchronizer.BeginRelicPicking", [],
                 ChestRewards.RelicAddress(run));
-            if (offer != null) offers.AddOrUpdate(__instance, offer);
+            if (offer == null) return;
+            foreach (var relic in relics) ComparisonRecorder.Add(offer, relic, ChestRewards.Entry(run, relic));
+            offers.AddOrUpdate(__instance, offer);
         }
     }
 

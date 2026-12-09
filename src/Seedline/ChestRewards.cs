@@ -11,12 +11,17 @@ namespace Seedline;
 
 internal static class ChestRewards
 {
-    private sealed record Chest(long Ordinal, int Gold);
+    private sealed record Chest(long Ordinal, int Gold)
+    {
+        internal RewardDraw<RelicModel>? Relic;
+    }
     private static readonly RandomAddress chests = RandomAddress.For("chest");
     private static readonly RandomAddress gold = RandomAddress.For("chest gold");
     private static readonly ConditionalWeakTable<RunState, Chest> current = new();
     internal static string? RelicAddress(RunState run) => current.TryGetValue(run, out var chest) ? chests.At(chest.Ordinal).Key : null;
     internal static string? GoldAddress(RunState run) => current.TryGetValue(run, out var chest) ? gold.At(chest.Ordinal).Key : null;
+    internal static SupplyEntry? Entry(RunState run, RelicModel relic) =>
+        current.TryGetValue(run, out var chest) && chest.Relic is { } draw && draw.Model == relic ? draw.Entry : null;
     private static Chest Current(RunState run) => current.TryGetValue(run, out var chest) ? chest
         : throw new InvalidOperationException("Chest rewards have not been generated.");
 
@@ -42,9 +47,14 @@ internal static class ChestRewards
             return RelicRewards.Roll(run.Players[0], "generic");
         }
 
-        private static RelicModel? Draw(RelicGrabBag bag, RelicRarity rarity, IRunState run) =>
-            RunScope.Bypasses(run) ? bag.PullFromFront(rarity, run)
-                : RelicRewards.Draw(run.Players[0], "generic", rarity, chest: true, chestOrdinal: Current((RunState)run).Ordinal);
+        private static RelicModel? Draw(RelicGrabBag bag, RelicRarity rarity, IRunState run)
+        {
+            if (RunScope.Bypasses(run)) return bag.PullFromFront(rarity, run);
+            var chest = Current((RunState)run);
+            var draw = RelicRewards.Draw(run.Players[0], "generic", rarity, chest: true, chestOrdinal: chest.Ordinal);
+            chest.Relic = draw;
+            return draw.Model;
+        }
     }
 
     [HarmonyPatch]

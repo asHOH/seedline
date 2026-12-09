@@ -81,7 +81,7 @@ public static partial class Checks
                     "modded-character reward cards retain Seedline offer addresses");
                 var shop = MerchantInventory.CreateForNormalMerchant(player);
                 return string.Join("/", reward.Cards.Select(c => c.Id).Concat(shop.CardEntries.Select(e => e.CreationResult!.Card.Id))) +
-                    RelicRewards.Draw(player, "generic", RelicRarity.Common).Id +
+                    RelicRewards.Draw(player, "generic", RelicRarity.Common).Model.Id +
                     string.Join("/", shop.RelicEntries.Select(e => e.Model!.Id));
             }
             var expectedRewards = Rewards();

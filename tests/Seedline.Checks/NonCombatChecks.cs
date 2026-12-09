@@ -480,7 +480,7 @@ public static partial class Checks
         var replacements = (IReadOnlyList<RelicModel>)newProperty.GetValue(trader)!;
         Assert(outgoing.Count == 3 && outgoing.Distinct().Count() == 3 && replacements.Count == 3 &&
             replacements.All(r => traderRewards.RetiredRelics.Contains(r.Id.Entry)), "Relic Trader assigns three owned relics and consumes all replacement offers");
-        Assert(expectedReplacements.SequenceEqual(replacements.Select(RewardEntries.Find)),
+        Assert(expectedReplacements.SequenceEqual(replacements.Select((r, i) => EventRelicDraws.Entry(replacements, i, r))),
             "Relic Trader replacement slots use addressed rarity rolls and Courier tails with original entry addresses");
         var outgoingPairs = outgoing.Select(r => r.Id).ToHashSet();
         var originals = player.Relics.ToArray();
@@ -488,7 +488,7 @@ public static partial class Checks
         using (CardSelectorStack.SetTestSelector(new TestCardSelector()))
             await trader.CurrentOptions[1].Chosen();
         Assert(!player.Relics.Contains(outgoing[1]) && originals.Where(r => r != outgoing[1]).All(player.Relics.Contains) &&
-            player.Relics.Except(originals).Select(r => r.Id).SequenceEqual([replacements[1].Id]) && trader.IsFinished,
+            player.Relics.Except(originals).Select(r => r.Id).SequenceEqual([replacements[1].Id]) && RewardEntries.Find(player.Relics.Except(originals).Single()) == expectedReplacements[1] && trader.IsFinished,
             "Relic Trader's displayed middle choice exchanges only its cached outgoing/replacement pair");
         Assert(ReferenceEquals(outgoing, ownedProperty.GetValue(trader)) && ReferenceEquals(replacements, newProperty.GetValue(trader)) &&
             retiredOffers.SetEquals(traderRewards.RetiredRelics), "Relic Trader keeps both offer caches and generates no extra replacement on choice");

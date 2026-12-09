@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -22,8 +24,46 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    // Check against the public factory surface, not the production wrapper registry. A new
+    // non-adjacent consumer needs a decision about where it stores the draw until conversion.
+    private static void CheckRewardFactoryCoverage()
+    {
+        var factories = typeof(RelicFactory).GetMethods().Where(m => m.Name.StartsWith("PullNextRelic", StringComparison.Ordinal))
+            .Concat(typeof(PotionFactory).GetMethods().Where(m => m.Name.StartsWith("CreateRandomPotion", StringComparison.Ordinal) &&
+                m.Name.EndsWith("OutOfCombat", StringComparison.Ordinal))).ToHashSet();
+        var exceptions = new HashSet<MethodBase>
+        {
+            AccessTools.PropertyGetter(typeof(RelicTrader), "NewRelics"),
+            RewardPatches.AsyncMethod(typeof(AlchemicalCoffer), "AfterObtained"),
+            RewardPatches.AsyncMethod(typeof(PhialHolster), "AfterObtained")
+        };
+        var seen = new HashSet<MethodInfo>();
+        foreach (var caller in RewardMaterialization.CallersOf(factories))
+        {
+            var calls = PatchProcessor.GetOriginalInstructions(caller).Where(c => c.operand is MethodInfo method && c.Calls(method) && factories.Contains(method))
+                .Select(c => (MethodInfo)c.operand).ToArray();
+            seen.UnionWith(calls);
+            if (calls.Length == 0 || caller.DeclaringType == typeof(RelicFactory) || caller.DeclaringType == typeof(PotionFactory) || exceptions.Remove(caller))
+                continue;
+            var rewritten = PatchProcessor.GetCurrentInstructions(caller);
+            foreach (var factory in calls.Distinct())
+                Assert(!rewritten.Any(c => c.Calls(factory)),
+                    $"reward factory coverage: {caller.DeclaringType}.{caller.Name} hands off every {factory.Name} result");
+        }
+        Assert(seen.SetEquals(factories) && exceptions.Count == 0, "all stock reward factory overloads and separately handled consumers were inspected");
+
+        var draw = AccessTools.Method(typeof(RelicFactory), nameof(RelicFactory.PullNextRelicForRewardFromFront));
+        var copy = AccessTools.Method(typeof(RelicModel), nameof(RelicModel.ToMutable));
+        var join = new DynamicMethod("reward join", typeof(void), Type.EmptyTypes).GetILGenerator().DefineLabel();
+        // The other arm supplies a fixed canonical relic to the very same conversion.
+        CodeInstruction[] merged = [new(OpCodes.Br, join), new(OpCodes.Call, draw), new CodeInstruction(OpCodes.Callvirt, copy).WithLabels(join)];
+        var safe = RewardMaterialization.Transpiler(merged, draw).ToArray();
+        Assert(safe[1].Calls(draw) && safe[2].Calls(copy), "a shared branch target keeps vanilla conversion for both sources");
+    }
+
     private static async Task CheckRewardSupplies()
     {
+        CheckRewardFactoryCoverage();
         var previous = TestMode.IsOn;
         TestMode.IsOn = true;
         try
@@ -68,6 +108,9 @@ public static partial class Checks
             Assert(HasAllocatedEntry(reward.Relic!) &&
                 state.Random.Position(RandomAddress.For("relic rarity", "generic")) == beforeShop + 1,
                 "relic reward population preserves its supply entry and advances generic rarity once");
+            var unrelatedRelic = reward.Relic!.CanonicalInstance.ToMutable();
+            Assert(RewardEntries.Find(unrelatedRelic) == null && RewardEntries.Find(RelicModel.FromSerializable(unrelatedRelic.ToSerializable())) == null,
+                "an unrelated or restored relic of the reward's type does not inherit its draw");
             var costs = shop.AllEntries.Select(e => e.Cost).ToArray();
             foreach (var entry in shop.AllEntries.Where(e => e is not MerchantCardRemovalEntry))
                 entry.CalcCost();
@@ -93,7 +136,7 @@ public static partial class Checks
             var factory = AccessTools.Method(typeof(PotionFactory), nameof(PotionFactory.CreateRandomPotionOutOfCombat));
             var direct = (PotionModel)factory.Invoke(null, [player, player.PlayerRng.Rewards, null])!;
             var expected = direct.Id;
-            Assert(RewardEntries.Find(direct)?.Address == RandomAddress.For("potion identity", "generic", direct.Rarity.ToString()).At(0).Key &&
+            Assert(ReferenceEquals(direct, ModelDb.GetById<PotionModel>(direct.Id)) && RewardEntries.Find(direct) == null &&
                 state.Random.Position(RandomAddress.For("potion rarity", "generic", "standard")) == 1 &&
                 vanillaRewards.Equals(player.PlayerRng.Rewards.ToSerializable()), "direct single-potion calls consume one generic draw and no vanilla RNG");
             var relic = RelicFactory.PullNextRelicForRewardFromFront(player).Id;
@@ -144,6 +187,23 @@ public static partial class Checks
             Assert(state.Random.Position(RandomAddress.For("potion rarity", "generic", "standard")) == failedGrant &&
                 NextByRarity(state.Rewards).SequenceEqual(nextEntries),
                 "Sozu-blocked direct potion grants preserve rarity and identity progression");
+            var failedId = (string?)LastDecisionRecord("potion-grant-result")["data"]!["identity"];
+            var failedType = PotionFactory.GetPotionOptions(player).Single(p => p.Id.Entry == failedId);
+            Assert(RewardEntries.Find(failedType.ToMutable()) == null, "a refused grant leaves no provenance for the next clone");
+
+            var fire = ModelDb.Potion<FirePotion>();
+            var firstDraw = PotionRewards.Draw(player, "generic", [fire], fire.Rarity);
+            var secondDraw = PotionRewards.Draw(player, "generic", [fire], fire.Rarity);
+            var ambiguous = RewardDraw<PotionModel>.FromFactory(() => { firstDraw.Publish(); return secondDraw.Publish(); });
+            Assert(ambiguous.Model == fire && ambiguous.Entry == null, "a factory returning one of two indistinguishable draws supplies no origin");
+            var unrelated = fire.ToMutable();
+            var secondBottle = secondDraw.Materialize();
+            var firstBottle = firstDraw.Materialize();
+            Assert(firstDraw.Entry != null && secondDraw.Entry != null && firstDraw.Entry != secondDraw.Entry &&
+                firstDraw.Model == fire && secondDraw.Model == fire && firstBottle != secondBottle &&
+                RewardEntries.Find(firstBottle) == firstDraw.Entry && RewardEntries.Find(secondBottle) == secondDraw.Entry &&
+                RewardEntries.Find(unrelated) == null && RewardEntries.Find(PotionModel.FromSerializable(unrelated.ToSerializable(0))) == null,
+                "two same-ID potion draws materialized in reverse keep their own origins without tagging independent or restored bottles");
 
             RunManager.Instance.CleanUp();
             run = StartGoldRun();
@@ -188,9 +248,9 @@ public static partial class Checks
                 if (i == 0)
                     Assert((string?)LastDecisionRecord("relic-reward")["data"]!["advancement"] == "remove",
                         "ordinary relic diagnostics describe actual removal rather than the optional request flag");
-                if (drawn is Circlet)
+                if (drawn.Model is Circlet)
                     break;
-                identities.Add(drawn.Id);
+                identities.Add(drawn.Model.Id);
             }
             Assert(identities.Count == 96 && identities.Distinct().Count() == 96,
                 "generic draws expose every eligible ordinary relic once across borrowing and rarity fallback");
@@ -213,8 +273,8 @@ public static partial class Checks
                     supplies.Supply(RelicRewards.Address(donor, RelicRarity.Common)).Positions.AsEnumerable().Reverse()
                         .Select(p => p.Entry!).Where(e => allowed.Contains(e.Identity)).Take(2)).ToArray();
                 var wanted = donorTails.Select(e => e.Identity).ToHashSet();
-                var borrowed = donorTails.Select(_ => RewardEntries.Find(RelicRewards.Draw(player, source, RelicRarity.Common,
-                    r => wanted.Contains(r.Id.Entry)))).ToArray();
+                var borrowed = donorTails.Select(_ => RelicRewards.Draw(player, source, RelicRarity.Common,
+                    r => wanted.Contains(r.Id.Entry)).Entry).ToArray();
                 Assert(donorTails.Length == 4 && borrowed.SequenceEqual(donorTails),
                     $"{source} borrows eligible tails from {firstDonor} before {secondDonor}, retaining donor entry addresses");
             }
@@ -235,7 +295,7 @@ public static partial class Checks
             var run = StartGoldRun();
             var player = run.Players[0];
             var count = RelicRewards.Pool(player).Count(r => r.Rarity == requested);
-            var consumed = Enumerable.Range(0, count).Select(_ => RelicRewards.Draw(player, "generic", requested)).ToArray();
+            var consumed = Enumerable.Range(0, count).Select(_ => RelicRewards.Draw(player, "generic", requested).Model).ToArray();
             Assert(consumed.All(r => r.Rarity == requested) && consumed.Select(r => r.Id).Distinct().Count() == count &&
                 consumed.All(r => player.Relics.All(owned => owned.Id != r.Id)),
                 $"{requested}: depletion fixture consumes every identity while leaving the relics unowned");
@@ -245,7 +305,7 @@ public static partial class Checks
             var state = RunCheckpoints.Require(run);
             var rarityAddress = RandomAddress.For("relic rarity", "generic");
             var before = state.Random.Position(rarityAddress);
-            var offered = RelicRewards.Draw(player, "generic", requested, chest: true);
+            var offered = RelicRewards.Draw(player, "generic", requested, chest: true).Model;
             Assert(fallback == RelicRarity.None ? vanilla is Circlet && offered is Circlet :
                 vanilla.Rarity == fallback && offered.Rarity == fallback,
                 $"{requested}: depleted chests preserve vanilla single-player rarity fallback");
@@ -272,10 +332,10 @@ public static partial class Checks
 
                 var offered = RelicRewards.Draw(player, "generic", branch == 0 ? delivered : requested, chest: true, chestOrdinal: 7);
                 var state = RunCheckpoints.Require(run);
-                var marker = state.Rewards.Supply(RelicRewards.Address("generic", delivered)).Positions.Single(p => p.Carried?.Identity == offered.Id.Entry);
-                Assert(offered.Rarity == delivered && marker.Remaining > 0,
+                var marker = state.Rewards.Supply(RelicRewards.Address("generic", delivered)).Positions.Single(p => p.Carried?.Identity == offered.Model.Id.Entry);
+                Assert(offered.Model.Rarity == delivered && marker.Remaining > 0,
                     $"{requested} to {delivered}: chest fixture has a positive marker lifetime");
-                var actual = RewardEntries.Find(offered) + JsonSerializer.Serialize(state.Rewards);
+                var actual = offered.Entry + JsonSerializer.Serialize(state.Rewards);
                 if (branch == 0)
                     expected = actual;
                 else
@@ -342,7 +402,7 @@ public static partial class Checks
                     });
                 var result = RelicRewards.Draw(player, mismatched ? "shop" : "Courier", rarity,
                     mismatched ? r => r.IsAllowedInShops : null, tail: !mismatched);
-                Assert(result.Id == eligible.Id && RewardEntries.Find(result) == carried && generic.Positions.Count == 0 &&
+                Assert(result.Model.Id == eligible.Id && result.Entry == carried && generic.Positions.Count == 0 &&
                     (rarity != RelicRarity.Common || higher.Positions.Count == 1) &&
                     (string?)LastDecisionRecord("relic-reward")["data"]!["advancement"] == "carried fallback",
                     $"{rarity}/{mismatched}: carried fallback claims and removes an eligible chest marker before rarity fallback or Circlet");
@@ -385,7 +445,7 @@ public static partial class Checks
                 $"{source.Id.Entry}: a skipped potion offer commits uniform generic generation and preserves vanilla reward RNG");
             var first = RewardEntries.Find(offered!);
             var next = PotionRewards.Draw(player, "generic", PotionFactory.GetPotionOptions(player), uniform: true);
-            var actual = first + ":" + RewardEntries.Find(next) + JsonSerializer.Serialize(state.Rewards);
+            var actual = first + ":" + next.Entry + JsonSerializer.Serialize(state.Rewards);
             if (expected == null)
                 expected = actual;
             else
