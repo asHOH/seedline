@@ -65,8 +65,12 @@ internal static class SpoilsMaps
             if (run.CurrentActIndex != 1 || RunScope.Bypasses(run))
                 return new Rng(seed, vanillaName);
             var reference = new ReferenceRng(seed);
+            // History supplies its own Ascension counts. Both generators must still consume their count rolls.
+            if (counts is HistoryMapCounts) run.Act.GetMapPointTypes(reference);
             _ = new StandardActMap(reference, run.Act, false, false, mapPointTypeCountsOverride: counts, enablePruning: false);
-            return new PathRng(seed, run.Rng.StringSeed, reference.Passes);
+            var path = new PathRng(seed, run.Rng.StringSeed, reference.Passes);
+            if (counts is HistoryMapCounts) run.Act.GetMapPointTypes(path);
+            return path;
         }
 
         private static void PruneAndRepair(MapPoint?[,] grid, HashSet<MapPoint> starts, ActMap map, MapPointTypeCounts counts,

@@ -312,6 +312,82 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks" or "act-map-extra-boss" or "act-map-modifiers")
+            {
+                int[] acts = scenario switch
+                {
+                    "act-map-extra-boss" => [2, 2],
+                    "act-map-modifiers" => [0, 1],
+                    "act-map-underdocks" => [0],
+                    _ => [0, 1, 2]
+                };
+                for (var pass = 0; pass < acts.Length; pass++)
+                {
+                    var act = acts[pass];
+                    var swapped = scenario == "act-map-extra-boss" && pass == 1;
+                    if (swapped)
+                    {
+                        Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").EmitSignal(Button.SignalName.Pressed);
+                        await WaitForComparison(screen);
+                    }
+                    var actName = act switch { 0 when scenario == "act-map-underdocks" => "underdocks", 0 => "overgrowth", 1 => "hive", _ => "glory" };
+                    var title = (Control)screen.FindChild($"ActTitle{act}", true, false);
+                    await Hover(title, $"act-map-{actName}{(swapped ? "-swapped" : "")}");
+                    var map = screen.GetNode<Control>("ActMapPreview");
+                    Check(map.IsVisibleInTree() && screen.GetGlobalRect().Encloses(map.GetGlobalRect()),
+                        $"act {act + 1} map fits inside comparison");
+                    Check(Mathf.IsEqualApprox(map.Scale.X, 1.25f), "full-size preview enlarged by 25%");
+                    var split = scenario == "act-map" && act == 1;
+                    var sheetCount = split ? 2 : 1;
+                    Check(map.Size.X == 308 * sheetCount, $"{actName} shows {sheetCount} full map sheet(s)");
+                    using var rendered = PointerViewport.GetTexture().GetImage();
+                    var pixels = rendered.GetSize() / PointerViewport.GetVisibleRect().Size;
+                    var rect = map.GetGlobalRect();
+                    // A fixed backdrop distinguishes clipped pixels from moving UI behind the preview.
+                    var backdrop = new ColorRect { Color = Colors.Magenta, MouseFilter = Control.MouseFilterEnum.Ignore };
+                    map.AddSibling(backdrop);
+                    map.MoveToFront();
+                    backdrop.GlobalPosition = rect.Position;
+                    backdrop.Size = rect.Size;
+                    await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    using var backed = PointerViewport.GetTexture().GetImage();
+                    backdrop.QueueFree();
+                    for (var sheet = 0; sheet < sheetCount; sheet++)
+                    {
+                        var origin = rect.Position + new Vector2(rect.Size.X * sheet / sheetCount, 0);
+                        var sheetSize = new Vector2(rect.Size.X / sheetCount, rect.Size.Y);
+                        foreach (var corner in new[] { Vector2.Zero, Vector2.Right, Vector2.Down, Vector2.One })
+                        {
+                            var xy = (Vector2I)((origin + corner * sheetSize + (Vector2.One - 2 * corner) * 2) * pixels);
+                            Check(backed.GetPixelv(xy) == Colors.Magenta, "rounded map corner reveals the comparison underneath");
+                        }
+                    }
+                    // Unobstructed edge midpoints in the fixture maps, measured up from the bottom.
+                    const string gold = "dfbb72", blue = "82cbd8", green = "94ce90";
+                    var betweenBosses = map.Size.Y - 45;
+                    (int X, float AboveBottom, string Ink)[] samples = (scenario, act) switch
+                    {
+                        ("act-map-modifiers", _) => [(172, 23, green)], // Outer edge of the shared Ancient disc.
+                        ("act-map-extra-boss", _) => [(111, 42, green), (154, betweenBosses, swapped ? blue : gold)],
+                        ("act-map", 0) => [(132, 41, green)],
+                        ("act-map", 1) => [(132, 42, gold), (462, 39, blue)],
+                        ("act-map", 2) => [(219, 42, gold), (111, 42, blue), (154, betweenBosses, green)],
+                        (_, 0) => [(197, 41, green), (241, 139, gold), (284, 139, blue)],
+                        (_, 1) => [(89, 42, gold), (176, 42, blue), (67, 386, green)],
+                        _ => [(132, 42, green), (284, 283, gold), (89, 249, blue)]
+                    };
+                    foreach (var (x, aboveBottom, ink) in samples)
+                    {
+                        var local = new Vector2(x, map.Size.Y - aboveBottom);
+                        var pixel = (Vector2I)((map.GetGlobalTransform() * local) * pixels);
+                        var actual = rendered.GetPixelv(pixel);
+                        Check(actual.IsEqualApprox(new Color(ink)), $"{actName} route ink at {local} uses {ink}, got {actual.ToHtml(false)}");
+                    }
+                    Move(new(20, 20)); await Delay(.2);
+                    Check(!map.IsVisibleInTree(), "leaving the act title hides its map");
+                }
+                await Finish(history); return;
+            }
             if (scenario == "history-picker-modes")
             {
                 var dread = Local("Dread", "恐惧", "恐懼");

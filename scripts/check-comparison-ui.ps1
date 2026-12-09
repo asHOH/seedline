@@ -119,6 +119,31 @@ if ($Scenario -eq 'discovery-sparse') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -eq 'act-map-modifiers') {
+    # Hunter changes the branches. Keep the known start of each route and exercise Hunter + Spoils in Act 2.
+    foreach ($file in $inspectionFixtures) {
+        $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
+        $history.modifiers = @(@{ id = 'MODIFIER.BIG_GAME_HUNTER' })
+        $history.players[0].deck += @{ id = 'CARD.SPOILS_MAP' }
+        foreach ($environment in $history.seedline_comparison.environments) { $environment.seedline_version = '0.1.15' }
+        $coords = $history.seedline_comparison.map_coords
+        $points = $history.map_point_history
+        # A console event can append a second room at the same coordinates without traveling.
+        $history.map_point_history = @(@($points[0][0], $points[0][0]), @(,$points[1][0]))
+        $history.seedline_comparison.map_coords = @(@($coords[0][0], $coords[0][0]), @(,$coords[1][0]))
+        $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file.FullName
+    }
+}
+if ($Scenario -eq 'act-map-underdocks') {
+    # The two opening acts have identical seeded topology. Substitute only the act and boss artwork in the disposable pair.
+    foreach ($file in $inspectionFixtures) {
+        $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
+        $history.acts[0] = 'ACT.UNDERDOCKS'
+        $history.map_point_history[0][-1].rooms[0].model_id = 'ENCOUNTER.WATERFALL_GIANT_BOSS'
+        $history.map_point_history[0][-1].rooms[0].monster_ids = @('MONSTER.WATERFALL_GIANT')
+        $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file.FullName
+    }
+}
 if ($Scenario -eq 'discovery-same-start') {
     $newer, $older = $inspectionFixtures | Sort-Object Name -Descending
     $imported = Get-Content -Raw -LiteralPath $older.FullName | ConvertFrom-Json -AsHashtable
