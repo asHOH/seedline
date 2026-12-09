@@ -21,9 +21,12 @@ public static partial class Probe
         await Delay(2);
         var inspect = history.GetNode<NConfirmButton>("CompareSeedlineRuns");
         var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
+        var hint = replay.GetNode<Control>("LockedHint");
+        bool AtRest() => replay.Scale.IsEqualApprox(Vector2.One) && replay.GetNode<Control>("Outline").Modulate.A == 0 &&
+            replay.GetNode<Control>("Image").Modulate.IsEqualApprox(Colors.White);
         if (manual)
         {
-            replay.GrabFocus(); // Control focus within the scene, not OS window focus.
+            hint.GrabFocus(); // Control focus within the scene, not OS window focus.
             File.WriteAllText(Path.Combine(root, "inspection.ready"), "Run History with blocked Play again focused.");
             return;
         }
@@ -51,14 +54,28 @@ public static partial class Probe
             await Press(Down); // The first direction switches input mode and selects the game's default control.
             inspect.GrabFocus();
             await Press(Down);
-            Check(replay.HasFocus() && HasTip(), $"{(controller ? "D-pad" : "Keyboard")} Down from Inspect focuses blocked replay and shows the native reason (mode={NControllerManager.Instance!.InputType}, focus={Tree.Root.GuiGetFocusOwner()?.Name})");
+            Check(hint.HasFocus(), $"{(controller ? "D-pad" : "Keyboard")} Down from Inspect focuses the lock hint (focus={Tree.Root.GuiGetFocusOwner()?.Name})");
+            Check(HasTip(), "focused replay shows the lock reason");
+            Check(AtRest(), $"focused replay stays at rest (scale={replay.Scale}, outline={replay.GetNode<Control>("Outline").Modulate}, image={replay.GetNode<Control>("Image").Modulate})");
         }
         foreach (var down in new[] { true, false })
             Tree.Root.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
         inspect.GrabFocus();
         await Delay(.2);
         Check(!HasTip(), "leaving blocked replay dismisses its native tip");
-        Click(replay.GetGlobalRect().GetCenter());
+        Click(new(20, 20)); // Switch back from directional navigation before testing mouse hover alone.
+        var point = replay.GetGlobalRect().GetCenter();
+        Move(point);
+        await Delay(.2);
+        Check(HasTip(), $"hovering a locked replay shows the lock reason (hover={PointerViewport.GuiGetHoveredControl()?.GetPath()}, hint={hint.GetGlobalRect()}, point={point})");
+        Check(AtRest(), "hovering a locked replay leaves its size, outline and image unchanged");
+        foreach (var down in new[] { true, false })
+        {
+            PointerViewport.PushInput(new InputEventMouseButton { Position = point, GlobalPosition = point,
+                ButtonIndex = MouseButton.Left, Pressed = down }, true);
+            await Delay(.15);
+            Check(AtRest(), $"locked replay has no {(down ? "press" : "release")} animation");
+        }
         await Delay(1.2);
         Check(history.IsVisibleInTree() && NRun.Instance == null && SaveManager.Instance.HasRunSave && HasTip(),
             "mouse hover shows the same reason and neither Select nor click starts a replay");

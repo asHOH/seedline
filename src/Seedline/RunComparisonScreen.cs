@@ -1365,15 +1365,11 @@ internal sealed partial class RunComparisonScreen
             caption.Position = new(replay.Size.X - guideFromRight - caption.Size.X / 2, 0);
             AddRebootArt(replay.GetNode<TextureRect>("Image"), replay.Size.X - 34);
 
-            // Disabling the native banner slides it away. Keep it focusable; Start guards the save.
-            replay.Focused += _ =>
-            {
-                if (SaveManager.Instance.HasRunSave)
-                    NHoverTipSet.CreateAndShow(replay, new HoverTip(
-                        new MegaCrit.Sts2.Core.Localization.LocString("main_menu_ui", "CHARACTER_SELECT.locked.title"),
-                        Comparison("Finish your current run before playing again.")), HoverTipAlignment.Left);
-            };
-            replay.Unfocused += _ => NHoverTipSet.Remove(replay);
+            // Disabling the native banner slides it away. Let the hint take input while it stays on screen.
+            var hint = new LockedReplayHint { Name = "LockedHint", Visible = false,
+                FocusMode = Control.FocusModeEnum.All, AccessibilityName = replay.AccessibilityName };
+            replay.AddChild(hint);
+            hint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
                 if (!catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
@@ -1389,6 +1385,15 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NRunHistory, Catalog> catalogs = new();
+
+    private sealed partial class LockedReplayHint : NClickableControl
+    {
+        public LockedReplayHint() => Ready += ConnectSignals;
+        protected override void OnFocus() => NHoverTipSet.CreateAndShow(this, new HoverTip(
+            new MegaCrit.Sts2.Core.Localization.LocString("main_menu_ui", "CHARACTER_SELECT.locked.title"),
+            Comparison("Finish your current run before playing again.")), HoverTipAlignment.Left);
+        protected override void OnUnfocus() => NHoverTipSet.Remove(this);
+    }
 
     [HarmonyPatch(typeof(NRunHistory), "RefreshAndSelectRun")]
     private static class SelectedHistory
@@ -1408,6 +1413,9 @@ internal sealed partial class RunComparisonScreen
             replay.SetEnabled(replay.Visible);
             var blocked = replay.Visible && SaveManager.Instance.HasRunSave;
             replay.Modulate = blocked ? new Color(.6f, .6f, .6f) : Colors.White;
+            replay.MouseFilter = blocked ? Control.MouseFilterEnum.Ignore : Control.MouseFilterEnum.Stop;
+            replay.FocusMode = replay.Visible && !blocked ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
+            replay.GetNode<LockedReplayHint>("LockedHint").Visible = blocked;
             catalogs.GetValue(__instance, _ => new()).Selected = selected;
         }
     }
