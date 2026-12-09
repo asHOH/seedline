@@ -183,7 +183,7 @@ public static partial class Probe
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
             if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
             if (scenario == "blocked-replay") { await CheckBlockedReplay(false); return; }
-            if (scenario is "run-end-victory" or "run-end-defeat" or "run-end-disabled") { await CheckRunEnd(scenario, false); return; }
+            if (scenario is "run-end-victory" or "run-end-defeat" or "run-end-disabled" or "run-end-floor-one") { await CheckRunEnd(scenario, false); return; }
             if (scenario == "live-partner-resume") { await CheckPartnerResume(false); return; }
             if (scenario is "live-map" or "live-landmarks" or "live-grant") { await CheckLiveMap(before, false, scenario); return; }
             if (scenario == "live-map-act2") { await CheckActTwoMap(false); return; }

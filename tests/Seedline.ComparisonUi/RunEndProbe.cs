@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using Seedline;
@@ -24,7 +25,8 @@ public static partial class Probe
         NMapScreen.Instance!.Close(false);
         var manager = RunManager.Instance;
         var run = manager.DebugOnlyGetState()!;
-        await manager.EnterMapCoord(run.Map.StartingMapPoint.Children.First().coord);
+        if (scenario != "run-end-floor-one")
+            await manager.EnterMapCoord(run.Map.StartingMapPoint.Children.First().coord);
         if (scenario == "run-end-defeat") await CreatureCmd.Kill(run.Players[0].Creature);
         else await manager.WinRun();
 
@@ -42,6 +44,13 @@ public static partial class Probe
         await Delay(.7);
         Check(back.IsVisibleInTree(), "result summary ready to leave");
         var entry = result.FindChild("CompareSeedlineRuns", true, false) as NGameOverContinueButton;
+        if (scenario == "run-end-floor-one")
+        {
+            Check(manager.History!.MapPointHistory.Sum(act => act.Count) == 1 && entry == null,
+                "ending the compared run on floor 1 offers no Compare button");
+            await CheckFloorOneHistory(manager.History, manual);
+            return;
+        }
         if (scenario == "run-end-disabled")
             Check(entry == null, "no result entry after turning Compare off");
         else
@@ -76,5 +85,89 @@ public static partial class Probe
         }
         Write("passed");
         Tree.Quit();
+    }
+
+    private static async Task CheckFloorOneHistory(RunHistory source, bool manual)
+    {
+        var game = NGame.Instance!;
+        await game.ReturnToMainMenuAfterRun();
+        while (game.Transition.InTransition) await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        var history = game.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
+        await Delay(2);
+        var inspect = history.GetNode<NConfirmButton>("CompareSeedlineRuns");
+        var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
+        Check(!inspect.IsVisibleInTree() && !inspect.IsEnabled && replay.IsVisibleInTree() && replay.IsEnabled,
+            "floor-1 history keeps Play again without Inspect / compare");
+        if (!manual)
+        {
+            await Screenshot("floor-one-history");
+            await CheckFloorOneHistoryPickers(history, inspect, source);
+            Click(replay.GetGlobalRect().GetCenter());
+        }
+        else replay.ForceClick();
+
+        var timeout = System.Diagnostics.Stopwatch.StartNew();
+        while ((NMapScreen.Instance == null || RunManager.Instance.DebugOnlyGetState()?.CurrentRoom == null ||
+            game.Transition.InTransition) && timeout.Elapsed.TotalSeconds < 45)
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        var run = RunManager.Instance.DebugOnlyGetState()!;
+        Check(run.IsCustomGame && RunCheckpoints.Require(run).ExplicitSeed && run.Rng.StringSeed == source.Seed,
+            "Play again starts the original seed under seeded-run progression rules");
+        var (picker, _) = await OpenRouteSettings();
+        var runId = RunCheckpoints.Require(run).RunId;
+        Check(LiveMapComparison.ActivePartner == null && !CompareToggle(picker).IsTicked && !picker.Visible &&
+            LiveMapPreference.Read(runId) == null, "floor-1 replay starts without a partner or a pinned source");
+        if (manual)
+        {
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Replayed floor-1 seed with Compare off.");
+            return;
+        }
+        await Screenshot("floor-one-replay");
+
+        // Older versions could save the floor-1 record as both the selected partner and replay source.
+        await game.ReturnToMainMenu();
+        var stale = LiveHistoryId.From(source.StartTime, null);
+        new LiveMapPreference(runId, stale, stale, false).Write();
+        await ContinueSavedRun();
+        (picker, _) = await OpenRouteSettings();
+        Check(LiveMapComparison.ActivePartner == null && !CompareToggle(picker).IsTicked,
+            "Continue does not restore an ineligible partner");
+        CompareToggle(picker).ForceToggleTick();
+        picker.EmitSignal(Button.SignalName.Pressed);
+        Check(picker.Rows.GetChildCount() == 2 && LiveMapPreference.Read(runId)?.ReplaySource == null,
+            "enabling Compare offers both eligible partners without re-pinning the floor-1 source");
+        foreach (var i in new[] { 0, 1 })
+        {
+            picker.Choose(i);
+            Check(LiveMapComparison.ActivePartner?.HistoryId.FileName is "1796503033.run" or "1796503236.run",
+                "only eligible histories can be selected as live partners");
+        }
+        Write("passed");
+        Tree.Quit();
+    }
+
+    private static async Task CheckFloorOneHistoryPickers(NRunHistory history, NConfirmButton inspect, RunHistory source)
+    {
+        history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
+        await Delay(.5);
+        inspect.ForceClick();
+        var screen = history.GetNode<Control>("SeedlineComparison");
+        await WaitForComparison(screen);
+        var right = (RunPicker)screen.FindChild("RightRun", true, false)!;
+        var older = SaveManager.Instance.LoadRunHistory("1796503033.run").SaveData!;
+        Check(right.Text == RunComparisonScreen.FormatDate(older), "auto-pair skips the newest floor-1 match");
+        foreach (var picker in Descendants(screen).OfType<RunPicker>())
+        {
+            picker.EmitSignal(Button.SignalName.Pressed);
+            await WaitForComparison(screen);
+            Check(picker.Rows.GetChildCount() == 2 && !picker.Rows.GetChildren().Cast<Button>().Any(row =>
+                row.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(source, showYear: true), StringComparison.Ordinal)),
+                $"{picker.Name} excludes the floor-1 record");
+            picker.Menu.Hide();
+        }
+        screen.GetNode<NBackButton>("CloseComparison").ForceClick();
+        await Delay(.3);
+        history.GetNode<NRunHistoryArrowButton>("RightArrow").ForceClick();
+        await Delay(.5);
     }
 }

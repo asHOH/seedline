@@ -20,7 +20,7 @@ internal sealed partial class RunComparisonScreen
     {
         private static void Postfix(NGameOverScreen __instance, RunHistory ____history, NReturnToMainMenuButton ____mainMenuButton)
         {
-            if (LiveMapComparison.ActivePartner is not { } partner || !CanInspect(____history)) return;
+            if (LiveMapComparison.ActivePartner is not { } partner || !CanCompare(____history)) return;
             var back = ____mainMenuButton;
             var button = new CompareResultButton
             {

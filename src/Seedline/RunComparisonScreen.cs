@@ -100,7 +100,8 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
-    internal static bool CanInspect(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) && RunHistoryLabels.IsSeedline(history);
+    private static bool SupportsHistory(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) && RunHistoryLabels.IsSeedline(history);
+    internal static bool CanCompare(RunHistory history) => SupportsHistory(history) && Floors(history) != 1;
 
     internal static IEnumerable<SavedRun> LocalHistories()
     {
@@ -109,7 +110,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     internal static SavedRun? LoadInspectable(string file) =>
-        SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } history } && CanInspect(history) ? new(history, file: file) : null;
+        SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } history } && CanCompare(history) ? new(history, file: file) : null;
 
     private void Build(int initial, int partner = SingleRun)
     {
@@ -1398,9 +1399,9 @@ internal sealed partial class RunComparisonScreen
             var button = __instance.GetNodeOrNull<NConfirmButton>("CompareSeedlineRuns");
             if (button == null) return;
             if (index < 0 || index >= ____runNames.Count) return;
-            var selected = !____outOfDateVisual.Visible && ____history != null && CanInspect(____history)
+            var selected = !____outOfDateVisual.Visible && ____history != null && SupportsHistory(____history)
                 ? new SavedRun(____history, file: ____runNames[index]) : null;
-            button.Visible = selected != null;
+            button.Visible = selected != null && CanCompare(selected.History);
             button.SetEnabled(button.Visible);
             var replay = __instance.GetNode<NConfirmButton>("ReplaySeedlineRun");
             replay.Visible = selected != null && HistoryReplay.CanReplay(selected.History);

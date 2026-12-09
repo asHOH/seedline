@@ -51,7 +51,7 @@ internal static class HistoryReplay
             var modifiers = h.Modifiers.Select(ModifierModel.FromSerializable).ToList();
             await game.Transition.FadeOut(.8f, player.Character.CharacterSelectTransitionPath);
             var run = await game.StartNewSingleplayerRun(player, true, acts, modifiers, h.Seed, h.GameMode, isCustomGame: true, h.Ascension);
-            LiveMapComparison.SelectReplay(run, h, file);
+            if (RunComparisonScreen.CanCompare(h)) LiveMapComparison.SelectReplay(run, h, file);
         }
         catch (Exception error)
         {

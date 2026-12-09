@@ -47,9 +47,9 @@ internal sealed partial class LiveMapComparison : Control
                 LiveMapPreference.Read(live.RunId) is not { } preference) return;
             var view = ForMap(runState, __instance);
             var setup = view.CurrentSetup();
-            view.replaySource = preference.ReplaySource;
             SavedRun? Load(LiveHistoryId? id) => id == null ? null : view.LoadPartner(id.FileName, setup, id);
             var source = Load(preference.ReplaySource);
+            view.replaySource = source?.HistoryId;
             view.partner = preference.Partner == preference.ReplaySource ? source : Load(preference.Partner);
             view.comparisonEnabled = preference.Enabled && view.partner != null;
             view.showAhead = preference.ShowAhead;

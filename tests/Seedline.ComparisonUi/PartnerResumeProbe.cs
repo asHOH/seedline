@@ -8,6 +8,16 @@ using Seedline;
 
 public static partial class Probe
 {
+    private static async Task ContinueSavedRun()
+    {
+        var game = NGame.Instance!;
+        while (game.Transition.InTransition) await Delay(.1);
+        game.MainMenu!.RefreshButtons();
+        await (Task)HarmonyLib.AccessTools.Method(game.MainMenu.GetType(), "OnContinueButtonPressedAsync")
+            .Invoke(game.MainMenu, null)!;
+        Check(NRun.Instance != null, "Continue opens the saved run");
+    }
+
     private static async Task CheckPartnerResume(bool manual)
     {
         const long source = 1796503236;
@@ -22,14 +32,6 @@ public static partial class Probe
             if (!manual) { Write("passed"); Tree.Quit(); return; }
         }
 
-        async Task Continue()
-        {
-            while (game.Transition.InTransition) await Delay(.1);
-            game.MainMenu!.RefreshButtons();
-            await (Task)HarmonyLib.AccessTools.Method(game.MainMenu.GetType(), "OnContinueButtonPressedAsync")
-                .Invoke(game.MainMenu, null)!;
-            Check(NRun.Instance != null, "Continue opens the saved run");
-        }
         MapRouteInk? Overlay()
         {
             var map = NMapScreen.Instance!;
@@ -46,7 +48,7 @@ public static partial class Probe
             legacy.Remove("Enabled");
             File.WriteAllText(preferenceFile, legacy.ToJsonString());
         }
-        await Continue();
+        await ContinueSavedRun();
         Check(RunManager.Instance.DebugOnlyGetState()!.IsCustomGame &&
             NRun.Instance!.GlobalUi.TopBar.GetNode<Control>("%AchievementLock").IsVisibleInTree(),
             "Continue restores the replay with the vanilla progression lock visible");
@@ -63,7 +65,7 @@ public static partial class Probe
         if (manual)
         {
             await game.ReturnToMainMenu();
-            await Continue();
+            await ContinueSavedRun();
             Check(Overlay()?.Marks.Count > 1, "restored route visible for inspection");
             File.WriteAllText(Path.Combine(root, "inspection.ready"), "Continued run with its partner route and Show ahead restored.");
             return;
@@ -80,7 +82,7 @@ public static partial class Probe
             File.WriteAllText(Path.Combine(library, $"{source + i}.run"), filler.ToJsonString());
         }
         await game.ReturnToMainMenu();
-        await Continue();
+        await ContinueSavedRun();
         Check(Overlay()?.Marks.Count > 1, "manually selected partner and Show ahead survive immediate quit");
         (picker, ahead) = await OpenRouteSettings();
         picker.EmitSignal(Button.SignalName.Pressed);
@@ -89,7 +91,7 @@ public static partial class Probe
         CompareToggle(picker).ForceToggleTick();
         Check(!picker.Menu.Visible, "disabling comparison closes an open partner list");
         await game.ReturnToMainMenu();
-        await Continue();
+        await ContinueSavedRun();
         Check(Overlay() == null, "explicit Off survives Continue without reselecting the source");
         (picker, ahead) = await OpenRouteSettings();
         Check(!CompareToggle(picker).IsTicked && !picker.Visible && !ahead.Visible, "comparison stays collapsed after Continue");
@@ -102,7 +104,7 @@ public static partial class Probe
         legacyOff.Remove("Enabled");
         legacyOff["Partner"] = null;
         File.WriteAllText(preferenceFile, legacyOff.ToJsonString());
-        await Continue();
+        await ContinueSavedRun();
         Check(Overlay() == null, "legacy Off does not reselect its available replay source");
         (picker, ahead) = await OpenRouteSettings();
         Check(!CompareToggle(picker).IsTicked && !picker.Visible && !ahead.Visible, "legacy Off keeps Compare collapsed");
@@ -114,13 +116,13 @@ public static partial class Probe
         File.Move(sourceFile, sourceFile + ".hidden");
         try
         {
-            await Continue();
+            await ContinueSavedRun();
             Check(Overlay() == null, "a missing history does not block Continue");
         }
         finally { File.Move(sourceFile + ".hidden", sourceFile); }
         await game.ReturnToMainMenu();
         File.WriteAllText(preferenceFile, "{");
-        await Continue();
+        await ContinueSavedRun();
         Check(Overlay() == null, "an unreadable preference does not block Continue");
         Write("passed");
         Tree.Quit();

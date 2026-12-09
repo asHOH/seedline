@@ -40,11 +40,11 @@ For manual installation, download `Seedline-<version>.zip` from the [latest rele
 
 ## Run history
 
-In **Run History**, open a completed Seedline run and choose **Inspect / compare**. Use the right selector to change partners or choose **Single run** to inspect the left run alone. Click on a floor to see the deck and relics on entry. Older histories may lack floor details.
+In **Run History**, open a completed Seedline run and choose **Inspect / compare**. Runs ending on floor 1 are excluded from inspection and comparison, but remain eligible for **Play again** under its usual rules. Use the right selector to change partners or choose **Single run** to inspect the left run alone. Click on a floor to see the deck and relics on entry. Older histories may lack floor details.
 
 Both runs need the same seed, character, custom modifiers and settings, and Ascension group (A0, A1–6 or A7–10). A known game-build mismatch blocks comparison. If the build is unknown for part of either run, you can still compare them with a warning.
 
-Choose **Play again** to replay an eligible run with its route marked on your map. Hover over a marked room to see what happened there. If you enter a seed yourself, turn on **Compare** below the map legend to choose a matching run from your ten most recent runs. Turn on **Full route** to see its remaining route in this act.
+Choose **Play again** to replay the same seed. Unless the run ended on floor 1, its route is marked on your map. Hover over a marked room to see what happened there. If you enter a seed yourself or replay a floor-1 run, turn on **Compare** below the map legend to choose a matching run from your ten most recent runs. Turn on **Full route** to see its remaining route in this act.
 
 For vanilla runs, please use other mods like [SeedReview](https://github.com/938936/Sts2-SeedReview).
 
