@@ -61,6 +61,33 @@ public class RunComparisonDataTests
     }
 
     [Theory]
+    [InlineData("0.1.14", false)]
+    [InlineData("0.1.15", true)]
+    [InlineData("0.2.4", true)]
+    [InlineData("99.0.0", false)]
+    [InlineData("unknown", false)]
+    [InlineData(null, false)]
+    public void SpoilsReconstructionRequiresKnownGeneratorsThroughout(string? version, bool supported)
+    {
+        var records = History()["seedline_comparison"]!.AsObject();
+        records["environments"]![0]!["seedline_version"] = "0.1.15";
+        records["environments"]!.AsArray().Add(new JsonObject { ["seedline_version"] = version });
+        Assert.Equal(supported, RunComparisonData.SupportsSpoilsHistoryLayout(records));
+    }
+
+    [Fact]
+    public void SpoilsReconstructionRequiresCompleteVersionEvidence()
+    {
+        var records = History()["seedline_comparison"]!.AsObject();
+        records["environments"]![0]!["seedline_version"] = "0.1.15";
+        records["complete"] = false;
+        Assert.False(RunComparisonData.SupportsSpoilsHistoryLayout(records));
+        records["complete"] = true;
+        records["environments"] = new JsonArray();
+        Assert.False(RunComparisonData.SupportsSpoilsHistoryLayout(records));
+    }
+
+    [Theory]
     [InlineData("CHARACTER.SILENT", "OTHER", "Choose runs with the same character and seed.")]
     [InlineData("CHARACTER.SILENT", "TEST", "Choose the same character.")]
     [InlineData("CHARACTER.IRONCLAD", "OTHER", "Choose runs with the same seed.")]

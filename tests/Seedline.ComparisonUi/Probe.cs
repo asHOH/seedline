@@ -311,23 +311,37 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
-            if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks")
+            if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks" or "act-map-extra-boss" or "act-map-modifiers")
             {
-                var acts = scenario == "act-map-underdocks" ? new[] { "underdocks" } : ["overgrowth", "hive", "glory"];
-                for (var act = 0; act < acts.Length; act++)
+                int[] acts = scenario switch
                 {
+                    "act-map-extra-boss" => [2, 2],
+                    "act-map-modifiers" => [0, 1],
+                    "act-map-underdocks" => [0],
+                    _ => [0, 1, 2]
+                };
+                for (var pass = 0; pass < acts.Length; pass++)
+                {
+                    var act = acts[pass];
+                    var swapped = scenario == "act-map-extra-boss" && pass == 1;
+                    if (swapped)
+                    {
+                        Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").EmitSignal(Button.SignalName.Pressed);
+                        await WaitForComparison(screen);
+                    }
+                    var actName = act switch { 0 when scenario == "act-map-underdocks" => "underdocks", 0 => "overgrowth", 1 => "hive", _ => "glory" };
                     var title = (Control)screen.FindChild($"ActTitle{act}", true, false);
-                    await Hover(title, $"act-map-{acts[act]}");
+                    await Hover(title, $"act-map-{actName}{(swapped ? "-swapped" : "")}");
                     var map = screen.GetNode<Control>("ActMapPreview");
                     Check(map.IsVisibleInTree() && screen.GetGlobalRect().Encloses(map.GetGlobalRect()),
                         $"act {act + 1} map fits inside comparison");
                     Check(Mathf.IsEqualApprox(map.Scale.X, 1.25f), "full-size preview enlarged by 25%");
                     var split = scenario == "act-map" && act == 1;
-                    Check((map.Size.X > map.Size.Y) == split, "only different layouts need two maps");
+                    var sheetCount = split ? 2 : 1;
+                    Check(map.Size.X == 308 * sheetCount, $"{actName} shows {sheetCount} full map sheet(s)");
                     using var rendered = PointerViewport.GetTexture().GetImage();
                     var pixels = rendered.GetSize() / PointerViewport.GetVisibleRect().Size;
                     var rect = map.GetGlobalRect();
-                    var sheetCount = split ? 2 : 1;
                     // A fixed backdrop distinguishes clipped pixels from moving UI behind the preview.
                     var backdrop = new ColorRect { Color = Colors.Magenta, MouseFilter = Control.MouseFilterEnum.Ignore };
                     map.AddSibling(backdrop);
@@ -347,20 +361,27 @@ public static partial class Probe
                             Check(backed.GetPixelv(xy) == Colors.Magenta, "rounded map corner reveals the comparison underneath");
                         }
                     }
-                    var gold = 0;
-                    var blue = 0;
-                    var green = 0;
-                    for (var y = (int)(rect.Position.Y * pixels.Y); y < rect.End.Y * pixels.Y; y += 2)
-                        for (var x = (int)(rect.Position.X * pixels.X); x < rect.End.X * pixels.X; x += 2)
-                        {
-                            var color = rendered.GetPixel(x, y);
-                            if (color.IsEqualApprox(new Color("dfbb72"))) gold++;
-                            if (color.IsEqualApprox(new Color("82cbd8"))) blue++;
-                            if (color.IsEqualApprox(new Color("94ce90"))) green++;
-                        }
-                    var identical = scenario == "act-map" && act == 0;
-                    Check((gold > 120) == !identical && (blue > 120) == !identical && (green > 120) == !split,
-                        $"{acts[act]} route inks (gold {gold}, blue {blue}, shared green {green})");
+                    // Unobstructed edge midpoints in the fixture maps, measured up from the bottom.
+                    const string gold = "dfbb72", blue = "82cbd8", green = "94ce90";
+                    var betweenBosses = map.Size.Y - 45;
+                    (int X, float AboveBottom, string Ink)[] samples = (scenario, act) switch
+                    {
+                        ("act-map-modifiers", _) => [(172, 23, green)], // Outer edge of the shared Ancient disc.
+                        ("act-map-extra-boss", _) => [(111, 42, green), (154, betweenBosses, swapped ? blue : gold)],
+                        ("act-map", 0) => [(132, 41, green)],
+                        ("act-map", 1) => [(132, 42, gold), (462, 39, blue)],
+                        ("act-map", 2) => [(219, 42, gold), (111, 42, blue), (154, betweenBosses, green)],
+                        (_, 0) => [(197, 41, green), (241, 139, gold), (284, 139, blue)],
+                        (_, 1) => [(89, 42, gold), (176, 42, blue), (67, 386, green)],
+                        _ => [(132, 42, green), (284, 283, gold), (89, 249, blue)]
+                    };
+                    foreach (var (x, aboveBottom, ink) in samples)
+                    {
+                        var local = new Vector2(x, map.Size.Y - aboveBottom);
+                        var pixel = (Vector2I)((map.GetGlobalTransform() * local) * pixels);
+                        var actual = rendered.GetPixelv(pixel);
+                        Check(actual.IsEqualApprox(new Color(ink)), $"{actName} route ink at {local} uses {ink}, got {actual.ToHtml(false)}");
+                    }
                     Move(new(20, 20)); await Delay(.2);
                     Check(!map.IsVisibleInTree(), "leaving the act title hides its map");
                 }

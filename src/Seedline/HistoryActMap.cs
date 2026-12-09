@@ -70,18 +70,25 @@ internal sealed partial class RunComparisonScreen
 
     private sealed partial class ActMiniMap : Control
     {
-        private sealed record Visit(MapCoord At, MapPointType Type, Texture2D? Icon, bool Jump, int Index);
+        private sealed record Visit(MapPointType Type, Texture2D? Icon);
         private sealed class Sheet(ActModel model)
         {
             internal readonly ActModel Model = model;
             internal readonly Dictionary<MapCoord, MapPointType> Nodes = [];
             internal readonly HashSet<(MapCoord From, MapCoord To)> Paths = [];
-            internal readonly List<Visit> Visits = [];
+            internal readonly Dictionary<MapCoord, Visit> Visits = [];
+            internal readonly Dictionary<(MapCoord From, MapCoord To), bool> Steps = [];
+            internal (MapCoord From, MapCoord To)? ExtraBoss;
             internal readonly Dictionary<int, float> RowOffsets = [];
 
             internal float ArrangeRows(Sheet? partner)
             {
-                foreach (var visit in Visits.Concat(partner?.Visits ?? [])) Nodes[visit.At] = visit.Type;
+                if ((ExtraBoss ?? partner?.ExtraBoss) is { } boss)
+                {
+                    Nodes[boss.To] = MapPointType.Boss;
+                    Paths.Add(boss);
+                }
+                foreach (var (at, visit) in Visits.Concat(partner?.Visits ?? [])) Nodes[at] = visit.Type;
                 var last = Math.Max(1, Nodes.Keys.Max(c => c.row));
                 var pitch = (BaseHeight - 2 * EndMargin) / last;
                 // Key each gap by its upper row, so consecutive bosses share one 1.3x gap.
@@ -99,17 +106,9 @@ internal sealed partial class RunComparisonScreen
                 return BaseHeight + pitch * extra.Values.Sum();
             }
 
-            internal Dictionary<(MapCoord From, MapCoord To), bool> Steps()
-            {
-                var steps = new Dictionary<(MapCoord, MapCoord), bool>();
-                foreach (var (last, next) in Visits.Zip(Visits.Skip(1)))
-                    if (next.Index == last.Index + 1 && (last.At.col == Unlocated) == (next.At.col == Unlocated))
-                        steps[(last.At, next.At)] = next.Jump;
-                return steps;
-            }
             internal bool HasLayout;
             internal bool SameLayout(Sheet other) => HasLayout && other.HasLayout && Model.Id == other.Model.Id &&
-                !(Visits.Any(v => v.At.col == Unlocated) && other.Visits.Any(v => v.At.col == Unlocated)) &&
+                !(Visits.Keys.Any(v => v.col == Unlocated) && other.Visits.Keys.Any(v => v.col == Unlocated)) &&
                 Nodes.Count == other.Nodes.Count && Nodes.All(n => other.Nodes.TryGetValue(n.Key, out var type) && n.Value == type) &&
                 Paths.SetEquals(other.Paths);
         }
@@ -175,10 +174,11 @@ internal sealed partial class RunComparisonScreen
             var sheet = new Sheet(model);
             var map = Rebuild(run, act, model);
             int prior = run.History.MapPointHistory.Take(act).Sum(e => e.Count);
+            MapCoord? previous = null;
             for (var i = 0; i < entries.Count; i++)
             {
                 var entry = entries[i];
-                if (entry.Rooms.FirstOrDefault() is not { } room) continue;
+                if (entry.Rooms.FirstOrDefault() is not { } room) { previous = null; continue; }
                 var type = entry.MapPointType;
                 var at = RunComparisonData.Coordinate(run.Json, act, i);
                 // Without recorded coordinates, keep the route in a separate lane rather than guessing branches.
@@ -188,19 +188,23 @@ internal sealed partial class RunComparisonScreen
                 if (at != null && map?.GetPoint(coord)?.PointType != type) map = null;
                 var path = type is MapPointType.Ancient or MapPointType.Boss && room.ModelId != null
                     ? ImageHelper.GetRoomIconPath(type, room.RoomType, room.ModelId) : null;
-                sheet.Visits.Add(new(coord, type, path == null ? null : GD.Load<Texture2D>(path),
-                    RunComparisonData.UsedBootsOnFloor(run.Records, prior + i + 1), i));
+                sheet.Visits[coord] = new(type, path == null ? null : GD.Load<Texture2D>(path));
+                if (previous is { } from && from != coord && (from.col == Unlocated) == (coord.col == Unlocated))
+                    sheet.Steps[(from, coord)] = RunComparisonData.UsedBootsOnFloor(run.Records, prior + i + 1);
+                previous = coord;
             }
             if (sheet.Visits.Count == 0) return null;
             if (map != null)
             {
                 sheet.HasLayout = true;
                 var nodes = map.GetAllMapPoints().Append(map.StartingMapPoint).Append(map.BossMapPoint);
-                if (map.SecondBossMapPoint is { } second) nodes = nodes.Append(second);
+                // A10 appends one boss to the same map; compare the common layout before adding that tail.
+                if (map.SecondBossMapPoint is { } second) sheet.ExtraBoss = (map.BossMapPoint.coord, second.coord);
                 foreach (var node in nodes)
                 {
                     sheet.Nodes[node.coord] = node.PointType;
-                    foreach (var child in node.Children) sheet.Paths.Add((node.coord, child.coord));
+                    foreach (var child in node.Children)
+                        if (child != map.SecondBossMapPoint) sheet.Paths.Add((node.coord, child.coord));
                 }
             }
             return sheet;
@@ -214,6 +218,7 @@ internal sealed partial class RunComparisonScreen
                 RunComparisonData.BuildFromRecords(run.Records).ConflictsWith(new(ModEntry.GameBuild, true, false))) return null;
             if (RunComparisonData.GoldenCompassAct(run.Json) == act) return new GoldenPathActMap(NullRunState.Instance);
             var spoils = RunComparisonData.UsesSpoilsMap(run.Json, act);
+            if (spoils && !RunComparisonData.SupportsSpoilsHistoryLayout(run.Records)) return null;
             var hunter = h.Modifiers.Any(m => m.Id == ModelDb.GetId<BigGameHunter>());
             var seed = new RunRngSet(h.Seed).Seed;
             var rng = new Rng(seed, $"act_{act + 1}_map");
@@ -222,7 +227,7 @@ internal sealed partial class RunComparisonScreen
             RunState? state = null;
             if (spoils || hunter)
             {
-                state = RunState.CreateForNewRun([], h.Acts.Select(id => SaveUtil.ActOrDeprecated(id).ToMutable()).ToList(),
+                state = RunState.CreateForNewRun([Owner(run)], h.Acts.Select(id => SaveUtil.ActOrDeprecated(id).ToMutable()).ToList(),
                     [], h.GameMode, h.IsCustomGame, h.Ascension, h.Seed);
                 state.CurrentActIndex = act;
                 // Big Game Hunter only needs to know whether to include the second boss point.
@@ -252,8 +257,8 @@ internal sealed partial class RunComparisonScreen
                     DrawDashedLine(Center(from), Center(to), sheet.Model.MapUntraveledColor, 1.6f, 4, true, true);
                 Color InkFor(bool first, bool second) => first && second ? SharedInk :
                     first ? (right ? Blue : Gold) : second ? Blue : Colors.White;
-                var firstSteps = sheet.Steps();
-                var secondSteps = partner?.Steps() ?? [];
+                var firstSteps = sheet.Steps;
+                var secondSteps = partner?.Steps ?? [];
                 foreach (var edge in firstSteps.Keys.Union(secondSteps.Keys))
                 {
                     var first = firstSteps.TryGetValue(edge, out var firstJump);
@@ -270,13 +275,11 @@ internal sealed partial class RunComparisonScreen
                     }
                     else DrawLine(from, to, color, RouteWidth, true);
                 }
-                var leftVisits = sheet.Visits.ToDictionary(v => v.At);
-                var rightVisits = partner?.Visits.ToDictionary(v => v.At);
                 foreach (var (coord, type) in nodes)
                 {
                     var center = Center(coord);
-                    var v = leftVisits.GetValueOrDefault(coord);
-                    var p = rightVisits?.GetValueOrDefault(coord);
+                    var v = sheet.Visits.GetValueOrDefault(coord);
+                    var p = partner?.Visits.GetValueOrDefault(coord);
                     var landmark = type is MapPointType.Ancient or MapPointType.Boss;
                     // Normal atlas sprites have transparent margins. Size the artwork separately from its disc.
                     var (iconSize, discRadius) = type switch

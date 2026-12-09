@@ -161,6 +161,17 @@ internal static class RunComparisonData
     internal static bool KnownSchema(JsonObject? records) =>
         records?["schema_version"] is JsonValue schema && schema.TryGetValue<int>(out var version) && version == 1;
 
+    internal static bool SupportsSpoilsHistoryLayout(JsonObject? records)
+    {
+        if (!KnownSchema(records) || records?["complete"] is not JsonValue flag || !flag.TryGetValue<bool>(out var complete) ||
+            !complete || records["environments"] is not JsonArray { Count: > 0 } environments) return false;
+        // Before 0.1.15, Spoils used the vanilla generator. A newer history may use a generator we don't know.
+        var firstAligned = new Version(0, 1, 15);
+        var current = typeof(RunComparisonData).Assembly.GetName().Version!;
+        return environments.All(env => Version.TryParse(ReadString((env as JsonObject)?["seedline_version"]), out var version) &&
+            version.Build >= 0 && version >= firstAligned && version <= current);
+    }
+
     internal static BuildEvidence BuildFromRecords(JsonObject? records)
     {
         if (!KnownSchema(records) || records?["environments"] is not JsonArray { Count: > 0 } environments) return default;
