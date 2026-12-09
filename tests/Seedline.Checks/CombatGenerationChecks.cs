@@ -17,8 +17,46 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static async Task CheckDeferredCombatBatches()
+    {
+        var run = StartGoldRun();
+        var player = run.Players[0];
+        var combat = CombatFixture.CreateActiveCombat(run);
+        var hand = player.PlayerCombatState!.Hand;
+        foreach (var command in new[] { "generated", "pile type", "concrete pile" })
+        {
+            var created = new List<CardModel>();
+            IEnumerable<CardModel> CreateCards()
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    var card = combat.CreateCard<Anger>(player);
+                    created.Add(card);
+                    yield return card;
+                }
+            }
+
+            var before = hand.Cards.Count;
+            var result = command switch
+            {
+                "generated" => await CardPileCmd.AddGeneratedCardsToCombat(CreateCards(), PileType.Hand, player),
+                "pile type" => await CardPileCmd.Add(CreateCards(), PileType.Hand),
+                _ => await CardPileCmd.Add(CreateCards(), hand)
+            };
+            Assert(created.Count == 2 && created.SequenceEqual(result.Select(r => r.cardAdded)) &&
+                created.SequenceEqual(hand.Cards.Skip(before)),
+                $"{command} consumes the deferred factory once and delivers the original instances");
+            Assert(CombatCards.Info(created[0]).CreationBatch == CombatCards.Info(created[1]).CreationBatch &&
+                CombatCards.Info(created[0]).Address != CombatCards.Info(created[1]).Address &&
+                HandEntries.Info(created[0]).Ordinal == HandEntries.Info(created[1]).Ordinal,
+                $"{command} tracks both delivered cards as one batch with distinct occurrences");
+        }
+        RunManager.Instance.CleanUp();
+    }
+
     private static async Task CheckCombatGeneration()
     {
+        await CheckDeferredCombatBatches();
         await CheckCombatGenerationPolicy();
         string? expected = null;
         string? transformed = null;

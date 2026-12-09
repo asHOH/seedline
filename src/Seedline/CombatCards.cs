@@ -69,7 +69,6 @@ internal static class CombatCards
 
     private static void Prepare(Grant current, IEnumerable<CardModel> candidates)
     {
-        if (RunScope.IsBypassed || CharacterCompatibility.IsModdedRun) return;
         var fresh = candidates.Where(c => Find(c) == null && !current.Indices.ContainsKey(c) &&
             !c.HasBeenRemovedFromState && !c.Owner.Creature.IsDead).ToArray();
         IEnumerable<CardModel> ordered = fresh;
@@ -157,16 +156,25 @@ internal static class CombatCards
         private static IEnumerable<MethodBase> TargetMethods() =>
         [AccessTools.Method(typeof(CardPileCmd), nameof(CardPileCmd.AddGeneratedCardsToCombat)),
             AccessTools.Method(typeof(CardPileCmd), nameof(CardPileCmd.Add),
+                [typeof(IEnumerable<CardModel>), typeof(PileType), typeof(CardPilePosition), typeof(AbstractModel), typeof(bool)]),
+            AccessTools.Method(typeof(CardPileCmd), nameof(CardPileCmd.Add),
                 [typeof(IEnumerable<CardModel>), typeof(CardPile), typeof(CardPilePosition), typeof(AbstractModel), typeof(bool), typeof(bool)])];
-        private static void Prefix(IEnumerable<CardModel> cards, object[] __args, out Grant? __state)
+        private static void Prefix(ref IEnumerable<CardModel> cards, object __1, out (Grant?, HandEntries.Batch?) __state)
         {
-            __state = grant.Value;
-            if (__args[1] is CardPile { IsCombatPile: false })
+            __state = (grant.Value, HandEntries.CurrentBatch);
+            var pileType = __1 is CardPile pile ? pile.Type : (PileType)__1;
+            if (!pileType.IsCombatPile() || RunScope.IsBypassed || CharacterCompatibility.IsModdedRun)
                 return;
-            var current = grant.Value ??= new("direct grant");
-            Prepare(current, cards);
+
+            // Enumerating a factory can create cards. Track the same instances the command will add.
+            var candidates = cards as CardModel[] ?? cards.ToArray();
+            cards = candidates;
+            Prepare(grant.Value ??= new("direct grant"), candidates);
+            if (pileType == PileType.Hand)
+                HandEntries.PrepareBatch(candidates);
         }
-        private static void Finalizer(Grant? __state) => grant.Value = __state;
+        private static void Finalizer((Grant?, HandEntries.Batch?) __state) =>
+            (grant.Value, HandEntries.CurrentBatch) = __state;
     }
 
     [HarmonyPatch]

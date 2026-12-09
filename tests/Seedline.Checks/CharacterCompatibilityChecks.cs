@@ -143,6 +143,21 @@ public static partial class Checks
                 shuffleRng.ToSerializable().Equals(run.Rng.Shuffle.ToSerializable()) && scope.Random.Position(scope.For("shuffle")) == 0 &&
                 pcs.DrawPile.Cards.All(c => CombatCards.Find(c) == null),
                 "modded-character opening uses vanilla shuffle and skips combat-card state/ranking");
+            var helloWorld = (HelloWorldPower)ModelDb.Power<HelloWorldPower>().ToMutable();
+            AccessTools.Property(typeof(PowerModel), nameof(PowerModel.Owner)).SetValue(helloWorld, player.Creature);
+            helloWorld.AmountOnTurnStart = 2;
+            var helloWorldRng = new Rng(run.Rng.CombatCardGeneration.ToSerializable());
+            var common = player.Character.CardPool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint)
+                .Where(c => c.Rarity == CardRarity.Common && c.IsAllowedInRun(run));
+            var expectedHand = CardFactory.FilterForCombat(common).TakeRandom(2, helloWorldRng).Select(c => c.Id).ToArray();
+            var registered = (List<CardModel>)AccessTools.Field(typeof(CombatState), "_allCards").GetValue(combat)!;
+            var beforeHelloWorld = registered.Count;
+            await helloWorld.BeforeHandDraw(player, context, combat);
+            Assert(pcs.Hand.Cards.Count == 2 && registered.Skip(beforeHelloWorld).SequenceEqual(pcs.Hand.Cards) &&
+                pcs.Hand.Cards.All(c => CombatCards.Find(c) == null) && pcs.Hand.Cards.Select(c => c.Id).SequenceEqual(expectedHand) &&
+                helloWorldRng.ToSerializable().Equals(run.Rng.CombatCardGeneration.ToSerializable()),
+                "modded-character Hello World preserves vanilla choices and RNG, registering only the two delivered cards");
+            foreach (var card in pcs.Hand.Cards.ToArray()) card.RemoveFromCurrentPile();
             var monster = ModelDb.Monster<TwigSlimeM>().ToMutable();
             var hpOracle = new EnemyHpOracle(scope.Seed, scope.Address);
             var expectedHp = hpOracle.Next(monster, combat.Enemies.Select(c => c.MaxHp));

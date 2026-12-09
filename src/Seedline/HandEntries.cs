@@ -1,8 +1,6 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
-using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
@@ -15,13 +13,14 @@ namespace Seedline;
 internal static class HandEntries
 {
     internal sealed record Entry(long Ordinal, FrozenCardOrder Rank);
-    private sealed class Batch(IEnumerable<CardModel> cards)
+    internal sealed class Batch(IEnumerable<CardModel> cards)
     {
         internal HashSet<CardModel> Cards { get; } = cards.ToHashSet();
         internal HashSet<CardModel> Entered { get; } = [];
         internal long? Ordinal;
     }
     private static readonly AsyncLocal<Batch?> batch = new();
+    internal static Batch? CurrentBatch { get => batch.Value; set => batch.Value = value; }
     // The logical record carries this history through combat routing.
     private static readonly ConditionalWeakTable<CombatCardOccurrence, Entry> entries = new();
     private static readonly ConditionalWeakTable<CombatState, Dictionary<long, long>> creationEntries = new();
@@ -55,24 +54,10 @@ internal static class HandEntries
         private static void Finalizer(Batch? __state) => batch.Value = __state;
     }
 
-    [HarmonyPatch]
-    private static class Batches
+    internal static void PrepareBatch(CardModel[] candidates)
     {
-        private static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(CardPileCmd), nameof(CardPileCmd.AddGeneratedCardsToCombat)),
-            AccessTools.Method(typeof(CardPileCmd), nameof(CardPileCmd.Add),
-                [typeof(IEnumerable<CardModel>), typeof(CardPile), typeof(CardPilePosition), typeof(AbstractModel), typeof(bool), typeof(bool)])];
-        private static void Prefix(IEnumerable<CardModel> cards, object[] __args, out Batch? __state)
-        {
-            __state = batch.Value;
-            if (RunScope.IsBypassed) return;
-            if (__args[1] is CardPile { Type: not PileType.Hand } || __args[1] is PileType type && type != PileType.Hand)
-                return;
-            var candidates = cards.ToArray();
-            if (batch.Value is not { } current || candidates.Any(c => !current.Cards.Contains(c) || current.Entered.Contains(c)))
-                batch.Value = new(candidates);
-        }
-        private static void Finalizer(Batch? __state) => batch.Value = __state;
+        if (batch.Value is not { } current || candidates.Any(c => !current.Cards.Contains(c) || current.Entered.Contains(c)))
+            batch.Value = new(candidates);
     }
 
     internal static void Record(CombatState combat, CardModel card, CombatCardOccurrence occurrence, bool firstAdmission)
