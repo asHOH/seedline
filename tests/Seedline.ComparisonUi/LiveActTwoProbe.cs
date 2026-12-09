@@ -36,9 +36,10 @@ public static partial class Probe
         async Task Select(RunHistory h)
         {
             var (picker, _) = await OpenRouteSettings(run);
+            if (!CompareToggle(picker).IsTicked) CompareToggle(picker).ForceToggleTick();
             picker.EmitSignal(Button.SignalName.Pressed);
             var stamp = DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-            picker.Rows.GetChildren().Cast<Button>().Skip(1).First(row => row.AccessibilityName.StartsWith(stamp, StringComparison.Ordinal))
+            picker.Rows.GetChildren().Cast<Button>().First(row => row.AccessibilityName.StartsWith(stamp, StringComparison.Ordinal))
                 .EmitSignal(Button.SignalName.Pressed);
             ResumeMap(map);
         }

@@ -68,8 +68,10 @@ public static partial class Probe
         pause.Initialize(run);
         for (int i = 0; i < 90 && !pause.HasNode("RouteSettings"); i++)
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
-        return (pause.GetNode<RunPicker>("RouteSettings/PartnerPicker"), pause.GetNode<NTickbox>("RouteSettings/ShowAhead"));
+        return (pause.GetNode<RunPicker>("RouteSettings/PartnerRow/PartnerPicker"), pause.GetNode<NTickbox>("RouteSettings/ShowAhead"));
     }
+
+    private static NTickbox CompareToggle(RunPicker picker) => picker.GetNode<NTickbox>("../Compare");
 
     private static void ResumeMap(NMapScreen map)
     {
@@ -82,18 +84,35 @@ public static partial class Probe
         await HistoryReplay.Start(SaveManager.Instance.LoadRunHistory("1796508426.run").SaveData!);
         var (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
         var dreadLabel = RunPickerRows.ModeLabel(GameMode.Dread)!;
+        var compare = CompareToggle(picker);
         var box = ahead.GetNode<Control>("%TickboxVisuals");
         var caption = ahead.GetNode<Label>("Caption");
         await Delay(.3);
+        Vector2 CompareCaption() => compare.GetNode<Label>("Caption").GetGlobalRect().GetCenter();
+        Click(CompareCaption()); await Delay(.2);
+        Check(!compare.IsTicked && !picker.Visible && !ahead.Visible, "clicking Compare collapses both settings");
+        Click(CompareCaption()); await Delay(.2);
+        Check(compare.IsTicked && picker.Visible && ahead.Visible, "clicking Compare again expands both settings");
         Click(caption.GlobalPosition + new Vector2(15, caption.Size.Y / 2));
         Check(ahead.IsTicked && box.GetNode<Control>("Ticked").Visible, "clicking the caption checks Show ahead");
         if (!manual) await Screenshot("live-show-ahead");
         if (manual)
         {
             picker.EmitSignal(Button.SignalName.Pressed);
+            await Delay(.2);
+            Check(picker.GetViewportRect().Encloses(picker.Menu.GetGlobalRect()), "partner menu fits inside the inspection window");
             picker.Rows.GetChildren().Cast<Button>().First(row => ShowsLabel(row, dreadLabel))
                 .EmitSignal(Button.SignalName.Pressed);
-            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Pause menu with a Dread victory selected and Show ahead checked.");
+            picker.EmitSignal(Button.SignalName.Pressed);
+            compare.ForceToggleTick();
+            Check(!picker.Menu.Visible && !picker.Visible && !ahead.Visible, "unticking Compare collapses the open picker");
+            compare.ForceToggleTick();
+            await Delay(.2);
+            Check(picker.Visible && ahead.Visible && ahead.IsTicked && ShowsLabel(picker, dreadLabel) &&
+                compare.GetGlobalRect().End.X <= picker.GetGlobalRect().Position.X &&
+                picker.GetGlobalRect().End.Y <= ahead.GetGlobalRect().Position.Y,
+                "selected Dread partner and full-route setting restored in two rows");
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Pause menu with a Dread victory selected and Show full route checked.");
             return;
         }
         Click(box.GetGlobalRect().GetCenter());
@@ -108,10 +127,12 @@ public static partial class Probe
         }
         Tree.Root.GrabFocus();
         await Pad(JoyButton.DpadRight);
-        var resume = picker.GetParent().GetParent().GetNode<Control>("%ButtonContainer/Resume");
+        var resume = compare.GetNode<Control>(compare.FocusNeighborLeft);
         resume.GrabFocus();
         await Pad(JoyButton.DpadRight);
-        Check(picker.HasFocus(), "D-pad Right reaches Partner from Resume");
+        Check(compare.HasFocus(), "D-pad Right reaches Compare from Resume");
+        await Pad(JoyButton.DpadRight);
+        Check(picker.HasFocus(), "D-pad Right reaches the partner picker from Compare");
         await Pad(JoyButton.DpadDown);
         Check(ahead.HasFocus(), "D-pad Down focuses the Show ahead row");
         await Pad(JoyButton.A);
@@ -121,19 +142,22 @@ public static partial class Probe
         picker.EmitSignal(Button.SignalName.Pressed);
         await Screenshot("live-partner-modes");
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
-        Check(rows.Length == 3 && !ShowsLabel(rows[1], NoticeText.Comparison("Standard")) &&
-            !ShowsLabel(rows[1], dreadLabel) && ShowsLabel(rows[2], dreadLabel),
+        Check(rows.Length == 2 && !ShowsLabel(rows[0], NoticeText.Comparison("Standard")) &&
+            !ShowsLabel(rows[0], dreadLabel) && ShowsLabel(rows[1], dreadLabel),
             "only the Dread candidate shows a compact mode label");
         Check(ShowsLabel(picker, NoticeText.Comparison("Defeat")), "closed Standard partner shows defeat");
-        rows[2].EmitSignal(Button.SignalName.Pressed);
+        rows[1].EmitSignal(Button.SignalName.Pressed);
         await Screenshot("selected-partner");
         var badge = picker.FindChild("AscensionBadge", true, false) as Control;
         Check(!picker.Menu.Visible && badge != null && ShowsLabel(badge, "10") &&
             ShowsLabel(picker, dreadLabel) && ShowsLabel(picker, NoticeText.Comparison("Victory")),
             "closed Dread partner shows ascension, victory and compact mode");
-        picker.Choose(-1);
-        Check(picker.Text == NoticeText.Comparison("Off") && picker.Icon == null && !ahead.Visible &&
-            !ShowsLabel(picker, dreadLabel), "Off clears the selected run summary");
+        compare.GrabFocus();
+        await Pad(JoyButton.A);
+        Check(!compare.IsTicked && !picker.Visible && !ahead.Visible, "unticking Compare leaves only its checkbox");
+        await Pad(JoyButton.A);
+        Check(compare.IsTicked && picker.Visible && ahead.Visible && ahead.IsTicked && ShowsLabel(picker, dreadLabel),
+            "reenabling Compare restores the Dread partner and route setting");
         Write("passed");
         Tree.Quit();
     }
@@ -184,7 +208,7 @@ public static partial class Probe
         Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(history), StringComparison.Ordinal) && ahead.Visible && !ahead.IsTicked,
             "selected history outside the recent ten remains the partner, with looking ahead still opt-in");
         picker.EmitSignal(Button.SignalName.Pressed);
-        Check(picker.Rows.GetChildCount() == 2, "Off and the replay source are available even with no eligible recent runs");
+        Check(picker.Rows.GetChildCount() == 1, "only the replay source is listed when no recent runs match");
         picker.Menu.Hide();
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "replay leaves source histories unchanged");
         Write("passed");
@@ -265,14 +289,18 @@ public static partial class Probe
         }
         var (picker, ahead) = await OpenRouteSettings(run);
         await Delay(.4);
-        Check(Descendants(picker.GetParent()).OfType<Label>().Any(label => label.Text == NoticeText.Comparison("Partner")), "pause menu labels the picker Partner");
-        Check(picker.Text == NoticeText.Comparison("Off") && !ahead.Visible, "partner off by default");
+        var compare = CompareToggle(picker);
+        Check(!compare.IsTicked && !picker.Visible && !ahead.Visible, "comparison starts off for a manually entered seed");
+        compare.ForceToggleTick();
+        await Delay(.2);
+        Check(picker.Visible && ahead.Visible && picker.Selected == 0, "enabling comparison selects the first eligible run");
         picker.EmitSignal(Button.SignalName.Pressed);
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
-        Check(manual ? rows.Length >= 3 : rows.Length == 3, "eligible fixture pair and Off");
+        Check(manual ? rows.Length >= 2 : rows.Length == 2, "only eligible fixture histories are listed");
         if (!manual)
         {
             await Screenshot("live-partner-menu");
+            Check(picker.GetViewportRect().Encloses(picker.Menu.GetGlobalRect()), "shifted Partner menu stays on screen");
             Check(!picker.Scroll.GetVScrollBar().Visible && rows.All(row => picker.Menu.GetGlobalRect().Encloses(row.GetGlobalRect())),
                 "both fixture histories fit inside the Partner popup with their version notes");
             Click(new(20, 20), MouseButton.WheelDown);
@@ -284,7 +312,7 @@ public static partial class Probe
         }
         var boots = SaveManager.Instance.LoadRunHistory("1796580527.run").SaveData!;
         var stamp = DateTimeOffset.FromUnixTimeSeconds(boots.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        var item = rows.Skip(1).First(row => row.AccessibilityName.StartsWith(stamp, StringComparison.Ordinal) &&
+        var item = rows.First(row => row.AccessibilityName.StartsWith(stamp, StringComparison.Ordinal) &&
             Descendants(row).OfType<Label>().Any(l => l.Text == boots.Ascension.ToString()));
         Check(item.FindChild("RunDate", true, false) != null && item.FindChild("Outcome", true, false) != null &&
             item.FindChild("AscensionBadge", true, false) != null, "Partner uses history date, Ascension and outcome columns");
@@ -404,8 +432,8 @@ public static partial class Probe
         Check(Ink().Marks.Count > 8, "same selection and look-ahead after reopening");
         (picker, ahead) = await OpenRouteSettings(run);
         Check(ahead.IsTicked, "look-ahead retained in pause menu");
-        picker.EmitSignal(Button.SignalName.Pressed); picker.Rows.GetChild<Button>(0).EmitSignal(Button.SignalName.Pressed); await Delay(.2);
-        Check(!ahead.Visible, "Off hides look-ahead in pause menu");
+        CompareToggle(picker).ForceToggleTick(); await Delay(.2);
+        Check(!picker.Visible && !ahead.Visible, "disabling comparison hides both dependent controls");
         ResumeMap(map); await Delay(.2);
         Check(!Descendants(map).OfType<MapRouteInk>().Any(), "Off removes overlay");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "inspection leaves histories unchanged");

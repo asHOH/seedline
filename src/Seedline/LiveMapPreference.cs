@@ -13,7 +13,7 @@ internal sealed record LiveHistoryId(long StartTime, string? Alias)
     internal string FileName => Alias ?? $"{StartTime}.run";
 }
 
-internal sealed record LiveMapPreference(Guid RunId, LiveHistoryId? Partner, LiveHistoryId? ReplaySource, bool ShowAhead)
+internal sealed record LiveMapPreference(Guid RunId, LiveHistoryId? Partner, LiveHistoryId? ReplaySource, bool ShowAhead, bool Enabled = true)
 {
     internal const string FileName = "seedline-live-map.json";
 

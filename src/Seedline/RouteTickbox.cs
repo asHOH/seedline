@@ -4,15 +4,13 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 
 namespace Seedline;
 
-internal sealed partial class ShowAheadTickbox : NTickbox
+internal sealed partial class RouteTickbox : NTickbox
 {
     private static readonly StringName notificationCallback = nameof(_Notification);
 
     public override void _Ready()
     {
-        AccessibilityName = NoticeText.Comparison("Show ahead");
         FocusMode = FocusModeEnum.All;
-        CustomMinimumSize = new(0, 48);
 
         var visuals = GD.Load<PackedScene>("res://scenes/ui/tickbox.tscn").Instantiate<Control>();
         AddChild(visuals);
@@ -23,6 +21,7 @@ internal sealed partial class ShowAheadTickbox : NTickbox
         var label = RunComparisonScreen.Text(AccessibilityName, 22, Colors.White);
         label.Name = "Caption";
         AddChild(label);
+        CustomMinimumSize = new(50 + label.GetCombinedMinimumSize().X, 48);
         label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         label.OffsetLeft = 50;
         label.VerticalAlignment = VerticalAlignment.Center;

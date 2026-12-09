@@ -21,6 +21,7 @@ internal sealed partial class LiveMapComparison : Control
     private const string ControlName = "LiveMapComparison";
     private readonly List<(SavedRun Run, string Warning)> partners = [];
     private bool showAhead;
+    private bool comparisonEnabled;
     private readonly Dictionary<Control, (int Current, int Partner)> visits = [];
     private RunState run = null!;
     private NMapScreen map = null!;
@@ -48,6 +49,7 @@ internal sealed partial class LiveMapComparison : Control
             SavedRun? Load(LiveHistoryId? id) => id == null ? null : view.LoadPartner(id.FileName, setup, id);
             var source = Load(preference.ReplaySource);
             view.partner = preference.Partner == preference.ReplaySource ? source : Load(preference.Partner);
+            view.comparisonEnabled = preference.Enabled && view.partner != null;
             view.showAhead = preference.ShowAhead;
         }
     }
@@ -93,6 +95,7 @@ internal sealed partial class LiveMapComparison : Control
         var source = new SavedRun(history, file: file);
         view.replaySource = source.HistoryId;
         view.partner = view.AddPartner(source, view.CurrentSetup());
+        view.comparisonEnabled = view.partner != null;
         view.Remember();
         if (view.map.IsOpen) view.Refresh();
     }
@@ -112,32 +115,39 @@ internal sealed partial class LiveMapComparison : Control
             AnchorLeft = .64f,
             AnchorTop = .42f,
             AnchorRight = .64f,
-            AnchorBottom = .42f,
-            CustomMinimumSize = new(480, 0)
+            AnchorBottom = .42f
         };
         pause.AddChild(settings);
-        var title = new Label { Text = Comparison("Partner") };
+        var row = RunComparisonScreen.Row(8);
+        row.Name = "PartnerRow";
+        settings.AddChild(row);
+        var compare = new RouteTickbox { Name = "Compare", AccessibilityName = Comparison("Compare") };
+        row.AddChild(compare);
+        compare.IsTicked = comparisonEnabled;
         var picker = new RunPicker { Name = "PartnerPicker" };
-        foreach (var control in new Control[] { title, picker })
-        {
-            settings.AddChild(control);
-            RunComparisonScreen.SetComparisonFont(control);
-            control.AddThemeFontSizeOverride("font_size", 22);
-        }
-        var ahead = new ShowAheadTickbox { Name = "ShowAhead", Visible = partner != null };
+        row.AddChild(picker);
+        RunComparisonScreen.SetComparisonFont(picker);
+        picker.AddThemeFontSizeOverride("font_size", 22);
+        var ahead = new RouteTickbox { Name = "ShowAhead", AccessibilityName = Comparison("Show full route") };
         settings.AddChild(ahead);
         ahead.IsTicked = showAhead;
         var resume = pause.GetNode<Control>("%ButtonContainer/Resume");
-        resume.FocusNeighborRight = picker.GetPath();
-        picker.FocusNeighborLeft = ahead.FocusNeighborLeft = resume.GetPath();
-        ahead.FocusNeighborTop = picker.GetPath();
+        resume.FocusNeighborRight = compare.GetPath();
+        compare.FocusNeighborLeft = ahead.FocusNeighborLeft = resume.GetPath();
+        compare.FocusNeighborRight = picker.GetPath();
+        picker.FocusNeighborLeft = ahead.FocusNeighborTop = compare.GetPath();
+        compare.FocusNeighborBottom = ahead.GetPath();
         var accent = new Color("82cbd8");
         RunComparisonScreen.StylePicker(picker, accent);
+        void FitPicker() => picker.CustomMinimumSize = new(
+            Math.Min(480, Math.Max(0, pause.Size.X * (1 - settings.AnchorLeft) - compare.CustomMinimumSize.X - 16)), 38);
+        FitPicker();
+        pause.Resized += FitPicker;
+        picker.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var summary = RunComparisonScreen.Row(12);
         summary.MouseFilter = MouseFilterEnum.Ignore;
         picker.AttachSummary(summary);
-        UpdatePartnerSummary();
-        picker.Select(partners.FindIndex(p => p.Run == partner));
+        UpdateControls();
         var backdrop = new Control { Visible = false };
         pause.AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -146,7 +156,6 @@ internal sealed partial class LiveMapComparison : Control
         picker.Pressed += () =>
         {
             if (picker.Menu.Visible) { picker.Menu.Hide(); return; }
-            picker.AddOption(-1, Comparison("Off"), false, accent).AddChild(RunComparisonScreen.Text(Comparison("Off"), 22, Colors.White));
             var rows = new RunPickerRows();
             foreach (var ((saved, warning), index) in partners.Select((p, i) => (p, i)))
             {
@@ -160,11 +169,18 @@ internal sealed partial class LiveMapComparison : Control
         };
         picker.Menu.Hidden += backdrop.Hide;
         pause.Hidden += picker.Menu.Hide;
+        compare.Toggled += tickbox =>
+        {
+            comparisonEnabled = tickbox.IsTicked;
+            if (comparisonEnabled) partner ??= partners[0].Run;
+            UpdateControls();
+            Remember();
+            if (map.IsOpen) Refresh();
+        };
         picker.ChoiceMade += () =>
         {
-            partner = picker.Selected < 0 ? null : partners[picker.Selected].Run;
-            UpdatePartnerSummary();
-            ahead.Visible = partner != null;
+            partner = partners[picker.Selected].Run;
+            UpdateControls();
             Remember();
             if (map.IsOpen) Refresh();
         };
@@ -175,15 +191,20 @@ internal sealed partial class LiveMapComparison : Control
             if (map.IsOpen) Refresh();
         };
 
-        void UpdatePartnerSummary()
+        void UpdateControls()
         {
+            picker.Visible = ahead.Visible = comparisonEnabled;
+            if (!comparisonEnabled)
+            {
+                picker.Menu.Hide();
+                return;
+            }
+            picker.Select(partners.FindIndex(p => p.Run == partner));
             foreach (var child in summary.GetChildren()) { summary.RemoveChild(child); child.QueueFree(); }
-            summary.Visible = partner != null;
-            var history = partner?.History;
-            picker.Icon = history == null ? null : RunComparisonScreen.CharacterIcon(history);
-            picker.Text = history == null ? Comparison("Off") : RunComparisonScreen.FormatDate(history);
+            var history = partner!.History;
+            picker.Icon = RunComparisonScreen.CharacterIcon(history);
+            picker.Text = RunComparisonScreen.FormatDate(history);
             picker.AccessibilityName = picker.Text;
-            if (history == null) return;
             summary.AddChild(RunComparisonScreen.AscensionBadge(history.Ascension.ToString()));
             summary.AddChild(RunComparisonScreen.ResultLabel(history));
             picker.AccessibilityName += $" · {Comparison("Ascension")} {history.Ascension} · {RunComparisonScreen.Result(history)}";
@@ -212,7 +233,7 @@ internal sealed partial class LiveMapComparison : Control
     private void Remember()
     {
         if (RunManager.Instance.ShouldSave)
-            new LiveMapPreference(RunCheckpoints.Require(run).RunId, partner?.HistoryId, replaySource, showAhead).Write();
+            new LiveMapPreference(RunCheckpoints.Require(run).RunId, partner?.HistoryId, replaySource, showAhead, comparisonEnabled).Write();
     }
 
     private RunComparisonData.Setup CurrentSetup()
@@ -294,7 +315,7 @@ internal sealed partial class LiveMapComparison : Control
         ink = null;
         current = null;
         var act = run.CurrentActIndex;
-        if (partner == null || partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id ||
+        if (!comparisonEnabled || partner == null || partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id ||
             act >= partner.History.MapPointHistory.Count) return;
         current = RoomSnapshot();
         var points = map.GetNode<Control>("TheMap/Points");

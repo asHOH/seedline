@@ -37,16 +37,23 @@ public static partial class Probe
         }
         var library = Path.GetDirectoryName(Directory.GetFiles(root, $"{source}.run", SearchOption.AllDirectories).Single())!;
         const string imported = "000-friend.run";
-        if (!manual) File.Move(Path.Combine(library, $"{other}.run"), Path.Combine(library, imported));
+        if (!manual)
+        {
+            File.Move(Path.Combine(library, $"{other}.run"), Path.Combine(library, imported));
+            var path = Directory.GetFiles(root, LiveMapPreference.FileName, SearchOption.AllDirectories).Single();
+            var legacy = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            legacy.Remove("Enabled");
+            File.WriteAllText(path, legacy.ToJsonString());
+        }
         await Continue();
         Check(Overlay() != null, "replay source restored before Pause");
         var (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
         picker.EmitSignal(Button.SignalName.Pressed);
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
-        Check(picker.Selected >= 0 && rows[picker.Selected + 1].AccessibilityName.StartsWith(
+        Check(picker.Selected >= 0 && rows[picker.Selected].AccessibilityName.StartsWith(
             RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!, showYear: true), StringComparison.Ordinal),
             "picker selects the restored replay source");
-        if (!manual) Check(rows.Length == 3, "recent replay source is not duplicated");
+        if (!manual) Check(rows.Length == 2, "recent replay source is not duplicated");
         picker.Menu.Hide();
         ahead.ForceToggleTick();
         if (manual)
@@ -73,14 +80,17 @@ public static partial class Probe
         Check(Overlay()?.Marks.Count > 1, "manually selected partner and Show ahead survive immediate quit");
         (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
         picker.EmitSignal(Button.SignalName.Pressed);
-        Check(picker.Rows.GetChildCount() == 3 && picker.Selected == 1 && ahead.IsTicked,
-            "picker includes exactly the source and selected partner from outside the recent ten, plus Off");
-        ((Button)picker.Rows.GetChild(0)).EmitSignal(Button.SignalName.Pressed);
+        Check(picker.Rows.GetChildCount() == 2 && picker.Selected == 1 && ahead.IsTicked,
+            "picker includes exactly the source and selected partner from outside the recent ten");
+        CompareToggle(picker).ForceToggleTick();
+        Check(!picker.Menu.Visible, "disabling comparison closes an open partner list");
         await game.ReturnToMainMenu();
         await Continue();
         Check(Overlay() == null, "explicit Off survives Continue without reselecting the source");
-        (picker, _) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
-        Check(picker.Selected == -1, "replay source remains available to turn comparison back on");
+        (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        Check(!CompareToggle(picker).IsTicked && !picker.Visible && !ahead.Visible, "comparison stays collapsed after Continue");
+        CompareToggle(picker).ForceToggleTick();
+        Check(picker.Visible && picker.Selected == 1 && ahead.IsTicked, "reenabling restores the previous partner and route setting");
         File.Move(Path.Combine(library, imported), Path.Combine(library, $"{other}.run"));
         picker.Choose(0);
         await game.ReturnToMainMenu();

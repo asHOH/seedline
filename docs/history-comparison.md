@@ -6,7 +6,7 @@
 
 Open the selected run without waiting for the whole history list. Search newest first and show the first eligible partner, or stay in single-run inspection if none matches. Once the player inspects a floor, scrolls or opens a selector, keep their view in place. The selectors load the remaining runs on demand. Switching to **Single run** retains the left run.
 
-Show years when a selected run started in a previous year and its local date is at least 11 months before today. Both selected dates use the same format. Each dropdown applies the rule to its own rows, including the pause menu's **Partner** dropdown.
+Show years when a selected run started in a previous year and its local date is at least 11 months before today. Both selected dates use the same format. Each dropdown applies the rule to its own rows, including the pause menu's partner picker.
 
 Require two single-player Seedline runs with matching seed, character, custom modifier settings and Ascension group (A0, A1–6, A7–10). Standard and Dread can pair; exclude Daily and Blitz. Compare played game builds by version **and commit**. A known conflict within or between runs rules out the pair even if other evidence is missing. Main-menu abandonment adds no played build. Incomplete evidence warrants a warning instead of a shared version; different Seedline versions warrant a separate warning, not rejection. Report exact Ascension separately when it differs. Run selectors label Dread runs and leave Standard unmarked.
 
@@ -14,11 +14,11 @@ Require two single-player Seedline runs with matching seed, character, custom mo
 
 In run history, **Play again** starts a fresh run with the selected history's seed, character, acts, mode, Ascension and modifiers. That history is already the **Partner**, even if it is older than the ten most recent runs. Finish an existing single-player run before playing again.
 
-If you enter a seed yourself, the pause menu offers matching partners from your ten most recent runs. Continuing on the same device keeps your **Partner** and **Show ahead** settings.
+If you enter a seed yourself, turn on **Compare** in the pause menu to choose a matching partner from your ten most recent runs. Turning it off removes the overlay. Turning it back on restores the selected partner and route setting, including after continuing on the same device.
 
 Discs behind the room icons mark the partner's visits. A green disc means both runs finished the same node with matching recorded encounters, offers, decisions and net changes to HP, max HP, gold and the potion belt. Starting totals, timing, combat length and intermediate damage or healing do not need to match. Using or discarding a potion still counts. An extra unchosen Lasting Candy card alone does not break a match. At a regular shop, compare the visit number, purchases, prices paid and removal targets, not unbought stock. Other discs stay blue, including when the records are incomplete. Connecting lines stay blue. A dashed Winged Boots jump leaves horizontally and curves into its destination vertically. Vanilla's path and travel controls stay active.
 
-By default, show only partner visits below the current row. The pause menu's **Show ahead** includes the rest of the recorded route in this act. Hover a marked room for its details. At a node both runs already left, show their panels together, including different resolutions of the same `?`. A current-run-only node keeps its vanilla hover. **Off** removes the overlay.
+By default, show only partner visits below the current row. The pause menu's **Show full route** includes the rest of the recorded route in this act. Hover a marked room for its details. At a node both runs already left, show their panels together, including different resolutions of the same `?`. A current-run-only node keeps its vanilla hover.
 
 On different Act 2 layouts, draw the remaining partner rooms in a hoverable column along the parchment's right edge. With Golden Compass on one side, share only the Ancient and opening fight. With normal versus Spoils, use up to five floors including the Ancient, stopping at the first missing position, different map marker or missing incoming path, regardless of the player's route. Never rejoin after the split. Align the bosses at the same height and space the final five Compass floors evenly over the last three ordinary floor positions before the boss.
 
