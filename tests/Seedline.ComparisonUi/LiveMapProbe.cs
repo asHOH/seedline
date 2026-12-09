@@ -173,7 +173,9 @@ public static partial class Probe
         Check(date.GetGlobalRect().End.Y <= summary.GlobalPosition.Y &&
             date.GetGlobalRect().End.X <= picker.GetNode<Control>("SelectorDisclosure").GetGlobalRect().Position.X &&
             picker.GetGlobalRect().Encloses(summary.GetGlobalRect()) && legend.End.Y <= compare.GlobalPosition.Y &&
-            picker.GlobalPosition.X >= legend.Position.X && picker.GetGlobalRect().End.X <= legend.End.X &&
+            Mathf.IsEqualApprox(compare.GlobalPosition.X, picker.GlobalPosition.X) &&
+            Mathf.IsEqualApprox(picker.GlobalPosition.X, legend.Position.X + 32) &&
+            Mathf.IsEqualApprox(picker.GetGlobalRect().End.X, legend.End.X - 32) &&
             map.GetGlobalRect().Encloses(picker.GetGlobalRect()),
             "year-bearing date and Dread victory fit on two lines below the 4:3 map legend");
         Write("passed");

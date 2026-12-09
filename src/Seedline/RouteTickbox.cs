@@ -16,14 +16,15 @@ internal sealed partial class RouteTickbox : NTickbox
         AddChild(visuals);
         visuals.Owner = this;
         visuals.UniqueNameInOwner = true;
-        visuals.Position = new(-8, -8);
+        visuals.Position = new(-14, -8);
         visuals.Scale = new(.75f, .75f);
         var label = RunComparisonScreen.Text(AccessibilityName, 22, Colors.White);
         label.Name = "Caption";
         AddChild(label);
-        CustomMinimumSize = new(50 + label.GetCombinedMinimumSize().X, 48);
+        const int captionInset = 40;
+        CustomMinimumSize = new(captionInset + label.GetCombinedMinimumSize().X, 48);
         label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        label.OffsetLeft = 50;
+        label.OffsetLeft = captionInset;
         label.VerticalAlignment = VerticalAlignment.Center;
 
         ConnectSignals();

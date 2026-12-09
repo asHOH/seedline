@@ -111,8 +111,9 @@ internal sealed partial class LiveMapComparison : Control
             AnchorTop = 1,
             AnchorBottom = 1,
             AnchorRight = 1,
-            OffsetLeft = 8,
-            OffsetRight = -8,
+            // Align with the parchment body rather than the transparent edges of the legend texture.
+            OffsetLeft = 32,
+            OffsetRight = -32,
             OffsetTop = 8,
             OffsetBottom = 8
         };
