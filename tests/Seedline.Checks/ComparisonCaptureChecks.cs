@@ -303,21 +303,24 @@ public static partial class Checks
             RunManager.Instance.CleanUp();
             run = StartGoldRun();
             player = run.Players[0];
-            var ancient = (AncientEventModel)ModelDb.AncientEvent<Orobas>().ToMutable();
-            ancient.DebugOption = "SEA_GLASS";
+            var ancientRoom = new EventRoom(ModelDb.AncientEvent<Orobas>())
+            {
+                OnStart = e => ((AncientEventModel)e).DebugOption = "SEA_GLASS"
+            };
             run.AddVisitedMapCoord(new MapCoord(0, 0));
-            run.AppendToMapPointHistory(MapPointType.Ancient, RoomType.Event, ancient.Id);
-            await ancient.BeginEvent(player, null, false);
+            run.AppendToMapPointHistory(MapPointType.Ancient, RoomType.Event, ancientRoom.ModelId);
+            await RunManager.Instance.EnterRoom(ancientRoom);
             state = RunCheckpoints.Require(run).Comparison;
-            var glassOption = ancient.CurrentOptions.First(o => o.Relic is SeaGlass);
-            var optionRecord = state.Offers.Single(o => o!["kind"]!.GetValue<string>() == "ancient")!["items"]!.AsArray()
-                .Single(i => i!["value"]!["option_id"]!.GetValue<string>() == glassOption.TextKey)!;
+            var glassOption = ancientRoom.LocalMutableEvent.CurrentOptions.First(o => o.Relic is SeaGlass);
+            static JsonObject AncientOffer(ComparisonState comparison) =>
+                comparison.Offers.OfType<JsonObject>().Single(o => (string?)o["kind"] == "ancient");
+            var ancientOffer = AncientOffer(state);
+            var items = ancientOffer["items"]!.AsArray();
+            var optionRecord = items.Single(i => (string?)i!["value"]!["option_id"] == glassOption.TextKey)!;
             Assert(JsonNode.DeepEquals(optionRecord["value"]!["relic"], ComparisonRecorder.Snapshot(glassOption.Relic!)),
                 "comparison unchosen Ancient relic options retain their saved properties, including Sea Glass character");
             await MeasureComparisonFixture("ancient-with-sea-glass", run, measurements);
 
-            var completedAncient = new EventRoom(ModelDb.AncientEvent<Orobas>());
-            completedAncient.MarkPreFinished();
             var storedCard = player.Deck.Cards[0];
             var tooth = (PaelsTooth)ModelDb.Relic<PaelsTooth>().ToMutable();
             player.AddRelicInternal(tooth);
@@ -326,8 +329,19 @@ public static partial class Checks
             player.AddPotionInternal(ModelDb.Potion<BlockPotion>().ToMutable(), player.MaxPotionCount - 1);
             var expectedSlots = new JsonArray(player.PotionSlots.Select(p => (JsonNode?)p?.Id.ToString()).ToArray());
             state.Clock = new ComparisonClock(45678, new ManualClock());
-            await SaveManager.Instance.SaveRun(completedAncient, saveProgress: false);
+            var selectionPending = selector.SetupForAsyncCardSelection();
+            var chosen = glassOption.Chosen();
+            Assert(!chosen.IsCompleted && (string?)ancientOffer["state"] == "unresolved" && ancientOffer["actions"]!.AsArray().Count == 0,
+                "Ancient choice remains unresolved while Sea Glass is selecting cards");
+            selectionPending.SetResult([]);
+            await chosen;
+            if (SaveManager.Instance.CurrentRunSaveTask is { } saving) await saving;
             var ancientSave = SaveManager.Instance.LoadRunSave().SaveData!;
+            Assert((string?)ancientOffer["state"] == "closed" && ancientOffer["actions"]!.AsArray() is [JsonObject action] &&
+                (string?)action["result"] == "success" && action["items"]!.AsArray() is [var index] && (int?)index == items.IndexOf(optionRecord) &&
+                ancientSave.Players[0].Relics.Any(r => r.Id == glassOption.Relic!.Id) &&
+                JsonNode.DeepEquals(ancientOffer, AncientOffer(RunCheckpoints.Require(ancientSave).Comparison)),
+                "Ancient completion checkpoint contains the same single successful choice and acquired relic as uninterrupted play");
             var inventory = CheckpointInventories.ReadHistory(RunCheckpoints.Require(ancientSave).Comparison.ToJson()).Single();
             var displayTooth = inventory.Relics.Single(r => (string?)r["id"] == tooth.Id.ToString());
             var displayCard = displayTooth["props"]!["card_arrays"]![0]!["value"]![0]!;
@@ -352,6 +366,10 @@ public static partial class Checks
                 "resuming the completed Ancient counts the visited floor, not the next floor");
             Assert(JsonNode.DeepEquals(ancientBelts, RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.ToJson()["potion_belts"]),
                 "rewriting a resumed Ancient checkpoint does not append a second belt");
+            await RunManager.Instance.EnterRoom(new EventRoom(ancientSave.PreFinishedRoom!));
+            await RunManager.Instance.EnterRoom(new MapRoom());
+            Assert(JsonNode.DeepEquals(ancientOffer, AncientOffer(resumedAncient)),
+                "leaving a restored Ancient preserves the chosen option without recording it twice");
             RunManager.Instance.CleanUp();
             var legacy = JsonNode.Parse(RunCheckpoints.Encode(ancientSave))!.AsObject();
             legacy["seedline"]!["comparison"]!.AsObject().Remove("elapsed_ms");

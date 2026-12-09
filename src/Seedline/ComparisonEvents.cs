@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Rooms;
 
 namespace Seedline;
 
@@ -17,6 +18,14 @@ internal static class ComparisonEvents
         internal int Order { get; } = ComparisonRecorder.Order(item.Offer.Run);
         internal int Paid;
         internal bool Granted;
+
+        internal void Complete()
+        {
+            if (Item.Resolved) return;
+            var bought = (string?)Item.Offer.Data["kind"] == "shop" && Granted;
+            ComparisonRecorder.Action(Item, Order, bought ? "bought" : "success", bought ? Paid : null);
+            Item.Offer.Close();
+        }
     }
     private static readonly ConditionalWeakTable<EventOption, ComparisonRecorder.Item> options = new();
     private static readonly AsyncLocal<Selection?> current = new();
@@ -84,6 +93,17 @@ internal static class ComparisonEvents
         }
     }
 
+    [HarmonyPatch(typeof(EventRoom), "OnEventStateChanged")]
+    private static class AncientCompletion
+    {
+        private static void Prefix(EventRoom __instance, EventModel eventModel)
+        {
+            // The room can capture its checkpoint before the Chosen task returns.
+            if (eventModel is AncientEventModel { IsFinished: true } && current.Value is { } choice && choice.Item.Offer.Room == __instance)
+                choice.Complete();
+        }
+    }
+
     [HarmonyPatch(typeof(WelcomeToWongos), "GenerateInitialOptions")]
     private static class Wongos
     {
@@ -125,10 +145,7 @@ internal static class ComparisonEvents
         private static async Task Finish(Task task, Selection? choice)
         {
             await task;
-            if (choice == null) return;
-            var bought = choice.Item.Offer.Data["kind"]!.GetValue<string>() == "shop" && choice.Granted;
-            ComparisonRecorder.Action(choice.Item, choice.Order, bought ? "bought" : "success", bought ? choice.Paid : null);
-            choice.Item.Offer.Close();
+            choice?.Complete();
         }
     }
 }
