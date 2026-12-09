@@ -1,0 +1,6 @@
+[b]v0.2.4[/b]
+
+The partner picker moved from the pause menu to just below the map legend.
+Fixed missing shop stock when hovering over a visited shop on the map.
+Play again now follows the game's Custom Run progression rules.
+Fixed a missing Ancient choice in the run record after reloading in the Ancient's room.

@@ -41,17 +41,23 @@ The [Cloudflare Worker](../workers/workshop-scheduler) checks every 15 minutes a
 
 ## Releases
 
+### 1. Prepare the release
+
 Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Synchronize relevant existing translations. Write the Chinese Workshop notes in `workshop/release-notes/<version>.zh-CN.txt` and translate them in `docs/releases/<version>.md` with one plain-text bullet per change. Run `./scripts/generate-workshop-notes.ps1` to generate `workshop/release-notes/<version>.en.txt`.
 
-With only the intended release changes pending, run the packager once (it runs `verify.ps1`), then commit those changes, including the generated notes:
+Run the packager from the intended source revision with only the release changes pending. It runs `verify.ps1`. Leave the changes uncommitted for review.
 
 ```powershell
 ./scripts/package-release.ps1 -GameDir 'D:/Games/Slay the Spire 2'
 ```
 
-Publish the resulting `artifacts/Seedline-<version>.zip` and its `.sha256` checksum. For notes-only edits, regenerate the English Workshop notes before staging or restaging the upload. Repackage if code, the manifest, `LICENSE`, or dependencies change.
-
 When releasing with verified RitsuLib support, add `-RitsuLibDir '<complete RitsuLib package>'` to validate both load orders. Standalone releases do not require RitsuLib validation.
+
+### 2. Finalize the notes and publish
+
+Reflect any edits to the Chinese Workshop notes in `docs/releases/<version>.md`, then regenerate the English Workshop notes. For notes-only edits, restage the Workshop upload without rebuilding the ZIP. Repackage if code, the manifest, `LICENSE`, or dependencies changed.
+
+When publishing, commit the release changes, including the generated notes. Use the verified `artifacts/Seedline-<version>.zip` and its `.sha256` checksum for GitHub and stage the same ZIP for Workshop.
 
 For Steam Workshop, follow the [publication workflow](../workshop/README.md). Page text and artwork sources live in `workshop/`; upload workspaces stay in ignored `artifacts/`.
 
