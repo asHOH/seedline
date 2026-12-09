@@ -185,7 +185,7 @@ internal sealed partial class RunComparisonScreen
         if (autoPair) search.Advance(catalog, left.Selected, started);
         if (!rendered || (autoPair && search.Result is >= 0 && right.Selected != search.Result))
         {
-            right.Select(search.Result ?? SingleRun);
+            if (autoPair) right.Select(search.Result ?? SingleRun);
             Refresh();
             rendered = true;
         }

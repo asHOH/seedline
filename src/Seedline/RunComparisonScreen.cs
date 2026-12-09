@@ -90,10 +90,12 @@ internal sealed partial class RunComparisonScreen
     private readonly HBoxContainer leftSummary = Row(12);
     private readonly HBoxContainer rightSummary = Row(12);
     private readonly Control parent;
+    private readonly Control entryButton;
 
-    private RunComparisonScreen(Control parent, Catalog catalog)
+    private RunComparisonScreen(Control parent, Control entryButton, Catalog catalog)
     {
         this.parent = parent;
+        this.entryButton = entryButton;
         this.catalog = catalog;
     }
 
@@ -109,7 +111,7 @@ internal sealed partial class RunComparisonScreen
     internal static SavedRun? LoadInspectable(string file) =>
         SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } history } && CanInspect(history) ? new(history, file: file) : null;
 
-    private void Build(int initial)
+    private void Build(int initial, int partner = SingleRun)
     {
         parent.AddChild(root);
         root.AddChild(hoverDelay);
@@ -181,21 +183,21 @@ internal sealed partial class RunComparisonScreen
         scroll.AddChild(body);
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
-        var original = parent.GetNode<NBackButton>("BackButton");
-        var close = GD.Load<PackedScene>(original.SceneFilePath).Instantiate<NBackButton>();
+        var close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
+        var backSize = close.Size;
         close.Name = "CloseComparison";
         close.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
         // NBackButton computes its resting position from its initial left and bottom offsets.
         close.OffsetLeft = -40;
-        close.OffsetRight = close.OffsetLeft + original.Size.X;
-        float BackY() => routeCenter.GetGlobalRect().GetCenter().Y - original.Size.Y / 2;
-        routeCenter.CustomMinimumSize = new(0, original.Size.Y);
+        close.OffsetRight = close.OffsetLeft + backSize.X;
+        float BackY() => routeCenter.GetGlobalRect().GetCenter().Y - backSize.Y / 2;
+        routeCenter.CustomMinimumSize = new(0, backSize.Y);
         // The native banner derives its resting Y from the initial bottom offset.
         Callable.From(() =>
         {
             if (!GodotObject.IsInstanceValid(root)) { close.Free(); return; }
             close.OffsetBottom = BackY() - root.GetWindow().ContentScaleSize.Y + 110;
-            close.OffsetTop = close.OffsetBottom - original.Size.Y;
+            close.OffsetTop = close.OffsetBottom - backSize.Y;
             root.AddChild(close);
             close.Released += _ => Close();
             // _Ready hides the banner offscreen. Start its enable tween at rest so Back
@@ -213,10 +215,11 @@ internal sealed partial class RunComparisonScreen
         root.FocusMode = Control.FocusModeEnum.All;
         root.GrabFocus();
         left.Select(initial);
-        right.Select(SingleRun);
+        right.Select(partner);
+        autoPair = partner == SingleRun;
         left.ChoiceMade += Refresh;
         right.ChoiceMade += Refresh;
-        screenTitle.Text = Comparison("Run inspection");
+        screenTitle.Text = Comparison(autoPair ? "Run inspection" : "Run comparison");
         RefreshPickers();
         loading.Name = "HistorySearch";
         loading.Hide();
@@ -244,7 +247,7 @@ internal sealed partial class RunComparisonScreen
         ClearRoomDetails();
         NHoverTipSet.Clear();
         root.QueueFree();
-        parent.GetNode<NConfirmButton>("CompareSeedlineRuns").TryGrabFocus();
+        entryButton.TryGrabFocus();
     }
 
     private void ConfigurePicker(RunPicker picker, HBoxContainer summary, HBoxContainer row)
@@ -1379,7 +1382,7 @@ internal sealed partial class RunComparisonScreen
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
                 if (__instance.HasNode("SeedlineComparison") || !catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
-                new RunComparisonScreen(__instance, catalog).Build(catalog.Remember(catalog.Selected));
+                new RunComparisonScreen(__instance, button, catalog).Build(catalog.Remember(catalog.Selected));
             }));
         }
     }

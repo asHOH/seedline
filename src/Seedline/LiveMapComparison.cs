@@ -26,6 +26,8 @@ internal sealed partial class LiveMapComparison : Control
     private RunState run = null!;
     private NMapScreen map = null!;
     private SavedRun? partner;
+    internal static SavedRun? ActivePartner => NMapScreen.Instance?.GetNodeOrNull<LiveMapComparison>(ControlName)
+        is { comparisonEnabled: true } view ? view.partner : null;
     private SavedRun? current;
     private RoomDetailsBox? tip;
     private Control? owner;

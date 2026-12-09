@@ -16,6 +16,8 @@ In run history, **Play again** starts a fresh run with the selected history's se
 
 If you enter a seed yourself, turn on **Compare** below the map legend to choose a matching partner from your ten most recent runs. Turning it off removes the overlay. Turning it back on restores the selected partner and route setting, including after continuing on the same device.
 
+If **Compare** is on when you win or lose, **Compare** beside the return button opens the finished run alongside your selected partner. **Back** returns to the victory or defeat screen.
+
 Discs behind the room icons mark the partner's visits. A green disc means both runs finished the same node with matching recorded encounters, offers, decisions and net changes to HP, max HP, gold and the potion belt. Starting totals, timing, combat length and intermediate damage or healing do not need to match. Using or discarding a potion still counts. An extra unchosen Lasting Candy card alone does not break a match. At a regular shop, compare the visit number, purchases, prices paid and removal targets, not unbought stock. Other discs stay blue, including when the records are incomplete. Connecting lines stay blue. A dashed Winged Boots jump leaves horizontally and curves into its destination vertically. Vanilla's path and travel controls stay active.
 
 By default, show only partner visits below the current row. **Full route** includes the rest of the recorded route in this act. Hover a room the current run has left or a visible partner visit to see that run's panel. At a node both runs already left, show their panels together, including different resolutions of the same `?`.

@@ -45,6 +45,7 @@ public static partial class Probe
         await Delay(2.1);
         if (scenario == "seeded-opt-out") { await CheckSeededOptOut(true); return; }
         if (scenario == "blocked-replay") { await CheckBlockedReplay(true); return; }
+        if (scenario is "run-end-victory" or "run-end-defeat") { await CheckRunEnd(scenario, true); return; }
         if (scenario == "live-partner-resume") { await CheckPartnerResume(true); return; }
         if (scenario is "live-map" or "live-landmarks" or "live-grant") { await CheckLiveMap([], true, scenario); return; }
         if (scenario == "live-map-act2") { await CheckActTwoMap(true); return; }

@@ -70,6 +70,8 @@ Use `-Scenario seeded-opt-out -Language zhs` to check the seeded Start confirmat
 
 ## Manual inspection window
 
+Use `-Scenario run-end-victory -Language zhs -KeepOpen` (or `run-end-defeat`) to inspect the comparison opened from the run result. **Back** restores the result screen and its HUD.
+
 Use `-Scenario live-grant -Language zhs -KeepOpen` for the green floor-2 Shrinker Beetle fight. Both fixture copies receive Liquid Bronze from Alchemize instead of a combat reward.
 
 Use `-Scenario live-shop -Language zhs -KeepOpen` to inspect the blue floor-5 shop below the rest site. Hover it to see the live run's second shop beside the partner's first.
