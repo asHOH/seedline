@@ -64,7 +64,7 @@ Hover floor 8 of the enhanced run to see [entry and victory belts](observations/
 
 ## Reproduce screenshots
 
-Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the comparison UI test project, loads copies of the fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. Capture runs on a private Windows desktop, or off screen if Windows cannot initialize the renderer there. Pointer events go to the game viewport. It does not alter installed mods or player saves.
+Run `scripts/check-comparison-ui.ps1 -GameDir <game directory>` from this checkout. It builds the comparison UI test project, loads copies of the fixtures, exercises hover/inspection/selection/Back, verifies histories remain unchanged, and saves screenshots with its results. Capture runs only on a private Windows desktop. If Windows cannot start the renderer there, the check fails without opening a window on your desktop. Pointer events go to the game viewport. It does not alter installed mods or player saves.
 
 Use `-Scenario seeded-opt-out -Language zhs` to check the seeded Start confirmation, its native Cancel and Select actions, and the inactive HUD. Add `-KeepOpen` to inspect the resulting run.
 
@@ -76,7 +76,9 @@ Use `-Scenario live-partner-resume -Language zhs -KeepOpen` to check partner per
 
 Use `-Scenario live-partner-modes -Language zhs -KeepOpen` to inspect the pause-menu Partner list. The Standard A9 replay has a same-mode candidate and an A10 candidate marked Dread in the private fixture copy.
 
-The **manual inspection window** is the playable StS2 instance left open after verification. Run `scripts/check-comparison-ui.ps1 -GameDir <game directory> -KeepOpen`. After the checks pass and the new window is ready, the launcher closes older manual inspection windows, including those from other worktrees. It does not close your regular game.
+The **manual inspection window** starts minimized without taking focus. Restore it from the taskbar to inspect the prepared fixture. Run `scripts/check-comparison-ui.ps1 -GameDir <game directory> -KeepOpen` to open it after the rendered checks pass. Use `-InspectionOnly` instead to open the fixture without running or reporting those checks. Once the new window is ready, the launcher closes older manual inspection windows, including those from other worktrees. It does not close your regular game.
+
+To check the Windows launch behavior, run `scripts/test-comparison-window.ps1 -GameDir <game directory>`. Leave the new window minimized during the check. It must reach fixture readiness without a foreground activation.
 
 Use `-Scenario blocked-replay -Language zhs -KeepOpen` to open Run History with a saved run in the disposable profile. Hover **Play again** or move focus down from **Inspect / compare** to see why replay is blocked.
 

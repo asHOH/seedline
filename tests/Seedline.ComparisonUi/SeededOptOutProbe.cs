@@ -14,7 +14,7 @@ public static partial class Probe
         setup.InitializeSingleplayer();
         stack.Push(setup);
         await Delay(.6);
-        Tree.Root.GrabFocus();
+        if (!manual) Tree.Root.GrabFocus();
         var field = setup.GetNode<LineEdit>("%SeedInput");
         field.GrabFocus();
         field.Edit();
@@ -45,16 +45,23 @@ public static partial class Probe
         }
 
         await RightClickStart();
-        if (!manual) await Screenshot("inactive-confirmation");
-        await Keypress(Key.Backspace);
-        await Keypress(Key.Escape);
-        Check(NModalContainer.Instance!.OpenModal == null && setup.Lobby.Seed == "BASEGAME" && !setup.Lobby.LocalPlayer.isReady,
-            "Backspace leaves the seed alone and Escape cancels without starting");
-        await RightClickStart();
-        foreach (var down in new[] { true, false })
+        if (manual)
         {
-            Tree.Root.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
-            await Delay(.1);
+            ((Node)NModalContainer.Instance!.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup").YesButton.ForceClick();
+        }
+        else
+        {
+            await Screenshot("inactive-confirmation");
+            await Keypress(Key.Backspace);
+            await Keypress(Key.Escape);
+            Check(NModalContainer.Instance!.OpenModal == null && setup.Lobby.Seed == "BASEGAME" && !setup.Lobby.LocalPlayer.isReady,
+                "Backspace leaves the seed alone and Escape cancels without starting");
+            await RightClickStart();
+            foreach (var down in new[] { true, false })
+            {
+                Tree.Root.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
+                await Delay(.1);
+            }
         }
         for (var i = 0; i < 100 && NRun.Instance == null; i++) await Delay(.1);
         await Delay(1);

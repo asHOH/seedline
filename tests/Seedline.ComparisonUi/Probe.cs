@@ -54,8 +54,16 @@ public static partial class Probe
         root = System.Environment.GetEnvironmentVariable("COMPAT_ROOT")!;
         if (!Path.GetFullPath(OS.GetUserDataDir()).StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar))
             throw new Exception("Profile not isolated");
+        if (ManualInspection)
+        {
+            // StS2 applies its saved window mode during startup, which would restore the minimized fixture.
+            new Harmony("Seedline.Checks.ManualWindow").Patch(AccessTools.Method(typeof(NGame), nameof(NGame.ApplyDisplaySettings)),
+                prefix: new HarmonyMethod(typeof(Probe), nameof(CanApplyDisplaySettings)));
+        }
         _ = Run();
     }
+    private static bool ManualInspection => System.Environment.GetEnvironmentVariable("COMPARISON_INSPECT") == "1";
+    private static bool CanApplyDisplaySettings() => DisplayServer.WindowGetMode() != DisplayServer.WindowMode.Minimized;
     private static async Task Delay(double seconds) => await Tree.ToSignal(Tree.CreateTimer(seconds, true, false, true), SceneTreeTimer.SignalName.Timeout);
     private static IEnumerable<Node> Descendants(Node n)
     {
@@ -121,6 +129,16 @@ public static partial class Probe
     }
     private static void PlaceInspectionWindow(Window window)
     {
+        var mode = window.Mode;
+        if (mode == Window.ModeEnum.Minimized)
+        {
+            // Focus can arrive before restore. Recheck the actual mode after the signal.
+            window.Connect(Window.SignalName.FocusEntered, Callable.From(() => PlaceInspectionWindow(window)),
+                (uint)(GodotObject.ConnectFlags.OneShot | GodotObject.ConnectFlags.Deferred));
+            return;
+        }
+        if (mode != Window.ModeEnum.Windowed) return;
+
         var work = DisplayServer.ScreenGetUsableRect(DisplayServer.GetPrimaryScreen());
         var frame = window.GetSizeWithDecorations() - window.Size;
         var available = work.Size - frame - new Vector2I(32, 32);
@@ -140,7 +158,7 @@ public static partial class Probe
 
     private static async Task Run()
     {
-        bool manual = System.Environment.GetEnvironmentVariable("COMPARISON_INSPECT") == "1";
+        bool manual = ManualInspection;
         string? scenario = System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO");
         try
         {

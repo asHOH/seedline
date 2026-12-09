@@ -54,7 +54,6 @@ public static partial class Probe
             await game.ReturnToMainMenu();
             await Continue();
             Check(Overlay()?.Marks.Count > 1, "restored route visible for inspection");
-            await Screenshot("continued-partner");
             File.WriteAllText(Path.Combine(root, "inspection.ready"), "Continued run with its partner route and Show ahead restored.");
             return;
         }

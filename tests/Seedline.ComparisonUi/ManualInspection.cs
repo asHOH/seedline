@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Godot;
 using MegaCrit.Sts2.Core.DevConsole.ConsoleCommands;
 using MegaCrit.Sts2.Core.Nodes;
@@ -96,10 +95,6 @@ public static partial class Probe
         if (scenario == "room-spacing")
             Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover1_1_7").GetGlobalRect().GetCenter());
         Check(screen.IsVisibleInTree() && picks.All(p => !p.Menu.Visible), "manual inspection visible with both selectors closed");
-        var startFrames = Engine.GetFramesDrawn();
-        var timer = Stopwatch.StartNew();
-        await Delay(3);
-        var fps = (Engine.GetFramesDrawn() - startFrames) / timer.Elapsed.TotalSeconds;
-        File.WriteAllText(Path.Combine(root, "inspection.ready"), FormattableString.Invariant($"{pairs} comparison seeds; {fps:F1} FPS."));
+        File.WriteAllText(Path.Combine(root, "inspection.ready"), $"{pairs} comparison seeds.");
     }
 }

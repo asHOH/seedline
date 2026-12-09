@@ -87,13 +87,12 @@ public static partial class Probe
         await Delay(.3);
         Click(caption.GlobalPosition + new Vector2(15, caption.Size.Y / 2));
         Check(ahead.IsTicked && box.GetNode<Control>("Ticked").Visible, "clicking the caption checks Show ahead");
-        await Screenshot("live-show-ahead");
+        if (!manual) await Screenshot("live-show-ahead");
         if (manual)
         {
             picker.EmitSignal(Button.SignalName.Pressed);
             picker.Rows.GetChildren().Cast<Button>().First(row => ShowsLabel(row, dreadLabel))
                 .EmitSignal(Button.SignalName.Pressed);
-            await Screenshot("selected-partner");
             File.WriteAllText(Path.Combine(root, "inspection.ready"), "Pause menu with a Dread victory selected and Show ahead checked.");
             return;
         }

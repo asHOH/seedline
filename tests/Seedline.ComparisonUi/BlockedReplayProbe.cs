@@ -21,6 +21,12 @@ public static partial class Probe
         await Delay(2);
         var inspect = history.GetNode<NConfirmButton>("CompareSeedlineRuns");
         var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
+        if (manual)
+        {
+            replay.GrabFocus(); // Control focus within the scene, not OS window focus.
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Run History with blocked Play again focused.");
+            return;
+        }
         bool HasTip() => Descendants(game.HoverTipsContainer!).OfType<NHoverTipSet>()
             .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion())
             .SelectMany(Descendants).OfType<RichTextLabel>()
@@ -57,11 +63,7 @@ public static partial class Probe
         Check(history.IsVisibleInTree() && NRun.Instance == null && SaveManager.Instance.HasRunSave && HasTip(),
             "mouse hover shows the same reason and neither Select nor click starts a replay");
         await Screenshot("blocked-replay");
-        if (manual)
-        {
-            replay.GrabFocus();
-            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Run History with blocked Play again focused.");
-        }
-        else { Write("passed"); Tree.Quit(); }
+        Write("passed");
+        Tree.Quit();
     }
 }

@@ -1,5 +1,6 @@
-param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-fixtures/histories', [string]$Scenario = 'standard', [switch]$KeepOpen, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng')
+param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-fixtures/histories', [string]$Scenario = 'standard', [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng')
 $ErrorActionPreference = 'Stop'
+if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $runtime = Join-Path $repo $HostDir
@@ -124,7 +125,9 @@ if ($Scenario -eq 'long-duration') {
         $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $file.FullName
     }
 }
-if ($Scenario -in 'discovery-early', 'discovery-late', 'discovery-none', 'discovery-interrupt') {
+if (!$InspectionOnly -and $Scenario -in 'discovery-early', 'discovery-late', 'discovery-none', 'discovery-interrupt') {
+    # The scan probes replace a seed pair below; manual inspection uses the original pair.
+    $inspectionFixtures = @(Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' -File)
     $source = Join-Path $historyDir '1796503033.run'
     $sample = Get-Content -Raw -LiteralPath $source | ConvertFrom-Json -AsHashtable
     if ($Scenario -ne 'discovery-early') {
@@ -153,7 +156,7 @@ if ($Scenario -in 'discovery-early', 'discovery-late', 'discovery-none', 'discov
         [IO.File]::WriteAllText((Join-Path $historyDir "$stamp.run"), $row.Replace('"start_time":1234567890', ('"start_time":' + $stamp)))
     }
 }
-if ($Scenario -in 'large-profile', 'live-no-match', 'live-unseeded') {
+if (!$InspectionOnly -and $Scenario -in 'large-profile', 'live-no-match', 'live-unseeded') {
     $sample = Get-Content -Raw -LiteralPath (Join-Path $historyDir '1796503236.run') | ConvertFrom-Json -AsHashtable
     $sample.Remove('seedline')
     $sample.Remove('seedline_comparison')
@@ -198,19 +201,11 @@ function Invoke-RenderProbe {
         while (!$p.WaitForExit(1000)) {
             if ([DateTime]::UtcNow -gt $deadline) { throw "UI checks timed out. Inspect $log" }
         }
-        # Some Windows sessions cannot initialize a game process on a private desktop (STATUS_DLL_INIT_FAILED).
-        if ($p.ExitCode -eq -1073741502 -and !(Test-Path -LiteralPath $log)) {
-            $p.Dispose()
-            $start.Arguments = $start.Arguments.Replace('--position 100,100', '--position -16000,-16000')
-            $p = [Diagnostics.Process]::Start($start)
-            Write-Output "Retrying the renderer off screen in $runDir"
-            if (!$p.WaitForExit(180000)) { throw "Off-screen UI checks timed out. Inspect $log" }
-        }
         $resultFile = Join-Path $runDir 'result.json'
         $logNote = if (Test-Path -LiteralPath $log -PathType Leaf) { "See $log" } else { 'No game.log was written.' }
         if (!(Test-Path -LiteralPath $resultFile)) {
             $exitCode = '{0} / 0x{0:X8}' -f $p.ExitCode
-            throw "Renderer exited ($exitCode) without result.json. Requested desktop: $($desktop.Name). Run directory: $runDir. $logNote"
+            throw "No rendered UI check result. The private renderer exited ($exitCode) on $($desktop.Name). Run directory: $runDir. $logNote"
         }
         $result = Get-Content -Raw -LiteralPath $resultFile | ConvertFrom-Json
         if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "UI checks failed (exit $($p.ExitCode)). $($result.error) $logNote" }
@@ -222,15 +217,15 @@ function Invoke-RenderProbe {
     }
 }
 
-Invoke-RenderProbe
-if ($Scenario -eq 'live-partner-resume') {
+if (!$InspectionOnly) { Invoke-RenderProbe }
+if (!$InspectionOnly -and $Scenario -eq 'live-partner-resume') {
     Move-Item -LiteralPath (Join-Path $runDir 'result.json') -Destination (Join-Path $runDir 'before-restart.json')
     $log = Join-Path $runDir 'continue.log'
     $start.Arguments = "$gameArgs --log-file `"$log`""
     Invoke-RenderProbe
 }
 
-if ($KeepOpen) {
+if ($KeepOpen -or $InspectionOnly) {
     # Start a clean, playable profile. Negative tests and replay checks can leave synthetic histories or a run save.
     $manualRoot = Join-Path $runDir 'inspection'
     $manualSettings = Join-Path $manualRoot 'SlayTheSpire2/default/1'
@@ -266,7 +261,9 @@ if ($KeepOpen) {
     foreach ($key in 'APPDATA','LOCALAPPDATA','COMPAT_ROOT') { $start.Environment[$key] = $manualRoot }
     $start.Environment['COMPARISON_INSPECT'] = '1'
     $log = Join-Path $manualRoot 'inspection.log'
-    $start.Arguments = "$gameArgs --log-file `"$log`""
+    # Only this disposable host reads the startup override. The normal game and render probe are unaffected.
+    Set-Content -LiteralPath (Join-Path $hostDir 'override.cfg') -Value "[display]`nwindow/size/mode=1"
+    $start.Arguments = "--resolution 1280x720 --audio-driver Dummy --force-steam=off --log-file `"$log`""
     # Serialize handoffs across worktrees. Keep the last working window until its replacement is ready.
     $handoff = [Threading.Mutex]::new($false, 'Local\SeedlineManualInspection')
     try {
@@ -288,7 +285,7 @@ if ($KeepOpen) {
             Write-Output "A newer manual inspection window is already ready (PID $($newer.Id)); leaving it open."
             return
         }
-        $p = [Diagnostics.Process]::Start($start)
+        $p = [ComparisonDesktop]::StartMinimized($start)
         try {
             Set-Content -LiteralPath (Join-Path $runDir 'game.pid') -Value $p.Id
             $deadline = [DateTime]::UtcNow.AddMinutes(1)
@@ -308,6 +305,8 @@ if ($KeepOpen) {
         } catch {
             if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
             throw
+        } finally {
+            $p.Dispose()
         }
     } finally {
         $handoff.ReleaseMutex()

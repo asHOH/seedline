@@ -47,6 +47,17 @@ public sealed class ComparisonDesktop : IDisposable
     public Process Start(ProcessStartInfo start)
     {
         var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = Name };
+        return Start(start, startup);
+    }
+
+    public static Process StartMinimized(ProcessStartInfo start)
+    {
+        // ProcessWindowStyle.Minimized activates the window. Request SW_SHOWMINNOACTIVE on its first show.
+        return Start(start, new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Flags = 1 /* STARTF_USESHOWWINDOW */, Show = 7 });
+    }
+
+    private static Process Start(ProcessStartInfo start, StartupInfo startup)
+    {
         var environment = string.Join("\0", start.Environment.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
             .Select(p => p.Key + "=" + p.Value)) + "\0\0";
         ProcessInfo info;

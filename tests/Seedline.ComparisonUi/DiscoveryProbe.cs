@@ -11,12 +11,14 @@ public static partial class Probe
     {
         var work = screen.GetNode<Godot.Timer>("ComparisonWork");
         var elapsed = Stopwatch.StartNew();
+        SignalAwaiter NextFrame() => ManualInspection ? Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame)
+            : Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         do
         {
-            await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            await NextFrame();
             if (elapsed.Elapsed.TotalSeconds > 60) throw new TimeoutException("Comparison did not settle");
         } while (!work.IsStopped() || ((Label)screen.FindChild("HistorySearch", true, false)!).Visible);
-        await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        await NextFrame();
     }
 
     private static async Task CheckDiscovery(string scenario, int fileCount)
