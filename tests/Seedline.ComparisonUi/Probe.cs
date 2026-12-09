@@ -1518,7 +1518,9 @@ public static partial class Probe
         var tabletOptions = Descendants(tablet).OfType<Label>().Where(l => l.Text is "×" or "✓").ToArray();
         Check(tabletOptions.Select(l => l.Text).SequenceEqual(new[] { "×", "✓" }) &&
             tabletOptions[1].GetParent().GetChild<Label>(1).Text == "Smash", "Tablet keeps Smash second with its native option title");
-        Check(tablet.GetThemeStylebox("panel") is StyleBoxFlat { ContentMarginTop: 9, ContentMarginBottom: 9 }, "room boxes have equal increased vertical padding");
+        var padding = tablet.GetThemeStylebox("panel");
+        Check(padding.ContentMarginLeft == 20 && padding.ContentMarginTop == 16 &&
+            padding.ContentMarginRight == 16 && padding.ContentMarginBottom == 12, "room contents have extra padding on the left and top");
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_6"), "boots-combat");
         var phrogs = Descendants(Tree.Root).OfType<TextureRect>().Where(c => c.Name == "MonsterPortrait" && c.IsVisibleInTree()).ToArray();
         Check(phrogs.Length == 2 && phrogs[0].Texture is ImageTexture && phrogs[0].Texture == phrogs[1].Texture,
@@ -1765,12 +1767,20 @@ public static partial class Probe
                     Check(Values(cells[2]) == "−6 +6" && Values(cells[4]) == "",
                         "equal damage and healing remain visible without repeating exit HP");
             }
-            var style = (StyleBoxFlat)room.GetThemeStylebox("panel");
-            var runColor = new Color(entry.Side == 0 ? "dfbb72" : "82cbd8");
-            var fill = new Color("121b26").Lerp(runColor, .17f);
-            Check(style.BgColor.IsEqualApprox(new Color(fill, .7f)) && style.BorderWidthLeft == 4 &&
-                style.BorderColor.IsEqualApprox(fill.Lerp(runColor, .48f)), $"run {entry.Side} floor {floor} uses a translucent box and muted run-colored edge");
+            CheckRoomFrame(room, entry.Side, .7f);
         }
+    }
+
+    private static void CheckRoomFrame(Control room, int side, float opacity)
+    {
+        var frame = room.GetNode<CanvasGroup>("RoomFrame");
+        var bg = frame.GetNode<NinePatchRect>("Bg");
+        var shadow = frame.GetNode<NinePatchRect>("Shadow");
+        var fill = new Color(side == 0 ? "574b1e" : "233c4d");
+        Check(bg.Texture.ResourcePath == "res://images/ui/hover_tip.png" && shadow.Texture == bg.Texture &&
+            (new Color("222d32") * bg.SelfModulate).IsEqualApprox(fill) &&
+            Mathf.IsEqualApprox(frame.SelfModulate.A, opacity) && room.Modulate.A == 1,
+            $"room {side} uses the native tooltip artwork and shadow with the run tint and {opacity:P0} frame opacity");
     }
 
     private static void CheckRemovedCardPose(PanelContainer frame)

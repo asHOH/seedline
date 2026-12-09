@@ -28,8 +28,50 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color Loss = new("ff8a84");
     private static readonly Color HpSeparatorGray = new("858585");
     private static readonly Color ImageTint = new(1, 1, 1, .85f);
+    private static readonly Color GoldRoomFill = new("574b1e");
+    private static readonly Color BlueRoomFill = new("233c4d");
 
     internal const float RoomHeightFraction = .70f;
+
+    // Keep only the vanilla map-history artwork, not its scripted content or input handling.
+    private static readonly Lazy<PackedScene> RoomFrameScene = new(() =>
+    {
+        var native = GD.Load<PackedScene>("res://scenes/ui/map_point_history_hover_tip.tscn").Instantiate<Control>();
+        var frame = new CanvasGroup { Name = "RoomFrame" };
+        foreach (var name in new[] { "Shadow", "Bg" })
+        {
+            var patch = native.GetNode<NinePatchRect>(name);
+            patch.Reparent(frame, false);
+            patch.Owner = frame;
+            patch.MouseFilter = Control.MouseFilterEnum.Ignore;
+        }
+        var scene = new PackedScene();
+        scene.Pack(frame);
+        native.Free();
+        frame.Free();
+        return scene;
+    });
+
+    private static PanelContainer RoomFrame(int side, Color fill, float opacity)
+    {
+        var panel = new PanelContainer { Name = $"RoomPanel{side}", SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
+        panel.AddThemeStyleboxOverride("panel", new StyleBoxEmpty
+        {
+            ContentMarginLeft = 20, ContentMarginRight = 16, ContentMarginTop = 16, ContentMarginBottom = 12
+        });
+        var frame = RoomFrameScene.Value.Instantiate<CanvasGroup>();
+        panel.AddChild(frame);
+        // Fade the artwork and its shadow together; the scrollable contents are a sibling.
+        frame.SelfModulate = new Color(1, 1, 1, opacity);
+        var bg = frame.GetNode<NinePatchRect>("Bg");
+        var shadow = frame.GetNode<NinePatchRect>("Shadow");
+        // The unmodulated texture's center is #222d32. Preserve its bevel around the run's fill.
+        bg.SelfModulate = fill / new Color("222d32");
+        void FitFrame() => shadow.Size = bg.Size = panel.Size + bg.RegionRect.Size - bg.Texture.GetSize();
+        panel.Resized += FitFrame;
+        FitFrame();
+        return panel;
+    }
 
     internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null)
     {
@@ -51,11 +93,7 @@ internal sealed partial class RunComparisonScreen
             .OrderBy(ChainStart).Select(i => allOffers[i]!.AsObject()).ToArray();
         var shop = offers.Any(RunComparisonOffer.IsStock);
         var color = side == 0 ? Gold : Blue;
-        var fill = Ink.Lerp(color, .17f);
-        var panel = new PanelContainer { Name = $"RoomPanel{side}", SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
-        var style = Panel(new Color(fill, sideTitle == null ? .7f : .85f), fill.Lerp(color, .48f), 4);
-        style.ContentMarginTop = style.ContentMarginBottom = 9;
-        panel.AddThemeStyleboxOverride("panel", style);
+        var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, sideTitle == null ? .7f : .85f);
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         panel.AddChild(scroll);
         var body = Column(5);

@@ -502,8 +502,7 @@ public static partial class Probe
         Check(slots.Select(h => h.Potion?.Model.Id.Entry).SequenceEqual(["LIQUID_BRONZE", "ENERGY_POTION"]) &&
             slots[0].GetParent<NinePatchRect>().Texture != null && slots[0].GetParent() == slots[1].GetParent(),
             "the partner's two recorded potions share a textured belt on the Tablet of Truth");
-        Check(Mathf.IsEqualApprox(((StyleBoxFlat)tablet.GetThemeStylebox("panel")).BgColor.A, .85f),
-            "live room panels use 85% opacity");
+        CheckRoomFrame(tablet, 1, .85f);
         map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 1).AsSingle()));
         await Delay(.8);
         await Inspect(2, 1, 2, "live-floor-two");
