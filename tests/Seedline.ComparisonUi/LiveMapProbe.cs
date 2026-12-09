@@ -298,6 +298,7 @@ public static partial class Probe
             await Delay(.3);
             var version = Descendants(Tree.Root).OfType<Label>().Single(l => l.Name == "SeedlineVersion" && l.IsVisibleInTree());
             var warning = version.GetParent().GetNode<Label>("ModdedWarning");
+            Check(version.GetThemeFont("font") == warning.GetThemeFont("font"), "Seedline uses the native HUD font");
             if (!manual) await Screenshot("run-version");
             var seed = warning.GetParent().GetNode<Label>("DebugSeed");
             Check(version.Text == $"Seedline v{ModEntry.Version}" && version.GlobalPosition.Y > warning.GlobalPosition.Y &&

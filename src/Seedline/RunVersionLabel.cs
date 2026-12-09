@@ -12,7 +12,7 @@ internal static class RunVersionLabel
     {
         if (__instance.isMainMenu || RunScope.IsBypassed) return;
         var warning = __instance.GetNode<MegaLabel>("%ModdedWarning");
-        var version = (Label)warning.Duplicate(0);
+        var version = (MegaLabel)warning.Duplicate((int)Node.DuplicateFlags.Scripts);
         version.Name = "SeedlineVersion";
         version.UniqueNameInOwner = false;
         version.MouseFilter = Control.MouseFilterEnum.Ignore;
