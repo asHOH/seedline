@@ -739,6 +739,16 @@ internal sealed partial class RunComparisonScreen
                 label.OffsetTop -= 4;
                 label.OffsetBottom += 4;
                 label.MaxFontSize = Mathf.RoundToInt(label.MaxFontSize * 1.4f);
+                // MegaLabel selects its localized font in _Ready.
+                label.Ready += () =>
+                {
+                    var font = label.GetThemeFont("font");
+                    var heavier = font is FontVariation variation
+                        ? (FontVariation)variation.Duplicate() : new FontVariation { BaseFont = font };
+                    heavier.VariationEmbolden += .25f;
+                    label.AddThemeFontOverride("font", heavier);
+                    label.AddThemeConstantOverride("outline_size", label.GetThemeConstant("outline_size") + 6);
+                };
             }
         }
         var size = NCard.defaultSize * (width / NCard.defaultSize.X);
