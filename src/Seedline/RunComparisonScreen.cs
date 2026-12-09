@@ -185,30 +185,21 @@ internal sealed partial class RunComparisonScreen
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
         var close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
-        var backSize = close.Size;
         close.Name = "CloseComparison";
-        close.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
-        // NBackButton computes its resting position from its initial left and bottom offsets.
-        close.OffsetLeft = -40;
-        close.OffsetRight = close.OffsetLeft + backSize.X;
-        float BackY() => routeCenter.GetGlobalRect().GetCenter().Y - backSize.Y / 2;
-        routeCenter.CustomMinimumSize = new(0, backSize.Y);
-        // The native banner derives its resting Y from the initial bottom offset.
-        Callable.From(() =>
-        {
-            if (!GodotObject.IsInstanceValid(root)) { close.Free(); return; }
-            close.OffsetBottom = BackY() - root.GetWindow().ContentScaleSize.Y + 110;
-            close.OffsetTop = close.OffsetBottom - backSize.Y;
-            root.AddChild(close);
-            close.Released += _ => Close();
-            // _Ready hides the banner offscreen. Start its enable tween at rest so Back
-            // is clickable on the first painted frame, before any history reads.
-            close.Position = new(-40, BackY());
-            close.Enable();
-            routeCenter.ItemRectChanged += () => close.Position = new(close.Position.X, BackY());
-        }).CallDeferred();
+        close.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft, Control.LayoutPresetMode.KeepSize);
+        routeCenter.CustomMinimumSize = new(0, close.Size.Y);
+        root.AddChild(close);
+        close.Released += _ => Close();
+        close.Enable();
+        // Native Back targets the bottom of its window. Keep it at Act 2 height instead.
+        close.Get("_moveTween").As<Tween>().Kill();
+        var window = root.GetWindow();
+        void PlaceBack() => close.Position = new(-40, window.GetVisibleRect().Size.Y * .24f - close.Size.Y / 2);
+        window.SizeChanged += PlaceBack;
+        PlaceBack();
         root.TreeExiting += () =>
         {
+            window.SizeChanged -= PlaceBack;
             work.Routes = work.Inventory = null;
             ClearRoomDetails();
             hotkeys.RemoveBlockingScreen(root);

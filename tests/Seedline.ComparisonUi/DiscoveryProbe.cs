@@ -7,7 +7,7 @@ using Seedline;
 
 public static partial class Probe
 {
-    private static async Task WaitForComparison(Control screen)
+    private static async Task WaitForComparison(Control screen, Action? afterFrame = null)
     {
         var work = screen.GetNode<Godot.Timer>("ComparisonWork");
         var elapsed = Stopwatch.StartNew();
@@ -16,9 +16,11 @@ public static partial class Probe
         do
         {
             await NextFrame();
+            afterFrame?.Invoke();
             if (elapsed.Elapsed.TotalSeconds > 60) throw new TimeoutException("Comparison did not settle");
         } while (!work.IsStopped() || ((Label)screen.FindChild("HistorySearch", true, false)!).Visible);
         await NextFrame();
+        afterFrame?.Invoke();
     }
 
     private static async Task CheckDiscovery(string scenario, int fileCount)

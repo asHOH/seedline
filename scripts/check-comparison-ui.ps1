@@ -237,7 +237,7 @@ if (!$InspectionOnly -and $Scenario -in 'large-profile', 'live-no-match', 'live-
         $sample | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir "$stamp.run")
     }
 }
-if ($Scenario -eq 'boots-compass') {
+if ($Scenario -in 'boots-compass', 'back-layout') {
     $inspectionFixtures += Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/boots-compass/alternate/1796563355.run') -Destination $historyDir -PassThru
 }
 @{

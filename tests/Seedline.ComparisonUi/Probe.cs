@@ -179,7 +179,7 @@ public static partial class Probe
                 return;
             }
             var before = files.ToDictionary(f => f, File.ReadAllText);
-            var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario is "boots-compass" or "run-years" or "history-picker-modes" ? 3 : 2;
+            var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario is "boots-compass" or "back-layout" or "run-years" or "history-picker-modes" ? 3 : 2;
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
             if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
             if (scenario == "blocked-replay") { await CheckBlockedReplay(false); return; }
@@ -312,6 +312,54 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario == "back-layout")
+            {
+                await WaitForComparison(screen);
+                var primary = picks.Single(p => p.Name == "LeftRun");
+                var secondary = picks.Single(p => p.Name == "RightRun");
+                var first = primary.Selected;
+                var second = secondary.Selected;
+                Check(second >= 0 && second != first, "starts with a compatible pair");
+                var back = screen.GetNode<NBackButton>("CloseComparison");
+                var bounds = back.GetGlobalRect();
+                var actTwoBounds = ((Control)screen.FindChild("RouteAct1", true, false)).GetGlobalRect();
+                Check(bounds.GetCenter().Y >= actTwoBounds.Position.Y && bounds.GetCenter().Y <= actTwoBounds.End.Y,
+                    "Back is level with the second act in the paired layout");
+                var pixelScale = PointerViewport.GetTexture().GetSize() / PointerViewport.GetVisibleRect().Size;
+                var arrow = new Rect2I((Vector2I)((bounds.GetCenter() - new Vector2(20, 16)) * pixelScale), (Vector2I)(new Vector2(40, 32) * pixelScale));
+                byte[] ArrowPixels()
+                {
+                    using var image = PointerViewport.GetTexture().GetImage();
+                    using var crop = image.GetRegion(arrow);
+                    return crop.GetData();
+                }
+                var restingArrow = ArrowPixels();
+                async Task CheckTransition(string label, Action change)
+                {
+                    var stable = true;
+                    change();
+                    await WaitForComparison(screen, () => stable &= back.IsVisibleInTree() &&
+                        back.GetGlobalRect().IsEqualApprox(bounds) && restingArrow.AsSpan().SequenceEqual(ArrowPixels()));
+                    Check(stable, $"{label}: Back stayed fixed on every rendered frame");
+                }
+                async Task Pick(RunPicker picker, int row, int expected)
+                {
+                    Click(picker.GetGlobalRect().GetCenter());
+                    await WaitForComparison(screen);
+                    var choice = picker.Rows.GetChild<Button>(row);
+                    await CheckTransition(choice.AccessibilityName, () => Click(choice.GetGlobalRect().GetCenter()));
+                    Check(!picker.Menu.Visible && picker.Selected == expected, "menu selection persisted");
+                }
+                await Pick(secondary, 2, 2);
+                await Pick(primary, 1, second);
+                await Pick(secondary, 0, -1);
+                await Pick(secondary, 1, first);
+                await CheckTransition("swap", () => Click(((Control)screen.FindChild("SwapRuns", true, false)).GetGlobalRect().GetCenter()));
+                Check(primary.Selected == first && secondary.Selected == second, "swap exchanged the runs");
+                await CheckTransition("floor", () => Click(((Control)screen.FindChild("SharedMap_0_0", true, false)).GetGlobalRect().GetCenter()));
+                Check(screen.FindChild("InventoryFloor", true, false) != null, "floor selection reached the inventory");
+                await Finish(history); return;
+            }
             if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks" or "act-map-extra-boss" or "act-map-modifiers" or "act-map-fur-coat" or "act-map-shared-coat")
             {
                 int[] acts = scenario switch
@@ -1391,8 +1439,8 @@ public static partial class Probe
         var content = routes.GetChildren().OfType<Control>().Single();
         Check(Math.Abs(content.GetGlobalRect().GetCenter().X - screen.GetViewportRect().GetCenter().X) < 2, "act titles and routes centered together");
         var back = all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison").GetGlobalRect();
-        Check(back.End.X <= content.GlobalPosition.X && Math.Abs(back.GetCenter().Y - routeBounds.GetCenter().Y) <= 2,
-            "native Back sits to the left of the three act routes");
+        Check(back.End.X <= content.GlobalPosition.X && Math.Abs(back.GetCenter().Y - screen.Size.Y * .24f) <= 2,
+            "native Back sits on the left at a fixed viewport height");
         var picker = all.OfType<RunPicker>().First();
         var pickerPosition = picker.GlobalPosition;
         var scroll = all.OfType<ScrollContainer>().Single(c => c.Name == "ComparisonScroll");
