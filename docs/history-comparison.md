@@ -12,7 +12,7 @@ Require two single-player Seedline runs with matching seed, character, custom mo
 
 ## Live map prototype
 
-In run history, **Play again** starts a fresh run with the selected history's seed, character, acts, mode, Ascension and modifiers. That history is already the **Partner**, even if it is older than the ten most recent runs. Finish an existing single-player run before playing again.
+In run history, **Play again** starts a fresh run with the selected history's seed, character, acts, mode, Ascension and modifiers. The replay follows vanilla Custom Run progression rules. That history is already the **Partner**, even if it is older than the ten most recent runs. Finish an existing single-player run before playing again.
 
 If you enter a seed yourself, turn on **Compare** below the map legend to choose a matching partner from your ten most recent runs. Turning it off removes the overlay. Turning it back on restores the selected partner and route setting, including after continuing on the same device.
 

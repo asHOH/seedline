@@ -218,9 +218,11 @@ public static partial class Probe
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
         var run = RunManager.Instance.DebugOnlyGetState()!;
         Check(RunCheckpoints.Require(run).ExplicitSeed && run.Rng.StringSeed == history.Seed &&
-            run.GameMode == history.GameMode && run.AscensionLevel == history.Ascension && run.IsCustomGame == history.IsCustomGame &&
+            run.GameMode == history.GameMode && run.AscensionLevel == history.Ascension &&
             run.Players.Single().Character.Id == history.Players[0].Character && run.Acts.Select(a => a.Id).SequenceEqual(history.Acts) &&
             run.Modifiers.Select(m => m.Id).SequenceEqual(history.Modifiers.Select(m => m.Id)), "replay starts the selected seed and setup");
+        Check(!history.IsCustomGame && run.IsCustomGame && NRun.Instance!.GlobalUi.TopBar.GetNode<Control>("%AchievementLock").IsVisibleInTree(),
+            "Play again from a non-custom history displays the vanilla progression lock");
         var map = NMapScreen.Instance!;
         map.Open(true);
         Check(Descendants(map).OfType<MapRouteInk>().Any(), "partner route is active before first pause");
@@ -230,6 +232,19 @@ public static partial class Probe
         picker.EmitSignal(Button.SignalName.Pressed);
         Check(picker.Rows.GetChildCount() == 1, "only the replay source is listed when no recent runs match");
         picker.Menu.Hide();
+        var saves = SaveManager.Instance;
+        var replayStart = saves.LoadRunSave().SaveData!.StartTime;
+        await NGame.Instance!.ReturnToMainMenu();
+        var stats = saves.Progress.GetOrCreateCharacterStats(history.Players[0].Character);
+        stats.CurrentWinStreak = 3;
+        var losses = stats.TotalLosses;
+        NGame.Instance.MainMenu!.RefreshButtons();
+        NGame.Instance.MainMenu.AbandonRun();
+        Check(stats.CurrentWinStreak == 3 && stats.TotalLosses == losses, "abandoning the replay preserves the streak and loss count");
+        var replay = RunComparisonScreen.LoadInspectable($"{replayStart}.run");
+        var original = RunComparisonScreen.LoadInspectable("1796503236.run")!;
+        Check(replay?.History.IsCustomGame == true && RunComparisonData.Problems(replay.Setup, original.Setup).Length == 0,
+            "the saved custom replay compares with its pre-fix non-custom source in run history");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "replay leaves source histories unchanged");
         Write("passed");
         Tree.Quit();

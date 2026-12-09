@@ -17,7 +17,7 @@ public static partial class Probe
         if (manual || !File.Exists(Path.Combine(root, "before-restart.json")))
         {
             await HistoryReplay.Start(saves.LoadRunHistory($"{source}.run").SaveData!);
-            Check(saves.HasRunSave, "replay has a resumable checkpoint before visiting Pause");
+            Check(saves.LoadRunSave().SaveData?.IsCustomGame == true, "the replay checkpoint retains the Custom Run flag");
             await game.ReturnToMainMenu();
             if (!manual) { Write("passed"); Tree.Quit(); return; }
         }
@@ -47,6 +47,9 @@ public static partial class Probe
             File.WriteAllText(preferenceFile, legacy.ToJsonString());
         }
         await Continue();
+        Check(RunManager.Instance.DebugOnlyGetState()!.IsCustomGame &&
+            NRun.Instance!.GlobalUi.TopBar.GetNode<Control>("%AchievementLock").IsVisibleInTree(),
+            "Continue restores the replay with the vanilla progression lock visible");
         Check(Overlay() != null, "replay source restored before Pause");
         var (picker, ahead) = await OpenRouteSettings();
         picker.EmitSignal(Button.SignalName.Pressed);
