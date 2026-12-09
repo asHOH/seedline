@@ -1,6 +1,7 @@
 # Local caches, tool installations and machine-specific Codex settings.
 /.cache/
 /.tools/
+.wrangler/
 /.codex/
 /.agents/
 node_modules/
