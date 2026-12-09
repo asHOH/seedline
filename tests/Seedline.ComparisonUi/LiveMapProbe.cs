@@ -8,9 +8,6 @@ using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Potions;
-using MegaCrit.Sts2.Core.Nodes.Screens;
-using MegaCrit.Sts2.Core.Nodes.Screens.Capstones;
-using MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
@@ -26,9 +23,8 @@ public static partial class Probe
         await HistoryReplay.Start(history);
         var run = RunManager.Instance.DebugOnlyGetState()!;
         var map = NMapScreen.Instance!;
-        var (_, ahead) = await OpenRouteSettings(run);
+        var (_, ahead) = await OpenRouteSettings();
         ahead.ForceToggleTick();
-        NCapstoneContainer.Instance!.Close();
         var scrolls = new HashSet<Type>();
         async Task ShowScroll()
         {
@@ -62,36 +58,33 @@ public static partial class Probe
         else { Write("passed"); Tree.Quit(); }
     }
 
-    private static async Task<(RunPicker Picker, NTickbox Ahead)> OpenRouteSettings(RunState run)
+    private static async Task<(RunPicker Picker, NTickbox Ahead)> OpenRouteSettings()
     {
-        var pause = (NPauseMenu)NRun.Instance!.GlobalUi.SubmenuStack.ShowScreen(CapstoneSubmenuType.PauseMenu);
-        pause.Initialize(run);
-        for (int i = 0; i < 90 && !pause.HasNode("RouteSettings"); i++)
+        var map = NMapScreen.Instance!;
+        if (!map.IsOpen) map.Open(true);
+        var legend = map.GetNode<Control>("%MapLegend");
+        for (int i = 0; i < 90 && !legend.HasNode("RouteSettings"); i++)
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
-        return (pause.GetNode<RunPicker>("RouteSettings/PartnerRow/PartnerPicker"), pause.GetNode<NTickbox>("RouteSettings/ShowAhead"));
+        return (legend.GetNode<RunPicker>("RouteSettings/PartnerPicker"), legend.GetNode<NTickbox>("RouteSettings/PartnerRow/ShowAhead"));
     }
 
-    private static NTickbox CompareToggle(RunPicker picker) => picker.GetNode<NTickbox>("../Compare");
-
-    private static void ResumeMap(NMapScreen map)
-    {
-        NCapstoneContainer.Instance!.Close();
-        map.Open(true);
-    }
+    private static NTickbox CompareToggle(RunPicker picker) => picker.GetNode<NTickbox>("../PartnerRow/Compare");
 
     private static async Task CheckPartnerModes(bool manual)
     {
         await HistoryReplay.Start(SaveManager.Instance.LoadRunHistory("1796508426.run").SaveData!);
-        var (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        var (picker, ahead) = await OpenRouteSettings();
         var dreadLabel = RunPickerRows.ModeLabel(GameMode.Dread)!;
         var compare = CompareToggle(picker);
         var box = ahead.GetNode<Control>("%TickboxVisuals");
         var caption = ahead.GetNode<Label>("Caption");
-        await Delay(.3);
+        if (NMapScreen.Instance!.Get("_tween").AsGodotObject() is Tween entrance && entrance.IsRunning())
+            await Tree.ToSignal(entrance, Tween.SignalName.Finished);
         Vector2 CompareCaption() => compare.GetNode<Label>("Caption").GetGlobalRect().GetCenter();
-        Click(CompareCaption()); await Delay(.2);
+        var togglePoint = CompareCaption();
+        Click(togglePoint); await Delay(.2);
         Check(!compare.IsTicked && !picker.Visible && !ahead.Visible, "clicking Compare collapses both settings");
-        Click(CompareCaption()); await Delay(.2);
+        Click(togglePoint); await Delay(.2);
         Check(compare.IsTicked && picker.Visible && ahead.Visible, "clicking Compare again expands both settings");
         Click(caption.GlobalPosition + new Vector2(15, caption.Size.Y / 2));
         Check(ahead.IsTicked && box.GetNode<Control>("Ticked").Visible, "clicking the caption checks Show ahead");
@@ -109,10 +102,10 @@ public static partial class Probe
             compare.ForceToggleTick();
             await Delay(.2);
             Check(picker.Visible && ahead.Visible && ahead.IsTicked && ShowsLabel(picker, dreadLabel) &&
-                compare.GetGlobalRect().End.X <= picker.GetGlobalRect().Position.X &&
-                picker.GetGlobalRect().End.Y <= ahead.GetGlobalRect().Position.Y,
+                compare.GetGlobalRect().End.X <= ahead.GetGlobalRect().Position.X &&
+                ahead.GetGlobalRect().End.Y <= picker.GetGlobalRect().Position.Y,
                 "selected Dread partner and full-route setting restored in two rows");
-            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Pause menu with a Dread victory selected and Show full route checked.");
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Map legend with a Dread victory selected and Full route checked.");
             return;
         }
         Click(box.GetGlobalRect().GetCenter());
@@ -127,32 +120,29 @@ public static partial class Probe
         }
         Tree.Root.GrabFocus();
         await Pad(JoyButton.DpadRight);
-        var resume = compare.GetNode<Control>(compare.FocusNeighborLeft);
-        resume.GrabFocus();
+        var lastItem = NMapScreen.Instance!.GetNode("MapLegend/LegendItems").GetChildren().OfType<NMapLegendItem>().Last();
+        lastItem.GrabFocus();
+        await Pad(JoyButton.DpadDown);
+        Check(compare.HasFocus(), "D-pad Down reaches Compare from the legend");
         await Pad(JoyButton.DpadRight);
-        Check(compare.HasFocus(), "D-pad Right reaches Compare from Resume");
-        await Pad(JoyButton.DpadRight);
-        Check(picker.HasFocus(), "D-pad Right reaches the partner picker from Compare");
-        picker.EmitSignal(Button.SignalName.Pressed);
+        Check(ahead.HasFocus(), "D-pad Right reaches the full-route toggle");
+        await Pad(JoyButton.A);
+        Check(ahead.HasFocus() && ahead.IsTicked, "controller confirm toggles Show full route once");
+        await Pad(JoyButton.DpadDown);
+        Check(picker.HasFocus(), "Down reaches the partner picker");
+        await Pad(JoyButton.A);
+        Check(picker.Menu.Visible, "controller Select opens the map partner list");
         await Pad(JoyButton.DpadDown);
         Check(picker.Menu.Visible && picker.Rows.GetChildren().Cast<Button>().Any(row => row.HasFocus()),
             "Down from the open picker focuses a candidate instead of the full-route setting");
-        picker.Menu.Hide();
-        picker.GrabFocus();
-        await Pad(JoyButton.DpadDown);
-        Check(ahead.HasFocus(), "D-pad Down focuses the Show ahead row");
-        await Pad(JoyButton.A);
-        Check(ahead.HasFocus() && ahead.IsTicked, "controller confirm toggles Show ahead once");
-        await Pad(JoyButton.DpadLeft);
-        Check(resume.HasFocus(), "D-pad Left returns to Resume");
-        picker.EmitSignal(Button.SignalName.Pressed);
         await Screenshot("live-partner-modes");
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         Check(rows.Length == 2 && !ShowsLabel(rows[0], NoticeText.Comparison("Standard")) &&
             !ShowsLabel(rows[0], dreadLabel) && ShowsLabel(rows[1], dreadLabel),
             "only the Dread candidate shows a compact mode label");
         Check(ShowsLabel(picker, NoticeText.Comparison("Defeat")), "closed Standard partner shows defeat");
-        rows[1].EmitSignal(Button.SignalName.Pressed);
+        rows[1].GrabFocus();
+        await Pad(JoyButton.A);
         await Screenshot("selected-partner");
         var badge = picker.FindChild("AscensionBadge", true, false) as Control;
         Check(!picker.Menu.Visible && badge != null && ShowsLabel(badge, "10") &&
@@ -164,18 +154,28 @@ public static partial class Probe
         await Pad(JoyButton.DpadDown);
         Check(compare.HasFocus(), "Down stays on Compare when its second row is hidden");
         await Pad(JoyButton.DpadLeft);
-        Check(resume.HasFocus(), "Left still returns to Resume from collapsed Compare");
-        await Pad(JoyButton.DpadRight);
+        Check(lastItem.HasFocus(), "Left returns to the legend from collapsed Compare");
+        await Pad(JoyButton.DpadDown);
         await Pad(JoyButton.A);
         Check(compare.IsTicked && picker.Visible && ahead.Visible && ahead.IsTicked && ShowsLabel(picker, dreadLabel),
             "reenabling Compare restores the Dread partner and route setting");
-        var pause = picker.GetNode<NPauseMenu>("../../..");
-        pause.Size = new(1680, 1260);
-        picker.Text = RunComparisonScreen.FormatDate(SaveManager.Instance.LoadRunHistory("1796508184.run").SaveData!, showYear: true);
-        await Delay(.2);
+        var map = NMapScreen.Instance!;
+        map.Size = new(1680, 1260);
+        picker.EmitSignal(Button.SignalName.Pressed);
+        map.Close(false);
+        Check(!picker.Menu.Visible, "closing the map dismisses the partner list");
+        map.Open(true);
+        var date = picker.FindChild("SelectedDate", true, false) as Label ?? throw new Exception("missing selected date");
+        date.Text = RunComparisonScreen.FormatDate(SaveManager.Instance.LoadRunHistory("1796508184.run").SaveData!, showYear: true);
+        await Delay(.5);
         var summary = picker.FindChild("AscensionBadge", true, false)!.GetParent<Control>();
-        Check(picker.GetMinimumSize().X <= summary.Position.X && pause.GetGlobalRect().Encloses(picker.GetGlobalRect()),
-            "four-digit year and Dread victory summary fit side by side on a 4:3 pause screen");
+        var legend = map.GetNode<Control>("%MapLegend").GetGlobalRect();
+        Check(date.GetGlobalRect().End.Y <= summary.GlobalPosition.Y &&
+            date.GetGlobalRect().End.X <= picker.GetNode<Control>("SelectorDisclosure").GetGlobalRect().Position.X &&
+            picker.GetGlobalRect().Encloses(summary.GetGlobalRect()) && legend.End.Y <= compare.GlobalPosition.Y &&
+            picker.GlobalPosition.X >= legend.Position.X && picker.GetGlobalRect().End.X <= legend.End.X &&
+            map.GetGlobalRect().Encloses(picker.GetGlobalRect()),
+            "year-bearing date and Dread victory fit on two lines below the 4:3 map legend");
         Write("passed");
         Tree.Quit();
     }
@@ -222,8 +222,8 @@ public static partial class Probe
         var map = NMapScreen.Instance!;
         map.Open(true);
         Check(Descendants(map).OfType<MapRouteInk>().Any(), "partner route is active before first pause");
-        var (picker, ahead) = await OpenRouteSettings(run);
-        Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(history), StringComparison.Ordinal) && ahead.Visible && !ahead.IsTicked,
+        var (picker, ahead) = await OpenRouteSettings();
+        Check(picker.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(history), StringComparison.Ordinal) && ahead.Visible && !ahead.IsTicked,
             "selected history outside the recent ten remains the partner, with looking ahead still opt-in");
         picker.EmitSignal(Button.SignalName.Pressed);
         Check(picker.Rows.GetChildCount() == 1, "only the replay source is listed when no recent runs match");
@@ -243,14 +243,14 @@ public static partial class Probe
         var before = HistoryReads();
         for (int i = 0; i < 2; i++)
         {
-            var pause = (NPauseMenu)NRun.Instance!.GlobalUi.SubmenuStack.ShowScreen(CapstoneSubmenuType.PauseMenu);
-            pause.Initialize(run);
+            var map = NMapScreen.Instance!;
+            map.Open(true);
             for (int j = 0; j < LiveMapComparison.RecentHistoryLimit + 5; j++)
                 await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
-            Check(!pause.HasNode("RouteSettings"), "no Partner panel");
+            Check(!map.HasNode("MapLegend/RouteSettings"), "no partner panel under the map legend");
             Check(HistoryReads() - before == (unseeded ? 0 : LiveMapComparison.RecentHistoryLimit),
-                "unseeded bypass or bounded cached lookup, pause " + (i + 1));
-            NCapstoneContainer.Instance!.Close();
+                "unseeded bypass or bounded cached lookup, map opening " + (i + 1));
+            map.Close(false);
         }
         Write("passed");
         Tree.Quit();
@@ -306,7 +306,7 @@ public static partial class Probe
                 Math.Abs(version.GetGlobalRect().End.X - warning.GetGlobalRect().End.X) <= 1,
                 $"installed version {version.Text} appears below MODDED ({version.GetGlobalRect()} vs {warning.GetGlobalRect()} in {warning.GetParent().GetType().Name})");
         }
-        var (picker, ahead) = await OpenRouteSettings(run);
+        var (picker, ahead) = await OpenRouteSettings();
         await Delay(.4);
         var compare = CompareToggle(picker);
         Check(!compare.IsTicked && !picker.Visible && !ahead.Visible, "comparison starts off for a manually entered seed");
@@ -322,9 +322,12 @@ public static partial class Probe
             Check(picker.GetViewportRect().Encloses(picker.Menu.GetGlobalRect()), "shifted Partner menu stays on screen");
             Check(!picker.Scroll.GetVScrollBar().Visible && rows.All(row => picker.Menu.GetGlobalRect().Encloses(row.GetGlobalRect())),
                 "both fixture histories fit inside the Partner popup with their version notes");
-            Click(new(20, 20), MouseButton.WheelDown);
-            Check(picker.Menu.Visible, "scrolling outside keeps the Partner popup open");
-            Click(new(20, 20), MouseButton.Right); await Delay(.2);
+            var outside = map.GetGlobalRect().GetCenter();
+            var scrollTarget = map.Get("_targetDragPos").AsVector2();
+            Click(outside, MouseButton.WheelDown);
+            Check(picker.Menu.Visible && map.Get("_targetDragPos").AsVector2() == scrollTarget,
+                "scrolling on the popup backdrop does not scroll the map");
+            Click(outside, MouseButton.Right); await Delay(.2);
             Check(!picker.Menu.Visible, "right-clicking outside dismisses the Partner popup");
             Click(picker.GetGlobalRect().GetCenter()); await Delay(.2);
             rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
@@ -338,10 +341,9 @@ public static partial class Probe
         if (manual) item.EmitSignal(Button.SignalName.Pressed);
         else { Click(item.GetGlobalRect().GetCenter()); await Delay(.2); }
         Check(!picker.Menu.Visible && ahead.Visible, "choosing a Partner row closes the popup and enables look-ahead settings");
-        if (!manual) await Screenshot("live-pause-settings");
+        if (!manual) await Screenshot("live-map-settings");
         var hiddenAhead = !ahead.IsTicked;
         if (landmarks) ahead.ForceToggleTick();
-        ResumeMap(map);
         await Delay(.6);
         if (landmarks)
         {
@@ -365,7 +367,7 @@ public static partial class Probe
         await Delay(.4);
         MapRouteInk Ink() => Descendants(map).OfType<MapRouteInk>().Single(n => !n.IsQueuedForDeletion());
         var ink = Ink();
-        Check(map.FindChild("PartnerPicker", true, false) == null && map.FindChild("ShowAhead", true, false) == null, "map has no comparison settings overlay");
+        Check(map.GetNode("MapLegend/RouteSettings").IsAncestorOf(picker), "picker is attached to the fixed map legend");
         Check(hiddenAhead && ink.Marks.Count == 8 && ink.Marks.All(m => m.Index < 8), "no route or edge to current or future rows");
         Check(ink.Marks.Single(m => m.Index == 1).Match, "shared Shrinker Beetle fight with the same rewards is green");
         Check(!ink.Marks.Single(m => m.Index == 6).Match && !ink.Marks.Single(m => m.Index == 7).Match,
@@ -442,18 +444,18 @@ public static partial class Probe
                 $"floor 2 side {side} shows all three reward candidates once in one row");
         }
         Move(new(25, 75)); await Delay(.2);
-        (picker, ahead) = await OpenRouteSettings(run);
-        Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(boots), StringComparison.Ordinal), "pause menu retains the chosen partner");
-        ahead.ForceToggleTick(); ResumeMap(map); await Delay(.2);
+        (picker, ahead) = await OpenRouteSettings();
+        Check(picker.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(boots), StringComparison.Ordinal), "map retains the chosen partner");
+        ahead.ForceToggleTick(); await Delay(.2);
         Check(Ink().Marks.Any(m => m.Index > 8), "look-ahead reveals remaining recorded route");
         Check(!Ink().Marks.Any(m => m.Index >= 8 && m.Match), "current and future discs stay blue");
         map.Close(false); map.Open(true); await Delay(.4);
         Check(Ink().Marks.Count > 8, "same selection and look-ahead after reopening");
-        (picker, ahead) = await OpenRouteSettings(run);
-        Check(ahead.IsTicked, "look-ahead retained in pause menu");
+        (picker, ahead) = await OpenRouteSettings();
+        Check(ahead.IsTicked, "look-ahead retained on the map");
         CompareToggle(picker).ForceToggleTick(); await Delay(.2);
         Check(!picker.Visible && !ahead.Visible, "disabling comparison hides both dependent controls");
-        ResumeMap(map); await Delay(.2);
+        await Delay(.2);
         Check(!Descendants(map).OfType<MapRouteInk>().Any(), "Off removes overlay");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "inspection leaves histories unchanged");
         Write("passed");

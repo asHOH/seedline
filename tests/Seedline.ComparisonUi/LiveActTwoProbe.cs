@@ -35,13 +35,12 @@ public static partial class Probe
         if (!manual) AttachCaptureViewport(map);
         async Task Select(RunHistory h)
         {
-            var (picker, _) = await OpenRouteSettings(run);
+            var (picker, _) = await OpenRouteSettings();
             if (!CompareToggle(picker).IsTicked) CompareToggle(picker).ForceToggleTick();
             picker.EmitSignal(Button.SignalName.Pressed);
             var stamp = DateTimeOffset.FromUnixTimeSeconds(h.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
             picker.Rows.GetChildren().Cast<Button>().First(row => row.AccessibilityName.StartsWith(stamp, StringComparison.Ordinal))
                 .EmitSignal(Button.SignalName.Pressed);
-            ResumeMap(map);
         }
         MapRouteInk Ink() => Descendants(map).OfType<MapRouteInk>().Single(n => !n.IsQueuedForDeletion());
         void Split(int shared, int count)
@@ -53,9 +52,8 @@ public static partial class Probe
         await Select(golden);
         await Delay(.2);
         Split(2, 11);
-        var (_, ahead) = await OpenRouteSettings(run);
+        var (_, ahead) = await OpenRouteSettings();
         ahead.ForceToggleTick();
-        ResumeMap(map);
         await Delay(.2);
         Split(2, 18);
         var ink = Ink();
@@ -96,7 +94,8 @@ public static partial class Probe
         run.ClearVisitedMapCoordsDebug();
         run.AddVisitedMapCoord(run.Map.StartingMapPoint.coord);
         run.AddVisitedMapCoord(run.Map.StartingMapPoint.Children.Single().coord);
-        await Select(normal);
+        map.Close(false);
+        map.Open(true);
         await Delay(.2);
         Split(2, 16);
         ink = Ink();
@@ -119,7 +118,9 @@ public static partial class Probe
         {
             var xy = RunComparisonData.Coordinate(coords, 1, 1)!.Value;
             run.Map.GetPoint(new(xy.Column, xy.Row))!.PointType = MapPointType.Shop;
-            await Select(normal); await Delay(.2);
+            map.Close(false);
+            map.Open(true);
+            await Delay(.2);
             Split(1, 16);
         }
         Write("passed");

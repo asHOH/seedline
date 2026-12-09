@@ -2,12 +2,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
-using MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
@@ -57,7 +57,13 @@ internal sealed partial class LiveMapComparison : Control
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Open))]
     private static class OpenMap
     {
-        private static void Postfix(NMapScreen __instance) => __instance.GetNodeOrNull<LiveMapComparison>(ControlName)?.Refresh();
+        private static void Postfix(NMapScreen __instance, RunState ____runState)
+        {
+            if (____runState.Players.Count != 1 || RunCheckpoints.Find(____runState)?.ExplicitSeed != true) return;
+            var view = ForMap(____runState, __instance);
+            view.Refresh();
+            view.search ??= TaskHelper.RunSafely(view.ShowSettingsIfEligible());
+        }
     }
 
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.SetMap))]
@@ -66,17 +72,6 @@ internal sealed partial class LiveMapComparison : Control
         private static void Postfix(NMapScreen __instance)
         {
             if (__instance.IsOpen) __instance.GetNodeOrNull<LiveMapComparison>(ControlName)?.Refresh();
-        }
-    }
-
-    [HarmonyPatch(typeof(NPauseMenu), nameof(NPauseMenu.Initialize))]
-    private static class PauseSettings
-    {
-        private static void Postfix(NPauseMenu __instance, IRunState runState)
-        {
-            if (runState is not RunState state || state.Players.Count != 1 || RunCheckpoints.Find(state)?.ExplicitSeed != true ||
-                NMapScreen.Instance is not { } screen || __instance.HasNode("RouteSettings")) return;
-            TaskHelper.RunSafely(ForMap(state, screen).ShowSettingsIfEligible(__instance));
         }
     }
 
@@ -100,60 +95,72 @@ internal sealed partial class LiveMapComparison : Control
         if (view.map.IsOpen) view.Refresh();
     }
 
-    private async Task ShowSettingsIfEligible(NPauseMenu pause)
+    private async Task ShowSettingsIfEligible()
     {
-        await (search ??= LoadPartners());
-        if (partners.Count > 0 && IsInstanceValid(pause) && pause.IsInsideTree() && !pause.HasNode("RouteSettings"))
-            AddSettings(pause);
+        await LoadPartners();
+        if (partners.Count > 0 && IsInstanceValid(this) && IsInsideTree())
+            AddSettings();
     }
 
-    private void AddSettings(NPauseMenu pause)
+    private void AddSettings()
     {
+        var legend = map.GetNode<Control>("%MapLegend");
         var settings = new VBoxContainer
         {
             Name = "RouteSettings",
-            AnchorTop = .42f,
-            AnchorBottom = .42f
+            AnchorTop = 1,
+            AnchorBottom = 1,
+            AnchorRight = 1,
+            OffsetLeft = 8,
+            OffsetRight = -8,
+            OffsetTop = 8,
+            OffsetBottom = 8
         };
-        pause.AddChild(settings);
-        var row = RunComparisonScreen.Row(8);
+        legend.AddChild(settings);
+        var row = RunComparisonScreen.Row(4);
         row.Name = "PartnerRow";
         settings.AddChild(row);
         var compare = new RouteTickbox { Name = "Compare", AccessibilityName = Comparison("Compare") };
         row.AddChild(compare);
         compare.IsTicked = comparisonEnabled;
-        var picker = new RunPicker { Name = "PartnerPicker" };
-        row.AddChild(picker);
-        RunComparisonScreen.SetComparisonFont(picker);
-        picker.AddThemeFontSizeOverride("font_size", 22);
-        var ahead = new RouteTickbox { Name = "ShowAhead", AccessibilityName = Comparison("Show full route") };
-        settings.AddChild(ahead);
+        var ahead = new RouteTickbox { Name = "ShowAhead", AccessibilityName = Comparison("Full route") };
+        row.AddChild(ahead);
         ahead.IsTicked = showAhead;
-        var resume = pause.GetNode<Control>("%ButtonContainer/Resume");
-        resume.FocusNeighborRight = compare.GetPath();
-        compare.FocusNeighborLeft = ahead.FocusNeighborLeft = resume.GetPath();
-        compare.FocusNeighborRight = picker.GetPath();
-        picker.FocusNeighborLeft = ahead.FocusNeighborTop = compare.GetPath();
-        picker.FocusNeighborBottom = ahead.GetPath();
-        picker.Menu.VisibilityChanged += () => picker.FocusNeighborBottom = picker.Menu.Visible ? "" : ahead.GetPath();
+        var picker = new RunPicker { Name = "PartnerPicker" };
+        settings.AddChild(picker);
+        var lastItem = legend.GetNode("LegendItems").GetChildren().OfType<NMapLegendItem>().Last();
+        lastItem.FocusNeighborBottom = compare.GetPath();
+        compare.FocusNeighborTop = ahead.FocusNeighborTop = compare.FocusNeighborLeft = lastItem.GetPath();
+        ahead.FocusNeighborLeft = picker.FocusNeighborTop = compare.GetPath();
+        ahead.FocusNeighborBottom = picker.GetPath();
         var accent = new Color("82cbd8");
         RunComparisonScreen.StylePicker(picker, accent);
-        picker.CustomMinimumSize = new(480, 38);
-        // Measure the expanded row so toggling Compare never moves the checkbox.
-        var expandedWidth = row.GetCombinedMinimumSize().X;
-        void PositionPanel() => settings.Position = new(
-            Math.Min(pause.Size.X * .64f, pause.Size.X - expandedWidth - 8), settings.Position.Y);
-        PositionPanel();
-        pause.Resized += PositionPanel;
-        picker.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        var summary = RunComparisonScreen.Row(12);
+        var details = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Position = new(10, 4) };
+        picker.AddChild(details);
+        var dateRow = RunComparisonScreen.Row(4);
+        dateRow.MouseFilter = MouseFilterEnum.Ignore;
+        details.AddChild(dateRow);
+        var portrait = new TextureRect
+        {
+            CustomMinimumSize = new(28, 28),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        dateRow.AddChild(portrait);
+        var date = RunComparisonScreen.Text("", 22, Colors.White);
+        date.Name = "SelectedDate";
+        dateRow.AddChild(date);
+        var summary = RunComparisonScreen.Row(8);
         summary.MouseFilter = MouseFilterEnum.Ignore;
-        picker.AttachSummary(summary);
+        details.AddChild(summary);
         UpdateControls();
-        var backdrop = new Control { Visible = false };
-        pause.AddChild(backdrop);
+        var backdrop = new Control { Visible = false, MouseForcePassScrollEvents = false };
+        map.AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        pause.AddChild(picker.Menu);
+        map.AddChild(picker.Menu);
+        picker.Menu.MouseForcePassScrollEvents = false;
+        BindControllerSelect(picker);
         backdrop.GuiInput += input => picker.DismissOnBackdropClick(backdrop, input);
         picker.Pressed += () =>
         {
@@ -165,12 +172,21 @@ internal sealed partial class LiveMapComparison : Control
                 rows.Add(picker, saved, index, false, accent, note);
             }
             rows.Align();
+            foreach (var option in picker.Rows.GetChildren().Cast<Button>()) BindControllerSelect(option);
             backdrop.MoveToFront();
             backdrop.Show();
-            picker.OpenMenu(Math.Min(pause.Size.Y / 2, pause.GetGlobalRect().End.Y - picker.GetGlobalRect().End.Y - 8), fitRows: true);
+            picker.OpenMenu(Math.Min(map.Size.Y / 2, map.GetGlobalRect().End.Y - picker.GetGlobalRect().End.Y - 8), fitRows: true);
+            picker.FocusNeighborBottom = picker.Rows.GetChild<Button>(0).GetPath();
         };
-        picker.Menu.Hidden += backdrop.Hide;
-        pause.Hidden += picker.Menu.Hide;
+        picker.Menu.Hidden += () =>
+        {
+            backdrop.Hide();
+            picker.FocusNeighborBottom = picker.GetPath();
+            if (map.IsOpen && picker.IsVisibleInTree() && NControllerManager.Instance?.IsUsingDirectionalNavigation == true)
+                picker.GrabFocus();
+        };
+        map.Closed += picker.Menu.Hide;
+        legend.Hidden += picker.Menu.Hide;
         compare.Toggled += tickbox =>
         {
             comparisonEnabled = tickbox.IsTicked;
@@ -196,7 +212,9 @@ internal sealed partial class LiveMapComparison : Control
         void UpdateControls()
         {
             picker.Visible = ahead.Visible = comparisonEnabled;
-            compare.FocusNeighborBottom = comparisonEnabled ? ahead.GetPath() : compare.GetPath();
+            compare.FocusNeighborRight = comparisonEnabled ? ahead.GetPath() : compare.GetPath();
+            compare.FocusNeighborBottom = comparisonEnabled ? picker.GetPath() : compare.GetPath();
+            picker.FocusNeighborBottom = picker.GetPath();
             if (!comparisonEnabled)
             {
                 picker.Menu.Hide();
@@ -205,9 +223,9 @@ internal sealed partial class LiveMapComparison : Control
             picker.Select(partners.FindIndex(p => p.Run == partner));
             foreach (var child in summary.GetChildren()) { summary.RemoveChild(child); child.QueueFree(); }
             var history = partner!.History;
-            picker.Icon = RunComparisonScreen.CharacterIcon(history);
-            picker.Text = RunComparisonScreen.FormatDate(history);
-            picker.AccessibilityName = picker.Text;
+            portrait.Texture = RunComparisonScreen.CharacterIcon(history);
+            date.Text = RunComparisonScreen.FormatDate(history);
+            picker.AccessibilityName = date.Text;
             summary.AddChild(RunComparisonScreen.AscensionBadge(history.Ascension.ToString()));
             summary.AddChild(RunComparisonScreen.ResultLabel(history));
             picker.AccessibilityName += $" · {Comparison("Ascension")} {history.Ascension} · {RunComparisonScreen.Result(history)}";
@@ -216,7 +234,20 @@ internal sealed partial class LiveMapComparison : Control
                 summary.AddChild(RunComparisonScreen.Text(dread, 22, accent));
                 picker.AccessibilityName += $" · {dread}";
             }
+            picker.CustomMinimumSize = new(0, details.GetCombinedMinimumSize().Y + 8);
         }
+    }
+
+    private static void BindControllerSelect(Button button)
+    {
+        button.GuiInput += input =>
+        {
+            if (input.IsActionReleased(MegaInput.select) && !input.IsAction("ui_accept"))
+            {
+                button.AcceptEvent();
+                button.EmitSignal(BaseButton.SignalName.Pressed);
+            }
+        };
     }
 
     private void InitializeHover()

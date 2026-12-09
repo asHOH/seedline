@@ -48,7 +48,7 @@ public static partial class Probe
         }
         await Continue();
         Check(Overlay() != null, "replay source restored before Pause");
-        var (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        var (picker, ahead) = await OpenRouteSettings();
         picker.EmitSignal(Button.SignalName.Pressed);
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         Check(picker.Selected >= 0 && rows[picker.Selected].AccessibilityName.StartsWith(
@@ -67,7 +67,7 @@ public static partial class Probe
         }
 
         picker.Choose(1);
-        Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(saves.LoadRunHistory(imported).SaveData!),
+        Check(picker.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(saves.LoadRunHistory(imported).SaveData!),
             StringComparison.Ordinal), "manually selected a renamed history");
         var filler = JsonNode.Parse(File.ReadAllText(Path.Combine(library, $"{source}.run")))!;
         filler["seed"] = "UNRELATED";
@@ -79,7 +79,7 @@ public static partial class Probe
         await game.ReturnToMainMenu();
         await Continue();
         Check(Overlay()?.Marks.Count > 1, "manually selected partner and Show ahead survive immediate quit");
-        (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        (picker, ahead) = await OpenRouteSettings();
         picker.EmitSignal(Button.SignalName.Pressed);
         Check(picker.Rows.GetChildCount() == 2 && picker.Selected == 1 && ahead.IsTicked,
             "picker includes exactly the source and selected partner from outside the recent ten");
@@ -88,7 +88,7 @@ public static partial class Probe
         await game.ReturnToMainMenu();
         await Continue();
         Check(Overlay() == null, "explicit Off survives Continue without reselecting the source");
-        (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        (picker, ahead) = await OpenRouteSettings();
         Check(!CompareToggle(picker).IsTicked && !picker.Visible && !ahead.Visible, "comparison stays collapsed after Continue");
         CompareToggle(picker).ForceToggleTick();
         Check(picker.Visible && picker.Selected == 1 && ahead.IsTicked, "reenabling restores the previous partner and route setting");
@@ -101,10 +101,10 @@ public static partial class Probe
         File.WriteAllText(preferenceFile, legacyOff.ToJsonString());
         await Continue();
         Check(Overlay() == null, "legacy Off does not reselect its available replay source");
-        (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        (picker, ahead) = await OpenRouteSettings();
         Check(!CompareToggle(picker).IsTicked && !picker.Visible && !ahead.Visible, "legacy Off keeps Compare collapsed");
         CompareToggle(picker).ForceToggleTick();
-        Check(picker.Visible && picker.Text.StartsWith(RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!),
+        Check(picker.Visible && picker.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!),
             StringComparison.Ordinal), "enabling a legacy Off comparison selects the available replay source");
         await game.ReturnToMainMenu();
         var sourceFile = Path.Combine(library, $"{source}.run");

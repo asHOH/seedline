@@ -6,7 +6,7 @@ Room details show entry HP and gold, [signed HP and max-HP changes](boots-compas
 
 ## Real records
 
-Use `-Scenario replay-entry` to start a fresh run from [Play again](screenshots/history-entry.png) and check its partner before opening the pause menu. Use `-Language zhs` for [复盘](screenshots/history-entry-zhs.png). The `live-no-match` and `live-unseeded` scenarios count history reads across two pauses in a 100-history profile.
+Use `-Scenario replay-entry` to start a fresh run from [Play again](screenshots/history-entry.png) and check its partner on the map. Use `-Language zhs` for [复盘](screenshots/history-entry-zhs.png). The `live-no-match` and `live-unseeded` scenarios count history reads across two map openings in a 100-history profile.
 
 Use `-Scenario live-map-act2` for the [right-hand Act 2 route](millisecond-replay/screenshots/live-compass-column.png). The probe checks both directions of the Compass comparison, room hover in the column, and the first mismatching node on a Spoils map.
 
@@ -74,7 +74,7 @@ Use `-Scenario run-years -Language zhs -KeepOpen` for two recent selections and 
 
 Use `-Scenario live-partner-resume -Language zhs -KeepOpen` to check partner persistence across a game restart and leave a continued run open on its partner's route.
 
-Use `-Scenario live-partner-modes -Language zhs -KeepOpen` to inspect the two-line **Compare** panel in the pause menu. The picker starts closed with the A10 Dread victory selected. The Standard A9 replay is also available.
+Use `-Scenario live-partner-modes -Language zhs -KeepOpen` to inspect the two-line **Compare** panel below the map legend. The picker starts closed with the A10 Dread victory selected. The Standard A9 replay is also available.
 
 The **manual inspection window** starts minimized without taking focus. Restore it from the taskbar to inspect the prepared fixture. Run `scripts/check-comparison-ui.ps1 -GameDir <game directory> -KeepOpen` to open it after the rendered checks pass. Use `-InspectionOnly` instead to open the fixture without running or reporting those checks. Once the new window is ready, the launcher closes older manual inspection windows, including those from other worktrees. It does not close your regular game.
 
