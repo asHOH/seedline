@@ -79,7 +79,8 @@ internal sealed partial class RunComparisonScreen
             internal readonly Dictionary<MapCoord, MapPointType> Nodes = [];
             internal readonly HashSet<(MapCoord From, MapCoord To)> Paths = [];
             internal readonly Dictionary<MapCoord, Visit> Visits = [];
-            internal readonly HashSet<MapCoord> Markers = [];
+            internal readonly HashSet<MapCoord> SpoilsChests = [];
+            internal readonly HashSet<MapCoord> CoatFights = [];
             internal float DisplayWidth = Width;
             internal readonly Dictionary<(MapCoord From, MapCoord To), bool> Steps = [];
             internal (MapCoord From, MapCoord To)? ExtraBoss;
@@ -147,6 +148,20 @@ internal sealed partial class RunComparisonScreen
         private readonly List<(Sheet Base, Sheet? Partner, bool Right)> sheets = [];
         private readonly Dictionary<MapPointType, Texture2D> icons = [];
         private static readonly Texture2D QuestMarker = GD.Load<Texture2D>("res://images/packed/map/icons/map_spoils_map_marker.png");
+        private static readonly Texture2D MarkerMask = MakeMarkerMask();
+        private Color coatInk = Colors.White;
+
+        private static Texture2D MakeMarkerMask()
+        {
+            // The native X is already red. Keep its alpha so route ink isn't multiplied by red.
+            using var image = QuestMarker.GetImage();
+            if (image.IsCompressed()) image.Decompress();
+            image.Convert(Image.Format.Rgba8);
+            for (int y = 0; y < image.GetHeight(); y++)
+                for (int x = 0; x < image.GetWidth(); x++)
+                    image.SetPixel(x, y, new Color(Colors.White, image.GetPixel(x, y).A));
+            return ImageTexture.CreateFromImage(image);
+        }
 
         public ActMiniMap() => Draw += DrawMaps;
 
@@ -156,6 +171,9 @@ internal sealed partial class RunComparisonScreen
             var right = b == null ? null : Read(b, act);
             if (left == null && right == null) return null;
             var view = new ActMiniMap { Name = "ActMapPreview", MouseFilter = MouseFilterEnum.Ignore };
+            var leftCoat = HadFurCoat(a);
+            var rightCoat = b != null && HadFurCoat(b);
+            if (leftCoat != rightCoat) view.coatInk = leftCoat ? Gold : Blue;
             if (left != null && right != null && left.SameLayout(right))
                 view.sheets.Add((left, right, false));
             else
@@ -181,6 +199,14 @@ internal sealed partial class RunComparisonScreen
             return view;
         }
 
+        private static bool HadFurCoat(SavedRun run)
+        {
+            var id = ModelDb.GetId<FurCoat>();
+            return run.History.Players[0].Relics.Any(r => r.Id == id) ||
+                run.History.MapPointHistory.SelectMany(act => act).SelectMany(point => point.PlayerStats)
+                    .Any(s => s.IsAffectedByFurCoat || s.RelicsRemoved.Contains(id) || s.RelicChoices.Any(c => c.wasPicked && c.choice == id));
+        }
+
         private static Sheet? Read(SavedRun run, int act)
         {
             if (run.History.MapPointHistory.ElementAtOrDefault(act) is not { Count: > 0 } entries ||
@@ -204,8 +230,8 @@ internal sealed partial class RunComparisonScreen
                 var path = type is MapPointType.Ancient or MapPointType.Boss && room.ModelId != null
                     ? ImageHelper.GetRoomIconPath(type, room.RoomType, room.ModelId) : null;
                 sheet.Visits[coord] = new(type, path == null ? null : GD.Load<Texture2D>(path));
-                if (entry.PlayerStats.Any(s => s.IsAffectedByFurCoat || s.CompletedQuests.Contains(ModelDb.GetId<SpoilsMap>())))
-                    sheet.Markers.Add(coord);
+                if (entry.PlayerStats.Any(s => s.IsAffectedByFurCoat)) sheet.CoatFights.Add(coord);
+                if (entry.PlayerStats.Any(s => s.CompletedQuests.Contains(ModelDb.GetId<SpoilsMap>()))) sheet.SpoilsChests.Add(coord);
                 if (previous is { } from && from != coord && (from.col == Unlocated) == (coord.col == Unlocated))
                     sheet.Steps[(from, coord)] = RunComparisonData.UsedBootsOnFloor(run.Records, prior + i + 1);
                 previous = coord;
@@ -220,7 +246,7 @@ internal sealed partial class RunComparisonScreen
                 foreach (var node in nodes)
                 {
                     sheet.Nodes[node.coord] = node.PointType;
-                    if (map is SpoilsActMap && node.PointType == MapPointType.Treasure) sheet.Markers.Add(node.coord);
+                    if (map is SpoilsActMap && node.PointType == MapPointType.Treasure) sheet.SpoilsChests.Add(node.coord);
                     foreach (var child in node.Children)
                         if (child != map.SecondBossMapPoint) sheet.Paths.Add((node.coord, child.coord));
                 }
@@ -237,7 +263,7 @@ internal sealed partial class RunComparisonScreen
                 {
                     var at = new MapCoord(cols[i], rows[i]);
                     var type = map?.GetPoint(at)?.PointType ?? sheet.Visits.GetValueOrDefault(at)?.Type;
-                    if (type is MapPointType.Monster or MapPointType.Elite) sheet.Markers.Add(at);
+                    if (type is MapPointType.Monster or MapPointType.Elite) sheet.CoatFights.Add(at);
                 }
             }
             return sheet;
@@ -332,8 +358,11 @@ internal sealed partial class RunComparisonScreen
                     if (icon == null) { DrawCircle(center, iconSize / 6f, Ink, true, -1, true); continue; }
                     var size = icon.GetSize() * ((float)iconSize / Math.Max(icon.GetWidth(), icon.GetHeight()));
                     DrawTextureRect(icon, new Rect2(center - size / 2, size), false);
-                    if (sheet.Markers.Contains(coord) || partner?.Markers.Contains(coord) == true)
-                        DrawTextureRect(QuestMarker, new Rect2(center + new Vector2(1, -18), new Vector2(18, 18)), false);
+                    var marker = new Rect2(center + new Vector2(1, -14), new Vector2(18, 18));
+                    if (sheet.SpoilsChests.Contains(coord) || partner?.SpoilsChests.Contains(coord) == true)
+                        DrawTextureRect(QuestMarker, marker, false);
+                    else if (sheet.CoatFights.Contains(coord) || partner?.CoatFights.Contains(coord) == true)
+                        DrawTextureRect(coatInk == Colors.White ? QuestMarker : MarkerMask, marker, false, coatInk);
                 }
             }
         }

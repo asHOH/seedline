@@ -312,21 +312,22 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
-            if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks" or "act-map-extra-boss" or "act-map-modifiers" or "act-map-fur-coat")
+            if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks" or "act-map-extra-boss" or "act-map-modifiers" or "act-map-fur-coat" or "act-map-shared-coat")
             {
                 int[] acts = scenario switch
                 {
                     "act-map-extra-boss" => [2, 2],
                     "act-map-modifiers" => [0, 1],
                     "act-map" => [0, 2, 1, 1],
-                    "act-map-fur-coat" => [2],
+                    "act-map-fur-coat" => [2, 2],
+                    "act-map-shared-coat" => [2],
                     "act-map-underdocks" => [0],
                     _ => [0, 1, 2]
                 };
                 for (var pass = 0; pass < acts.Length; pass++)
                 {
                     var act = acts[pass];
-                    var swapped = (scenario == "act-map-extra-boss" || scenario == "act-map") && pass == acts.Length - 1;
+                    var swapped = (scenario is "act-map-extra-boss" or "act-map" or "act-map-fur-coat") && pass == acts.Length - 1;
                     if (swapped)
                     {
                         Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").EmitSignal(Button.SignalName.Pressed);
@@ -375,7 +376,8 @@ public static partial class Probe
                         ("act-map-extra-boss", _) => [(111, 42, green), (154, betweenBosses, swapped ? blue : gold)],
                         ("act-map", 0) => [(132, 41, green)],
                         ("act-map", 1) => swapped ? [(46, 39, gold), (224, 42, blue)] : [(132, 42, gold), (354, 39, blue)],
-                        ("act-map" or "act-map-fur-coat", 2) => [(219, 42, gold), (111, 42, blue), (154, betweenBosses, green)],
+                        ("act-map" or "act-map-fur-coat" or "act-map-shared-coat", 2) =>
+                            [(219, 42, swapped ? blue : gold), (111, 42, swapped ? gold : blue), (154, betweenBosses, green)],
                         (_, 0) => [(197, 41, green), (241, 139, gold), (284, 139, blue)],
                         (_, 1) => [(89, 42, gold), (176, 42, blue), (67, 386, green)],
                         _ => [(132, 42, green), (284, 283, gold), (89, 249, blue)]
@@ -387,21 +389,22 @@ public static partial class Probe
                         var actual = rendered.GetPixelv(pixel);
                         Check(actual.IsEqualApprox(new Color(ink)), $"{actName} route ink at {local} uses {ink}, got {actual.ToHtml(false)}");
                     }
-                    // Sample the native red X above-right of these known fixture rooms.
-                    bool HasMarker(int col, int row)
+                    // Sample the upper-right stroke outside the route disc.
+                    bool HasMarker(int col, int row, string ink)
                     {
                         var center = new Vector2(24 + col * 260f / 6, map.Size.Y - 23 - (row + .1f) * 514 / 15);
-                        for (var x = 2; x <= 16; x++)
-                            for (var y = -16; y <= -2; y++)
-                                if (rendered.GetPixelv((Vector2I)((map.GetGlobalTransform() * (center + new Vector2(x, y))) * pixels))
-                                    .IsEqualApprox(new Color("b02b1c"))) return true;
-                        return false;
+                        var pixel = (Vector2I)((map.GetGlobalTransform() * (center + new Vector2(10, -11))) * pixels);
+                        return rendered.GetPixelv(pixel).IsEqualApprox(new Color(ink));
                     }
-                    if (scenario == "act-map-fur-coat")
+                    const string red = "b02b1c";
+                    if (scenario is "act-map-fur-coat" or "act-map-shared-coat")
+                    {
+                        var ink = scenario == "act-map-shared-coat" ? red : swapped ? gold : blue;
                         Check(new (int C, int R)[] { (3,8), (1,9), (0,6), (4,12), (1,8), (5,12), (4,10), (2,11) }
-                            .All(p => HasMarker(p.C, p.R)) && !HasMarker(3, 10), "all eight Fur Coat fights are marked, not an ordinary fight");
+                            .All(p => HasMarker(p.C, p.R, ink)) && !HasMarker(3, 10, ink), $"all eight Fur Coat Xs use {ink}, not an ordinary fight");
+                    }
                     if (scenario == "act-map-modifiers" && act == 1)
-                        Check(HasMarker(3, 8), "the unvisited Spoils treasure has the quest marker");
+                        Check(HasMarker(3, 8, red), "the unvisited Spoils treasure has the red quest marker");
                     Move(new(20, 20)); await Delay(.2);
                     Check(!map.IsVisibleInTree(), "leaving the act title hides its map");
                 }

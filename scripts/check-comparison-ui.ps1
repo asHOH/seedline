@@ -119,7 +119,7 @@ if ($Scenario -eq 'discovery-sparse') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
-if ($Scenario -eq 'act-map-fur-coat') {
+if ($Scenario -in 'act-map-fur-coat', 'act-map-shared-coat') {
     # Saved by vanilla Fur Coat on the BOOTSCOMPASS197 Glory layout, including six off-route fights.
     $file = Join-Path $historyDir '1796580527.run'
     $history = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
@@ -134,6 +134,13 @@ if ($Scenario -eq 'act-map-fur-coat') {
     }
     foreach ($point in 8,11) { $history.map_point_history[2][$point].player_stats[0].is_affected_by_fur_coat = $true }
     $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file
+    if ($Scenario -eq 'act-map-shared-coat') {
+        # The other run lost its coat. Its missing saved coordinates must not turn the first run's marks blue.
+        $file = Join-Path $historyDir '1796580546.run'
+        $history = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
+        $history.map_point_history[2][-1].player_stats[0].relics_removed += @('RELIC.FUR_COAT')
+        $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file
+    }
 }
 if ($Scenario -eq 'act-map-modifiers') {
     # Hunter changes the branches. Keep the known start of each route and exercise Hunter + Spoils in Act 2.
