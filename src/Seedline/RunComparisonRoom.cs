@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.addons.mega_text;
 using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Ascension;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -475,7 +476,7 @@ internal sealed partial class RunComparisonScreen
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && RunComparisonOffer.ForItem(o, i).Taken).Select(item => (string?)item!["value"]!["id"])).ToList();
         foreach (var card in stats.CardsGained)
-            if (!taken.Remove(card.Id?.ToString())) body.AddChild(Marked(MiniCard(card, player, 82), "success", Comparison("Added to deck")));
+            if (!taken.Remove(card.Id?.ToString())) body.AddChild(CardReward(card, player, 82, "success", Comparison("Added to deck")));
         // Do not manufacture offer groups for choices known only from native history.
         var representedSkips = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && !RunComparisonOffer.ForItem(o, i).Taken).Select(item => item!["value"]!)).ToList();
@@ -678,7 +679,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Control CardReward(SerializableCard card, Player player, int width, string state, string hint)
     {
-        var face = MiniCard(card, player, width);
+        var face = MiniCard(card, player, width, reward: true);
         if (state == "skipped")
         {
             CornerMark(face, OutcomeMark(false, 24, Muted), "SkippedReward");
@@ -723,12 +724,23 @@ internal sealed partial class RunComparisonScreen
         mark.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize);
     }
 
-    private static Control MiniCard(SerializableCard saved, Player player, int width)
+    private static Control MiniCard(SerializableCard saved, Player player, int width, bool reward = false)
     {
         var model = CardModel.FromSerializable(saved);
         model.Owner = player;
         var face = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
         face.Model = model;
+        if (reward)
+        {
+            foreach (var path in new[] { "%TitleLabel", "%EnergyLabel", "%StarLabel" })
+            {
+                var label = face.GetNode<MegaLabel>(path);
+                // Give the larger glyphs vertical room without widening the title ribbon or cost badges.
+                label.OffsetTop -= 4;
+                label.OffsetBottom += 4;
+                label.MaxFontSize = Mathf.RoundToInt(label.MaxFontSize * 1.4f);
+            }
+        }
         var size = NCard.defaultSize * (width / NCard.defaultSize.X);
         var holder = new Control { CustomMinimumSize = size, MouseFilter = Control.MouseFilterEnum.Ignore };
         face.Scale = Vector2.One * (width / NCard.defaultSize.X);
