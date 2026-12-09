@@ -27,7 +27,7 @@ internal sealed partial class RunComparisonScreen
             if (preview == null || !preview.Visible) return;
             var anchor = title.GetGlobalRect();
             var bounds = root.GetGlobalRect().Grow(-8);
-            var scale = Math.Min(1, Math.Min(bounds.Size.Y / preview.Size.Y, bounds.Size.X / preview.Size.X));
+            var scale = Math.Min(1.25f, Math.Min(bounds.Size.Y / preview.Size.Y, bounds.Size.X / preview.Size.X));
             preview.Scale = Vector2.One * scale;
             var size = preview.Size * scale;
             var x = anchor.End.X + 8;
@@ -77,6 +77,36 @@ internal sealed partial class RunComparisonScreen
             internal readonly Dictionary<MapCoord, MapPointType> Nodes = [];
             internal readonly HashSet<(MapCoord From, MapCoord To)> Paths = [];
             internal readonly List<Visit> Visits = [];
+            internal readonly Dictionary<int, float> RowOffsets = [];
+
+            internal float ArrangeRows(Sheet? partner)
+            {
+                foreach (var visit in Visits.Concat(partner?.Visits ?? [])) Nodes[visit.At] = visit.Type;
+                var last = Math.Max(1, Nodes.Keys.Max(c => c.row));
+                var pitch = (BaseHeight - 2 * EndMargin) / last;
+                // Key each gap by its upper row, so consecutive bosses share one 1.3x gap.
+                var extra = new Dictionary<int, float>();
+                void Widen(int gap, float weight) => extra[gap] = Math.Max(extra.GetValueOrDefault(gap), weight);
+                foreach (var (at, type) in Nodes)
+                {
+                    var weight = type switch { MapPointType.Ancient => .1f, MapPointType.Boss => .3f, _ => 0f };
+                    if (weight == 0) continue;
+                    if (at.row > 0) Widen(at.row, weight);
+                    if (at.row < last) Widen(at.row + 1, weight);
+                }
+                foreach (var row in Nodes.Keys.Select(c => c.row).Distinct())
+                    RowOffsets[row] = pitch * (row + extra.Where(g => g.Key <= row).Sum(g => g.Value));
+                return BaseHeight + pitch * extra.Values.Sum();
+            }
+
+            internal Dictionary<(MapCoord From, MapCoord To), bool> Steps()
+            {
+                var steps = new Dictionary<(MapCoord, MapCoord), bool>();
+                foreach (var (last, next) in Visits.Zip(Visits.Skip(1)))
+                    if (next.Index == last.Index + 1 && (last.At.col == Unlocated) == (next.At.col == Unlocated))
+                        steps[(last.At, next.At)] = next.Jump;
+                return steps;
+            }
             internal bool HasLayout;
             internal bool SameLayout(Sheet other) => HasLayout && other.HasLayout && Model.Id == other.Model.Id &&
                 !(Visits.Any(v => v.At.col == Unlocated) && other.Visits.Any(v => v.At.col == Unlocated)) &&
@@ -84,8 +114,30 @@ internal sealed partial class RunComparisonScreen
                 Paths.SetEquals(other.Paths);
         }
 
-        private const float Width = 308, Height = 560;
+        private const float Width = 308, BaseHeight = 560, EndMargin = 23;
         private const int Unlocated = 8;
+        private const float RouteWidth = 4;
+        // Same relative luminance (~0.524) as the gold and blue route inks.
+        private static readonly Color SharedInk = new("94ce90");
+        private static readonly Shader RoundedParchment = new()
+        {
+            Code = """
+                shader_type canvas_item;
+                uniform vec2 sheet_size;
+                uniform vec4 frame_color : source_color;
+                varying vec2 map_position;
+                void vertex() { map_position = VERTEX; }
+                void fragment() {
+                    // Round each parchment separately, including the three-unit inset frame.
+                    vec2 half_size = sheet_size * 0.5;
+                    vec2 q = abs(mod(map_position, sheet_size) - half_size) - half_size + 12.0;
+                    float edge = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 12.0;
+                    float aa = max(fwidth(edge) * 0.5, 0.001);
+                    COLOR.rgb = mix(COLOR.rgb, frame_color.rgb, smoothstep(-3.0 - aa, -3.0 + aa, edge));
+                    COLOR.a *= 1.0 - smoothstep(-aa, aa, edge);
+                }
+                """
+        };
         private readonly List<(Sheet Base, Sheet? Partner, bool Right)> sheets = [];
         private readonly Dictionary<MapPointType, Texture2D> icons = [];
 
@@ -104,7 +156,14 @@ internal sealed partial class RunComparisonScreen
                 if (left != null) view.sheets.Add((left, null, false));
                 if (right != null) view.sheets.Add((right, null, true));
             }
-            view.Size = new(Width * view.sheets.Count, Height);
+            var height = BaseHeight;
+            foreach (var (sheet, partner, _) in view.sheets)
+                height = Math.Max(height, sheet.ArrangeRows(partner));
+            view.Size = new(Width * view.sheets.Count, height);
+            var parchment = new ShaderMaterial { Shader = RoundedParchment };
+            parchment.SetShaderParameter("sheet_size", new Vector2(Width, height));
+            parchment.SetShaderParameter("frame_color", Ink);
+            view.Material = parchment;
             return view;
         }
 
@@ -179,41 +238,38 @@ internal sealed partial class RunComparisonScreen
             {
                 var (sheet, partner, right) = sheets[i];
                 var offset = new Vector2(i * Width, 0);
-                var area = new Rect2(offset, new(Width, Height));
+                var area = new Rect2(offset, new(Width, Size.Y));
                 DrawRect(area, Ink);
                 // Use the painted center of the act's parchment, not its transparent widescreen margins.
                 var paper = sheet.Model.MapMidBg;
                 var source = paper.GetSize();
                 DrawTextureRectRegion(paper, area.Grow(-3), new Rect2(source.X * .15f, 0, source.X * .7f, source.Y));
-                var nodes = sheet.Nodes.ToDictionary();
-                foreach (var v in sheet.Visits.Concat(partner?.Visits ?? [])) nodes[v.At] = v.Type;
-                var maxRow = Math.Max(1, nodes.Keys.Max(c => c.row));
+                var nodes = sheet.Nodes;
                 var maxCol = Math.Max(6, nodes.Keys.Max(c => c.col));
                 Vector2 Center(MapCoord c) => offset + new Vector2(24 + c.col * (Width - 48) / maxCol,
-                    Height - 23 - c.row * (Height - 46) / maxRow);
+                    Size.Y - EndMargin - sheet.RowOffsets[c.row]);
                 foreach (var (from, to) in sheet.Paths)
                     DrawDashedLine(Center(from), Center(to), sheet.Model.MapUntraveledColor, 1.6f, 4, true, true);
-                void Route(Sheet s, Color color, float width)
+                Color InkFor(bool first, bool second) => first && second ? SharedInk :
+                    first ? (right ? Blue : Gold) : second ? Blue : Colors.White;
+                var firstSteps = sheet.Steps();
+                var secondSteps = partner?.Steps() ?? [];
+                foreach (var edge in firstSteps.Keys.Union(secondSteps.Keys))
                 {
-                    for (var n = 1; n < s.Visits.Count; n++)
+                    var first = firstSteps.TryGetValue(edge, out var firstJump);
+                    var second = secondSteps.TryGetValue(edge, out var secondJump);
+                    var color = InkFor(first, second);
+                    var from = Center(edge.From);
+                    var to = Center(edge.To);
+                    if (firstJump || secondJump)
                     {
-                        var visit = s.Visits[n];
-                        var last = s.Visits[n - 1];
-                        if (visit.Index != last.Index + 1 || (last.At.col == Unlocated) != (visit.At.col == Unlocated)) continue;
-                        var from = Center(last.At);
-                        var to = Center(visit.At);
-                        if (visit.Jump)
-                        {
-                            using var curve = MapRouteInk.JumpCurve(from, to);
-                            var length = curve.GetBakedLength();
-                            for (float t = 0; t < length; t += 9)
-                                DrawLine(curve.SampleBaked(t), curve.SampleBaked(Math.Min(length, t + 5)), color, width, true);
-                        }
-                        else DrawLine(from, to, color, width, true);
+                        using var curve = MapRouteInk.JumpCurve(from, to);
+                        var length = curve.GetBakedLength();
+                        for (float t = 0; t < length; t += 9)
+                            DrawLine(curve.SampleBaked(t), curve.SampleBaked(Math.Min(length, t + 5)), color, RouteWidth, true);
                     }
+                    else DrawLine(from, to, color, RouteWidth, true);
                 }
-                Route(sheet, right ? Blue : Gold, partner == null ? 4 : 7);
-                if (partner != null) Route(partner, Blue, 3);
                 var leftVisits = sheet.Visits.ToDictionary(v => v.At);
                 var rightVisits = partner?.Visits.ToDictionary(v => v.At);
                 foreach (var (coord, type) in nodes)
@@ -222,22 +278,23 @@ internal sealed partial class RunComparisonScreen
                     var v = leftVisits.GetValueOrDefault(coord);
                     var p = rightVisits?.GetValueOrDefault(coord);
                     var landmark = type is MapPointType.Ancient or MapPointType.Boss;
-                    var radius = landmark ? 14 : 10;
-                    if (v != null || p != null)
+                    // Normal atlas sprites have transparent margins. Size the artwork separately from its disc.
+                    var (iconSize, discRadius) = type switch
                     {
-                        DrawCircle(center, radius + 2, Ink, true, -1, true);
-                        DrawCircle(center, radius, v == null || right ? Blue : Gold, true, -1, true);
-                        if (v != null && p != null) DrawArc(center, radius - 1, -Mathf.Pi / 2, Mathf.Pi / 2, 20, Blue, 3, true);
-                    }
+                        MapPointType.Ancient => (34, 19),
+                        MapPointType.Boss => (40, 20),
+                        _ => (32, 13)
+                    };
+                    var color = InkFor(v != null, p != null);
+                    if (v != null || p != null) DrawCircle(center, discRadius, color, true, -1, true);
                     var icon = v?.Icon ?? p?.Icon;
                     if (icon == null && !landmark)
                     {
                         if (!icons.TryGetValue(type, out icon))
                             icons[type] = icon = GD.Load<Texture2D>(NNormalMapPoint.IconPath(NNormalMapPoint.IconName(type)));
                     }
-                    if (icon == null) { DrawCircle(center, 5, Ink, true, -1, true); continue; }
-                    // The normal atlas sprites include transparent margins around the ink.
-                    var size = icon.GetSize() * (radius * (landmark ? 1.85f : 2.9f) / Math.Max(icon.GetWidth(), icon.GetHeight()));
+                    if (icon == null) { DrawCircle(center, iconSize / 6f, Ink, true, -1, true); continue; }
+                    var size = icon.GetSize() * ((float)iconSize / Math.Max(icon.GetWidth(), icon.GetHeight()));
                     DrawTextureRect(icon, new Rect2(center - size / 2, size), false);
                 }
             }

@@ -311,29 +311,56 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
-            if (scenario == "act-map")
+            if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks")
             {
-                for (var act = 0; act < 3; act++)
+                var acts = scenario == "act-map-underdocks" ? new[] { "underdocks" } : ["overgrowth", "hive", "glory"];
+                for (var act = 0; act < acts.Length; act++)
                 {
                     var title = (Control)screen.FindChild($"ActTitle{act}", true, false);
-                    await Hover(title, $"act-map-{act}");
+                    await Hover(title, $"act-map-{acts[act]}");
                     var map = screen.GetNode<Control>("ActMapPreview");
                     Check(map.IsVisibleInTree() && screen.GetGlobalRect().Encloses(map.GetGlobalRect()),
                         $"act {act + 1} map fits inside comparison");
-                    Check((map.Size.X > map.Size.Y) == (act == 1), "only different Act 2 layouts need two maps");
+                    Check(Mathf.IsEqualApprox(map.Scale.X, 1.25f), "full-size preview enlarged by 25%");
+                    var split = scenario == "act-map" && act == 1;
+                    Check((map.Size.X > map.Size.Y) == split, "only different layouts need two maps");
                     using var rendered = PointerViewport.GetTexture().GetImage();
                     var pixels = rendered.GetSize() / PointerViewport.GetVisibleRect().Size;
                     var rect = map.GetGlobalRect();
+                    var sheetCount = split ? 2 : 1;
+                    // A fixed backdrop distinguishes clipped pixels from moving UI behind the preview.
+                    var backdrop = new ColorRect { Color = Colors.Magenta, MouseFilter = Control.MouseFilterEnum.Ignore };
+                    map.AddSibling(backdrop);
+                    map.MoveToFront();
+                    backdrop.GlobalPosition = rect.Position;
+                    backdrop.Size = rect.Size;
+                    await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    using var backed = PointerViewport.GetTexture().GetImage();
+                    backdrop.QueueFree();
+                    for (var sheet = 0; sheet < sheetCount; sheet++)
+                    {
+                        var origin = rect.Position + new Vector2(rect.Size.X * sheet / sheetCount, 0);
+                        var sheetSize = new Vector2(rect.Size.X / sheetCount, rect.Size.Y);
+                        foreach (var corner in new[] { Vector2.Zero, Vector2.Right, Vector2.Down, Vector2.One })
+                        {
+                            var xy = (Vector2I)((origin + corner * sheetSize + (Vector2.One - 2 * corner) * 2) * pixels);
+                            Check(backed.GetPixelv(xy) == Colors.Magenta, "rounded map corner reveals the comparison underneath");
+                        }
+                    }
                     var gold = 0;
                     var blue = 0;
+                    var green = 0;
                     for (var y = (int)(rect.Position.Y * pixels.Y); y < rect.End.Y * pixels.Y; y += 2)
                         for (var x = (int)(rect.Position.X * pixels.X); x < rect.End.X * pixels.X; x += 2)
                         {
                             var color = rendered.GetPixel(x, y);
                             if (color.IsEqualApprox(new Color("dfbb72"))) gold++;
                             if (color.IsEqualApprox(new Color("82cbd8"))) blue++;
+                            if (color.IsEqualApprox(new Color("94ce90"))) green++;
                         }
-                    Check(gold > 120 && blue > 120, $"both route inks rendered on act {act + 1} ({gold}, {blue})");
+                    var identical = scenario == "act-map" && act == 0;
+                    Check((gold > 120) == !identical && (blue > 120) == !identical && (green > 120) == !split,
+                        $"{acts[act]} route inks (gold {gold}, blue {blue}, shared green {green})");
                     Move(new(20, 20)); await Delay(.2);
                     Check(!map.IsVisibleInTree(), "leaving the act title hides its map");
                 }

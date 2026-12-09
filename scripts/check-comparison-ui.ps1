@@ -119,6 +119,16 @@ if ($Scenario -eq 'discovery-sparse') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -eq 'act-map-underdocks') {
+    # The two opening acts have identical seeded topology. Substitute only the act and boss artwork in the disposable pair.
+    foreach ($file in $inspectionFixtures) {
+        $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
+        $history.acts[0] = 'ACT.UNDERDOCKS'
+        $history.map_point_history[0][-1].rooms[0].model_id = 'ENCOUNTER.WATERFALL_GIANT_BOSS'
+        $history.map_point_history[0][-1].rooms[0].monster_ids = @('MONSTER.WATERFALL_GIANT')
+        $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file.FullName
+    }
+}
 if ($Scenario -eq 'discovery-same-start') {
     $newer, $older = $inspectionFixtures | Sort-Object Name -Descending
     $imported = Get-Content -Raw -LiteralPath $older.FullName | ConvertFrom-Json -AsHashtable
