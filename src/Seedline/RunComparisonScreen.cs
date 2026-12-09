@@ -588,6 +588,7 @@ internal sealed partial class RunComparisonScreen
         var label = Text(title, 22, Muted);
         label.CustomMinimumSize = new(170, 0);
         row.AddChild(label);
+        BindActMap(label, a, b, act);
         var canvas = new Control
         {
             Name = $"RouteAct{act}",

@@ -1,0 +1,253 @@
+using Godot;
+using MegaCrit.Sts2.Core.Entities.Ascension;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Modifiers;
+using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+
+namespace Seedline;
+
+internal sealed partial class RunComparisonScreen
+{
+    private ActMiniMap? shownActMap;
+
+    private void BindActMap(Label title, SavedRun a, SavedRun? b, int act)
+    {
+        title.Name = $"ActTitle{act}";
+        title.MouseFilter = Control.MouseFilterEnum.Pass;
+        title.MouseDefaultCursorShape = Control.CursorShape.Help;
+        title.FocusMode = Control.FocusModeEnum.All;
+        ActMiniMap? preview = null;
+        void Place()
+        {
+            if (preview == null || !preview.Visible) return;
+            var anchor = title.GetGlobalRect();
+            var bounds = root.GetGlobalRect().Grow(-8);
+            var scale = Math.Min(1, Math.Min(bounds.Size.Y / preview.Size.Y, bounds.Size.X / preview.Size.X));
+            preview.Scale = Vector2.One * scale;
+            var size = preview.Size * scale;
+            var x = anchor.End.X + 8;
+            if (x + size.X > bounds.End.X) x = anchor.Position.X - 8 - size.X;
+            preview.GlobalPosition = new Vector2(Math.Clamp(x, bounds.Position.X, Math.Max(bounds.Position.X, bounds.End.X - size.X)),
+                Math.Clamp(anchor.GetCenter().Y - size.Y / 2, bounds.Position.Y, Math.Max(bounds.Position.Y, bounds.End.Y - size.Y)));
+        }
+        void Show()
+        {
+            if (menuBackdrop.Visible || roomDetails?.IsGrabbed == true) return;
+            ClearRoomDetails();
+            preview ??= ActMiniMap.Create(a, b, act);
+            if (preview == null) return;
+            if (shownActMap != preview) shownActMap?.Hide();
+            shownActMap = preview;
+            if (preview.GetParent() == null) root.AddChild(preview);
+            preview.Show();
+            preview.MoveToFront();
+            Place();
+        }
+        void Hide()
+        {
+            if (preview?.GetParent() == null) return;
+            preview.Hide();
+            root.RemoveChild(preview);
+            if (shownActMap == preview) shownActMap = null;
+        }
+        title.MouseEntered += Show;
+        title.FocusEntered += Show;
+        title.MouseExited += Hide;
+        title.FocusExited += Hide;
+        root.Resized += Place;
+        title.TreeExiting += () =>
+        {
+            root.Resized -= Place;
+            if (shownActMap == preview) shownActMap = null;
+            preview?.QueueFree();
+        };
+    }
+
+    private sealed partial class ActMiniMap : Control
+    {
+        private sealed record Visit(MapCoord At, MapPointType Type, Texture2D? Icon, bool Jump, int Index);
+        private sealed class Sheet(ActModel model)
+        {
+            internal readonly ActModel Model = model;
+            internal readonly Dictionary<MapCoord, MapPointType> Nodes = [];
+            internal readonly HashSet<(MapCoord From, MapCoord To)> Paths = [];
+            internal readonly List<Visit> Visits = [];
+            internal bool HasLayout;
+            internal bool SameLayout(Sheet other) => HasLayout && other.HasLayout && Model.Id == other.Model.Id &&
+                !(Visits.Any(v => v.At.col == Unlocated) && other.Visits.Any(v => v.At.col == Unlocated)) &&
+                Nodes.Count == other.Nodes.Count && Nodes.All(n => other.Nodes.TryGetValue(n.Key, out var type) && n.Value == type) &&
+                Paths.SetEquals(other.Paths);
+        }
+
+        private const float Width = 308, Height = 560;
+        private const int Unlocated = 8;
+        private readonly List<(Sheet Base, Sheet? Partner, bool Right)> sheets = [];
+        private readonly Dictionary<MapPointType, Texture2D> icons = [];
+
+        public ActMiniMap() => Draw += DrawMaps;
+
+        internal static ActMiniMap? Create(SavedRun a, SavedRun? b, int act)
+        {
+            var left = Read(a, act);
+            var right = b == null ? null : Read(b, act);
+            if (left == null && right == null) return null;
+            var view = new ActMiniMap { Name = "ActMapPreview", MouseFilter = MouseFilterEnum.Ignore };
+            if (left != null && right != null && left.SameLayout(right))
+                view.sheets.Add((left, right, false));
+            else
+            {
+                if (left != null) view.sheets.Add((left, null, false));
+                if (right != null) view.sheets.Add((right, null, true));
+            }
+            view.Size = new(Width * view.sheets.Count, Height);
+            return view;
+        }
+
+        private static Sheet? Read(SavedRun run, int act)
+        {
+            if (run.History.MapPointHistory.ElementAtOrDefault(act) is not { Count: > 0 } entries ||
+                run.History.Acts.ElementAtOrDefault(act) is not { } id) return null;
+            if (ModelDb.GetByIdOrNull<ActModel>(id) is not { } model) return null;
+            var sheet = new Sheet(model);
+            var map = Rebuild(run, act, model);
+            int prior = run.History.MapPointHistory.Take(act).Sum(e => e.Count);
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                if (entry.Rooms.FirstOrDefault() is not { } room) continue;
+                var type = entry.MapPointType;
+                var at = RunComparisonData.Coordinate(run.Json, act, i);
+                // Without recorded coordinates, keep the route in a separate lane rather than guessing branches.
+                var coord = at is { } p ? new MapCoord(p.Column, p.Row) : new MapCoord(Unlocated, i);
+                if (i == 0 && at != null && coord == map?.StartingMapPoint.coord)
+                    map.StartingMapPoint.PointType = type;
+                if (at != null && map?.GetPoint(coord)?.PointType != type) map = null;
+                var path = type is MapPointType.Ancient or MapPointType.Boss && room.ModelId != null
+                    ? ImageHelper.GetRoomIconPath(type, room.RoomType, room.ModelId) : null;
+                sheet.Visits.Add(new(coord, type, path == null ? null : GD.Load<Texture2D>(path),
+                    RunComparisonData.UsedBootsOnFloor(run.Records, prior + i + 1), i));
+            }
+            if (sheet.Visits.Count == 0) return null;
+            if (map != null)
+            {
+                sheet.HasLayout = true;
+                var nodes = map.GetAllMapPoints().Append(map.StartingMapPoint).Append(map.BossMapPoint);
+                if (map.SecondBossMapPoint is { } second) nodes = nodes.Append(second);
+                foreach (var node in nodes)
+                {
+                    sheet.Nodes[node.coord] = node.PointType;
+                    foreach (var child in node.Children) sheet.Paths.Add((node.coord, child.coord));
+                }
+            }
+            return sheet;
+        }
+
+        private static ActMap? Rebuild(SavedRun run, int act, ActModel model)
+        {
+            var h = run.History;
+            if (string.IsNullOrEmpty(h.Seed) ||
+                h.BuildId != ModEntry.GameBuild.Split('/')[0] || h.Modifiers.Any(m => !RunScope.Supports(m.Id)) ||
+                RunComparisonData.BuildFromRecords(run.Records).ConflictsWith(new(ModEntry.GameBuild, true, false))) return null;
+            if (RunComparisonData.GoldenCompassAct(run.Json) == act) return new GoldenPathActMap(NullRunState.Instance);
+            var spoils = RunComparisonData.UsesSpoilsMap(run.Json, act);
+            var hunter = h.Modifiers.Any(m => m.Id == ModelDb.GetId<BigGameHunter>());
+            var seed = new RunRngSet(h.Seed).Seed;
+            var rng = new Rng(seed, $"act_{act + 1}_map");
+            var counts = new HistoryMapCounts(model.GetMapPointTypes(rng), h.Ascension);
+            var second = act == h.Acts.Count - 1 && h.Ascension >= (int)AscensionLevel.DoubleBoss;
+            RunState? state = null;
+            if (spoils || hunter)
+            {
+                state = RunState.CreateForNewRun([], h.Acts.Select(id => SaveUtil.ActOrDeprecated(id).ToMutable()).ToList(),
+                    [], h.GameMode, h.IsCustomGame, h.Ascension, h.Seed);
+                state.CurrentActIndex = act;
+                // Big Game Hunter only needs to know whether to include the second boss point.
+                if (second) state.Act.SetSecondBossEncounter(model.BossDiscoveryOrder.First());
+            }
+            ActMap map = spoils ? new SpoilsActMap(state!, counts) : new StandardActMap(rng, model, false, false, second, counts);
+            return hunter ? ModelDb.Modifier<BigGameHunter>().ModifyGeneratedMap(state!, map, act) : map;
+        }
+
+        private void DrawMaps()
+        {
+            for (var i = 0; i < sheets.Count; i++)
+            {
+                var (sheet, partner, right) = sheets[i];
+                var offset = new Vector2(i * Width, 0);
+                var area = new Rect2(offset, new(Width, Height));
+                DrawRect(area, Ink);
+                // Use the painted center of the act's parchment, not its transparent widescreen margins.
+                var paper = sheet.Model.MapMidBg;
+                var source = paper.GetSize();
+                DrawTextureRectRegion(paper, area.Grow(-3), new Rect2(source.X * .15f, 0, source.X * .7f, source.Y));
+                var nodes = sheet.Nodes.ToDictionary();
+                foreach (var v in sheet.Visits.Concat(partner?.Visits ?? [])) nodes[v.At] = v.Type;
+                var maxRow = Math.Max(1, nodes.Keys.Max(c => c.row));
+                var maxCol = Math.Max(6, nodes.Keys.Max(c => c.col));
+                Vector2 Center(MapCoord c) => offset + new Vector2(24 + c.col * (Width - 48) / maxCol,
+                    Height - 23 - c.row * (Height - 46) / maxRow);
+                foreach (var (from, to) in sheet.Paths)
+                    DrawDashedLine(Center(from), Center(to), sheet.Model.MapUntraveledColor, 1.6f, 4, true, true);
+                void Route(Sheet s, Color color, float width)
+                {
+                    for (var n = 1; n < s.Visits.Count; n++)
+                    {
+                        var visit = s.Visits[n];
+                        var last = s.Visits[n - 1];
+                        if (visit.Index != last.Index + 1 || (last.At.col == Unlocated) != (visit.At.col == Unlocated)) continue;
+                        var from = Center(last.At);
+                        var to = Center(visit.At);
+                        if (visit.Jump)
+                        {
+                            using var curve = MapRouteInk.JumpCurve(from, to);
+                            var length = curve.GetBakedLength();
+                            for (float t = 0; t < length; t += 9)
+                                DrawLine(curve.SampleBaked(t), curve.SampleBaked(Math.Min(length, t + 5)), color, width, true);
+                        }
+                        else DrawLine(from, to, color, width, true);
+                    }
+                }
+                Route(sheet, right ? Blue : Gold, partner == null ? 4 : 7);
+                if (partner != null) Route(partner, Blue, 3);
+                var leftVisits = sheet.Visits.ToDictionary(v => v.At);
+                var rightVisits = partner?.Visits.ToDictionary(v => v.At);
+                foreach (var (coord, type) in nodes)
+                {
+                    var center = Center(coord);
+                    var v = leftVisits.GetValueOrDefault(coord);
+                    var p = rightVisits?.GetValueOrDefault(coord);
+                    var landmark = type is MapPointType.Ancient or MapPointType.Boss;
+                    var radius = landmark ? 14 : 10;
+                    if (v != null || p != null)
+                    {
+                        DrawCircle(center, radius + 2, Ink, true, -1, true);
+                        DrawCircle(center, radius, v == null || right ? Blue : Gold, true, -1, true);
+                        if (v != null && p != null) DrawArc(center, radius - 1, -Mathf.Pi / 2, Mathf.Pi / 2, 20, Blue, 3, true);
+                    }
+                    var icon = v?.Icon ?? p?.Icon;
+                    if (icon == null && !landmark)
+                    {
+                        if (!icons.TryGetValue(type, out icon))
+                            icons[type] = icon = GD.Load<Texture2D>(NNormalMapPoint.IconPath(NNormalMapPoint.IconName(type)));
+                    }
+                    if (icon == null) { DrawCircle(center, 5, Ink, true, -1, true); continue; }
+                    // The normal atlas sprites include transparent margins around the ink.
+                    var size = icon.GetSize() * (radius * (landmark ? 1.85f : 2.9f) / Math.Max(icon.GetWidth(), icon.GetHeight()));
+                    DrawTextureRect(icon, new Rect2(center - size / 2, size), false);
+                }
+            }
+        }
+    }
+}
+
+// Vanilla reads elite density from the active run. A history preview uses the saved Ascension.
+internal sealed class HistoryMapCounts : MapPointTypeCounts
+{
+    internal HistoryMapCounts(MapPointTypeCounts rolled, int ascension) : base(rolled.NumOfUnknowns, rolled.NumOfRests) =>
+        NumOfElites = ascension >= (int)AscensionLevel.SwarmingElites ? 8 : 5;
+}

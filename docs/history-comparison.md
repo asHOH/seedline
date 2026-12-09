@@ -24,6 +24,8 @@ On different Act 2 layouts, draw the remaining partner rooms in a hoverable colu
 
 ## Route correspondence
 
+Hover an act title to see its map. Gold traces the left run and blue traces the right. Matching layouts share a map. Different layouts appear side by side. If the layout cannot be reconstructed, show only recorded visits. Visits without recorded coordinates appear in a separate column.
+
 Merge matching positions and types, as well as Ancient, pre-boss campfire and boss anchors. Different outcomes of one `?` share a position, not a room. When only one run uses Spoils Map, keep non-anchors separate. Golden Compass adds two Act 2 positions **before** the shared campfire, without shifting the other run's route. Give A10's second Act 3 boss its own column. Stop each route at its recorded end.
 
 Trace acquisitions and losses in both directions. Hovering a room also highlights cards upgraded there. Show recorded Winged Boots uses on the incoming edge, merging two uses only when both endpoints are shared. At a shared node consider both histories. Suppress ambiguous matches and those already shared there.

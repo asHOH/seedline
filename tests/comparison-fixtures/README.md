@@ -70,6 +70,8 @@ Use `-Scenario seeded-opt-out -Language zhs` to check the seeded Start confirmat
 
 ## Manual inspection window
 
+Use `-Scenario act-map -FixtureDir tests/comparison-fixtures/millisecond-replay/histories -Language zhs -KeepOpen` for the act-title previews. Hover Glory to see the routes split on one map, or Hive to compare the ordinary and Golden Compass maps side by side.
+
 Use `-Scenario live-grant -Language zhs -KeepOpen` for the green floor-2 Shrinker Beetle fight. Both fixture copies receive Liquid Bronze from Alchemize instead of a combat reward.
 
 Use `-Scenario live-shop -Language zhs -KeepOpen` to inspect the blue floor-5 shop below the rest site. Hover it to see the live run's second shop beside the partner's first.

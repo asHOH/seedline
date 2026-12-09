@@ -311,6 +311,34 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario == "act-map")
+            {
+                for (var act = 0; act < 3; act++)
+                {
+                    var title = (Control)screen.FindChild($"ActTitle{act}", true, false);
+                    await Hover(title, $"act-map-{act}");
+                    var map = screen.GetNode<Control>("ActMapPreview");
+                    Check(map.IsVisibleInTree() && screen.GetGlobalRect().Encloses(map.GetGlobalRect()),
+                        $"act {act + 1} map fits inside comparison");
+                    Check((map.Size.X > map.Size.Y) == (act == 1), "only different Act 2 layouts need two maps");
+                    using var rendered = PointerViewport.GetTexture().GetImage();
+                    var pixels = rendered.GetSize() / PointerViewport.GetVisibleRect().Size;
+                    var rect = map.GetGlobalRect();
+                    var gold = 0;
+                    var blue = 0;
+                    for (var y = (int)(rect.Position.Y * pixels.Y); y < rect.End.Y * pixels.Y; y += 2)
+                        for (var x = (int)(rect.Position.X * pixels.X); x < rect.End.X * pixels.X; x += 2)
+                        {
+                            var color = rendered.GetPixel(x, y);
+                            if (color.IsEqualApprox(new Color("dfbb72"))) gold++;
+                            if (color.IsEqualApprox(new Color("82cbd8"))) blue++;
+                        }
+                    Check(gold > 120 && blue > 120, $"both route inks rendered on act {act + 1} ({gold}, {blue})");
+                    Move(new(20, 20)); await Delay(.2);
+                    Check(!map.IsVisibleInTree(), "leaving the act title hides its map");
+                }
+                await Finish(history); return;
+            }
             if (scenario == "history-picker-modes")
             {
                 var dread = Local("Dread", "恐惧", "恐懼");
