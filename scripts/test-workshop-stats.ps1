@@ -32,6 +32,12 @@ try {
         $rows[1] -notmatch ',0,,github_actions,,$') {
         throw "Unexpected observations: $rows"
     }
+    Clear-Content -LiteralPath $csv
+    & "$PSScriptRoot/record-workshop-stats.ps1" $csv -OncePerHour -Source cloudflare
+    $item.result = 9
+    & "$PSScriptRoot/record-workshop-stats.ps1" $csv -OncePerHour
+    $hourly = @(Get-Content -LiteralPath $csv)
+    if ($hourly.Count -ne 1 -or $hourly[0] -notmatch ',cloudflare,,') { throw "Duplicate or mislabeled sample: $hourly" }
     Set-Content -LiteralPath $csv -Value @(
         'observed_at,subscribers,workshop_notes_version,source,lifetime_subscriptions,views'
         '2026-12-01T04:00:00Z,50,,manual,,'

@@ -1,6 +1,17 @@
-param([Parameter(Mandatory)][string]$CsvPath)
+param(
+    [Parameter(Mandatory)][string]$CsvPath,
+    [ValidateSet('github_actions', 'cloudflare')][string]$Source = 'github_actions',
+    [switch]$OncePerHour
+)
 
 $ErrorActionPreference = 'Stop'
+if ($OncePerHour) {
+    $hour = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:')
+    if (Select-String -LiteralPath $CsvPath -Pattern "^$hour" -Quiet) {
+        Write-Host 'This UTC hour already has an observation.'
+        return
+    }
+}
 $itemId = (Get-Content -Raw -LiteralPath "$PSScriptRoot/../workshop/mod_id.txt").Trim()
 $request = @{ TimeoutSec = 20; MaximumRetryCount = 2; RetryIntervalSec = 2 }
 $response = Invoke-RestMethod @request -Method Post -Uri 'https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/' -Body @{
@@ -40,4 +51,4 @@ try {
     if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $message }
 }
 
-Add-Content -LiteralPath $CsvPath -Value "$observedAt,$($item.subscriptions),$version,github_actions,$($counters -join ',')"
+Add-Content -LiteralPath $CsvPath -Value "$observedAt,$($item.subscriptions),$version,$Source,$($counters -join ',')"

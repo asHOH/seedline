@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      cloudflare:
+        description: 'Hourly dispatch from the Cloudflare Worker'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -27,10 +32,16 @@ jobs:
           path: stats
       - name: Sample Steam Workshop
         shell: pwsh
-        run: ./scripts/record-workshop-stats.ps1 -CsvPath stats/subscribers.csv
+        env:
+          HOURLY: ${{ github.event_name == 'schedule' || inputs.cloudflare }}
+          CLOUDFLARE: ${{ inputs.cloudflare || false }}
+        run: |
+          $source = if ($env:CLOUDFLARE -eq 'true') { 'cloudflare' } else { 'github_actions' }
+          ./scripts/record-workshop-stats.ps1 -CsvPath stats/subscribers.csv -Source $source -OncePerHour:($env:HOURLY -eq 'true')
       - name: Save observation
         working-directory: stats
         run: |
+          if git diff --quiet -- subscribers.csv; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- subscribers.csv

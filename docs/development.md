@@ -37,6 +37,8 @@ Seedline automatically retains recent reward, shuffle, selection and enemy-inten
 
 Run `./scripts/show-workshop-stats.ps1` for the latest sample's age and 1- and 7-day net subscriber changes. Each change compares the latest sample with the closest timestamp within one hour of the target.
 
+The [Cloudflare Worker](../workers/workshop-scheduler) checks every 15 minutes and dispatches the collector if the current UTC hour has no observation. From its directory, run `npx wrangler@4 deploy` and `npx wrangler@4 secret put GITHUB_DISPATCH_TOKEN` (fine-grained token for this repository, Actions: write). Remove only GitHub’s `schedule` trigger after three consecutive UTC hours each have a `cloudflare` CSV row matched to a scheduled Worker log of `dispatched`.
+
 ## Releases
 
 Set matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Synchronize relevant existing translations. Write the Chinese Workshop notes in `workshop/release-notes/<version>.zh-CN.txt` and translate them in `docs/releases/<version>.md` with one plain-text bullet per change. Run `./scripts/generate-workshop-notes.ps1` to generate `workshop/release-notes/<version>.en.txt`.
