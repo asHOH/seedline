@@ -337,6 +337,18 @@ public static partial class Probe
             var cards = Descendants(panel).OfType<NCard>().ToArray();
             Check(cards.Length >= 5 && cards.All(c => Mathf.IsEqualApprox(c.Scale.X * NCard.defaultSize.X, 100) &&
                 panel.GetGlobalRect().Encloses(c.GetParent<Control>().GetGlobalRect())), $"100-unit shop cards fit inside panel {side}");
+            var shelves = Descendants(panel).OfType<GridContainer>().Single(g => g.Name == "ShopShelves");
+            float CenterX(Control item) => item.GetGlobalRect().GetCenter().X;
+            var pair = shelves.GetChild<Control>(1).GetChildren().OfType<Control>().ToArray();
+            var middle = (CenterX(pair[0]) + CenterX(pair[1])) / 2;
+            foreach (var row in shelves.GetChild(4).GetChildren().OfType<Control>())
+            {
+                var centers = row.GetChildren().Select(slot => CenterX(slot.GetChild<Control>(0))).ToArray();
+                Check(centers.Length == 3 && Math.Abs(centers[1] - middle) <= 1 &&
+                    Math.Abs((centers[0] + centers[2]) / 2 - middle) <= 1, "shop accessories center under cards three and four");
+            }
+            Check(Math.Abs(CenterX(shelves.GetChild(2).GetChild<Control>(0)) - CenterX(shelves.GetChild(5).GetChild<Control>(0))) <= 1,
+                "removal centers under card five");
         }
         await Screenshot("live-shared-shop");
         Write("passed");

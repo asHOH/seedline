@@ -684,12 +684,7 @@ internal sealed partial class RunComparisonScreen
         if (state == "skipped")
         {
             CornerMark(face, OutcomeMark(false, 24, Muted), "SkippedReward");
-            var slot = new Control { CustomMinimumSize = face.CustomMinimumSize, MouseFilter = Control.MouseFilterEnum.Ignore };
-            slot.AddChild(face);
-            face.Size = face.CustomMinimumSize;
-            face.PivotOffset = face.Size / 2;
-            face.Scale = new(.9f, .9f);
-            return Marked(slot, state, hint);
+            return Marked(InsetCard(face), state, hint);
         }
         return Marked(face, state, hint);
     }
@@ -697,7 +692,18 @@ internal sealed partial class RunComparisonScreen
     private static Control RemovedCard(SerializableCard card, Player player)
     {
         var face = MiniCard(card, player);
-        return Trashed(face, CardModel.FromSerializable(card).Title);
+        return Trashed(InsetCard(face, 10), CardModel.FromSerializable(card).Title);
+    }
+
+    private static Control InsetCard(Control face, float rotationDegrees = 0)
+    {
+        var slot = new Control { CustomMinimumSize = face.CustomMinimumSize, MouseFilter = Control.MouseFilterEnum.Ignore };
+        slot.AddChild(face);
+        face.Size = face.CustomMinimumSize;
+        face.PivotOffset = face.Size / 2;
+        face.Scale = new(.9f, .9f);
+        face.RotationDegrees = rotationDegrees;
+        return slot;
     }
 
     private static Control Trashed(Control visual, string title)
@@ -866,9 +872,14 @@ internal sealed partial class RunComparisonScreen
     private static void Shop(VBoxContainer body, JsonObject[] offers, Player player)
     {
         var stock = offers.Where(RunComparisonOffer.IsStock).ToArray();
-        var lower = Row(8);
+        // Each shelf band shares its width with the cards directly above it.
+        const int gap = 3;
+        var shelves = new GridContainer { Name = "ShopShelves", Columns = 3 };
+        shelves.AddThemeConstantOverride("h_separation", gap);
+        shelves.AddThemeConstantOverride("v_separation", 5);
+        var firstPair = Row(gap); var secondPair = Row(gap); var fifth = Row(gap);
         var accessories = Column(2);
-        var top = Row(3); var colorless = Row(3); var relics = Row(2); var potions = Row(2);
+        var colorless = Row(gap); var relics = Row(2); var potions = Row(2);
         var removal = Column(0); var courier = Row(3);
         foreach (var offer in stock)
         {
@@ -878,21 +889,30 @@ internal sealed partial class RunComparisonScreen
                 var item = items[i]!;
                 var row = offer["parent"]?["item"] != null ? (Container)courier : (string?)item["type"] switch
                 {
-                    "card" => (int?)item["slot"] < 5 ? top : colorless,
+                    "card" => (int?)item["slot"] switch { < 2 => firstPair, < 4 => secondPair, 4 => fifth, _ => colorless },
                     "relic" => relics,
                     "potion" => potions,
                     _ => removal
                 };
-                row.AddChild(OfferItem(offer, i, player, price: true));
+                var cell = OfferItem(offer, i, player, price: true);
+                if (row == relics || row == potions)
+                {
+                    var center = new CenterContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                    row.AddChild(center);
+                    center.AddChild(cell);
+                }
+                else row.AddChild(cell);
             }
         }
-        if (top.GetChildCount() > 0) body.AddChild(top); else top.Free();
-        lower.AddChild(colorless);
+        shelves.AddChild(firstPair);
+        shelves.AddChild(secondPair);
+        shelves.AddChild(fifth);
+        shelves.AddChild(colorless);
         accessories.AddChild(relics);
         accessories.AddChild(potions);
-        lower.AddChild(accessories);
-        lower.AddChild(removal);
-        body.AddChild(lower);
+        shelves.AddChild(accessories);
+        shelves.AddChild(removal);
+        body.AddChild(shelves);
         if (courier.GetChildCount() == 0) { courier.Free(); return; }
         var strip = new ScrollContainer
         {

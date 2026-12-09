@@ -1637,6 +1637,7 @@ public static partial class Probe
         var shopRemoval = Descendants(paidShop).OfType<PanelContainer>().Single(c => c.AccessibilityName == "Strike · removed");
         Check(Descendants(shopRemoval).OfType<NCard>().Count() == 1 && Descendants(shopRemoval).Any(c => c.Name == "TrashMark") &&
             ((StyleBoxFlat)shopRemoval.GetThemeStylebox("panel")).BorderColor == new Color("626d7a"), "a purchased shop removal shows the card once with a gray frame and trash icon");
+        CheckRemovedCardPose(shopRemoval);
         var discards = Descendants(paidShop).OfType<PanelContainer>().Where(c => c.AccessibilityName is "Dexterity Potion · removed" or "Attack Potion · removed").ToArray();
         Check(discards.Length == 2 && discards.All(c => Descendants(c).Any(n => n.Name == "TrashMark") &&
             ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor == new Color("626d7a")), "discarded potions share the removed card's gray frame and trash mark");
@@ -1644,10 +1645,11 @@ public static partial class Probe
         var hopper = await CocoaRoom(1, 1, "hopper-removals");
         var removed = Descendants(hopper).OfType<PanelContainer>().Single(c => c.AccessibilityName == "Stampede+ · removed");
         var removedCard = Descendants(removed).OfType<NCard>().Single();
-        Check(removedCard.Model!.Title == "Stampede+" && Mathf.IsEqualApprox(removedCard.Scale.X * NCard.defaultSize.X, 100) &&
+        Check(removedCard.Model!.Title == "Stampede+" &&
             ((StyleBoxFlat)removed.GetThemeStylebox("panel")).BorderColor == new Color("626d7a") &&
             Descendants(removed).Any(c => c.Name == "TrashMark"), "Hopper shows the removed upgraded card with a gray border and trash icon");
         CheckTrashCorner(removed);
+        CheckRemovedCardPose(removed);
         var prism = await CocoaRoom(1, 12, "prism-potion");
         Check(RewardBorder(prism, "Strength Potion") == new Color("99df9e") && RewardBorder(prism, "Vambrace") == new Color("99df9e"),
             "Infested Prism marks the taken potion green and marks the taken relic green");
@@ -1769,6 +1771,14 @@ public static partial class Probe
             Check(style.BgColor.IsEqualApprox(new Color(fill, .7f)) && style.BorderWidthLeft == 4 &&
                 style.BorderColor.IsEqualApprox(fill.Lerp(runColor, .48f)), $"run {entry.Side} floor {floor} uses a translucent box and muted run-colored edge");
         }
+    }
+
+    private static void CheckRemovedCardPose(PanelContainer frame)
+    {
+        var card = Descendants(frame).OfType<NCard>().Single();
+        var pose = frame.GetGlobalTransform().AffineInverse() * card.GetGlobalTransform();
+        Check(Mathf.IsEqualApprox(pose.X.Length() * NCard.defaultSize.X, 90) &&
+            Mathf.IsEqualApprox(Mathf.RadToDeg(pose.Rotation), 10), "removed card is 90 units wide and tilted ten degrees clockwise");
     }
 
     private static void CheckTrashCorner(PanelContainer frame)
