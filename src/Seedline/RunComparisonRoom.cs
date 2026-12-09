@@ -22,6 +22,7 @@ namespace Seedline;
 internal sealed partial class RunComparisonScreen
 {
     private const int RewardIconSize = 46;
+    private const int CardFaceWidth = 100;
     private const int PotionChangeSize = 21;
     private static readonly Color Gain = new("99df9e");
     private static readonly Color Loss = new("ff8a84");
@@ -455,7 +456,7 @@ internal sealed partial class RunComparisonScreen
                         type == "relic" && (string?)item["type"] == "option" ? item["value"]?["relic"] : null;
                     if (value?["id"] == null) continue;
                     represented.Add(((string)value["id"]!, RunComparisonOffer.ForItem(offer, i).Taken));
-                    if (IsItemReward(offer) && (bool?)item["in_combat"] != true) row.AddChild(OfferItem(offer, i, player, 0));
+                    if (IsItemReward(offer) && (bool?)item["in_combat"] != true) row.AddChild(OfferItem(offer, i, player));
                 }
             }
             foreach (var choice in type == "relic" ? stats.RelicChoices : stats.PotionChoices)
@@ -476,7 +477,7 @@ internal sealed partial class RunComparisonScreen
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && RunComparisonOffer.ForItem(o, i).Taken).Select(item => (string?)item!["value"]!["id"])).ToList();
         foreach (var card in stats.CardsGained)
-            if (!taken.Remove(card.Id?.ToString())) body.AddChild(CardReward(card, player, 82, "success", Comparison("Added to deck")));
+            if (!taken.Remove(card.Id?.ToString())) body.AddChild(CardReward(card, player, "success", Comparison("Added to deck")));
         // Do not manufacture offer groups for choices known only from native history.
         var representedSkips = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && !RunComparisonOffer.ForItem(o, i).Taken).Select(item => item!["value"]!)).ToList();
@@ -486,7 +487,7 @@ internal sealed partial class RunComparisonScreen
             var match = representedSkips.FindIndex(c => (string?)c["id"] == choice.Card.Id?.ToString() &&
                 ((int?)c["current_upgrade_level"] ?? 0) == choice.Card.CurrentUpgradeLevel);
             if (match >= 0) representedSkips.RemoveAt(match);
-            else skipped.AddChild(CardReward(choice.Card, player, 82, "skipped", Comparison("Skipped")));
+            else skipped.AddChild(CardReward(choice.Card, player, "skipped", Comparison("Skipped")));
         }
         if (skipped.GetChildCount() > 0) body.AddChild(skipped);
         else skipped.Free();
@@ -537,7 +538,7 @@ internal sealed partial class RunComparisonScreen
         foreach (var id in stats.DowngradedCards) Symbol("↓ " + SaveUtil.CardOrDeprecated(id).Title, Loss);
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
-                actions.AddChild(RemovedCard(card, player, 82));
+                actions.AddChild(RemovedCard(card, player));
         foreach (var card in stats.CardsTransformed)
             Symbol($"{CardModel.FromSerializable(card.OriginalCard).Title} → {CardModel.FromSerializable(card.FinalCard).Title}", Muted);
         foreach (var card in stats.CardsEnchanted) Symbol($"{CardModel.FromSerializable(card.Card).Title} · {SaveUtil.EnchantmentOrDeprecated(card.Enchantment).Title.GetFormattedText()}", Blue);
@@ -677,9 +678,9 @@ internal sealed partial class RunComparisonScreen
         return frame;
     }
 
-    private static Control CardReward(SerializableCard card, Player player, int width, string state, string hint)
+    private static Control CardReward(SerializableCard card, Player player, string state, string hint)
     {
-        var face = MiniCard(card, player, width, reward: true);
+        var face = MiniCard(card, player);
         if (state == "skipped")
         {
             CornerMark(face, OutcomeMark(false, 24, Muted), "SkippedReward");
@@ -693,9 +694,9 @@ internal sealed partial class RunComparisonScreen
         return Marked(face, state, hint);
     }
 
-    private static Control RemovedCard(SerializableCard card, Player player, int width)
+    private static Control RemovedCard(SerializableCard card, Player player)
     {
-        var face = MiniCard(card, player, width);
+        var face = MiniCard(card, player);
         return Trashed(face, CardModel.FromSerializable(card).Title);
     }
 
@@ -724,36 +725,34 @@ internal sealed partial class RunComparisonScreen
         mark.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize);
     }
 
-    private static Control MiniCard(SerializableCard saved, Player player, int width, bool reward = false)
+    private static Control MiniCard(SerializableCard saved, Player player)
     {
         var model = CardModel.FromSerializable(saved);
         model.Owner = player;
         var face = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
         face.Model = model;
-        if (reward)
+        foreach (var path in new[] { "%TitleLabel", "%EnergyLabel", "%StarLabel" })
         {
-            foreach (var path in new[] { "%TitleLabel", "%EnergyLabel", "%StarLabel" })
+            var label = face.GetNode<MegaLabel>(path);
+            // Give the larger glyphs vertical room without widening the title ribbon or cost badges.
+            label.OffsetTop -= 4;
+            label.OffsetBottom += 4;
+            label.MaxFontSize = Mathf.RoundToInt(label.MaxFontSize * 1.4f);
+            // MegaLabel selects its localized font in _Ready.
+            label.Ready += () =>
             {
-                var label = face.GetNode<MegaLabel>(path);
-                // Give the larger glyphs vertical room without widening the title ribbon or cost badges.
-                label.OffsetTop -= 4;
-                label.OffsetBottom += 4;
-                label.MaxFontSize = Mathf.RoundToInt(label.MaxFontSize * 1.4f);
-                // MegaLabel selects its localized font in _Ready.
-                label.Ready += () =>
-                {
-                    var font = label.GetThemeFont("font");
-                    var heavier = font is FontVariation variation
-                        ? (FontVariation)variation.Duplicate() : new FontVariation { BaseFont = font };
-                    heavier.VariationEmbolden += .25f;
-                    label.AddThemeFontOverride("font", heavier);
-                    label.AddThemeConstantOverride("outline_size", label.GetThemeConstant("outline_size") + 6);
-                };
-            }
+                var font = label.GetThemeFont("font");
+                var heavier = font is FontVariation variation
+                    ? (FontVariation)variation.Duplicate() : new FontVariation { BaseFont = font };
+                heavier.VariationEmbolden += .25f;
+                label.AddThemeFontOverride("font", heavier);
+                label.AddThemeConstantOverride("outline_size", label.GetThemeConstant("outline_size") + 6);
+            };
         }
-        var size = NCard.defaultSize * (width / NCard.defaultSize.X);
+        var scale = CardFaceWidth / NCard.defaultSize.X;
+        var size = NCard.defaultSize * scale;
         var holder = new Control { CustomMinimumSize = size, MouseFilter = Control.MouseFilterEnum.Ignore };
-        face.Scale = Vector2.One * (width / NCard.defaultSize.X);
+        face.Scale = Vector2.One * scale;
         face.Position = size / 2;
         face.Modulate = ImageTint;
         face.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Disabled;
@@ -762,7 +761,7 @@ internal sealed partial class RunComparisonScreen
         return holder;
     }
 
-    private static Control OfferItem(JsonObject offer, int index, Player player, int cardWidth, bool price = false)
+    private static Control OfferItem(JsonObject offer, int index, Player player, bool price = false)
     {
         var item = offer["items"]![index]!;
         var value = item["value"];
@@ -775,8 +774,8 @@ internal sealed partial class RunComparisonScreen
             var card = value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
             title = CardModel.FromSerializable(card).Title;
             if (!price && type == "card")
-                return CardReward(card, player, cardWidth, outcome.State, $"{title} · {Comparison(outcome.State)}");
-            visual = type == "removal" ? RemovedCard(card, player, cardWidth) : MiniCard(card, player, cardWidth);
+                return CardReward(card, player, outcome.State, $"{title} · {Comparison(outcome.State)}");
+            visual = type == "removal" ? RemovedCard(card, player) : MiniCard(card, player);
         }
         else if (type == "relic" || type == "option" && value?["relic"] != null)
         {
@@ -793,7 +792,7 @@ internal sealed partial class RunComparisonScreen
         else
         {
             title = type switch { "option" => EventOptionTitle((string)value!["option_id"]!), "gold" => value!.ToString(), _ => Comparison("Removal") };
-            visual = type == "removal" ? RoomIcon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), title, cardWidth) : Text(title, 18, Muted);
+            visual = type == "removal" ? RoomIcon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), title, CardFaceWidth) : Text(title, 18, Muted);
         }
         var reward = !price && (type is "card" or "relic" or "potion" || type == "option" && value?["relic"] != null);
         var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
@@ -825,7 +824,7 @@ internal sealed partial class RunComparisonScreen
         {
             var grid = new GridContainer { Columns = Math.Min(4, Math.Max(1, group.Length)) };
             grid.SetMeta("offer_items", true);
-            foreach (var i in group) grid.AddChild(OfferItem(offer, i, player, 103));
+            foreach (var i in group) grid.AddChild(OfferItem(offer, i, player));
             if ((string?)offer["state"] == "rerolled") StrikeRerolledRows(grid);
             body.AddChild(grid);
         }
@@ -884,7 +883,7 @@ internal sealed partial class RunComparisonScreen
                     "potion" => potions,
                     _ => removal
                 };
-                row.AddChild(OfferItem(offer, i, player, 92, true));
+                row.AddChild(OfferItem(offer, i, player, price: true));
             }
         }
         if (top.GetChildCount() > 0) body.AddChild(top); else top.Free();

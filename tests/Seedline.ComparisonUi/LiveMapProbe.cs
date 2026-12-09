@@ -332,7 +332,12 @@ public static partial class Probe
         await Delay(.6);
         var box = NGame.Instance!.HoverTipsContainer!.GetNode<RoomDetailsBox>("LiveMapRoomDetails");
         foreach (var side in new[] { 0, 1 })
-            Check(Descendants(box.GetNode<Control>($"RoomPanel{side}")).OfType<NCard>().Any(), $"shared shop shows card stock on side {side}");
+        {
+            var panel = box.GetNode<Control>($"RoomPanel{side}");
+            var cards = Descendants(panel).OfType<NCard>().ToArray();
+            Check(cards.Length >= 5 && cards.All(c => Mathf.IsEqualApprox(c.Scale.X * NCard.defaultSize.X, 100) &&
+                panel.GetGlobalRect().Encloses(c.GetParent<Control>().GetGlobalRect())), $"100-unit shop cards fit inside panel {side}");
+        }
         await Screenshot("live-shared-shop");
         Write("passed");
         Tree.Quit();

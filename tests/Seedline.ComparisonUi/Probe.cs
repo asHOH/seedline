@@ -1550,7 +1550,7 @@ public static partial class Probe
         var upgrade = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("↑ "));
         Check(choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered && Math.Abs(choice.Size.Aspect() - choice.Texture.GetSize().Aspect()) < .02f && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
             "campfire shows the uncropped native option before the upgraded card");
-        var flames = nodes.OfType<TextureRect>().Where(t => t.Name == "AscensionBadge").ToArray();
+        var flames = nodes.OfType<TextureRect>().Where(t => t.Name == "AscensionBadge" && t.IsVisibleInTree()).ToArray();
         Check(flames.Length == 2 && flames.All(t => t.GetChild<Label>(0).GetThemeConstant("outline_size") == 8 && t.MouseFilter == Control.MouseFilterEnum.Ignore && t.TooltipText == "") &&
             flames.Select(t => t.GetChild<Label>(0).Text).Order().SequenceEqual(new[] { "10", "9" }),
             "A9 and A10 appear inside tooltip-free selector flames");
@@ -1632,7 +1632,7 @@ public static partial class Probe
         var unusedShop = await CocoaRoom(0, 4, "unused-shop-removal");
         var service = Descendants(unusedShop).OfType<TextureRect>().Single(t => t.AccessibilityName == "Removal");
         Check(service.Texture.ResourcePath.EndsWith("merchant_room/card_removal_00.png") && service.Size.X == service.Size.Y &&
-            service.Size.X == 92, "an unused shop removal uses the gold merchant token at shop-card width");
+            service.Size.X == 100, "an unused shop removal uses the gold merchant token at shop-card width");
         var paidShop = await CocoaRoom(2, 3, "purchased-shop-removal");
         var shopRemoval = Descendants(paidShop).OfType<PanelContainer>().Single(c => c.AccessibilityName == "Strike · removed");
         Check(Descendants(shopRemoval).OfType<NCard>().Count() == 1 && Descendants(shopRemoval).Any(c => c.Name == "TrashMark") &&
@@ -1643,7 +1643,8 @@ public static partial class Probe
         foreach (var frame in discards.Append(shopRemoval)) CheckTrashCorner(frame);
         var hopper = await CocoaRoom(1, 1, "hopper-removals");
         var removed = Descendants(hopper).OfType<PanelContainer>().Single(c => c.AccessibilityName == "Stampede+ · removed");
-        Check(Descendants(removed).OfType<NCard>().Single().Model!.Title == "Stampede+" &&
+        var removedCard = Descendants(removed).OfType<NCard>().Single();
+        Check(removedCard.Model!.Title == "Stampede+" && Mathf.IsEqualApprox(removedCard.Scale.X * NCard.defaultSize.X, 100) &&
             ((StyleBoxFlat)removed.GetThemeStylebox("panel")).BorderColor == new Color("626d7a") &&
             Descendants(removed).Any(c => c.Name == "TrashMark"), "Hopper shows the removed upgraded card with a gray border and trash icon");
         CheckTrashCorner(removed);
@@ -1664,8 +1665,9 @@ public static partial class Probe
             "The Future of Potions distinguishes the actual trade from the skipped card reward");
         Check(Descendants(future).OfType<Control>().Where(c => c.HasMeta("outcome") && c.GetMeta("outcome").AsString() == "skipped" && Descendants(c).OfType<NCard>().Any())
             .All(c => ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor.A == 0 &&
-                Descendants(c).Any(n => n is Control f && f.Scale.IsEqualApprox(new Vector2(.9f, .9f)))),
-            "skipped reward faces shrink inside their original slots without red outlines");
+                Descendants(c).Any(n => n is Control f && f.Scale.IsEqualApprox(new Vector2(.9f, .9f)) &&
+                    Mathf.IsEqualApprox(f.CustomMinimumSize.X, 100))),
+            "skipped reward faces are 90 units wide in 100-unit slots without red outlines");
         var nexus = await CocoaRoom(2, 12, "nexus-potion");
         Check(RewardBorder(nexus, "Flex Potion") == new Color("ff8a84") && RewardBorder(nexus, "Red Skull") == new Color("99df9e"),
             "Soul Nexus marks the skipped Flex Potion red and the taken Red Skull green");
