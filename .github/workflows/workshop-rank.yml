@@ -1,0 +1,40 @@
+name: Workshop rank history
+
+on:
+  workflow_run:
+    workflows: ['Workshop subscriber history']
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: workshop-rank
+  cancel-in-progress: false
+
+jobs:
+  rank:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: stats
+          path: stats
+      - run: python3 scripts/record-workshop-rank.py stats/ranks.csv
+      - name: Save rank
+        working-directory: stats
+        run: |
+          git add -- ranks.csv
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'stats: record Chinese Workshop rank'
+          git pull --rebase origin stats
+          git push origin HEAD:stats

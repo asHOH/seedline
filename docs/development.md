@@ -37,6 +37,8 @@ Seedline automatically retains recent reward, shuffle, selection and enemy-inten
 
 Run `./scripts/show-workshop-stats.ps1` for the latest sample's age and 1- and 7-day net subscriber changes. Each change compares the latest sample with the closest timestamp within one hour of the target.
 
+[Rank history](https://github.com/asHOH/seedline/blob/stats/ranks.csv) records one scan per six-hour UTC window after a successful collector run. The total counts distinct Workshop listings whose Simplified Chinese title or description preview contains Han characters without kana or Hangul in that field. Rank is one plus the number with more current subscribers than Seedline.
+
 The [Cloudflare Worker](../workers/workshop-scheduler) checks every 15 minutes and dispatches the collector if the current UTC hour has no observation. From its directory, run `npx wrangler@4 deploy` and `npx wrangler@4 secret put GITHUB_DISPATCH_TOKEN` (fine-grained token for this repository, Actions: write). Remove only GitHub’s `schedule` trigger after three consecutive UTC hours each have a `cloudflare` CSV row matched to a scheduled Worker log of `dispatched`.
 
 ## Releases
