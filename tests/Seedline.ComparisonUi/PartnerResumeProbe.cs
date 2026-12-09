@@ -1,4 +1,5 @@
 using Godot;
+using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Runs;
@@ -36,14 +37,14 @@ public static partial class Probe
             return Descendants(map).OfType<MapRouteInk>().SingleOrDefault(n => !n.IsQueuedForDeletion());
         }
         var library = Path.GetDirectoryName(Directory.GetFiles(root, $"{source}.run", SearchOption.AllDirectories).Single())!;
+        var preferenceFile = Directory.GetFiles(root, LiveMapPreference.FileName, SearchOption.AllDirectories).Single();
         const string imported = "000-friend.run";
         if (!manual)
         {
             File.Move(Path.Combine(library, $"{other}.run"), Path.Combine(library, imported));
-            var path = Directory.GetFiles(root, LiveMapPreference.FileName, SearchOption.AllDirectories).Single();
-            var legacy = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            var legacy = JsonNode.Parse(File.ReadAllText(preferenceFile))!.AsObject();
             legacy.Remove("Enabled");
-            File.WriteAllText(path, legacy.ToJsonString());
+            File.WriteAllText(preferenceFile, legacy.ToJsonString());
         }
         await Continue();
         Check(Overlay() != null, "replay source restored before Pause");
@@ -68,7 +69,7 @@ public static partial class Probe
         picker.Choose(1);
         Check(picker.Text.StartsWith(RunComparisonScreen.FormatDate(saves.LoadRunHistory(imported).SaveData!),
             StringComparison.Ordinal), "manually selected a renamed history");
-        var filler = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(library, $"{source}.run")))!;
+        var filler = JsonNode.Parse(File.ReadAllText(Path.Combine(library, $"{source}.run")))!;
         filler["seed"] = "UNRELATED";
         for (int i = 1; i <= LiveMapComparison.RecentHistoryLimit; i++)
         {
@@ -94,6 +95,18 @@ public static partial class Probe
         File.Move(Path.Combine(library, imported), Path.Combine(library, $"{other}.run"));
         picker.Choose(0);
         await game.ReturnToMainMenu();
+        var legacyOff = JsonNode.Parse(File.ReadAllText(preferenceFile))!.AsObject();
+        legacyOff.Remove("Enabled");
+        legacyOff["Partner"] = null;
+        File.WriteAllText(preferenceFile, legacyOff.ToJsonString());
+        await Continue();
+        Check(Overlay() == null, "legacy Off does not reselect its available replay source");
+        (picker, ahead) = await OpenRouteSettings(RunManager.Instance.DebugOnlyGetState()!);
+        Check(!CompareToggle(picker).IsTicked && !picker.Visible && !ahead.Visible, "legacy Off keeps Compare collapsed");
+        CompareToggle(picker).ForceToggleTick();
+        Check(picker.Visible && picker.Text.StartsWith(RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!),
+            StringComparison.Ordinal), "enabling a legacy Off comparison selects the available replay source");
+        await game.ReturnToMainMenu();
         var sourceFile = Path.Combine(library, $"{source}.run");
         File.Move(sourceFile, sourceFile + ".hidden");
         try
@@ -103,7 +116,7 @@ public static partial class Probe
         }
         finally { File.Move(sourceFile + ".hidden", sourceFile); }
         await game.ReturnToMainMenu();
-        File.WriteAllText(Directory.GetFiles(root, LiveMapPreference.FileName, SearchOption.AllDirectories).Single(), "{");
+        File.WriteAllText(preferenceFile, "{");
         await Continue();
         Check(Overlay() == null, "an unreadable preference does not block Continue");
         Write("passed");

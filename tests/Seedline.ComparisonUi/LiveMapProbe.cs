@@ -133,6 +133,12 @@ public static partial class Probe
         Check(compare.HasFocus(), "D-pad Right reaches Compare from Resume");
         await Pad(JoyButton.DpadRight);
         Check(picker.HasFocus(), "D-pad Right reaches the partner picker from Compare");
+        picker.EmitSignal(Button.SignalName.Pressed);
+        await Pad(JoyButton.DpadDown);
+        Check(picker.Menu.Visible && picker.Rows.GetChildren().Cast<Button>().Any(row => row.HasFocus()),
+            "Down from the open picker focuses a candidate instead of the full-route setting");
+        picker.Menu.Hide();
+        picker.GrabFocus();
         await Pad(JoyButton.DpadDown);
         Check(ahead.HasFocus(), "D-pad Down focuses the Show ahead row");
         await Pad(JoyButton.A);
@@ -155,9 +161,21 @@ public static partial class Probe
         compare.GrabFocus();
         await Pad(JoyButton.A);
         Check(!compare.IsTicked && !picker.Visible && !ahead.Visible, "unticking Compare leaves only its checkbox");
+        await Pad(JoyButton.DpadDown);
+        Check(compare.HasFocus(), "Down stays on Compare when its second row is hidden");
+        await Pad(JoyButton.DpadLeft);
+        Check(resume.HasFocus(), "Left still returns to Resume from collapsed Compare");
+        await Pad(JoyButton.DpadRight);
         await Pad(JoyButton.A);
         Check(compare.IsTicked && picker.Visible && ahead.Visible && ahead.IsTicked && ShowsLabel(picker, dreadLabel),
             "reenabling Compare restores the Dread partner and route setting");
+        var pause = picker.GetNode<NPauseMenu>("../../..");
+        pause.Size = new(1680, 1260);
+        picker.Text = RunComparisonScreen.FormatDate(SaveManager.Instance.LoadRunHistory("1796508184.run").SaveData!, showYear: true);
+        await Delay(.2);
+        var summary = picker.FindChild("AscensionBadge", true, false)!.GetParent<Control>();
+        Check(picker.GetMinimumSize().X <= summary.Position.X && pause.GetGlobalRect().Encloses(picker.GetGlobalRect()),
+            "four-digit year and Dread victory summary fit side by side on a 4:3 pause screen");
         Write("passed");
         Tree.Quit();
     }

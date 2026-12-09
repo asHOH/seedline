@@ -112,9 +112,7 @@ internal sealed partial class LiveMapComparison : Control
         var settings = new VBoxContainer
         {
             Name = "RouteSettings",
-            AnchorLeft = .64f,
             AnchorTop = .42f,
-            AnchorRight = .64f,
             AnchorBottom = .42f
         };
         pause.AddChild(settings);
@@ -136,13 +134,17 @@ internal sealed partial class LiveMapComparison : Control
         compare.FocusNeighborLeft = ahead.FocusNeighborLeft = resume.GetPath();
         compare.FocusNeighborRight = picker.GetPath();
         picker.FocusNeighborLeft = ahead.FocusNeighborTop = compare.GetPath();
-        compare.FocusNeighborBottom = ahead.GetPath();
+        picker.FocusNeighborBottom = ahead.GetPath();
+        picker.Menu.VisibilityChanged += () => picker.FocusNeighborBottom = picker.Menu.Visible ? "" : ahead.GetPath();
         var accent = new Color("82cbd8");
         RunComparisonScreen.StylePicker(picker, accent);
-        void FitPicker() => picker.CustomMinimumSize = new(
-            Math.Min(480, Math.Max(0, pause.Size.X * (1 - settings.AnchorLeft) - compare.CustomMinimumSize.X - 16)), 38);
-        FitPicker();
-        pause.Resized += FitPicker;
+        picker.CustomMinimumSize = new(480, 38);
+        // Measure the expanded row so toggling Compare never moves the checkbox.
+        var expandedWidth = row.GetCombinedMinimumSize().X;
+        void PositionPanel() => settings.Position = new(
+            Math.Min(pause.Size.X * .64f, pause.Size.X - expandedWidth - 8), settings.Position.Y);
+        PositionPanel();
+        pause.Resized += PositionPanel;
         picker.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var summary = RunComparisonScreen.Row(12);
         summary.MouseFilter = MouseFilterEnum.Ignore;
@@ -194,6 +196,7 @@ internal sealed partial class LiveMapComparison : Control
         void UpdateControls()
         {
             picker.Visible = ahead.Visible = comparisonEnabled;
+            compare.FocusNeighborBottom = comparisonEnabled ? ahead.GetPath() : compare.GetPath();
             if (!comparisonEnabled)
             {
                 picker.Menu.Hide();
@@ -225,7 +228,7 @@ internal sealed partial class LiveMapComparison : Control
         map.Closed += ClearTip;
         map.Resized += () => Callable.From(() =>
         {
-            if (IsInsideTree() && map.IsOpen && partner != null) Refresh();
+            if (IsInsideTree() && map.IsOpen && comparisonEnabled) Refresh();
         }).CallDeferred();
         TreeExiting += ClearTip;
     }
