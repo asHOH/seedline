@@ -262,7 +262,7 @@ internal sealed partial class LiveMapComparison : Control
         map.Closed += ClearTip;
         map.Resized += () => Callable.From(() =>
         {
-            if (IsInsideTree() && map.IsOpen && comparisonEnabled) Refresh();
+            if (IsInstanceValid(this) && IsInsideTree() && !IsQueuedForDeletion() && map.IsOpen && comparisonEnabled) Refresh();
         }).CallDeferred();
         TreeExiting += ClearTip;
     }
@@ -481,6 +481,7 @@ internal sealed partial class LiveMapComparison : Control
         if (!map.IsOpen || map.IsTraveling || map.Drawings.GetLocalDrawingMode() != DrawingMode.None) return;
         ClearTip();
         owner = target;
+        target.TreeExiting += ClearTip;
         delay.Start();
         hoverCheck.Start();
     }
@@ -512,8 +513,10 @@ internal sealed partial class LiveMapComparison : Control
         if (index.Current >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(current, 0, act, index.Current, height, sideTitle: Comparison("Current")));
         if (index.Partner >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index.Partner, height, sideTitle: Comparison("Partner")));
         var box = tip;
-        var node = owner;
-        void Place() => box.Place(node.GetGlobalRect(), true);
+        void Place()
+        {
+            if (tip == box) box.Place(owner!.GetGlobalRect(), true);
+        }
         box.Resized += Place;
         Place();
     }
@@ -530,6 +533,7 @@ internal sealed partial class LiveMapComparison : Control
 
     private void ClearTip()
     {
+        if (owner != null) owner.TreeExiting -= ClearTip;
         delay.Stop();
         hoverCheck.Stop();
         tip?.QueueFree();

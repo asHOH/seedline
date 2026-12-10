@@ -522,6 +522,12 @@ public static partial class Probe
                 .SequenceEqual(["TREMBLE", "ARMAMENTS", "IRON_WAVE"]) && Descendants(room).OfType<NCard>().Count() == 3,
                 $"floor 2 side {side} shows all three reward candidates once in one row");
         }
+        var oldTip = tips.GetNode<RoomDetailsBox>("LiveMapRoomDetails");
+        map.SetMap(run.Map, run.Rng.Seed, false);
+        oldTip.GlobalPosition = Vector2.Zero;
+        oldTip.EmitSignal(Control.SignalName.Resized);
+        Check(oldTip.IsQueuedForDeletion() && oldTip.GlobalPosition == Vector2.Zero,
+            "a pending layout of the replaced map tip does not place it again");
         Move(new(25, 75)); await Delay(.2);
         (picker, ahead) = await OpenRouteSettings();
         Check(picker.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(boots), StringComparison.Ordinal), "map retains the chosen partner");
@@ -539,6 +545,13 @@ public static partial class Probe
         map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle() - 80));
         await Delay(.8);
         await Inspect(1, 6, 0);
+        CompareToggle(picker).ForceToggleTick();
+        bool routeRebuilt = false;
+        Ink().GetParent().ChildEnteredTree += node => routeRebuilt |= node is MapRouteInk;
+        map.EmitSignal(Control.SignalName.Resized);
+        map.GetNode<LiveMapComparison>("LiveMapComparison").QueueFree();
+        await Delay(.2);
+        Check(!routeRebuilt, "a deferred resize does not rebuild the route during comparison teardown");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "inspection leaves histories unchanged");
         Write("passed");
         Tree.Quit();
