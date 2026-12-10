@@ -1,10 +1,12 @@
 using Godot;
+using Godot.NativeInterop;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 
 namespace Seedline;
 
 internal sealed partial class RoomDetailsBox : HBoxContainer
 {
+    private static readonly StringName notificationCallback = nameof(_Notification);
     private Vector2? grabOffset;
     private bool moved;
     internal bool IsGrabbed => grabOffset.HasValue;
@@ -73,4 +75,7 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
     {
         if (what == NotificationApplicationFocusOut) grabOffset = null;
     }
+
+    protected override bool HasGodotClassMethod(in godot_string_name method) =>
+        method == notificationCallback || base.HasGodotClassMethod(in method);
 }

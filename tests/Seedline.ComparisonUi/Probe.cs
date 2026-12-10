@@ -1350,6 +1350,11 @@ public static partial class Probe
             $"room details follow the drag without closing (target {target?.GetPath()}, grabbed {box.IsGrabbed}, start {start}, origin {origin}, now {box.GlobalPosition}, size {box.Size}, view {box.GetViewportRect().Size})");
         Button(start + delta, false);
         Check(!box.IsGrabbed, "release ends the room drag");
+        Button(start + delta, true);
+        Check(box.IsGrabbed, "room details can be grabbed again");
+        box.Notification((int)Node.NotificationApplicationFocusOut);
+        Check(!box.IsGrabbed, "losing focus ends the room drag without a button release");
+        Button(start + delta, false);
         Move(start + delta + new Vector2(2, 2)); await Delay(.2);
         Check(box.GlobalPosition.DistanceTo(origin + delta) < 1, "the box stays at its dropped position");
         Move(new(20, 20)); await Delay(.4);
