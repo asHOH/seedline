@@ -47,6 +47,27 @@ internal sealed partial class RunComparisonScreen
         internal Player InventoryOwner => inventoryOwner ??= Owner(this);
         private SerializableCard[]? finalDeck;
         private SerializableRelic[]? finalRelics;
+        private Dictionary<(string Relic, int Floor), int>? ancientActs;
+
+        internal int? AncientAct(string relic, int floor)
+        {
+            if (ancientActs == null)
+            {
+                var choices = new Dictionary<(string, int), int>();
+                var visited = 0;
+                for (int act = 0; act < history.MapPointHistory.Count; act++)
+                {
+                    var points = history.MapPointHistory[act];
+                    for (int i = 0; act > 0 && i < points.Count; i++)
+                        if (points[i].MapPointType == MapPointType.Ancient)
+                            foreach (var choice in points[i].GetEntry(history.Players[0].Id).AncientChoices)
+                                if (choice.WasChosen) choices.TryAdd((choice.TextKey, visited + i + 1), act);
+                    visited += points.Count;
+                }
+                ancientActs = choices;
+            }
+            return ancientActs.TryGetValue((relic, floor), out var found) ? found : null;
+        }
 
         // Checkpoints share state nodes across floors. Cache by that state, not by the displayed floor.
         private readonly Dictionary<JsonNode, CardModel> cardModels = new();
@@ -910,11 +931,6 @@ internal sealed partial class RunComparisonScreen
         }).ToArray();
         List<RelicModel>? models = null;
         var startingRelics = SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character).StartingRelics;
-        var ancientChoices = run.History.MapPointHistory.SelectMany((points, act) => points
-            .Where(point => act > 0 && point.MapPointType == MegaCrit.Sts2.Core.Map.MapPointType.Ancient)
-            .SelectMany(point => point.GetEntry(run.History.Players[0].Id).AncientChoices.Where(c => c.WasChosen)
-                .Select(c => (c.TextKey, Act: act, Floor: run.History.MapPointHistory.Take(act).Sum(a => a.Count) + points.IndexOf(point) + 1))))
-            .ToArray();
         return slotIndex =>
         {
             var slot = slots[slotIndex];
@@ -931,8 +947,7 @@ internal sealed partial class RunComparisonScreen
             holder.Name = $"Relic{side}_{model.Id.Entry}";
             frame.AddChild(holder);
             var acquired = (int?)copy.Value["floor_added_to_deck"] ?? 0;
-            var ancientAct = ancientChoices.Where(c => c.TextKey == model.Id.Entry && c.Floor == acquired)
-                .Select(c => (int?)c.Act).FirstOrDefault();
+            var ancientAct = run.AncientAct(model.Id.Entry, acquired);
             if (acquired == 0 && startingRelics.Any(r => r.Id == model.Id)) acquired = 1;
             var item = new ItemNode(side, model.Id.ToString(), frame, saved[index].Lost is int loss ? [acquired, loss] : [acquired], ancientAct);
             items.Add(item);
