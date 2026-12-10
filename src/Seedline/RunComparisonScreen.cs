@@ -150,7 +150,8 @@ internal sealed partial class RunComparisonScreen
     private VBoxContainer body = null!;
     private readonly ScrollContainer scroll = new()
     {
-        Name = "ComparisonScroll", SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+        Name = "ComparisonScroll",
+        SizeFlagsVertical = Control.SizeFlags.ExpandFill,
         HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
     };
     private readonly VBoxContainer routes = Column(8);

@@ -40,8 +40,11 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
 
     protected static TextureRect Sprite(Texture2D texture, int size) => new()
     {
-        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Texture = texture, Size = new(size, size),
-        MouseFilter = MouseFilterEnum.Ignore, PivotOffset = new(size / 2, size / 2)
+        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        Texture = texture,
+        Size = new(size, size),
+        MouseFilter = MouseFilterEnum.Ignore,
+        PivotOffset = new(size / 2, size / 2)
     };
 
     protected static readonly Color Cream = new("fff6e2");
@@ -206,9 +209,13 @@ internal sealed partial class ComparisonCardFace : Node2D
         shadow = Texture(shape + "_portrait_shadow");
         banner = rarity switch
         {
-            CardRarity.Basic or CardRarity.Common => new("9c9c9c"), CardRarity.Uncommon => new("64ffff"),
-            CardRarity.Rare => new("ffda36"), CardRarity.Curse => new("e669ff"), CardRarity.Event => new("13be1a"),
-            CardRarity.Quest => new("f46836"), _ => Colors.White
+            CardRarity.Basic or CardRarity.Common => new("9c9c9c"),
+            CardRarity.Uncommon => new("64ffff"),
+            CardRarity.Rare => new("ffda36"),
+            CardRarity.Curse => new("e669ff"),
+            CardRarity.Event => new("13be1a"),
+            CardRarity.Quest => new("f46836"),
+            _ => Colors.White
         };
     }
     private void DrawFace()
