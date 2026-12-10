@@ -1,41 +1,20 @@
 # Agent rules
 
-- English is authoritative except for Workshop pages, where Chinese is authoritative. Edit only authoritative documents unless preparing a release.
-- Update only relevant documents. Omit filler and obvious, implied or repeated information.
-- For run comparison UI changes, leave one **manual inspection window** running the latest build via the [inspection launcher](tests/comparison-fixtures/README.md#manual-inspection-window) with a fixture that shows the change. Prefer Simplified Chinese (zhs; it covers zht for visual checks) and keep both selectors closed unless requested otherwise.
+## Workflow
 
-## Design decisions
+- English is authoritative except Workshop pages (Chinese); edit only authoritative docs unless preparing a release. Keep player-facing docs and release notes free of technical details.
+- For comparison UI changes, leave one manual inspection window running via the [inspection launcher](tests/comparison-fixtures/README.md#manual-inspection-window) (`zhs`, selectors closed unless requested).
+- **Releases** ([workflow](docs/releasing.md)): "Prepare a release commit" = update docs/versions without committing; "Publish" = commit, push, tag, GitHub release, and Workshop submission.
 
-- Before design or gameplay work, read the [design goals, scope, global rules](design/DESIGN.md) and affected policies. Keep UI out of `design/`. Judge tradeoffs by the design goals and priorities, and deviations against [preservation](design/DESIGN.md#goals-and-principles). Report policy conflicts and ask about unresolved choices.
-- Ground existing-mechanics claims in code or references. Check [mechanics clarifications](.agents/MECHANICS_CLARIFICATIONS.md).
-- Check surprising consequences of verified mechanics against design intent and the rule's other applications. For ambiguities, show the smallest distinguishing example and ask which interpretation is intended before proposing an edit.
+## Design
 
-## Implementation constraints
+- Read [DESIGN.md](design/DESIGN.md) (goals, scope, global rules, affected policies) first; keep UI out of `design/`. Judge tradeoffs by design goals and deviations against [preservation](design/DESIGN.md#goals-and-principles). Report policy conflicts; for ambiguities or surprising consequences of verified mechanics, show the smallest distinguishing example and ask before editing.
+- Ground mechanics claims in code/references and check [mechanics clarifications](.agents/MECHANICS_CLARIFICATIONS.md).
+- Follow [Document hierarchy](design/DESIGN.md#document-hierarchy): define common behavior once, rely on preservation defaults, state exceptions explicitly, put requirements in policies (intent/scope first, baseline last, rationale beside rules) and explanations in notes.
+- Use brief gameplay wording (no untracked-file refs), established terms (define new names before use), edge cases/exceptional sources, and `purpose` before `sharing scope` in address expressions.
 
-- Fix only issues within Seedline's documented responsibilities. Making third-party limitation more visible does not put it in scope.
-- Require a reachable path before adding a fix.
-- Regenerate game references from the target build into dedicated, gitignored `sts2-decompiled/`. Record version and DLL hash. Never hand-edit generated code.
-- Keep older local builds/code only for version comparisons, labeled with version and purpose. Delete them afterward.
-- Future releases should remain compatible with saves from Seedline 0.2.0 and later.
-- Validate at real input boundaries and avoid repeating those checks internally.
+## Implementation
 
-## Design document structure
-
-- Follow [Document hierarchy](design/DESIGN.md#document-hierarchy). Define common behavior once, rely on preservation defaults and state local exceptions explicitly. Repeat only to clarify subtle implementation requirements.
-- Keep authoring instructions here and reading guides for navigation and interpretation.
-- Put requirements in policies, explanations in notes, intent/scope first, baseline last, and rationale beside rules.
-
-## Design writing
-
-- Write for implementers and design reviewers in brief gameplay wording. Never reference git-untracked files.
-- Prefer established terms. Define new names before use, only for distinct, reusable concepts. Review terms and policies for necessity, propose clearer names and retire redundancies.
-- Include edge cases affecting implementation or interpretation and name exceptional sources.
-- In address expressions, place purpose before sharing scope.
-
-## Player-facing writing
-
-- Exclude technical details. Release notes list player-visible changes.
-
-## Releases
-
-"Prepare a release commit" means make documentation changes without commiting. "Publish" includes commiting, pushing, tagging, GitHub publication and Workshop submission. Follow the [release workflow](docs/releasing.md).
+- Fix only reachable issues within Seedline's documented scope (third-party limits stay out of scope); validate at input boundaries without repeating checks internally.
+- Keep save compatibility with Seedline 0.2.0+.
+- Regenerate game references into gitignored `sts2-decompiled/` with version and DLL hash; never hand-edit generated code. Label temporary older builds for comparison and delete afterward.

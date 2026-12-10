@@ -1,43 +1,26 @@
 # Development
 
-Build, validate, and deploy Seedline locally. See [Implementation](implementation.md) for state and integration contracts, [Releasing](releasing.md) for packaging and publishing, and [Workshop scheduler](../workers/workshop-scheduler/README.md) for subscriber tracking.
+Local build, validation, and tooling. See [Implementation](implementation.md), [Releasing](releasing.md), and [Workshop scheduler](../workers/workshop-scheduler/README.md).
 
-## Build and validate
+## Build, validate, and deploy
 
-Install a .NET SDK compatible with [global.json](../global.json). In PowerShell 7, run from the repository root with your game directory:
+Requires a .NET SDK matching [global.json](../global.json) and PowerShell 7. From the repo root:
 
 ```powershell
 ./scripts/verify.ps1 -GameDir 'D:/Games/Slay the Spire 2'
 ```
 
-Integration checks run against an isolated game copy, reusing game files whose sizes and modification times match while refreshing test mods and save directories each run.
-
-- Portable SDK: add `-Dotnet 'path/to/dotnet.exe'`.
-- RitsuLib integration: add `-RitsuLibDir '<complete RitsuLib package>'` (check [compatibility status](compatibility.md#ritsulib) first).
-- Deploy on success: close the game and add `-Deploy`.
-
-For experimental macOS support, run on Windows:
-
-```powershell
-./scripts/check-macos.ps1 -GameDir '<Windows game directory>' -MacApp '<matching SlayTheSpire2.app>'
-```
-
-It builds against both Mac architectures and runs the Intel Mac game assembly in a Windows host; native startup, combat, and save/resume still need a Mac test.
-
-## Deploy
-
-`verify.ps1` writes the validated package to `artifacts/Seedline/`. Close the game, then deploy:
-
-```powershell
-./scripts/deploy.ps1 -GameDir 'D:/Games/Slay the Spire 2'
-```
+- Runs integration checks against an isolated game copy and writes `artifacts/Seedline/`.
+- Flags: `-Dotnet '<dotnet.exe>'`, `-RitsuLibDir '<package>'` (see [RitsuLib status](compatibility.md#ritsulib-and-modded-characters)), `-Deploy` (close game first).
+- Standalone deploy after `verify.ps1`: `./scripts/deploy.ps1 -GameDir 'D:/Games/Slay the Spire 2'`.
+- Experimental macOS check (Windows host): `./scripts/check-macos.ps1 -GameDir '<Win game dir>' -MacApp '<SlayTheSpire2.app>'` (builds both Mac arches, runs Intel assembly on Windows; native Mac runtime still untested).
 
 ## Event workbook
 
-[docs/StS2_Events.xlsx](StS2_Events.xlsx) records v0.114.0 event and Ancient offers. To regenerate it from the current extracted `sts2-decompiled/` reference (ILSpyCmd 9.1.0.7988, .NET 8), run [scripts/build-events.mjs](../scripts/build-events.mjs) with a Node runtime that provides `@oai/artifact-tool`:
+Regenerate [docs/StS2_Events.xlsx](StS2_Events.xlsx) from `sts2-decompiled/` (ILSpyCmd 9.1.0.7988, .NET 8) using a Node runtime with `@oai/artifact-tool`:
 
 ```powershell
-& '<Node executable with @oai/artifact-tool>' ./scripts/build-events.mjs
+& '<Node with @oai/artifact-tool>' ./scripts/build-events.mjs
 ```
 
-The script uses the existing workbook as its template, verifies the reference version and DLL hash, and checks event and Ancient coverage against the extracted source. Review its export in `research/event-workbook/` before replacing `docs/StS2_Events.xlsx`; keep game sources and previews local.
+Verify output in `research/event-workbook/` before replacing `docs/StS2_Events.xlsx`; keep game sources and previews local.

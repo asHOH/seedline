@@ -1,10 +1,8 @@
 # Workshop assets
 
-Store page sources and release notes for Steam Workshop. See [Releasing](../docs/releasing.md#steam-workshop) for staging, upload, `mod_id.txt` retention, and localized description updates.
+Store copy and release notes for Steam Workshop. See [Releasing](../docs/releasing.md#steam-workshop) for upload and description-update workflows.
 
-- `artwork/image.png` — thumbnail (< 1 MiB)
-- `artwork/gallery/` — gallery exports (< 1 MiB each)
-- `artwork/source/` — editable originals
-- `descriptions/`, `support/` — BBCode store copy (Chinese is authoritative)
-- `release-notes/` — bilingual per-version change notes
-- `mod_id.txt` — published Workshop item ID used by `-Update`
+- `artwork/` — `image.png` thumbnail (< 1 MiB), `gallery/` previews (< 1 MiB each), `source/` originals
+- `descriptions/`, `support/` — BBCode store copy (Chinese authoritative)
+- `release-notes/` — bilingual change notes
+- `mod_id.txt` — published item ID for `-Update`
