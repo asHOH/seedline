@@ -78,4 +78,5 @@ RitsuLib does not change Seedline's RNG behavior or state format.
 ### Modded characters
 
 - Retain alignment for rewards (including card offers from their pools), shops, chests, vanilla rooms/events, and vanilla enemy setup, HP and AI.
+- Fallbacks for sparse modded card pools are out of scope when a supplementary reward lacks a card of the required rarity or an extra Rare has no eligible card to replace.
 - Leave card shuffling, insertion, selection, copy routing, changes to existing permanent cards, random costs, combat card generation, orb generation and player-side random targeting to game/mod behavior.

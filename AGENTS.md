@@ -12,6 +12,8 @@
 
 ## Implementation constraints
 
+- Fix only issues within Seedline's documented responsibilities. Making third-party limitation more visible does not put it in scope.
+- Require a reachable path before adding a fix.
 - Regenerate game references from the target build into dedicated, gitignored `sts2-decompiled/`. Record version and DLL hash. Never hand-edit generated code.
 - Keep older local builds/code only for version comparisons, labeled with version and purpose. Delete them afterward.
 - Future releases should remain compatible with saves from Seedline 0.2.0 and later.
