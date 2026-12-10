@@ -8,6 +8,8 @@
 | [Event selection](#event-selection) | Retained versus refreshed priorities trade relative order against mismatch timing. | [Alternatives](../design/DESIGN.md#event-selection-alternatives). |
 | [Multi-Rare offers](#multi-rare-offers) | v0.111.0: **65 / 33,022 runs (0.1968%)** confirmed; six unresolved runs widen reconstruction to **0.1968–0.2150%**. | [Results](run-history/results.json), [cases](run-history/findings.json), [rejections](run-history/rejected.json). |
 | [Relic Trader](../design/DESIGN.md#outgoing-relic-assignment) | With one inventory substitution, the selected assignment maximizes expected outgoing overlap among symmetric rules. | [Assumptions and results](relic-trader/results.json), [checks](relic-trader/validate.cjs). |
+| [Performance](#performance) | Median added time < **1.5 ms** (30-card deck) and **11–25 ms** for whole-deck ops at the 2,000-card limit. | [Results](performance/results.json), [samples](performance/samples.jsonl.gz). |
+| [Comparison save size](comparison-save-size/README.md) | Full A7 run added **43.1 KiB** (+9.2 KiB inventory history); compacting Seedline histories still saves **13.7%** vs. uncompacted vanilla. | [Full run](comparison-save-size/full-run-results.json), [fixtures](comparison-save-size/recorded-results.json). |
 
 ## Methods
 

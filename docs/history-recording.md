@@ -92,4 +92,4 @@ Acquisition hooks complete represented items once; record distinct resulting rew
 | Grids & transforms ([ComparisonChoices.cs](../src/Seedline/ComparisonChoices.cs)) | Preserve final modified choices, bundles, and addresses; snapshot transform inputs before mutation. |
 | Direct grants & potions ([ComparisonAcquisitions.cs](../src/Seedline/ComparisonAcquisitions.cs)) | Scope acquisitions to the source call. Alchemize, Entropic Brew, and Delicate Frond use `effects` entries and distinguish failures. Mark in-combat potion grants `in_combat`; list consumed potions in `combat_hp_loss.potion_uses` (empty = none). |
 
-[Recorder size measurements](../tests/comparison-save-size/README.md) cover fixtures and a full run.
+[Recorder size measurements](../research/comparison-save-size/README.md) cover fixtures and a full run.
