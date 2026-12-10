@@ -294,7 +294,7 @@ internal sealed partial class RunComparisonScreen
             RunState? state = null;
             if (spoils || hunter)
             {
-                state = RunState.CreateForNewRun([Owner(run)], h.Acts.Select(id => SaveUtil.ActOrDeprecated(id).ToMutable()).ToList(),
+                state = RunState.CreateForNewRun([CreateOwner(h.Players[0].Character, h.Players[0].Id)], h.Acts.Select(id => SaveUtil.ActOrDeprecated(id).ToMutable()).ToList(),
                     [], h.GameMode, h.IsCustomGame, h.Ascension, h.Seed);
                 state.CurrentActIndex = act;
                 // Big Game Hunter only needs to know whether to include the second boss point.

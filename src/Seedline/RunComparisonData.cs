@@ -218,4 +218,35 @@ internal static class RunComparisonData
             return null;
         return (xy[0]!.GetValue<int>(), xy[1]!.GetValue<int>());
     }
+
+    internal static Dictionary<string, string> FloorTimes(JsonObject? records, int floor, int totalFloors, bool finalBoss,
+        bool isFinished, long? finalRunTimeSeconds)
+    {
+        var spans = new Dictionary<string, string>();
+        if (!KnownSchema(records)) return spans;
+        var ms = records!["floor_times_ms"] as JsonArray;
+        var ds = records["floor_times_ds"] as JsonArray;
+        var times = ms ?? ds ?? records["floor_times"] as JsonArray;
+        if (times == null) return spans;
+        var units = ms != null ? 1000 : ds != null ? 10 : 1;
+        static long? Entry(JsonNode? time) => (long?)(time is JsonArray pair ? pair[0] : time);
+        var current = times.ElementAtOrDefault(floor - 1);
+        if (Entry(current) is not { } start) return spans;
+        long? end = floor < times.Count ? Entry(times[floor]) : isFinished && floor == totalFloors
+            ? (units == 1 ? finalRunTimeSeconds : (long?)records[ms != null ? "elapsed_ms" : "run_time_ds"]) : null;
+        void Span(string name, long from, long? to)
+        {
+            if (to is not { } t || t < from) return;
+            var delta = t - from;
+            long seconds = delta / units;
+            spans[name] = $"{seconds / 60}:{seconds % 60:00}" + (units > 1 ? $".{delta % units / (units / 10)}" : "");
+        }
+        if (current is JsonArray victory)
+        {
+            Span("entry", start, (long)victory[1]!);
+            if (!finalBoss) Span("victory", (long)victory[1]!, end);
+        }
+        else Span("floor", start, end);
+        return spans;
+    }
 }

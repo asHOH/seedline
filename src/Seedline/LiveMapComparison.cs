@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Map;
@@ -29,6 +30,7 @@ internal sealed partial class LiveMapComparison : Control
     internal static SavedRun? ActivePartner => NMapScreen.Instance?.GetNodeOrNull<LiveMapComparison>(ControlName)
         is { comparisonEnabled: true } view ? view.partner : null;
     private SavedRun? current;
+    private Player? displayOwner;
     private RoomDetailsBox? tip;
     private Control? owner;
     private readonly Godot.Timer delay = new() { OneShot = true, WaitTime = .10 };
@@ -489,14 +491,18 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
+    private Player DisplayOwner() => displayOwner ??= RunComparisonScreen.CreateOwner(run.Players[0].Character.Id, run.Players[0].NetId);
+
     private void ShowRoom()
     {
-        if (owner == null || partner == null || current == null || !visits.TryGetValue(owner, out var index)) return;
+        if (owner == null || partner == null || !visits.TryGetValue(owner, out var index)) return;
         var act = run.CurrentActIndex;
         tip = new() { Name = "LiveMapRoomDetails" };
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         var height = GetViewportRect().Size.Y * RunComparisonScreen.RoomHeightFraction;
-        if (index.Current >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(current, 0, act, index.Current, height, sideTitle: Comparison("Current")));
+        if (index.Current >= 0)
+            tip.AddPanel(RunComparisonScreen.RoomPanel(RoomRun.FromLive(run, RunCheckpoints.Require(run).Comparison.Records),
+                DisplayOwner(), 0, act, index.Current, height, sideTitle: Comparison("Current")));
         if (index.Partner >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index.Partner, height, sideTitle: Comparison("Partner")));
         var box = tip;
         void Place()

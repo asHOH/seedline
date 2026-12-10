@@ -268,4 +268,50 @@ public sealed class ComparisonTests
         state.Offers.Add(offer);
         Assert.Throws<InvalidDataException>(() => Read(state.ToJson()));
     }
+
+    [Fact]
+    public void FloorTimesRespectLiveEndBoundaryAndPartialRecords()
+    {
+        var records = JsonNode.Parse("""
+            {"schema_version":1,"complete":false,"elapsed_ms":45000,
+             "floor_times_ms":[1000,[5200,15700]]}
+            """)!.AsObject();
+        Assert.Equal("0:04.2", RunComparisonData.FloorTimes(records, 1, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: null)["floor"]);
+        var liveCurrent = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: null);
+        Assert.Equal("0:10.5", liveCurrent["entry"]);
+        Assert.False(liveCurrent.ContainsKey("victory"));
+
+        var finishedLast = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 45);
+        Assert.Equal("0:10.5", finishedLast["entry"]);
+        Assert.Equal("0:29.3", finishedLast["victory"]);
+
+        var finalBossSpans = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: true, isFinished: true, finalRunTimeSeconds: 45);
+        Assert.Equal("0:10.5", finalBossSpans["entry"]);
+        Assert.False(finalBossSpans.ContainsKey("victory"));
+
+        // Truncated floor_times on an earlier floor must not close against final run time.
+        var truncatedEarlier = RunComparisonData.FloorTimes(records, 2, 3, finalBoss: false, isFinished: true, finalRunTimeSeconds: 45);
+        Assert.Equal("0:10.5", truncatedEarlier["entry"]);
+        Assert.False(truncatedEarlier.ContainsKey("victory"));
+
+        records.Remove("elapsed_ms");
+        var partialFinished = RunComparisonData.FloorTimes(records, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 45);
+        Assert.Equal("0:10.5", partialFinished["entry"]);
+        Assert.False(partialFinished.ContainsKey("victory"));
+
+        var deciseconds = JsonNode.Parse("""
+            {"schema_version":1,"complete":true,"run_time_ds":250,"floor_times_ds":[100]}
+            """)!.AsObject();
+        Assert.Equal("0:15.0", RunComparisonData.FloorTimes(deciseconds, 1, 1, finalBoss: false, isFinished: true, finalRunTimeSeconds: 25)["floor"]);
+
+        var secondsOnly = JsonNode.Parse("""
+            {"schema_version":1,"complete":false,"floor_times":[null,12]}
+            """)!.AsObject();
+        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 1, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30));
+        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: false, finalRunTimeSeconds: 0));
+        Assert.Equal("0:18", RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30)["floor"]);
+
+        secondsOnly["schema_version"] = 2;
+        Assert.Empty(RunComparisonData.FloorTimes(secondsOnly, 2, 2, finalBoss: false, isFinished: true, finalRunTimeSeconds: 30));
+    }
 }

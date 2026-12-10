@@ -19,6 +19,59 @@ using MegaCrit.Sts2.Core.Saves.Runs;
 
 namespace Seedline;
 
+internal sealed class RoomRun
+{
+    internal IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> MapPointHistory { get; }
+    internal ulong PlayerId { get; }
+    internal int Ascension { get; }
+    internal JsonObject? Records { get; }
+    internal bool IsFinished { get; }
+    internal bool Win { get; }
+    internal bool Defeated { get; }
+    internal long? FinalRunTimeSeconds { get; }
+    internal int TotalFloors => MapPointHistory.Sum(a => a.Count);
+
+    private RoomRun(
+        IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> mapPointHistory,
+        ulong playerId,
+        int ascension,
+        JsonObject? records,
+        bool isFinished,
+        bool win,
+        bool defeated,
+        long? finalRunTimeSeconds)
+    {
+        MapPointHistory = mapPointHistory;
+        PlayerId = playerId;
+        Ascension = ascension;
+        Records = RunComparisonData.KnownSchema(records) ? records : null;
+        IsFinished = isFinished;
+        Win = win;
+        Defeated = defeated;
+        FinalRunTimeSeconds = finalRunTimeSeconds;
+    }
+
+    internal static RoomRun FromHistory(RunHistory history, JsonObject? records) => new(
+        history.MapPointHistory,
+        history.Players[0].Id,
+        history.Ascension,
+        records,
+        isFinished: true,
+        win: history.Win,
+        defeated: !history.Win && !history.WasAbandoned,
+        finalRunTimeSeconds: (long)history.RunTime);
+
+    internal static RoomRun FromLive(RunState run, JsonObject? records) => new(
+        run.MapPointHistory,
+        run.Players[0].NetId,
+        run.AscensionLevel,
+        records,
+        isFinished: false,
+        win: false,
+        defeated: false,
+        finalRunTimeSeconds: null);
+}
+
 internal sealed partial class RunComparisonScreen
 {
     private const int RewardIconSize = 46;
@@ -76,11 +129,14 @@ internal sealed partial class RunComparisonScreen
         return panel;
     }
 
-    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null)
+    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null) =>
+        RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle);
+
+    internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight, string? sideTitle = null)
     {
-        var point = run.History.MapPointHistory[act][index];
-        var stats = point.GetEntry(run.History.Players[0].Id);
-        var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1;
+        var point = run.MapPointHistory[act][index];
+        var stats = point.GetEntry(run.PlayerId);
+        var floor = run.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1;
         var records = run.Records;
         var allOffers = records?["offers"] as JsonArray ?? [];
         // A reroll may have been recorded after other rewards on the same screen.
@@ -105,7 +161,7 @@ internal sealed partial class RunComparisonScreen
         var header = Row(7);
         header.Name = "RoomHeader";
         body.AddChild(header);
-        var lastFloor = floor == Floors(run.History);
+        var lastFloor = run.IsFinished && floor == run.TotalFloors;
         header.AddChild(RoomMetric("floor", floor.ToString(), "Floor", lastFloor && run.Defeated ? Loss : Muted));
         var snapshots = Checkpoints(records, floor).ToArray();
         var combatRoom = point.Rooms.FirstOrDefault(r => r.RoomType.IsCombatRoom());
@@ -153,9 +209,8 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
-        var previous = run.History.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.History.Players[0].Id);
-        var player = Owner(run);
-        var finalBoss = run.History.Win && lastFloor && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
+        var previous = run.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.PlayerId);
+        var finalBoss = run.Win && lastFloor && point.Rooms.Any(r => r.RoomType == RoomType.Boss);
         var entry = snapshots.FirstOrDefault(c => c.Kind == "entry").Slots;
         var victory = snapshots.LastOrDefault(c => c.Kind == "victory").Slots;
         var fights = Enumerable.Range(0, point.Rooms.Count).SelectMany(i => AtRoom(records, "combat_hp_loss", act, index, i)).ToArray();
@@ -173,7 +228,7 @@ internal sealed partial class RunComparisonScreen
             ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
         var checkpoints = CheckpointRows(snapshots, player, FloorTimes(run, floor, finalBoss), potionChanges != null, showReloads: combatRoom == null)
             .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
-        var hpCell = RoomVitals(body, stats, previous, run.History, point, checkpoints, potionChanges);
+        var hpCell = RoomVitals(body, stats, previous, run.Ascension, point, checkpoints, potionChanges);
         if (hpCell != null && fights.Length > 0) HpHistory(body, hpCell, fights, stats.HpHealed);
         if (lastFloor) UnvisitedCheckpoint(body, records, floor + 1, player);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
@@ -324,7 +379,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static MarginContainer? RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats,
-        PlayerMapPointHistoryEntry? previous, RunHistory history, MapPointHistoryEntry point, ILookup<bool, Control> checkpoints, HBoxContainer? potionChanges)
+        PlayerMapPointHistoryEntry? previous, int ascension, MapPointHistoryEntry point, ILookup<bool, Control> checkpoints, HBoxContainer? potionChanges)
     {
         var maxHp = previous?.MaxHp ?? stats.MaxHp - stats.MaxHpGained + stats.MaxHpLost;
         var healed = stats.HpHealed;
@@ -332,7 +387,7 @@ internal sealed partial class RunComparisonScreen
         if (previous == null && point.Rooms.FirstOrDefault()?.ModelId?.Entry == "NEOW")
         {
             // Neow sets HP to zero and heals to starting health before any choice.
-            hp = history.Ascension >= (int)AscensionLevel.WearyTraveler ? maxHp * 8 / 10 : maxHp;
+            hp = ascension >= (int)AscensionLevel.WearyTraveler ? maxHp * 8 / 10 : maxHp;
             healed -= hp;
         }
         var lostGold = stats.GoldSpent + stats.GoldLost + stats.GoldStolen;

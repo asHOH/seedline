@@ -44,7 +44,9 @@ internal sealed partial class RunComparisonScreen
         private RunComparisonInventory? inventory;
         internal RunComparisonInventory Inventory => inventory ??= new(Json, HistoryId.FileName);
         private Player? inventoryOwner;
-        internal Player InventoryOwner => inventoryOwner ??= Owner(this);
+        internal Player InventoryOwner => inventoryOwner ??= CreateOwner(history.Players[0].Character, history.Players[0].Id);
+        private RoomRun? room;
+        internal RoomRun Room => room ??= RoomRun.FromHistory(history, Records);
         private SerializableCard[]? finalDeck;
         private SerializableRelic[]? finalRelics;
         private Dictionary<(string Relic, int Floor), int>? ancientActs;
@@ -910,7 +912,8 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private static Player Owner(SavedRun run) => Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character), UnlockState.all, run.History.Players[0].Id);
+    internal static Player CreateOwner(ModelId character, ulong playerId) =>
+        Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(character), UnlockState.all, playerId);
 
     private Action<int> RelicSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.Copy[] saved)
     {

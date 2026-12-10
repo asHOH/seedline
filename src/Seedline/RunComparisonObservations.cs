@@ -50,40 +50,13 @@ internal sealed partial class RunComparisonScreen
         box.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(box);
         if (Floors(run.History) != 0) return;
-        UnvisitedCheckpoint(box, run.Json["seedline_comparison"], 1, Owner(run));
+        UnvisitedCheckpoint(box, run.Records, 1, run.InventoryOwner);
         if (box.GetChildCount() > 0)
             box.GetChild<Label>(0).AddThemeColorOverride("font_color", side == 0 ? Gold : Blue);
     }
 
-    private static Dictionary<string, string> FloorTimes(SavedRun run, int floor, bool finalBoss)
-    {
-        var spans = new Dictionary<string, string>();
-        var records = run.Records;
-        var ms = records?["floor_times_ms"] as JsonArray;
-        var ds = records?["floor_times_ds"] as JsonArray;
-        var times = ms ?? ds ?? records?["floor_times"] as JsonArray;
-        if (times == null) return spans;
-        var units = ms != null ? 1000 : ds != null ? 10 : 1;
-        long? final = units == 1 ? (long)run.History.RunTime : (long?)records?[ms != null ? "elapsed_ms" : "run_time_ds"];
-        static long? Entry(JsonNode? time) => (long?)(time is JsonArray pair ? pair[0] : time);
-        var current = times.ElementAtOrDefault(floor - 1);
-        if (Entry(current) is not { } start) return spans;
-        long? end = floor < times.Count ? Entry(times[floor]) : floor == Floors(run.History) ? final : null;
-        void Span(string name, long from, long? to)
-        {
-            if (to is not { } t || t < from) return;
-            var delta = t - from;
-            long seconds = delta / units;
-            spans[name] = $"{seconds / 60}:{seconds % 60:00}" + (units > 1 ? $".{delta % units / (units / 10)}" : "");
-        }
-        if (current is JsonArray victory)
-        {
-            Span("entry", start, (long)victory[1]!);
-            if (!finalBoss) Span("victory", (long)victory[1]!, end);
-        }
-        else Span("floor", start, end);
-        return spans;
-    }
+    private static Dictionary<string, string> FloorTimes(RoomRun run, int floor, bool finalBoss) =>
+        RunComparisonData.FloorTimes(run.Records, floor, run.TotalFloors, finalBoss, run.IsFinished, run.FinalRunTimeSeconds);
 
     private static IEnumerable<(string Kind, JsonArray? Slots, int Reloads)> Checkpoints(JsonNode? records, int floor)
     {
