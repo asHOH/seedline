@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -124,7 +125,12 @@ internal sealed partial class RunComparisonScreen
     private sealed record SelectedRoom(int Act, int Slot, int? FloorA, int? FloorB);
     private SelectedRoom? selectedRoom;
     private readonly RouteSelectionFrame selectionFrame = new() { Name = "RouteSelection", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
-    private readonly VBoxContainer body = new();
+    private VBoxContainer body = null!;
+    private readonly ScrollContainer scroll = new()
+    {
+        Name = "ComparisonScroll", SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+    };
     private readonly VBoxContainer routes = Column(8);
     private readonly HBoxContainer shared = Row(16);
     private readonly RunPicker left = new() { Name = "LeftRun", KeepRows = true };
@@ -158,6 +164,7 @@ internal sealed partial class RunComparisonScreen
 
     private void Build(int initial, int partner = SingleRun)
     {
+        long started = Stopwatch.GetTimestamp();
         parent.AddChild(root);
         root.AddChild(hoverDelay);
         hoverDelay.Timeout += () => { var show = pendingRoom; pendingRoom = null; show?.Invoke(); };
@@ -208,24 +215,8 @@ internal sealed partial class RunComparisonScreen
         root.AddChild(selectionFrame);
         page.AddChild(routeCenter);
         routeCenter.AddChild(routes);
-        var scroll = new ScrollContainer
-        {
-            Name = "ComparisonScroll",
-            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
-        };
         page.AddChild(scroll);
         scroll.GetVScrollBar().ValueChanged += _ => autoPair = false;
-        body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        body.Name = "InventoryBody";
-        body.AddThemeConstantOverride("separation", 8);
-        body.Draw += () =>
-        {
-            if (right.Selected != SingleRun && body.GetChildren().OfType<HBoxContainer>().FirstOrDefault() is { } firstRow)
-                body.DrawLine(new(body.Size.X / 2, firstRow.Position.Y), new(body.Size.X / 2, body.Size.Y), new Color("35414e"), 1);
-        };
-        body.Resized += body.QueueRedraw;
-        scroll.AddChild(body);
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
         var close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
@@ -245,6 +236,7 @@ internal sealed partial class RunComparisonScreen
         {
             window.SizeChanged -= PlaceBack;
             work.Routes = work.Inventory = null;
+            if (body != null && body.GetParent() == null) body.QueueFree();
             ClearRoomDetails();
             hotkeys.RemoveBlockingScreen(root);
         };
@@ -256,7 +248,6 @@ internal sealed partial class RunComparisonScreen
         left.ChoiceMade += Refresh;
         right.ChoiceMade += Refresh;
         screenTitle.Text = Comparison(autoPair ? "Run inspection" : "Run comparison");
-        RefreshPickers();
         loading.Name = "HistorySearch";
         loading.Hide();
         root.AddChild(work);
@@ -264,7 +255,18 @@ internal sealed partial class RunComparisonScreen
         {
             if (!root.IsQueuedForDeletion() && root.IsVisibleInTree()) Discover();
         };
-        // Wait for the shell (including Back) to draw before spending time on other runs.
+        var knownPartner = autoPair ? catalog.KnownPartner(initial) : partner;
+        if (knownPartner is int selection)
+        {
+            right.Select(selection);
+            rendered = true;
+            left.Disabled = right.Disabled = catalog.Complete && runs.Count == 1;
+            RefreshView();
+            ContinueRender(started);
+            return;
+        }
+        RefreshPickers();
+        // Unknown partner: draw Back before reading other histories from disk.
         root.Draw += StartAfterDraw;
         void StartAfterDraw()
         {
@@ -346,13 +348,45 @@ internal sealed partial class RunComparisonScreen
 
     private void Refresh()
     {
+        long started = Stopwatch.GetTimestamp();
+        RefreshView();
+        ContinueRender(started);
+    }
+
+    private void ContinueRender(long started)
+    {
+        work.RenderSlice(started);
+        if (work.Building) work.Start();
+    }
+
+    private void ResetInventoryBody()
+    {
+        if (body != null)
+        {
+            body.GetParent()?.RemoveChild(body);
+            body.QueueFree();
+        }
+        body = Column(8);
+        body.Name = "InventoryBody";
+        body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var content = body;
+        content.Draw += () =>
+        {
+            if (right.Selected != SingleRun && content.GetChildren().OfType<HBoxContainer>().FirstOrDefault() is { } firstRow)
+                content.DrawLine(new(content.Size.X / 2, firstRow.Position.Y), new(content.Size.X / 2, content.Size.Y), new Color("35414e"), 1);
+        };
+        content.Resized += content.QueueRedraw;
+    }
+
+    private void RefreshView()
+    {
         work.Routes = work.Inventory = null;
         selectedRoom = null;
         selectionFrame.Clear();
         ClearRoomDetails();
         NHoverTipSet.Clear();
         foreach (var child in shared.GetChildren()) { shared.RemoveChild(child); child.QueueFree(); }
-        foreach (var child in body.GetChildren()) { body.RemoveChild(child); child.QueueFree(); }
+        ResetInventoryBody();
         foreach (var child in routes.GetChildren()) { routes.RemoveChild(child); child.QueueFree(); }
         foreach (var summary in new[] { leftSummary, rightSummary })
         {
@@ -365,10 +399,9 @@ internal sealed partial class RunComparisonScreen
         activeItem = null;
         litNodes.Clear();
         litItems.Clear();
-        body.QueueRedraw();
         var a = runs[left.Selected];
         var b = runs.ElementAtOrDefault(right.Selected);
-        body.GetParent<ScrollContainer>().VerticalScrollMode = b == null
+        scroll.VerticalScrollMode = b == null
             ? ScrollContainer.ScrollMode.Reserve : ScrollContainer.ScrollMode.Auto;
         swap.Visible = b != null;
         screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
@@ -383,11 +416,11 @@ internal sealed partial class RunComparisonScreen
         {
             shared.AddChild(Text(Comparison("These runs cannot be compared"), 22, Muted));
             foreach (var problem in problems) body.AddChild(Text(Comparison(problem), 26, Gold));
+            scroll.AddChild(body);
             return;
         }
         work.Routes = BuildRoutes(a, b, setup, partner);
         work.Inventory = BuildInventory(a, b);
-        work.Start();
     }
 
     private System.Collections.IEnumerator BuildRoutes(SavedRun a, SavedRun? b, RunComparisonData.Setup setup, RunComparisonData.Setup? partner)
@@ -426,19 +459,23 @@ internal sealed partial class RunComparisonScreen
 
     private void RenderInventory(SavedRun a, SavedRun? b)
     {
+        long started = Stopwatch.GetTimestamp();
         var hovered = activeMap;
         ResetHighlights();
         activeMap = hovered;
         items.Clear();
-        foreach (var child in body.GetChildren()) { body.RemoveChild(child); child.QueueFree(); }
+        ResetInventoryBody();
         work.Inventory = BuildInventory(a, b);
-        work.Start();
+        ContinueRender(started);
     }
 
     private System.Collections.IEnumerator BuildInventory(SavedRun a, SavedRun? b)
     {
         var selected = selectedRoom;
         var inventory = catalog.Inventory(a, b, selected);
+        // Avoid entering an unbounded subtree in one frame on unusually large inventories.
+        // Ordinary grids stay detached until complete and participate in layout only once.
+        if (inventory.RelicSlots.Length + inventory.CardSlots.Length > 128) scroll.AddChild(body);
         yield return null;
         var first = inventory.Left;
         var second = inventory.Right;
@@ -549,6 +586,7 @@ internal sealed partial class RunComparisonScreen
             rightCard?.Invoke(i);
             yield return null;
         }
+        if (body.GetParent() == null) scroll.AddChild(body);
         // Focus may have arrived before the matching controls were attached.
         if (activeMap != null) HighlightMap(activeMap);
         else if (activeItem != null) HighlightItem(activeItem);
@@ -676,7 +714,7 @@ internal sealed partial class RunComparisonScreen
                 selectedRoom = selectedRoom == room ? null : room;
                 PlaceFrame();
                 RenderInventory(a, b);
-                body.GetParent<ScrollContainer>().ScrollVertical = 0;
+                scroll.ScrollVertical = 0;
             }
             hover.GuiInput += input =>
             {
@@ -726,10 +764,14 @@ internal sealed partial class RunComparisonScreen
             foreach (var center in centers.Skip(1)) bounds = bounds.Merge(new Rect2(center - half, half * 2));
             selectionFrame.MoveTo(bounds, col.HasA ? LeftOutline : RightOutline, col.HasB ? RightOutline : LeftOutline);
         }
+        float? arrangedGap = null;
         void Arrange()
         {
-            foreach (var child in edges.GetChildren()) { edges.RemoveChild(child); child.QueueFree(); }
+            if (!GodotObject.IsInstanceValid(canvas) || !canvas.IsInsideTree()) return;
             var gap = Math.Min(68, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
+            if (arrangedGap == gap) { PlaceFrame(); return; }
+            arrangedGap = gap;
+            foreach (var child in edges.GetChildren()) { edges.RemoveChild(child); child.QueueFree(); }
             var middleY = singleRow ? 29 : 52;
             bool SharedPath(int i) => columns[i].Shared || columns[i].DifferentResolution;
             Vector2 Center(int side, int i, bool path = false) => new(27 + i * gap,

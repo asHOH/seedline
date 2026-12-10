@@ -7,6 +7,50 @@ using Seedline;
 
 public static partial class Probe
 {
+    private static async Task CheckInventoryOverflow()
+    {
+        var history = NGame.Instance!.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
+        await Delay(2);
+        AttachCaptureViewport(history);
+        await Delay(.3);
+        Click(history.GetNode<NConfirmButton>("CompareSeedlineRuns").GetGlobalRect().GetCenter());
+        var screen = history.GetNode<Control>("SeedlineComparison");
+        var work = screen.GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
+        var clock = Stopwatch.StartNew();
+        GridContainer? slots;
+        while ((slots = screen.FindChild("RelicSlots1", true, false) as GridContainer) == null || slots.GetChildCount() == 0)
+        {
+            if (clock.Elapsed.TotalSeconds > 60) throw new TimeoutException("Oversized inventory did not start");
+            await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        }
+        Check(work.Building && slots.GetChildCount() < 500, "the oversized relic grid yields before all slots enter the tree");
+        var entry = (Control)screen.FindChild("SharedMap_0_0", true, false)!;
+        Click(entry.GetGlobalRect().GetCenter());
+        await WaitForComparison(screen);
+        Check(screen.FindChild("InventoryFloor", true, false) is Button { Text: "1" } &&
+            screen.FindChild("RelicSlots1", true, false) is GridContainer floor && floor.GetChildCount() < 500,
+            "a floor click replaces the unfinished final grid without publishing stale slots");
+        Click(entry.GetGlobalRect().GetCenter());
+        await WaitForComparison(screen);
+        Check(screen.FindChild("RelicSlots1", true, false) is GridContainer full && full.GetChildCount() >= 500,
+            "the large final inventory finishes after cancellation");
+        clock.Restart();
+        Click(entry.GetGlobalRect().GetCenter());
+        var input = clock.Elapsed.TotalMilliseconds;
+        double previous = 0, worst = 0;
+        do
+        {
+            await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var now = clock.Elapsed.TotalMilliseconds;
+            worst = Math.Max(worst, now - previous);
+            previous = now;
+            if (now > 60000) throw new TimeoutException("Replacing the complete oversized grid");
+        } while (work.Building || !work.IsStopped());
+        Check(screen.FindChild("InventoryFloor", true, false) is Button { Text: "1" },
+            $"replacing a complete oversized grid: input {input:F2} ms, complete draw {previous:F2} ms, worst frame {worst:F2} ms");
+        await Finish(history);
+    }
+
     private static async Task WaitForComparison(Control screen, Action? afterFrame = null)
     {
         var work = screen.GetNode<Godot.Timer>("ComparisonWork");

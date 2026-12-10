@@ -66,9 +66,11 @@ public static partial class Probe
                 action();
                 var inputTicks = Stopwatch.GetTimestamp() - start;
                 var work = Screen().GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
+                int frames = 0;
                 do
                 {
                     await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    frames++;
                     var now = Stopwatch.GetTimestamp();
                     worst = Math.Max(worst, now - last);
                     last = now;
@@ -76,7 +78,7 @@ public static partial class Probe
                 } while (work.Building || !work.IsStopped());
                 static double Ms(long ticks) => ticks * 1000d / Stopwatch.Frequency;
                 Check(Named("CardSlots0").GetChildCount() > 0 && Named("CardSlots1").GetChildCount() > 0,
-                    $"{name}: input {Ms(inputTicks):F2} ms, scheduled callbacks {Ms(comparisonCallbackTicks):F2} ms, history projection {Ms(projectionTicks):F2} ms, inventory data + setup {Ms(inventorySetupTicks):F2} ms, all inventory {Ms(inventoryTicks):F2} ms, first complete draw {Ms(last - start):F2} ms, worst frame {Ms(worst):F2} ms");
+                    $"{name}: input {Ms(inputTicks):F2} ms, scheduled callbacks {Ms(comparisonCallbackTicks):F2} ms, history projection {Ms(projectionTicks):F2} ms, inventory data + setup {Ms(inventorySetupTicks):F2} ms, all inventory {Ms(inventoryTicks):F2} ms, first complete draw {Ms(last - start):F2} ms ({frames} frames), worst frame {Ms(worst):F2} ms");
             }
             await Measure("first open", () => Press(inspect));
             Press(Named("CloseComparison"));

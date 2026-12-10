@@ -27,6 +27,7 @@ internal sealed partial class RunComparisonScreen
         private readonly Dictionary<string, int> known = [];
         private readonly List<int> checkedFiles = [];
         private readonly Dictionary<int, PartnerSearch> searches = [];
+        internal int? KnownPartner(int id) => searches.GetValueOrDefault(id)?.Result;
         internal bool Complete => files != null && checkedFiles.Count == files.Length;
 
         internal PartnerSearch SearchFor(int id)
@@ -86,19 +87,23 @@ internal sealed partial class RunComparisonScreen
     {
         internal System.Collections.IEnumerator? Routes, Inventory;
         internal bool Building => Routes != null || Inventory != null;
+        private ulong renderFrame;
+        private TimeSpan spent;
 
         internal void RenderSlice(long started)
         {
-            // Cap newly attached controls as well as callback time: layout runs after this slice.
-            for (var unit = 0; unit < 6 && Building; unit++)
+            // Input and the idle timer can both run in the same process frame.
+            var frame = Engine.GetProcessFrames();
+            if (renderFrame != frame) { renderFrame = frame; spent = TimeSpan.Zero; }
+            while (Building && spent + Stopwatch.GetElapsedTime(started) < renderBudget)
             {
                 if (Routes != null)
                 {
                     if (!Routes.MoveNext()) Routes = null;
                 }
                 else if (!Inventory!.MoveNext()) Inventory = null;
-                if (Stopwatch.GetElapsedTime(started) >= renderBudget) break;
             }
+            spent += Stopwatch.GetElapsedTime(started);
         }
     }
 
@@ -125,11 +130,10 @@ internal sealed partial class RunComparisonScreen
     private void Discover()
     {
         var started = Stopwatch.GetTimestamp();
-        var count = catalog.FileCount;
         var picker = left.Menu.Visible ? left : right.Menu.Visible ? right : null;
         var search = catalog.SearchFor(left.Selected);
         var scan = picker == left ? leftScan : rightScan;
-        bool MenuNeedsWork() => scan.Cursor < count && !(picker == left && showMore is { Disabled: false });
+        bool MenuNeedsWork() => scan.Cursor < catalog.FileCount && !(picker == left && showMore is { Disabled: false });
         var searching = picker != null ? MenuNeedsWork() : autoPair && search.Result == null;
         if (work.Building && (!searching || renderTurn))
         {
@@ -176,7 +180,7 @@ internal sealed partial class RunComparisonScreen
             }
             if (picker == left && showMore != null)
             {
-                if (scan.Cursor == count)
+                if (scan.Cursor == catalog.FileCount)
                 {
                     left.Rows.RemoveChild(showMore);
                     showMore.QueueFree();
@@ -197,8 +201,9 @@ internal sealed partial class RunComparisonScreen
         if (!rendered || (autoPair && search.Result is >= 0 && right.Selected != search.Result))
         {
             if (autoPair) right.Select(search.Result ?? SingleRun);
-            Refresh();
+            RefreshView();
             rendered = true;
+            work.RenderSlice(started);
         }
         left.Disabled = right.Disabled = catalog.Complete && runs.Count == 1;
         FinishSlice(autoPair && search.Result == null);

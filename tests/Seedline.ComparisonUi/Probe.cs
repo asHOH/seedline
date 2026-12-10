@@ -178,6 +178,11 @@ public static partial class Probe
                 await CheckComparisonTiming(files, scenario == "timing-entry");
                 return;
             }
+            if (scenario == "inventory-overflow")
+            {
+                await CheckInventoryOverflow();
+                return;
+            }
             if (scenario?.StartsWith("discovery-", StringComparison.Ordinal) == true)
             {
                 await CheckDiscovery(scenario, files.Length);
@@ -1134,8 +1139,8 @@ public static partial class Probe
                 await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             var sourceRoom = (Control)screen.FindChild("Map0_0_9", true, false)!;
             var sourceFocus = sourceRoom.GetParent().GetChild<Control>(sourceRoom.GetIndex() + 1);
-            Check(screen.FindChild("Relic0_BOOK_OF_FIVE_RINGS", true, false) == null, "route accepts focus before inventory construction");
             sourceFocus.GrabFocus();
+            Check(sourceFocus.HasFocus(), "the first route accepts focus as soon as it is available");
             await WaitForComparison(screen);
             CheckRoundedHighlight((Control)screen.FindChild("Relic0_BOOK_OF_FIVE_RINGS", true, false)!);
             sourceFocus.ReleaseFocus();

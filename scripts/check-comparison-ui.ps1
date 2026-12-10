@@ -129,6 +129,13 @@ if ($Scenario -eq 'discovery-sparse') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -eq 'inventory-overflow') {
+    foreach ($file in $inspectionFixtures) {
+        $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
+        $history.players[0].relics += @(@{ id = 'RELIC.CIRCLET' }) * 500
+        $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $file.FullName
+    }
+}
 if ($Scenario -in 'act-map-fur-coat', 'act-map-shared-coat') {
     # Saved by vanilla Fur Coat on the BOOTSCOMPASS197 Glory layout, including six off-route fights.
     $file = Join-Path $historyDir '1796580527.run'
