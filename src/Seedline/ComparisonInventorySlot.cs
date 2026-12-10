@@ -135,7 +135,7 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         }
         if (model is DeprecatedCard) return new(model, model.Title, 0, null);
         var upgrade = (int?)state["current_upgrade_level"] ?? 0;
-        var title = model.Title + (upgrade <= 0 ? "" : model.MaxUpgradeLevel == 1 ? "+" : $"+{upgrade}");
+        var title = model.Title + (upgrade <= 0 ? "" : model.MaxUpgradeLevel > 1 ? $"+{upgrade}" : "+");
         var icon = state["enchantment"]?["id"] is { } id ? SaveUtil.EnchantmentOrDeprecated(ModelId.Deserialize((string)id!)).Icon : null;
         return new(model, title, upgrade, icon);
     }
