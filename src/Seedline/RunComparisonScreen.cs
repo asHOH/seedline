@@ -256,8 +256,8 @@ internal sealed partial class RunComparisonScreen
         root.TreeExiting += () =>
         {
             window.SizeChanged -= PlaceBack;
+            RenderingServer.FramePreDraw -= work.BeginDraw;
             work.Routes = work.Inventory = null;
-            if (body != null && body.GetParent() == null) body.QueueFree();
             ClearRoomDetails();
             hotkeys.RemoveBlockingScreen(root);
         };
@@ -272,6 +272,7 @@ internal sealed partial class RunComparisonScreen
         loading.Name = "HistorySearch";
         loading.Hide();
         root.AddChild(work);
+        RenderingServer.FramePreDraw += work.BeginDraw;
         work.Timeout += () =>
         {
             if (!root.IsQueuedForDeletion() && root.IsVisibleInTree()) Discover();
@@ -386,7 +387,7 @@ internal sealed partial class RunComparisonScreen
     {
         if (body != null)
         {
-            body.GetParent()?.RemoveChild(body);
+            scroll.RemoveChild(body);
             body.QueueFree();
         }
         body = Column(8);
@@ -399,6 +400,7 @@ internal sealed partial class RunComparisonScreen
                 content.DrawLine(new(content.Size.X / 2, firstRow.Position.Y), new(content.Size.X / 2, content.Size.Y), new Color("35414e"), 1);
         };
         content.Resized += content.QueueRedraw;
+        AttachInventoryBody();
     }
 
     private void RefreshView()
@@ -439,7 +441,6 @@ internal sealed partial class RunComparisonScreen
         {
             shared.AddChild(Text(Comparison("These runs cannot be compared"), 22, Muted));
             foreach (var problem in problems) body.AddChild(Text(Comparison(problem), 26, Gold));
-            AttachInventoryBody();
             return;
         }
         work.Routes = BuildRoutes(a, b, setup, partner);
@@ -496,9 +497,6 @@ internal sealed partial class RunComparisonScreen
     {
         var selected = selectedRoom;
         var inventory = catalog.Inventory(a, b, selected);
-        // Avoid entering an unbounded subtree in one frame on unusually large inventories.
-        // Ordinary grids stay detached until complete and participate in layout only once.
-        if (inventory.RelicSlots.Length + inventory.CardSlots.Length > 128) AttachInventoryBody();
         yield return null;
         var first = inventory.Left;
         var second = inventory.Right;
@@ -609,7 +607,6 @@ internal sealed partial class RunComparisonScreen
             rightCard?.Invoke(i);
             yield return null;
         }
-        if (body.GetParent() == null) AttachInventoryBody();
         // Focus may have arrived before the matching controls were attached.
         if (activeMap != null) HighlightMap(activeMap);
         else if (activeItem != null) HighlightItem(activeItem);

@@ -87,14 +87,12 @@ internal sealed partial class RunComparisonScreen
     {
         internal System.Collections.IEnumerator? Routes, Inventory;
         internal bool Building => Routes != null || Inventory != null;
-        private ulong renderFrame;
         private TimeSpan spent;
-
+        // Input and the idle timer can have different process-frame numbers before the same draw.
+        internal void BeginDraw() => spent = TimeSpan.Zero;
         internal void RenderSlice(long started)
         {
-            // Input and the idle timer can both run in the same process frame.
-            var frame = Engine.GetProcessFrames();
-            if (renderFrame != frame) { renderFrame = frame; spent = TimeSpan.Zero; }
+            if (!DisplayServer.WindowCanDraw()) BeginDraw();
             while (Building && spent + Stopwatch.GetElapsedTime(started) < renderBudget)
             {
                 if (Routes != null)
@@ -124,7 +122,7 @@ internal sealed partial class RunComparisonScreen
     private int leftRemaining = PageSize;
     private Godot.Button? showMore;
     private static readonly TimeSpan discoveryBudget = TimeSpan.FromMilliseconds(4);
-    private static readonly TimeSpan renderBudget = TimeSpan.FromMilliseconds(8);
+    private static readonly TimeSpan renderBudget = TimeSpan.FromMilliseconds(12);
     private bool renderTurn;
 
     private void Discover()
