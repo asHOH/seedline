@@ -600,6 +600,9 @@ public static partial class Probe
                 }
                 CheckCombatReloads(room, "SL 1");
                 var englishFont = GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres");
+                var boots = Descendants(screen).Single(n => n.Name == "Relic0_WINGED_BOOTS");
+                Check(boots.GetNode<Label>("RelicCounter").GetThemeFont("font") == englishFont,
+                    "Winged Boots counter keeps bold digits in Chinese");
                 var skips = Descendants(room).OfType<Label>().Where(l => l.Name == "SkippedReward").ToArray();
                 Check(skips.Length > 0 && skips.All(l => l.Text == "×" && l.GetThemeFont("font") == englishFont),
                     "skipped cards use the English cross in Chinese");

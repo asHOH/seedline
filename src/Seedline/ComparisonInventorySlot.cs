@@ -53,8 +53,8 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
         if (!themes.TryGetValue((language, style), out var theme))
         {
             bool counter = style == CaptionStyle.Counter;
-            var font = FontManager.GetSubstituteFont(language, FontType.Regular) ?? GD.Load<Font>(counter
-                ? "res://themes/kreon_bold_glyph_space_one.tres" : "res://themes/kreon_regular_shared.tres");
+            var font = counter ? GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres")
+                : FontManager.GetSubstituteFont(language, FontType.Regular) ?? GD.Load<Font>("res://themes/kreon_regular_shared.tres");
             theme = new Theme();
             theme.SetFont("font", "Label", font);
             theme.SetFontSize("font_size", "Label", counter ? 18 : 24);
