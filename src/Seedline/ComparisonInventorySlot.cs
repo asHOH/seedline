@@ -1,0 +1,227 @@
+using Godot;
+using MegaCrit.Sts2.Core.Assets;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.Fonts;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
+using MegaCrit.Sts2.Core.Nodes.Relics;
+using MegaCrit.Sts2.Core.Saves;
+
+namespace Seedline;
+
+internal abstract partial class ComparisonInventorySlot : NClickableControl
+{
+    internal Action? Activated, FocusedItem, UnfocusedItem;
+    protected Control Icon = null!;
+    protected Tween? Hover;
+    protected abstract float HoverScale { get; }
+    protected virtual void Animate(bool focused)
+    {
+        Hover?.Kill();
+        Hover = CreateTween().SetParallel();
+        if (!focused) Hover.SetTrans(Tween.TransitionType.Expo).SetEase(Tween.EaseType.Out);
+        Hover.TweenProperty(Icon, "scale", Vector2.One * (focused ? HoverScale : 1), focused ? .05 : .5);
+    }
+
+    protected ComparisonInventorySlot()
+    {
+        FocusMode = FocusModeEnum.All;
+        Ready += ConnectSignals;
+    }
+    protected override void OnFocus() { Animate(true); FocusedItem?.Invoke(); }
+    protected override void OnUnfocus() { Animate(false); UnfocusedItem?.Invoke(); }
+    protected override void OnPress() => SfxCmd.Play("event:/sfx/ui/clicks/ui_click");
+    protected override void OnRelease() => Activated?.Invoke();
+
+    protected static TextureRect Sprite(Texture2D texture, int size) => new()
+    {
+        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Texture = texture, Size = new(size, size),
+        MouseFilter = MouseFilterEnum.Ignore, PivotOffset = new(size / 2, size / 2)
+    };
+
+    protected static readonly Color Cream = new("fff6e2");
+    protected enum CaptionStyle { Title, Loss, Counter }
+    private static readonly Dictionary<(string Language, CaptionStyle Style), Theme> themes = [];
+    protected static Label Caption(string text, CaptionStyle style, Color color)
+    {
+        var language = LocManager.Instance.Language;
+        if (!themes.TryGetValue((language, style), out var theme))
+        {
+            bool counter = style == CaptionStyle.Counter;
+            var font = FontManager.GetSubstituteFont(language, FontType.Regular) ?? GD.Load<Font>(counter
+                ? "res://themes/kreon_bold_glyph_space_one.tres" : "res://themes/kreon_regular_shared.tres");
+            theme = new Theme();
+            theme.SetFont("font", "Label", font);
+            theme.SetFontSize("font_size", "Label", counter ? 18 : 24);
+            theme.SetColor("font_color", "Label", Cream);
+            if (style != CaptionStyle.Loss)
+            {
+                theme.SetColor("font_shadow_color", "Label", new Color(counter ? "00000030" : "000000c0"));
+                theme.SetConstant("shadow_offset_x", "Label", counter ? 2 : 3);
+                theme.SetConstant("shadow_offset_y", "Label", 2);
+            }
+            if (counter)
+            {
+                theme.SetColor("font_outline_color", "Label", new Color(.15f, .1409f, .111f));
+                theme.SetConstant("outline_size", "Label", 10);
+                theme.SetConstant("shadow_outline_size", "Label", 10);
+            }
+            themes.Add((language, style), theme);
+        }
+        var label = new Label { Theme = theme, Text = text, MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center };
+        if (color != Cream) label.AddThemeColorOverride("font_color", color);
+        return label;
+    }
+}
+
+internal sealed partial class ComparisonRelicSlot : ComparisonInventorySlot
+{
+    protected override float HoverScale => 1.25f;
+    internal ModelId RelicId { get; private set; } = null!;
+    private static readonly ShaderMaterial RelicMaterial = GD.Load<ShaderMaterial>(NRelic.relicMatPath);
+
+    internal void Bind(RelicModel model, bool lost)
+    {
+        RelicId = model.Id;
+        AccessibilityName = model.Title.GetFormattedText();
+        if (lost) Modulate = new Color(1, 1, 1, .2f);
+        var icon = Sprite(model.Icon, 60);
+        Icon = icon;
+        icon.Position = new(4, 4);
+        if (model.IsWax || model.IsMelted || model.Status != default)
+        {
+            icon.Material = (Material)RelicMaterial.Duplicate();
+            model.UpdateTexture(icon);
+        }
+        var outline = Sprite(model.IconOutline, 60);
+        outline.ShowBehindParent = true;
+        outline.SelfModulate = new Color("00000080");
+        icon.AddChild(outline);
+        AddChild(icon);
+        if (lost || !(model.ShowCounter || model is WingedBoots)) return;
+        var counter = Caption(model.DisplayAmount.ToString(), CaptionStyle.Counter, Cream);
+        counter.Name = "RelicCounter";
+        counter.HorizontalAlignment = HorizontalAlignment.Right;
+        counter.VerticalAlignment = VerticalAlignment.Bottom;
+        counter.Position = new(32, 35);
+        counter.Size = new(32, 32);
+        AddChild(counter);
+    }
+}
+
+internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
+{
+    internal sealed record Display(CardModel Model, string Title, int Upgrade, Texture2D? Enchantment);
+    internal ModelId CardId { get; private set; } = null!;
+    internal int Upgrade { get; private set; }
+    internal int Amount { get; private set; }
+    internal Label Title { get; private set; } = null!;
+    protected override float HoverScale => 1.5f;
+    private static readonly Color Lost = new("78828d");
+    private static readonly Dictionary<CardPoolModel, Material> frames = [];
+
+    internal static Display Describe(RunComparisonScreen.SavedRun run, RunComparisonInventory.Copy copy)
+    {
+        var state = copy.Value;
+        var model = SaveUtil.CardOrDeprecated(ModelId.Deserialize((string)state["id"]!));
+        if (model is DingyDagger or MadScience)
+        {
+            model = run.Card(copy);
+            return new(model, model.Title, model.CurrentUpgradeLevel, model.Enchantment?.Icon);
+        }
+        if (model is DeprecatedCard) return new(model, model.Title, 0, null);
+        var upgrade = (int?)state["current_upgrade_level"] ?? 0;
+        var title = model.Title + (upgrade <= 0 ? "" : model.MaxUpgradeLevel == 1 ? "+" : $"+{upgrade}");
+        var icon = state["enchantment"]?["id"] is { } id ? SaveUtil.EnchantmentOrDeprecated(ModelId.Deserialize((string)id!)).Icon : null;
+        return new(model, title, upgrade, icon);
+    }
+
+    internal void Bind(Display card, int remaining, int lost)
+    {
+        CardId = card.Model.Id;
+        Upgrade = card.Upgrade;
+        Amount = remaining == 0 ? lost : remaining;
+        var text = Amount > 1 ? $"{Amount}x {card.Title}" : card.Title;
+        var color = remaining == 0 ? Lost : card.Enchantment != null ? StsColors.purple : Upgrade > 0 ? StsColors.green : Cream;
+        AccessibilityName = lost == 0 ? text : $"{text} (-{lost})";
+        var back = Sprite(ComparisonCardFace.Texture("card_back"), 32);
+        Icon = back;
+        back.TextureFilter = TextureFilterEnum.Nearest;
+        back.SelfModulate = card.Model.Pool.DeckEntryCardColor;
+        var pool = card.Model.VisualCardPool;
+        if (!frames.TryGetValue(pool, out var material)) frames[pool] = material = card.Model.FrameMaterial;
+        back.Material = material;
+        if (remaining == 0) back.Modulate = Lost;
+        back.AddChild(new ComparisonCardFace(card.Model.Type, card.Model.Rarity));
+        if (card.Enchantment != null)
+        {
+            var enchantment = Sprite(card.Enchantment, 24);
+            enchantment.Position = new(18, 12);
+            back.AddChild(enchantment);
+        }
+        AddChild(back);
+        Title = Caption(text, CaptionStyle.Title, color);
+        Title.Name = "Label";
+        Title.Position = new(42, -7);
+        Title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        Title.Size = new(222, 48);
+        AddChild(Title);
+        var font = Title.GetThemeFont("font");
+        var suffix = remaining > 0 && lost > 0 ? $"(-{lost})" : "";
+        var width = font.GetStringSize(text + (suffix == "" ? "" : " " + suffix), fontSize: 24).X;
+        var size = width > 222 ? Math.Max(20, (int)(24 * 222 / width)) : 24;
+        if (size != 24) Title.AddThemeFontSizeOverride("font_size", size);
+        if (suffix == "") return;
+        var count = Caption(suffix, CaptionStyle.Loss, Lost);
+        if (size != 24) count.AddThemeFontSizeOverride("font_size", size);
+        count.Name = "LostCount";
+        var available = 222 - font.GetStringSize(suffix, fontSize: size).X;
+        count.Position = new(Math.Min(available, Mathf.Ceil(font.GetStringSize(text + " ", fontSize: size).X)), 0);
+        count.Size = new(0, 48);
+        Title.Size = new(count.Position.X, 48);
+        Title.AddChild(count);
+    }
+
+    protected override void Animate(bool focused)
+    {
+        base.Animate(focused);
+        Hover!.TweenProperty(Title, "position:x", focused ? (IsLayoutRtl() ? 34 : 50) : 42, focused ? .05 : .5);
+    }
+}
+
+// The back uses the game's frame shader. Its five unshaded foreground layers share one canvas item.
+internal sealed partial class ComparisonCardFace : Node2D
+{
+    private static readonly Dictionary<string, Texture2D> Textures = new();
+    internal static Texture2D Texture(string name) => Textures.TryGetValue(name, out var tex) ? tex :
+        Textures[name] = PreloadManager.Cache.GetCompressedTexture2D($"res://images/packed/run_history/{name}.png");
+    private readonly Texture2D portrait, shadow;
+    private readonly Color banner;
+    internal ComparisonCardFace(CardType type, CardRarity rarity)
+    {
+        Draw += DrawFace;
+        var shape = type switch { CardType.Attack => "attack", CardType.Power => "power", _ => "skill" };
+        portrait = Texture(shape + "_portrait");
+        shadow = Texture(shape + "_portrait_shadow");
+        banner = rarity switch
+        {
+            CardRarity.Basic or CardRarity.Common => new("9c9c9c"), CardRarity.Uncommon => new("64ffff"),
+            CardRarity.Rare => new("ffda36"), CardRarity.Curse => new("e669ff"), CardRarity.Event => new("13be1a"),
+            CardRarity.Quest => new("f46836"), _ => Colors.White
+        };
+    }
+    private void DrawFace()
+    {
+        var rect = new Rect2(0, 0, 32, 32);
+        DrawTextureRect(Texture("desc_box"), rect, false, new Color("00000040"));
+        DrawTextureRect(shadow, rect, false);
+        DrawTextureRect(portrait, rect, false, new Color(.95f, .920075f, .6935f));
+        DrawTextureRect(Texture("banner_shadow"), rect, false, banner * new Color("64ffff"));
+        DrawTextureRect(Texture("banner"), rect, false, banner);
+    }
+}

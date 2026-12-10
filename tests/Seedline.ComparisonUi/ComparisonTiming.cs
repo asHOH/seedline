@@ -10,7 +10,7 @@ using Seedline;
 public static partial class Probe
 {
     private static long comparisonCallbackTicks;
-    private static long inventorySetupTicks;
+    private static long inventorySetupTicks, inventoryTicks;
     private static long projectionTicks;
     private static void BeforeDiscover(out long __state) => __state = Stopwatch.GetTimestamp();
     private static void AfterDiscover(long __state) => comparisonCallbackTicks += Stopwatch.GetTimestamp() - __state;
@@ -19,20 +19,21 @@ public static partial class Probe
     private static void TimeInventory(RunComparisonScreen.SavedRun? b, ref System.Collections.IEnumerator __result)
     {
         // BuildInventory yields after its view, then after each side's relic and card setup.
-        __result = TimeSetup(__result, b == null ? 3 : 5);
+        __result = TimeInventorySteps(__result, b == null ? 3 : 5);
     }
 
-    private static System.Collections.IEnumerator TimeSetup(System.Collections.IEnumerator work, int setupSteps)
+    private static System.Collections.IEnumerator TimeInventorySteps(System.Collections.IEnumerator work, int setupSteps)
     {
-        for (int step = 0; step < setupSteps; step++)
+        for (int step = 0; ; step++)
         {
             var start = Stopwatch.GetTimestamp();
             var more = work.MoveNext();
-            inventorySetupTicks += Stopwatch.GetTimestamp() - start;
+            long elapsed = Stopwatch.GetTimestamp() - start;
+            inventoryTicks += elapsed;
+            if (step < setupSteps) inventorySetupTicks += elapsed;
             if (!more) yield break;
             yield return work.Current;
         }
-        while (work.MoveNext()) yield return work.Current;
     }
 
     private static async Task CheckComparisonTiming(string[] files, bool entries)
@@ -60,7 +61,7 @@ public static partial class Probe
                 // Start on the same frame boundary for every action. Stop on the first
                 // completed draw, not WaitForComparison's extra settling frame.
                 await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                comparisonCallbackTicks = inventorySetupTicks = projectionTicks = 0;
+                comparisonCallbackTicks = inventoryTicks = inventorySetupTicks = projectionTicks = 0;
                 long start = Stopwatch.GetTimestamp(), last = start, worst = 0;
                 action();
                 var inputTicks = Stopwatch.GetTimestamp() - start;
@@ -75,7 +76,7 @@ public static partial class Probe
                 } while (work.Building || !work.IsStopped());
                 static double Ms(long ticks) => ticks * 1000d / Stopwatch.Frequency;
                 Check(Named("CardSlots0").GetChildCount() > 0 && Named("CardSlots1").GetChildCount() > 0,
-                    $"{name}: input {Ms(inputTicks):F2} ms, scheduled callbacks {Ms(comparisonCallbackTicks):F2} ms, history projection {Ms(projectionTicks):F2} ms, inventory data + setup {Ms(inventorySetupTicks):F2} ms, first complete draw {Ms(last - start):F2} ms, worst frame {Ms(worst):F2} ms");
+                    $"{name}: input {Ms(inputTicks):F2} ms, scheduled callbacks {Ms(comparisonCallbackTicks):F2} ms, history projection {Ms(projectionTicks):F2} ms, inventory data + setup {Ms(inventorySetupTicks):F2} ms, all inventory {Ms(inventoryTicks):F2} ms, first complete draw {Ms(last - start):F2} ms, worst frame {Ms(worst):F2} ms");
             }
             await Measure("first open", () => Press(inspect));
             Press(Named("CloseComparison"));

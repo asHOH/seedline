@@ -644,7 +644,7 @@ public static partial class Probe
                     !Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").Visible, "inspection keeps the current run and hides swap");
                 if (soloEntry)
                 {
-                    Check(Descendants(screen).OfType<NDeckHistoryEntry>().Any() && screen.FindChild("CardSlots1", true, false) == null,
+                    Check(Descendants(screen).OfType<ComparisonCardRow>().Any() && screen.FindChild("CardSlots1", true, false) == null,
                         "direct inspection renders one deck");
                     await Finish(history); return;
                 }
@@ -677,7 +677,7 @@ public static partial class Probe
                 var at = point.GetGlobalRect().GetCenter();
                 Click(at); await WaitForComparison(screen);
                 Check(Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor").Text == "7" &&
-                    Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "a single node opens its recorded entry deck");
+                    Descendants(screen).OfType<ComparisonCardRow>().Any(), "a single node opens its recorded entry deck");
                 CheckSoloLayout(Descendants(screen).OfType<Button>().Single(b => b.Name == "InventoryFloor"));
                 Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 1,
                     "hover shows only the inspected room");
@@ -790,9 +790,9 @@ public static partial class Probe
                 string[] HighlightedCards(int side)
                 {
                     var deck = Descendants(screen).OfType<GridContainer>().Single(g => g.Name == $"CardSlots{side}");
-                    return Descendants(deck).OfType<NDeckHistoryEntry>()
+                    return Descendants(deck).OfType<ComparisonCardRow>()
                         .Where(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderColor.A > 0)
-                        .Select(c => $"{c.Card.Id.Entry}+{c.Card.CurrentUpgradeLevel}").Order(StringComparer.Ordinal).ToArray();
+                        .Select(c => $"{c.CardId.Entry}+{c.Upgrade}").Order(StringComparer.Ordinal).ToArray();
                 }
                 await Visit(0, 2, 11, "war-paint-chest");
                 Check(HighlightedCards(0).SequenceEqual(["DEFEND_IRONCLAD+1", "PANIC_BUTTON+1"]) && HighlightedCards(1).Length == 0,
@@ -825,9 +825,9 @@ public static partial class Probe
                 await CheckRoomDrag();
                 Click(map.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
                 Check(Descendants(screen).OfType<Label>().Count(l => l.Text == "Entry not recorded") == 2 &&
-                    !Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "legacy histories never show a final deck as a checkpoint deck");
+                    !Descendants(screen).OfType<ComparisonCardRow>().Any(), "legacy histories never show a final deck as a checkpoint deck");
                 Click(map.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
-                Check(Descendants(screen).OfType<NDeckHistoryEntry>().Any(), "clicking the selected floor again restores the final deck");
+                Check(Descendants(screen).OfType<ComparisonCardRow>().Any(), "clicking the selected floor again restores the final deck");
                 await Finish(history); return;
             }
             if (scenario is "entry-inventory" or "counter-pair")
@@ -857,20 +857,20 @@ public static partial class Probe
                     {
                         var saved = CheckpointInventories.ReadHistory(histories[side]["seedline_comparison"]!.AsObject())
                             .Last(s => s.Floor == floor && s.Kind == "entry");
-                        var deck = Descendants(Named($"CardSlots{side}")).OfType<NDeckHistoryEntry>().ToArray();
+                        var deck = Descendants(Named($"CardSlots{side}")).OfType<ComparisonCardRow>().ToArray();
                         var expected = saved.Deck.GroupBy(c => ((string)c["id"]!, (int?)c["current_upgrade_level"] ?? 0));
-                        Check(deck.Select(c => ((c.Card.Id.ToString(), c.Card.CurrentUpgradeLevel), c.Get("_amount").AsInt32()))
+                        Check(deck.Select(c => ((c.CardId.ToString(), c.Upgrade), c.Amount))
                             .SequenceEqual(expected.Select(g => (g.Key, g.Count()))), $"floor {floor} run {side} folds equal cards in saved order");
-                        var relics = Descendants(Named($"RelicSlots{side}")).OfType<NRelic>().Select(r => r.Model).ToArray();
-                        Check(relics.Select(r => r.Id.ToString()).SequenceEqual(saved.Relics.Select(r => (string)r["id"]!)) &&
+                        var relics = Descendants(Named($"RelicSlots{side}")).OfType<ComparisonRelicSlot>().ToArray();
+                        Check(relics.Select(r => r.RelicId.ToString()).SequenceEqual(saved.Relics.Select(r => (string)r["id"]!)) &&
                             ((Label)Named($"DeckCount{side}")).Text == saved.Deck.Length.ToString() && ((Label)Named($"RelicsCount{side}")).Text == relics.Length.ToString(),
                             $"floor {floor} run {side} shows entry relics and counts");
-                        var boots = relics.OfType<MegaCrit.Sts2.Core.Models.Relics.WingedBoots>().SingleOrDefault();
-                        if (boots != null)
-                            Check(Named($"Relic{side}_WINGED_BOOTS").GetNode<Label>("RelicCounter").Text == boots.DisplayAmount.ToString() &&
-                                boots.TimesUsed == ((int?)saved.Relics.Single(r => (string)r["id"]! == "RELIC.WINGED_BOOTS")["props"]?["ints"]?
-                                .AsArray().FirstOrDefault(x => (string?)x?["name"] == "TimesUsed")?["value"] ?? 0),
+                        if (saved.Relics.FirstOrDefault(r => (string)r["id"]! == "RELIC.WINGED_BOOTS") is { } boots)
+                        {
+                            int used = (int?)boots["props"]?["ints"]?.AsArray().FirstOrDefault(x => (string?)x?["name"] == "TimesUsed")?["value"] ?? 0;
+                            Check(Named($"Relic{side}_WINGED_BOOTS").GetNode<Label>("RelicCounter").Text == (3 - used).ToString(),
                                 $"floor {floor} run {side} displays the recorded Boots charges");
+                        }
                     }
                 }
                 var marker = Named("RouteSelection");
@@ -919,13 +919,13 @@ public static partial class Probe
                         ClickControl(Named(col.Shared ? $"SharedMap_1_{col.Index}" : $"MapHover0_1_{index}")); await WaitForComparison(screen);
                         for (int side = 0; side < 2; side++)
                         {
-                            var cards = Descendants(Named($"CardSlots{side}")).OfType<NDeckHistoryEntry>().ToArray();
-                            var strike = cards.Single(c => c.Card.Id.Entry == "STRIKE_IRONCLAD");
+                            var cards = Descendants(Named($"CardSlots{side}")).OfType<ComparisonCardRow>().ToArray();
+                            var strike = cards.Single(c => c.CardId.Entry == "STRIKE_IRONCLAD");
                             int lost = floor == 21 ? 0 : floor == 23 && side == 1 ? 2 : 1;
-                            Check(strike.GetNode("%Label").GetNodeOrNull<Label>("LostCount")?.Text == (lost == 0 ? null : $"(-{lost})"),
+                            Check(strike.Title.GetNodeOrNull<Label>("LostCount")?.Text == (lost == 0 ? null : $"(-{lost})"),
                                 $"run {side} shows only Strikes lost before entering floor {floor}");
-                            var hopperCard = cards.Single(c => c.Card.Id.Entry == (side == 0 ? "INFLAME" : "STAMPEDE"));
-                            Check((hopperCard.GetNode<Label>("%Label").GetThemeColor("font_color") == new Color("78828d")) == (side == 1),
+                            var hopperCard = cards.Single(c => c.CardId.Entry == (side == 0 ? "INFLAME" : "STAMPEDE"));
+                            Check((hopperCard.Title.GetThemeColor("font_color") == new Color("78828d")) == (side == 1),
                                 "only the card permanently lost to Thieving Hopper is gray");
                         }
                     }
@@ -942,7 +942,7 @@ public static partial class Probe
                         var col = cols.Single(c => c.B == index);
                         ClickControl(Named(col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}")); await WaitForComparison(screen);
                         var hat = Named("Relic1_BOWLER_HAT");
-                        var held = Descendants(Named("RelicSlots1")).OfType<NRelic>().Count(r => r.GetParent<Control>().Modulate.A == 1);
+                        var held = Descendants(Named("RelicSlots1")).OfType<ComparisonRelicSlot>().Count(r => r.Modulate.A == 1);
                         Check(Math.Abs(hat.Modulate.A - (lost ? .2f : 1f)) < .01f &&
                             ((Label)Named("RelicsCount1")).Text == held.ToString(), "Bowler Hat fades only after the trade and is excluded from the held count");
                         Move(new(20, 20)); await Delay(.3);
@@ -999,7 +999,7 @@ public static partial class Probe
                 CheckMapHighlights(mapNodes, "Map1_2_7", "67c7d8", ("Map0_1_10", "dfb35c"));
                 await Visit(13, "smith-pyre");
                 CheckMapHighlights(mapNodes, "Map0_2_13", "ffffff", ("Map0_2_9", "dfb35c"));
-                Check(mapNodes.OfType<NDeckHistoryEntry>().Where(c => c.Name.ToString().StartsWith("Card1_") && c.Name.ToString().EndsWith("_PYRE"))
+                Check(mapNodes.OfType<ComparisonCardRow>().Where(c => c.Name.ToString().StartsWith("Card1_") && c.Name.ToString().EndsWith("_PYRE"))
                     .Any(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0),
                     "hovering Smith highlights Pyre in the deck");
                 var hopperKeys = RunComparisonData.HoverMatches(ordered[1])[(1, 1)].ToArray();
@@ -1030,7 +1030,7 @@ public static partial class Probe
                     "only the relic paid to Relic Trader has the discard frame and trash mark");
                 CheckTrashCorner(costs[0]);
                 Check(Descendants(trader).OfType<Control>().All(c => c.TooltipText == ""), "room controls expose no text tooltips");
-                var hat = mapNodes.OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic1_BOWLER_HAT");
+                var hat = mapNodes.OfType<ComparisonRelicSlot>().Single(c => c.Name == "Relic1_BOWLER_HAT");
                 Check(Mathf.IsEqualApprox(hat.Modulate.A, .2f) && ((StyleBoxFlat)hat.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0,
                     "the traded Bowler Hat is 80% transparent and highlighted by its loss floor");
                 await Hover(hat, "lost-relic-hover");
@@ -1041,9 +1041,9 @@ public static partial class Probe
                     return mapNodes.OfType<NMapPointHistoryEntry>().Single(n => n.Name == name).GetNode<TextureRect>("%Outline").Modulate.R > .9f;
                 }
                 Check(RightFloorLit(0, 10) && RightFloorLit(2, 11), "hovering the lost Bowler Hat traces its acquisition and trade");
-                var strike = mapNodes.OfType<NDeckHistoryEntry>().Single(c => c.Name.ToString().StartsWith("Card1_") && c.Card.Id.Entry == "STRIKE_IRONCLAD");
-                var strikeTitle = strike.GetNode<Label>("%Label");
-                var ordinary = mapNodes.OfType<NDeckHistoryEntry>().First(c => c.Card.Id.Entry == "DEFEND_IRONCLAD").GetNode<Label>("%Label");
+                var strike = mapNodes.OfType<ComparisonCardRow>().Single(c => c.Name.ToString().StartsWith("Card1_") && c.CardId.Entry == "STRIKE_IRONCLAD");
+                var strikeTitle = strike.Title;
+                var ordinary = mapNodes.OfType<ComparisonCardRow>().First(c => c.CardId.Entry == "DEFEND_IRONCLAD").Title;
                 Check(strikeTitle.GetThemeFontSize("font_size") == ordinary.GetThemeFontSize("font_size") &&
                     strikeTitle.GetNode<Label>("LostCount").GetThemeFontSize("font_size") == ordinary.GetThemeFontSize("font_size"),
                     $"the surviving stack ({strikeTitle.GetThemeFontSize("font_size")}) and gray loss count ({strikeTitle.GetNode<Label>("LostCount").GetThemeFontSize("font_size")}) both use the normal deck text size ({ordinary.GetThemeFontSize("font_size")})");
@@ -1149,11 +1149,12 @@ public static partial class Probe
             Check(summaries.Length == 2 && summaries.All(c => c.GetParent() is RunPicker && Descendants(c).OfType<Label>().Any(l => l.Text == "Victory")), "result floor and duration are inside each selector");
             Check(summaries.All(c => c.GetGlobalRect().Position.X > ((Control)c.GetParent()).GetGlobalRect().Position.X + 260), "selector details leave the date unobscured");
             Check(!all.Any(c => c.Name == "FloorLabel"), "route nodes have no floor labels");
-            var frames = all.OfType<PanelContainer>().Where(c => c.GetChildren().Any(n => n is NDeckHistoryEntry or NRelicBasicHolder)).ToArray();
+            var frames = all.OfType<PanelContainer>().Where(c => c.GetChildren().Any(n => n is ComparisonCardRow or ComparisonRelicSlot)).ToArray();
             Check(frames.All(c => c.GetThemeStylebox("panel") is StyleBoxFlat s && s.BgColor.A == 0 && s.BorderWidthLeft == 0), "cards and relics are borderless at rest");
             Check(all.OfType<GridContainer>().Where(c => c.Name.ToString().StartsWith("CardSlots")).All(c => c.Columns == 3), "each deck has three columns");
             var recorded = files.Order().Select(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
             CheckInventorySlots(screen, recorded);
+            CheckSavedInventoryVisuals(Path.GetFileName(files[0]));
             var routeColumns = Enumerable.Range(0, 3).Select(act => RunComparisonData.RouteColumns(recorded[0], recorded[1], act)).ToArray();
             var expectedNodes = routeColumns.Sum(cols => cols.Sum(c => (c.HasA ? 1 : 0) + (c.HasB ? 1 : 0) - (c.Shared ? 1 : 0)));
             Check(all.OfType<NMapPointHistoryEntry>().Count() == expectedNodes, "shared nodes render once");
@@ -1246,7 +1247,7 @@ public static partial class Probe
             Check(((StyleBoxFlat)rewardCells[0].GetThemeStylebox("panel")).BorderColor == new Color("99df9e"), "ordinary taken relic has the green reward outline");
             var bashEvent = RunComparisonData.RouteColumns(recorded[0], recorded[1], 0).Single(c => c.A == 2);
             await Hover(all.OfType<Control>().Single(c => c.Name == (bashEvent.Shared ? $"SharedMap_0_{bashEvent.Index}" : "MapHover0_0_2")), "event-upgrade-hover");
-            Check(all.OfType<NDeckHistoryEntry>().Where(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("_BASH"))
+            Check(all.OfType<ComparisonCardRow>().Where(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("_BASH"))
                 .Any(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0),
                 "hovering the upgrade event highlights Bash in the acquiring run's deck");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_0"), "neow-room-hover");
@@ -1280,19 +1281,40 @@ public static partial class Probe
             Check(!Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(), "inventory relic hover shows no tooltip");
             CheckRoundedHighlight(relic);
             CheckRunOutlines(all, "Map0_0_9", "Map1_0_6", "Book of Five Rings");
-            relic.ForceClick(); await Delay(.5);
+            Check(relic.GetChild<TextureRect>(0).Size == new Vector2(60, 60), "relic uses a 60 px icon inside its slot");
+            relic.GrabFocus();
+            foreach (var down in new[] { true, false })
+                PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
+            await Delay(.5);
             Check(NGame.Instance.GetInspectRelicScreen().IsVisibleInTree(), "relic click opens native inspector");
-            NGame.Instance.GetInspectRelicScreen().Close(); await Delay(.5);
+            var relicInspector = NGame.Instance.GetInspectRelicScreen();
+            var relicOrder = all.OfType<ComparisonRelicSlot>().Where(r => r.Name.ToString().StartsWith("Relic0_")).ToArray();
+            var relicList = Traverse.Create(relicInspector).Field("_relics").GetValue<IReadOnlyList<MegaCrit.Sts2.Core.Models.RelicModel>>();
+            Check(relicList.Select(r => r.Id).SequenceEqual(relicOrder.Select(r => r.RelicId)) &&
+                relicInspector.Get("_index").AsInt32() == Array.IndexOf(relicOrder, relic), "focused relic opens at its position in the side's ordered inventory");
+            relicInspector.Close(); await Delay(.5);
             Move(new(20, 20));
-            var card = all.OfType<NDeckHistoryEntry>().Single(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("UNRELENTING"));
+            var card = all.OfType<ComparisonCardRow>().Single(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("UNRELENTING"));
             scroll.EnsureControlVisible(card); await Delay(.5);
             await Hover(card, "card-hover");
             Check(!Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(), "deck card hover shows no tooltip");
             CheckRoundedHighlight(card);
             CheckRunOutlines(all, "Map0_1_11", "Map0_1_7", "Unrelenting on two shared nodes");
-            card.ForceClick(); await Delay(.5);
+            Check(card.GetChild<TextureRect>(0).Size == new Vector2(32, 32) &&
+                all.OfType<ComparisonCardRow>().SelectMany(c => c.GetChild(0).GetChildren().OfType<TextureRect>()).All(t => t.Size == new Vector2(24, 24)),
+                "card and enchantment icons fit their row");
+            Click(card.GetGlobalRect().GetCenter()); await Delay(.5);
             Check(NGame.Instance.GetInspectCardScreen().IsVisibleInTree(), "card click opens native inspector");
-            NGame.Instance.GetInspectCardScreen().Close(); await Delay(.5);
+            var cardInspector = NGame.Instance.GetInspectCardScreen();
+            var cardOrder = all.OfType<ComparisonCardRow>().Where(c => c.Name.ToString().StartsWith("Card0_")).ToArray();
+            int inspectedIndex = Array.IndexOf(cardOrder, card);
+            int pageStep = inspectedIndex == cardOrder.Length - 1 ? -1 : 1;
+            Check(cardInspector.Get("_index").AsInt32() == inspectedIndex, "card inspector opens at the displayed group");
+            cardInspector.GetNode<NButton>(pageStep == 1 ? "RightArrow" : "LeftArrow").ForceClick();
+            var adjacent = Descendants(cardInspector).OfType<NCard>().First(c => c.IsVisibleInTree()).Model;
+            Check(cardInspector.Get("_index").AsInt32() == inspectedIndex + pageStep && adjacent?.Id == cardOrder[inspectedIndex + pageStep].CardId,
+                "inspector arrow opens the adjacent displayed card");
+            cardInspector.Close(); await Delay(.5);
             Check(picks.All(p => p.TooltipText == "") && summaries.All(s => !s.HasNode("WingedBootsUses")),
                 "selectors omit tooltips and Boots totals");
             Move(new(20, 20));
@@ -1469,7 +1491,7 @@ public static partial class Probe
     {
         var style = (StyleBoxFlat)((PanelContainer)item.GetParent()).GetThemeStylebox("panel");
         Check(style.BorderWidthLeft == 2 && style.BorderWidthTop == 2 && style.CornerRadiusTopLeft == 6 && style.CornerRadiusBottomRight == 6,
-            item is NDeckHistoryEntry ? "card highlight has rounded thicker edges" : "relic highlight has rounded thicker edges");
+            item is ComparisonCardRow ? "card highlight has rounded thicker edges" : "relic highlight has rounded thicker edges");
     }
     private static async Task CheckFrozen(Control screen)
     {
@@ -1486,7 +1508,7 @@ public static partial class Probe
         var picker = all.OfType<RunPicker>().First();
         var pickerPosition = picker.GlobalPosition;
         var scroll = all.OfType<ScrollContainer>().Single(c => c.Name == "ComparisonScroll");
-        var card = all.OfType<NDeckHistoryEntry>().First();
+        var card = all.OfType<ComparisonCardRow>().First();
         var cardPosition = card.GlobalPosition;
         scroll.ScrollVertical = 200;
         await Delay(.3);
@@ -1793,8 +1815,8 @@ public static partial class Probe
         Move(new(20, 20));
         var left = nodes.OfType<RunPicker>().Single(c => c.Name == "LeftRun");
         var right = nodes.OfType<RunPicker>().Single(c => c.Name == "RightRun");
-        var earring = nodes.OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic0_WHISPERING_EARRING");
-        var parasol = nodes.OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic1_LORDS_PARASOL");
+        var earring = nodes.OfType<ComparisonRelicSlot>().Single(c => c.Name == "Relic0_WHISPERING_EARRING");
+        var parasol = nodes.OfType<ComparisonRelicSlot>().Single(c => c.Name == "Relic1_LORDS_PARASOL");
         await Hover(earring, "act-three-relic-hover");
         CheckRoundedHighlight(parasol);
         right.EmitSignal(Button.SignalName.Pressed);
@@ -1833,8 +1855,8 @@ public static partial class Probe
             var reward = Descendants(room).OfType<PanelContainer>().Single(c => c.AccessibilityName.StartsWith(title + " · "));
             return ((StyleBoxFlat)reward.GetThemeStylebox("panel")).BorderColor;
         }
-        var compass = Descendants(screen).OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic0_GOLDEN_COMPASS");
-        var cocoaRelic = Descendants(screen).OfType<NRelicBasicHolder>().Single(c => c.Name == "Relic1_VERY_HOT_COCOA");
+        var compass = Descendants(screen).OfType<ComparisonRelicSlot>().Single(c => c.Name == "Relic0_GOLDEN_COMPASS");
+        var cocoaRelic = Descendants(screen).OfType<ComparisonRelicSlot>().Single(c => c.Name == "Relic1_VERY_HOT_COCOA");
         await Hover(compass, "ancient-relic-hover");
         CheckRoundedHighlight(cocoaRelic);
         await Hover(cocoaRelic, "ancient-relic-reverse");
@@ -2023,6 +2045,31 @@ public static partial class Probe
             $"{reason} alone shows only the changed exit value in its column without a slash");
     }
 
+    private static void CheckSavedInventoryVisuals(string file)
+    {
+        var run = new RunComparisonScreen.SavedRun(SaveManager.Instance.LoadRunHistory(file).SaveData!);
+        static RunComparisonInventory.Copy Copy(string json) => new(JsonNode.Parse(json)!);
+        var deprecated = ComparisonCardRow.Describe(run, Copy("""{"id":"CARD.REMOVED_TEST_CARD","current_upgrade_level":1,"enchantment":{"id":"ENCHANTMENT.SOWN","amount":1}}"""));
+        Check(deprecated.Model is MegaCrit.Sts2.Core.Models.Cards.DeprecatedCard && deprecated.Upgrade == 0 && deprecated.Enchantment == null,
+            "a missing saved card ignores upgrades and enchantments like the native inspector");
+        var dagger = Copy("""{"id":"CARD.DINGY_DAGGER","current_upgrade_level":3}""");
+        var fine = ComparisonCardRow.Describe(run, dagger);
+        Check(fine.Title == run.Card(dagger).Title && fine.Title.Contains("Fine") && fine.Upgrade == 3, "Dingy Dagger uses its saved tier's title");
+        var science = Copy("""{"id":"CARD.MAD_SCIENCE","props":{"ints":[{"name":"TinkerTimeType","value":3}]}}""");
+        Check(ComparisonCardRow.Describe(run, science).Model.Type == MegaCrit.Sts2.Core.Entities.Cards.CardType.Power,
+            "Mad Science uses its saved card type for the tiny portrait");
+        var wax = Copy("""{"id":"RELIC.BURNING_BLOOD","props":{"bools":[{"name":"IsWax","value":true},{"name":"IsMelted","value":true}]}}""");
+        var slot = new ComparisonRelicSlot();
+        try
+        {
+            slot.Bind(run.Relic(wax, 0), false);
+            var icon = slot.GetChild<TextureRect>(0);
+            Check(((ShaderMaterial)icon.Material).GetShaderParameter("is_wax").AsBool() && icon.SelfModulate == Colors.DarkRed,
+                "melted wax relics retain their shader and dark red tint");
+        }
+        finally { slot.Free(); }
+    }
+
     private static async Task CheckRareRoomContents(Control screen, JsonObject record)
     {
         // Synthetic outcomes on copies of actual offers. Never rewrite the saved history.
@@ -2113,7 +2160,7 @@ public static partial class Probe
             Check(grids.All(g => g.GetGlobalRect().End.X <= screen.GetViewportRect().End.X), $"{type} grids fit inside viewport");
             if (type == "relic")
                 for (var side = 0; side < 2; side++)
-                    Check(Descendants(grids[side]).OfType<NRelicBasicHolder>().Where(c => c.Modulate.A == 1).Select(c => c.Name.ToString()).SequenceEqual(
+                    Check(Descendants(grids[side]).OfType<ComparisonRelicSlot>().Where(c => c.Modulate.A == 1).Select(c => c.Name.ToString()).SequenceEqual(
                         records[side]["players"]![0]!["relics"]!.AsArray().Select(r => $"Relic{side}_" + r!["id"]!.GetValue<string>().Split('.')[1])),
                         $"run {side} relics retain saved acquisition order");
         }
@@ -2122,8 +2169,8 @@ public static partial class Probe
         var inner = cardsA.GetChild<Control>(1).GlobalPosition.X - cardsA.GetChild<Control>(0).GetGlobalRect().End.X;
         var between = cardsB.GlobalPosition.X - cardsA.GetGlobalRect().End.X;
         Check(inner <= 6 && between >= 80, "card columns tightened and player gap enlarged");
-        var stack = Descendants(cardsA).OfType<NDeckHistoryEntry>().Where(c => c.Name.ToString().EndsWith("STRIKE_IRONCLAD")).ToArray();
-        Check(stack.Length <= 2 && stack.Any(c => Descendants(c).OfType<Control>().Any(n => n.GetType().Name == "MegaLabel" && n.Get("text").AsString().Contains("4"))),
+        var stack = Descendants(cardsA).OfType<ComparisonCardRow>().Where(c => c.Name.ToString().EndsWith("STRIKE_IRONCLAD")).ToArray();
+        Check(stack.Length <= 2 && stack.Any(c => c.Title.Text.StartsWith("4x ")),
             "four starting Strikes remain one displayed stack");
         Check(!all.OfType<Label>().Any(c => c.Text.StartsWith("Hover for details")), "footer hint removed");
         Check(all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison").SceneFilePath == screen.GetParent().GetNode<Control>("BackButton").SceneFilePath, "comparison Back uses the vanilla icon button scene");

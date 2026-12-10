@@ -18,7 +18,6 @@ using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
-using MegaCrit.Sts2.Core.Nodes.Relics;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Rooms;
@@ -26,7 +25,6 @@ using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using MegaCrit.Sts2.Core.Unlocks;
-using MegaCrit.Sts2.addons.mega_text;
 
 namespace Seedline;
 
@@ -862,12 +860,14 @@ internal sealed partial class RunComparisonScreen
         column.AddChild(flow);
         // The relic inspector uses instance identity for previous/next navigation.
         var occurrences = new Dictionary<JsonNode, int>();
-        var models = saved.Select(copy =>
+        var occurrenceIndices = saved.Select(copy =>
         {
             int occurrence = occurrences.GetValueOrDefault(copy.Value);
             occurrences[copy.Value] = occurrence + 1;
-            return run.Relic(copy, occurrence);
-        }).ToList();
+            return occurrence;
+        }).ToArray();
+        List<RelicModel>? models = null;
+        var startingRelics = SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character).StartingRelics;
         var ancientChoices = run.History.MapPointHistory.SelectMany((points, act) => points
             .Where(point => act > 0 && point.MapPointType == MegaCrit.Sts2.Core.Map.MapPointType.Ancient)
             .SelectMany(point => point.GetEntry(run.History.Players[0].Id).AncientChoices.Where(c => c.WasChosen)
@@ -880,33 +880,28 @@ internal sealed partial class RunComparisonScreen
             frame.AddThemeStyleboxOverride("panel", inventoryRest);
             flow.AddChild(frame);
             if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame, false); return; }
-            var model = models[index];
-            var holder = NRelicBasicHolder.Create(model)!;
-            if (saved[index].Lost != null) holder.Modulate = new Color(1, 1, 1, .2f);
-            holder.AddToGroup(NoComparisonHoverTip);
-            frame.AddChild(holder);
-            if (saved[index].Lost == null && (model.ShowCounter || model is WingedBoots))
-            {
-                var native = NRelicInventoryHolder.Create(model)!;
-                var count = native.GetNode<MegaLabel>("%AmountLabel");
-                count.GetParent().RemoveChild(count);
-                native.Free();
-                count.Name = "RelicCounter";
-                count.Text = model.DisplayAmount.ToString();
-                count.MouseFilter = Control.MouseFilterEnum.Ignore;
-                holder.AddChild(count);
-            }
+            var copy = saved[index];
+            var model = SaveUtil.RelicOrDeprecated(ModelId.Deserialize((string)copy.Value["id"]!));
+            if (copy.Value["props"] != null || model is YummyCookie || model.ShowCounter)
+                model = run.Relic(copy, occurrenceIndices[index]);
+            var holder = new ComparisonRelicSlot();
+            holder.Bind(model, copy.Lost != null);
             holder.Name = $"Relic{side}_{model.Id.Entry}";
-            var ancientAct = ancientChoices.Where(c => c.TextKey == model.Id.Entry && c.Floor == model.FloorAddedToDeck)
+            frame.AddChild(holder);
+            var acquired = (int?)copy.Value["floor_added_to_deck"] ?? 0;
+            var ancientAct = ancientChoices.Where(c => c.TextKey == model.Id.Entry && c.Floor == acquired)
                 .Select(c => (int?)c.Act).FirstOrDefault();
-            var acquired = model.FloorAddedToDeck;
-            if (acquired == 0 && run.InventoryOwner.Character.StartingRelics.Any(r => r.Id == model.Id)) acquired = 1;
+            if (acquired == 0 && startingRelics.Any(r => r.Id == model.Id)) acquired = 1;
             var item = new ItemNode(side, model.Id.ToString(), frame, saved[index].Lost is int loss ? [acquired, loss] : [acquired], ancientAct);
             items.Add(item);
-            holder.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightItem(item)));
-            holder.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
-            holder.Connect(NClickableControl.SignalName.Released, Callable.From<NClickableControl>(_ =>
-                { autoPair = false; NGame.Instance!.GetInspectRelicScreen().Open(models, model); }));
+            holder.FocusedItem = () => HighlightItem(item);
+            holder.UnfocusedItem = ResetHighlights;
+            holder.Activated = () =>
+            {
+                autoPair = false;
+                models ??= saved.Select((c, i) => run.Relic(c, occurrenceIndices[i])).ToList();
+                NGame.Instance!.GetInspectRelicScreen().Open(models, models[index]);
+            };
         };
     }
 
@@ -919,13 +914,7 @@ internal sealed partial class RunComparisonScreen
         grid.AddThemeConstantOverride("h_separation", gap);
         grid.AddThemeConstantOverride("v_separation", 0);
         column.AddChild(grid);
-        var models = new List<CardModel>();
-        foreach (var slot in slots)
-        {
-            var indices = side == 0 ? slot.A : slot.B;
-            if (indices.Length == 0) continue;
-            models.Add(run.Card(inventory.Cards[indices[0]]));
-        }
+        List<CardModel>? models = null;
         var nextModel = 0;
         return slotIndex =>
         {
@@ -942,53 +931,27 @@ internal sealed partial class RunComparisonScreen
             if (indices.Length == 0) { EmptySlot(frame, true); return; }
             var group = indices.Select(i => inventory.Cards[i]).ToArray();
             var modelIndex = nextModel++;
-            var model = models[modelIndex];
+            var display = ComparisonCardRow.Describe(run, group[0]);
             var histories = indices.Select(i => inventory.Traces[i]).ToArray();
             var floors = histories.Select(h => h.AcquisitionFloor).OfType<int>().Distinct().ToArray();
             var remaining = group.Count(c => c.Lost == null);
-            var entry = NDeckHistoryEntry.Create(model, remaining == 0 ? group.Length : remaining, floors);
-            entry.Name = $"Card{side}_{modelIndex + 1}_{model.Id.Entry}";
+            var entry = new ComparisonCardRow();
+            entry.Bind(display, remaining, group.Length - remaining);
+            entry.Name = $"Card{side}_{modelIndex + 1}_{display.Model.Id.Entry}";
             frame.AddChild(entry);
-            if (remaining < group.Length) MarkCardLoss(entry, remaining, group.Length - remaining);
             var tracedFloors = floors.Concat(group.Select(c => c.Lost).OfType<int>()).Distinct().ToArray();
-            var item = new ItemNode(side, model.Id.ToString(), frame, tracedFloors, UpgradeFloors: histories.SelectMany(h => h.UpgradeFloors).Distinct().ToArray());
+            var item = new ItemNode(side, display.Model.Id.ToString(), frame, tracedFloors, UpgradeFloors: histories.SelectMany(h => h.UpgradeFloors).Distinct().ToArray());
             items.Add(item);
-            entry.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightItem(item)));
-            entry.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => ResetHighlights()));
-            entry.Connect(NDeckHistoryEntry.SignalName.Clicked, Callable.From<NDeckHistoryEntry>(_ =>
-                { autoPair = false; NGame.Instance!.GetInspectCardScreen().Open(models, modelIndex); }));
+            entry.FocusedItem = () => HighlightItem(item);
+            entry.UnfocusedItem = ResetHighlights;
+            entry.Activated = () =>
+            {
+                autoPair = false;
+                models ??= slots.Select(s => side == 0 ? s.A : s.B).Where(s => s.Length != 0)
+                    .Select(s => run.Card(inventory.Cards[s[0]])).ToList();
+                NGame.Instance!.GetInspectCardScreen().Open(models, modelIndex);
+            };
         };
-    }
-
-    private static void MarkCardLoss(NDeckHistoryEntry entry, int remaining, int lost)
-    {
-        var gray = new Color("78828d");
-        var title = entry.GetNode<MegaLabel>("%Label");
-        if (remaining == 0)
-        {
-            title.AddThemeColorOverride("font_color", gray);
-            entry.GetNode<Control>("%Card").Modulate = gray;
-            entry.GetNode<Control>("%Enchantment").Modulate = gray;
-            return;
-        }
-        var count = Text($"(-{lost})", title.GetThemeFontSize("font_size"), gray);
-        count.Name = "LostCount";
-        title.AddChild(count);
-        count.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
-        count.VerticalAlignment = title.VerticalAlignment;
-        void Place()
-        {
-            var font = title.GetThemeFont("font");
-            var size = title.GetThemeFontSize("font_size");
-            count.AddThemeFontOverride("font", font);
-            count.AddThemeFontSizeOverride("font_size", size);
-            count.OffsetLeft = Mathf.Ceil(font.GetStringSize(title.Text + " ", fontSize: size).X);
-            count.OffsetRight = count.OffsetLeft + count.GetCombinedMinimumSize().X;
-            count.OffsetTop = count.OffsetBottom = 0;
-        }
-        title.ThemeChanged += Place;
-        title.Resized += Place;
-        Place();
     }
 
     private void HighlightMap(NMapPointHistoryEntry selected)
@@ -1269,7 +1232,7 @@ internal sealed partial class RunComparisonScreen
         return button;
     }
 
-    // Native relic and potion holders create their own tips in OnFocus. Keep their focus behavior and clicks.
+    // Native potion holders create their own tips in OnFocus. Keep their focus behavior and clicks.
     private static readonly StringName NoComparisonHoverTip = new("SeedlineNoComparisonHoverTip");
 
     [HarmonyPatch(typeof(NHoverTipSet), nameof(NHoverTipSet.CreateAndShow), [typeof(Control), typeof(IEnumerable<IHoverTip>), typeof(HoverTipAlignment)])]
