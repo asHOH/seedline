@@ -32,15 +32,15 @@ namespace Seedline;
 // A read-only prototype built from the same interactive controls as vanilla history.
 internal sealed partial class RunComparisonScreen
 {
-    internal sealed class SavedRun(RunHistory history, JsonObject? liveRecords = null, string? file = null)
+    internal sealed class SavedRun(RunHistory history, string? file = null)
     {
         private JsonObject? json;
         internal RunHistory History => history;
         internal LiveHistoryId HistoryId => LiveHistoryId.From(history.StartTime, file);
-        internal bool Defeated => liveRecords == null && !history.Win && !history.WasAbandoned;
+        internal bool Defeated => !history.Win && !history.WasAbandoned;
         internal JsonObject Json => json ??= DisplayHistory();
-        internal JsonObject? Records { get; } = (liveRecords ??
-            RunHistoryLabels.ComparisonRecords(history)) is { } records && RunComparisonData.KnownSchema(records) ? records : null;
+        internal JsonObject? Records { get; } = RunHistoryLabels.ComparisonRecords(history) is { } records &&
+            RunComparisonData.KnownSchema(records) ? records : null;
         private RunComparisonInventory? inventory;
         internal RunComparisonInventory Inventory => inventory ??= new(Json, HistoryId.FileName);
         private Player? inventoryOwner;
@@ -109,9 +109,8 @@ internal sealed partial class RunComparisonScreen
                 ["players"] = Project(history.Players),
                 ["map_point_history"] = Project(history.MapPointHistory)
             };
-            // Live room matching reads the live recorder separately from this historical snapshot.
-            if (Records != null && RunHistoryLabels.ComparisonRecords(history) is { } recorded)
-                view[RunHistoryLabels.ComparisonName] = recorded.DeepClone();
+            if (Records != null)
+                view[RunHistoryLabels.ComparisonName] = Records.DeepClone();
             return view;
         }
         internal RunComparisonData.Setup Setup => new(RunHistoryLabels.IsSeedline(history), history.Players.Count,

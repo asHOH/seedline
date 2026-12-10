@@ -11,7 +11,7 @@ public class LiveRoomMatchTests
     private static JsonObject Offer(JsonObject run, int index, string source) => Records(run)["offers"]!.AsArray().OfType<JsonObject>()
         .First(o => (int?)o["at"]![0] == 0 && (int?)o["at"]![1] == index && (string?)o["source"] == source);
     private static bool Match(JsonObject a, JsonObject b, int index = 1) =>
-        new LiveRoomMatch(a, Records(a), 0).Matches(index, new LiveRoomMatch(b, Records(b), 0), index);
+        LiveRoomMatch.FromHistory(a, Records(a), 0).Matches(index, LiveRoomMatch.FromHistory(b, Records(b), 0), index);
 
     [Fact]
     public void NetChangesIgnoreBaselinesAndCombatDetailsButNotDecisions()
@@ -206,8 +206,8 @@ public class LiveRoomMatchTests
         var b = History();
         Records(b)["potion_belts"]!.AsArray().Insert(5, new JsonArray(3, "entry", new JsonArray(null, null)));
         var source = b.ToJsonString();
-        var left = new LiveRoomMatch(a, Records(a), 0);
-        var right = new LiveRoomMatch(b, Records(b), 0);
+        var left = LiveRoomMatch.FromHistory(a, Records(a), 0);
+        var right = LiveRoomMatch.FromHistory(b, Records(b), 0);
         Assert.False(left.Matches(2, right, 2));
         Assert.True(left.Matches(1, right, 1));
         Assert.Equal(source, b.ToJsonString());
@@ -231,5 +231,71 @@ public class LiveRoomMatchTests
         a = History();
         Offer(a, 4, "MerchantInventory.Setup")["actions"]![0]!["items"]![0] = 999;
         Assert.False(Match(a, a, 4));
+    }
+
+    [Fact]
+    public void FirstRoomAfterActTransitionUsesPriorActStatsAndAbsoluteFloorBelts()
+    {
+        JsonObject ActTwoRun(int priorHp, int ancientHp, string? exitPotion)
+        {
+            var potionJson = exitPotion == null ? "null" : $"\"{exitPotion}\"";
+            return JsonNode.Parse($$$"""
+            {
+              "ascension": 10,
+              "map_point_history": [
+                [
+                  {"map_point_type":"ancient","rooms":[{"room_type":"event","model_id":"EVENT.NEOW"}],
+                   "player_stats":[{"player_id":1,"current_hp":70,"max_hp":80,"current_gold":99}]},
+                  {"map_point_type":"boss","rooms":[{"room_type":"boss","model_id":"ENCOUNTER.BOSS"}],
+                   "player_stats":[{"player_id":1,"current_hp":{{{priorHp}}},"max_hp":80,"current_gold":150}]}
+                ],
+                [
+                  {"map_point_type":"ancient","rooms":[{"room_type":"event","model_id":"EVENT.OROBAS"}],
+                   "player_stats":[{"player_id":1,"current_hp":{{{ancientHp}}},"max_hp":80,"current_gold":150}]},
+                  {"map_point_type":"monster","rooms":[{"room_type":"monster","model_id":"ENCOUNTER.BUG"}],
+                   "player_stats":[{"player_id":1,"current_hp":{{{ancientHp}}},"max_hp":80,"current_gold":165}]}
+                ]
+              ],
+              "seedline_comparison": {
+                "schema_version": 1,
+                "complete": true,
+                "environments": [{"reload":0,"from":0,"game_build":"v0.114.0/test","seedline_version":"0.2.6","mods":[]}],
+                "map_coords": [[[0,0],[0,1]],[[0,0],[0,1]]],
+                "potion_belts": [
+                  [1,"entry",[null,null]],
+                  [3,"entry",[null,null]],
+                  [4,"entry",[{{{potionJson}}},null]]
+                ],
+                "offers": [
+                  {"kind":"ancient","source":"EVENT.OROBAS","at":[1,0,0],"state":"closed","address":"[\"ancient\",1]",
+                   "items":[{"type":"option","value":{"option_id":"OROBAS.A"}}],
+                   "actions":[{"order":0,"items":[0],"result":"success"}]}
+                ]
+              }
+            }
+            """)!.AsObject();
+        }
+
+        var a = ActTwoRun(priorHp: 50, ancientHp: 60, exitPotion: null);
+        var b = ActTwoRun(priorHp: 40, ancientHp: 50, exitPotion: null);
+        var actPointsA = a["map_point_history"]![1]!.AsArray();
+        var priorA = a["map_point_history"]![0]![1];
+        var scopedA = new LiveRoomMatch(act: 1, ascension: 10, firstFloor: 3, priorA, actPointsA, Records(a));
+        var historyB = LiveRoomMatch.FromHistory(b, Records(b), 1);
+        // Same +10 HP delta across different Act 1 exit baselines matches.
+        Assert.True(scopedA.Matches(0, historyB, 0));
+
+        // Changing Act 1's final HP changes Act 2 floor 0's net delta and breaks the match.
+        var differentDelta = ActTwoRun(priorHp: 45, ancientHp: 50, exitPotion: null);
+        Assert.False(scopedA.Matches(0, LiveRoomMatch.FromHistory(differentDelta, Records(differentDelta), 1), 0));
+
+        // Changing floor 4's entry belt (Act 2 floor 0's exit boundary) breaks the match.
+        var differentBelt = ActTwoRun(priorHp: 40, ancientHp: 50, exitPotion: "POTION.FIRE_POTION");
+        Assert.False(scopedA.Matches(0, LiveRoomMatch.FromHistory(differentBelt, Records(differentBelt), 1), 0));
+
+        // Out-of-range acts/indices and malformed history JSON fail cleanly without throwing.
+        Assert.False(LiveRoomMatch.FromHistory(a, Records(a), 5).Matches(0, historyB, 0));
+        Assert.False(scopedA.Matches(9, historyB, 9));
+        Assert.False(LiveRoomMatch.FromHistory(new JsonObject { ["map_point_history"] = "bad", ["ascension"] = "bad" }, Records(a), 0).Matches(0, historyB, 0));
     }
 }

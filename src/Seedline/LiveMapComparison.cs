@@ -7,9 +7,13 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using static Seedline.NoticeText;
@@ -29,7 +33,6 @@ internal sealed partial class LiveMapComparison : Control
     private SavedRun? partner;
     internal static SavedRun? ActivePartner => NMapScreen.Instance?.GetNodeOrNull<LiveMapComparison>(ControlName)
         is { comparisonEnabled: true } view ? view.partner : null;
-    private SavedRun? current;
     private Player? displayOwner;
     private RoomDetailsBox? tip;
     private Control? owner;
@@ -315,21 +318,28 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
-    // Read only visited rooms and the recorder. Never take a checkpoint or create a history file.
-    private SavedRun RoomSnapshot()
+    private static LiveRoomMatch LiveRooms(RunState run, JsonObject? records, int act)
     {
-        var player = run.Players[0];
-        var history = new RunHistory
-        {
-            Ascension = run.AscensionLevel,
-            GameMode = run.GameMode,
-            Players = [new() { Id = player.NetId, Character = player.Character.Id,
-                Deck = player.Deck.Cards.Select(c => c.ToSerializable()).ToList(),
-                Relics = player.Relics.Select(r => r.ToSerializable()).ToList() }],
-            MapPointHistory = run.MapPointHistory.Select(act => act.ToList()).ToList()
-        };
-        // Room panels and the matcher only read the live recorder on the game thread.
-        return new(history, liveRecords: RunCheckpoints.Require(run).Comparison.Records);
+        var prior = run.MapPointHistory.Take(act).ToArray();
+        var firstFloor = prior.Sum(a => a.Count) + 1;
+        var previous = prior.LastOrDefault(a => a.Count > 0)?.Last();
+        var actPoints = act >= 0 && act < run.MapPointHistory.Count ? run.MapPointHistory[act].ToList() : [];
+        var points = JsonSerializer.SerializeToNode(actPoints, JsonSerializationUtility.GetTypeInfo<List<MapPointHistoryEntry>>())!.AsArray();
+        var previousNode = previous == null ? null : JsonSerializer.SerializeToNode(previous, JsonSerializationUtility.GetTypeInfo<MapPointHistoryEntry>());
+        return new(act, run.AscensionLevel, firstFloor, previousNode, points, records);
+    }
+
+    private static bool LiveUsesSpoilsMap(RunState run, int act)
+    {
+        if (act != 1) return false;
+        var id = ModelDb.GetId<SpoilsMap>();
+        var priorStats = run.MapPointHistory.Take(act).SelectMany(a => a).SelectMany(p => p.PlayerStats).ToArray();
+        var gained = priorStats.Sum(s => s.CardsGained.Count(c => c.Id == id));
+        var removed = priorStats.Sum(s => s.CardsRemoved.Count(c => c.Id == id));
+        var inDeck = run.Players[0].Deck.Cards.Any(c => c.Id == id);
+        var completed = act < run.MapPointHistory.Count &&
+            run.MapPointHistory[act].SelectMany(p => p.PlayerStats).Any(s => s.CompletedQuests.Contains(id));
+        return RunComparisonData.UsesSpoilsMap(act, gained, removed, inDeck, completed);
     }
 
     private void Refresh()
@@ -338,25 +348,27 @@ internal sealed partial class LiveMapComparison : Control
         visits.Clear();
         if (GodotObject.IsInstanceValid(ink)) { ink!.Hide(); ink.QueueFree(); }
         ink = null;
-        current = null;
         var act = run.CurrentActIndex;
         if (!comparisonEnabled || partner == null) return;
-        current = RoomSnapshot();
         var points = map.GetNode<Control>("TheMap/Points");
         var nodes = points.GetChildren().OfType<NMapPoint>().Where(p => !p.IsQueuedForDeletion()).ToDictionary(p => p.Point.coord);
+        var currentPoints = act < run.MapPointHistory.Count ? run.MapPointHistory[act] : [];
         foreach (var coord in run.VisitedMapCoords)
         {
             if (coord != run.CurrentMapCoord && nodes.TryGetValue(coord, out var node) &&
                 run.GetHistoryEntryFor(new MapLocation(coord, act)) is { } entry)
-                visits[node] = (current.History.MapPointHistory[act].IndexOf(entry), -1);
+            {
+                for (var i = 0; i < currentPoints.Count; i++)
+                    if (ReferenceEquals(currentPoints[i], entry)) { visits[node] = (i, -1); break; }
+            }
         }
         if (partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id || act >= partner.History.MapPointHistory.Count) return;
         var partnerPoints = partner.History.MapPointHistory[act];
-        var currentRooms = new LiveRoomMatch(current.Json, current.Records, act);
-        var partnerRooms = new LiveRoomMatch(partner.Json, partner.Records, act);
+        LiveRoomMatch? currentRooms = null, partnerRooms = null;
         var golden = RunComparisonData.GoldenCompassAct(partner.Json) == act;
-        var liveGolden = run.Map is GoldenPathActMap || run.Map is SavedActMap && RunComparisonData.GoldenCompassAct(current.Json) == act;
-        var liveSpoils = run.Map is SpoilsActMap || run.Map is SavedActMap && RunComparisonData.UsesSpoilsMap(current.Json, act);
+        var liveGolden = run.Map is GoldenPathActMap || run.Map is SavedActMap &&
+            run.Players[0].Relics.OfType<GoldenCompass>().Any(r => r.GoldenPathAct == act);
+        var liveSpoils = run.Map is SpoilsActMap || run.Map is SavedActMap && LiveUsesSpoilsMap(run, act);
         var sameLayout = golden == liveGolden && (golden ||
             RunComparisonData.UsesSpoilsMap(partner.Json, act) == liveSpoils);
         var firstFloor = partner.History.MapPointHistory.Take(act).Sum(a => a.Count) + 1;
@@ -458,7 +470,9 @@ internal sealed partial class LiveMapComparison : Control
             visits[target] = (liveIndex, i);
             var connect = ink.Marks.LastOrDefault()?.Index == i - 1 &&
                 (detached || jump || node != null && previous?.Point.Children.Contains(node.Point) == true);
-            var match = liveIndex >= 0 && currentRooms.Matches(liveIndex, partnerRooms, i);
+            var match = liveIndex >= 0 &&
+                (currentRooms ??= LiveRooms(run, RunCheckpoints.Require(run).Comparison.Records, act))
+                    .Matches(liveIndex, partnerRooms ??= LiveRoomMatch.FromHistory(partner.Json, partner.Records, act), i);
             ink.Marks.Add(new(i, target, art, radius, jump, connect, match));
             previous = node;
         }

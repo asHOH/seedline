@@ -219,6 +219,27 @@ public class RunComparisonRouteTests
     }
 
     [Fact]
+    public void SpoilsMapDecisionHandlesResumedQuestCompletionAndActOneRemoval()
+    {
+        // Resumed Act 2 after completing the Spoils quest (card no longer in deck).
+        Assert.True(RunComparisonData.UsesSpoilsMap(act: 1, priorGained: 1, priorRemoved: 0, inDeck: false, completedInAct: true));
+        Assert.True(RunComparisonData.UsesSpoilsMap(act: 1, priorGained: 0, priorRemoved: 0, inDeck: false, completedInAct: true));
+        // Card gained and removed in Act 1 before entering Act 2; second copy survives.
+        Assert.False(RunComparisonData.UsesSpoilsMap(act: 1, priorGained: 1, priorRemoved: 1, inDeck: false, completedInAct: false));
+        Assert.True(RunComparisonData.UsesSpoilsMap(act: 1, priorGained: 2, priorRemoved: 1, inDeck: false, completedInAct: false));
+        // Held in deck without prior-act history.
+        Assert.True(RunComparisonData.UsesSpoilsMap(act: 1, priorGained: 0, priorRemoved: 0, inDeck: true, completedInAct: false));
+        // Only Act 2 uses Spoils Map layout.
+        Assert.False(RunComparisonData.UsesSpoilsMap(act: 0, priorGained: 1, priorRemoved: 0, inDeck: true, completedInAct: true));
+        Assert.False(RunComparisonData.UsesSpoilsMap(act: 2, priorGained: 1, priorRemoved: 0, inDeck: true, completedInAct: true));
+
+        // JSON overload falls back to Act 2 completed_quests when SpoilsMap was not recorded in Act 1 cards_gained.
+        var completedWithoutPriorGain = ActTwo();
+        completedWithoutPriorGain["map_point_history"]![1]![0]!["player_stats"] = JsonNode.Parse("""[{"completed_quests":["CARD.SPOILS_MAP"]}]""");
+        Assert.True(RunComparisonData.UsesSpoilsMap(completedWithoutPriorGain, 1));
+    }
+
+    [Fact]
     public void DoubleBossAddsOnlyTheSecondRunsFinalBoss()
     {
         var a = History((3, "event"), (3, "rest_site"), (3, "boss"));

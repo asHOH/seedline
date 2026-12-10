@@ -121,6 +121,9 @@ internal static class RunComparisonData
             .FirstOrDefault(r => r?["id"]?.GetValue<string>() == "RELIC.GOLDEN_COMPASS")?["props"]?["ints"] as JsonArray)?
             .FirstOrDefault(p => p?["name"]?.GetValue<string>() == "GoldenPathAct")?["value"]?.GetValue<int>();
 
+    internal static bool UsesSpoilsMap(int act, int priorGained, int priorRemoved, bool inDeck, bool completedInAct) =>
+        act == 1 && (priorGained > 0 ? priorGained > priorRemoved : inDeck || completedInAct);
+
     internal static bool UsesSpoilsMap(JsonObject history, int act)
     {
         if (act != 1) return false;
@@ -129,12 +132,11 @@ internal static class RunComparisonData
         var priorStats = points.Take(act).OfType<JsonArray>().SelectMany(a => a)
             .SelectMany(p => p?["player_stats"] as JsonArray ?? []).ToArray();
         int Cards(string key) => priorStats.Sum(s => (s?[key] as JsonArray)?.Count(c => c?["id"]?.GetValue<string>() == id) ?? 0);
-        var gained = Cards("cards_gained");
-        if (gained > 0) return gained > Cards("cards_removed");
         // Completing the quest removes the card, so final inventory alone is insufficient.
-        return (history["players"]?[0]?["deck"] as JsonArray)?.Any(c => c?["id"]?.GetValue<string>() == id) == true ||
-            (points.ElementAtOrDefault(act) as JsonArray ?? []).SelectMany(p => p?["player_stats"] as JsonArray ?? [])
-                .Any(s => (s?["completed_quests"] as JsonArray)?.Any(q => q?.GetValue<string>() == id) == true);
+        var inDeck = (history["players"]?[0]?["deck"] as JsonArray)?.Any(c => c?["id"]?.GetValue<string>() == id) == true;
+        var completed = (points.ElementAtOrDefault(act) as JsonArray ?? []).SelectMany(p => p?["player_stats"] as JsonArray ?? [])
+            .Any(s => (s?["completed_quests"] as JsonArray)?.Any(q => q?.GetValue<string>() == id) == true);
+        return UsesSpoilsMap(act, Cards("cards_gained"), Cards("cards_removed"), inDeck, completed);
     }
 
     internal static string? MismatchedVersions(JsonObject left, JsonObject right) =>

@@ -5,13 +5,46 @@ using MegaCrit.Sts2.Core.Entities.Ascension;
 namespace Seedline;
 
 // The map has already established that these are corresponding, visited nodes.
-internal sealed class LiveRoomMatch(JsonObject run, JsonObject? data, int act)
+internal sealed class LiveRoomMatch
 {
     private sealed record Room(JsonArray Encounters, JsonObject Decisions, JsonObject Belt, JsonArray Menus, JsonArray Offers);
+    private readonly int act;
+    private readonly int ascension;
+    private readonly int firstFloor;
+    private readonly JsonNode? previousPoint;
+    private readonly JsonArray points;
+    private readonly JsonObject? data;
     private ILookup<int, JsonObject>? roomOffers;
     private ILookup<int, JsonObject>? roomMenus;
     private ILookup<int, JsonObject>? roomFights;
     private Dictionary<int, (JsonArray First, JsonArray Last)>? entryBelts;
+
+    internal LiveRoomMatch(int act, int ascension, int firstFloor, JsonNode? previousPoint, JsonArray points, JsonObject? data)
+    {
+        this.act = act;
+        this.ascension = ascension;
+        this.firstFloor = firstFloor;
+        this.previousPoint = previousPoint;
+        this.points = points;
+        this.data = data;
+    }
+
+    internal static LiveRoomMatch FromHistory(JsonObject run, JsonObject? data, int act)
+    {
+        var acts = run["map_point_history"] as JsonArray;
+        if (acts == null || act < 0 || act >= acts.Count || acts[act] is not JsonArray actPoints)
+            return new(act, 0, 1, null, [], data);
+        var firstFloor = 1;
+        JsonNode? previous = null;
+        for (var i = 0; i < act; i++)
+        {
+            if (acts[i] is not JsonArray prior) return new(act, 0, 1, null, [], data);
+            firstFloor += prior.Count;
+            if (prior.Count > 0) previous = prior[^1];
+        }
+        var ascension = run["ascension"] is JsonValue value && value.TryGetValue<int>(out var level) ? level : 0;
+        return new(act, ascension, firstFloor, previous, actPoints, data);
+    }
 
     internal bool Matches(int index, LiveRoomMatch other, int otherIndex)
     {
@@ -64,11 +97,10 @@ internal sealed class LiveRoomMatch(JsonObject run, JsonObject? data, int act)
     {
         if (!RunComparisonData.KnownSchema(data) || (bool?)data!["complete"] != true ||
             data["offers"] is not JsonArray offers || data["potion_belts"] is not JsonArray belts) return null;
-        var acts = run["map_point_history"]!.AsArray();
-        var point = acts[act]![index]!;
+        if (index < 0 || index >= points.Count || points[index] is not JsonObject point) return null;
         if (point["player_stats"] is not JsonArray { Count: 1 } players || players[0] is not JsonObject stats ||
             point["rooms"] is not JsonArray { Count: > 0 } rooms) return null;
-        var floor = acts.Take(act).Sum(a => a!.AsArray().Count) + index + 1;
+        var floor = firstFloor + index;
         entryBelts ??= EntryBelts(belts);
         if (!entryBelts.TryGetValue(floor, out var entry) || !entryBelts.TryGetValue(floor + 1, out var exit)) return null;
 
@@ -118,8 +150,8 @@ internal sealed class LiveRoomMatch(JsonObject run, JsonObject? data, int act)
         }
         if (hasCombat && !CombatFloorChoicesRecorded(stats, local)) return null;
 
-        var previous = index > 0 ? acts[act]![index - 1] : acts.Take(act).OfType<JsonArray>().LastOrDefault(a => a.Count > 0)?.Last();
-        var decisions = RoomDecisions(stats, previous?["player_stats"]?[0], rooms[0], (int?)run["ascension"] ?? 0);
+        var previous = index > 0 ? points[index - 1] : previousPoint;
+        var decisions = RoomDecisions(stats, previous?["player_stats"]?[0], rooms[0], ascension);
         if (decisions == null) return null;
         var observations = LocalOffers(offers, local);
         if (observations == null) return null;
