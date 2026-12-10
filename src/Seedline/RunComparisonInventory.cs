@@ -1,16 +1,23 @@
 using System.Text.Json.Nodes;
+using System.Text.Json;
 
 namespace Seedline;
 
-internal static class RunComparisonInventory
+// One immutable history snapshot. Its indexes can be reused with different partners and floors.
+internal sealed class RunComparisonInventory(JsonObject history, string? fileName = null)
 {
     internal sealed record Slot(int? A, int? B);
     internal sealed record CardSlot(int[] A, int[] B);
     private sealed record Item(int Index, string? Id, string Source, string? Entry, int Floor, int Position);
-    private sealed record Acquisition(JsonObject Offer, JsonObject Item, int Position, int Floor, int Order);
+    private sealed record Acquisition(string Source, string? Entry, int Position, int Floor, int Order, bool Direct);
+    private readonly Dictionary<string, string?> addresses = new(StringComparer.Ordinal);
+    private Dictionary<(string Type, string Key), List<Acquisition>>? acquisitions;
+    private Side? final;
+    private readonly Dictionary<CheckpointInventory, Side> checkpoints = new(ReferenceEqualityComparer.Instance);
+    private readonly string? name = fileName;
 
     internal sealed record CardHistory(int? AcquisitionFloor, int[] UpgradeFloors);
-    internal sealed record Copy(JsonNode Value, int? Lost = null);
+    internal sealed record Copy(JsonNode Value, int? Lost = null, int? FinalIndex = null);
 
     internal sealed record Side(Copy[] Relics, Copy[] Cards, CardHistory[] Traces, bool Recorded)
     {
@@ -18,37 +25,52 @@ internal static class RunComparisonInventory
         internal int? DeckCount => Recorded ? Cards.Count(copy => copy.Lost == null) : null;
     }
 
-    internal sealed record View(Side Left, Side? Right, Slot[] RelicSlots, CardSlot[] CardSlots);
-
-    internal static View Final(JsonObject a, JsonObject? b)
+    internal sealed record View(Side Left, Side? Right, Slot[] RelicSlots, CardSlot[] CardSlots)
     {
-        static Side Read(JsonObject run)
-        {
-            var cards = FinalCopies(run, "deck").Concat(CardLosses(run, int.MaxValue)).ToArray();
-            return new(WithLostRelics(run, FinalCopies(run, "relics"), int.MaxValue), cards, DeckHistory(run, cards), true);
-        }
-        var left = Read(a);
-        if (b == null) return InSavedOrder(left, null);
-        var right = Read(b);
+        internal View Swap() => new(Right!, Left, RelicSlots.Select(s => new Slot(s.B, s.A)).ToArray(),
+            CardSlots.Select(s => new CardSlot(s.B, s.A)).ToArray());
+    }
+
+    internal static View Final(JsonObject a, JsonObject? b) =>
+        new RunComparisonInventory(a).Final(b == null ? null : new(b));
+
+    private Side FinalSide()
+    {
+        if (final != null) return final;
+        return final = ReadSide(FinalCopies(history, "relics"), FinalCopies(history, "deck"), int.MaxValue);
+    }
+
+    private JsonObject History => history;
+
+    internal View Final(RunComparisonInventory? other)
+    {
+        var left = FinalSide();
+        if (other == null) return InSavedOrder(left, null);
+        var right = other.FinalSide();
         // Resolve ambiguous matches in a stable run order, even when the selectors swap.
-        bool reverse = string.CompareOrdinal(a.ToJsonString(), b.ToJsonString()) > 0;
-        var (firstRun, secondRun, first, second) = reverse ? (b, a, right, left) : (a, b, left, right);
-        var relics = AlignRelics(Items(firstRun, first.Relics, "relic", "A"), Items(secondRun, second.Relics, "relic", "B"));
+        int order = Nullable.Compare((long?)history["start_time"], (long?)other.History["start_time"]);
+        if (order == 0) order = string.CompareOrdinal(name, other.name);
+        if (order == 0) order = string.CompareOrdinal((string?)history["seedline_comparison"]?["run_id"], (string?)other.History["seedline_comparison"]?["run_id"]);
+        if (order == 0 && !ReferenceEquals(history, other.History)) order = string.CompareOrdinal(history.ToJsonString(), other.History.ToJsonString());
+        bool reverse = order > 0;
+        var (firstRun, secondRun, first, second) = reverse ? (other, this, right, left) : (this, other, left, right);
+        var relics = AlignRelics(firstRun.Items(first.Relics, "relic", "A"), secondRun.Items(second.Relics, "relic", "B"));
         var cards = AlignCards(firstRun, secondRun, first.Cards, second.Cards);
-        return reverse ? new(left, right, relics.Select(s => new Slot(s.B, s.A)).ToArray(),
-            cards.Select(s => new CardSlot(s.B, s.A)).ToArray()) : new(left, right, relics, cards);
+        var view = new View(first, second, relics, cards);
+        return reverse ? view.Swap() : view;
     }
 
     internal static View AtEntry(JsonObject a, CheckpointInventory? entryA, JsonObject? b, CheckpointInventory? entryB)
+        => new RunComparisonInventory(a).AtEntry(entryA, b == null ? null : new(b), entryB);
+
+    internal View AtEntry(CheckpointInventory? entryA, RunComparisonInventory? other, CheckpointInventory? entryB) =>
+        InSavedOrder(EntrySide(entryA), other?.EntrySide(entryB));
+
+    private Side EntrySide(CheckpointInventory? entry)
     {
-        static Side Read(JsonObject run, CheckpointInventory? entry)
-        {
-            if (entry == null) return new([], [], [], false);
-            var cards = entry.Deck.Select(c => new Copy(c)).Concat(CardLosses(run, entry.Floor)).ToArray();
-            var relics = WithLostRelics(run, entry.Relics.Select(r => new Copy(r)), entry.Floor);
-            return new(relics, cards, DeckHistory(run, cards, entry.Floor), true);
-        }
-        return InSavedOrder(Read(a, entryA), b == null ? null : Read(b, entryB));
+        if (entry == null) return new([], [], [], false);
+        if (checkpoints.TryGetValue(entry, out var side)) return side;
+        return checkpoints[entry] = ReadSide(entry.Relics.Select(r => new Copy(r)), entry.Deck.Select(c => new Copy(c)), entry.Floor);
     }
 
     private static View InSavedOrder(Side left, Side? right)
@@ -59,55 +81,15 @@ internal static class RunComparisonInventory
     }
 
     private static IEnumerable<Copy> FinalCopies(JsonObject run, string key) =>
-        (run["players"]?[0]?[key] as JsonArray ?? []).Select(value => new Copy(value!));
+        (run["players"]?[0]?[key] as JsonArray ?? []).Select((value, i) => new Copy(value!, FinalIndex: i));
 
-    private static Copy[] WithLostRelics(JsonObject history, IEnumerable<Copy> held, int beforeFloor)
+    private static readonly JsonArray empty = [];
+
+    private Side ReadSide(IEnumerable<Copy> heldRelics, IEnumerable<Copy> deck, int beforeFloor)
     {
-        var copies = held.ToList();
+        var relics = heldRelics.ToList();
+        var cards = deck.ToList();
         var relicFloors = new Dictionary<string, int>();
-        int floor = 0;
-        foreach (var point in history["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()))
-        {
-            if (++floor >= beforeFloor) break;
-            var stats = point?["player_stats"]?[0];
-            foreach (var choice in stats?["relic_choices"] as JsonArray ?? [])
-                if ((bool?)choice?["was_picked"] == true) relicFloors[(string)choice["choice"]!] = floor;
-            foreach (var loss in stats?["relics_removed"] as JsonArray ?? [])
-            {
-                var id = (string)loss!;
-                var value = new JsonObject { ["id"] = id };
-                if (relicFloors.Remove(id, out int acquired)) value["floor_added_to_deck"] = acquired;
-                var index = copies.FindIndex(c => (int?)c.Value["floor_added_to_deck"] > acquired);
-                copies.Insert(index < 0 ? copies.Count : index, new(value, floor));
-            }
-        }
-        return copies.ToArray();
-    }
-
-    private static IEnumerable<Copy> CardLosses(JsonObject history, int beforeFloor)
-    {
-        int floor = 0;
-        foreach (var point in history["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()))
-        {
-            if (++floor >= beforeFloor) yield break;
-            var stats = point?["player_stats"]?[0];
-            var returned = HasHopper(point) ? (stats?["cards_gained"] as JsonArray ?? []).ToList() : [];
-            foreach (var card in stats?["cards_removed"] as JsonArray ?? [])
-            {
-                var match = returned.FindIndex(c => CardAddress(card) is { } address ? CardAddress(c) == address : JsonNode.DeepEquals(card, c));
-                if (match >= 0) returned.RemoveAt(match);
-                else yield return new(card!, floor);
-            }
-            foreach (var transform in stats?["cards_transformed"] as JsonArray ?? [])
-                yield return new(transform!["original_card"]!, floor);
-        }
-    }
-
-    private static bool HasHopper(JsonNode? point) => (point?["rooms"] as JsonArray ?? []).Any(room =>
-        (room?["monster_ids"] as JsonArray ?? []).Any(id => (string?)id == "MONSTER.THIEVING_HOPPER"));
-
-    private static CardHistory[] DeckHistory(JsonObject history, Copy[] copies, int beforeFloor = int.MaxValue)
-    {
         var initialLevels = new Dictionary<string, int>();
         var returns = new Dictionary<(string Address, int Floor), int?>();
         var upgrades = new List<(string Id, int Floor)>();
@@ -116,13 +98,34 @@ internal static class RunComparisonInventory
         {
             if (++floor >= beforeFloor) break;
             var stats = point?["player_stats"]?[0];
-            foreach (var id in stats?["upgraded_cards"] as JsonArray ?? [])
+            foreach (var choice in stats?["relic_choices"] as JsonArray ?? empty)
+                if ((bool?)choice?["was_picked"] == true) relicFloors[(string)choice["choice"]!] = floor;
+            foreach (var loss in stats?["relics_removed"] as JsonArray ?? empty)
+            {
+                var id = (string)loss!;
+                var value = new JsonObject { ["id"] = id };
+                if (relicFloors.Remove(id, out int acquired)) value["floor_added_to_deck"] = acquired;
+                var index = relics.FindIndex(c => (int?)c.Value["floor_added_to_deck"] > acquired);
+                relics.Insert(index < 0 ? relics.Count : index, new(value, floor));
+            }
+            var gained = stats?["cards_gained"] as JsonArray ?? empty;
+            var removed = stats?["cards_removed"] as JsonArray ?? empty;
+            bool hopper = removed.Count != 0 && gained.Count != 0 && HasHopper(point);
+            var returned = hopper ? gained.ToList() : null;
+            foreach (var card in removed)
+            {
+                var match = returned?.FindIndex(c => CardAddress(card) is { } address ? CardAddress(c) == address : JsonNode.DeepEquals(card, c)) ?? -1;
+                if (match >= 0) returned!.RemoveAt(match);
+                else cards.Add(new(card!, floor));
+            }
+            foreach (var transform in stats?["cards_transformed"] as JsonArray ?? empty)
+                cards.Add(new(transform!["original_card"]!, floor));
+            foreach (var id in stats?["upgraded_cards"] as JsonArray ?? empty)
                 upgrades.Add(((string)id!, floor));
-            bool hopper = HasHopper(point);
-            foreach (var card in stats?["cards_gained"] as JsonArray ?? [])
+            foreach (var card in gained)
             {
                 if (CardAddress(card) is not { } address) continue;
-                var stolen = hopper ? (stats?["cards_removed"] as JsonArray ?? []).FirstOrDefault(c => CardAddress(c) == address) : null;
+                var stolen = hopper ? removed.FirstOrDefault(c => CardAddress(c) == address) : null;
                 if (stolen == null)
                     initialLevels[address] = (int?)card!["current_upgrade_level"] ?? 0;
                 else
@@ -134,7 +137,7 @@ internal static class RunComparisonInventory
             }
         }
         var byId = upgrades.ToLookup(u => u.Id, u => u.Floor);
-        return copies.Select(copy =>
+        var traces = cards.Select(copy =>
         {
             var card = copy.Value;
             int? acquired = (int?)card!["floor_added_to_deck"];
@@ -147,16 +150,31 @@ internal static class RunComparisonInventory
             var upgraded = ((int?)card["current_upgrade_level"] ?? 0) > initialLevel;
             return new CardHistory(acquired, upgraded ? byId[(string)card["id"]!].Where(f => f >= (acquired ?? 0) && f <= (copy.Lost ?? int.MaxValue)).ToArray() : []);
         }).ToArray();
+        return new(relics.ToArray(), cards.ToArray(), traces, true);
     }
 
-    private static CardSlot[] AlignCards(JsonObject a, JsonObject b, Copy[] cardsA, Copy[] cardsB)
+    private static bool HasHopper(JsonNode? point) => (point?["rooms"] as JsonArray ?? empty).Any(room =>
+        (room?["monster_ids"] as JsonArray ?? empty).Any(id => (string?)id == "MONSTER.THIEVING_HOPPER"));
+
+    private static CardSlot[] AlignCards(RunComparisonInventory a, RunComparisonInventory b, Copy[] cardsA, Copy[] cardsB)
     {
-        var atomic = MatchCardCopies(a, b, cardsA, cardsB);
-        var left = CardGroups(cardsA); var right = CardGroups(cardsB);
-        int Shared(int x, int y) => atomic.Count(s => s.A is { } ai && s.B is { } bi && left[x].Contains(ai) && right[y].Contains(bi));
-        var choices = left.Select((group, x) => Enumerable.Range(0, right.Length).Where(y => Shared(x, y) > 0)
-            .OrderByDescending(y => CardVariant(cardsA[group[0]].Value) == CardVariant(cardsB[right[y][0]].Value))
-            .ThenByDescending(y => Shared(x, y)).ThenBy(y => right[y][0]).ToArray()).ToArray();
+        var atomic = AlignItems(a.Items(cardsA, "card", "A"), b.Items(cardsB, "card", "B"));
+        var left = CardGroups(cardsA, out var leftVariants, out var leftGroup);
+        var right = CardGroups(cardsB, out var rightVariants, out var rightGroup);
+        var overlaps = left.Select(_ => new Dictionary<int, int>()).ToArray();
+        var leftPos = Enumerable.Repeat(int.MaxValue, left.Length).ToArray();
+        var rightPos = Enumerable.Repeat(int.MaxValue, right.Length).ToArray();
+        for (int i = 0; i < atomic.Length; i++)
+        {
+            var x = atomic[i].A is int ai ? leftGroup[ai] : -1;
+            var y = atomic[i].B is int bi ? rightGroup[bi] : -1;
+            if (x >= 0) leftPos[x] = Math.Min(leftPos[x], i);
+            if (y >= 0) rightPos[y] = Math.Min(rightPos[y], i);
+            if (x >= 0 && y >= 0) overlaps[x][y] = overlaps[x].GetValueOrDefault(y) + 1;
+        }
+        var choices = overlaps.Select((counts, x) => counts.Keys
+            .OrderByDescending(y => leftVariants[x] == rightVariants[y])
+            .ThenByDescending(y => counts[y]).ThenBy(y => right[y][0]).ToArray()).ToArray();
         var partners = Enumerable.Repeat(-1, right.Length).ToArray();
         bool Match(int x, HashSet<int> seen)
         {
@@ -170,44 +188,80 @@ internal static class RunComparisonInventory
             return false;
         }
         foreach (var x in Enumerable.Range(0, left.Length).OrderBy(x => choices[x].Length)) Match(x, []);
+        var counterpart = Enumerable.Repeat(-1, left.Length).ToArray();
+        for (int y = 0; y < partners.Length; y++)
+            if (partners[y] >= 0) counterpart[partners[y]] = y;
         var slots = left.Select((group, x) =>
         {
-            var y = Array.IndexOf(partners, x);
-            return new CardSlot(group, y < 0 ? [] : right[y]);
-        }).Concat(right.Where((_, y) => partners[y] < 0).Select(group => new CardSlot([], group)));
-        int Position(CardSlot slot) => Array.FindIndex(atomic, s => s.A is { } ai && slot.A.Contains(ai) || s.B is { } bi && slot.B.Contains(bi));
-        return slots.OrderBy(Position).ToArray();
+            var y = counterpart[x];
+            return (Slot: new CardSlot(group, y < 0 ? [] : right[y]), Position: y < 0 ? leftPos[x] : Math.Min(leftPos[x], rightPos[y]));
+        }).Concat(Enumerable.Range(0, right.Length).Where(y => partners[y] < 0).Select(y => (Slot: new CardSlot([], right[y]), Position: rightPos[y])));
+        return slots.OrderBy(pair => pair.Position).Select(pair => pair.Slot).ToArray();
     }
 
     internal static CardSlot[] EntryCardSlots(Copy[] left, Copy[] right)
     {
-        var a = CardGroups(left);
-        var b = CardGroups(right);
+        var a = CardGroups(left, out _, out _);
+        var b = CardGroups(right, out _, out _);
         return Enumerable.Range(0, Math.Max(a.Length, b.Length))
             .Select(i => new CardSlot(a.ElementAtOrDefault(i) ?? [], b.ElementAtOrDefault(i) ?? [])).ToArray();
     }
 
-    private static int[][] CardGroups(Copy[] cards)
+    private static int[][] CardGroups(Copy[] cards, out Variant[] variants, out int[] membership)
     {
-        var groups = new Dictionary<string, List<int>>();
-        var surviving = new Dictionary<string, List<int>>();
-        foreach (var (copy, index) in cards.Select((c, i) => (c, i)))
+        var byVariant = new Dictionary<Variant, int>();
+        var surviving = new Dictionary<string, int>();
+        var groups = new List<List<int>>();
+        membership = new int[cards.Length];
+        for (int index = 0; index < cards.Length; index++)
         {
+            var copy = cards[index];
             var variant = CardVariant(copy.Value);
-            var id = (string)copy.Value["id"]!;
-            if (!groups.TryGetValue(variant, out var group) && !(copy.Lost != null && surviving.TryGetValue(id, out group)))
-                groups.Add(variant, group = []);
-            group.Add(index);
-            if (copy.Lost == null) surviving.TryAdd(id, group);
+            if (!byVariant.TryGetValue(variant, out int group) && !(copy.Lost != null && surviving.TryGetValue(variant.Id, out group)))
+            {
+                byVariant.Add(variant, group = groups.Count);
+                groups.Add([]);
+            }
+            membership[index] = group;
+            groups[group].Add(index);
+            if (copy.Lost == null) surviving.TryAdd(variant.Id, group);
         }
-        return groups.Values.Select(g => g.ToArray()).ToArray();
+        variants = byVariant.Keys.ToArray();
+        return groups.Select(g => g.ToArray()).ToArray();
     }
 
-    private static string CardVariant(JsonNode? card)
+    private readonly record struct Variant(string Id, int? Upgrade, JsonObject? Extras)
     {
-        var value = (JsonObject)card!.DeepClone();
-        RemoveCardProvenance(value);
-        return value.ToJsonString();
+        public bool Equals(Variant other) => Id == other.Id && Upgrade == other.Upgrade && JsonNode.DeepEquals(Extras, other.Extras);
+        public override int GetHashCode() => HashCode.Combine(Id, Upgrade);
+    }
+
+    private static Variant CardVariant(JsonNode card)
+    {
+        JsonObject? extras = null;
+        foreach (var (key, value) in card.AsObject())
+        {
+            if (key is "id" or "current_upgrade_level" or "floor_added_to_deck") continue;
+            if (key == "props" && value is JsonObject props)
+            {
+                JsonObject? saved = null;
+                foreach (var (prop, entries) in props)
+                {
+                    if (entries is JsonArray { Count: 0 }) continue;
+                    if (prop == "strings" && entries is JsonArray strings)
+                    {
+                        JsonArray? other = null;
+                        foreach (var entry in strings)
+                            if ((string?)entry?["name"] != "SeedlineOccurrence") (other ??= []).Add(entry?.DeepClone());
+                        if (other != null) (saved ??= [])[prop] = other;
+                    }
+                    else (saved ??= [])[prop] = entries?.DeepClone();
+                }
+                if (saved != null) (extras ??= [])[key] = saved;
+            }
+            else (extras ??= [])[key] = value?.DeepClone();
+        }
+        return new((string)card["id"]!, (int?)card["current_upgrade_level"], extras);
     }
 
     internal static void RemoveCardProvenance(JsonObject value)
@@ -223,17 +277,30 @@ internal static class RunComparisonInventory
     }
 
     internal static Slot[] MatchCardCopies(JsonObject a, JsonObject b, Copy[] cardsA, Copy[] cardsB) =>
-        AlignItems(Items(a, cardsA, "card", "A"), Items(b, cardsB, "card", "B"));
+        AlignItems(new RunComparisonInventory(a).Items(cardsA, "card", "A"), new RunComparisonInventory(b).Items(cardsB, "card", "B"));
 
     private static Slot[] AlignItems(Item[] left, Item[] right)
     {
-        var groups = left.Concat(right).GroupBy(i => i.Source)
-            .OrderBy(g => g.Min(i => i.Floor)).ThenBy(g => g.Min(i => i.Index)).ThenBy(g => g.Key, StringComparer.Ordinal);
+        var groups = left.Select(i => (Item: i, Left: true)).Concat(right.Select(i => (Item: i, Left: false)))
+            .GroupBy(row => row.Item.Source).OrderBy(g => g.Min(row => row.Item.Floor))
+            .ThenBy(g => g.Min(row => row.Item.Index)).ThenBy(g => g.Key, StringComparer.Ordinal);
         var slots = new List<Slot>();
         foreach (var group in groups)
         {
-            var aa = left.Where(i => i.Source == group.Key).OrderBy(i => i.Position).ToList();
-            var bb = right.Where(i => i.Source == group.Key).OrderBy(i => i.Position).ToList();
+            // A single occurrence in each run needs neither sorting nor multi-pick matching.
+            if (group.Count() == 1)
+            {
+                var row = group.First();
+                slots.Add(row.Left ? new(row.Item.Index, null) : new(null, row.Item.Index));
+                continue;
+            }
+            if (group.Count() == 2 && group.First().Left && !group.Last().Left)
+            {
+                slots.Add(new(group.First().Item.Index, group.Last().Item.Index));
+                continue;
+            }
+            var aa = group.Where(row => row.Left).Select(row => row.Item).OrderBy(i => i.Position).ToList();
+            var bb = group.Where(row => !row.Left).Select(row => row.Item).OrderBy(i => i.Position).ToList();
             // Multi-pick rewards retain exact entry matches before pairing different choices.
             var pairs = new List<(Item? A, Item? B)>();
             foreach (var item in aa.ToArray())
@@ -275,26 +342,44 @@ internal static class RunComparisonInventory
         return slots.ToArray();
     }
 
-    private static Item[] Items(JsonObject history, Copy[] saved, string type, string side)
+    private Dictionary<(string Type, string Key), List<Acquisition>> IndexAcquisitions()
     {
-        var offers = history["seedline_comparison"]?["offers"] as JsonArray ?? [];
-        var acquisitions = new List<Acquisition>();
+        var index = new Dictionary<(string, string), List<Acquisition>>();
+        if (history["seedline_comparison"]?["offers"] is not JsonArray offers) return index;
+        var starts = new List<int> { 0 };
+        foreach (var act in history["map_point_history"]!.AsArray()) starts.Add(starts[^1] + act!.AsArray().Count);
         foreach (var offer in offers.OfType<JsonObject>())
         {
-            if (RunComparisonOffer.IsReturnedCard(offer)) continue;
-            var entries = offer["items"] as JsonArray ?? [];
-            for (var i = 0; i < entries.Count; i++)
+            if (RunComparisonOffer.IsReturnedCard(offer) || offer["items"] is not JsonArray { Count: > 0 } entries) continue;
+            foreach (var (i, order) in RunComparisonOffer.AcquiredItems(offer))
             {
                 if (entries[i] is not JsonObject item) continue;
-                if (RunComparisonOffer.ForItem(offer, i).AcquisitionOrder is not { } order) continue;
-                if (item["type"]?.GetValue<string>() != type && !(type == "relic" && item["type"]?.GetValue<string>() == "option" && item["value"]?["relic"] != null)) continue;
-                var at = offer["at"] as JsonArray;
-                var floor = at == null ? 0 : (history["map_point_history"] as JsonArray ?? []).Take(at[0]!.GetValue<int>())
-                    .OfType<JsonArray>().Sum(a => a.Count) + at[1]!.GetValue<int>() + 1;
-                acquisitions.Add(new(offer, item, i, floor, order));
+                var type = (string?)item["type"];
+                var entry = (string?)item["entry"];
+                var key = type switch
+                {
+                    "card" => entry,
+                    "relic" => (string?)item["value"]?["id"],
+                    "option" => (string?)item["value"]?["relic"]?["id"],
+                    _ => null
+                };
+                if (key == null) continue;
+                int floor = offer["at"] is JsonArray at ? starts[Math.Clamp((int)at[0]!, 0, starts.Count - 1)] + (int)at[1]! + 1 : 0;
+                var source = (string)offer["address"]!;
+                if ((string?)offer["kind"] is "shop" or "fake_merchant" or "trade")
+                    source = new JsonArray(source, (int?)item["slot"] ?? i).ToJsonString();
+                var bucket = (type == "card" ? "card" : "relic", key);
+                if (!index.TryGetValue(bucket, out var list)) index[bucket] = list = [];
+                list.Add(new(source, entry, i, floor, order, type != "option"));
             }
         }
-        var used = new HashSet<Acquisition>();
+        return index;
+    }
+
+    private Item[] Items(Copy[] saved, string type, string side)
+    {
+        acquisitions ??= IndexAcquisitions();
+        var used = new HashSet<Acquisition>(ReferenceEqualityComparer.Instance);
         return saved.Select((copy, index) =>
         {
             var value = copy.Value;
@@ -302,29 +387,44 @@ internal static class RunComparisonInventory
             var floor = value?["floor_added_to_deck"]?.GetValue<int>() ?? 0;
             var id = value?["id"]?.GetValue<string>();
             // Floors disambiguate acquisition records within this run, never correspondence between runs.
-            var candidates = acquisitions.Where(a => !used.Contains(a) && (type == "card"
-                ? entry != null && a.Item["entry"]?.GetValue<string>() == entry
-                : (a.Item["value"]?["relic"] ?? a.Item["value"])?["id"]?.GetValue<string>() == id && (a.Floor == floor || a.Floor == 0 && floor <= 1)));
-            var acquired = candidates.OrderByDescending(a => a.Item["type"]?.GetValue<string>() == type)
-                .ThenByDescending(a => a.Order).FirstOrDefault();
-            if (acquired != null)
+            if ((type == "card" ? entry : id) is string key && acquisitions.TryGetValue((type, key), out var candidates))
             {
-                used.Add(acquired);
-                var source = acquired.Offer["address"]!.GetValue<string>();
-                if (acquired.Offer["kind"]?.GetValue<string>() is "shop" or "fake_merchant" or "trade")
-                    source = new JsonArray(source, acquired.Item["slot"]?.GetValue<int>() ?? acquired.Position).ToJsonString();
-                return new Item(index, id, source, acquired.Item["entry"]?.GetValue<string>(), floor, acquired.Position);
+                Acquisition? acquired = null;
+                foreach (var candidate in candidates)
+                {
+                    if (used.Contains(candidate) || type != "card" && candidate.Floor != floor && !(candidate.Floor == 0 && floor <= 1)) continue;
+                    if (acquired == null || (candidate.Direct, candidate.Order).CompareTo((acquired.Direct, acquired.Order)) > 0)
+                        acquired = candidate;
+                }
+                if (acquired != null)
+                {
+                    used.Add(acquired);
+                    return new Item(index, id, acquired.Source, acquired.Entry, floor, acquired.Position);
+                }
             }
             var fallback = entry ?? new JsonArray("unrecorded", side, index).ToJsonString();
             return new Item(index, id, fallback, entry, floor, index);
         }).ToArray();
     }
 
-    private static string? CardAddress(JsonNode? card)
+    private string? CardAddress(JsonNode? card)
     {
-        var json = (card?["props"]?["strings"] as JsonArray)?.FirstOrDefault(p => p?["name"]?.GetValue<string>() == "SeedlineOccurrence")?["value"]?.GetValue<string>();
-        if (json == null) return null;
-        try { return JsonNode.Parse(json)?["Address"]?.GetValue<string>(); }
-        catch (System.Text.Json.JsonException) { return null; }
+        if (card?["props"]?["strings"] is not JsonArray strings) return null;
+        foreach (var prop in strings)
+        {
+            if ((string?)prop?["name"] != "SeedlineOccurrence") continue;
+            if ((string?)prop["value"] is not string json) return null;
+            if (addresses.TryGetValue(json, out var address)) return address;
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+                if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                    document.RootElement.TryGetProperty("Address", out var value) && value.ValueKind == JsonValueKind.String)
+                    address = value.GetString();
+            }
+            catch (JsonException) { }
+            return addresses[json] = address;
+        }
+        return null;
     }
 }

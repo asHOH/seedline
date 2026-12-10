@@ -1,9 +1,10 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Xunit;
 
 namespace Seedline.Tests;
 
-public class RunComparisonInventoryTests
+public class RunComparisonInventoryTests(ITestOutputHelper output)
 {
     private static JsonObject History(string type, params JsonObject[] items) => new()
     {
@@ -46,6 +47,33 @@ public class RunComparisonInventoryTests
             RunComparisonInventory.Final(b, null).Left.Cards);
 
     [Fact]
+    public void MeasureFreshFinalOnStandardPair()
+    {
+        var runs = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "comparison-histories"), "*.run")
+            .Order().Select(f => JsonNode.Parse(File.ReadAllText(f))!.AsObject()).ToArray();
+        var left = new RunComparisonInventory(runs[0]);
+        var right = new RunComparisonInventory(runs[1]);
+        Measure("Fresh Final, materialized standard pair", () => RunComparisonInventory.Final(runs[0], runs[1]));
+        Measure("New alignment, prepared run indexes", () => left.Final(right));
+
+        void Measure(string name, Func<RunComparisonInventory.View> build)
+        {
+            // Neither path uses the screen's pair-view cache.
+            for (int i = 0; i < 12; i++) build();
+            var samples = new double[51];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var start = Stopwatch.GetTimestamp();
+                var view = build();
+                samples[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                Assert.NotEmpty(view.CardSlots);
+            }
+            Array.Sort(samples);
+            output.WriteLine($"{name}: median {samples[25]:F3} ms, p95 {samples[48]:F3} ms");
+        }
+    }
+
+    [Fact]
     public void LostRelicAppearsAfterTheTradeWithoutChangingTheHeldCount()
     {
         var h = History("relic");
@@ -81,6 +109,33 @@ public class RunComparisonInventoryTests
         Assert.Equal(new[] { 0, 1 }, slots[0].B);
         Assert.Equal(new[] { 1, 3, 4 }, slots.Skip(1).Select(s => Assert.Single(s.A)));
         Assert.All(slots.Skip(1), s => Assert.Empty(s.B));
+    }
+
+    [Fact]
+    public void EqualStartTimesUseFileIdentityAndSwapTheSameSlots()
+    {
+        JsonObject Run(string first, string second) => History("relic",
+            new JsonObject { ["id"] = first }, new JsonObject { ["id"] = second });
+        var a = new RunComparisonInventory(Run("RELIC.A", "RELIC.B"), "alias.run");
+        var b = new RunComparisonInventory(Run("RELIC.B", "RELIC.A"), "original.run");
+        var forward = a.Final(b);
+        var reverse = b.Final(a);
+        Assert.Equal(forward.RelicSlots.Select(s => (s.A, s.B)), reverse.RelicSlots.Select(s => (s.B, s.A)));
+        Assert.Equal(forward.RelicSlots, a.Final(b).RelicSlots);
+    }
+
+    [Fact]
+    public void FinalIndexRefersOnlyToHeldCopiesInTheOriginalSavedOrder()
+    {
+        var run = History("relic", new JsonObject { ["id"] = "RELIC.LATE", ["floor_added_to_deck"] = 4 });
+        run["map_point_history"]![0]!.AsArray().Add(new JsonObject
+        {
+            ["player_stats"] = new JsonArray(new JsonObject { ["relics_removed"] = new JsonArray("RELIC.LOST") })
+        });
+        var final = RunComparisonInventory.Final(run, null).Left;
+        Assert.Equal(new int?[] { null, 0 }, final.Relics.Select(copy => copy.FinalIndex));
+        var entry = new CheckpointInventory(1, "entry", [Card("kept")], []);
+        Assert.Null(Assert.Single(RunComparisonInventory.AtEntry(run, entry, null, null).Left.Cards).FinalIndex);
     }
 
     [Fact]

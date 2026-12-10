@@ -42,11 +42,55 @@ internal sealed partial class RunComparisonScreen
         internal JsonObject Json => json ??= DisplayHistory();
         internal JsonObject? Records { get; } = (liveRecords ??
             RunHistoryLabels.ComparisonRecords(history)) is { } records && RunComparisonData.KnownSchema(records) ? records : null;
+        private RunComparisonInventory? inventory;
+        internal RunComparisonInventory Inventory => inventory ??= new(Json, HistoryId.FileName);
+        private Player? inventoryOwner;
+        internal Player InventoryOwner => inventoryOwner ??= Owner(this);
+        private SerializableCard[]? finalDeck;
+        private SerializableRelic[]? finalRelics;
+
+        // Checkpoints share state nodes across floors. Cache by that state, not by the displayed floor.
+        private readonly Dictionary<JsonNode, CardModel> cardModels = new();
+        private readonly Dictionary<(JsonNode State, int Occurrence), RelicModel> relicModels = [];
+
+        internal CardModel Card(RunComparisonInventory.Copy copy)
+        {
+            if (cardModels.TryGetValue(copy.Value, out var model)) return model;
+            var saved = copy.FinalIndex is int i ? (finalDeck ??= history.Players[0].Deck.ToArray())[i]
+                : copy.Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
+            model = CardModel.FromSerializable(saved);
+            model.Owner = InventoryOwner;
+            return cardModels[copy.Value] = model;
+        }
+
+        internal RelicModel Relic(RunComparisonInventory.Copy copy, int occurrence)
+        {
+            var key = (copy.Value, occurrence);
+            if (relicModels.TryGetValue(key, out var model)) return model;
+            var saved = copy.FinalIndex is int i ? (finalRelics ??= history.Players[0].Relics.ToArray())[i]
+                : copy.Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!;
+            model = RelicModel.FromSerializable(saved);
+            model.Owner = InventoryOwner;
+            // Lost relics are reconstructed separately at each checkpoint, not shared state-table entries.
+            if (copy.Lost == null) relicModels[key] = model;
+            return model;
+        }
         private JsonObject DisplayHistory()
         {
-            var copy = JsonSerializer.SerializeToNode(history, JsonSerializationUtility.GetTypeInfo<RunHistory>())!.AsObject();
-            if (Records == null) copy.Remove(RunHistoryLabels.ComparisonName);
-            return copy;
+            // Routes and inventory read the migrated player's items and room history.
+            // Comparison records are already JSON. Don't encode and parse them again.
+            static JsonNode Project<T>(T value) => JsonSerializer.SerializeToNode(value, JsonSerializationUtility.GetTypeInfo<T>())!;
+            var view = new JsonObject
+            {
+                ["start_time"] = history.StartTime,
+                ["ascension"] = history.Ascension,
+                ["players"] = Project(history.Players),
+                ["map_point_history"] = Project(history.MapPointHistory)
+            };
+            // Live room matching reads the live recorder separately from this historical snapshot.
+            if (Records != null && RunHistoryLabels.ComparisonRecords(history) is { } recorded)
+                view[RunHistoryLabels.ComparisonName] = recorded.DeepClone();
+            return view;
         }
         internal RunComparisonData.Setup Setup => new(RunHistoryLabels.IsSeedline(history), history.Players.Count,
             history.Players[0].Character.ToString(), history.Seed, SupportsMode(history.GameMode), history.Ascension, RunComparisonData.BuildFromRecords(Records),
@@ -396,8 +440,7 @@ internal sealed partial class RunComparisonScreen
     private System.Collections.IEnumerator BuildInventory(SavedRun a, SavedRun? b)
     {
         var selected = selectedRoom;
-        var inventory = selected == null ? RunComparisonInventory.Final(a.Json, b?.Json)
-            : RunComparisonInventory.AtEntry(a.Json, a.Entry(selected.FloorA), b?.Json, b?.Entry(selected.FloorB));
+        var inventory = catalog.Inventory(a, b, selected);
         yield return null;
         var first = inventory.Left;
         var second = inventory.Right;
@@ -482,20 +525,18 @@ internal sealed partial class RunComparisonScreen
         }
         var relics = Section("Relics", first.RelicCount, progress);
         var decks = Section("Deck", first.DeckCount);
-        var leftOwner = Owner(a);
-        var leftRelic = RelicSlots(a, leftOwner, 0, relics, inventory.RelicSlots, first.Relics);
+        var leftRelic = RelicSlots(a, 0, relics, inventory.RelicSlots, first.Relics);
         if (second != null) relics.AddChild(InventoryHeading("Relics", first.RelicCount, second.RelicCount, progress));
         yield return null;
-        var leftCard = CardSlots(leftOwner, 0, decks, inventory.CardSlots, first);
+        var leftCard = CardSlots(a, 0, decks, inventory.CardSlots, first);
         if (second != null) decks.AddChild(InventoryHeading("Deck", first.DeckCount, second.DeckCount));
         yield return null;
         Action<int>? rightRelic = null, rightCard = null;
         if (b != null && second != null)
         {
-            var rightOwner = Owner(b);
-            rightRelic = RelicSlots(b, rightOwner, 1, relics, inventory.RelicSlots, second.Relics);
+            rightRelic = RelicSlots(b, 1, relics, inventory.RelicSlots, second.Relics);
             yield return null;
-            rightCard = CardSlots(rightOwner, 1, decks, inventory.CardSlots, second);
+            rightCard = CardSlots(b, 1, decks, inventory.CardSlots, second);
             yield return null;
         }
         for (int i = 0; i < inventory.RelicSlots.Length; i++)
@@ -811,7 +852,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Player Owner(SavedRun run) => Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character), UnlockState.all, run.History.Players[0].Id);
 
-    private Action<int> RelicSlots(SavedRun run, Player owner, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.Copy[] saved)
+    private Action<int> RelicSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.Copy[] saved)
     {
         var column = InventoryColumn(row);
         var flow = new GridContainer { Name = $"RelicSlots{side}", Columns = 11 };
@@ -819,8 +860,14 @@ internal sealed partial class RunComparisonScreen
         flow.AddThemeConstantOverride("h_separation", 1);
         flow.AddThemeConstantOverride("v_separation", 0);
         column.AddChild(flow);
-        var models = saved.Select(c => RelicModel.FromSerializable(c.Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!)).ToList();
-        foreach (var model in models) model.Owner = owner;
+        // The relic inspector uses instance identity for previous/next navigation.
+        var occurrences = new Dictionary<JsonNode, int>();
+        var models = saved.Select(copy =>
+        {
+            int occurrence = occurrences.GetValueOrDefault(copy.Value);
+            occurrences[copy.Value] = occurrence + 1;
+            return run.Relic(copy, occurrence);
+        }).ToList();
         var ancientChoices = run.History.MapPointHistory.SelectMany((points, act) => points
             .Where(point => act > 0 && point.MapPointType == MegaCrit.Sts2.Core.Map.MapPointType.Ancient)
             .SelectMany(point => point.GetEntry(run.History.Players[0].Id).AncientChoices.Where(c => c.WasChosen)
@@ -830,7 +877,7 @@ internal sealed partial class RunComparisonScreen
         {
             var slot = slots[slotIndex];
             var frame = new PanelContainer { Name = $"RelicSlot{side}_{slotIndex}", CustomMinimumSize = new(72, 68) };
-            frame.AddThemeStyleboxOverride("panel", ItemStyle());
+            frame.AddThemeStyleboxOverride("panel", inventoryRest);
             flow.AddChild(frame);
             if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame, false); return; }
             var model = models[index];
@@ -853,7 +900,7 @@ internal sealed partial class RunComparisonScreen
             var ancientAct = ancientChoices.Where(c => c.TextKey == model.Id.Entry && c.Floor == model.FloorAddedToDeck)
                 .Select(c => (int?)c.Act).FirstOrDefault();
             var acquired = model.FloorAddedToDeck;
-            if (acquired == 0 && owner.Character.StartingRelics.Any(r => r.Id == model.Id)) acquired = 1;
+            if (acquired == 0 && run.InventoryOwner.Character.StartingRelics.Any(r => r.Id == model.Id)) acquired = 1;
             var item = new ItemNode(side, model.Id.ToString(), frame, saved[index].Lost is int loss ? [acquired, loss] : [acquired], ancientAct);
             items.Add(item);
             holder.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => HighlightItem(item)));
@@ -863,7 +910,7 @@ internal sealed partial class RunComparisonScreen
         };
     }
 
-    private Action<int> CardSlots(Player owner, int side, HBoxContainer row, RunComparisonInventory.CardSlot[] slots, RunComparisonInventory.Side inventory)
+    private Action<int> CardSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.CardSlot[] slots, RunComparisonInventory.Side inventory)
     {
         var column = InventoryColumn(row);
         var grid = new GridContainer { Name = $"CardSlots{side}", Columns = 3 };
@@ -877,10 +924,7 @@ internal sealed partial class RunComparisonScreen
         {
             var indices = side == 0 ? slot.A : slot.B;
             if (indices.Length == 0) continue;
-            var card = inventory.Cards[indices[0]].Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
-            var model = CardModel.FromSerializable(card);
-            model.Owner = owner;
-            models.Add(model);
+            models.Add(run.Card(inventory.Cards[indices[0]]));
         }
         var nextModel = 0;
         return slotIndex =>
@@ -892,7 +936,7 @@ internal sealed partial class RunComparisonScreen
                 CustomMinimumSize = new(270, 40),
                 SizeFlagsHorizontal = right.Selected == SingleRun ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ExpandFill
             };
-            frame.AddThemeStyleboxOverride("panel", ItemStyle());
+            frame.AddThemeStyleboxOverride("panel", inventoryRest);
             grid.AddChild(frame);
             var indices = side == 0 ? slot.A : slot.B;
             if (indices.Length == 0) { EmptySlot(frame, true); return; }
@@ -1007,7 +1051,7 @@ internal sealed partial class RunComparisonScreen
 
     private void Highlight(ItemNode item)
     {
-        item.Frame.AddThemeStyleboxOverride("panel", ItemStyle(item.Side == 0 ? LeftOutline : RightOutline));
+        item.Frame.AddThemeStyleboxOverride("panel", item.Side == 0 ? inventoryLeft : inventoryRight);
         litItems.Add(item);
     }
 
@@ -1019,7 +1063,7 @@ internal sealed partial class RunComparisonScreen
         {
             node.Unhighlight();
         }
-        foreach (var item in litItems) item.Frame.AddThemeStyleboxOverride("panel", ItemStyle());
+        foreach (var item in litItems) item.Frame.AddThemeStyleboxOverride("panel", inventoryRest);
         litNodes.Clear();
         litItems.Clear();
     }
@@ -1142,6 +1186,8 @@ internal sealed partial class RunComparisonScreen
         image.LoadSvgFromString($"<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><g fill='none' stroke='#dfbb72' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>");
         return ImageTexture.CreateFromImage(image);
     }
+
+    private readonly StyleBoxFlat inventoryRest = ItemStyle(), inventoryLeft = ItemStyle(LeftOutline), inventoryRight = ItemStyle(RightOutline);
 
     private static StyleBoxFlat ItemStyle(Color? edge = null) => new()
     {

@@ -173,6 +173,11 @@ public static partial class Probe
             await Tree.ToSignal(Tree.CreateTimer(2.1), SceneTreeTimer.SignalName.Timeout);
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
+            if (scenario is "timing-standard" or "timing-entry")
+            {
+                await CheckComparisonTiming(files, scenario == "timing-entry");
+                return;
+            }
             if (scenario?.StartsWith("discovery-", StringComparison.Ordinal) == true)
             {
                 await CheckDiscovery(scenario, files.Length);

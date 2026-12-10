@@ -29,7 +29,31 @@ internal static class RunComparisonOffer
         }
 
         var result = (string)action["result"]!;
-        int? acquired = result is "success" or "bought" or "combat_reward" ? (int)action["order"]! : null;
+        int? acquired = Acquired(result) ? (int)action["order"]! : null;
         return new(result, acquired, (int?)action["paid"]);
+    }
+
+    private static bool Acquired(string? result) => result is "success" or "bought" or "combat_reward";
+
+    // Same latest non-failed stock action as ForItem, read in bulk for the inventory index.
+    internal static IEnumerable<(int Position, int Order)> AcquiredItems(JsonObject offer)
+    {
+        if (offer["actions"] is not JsonArray { Count: > 0 } actions) yield break;
+        var latest = new (int? Order, bool Taken)[offer["items"]!.AsArray().Count];
+        foreach (var action in actions.OfType<JsonObject>())
+        {
+            var result = (string?)action["result"];
+            if (result == "failed" && IsStock(offer)) continue;
+            var order = (int)action["order"]!;
+            var taken = Acquired(result);
+            foreach (var item in action["items"]!.AsArray())
+            {
+                int position = (int)item!;
+                if ((uint)position < latest.Length && (latest[position].Order == null || order > latest[position].Order))
+                    latest[position] = (order, taken);
+            }
+        }
+        for (int position = 0; position < latest.Length; position++)
+            if (latest[position] is (int order, true)) yield return (position, order);
     }
 }

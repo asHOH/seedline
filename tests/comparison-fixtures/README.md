@@ -34,3 +34,8 @@ Pass `-Scenario <name>` (and matching `-FixtureDir` when needed). [check-compari
 - **Act maps:** `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers`.
 - **Live map & replay:** `replay-entry`, `live-map`, `live-landmarks`, `live-map-act2`, `live-route-colors`, `live-grant`, `live-shop`, `live-partner-*`, `blocked-replay`, `run-end-*`.
 - **Perf & other:** `discovery-*`, `large-profile`, `sweep`, `seeded-opt-out`.
+
+### Comparison timing
+
+- `timing-standard` measures first open, cached reopen and swap. Use `-Scenario timing-entry -FixtureDir tests/comparison-fixtures/entry-inventory/histories` for first and repeat visits to floor 45. Compare callback and complete-draw times on the same renderer.
+- Run `MeasureFreshFinalOnStandardPair` in Release with `-showLiveOutput` for fresh versus indexed alignment.
