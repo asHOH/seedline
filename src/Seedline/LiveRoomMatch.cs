@@ -30,19 +30,11 @@ internal sealed class LiveRoomMatch
 
     internal static LiveRoomMatch FromHistory(JsonObject run, JsonObject? data, int act)
     {
-        var acts = run["map_point_history"] as JsonArray;
-        if (acts == null || act < 0 || act >= acts.Count || acts[act] is not JsonArray actPoints)
-            return new(act, 0, 1, null, [], data);
-        var firstFloor = 1;
-        JsonNode? previous = null;
-        for (var i = 0; i < act; i++)
-        {
-            if (acts[i] is not JsonArray prior) return new(act, 0, 1, null, [], data);
-            firstFloor += prior.Count;
-            if (prior.Count > 0) previous = prior[^1];
-        }
-        var ascension = run["ascension"] is JsonValue value && value.TryGetValue<int>(out var level) ? level : 0;
-        return new(act, ascension, firstFloor, previous, actPoints, data);
+        var acts = run["map_point_history"]!.AsArray();
+        var prior = acts.Take(act).Cast<JsonArray>().ToArray();
+        var firstFloor = prior.Sum(points => points.Count) + 1;
+        var previous = prior.LastOrDefault(points => points.Count > 0)?.Last();
+        return new(act, (int)run["ascension"]!, firstFloor, previous, acts[act]!.AsArray(), data);
     }
 
     internal bool Matches(int index, LiveRoomMatch other, int otherIndex)

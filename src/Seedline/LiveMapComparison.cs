@@ -352,15 +352,11 @@ internal sealed partial class LiveMapComparison : Control
         if (!comparisonEnabled || partner == null) return;
         var points = map.GetNode<Control>("TheMap/Points");
         var nodes = points.GetChildren().OfType<NMapPoint>().Where(p => !p.IsQueuedForDeletion()).ToDictionary(p => p.Point.coord);
-        var currentPoints = act < run.MapPointHistory.Count ? run.MapPointHistory[act] : [];
+        var pointCount = run.MapPointHistory.ElementAtOrDefault(act)?.Count ?? 0;
         foreach (var coord in run.VisitedMapCoords)
         {
-            if (coord != run.CurrentMapCoord && nodes.TryGetValue(coord, out var node) &&
-                run.GetHistoryEntryFor(new MapLocation(coord, act)) is { } entry)
-            {
-                for (var i = 0; i < currentPoints.Count; i++)
-                    if (ReferenceEquals(currentPoints[i], entry)) { visits[node] = (i, -1); break; }
-            }
+            if (coord != run.CurrentMapCoord && coord.row >= 0 && coord.row < pointCount && nodes.TryGetValue(coord, out var node))
+                visits[node] = (coord.row, -1);
         }
         if (partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id || act >= partner.History.MapPointHistory.Count) return;
         var partnerPoints = partner.History.MapPointHistory[act];

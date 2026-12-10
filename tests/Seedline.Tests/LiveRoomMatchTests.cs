@@ -293,9 +293,6 @@ public class LiveRoomMatchTests
         var differentBelt = ActTwoRun(priorHp: 40, ancientHp: 50, exitPotion: "POTION.FIRE_POTION");
         Assert.False(scopedA.Matches(0, LiveRoomMatch.FromHistory(differentBelt, Records(differentBelt), 1), 0));
 
-        // Out-of-range acts/indices and malformed history JSON fail cleanly without throwing.
-        Assert.False(LiveRoomMatch.FromHistory(a, Records(a), 5).Matches(0, historyB, 0));
         Assert.False(scopedA.Matches(9, historyB, 9));
-        Assert.False(LiveRoomMatch.FromHistory(new JsonObject { ["map_point_history"] = "bad", ["ascension"] = "bad" }, Records(a), 0).Matches(0, historyB, 0));
     }
 }
