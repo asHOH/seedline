@@ -4,39 +4,32 @@
 
 ## Partner selection
 
-Open the selected run without waiting for the whole history list. Search newest first and show the first eligible partner, or stay in single-run inspection if none matches. Once the player inspects a floor, scrolls or opens a selector, keep their view in place. The selectors load the remaining runs on demand. Switching to **Single run** retains the left run.
+- **Incremental loading:** Open the selected run without waiting for the full history list. Search newest first for the first eligible partner, or stay in single-run inspection if none matches. Once the player inspects a floor, scrolls, or opens a selector, keep their view in place. Selectors load remaining runs on demand; switching to **Single run** keeps the left run.
+- **Floor-1 exclusion:** Runs ending on floor 1 have no **Inspect / compare** action and cannot be selected in history selectors or as live map partners. **Play again** follows its usual rules.
+- **Eligibility:** Require two single-player Seedline runs with matching seed, character, custom modifier settings, and Ascension group (`A0`, `A1–6`, `A7–10`). Standard and Dread can pair (selectors label Dread and leave Standard unmarked); exclude Daily and Blitz.
+- **Build and version checks:** Compare played game builds by version **and commit**. Any known conflict within or between runs rejects the pair even when other evidence is missing. Main-menu abandonment adds no played build. Incomplete evidence shows a warning instead of a shared version; differing Seedline versions show a separate warning, not rejection. Report exact Ascension separately when it differs.
+- **Date formatting:** Show years when a selected run started in a prior year at least 11 months before today. Both selected dates share the same format; each dropdown applies the rule to its own rows, including the map's partner picker.
 
-A run ending on floor 1 has no **Inspect / compare** action and cannot be selected in either history selector or as a live map partner. **Play again** remains available under its usual rules.
+## Live map comparison
 
-Show years when a selected run started in a previous year and its local date is at least 11 months before today. Both selected dates use the same format. Each dropdown applies the rule to its own rows, including the map's partner picker.
-
-Require two single-player Seedline runs with matching seed, character, custom modifier settings and Ascension group (A0, A1–6, A7–10). Standard and Dread can pair; exclude Daily and Blitz. Compare played game builds by version **and commit**. A known conflict within or between runs rules out the pair even if other evidence is missing. Main-menu abandonment adds no played build. Incomplete evidence warrants a warning instead of a shared version; different Seedline versions warrant a separate warning, not rejection. Report exact Ascension separately when it differs. Run selectors label Dread runs and leave Standard unmarked.
-
-## Live map prototype
-
-In run history, **Play again** starts a fresh run with the selected history's seed, character, acts, mode, Ascension and modifiers. The replay follows vanilla Custom Run progression rules. A replay starts with the selected history as its **Partner**, even if it is older than the ten most recent runs. Replaying a floor-1 history starts with **Compare** off and no partner. Finish an existing single-player run before playing again.
-
-If you enter a seed yourself or replay a floor-1 history, turn on **Compare** below the map legend to choose a matching partner from your ten most recent runs. Turning it off removes the overlay. Turning it back on restores the selected partner and route setting, including after continuing on the same device.
-
-If **Compare** is on when you win or lose and neither run ended on floor 1, **Compare** beside the return button opens the finished run alongside your selected partner. **Back** returns to the victory or defeat screen.
-
-Discs behind the room icons mark the partner's visits. A green disc means both runs finished the same node with matching recorded encounters, offers, decisions and net changes to HP, max HP, gold and the potion belt. Starting totals, timing, combat length and intermediate damage or healing do not need to match. Using or discarding a potion still counts. An extra unchosen Lasting Candy card alone does not break a match. At a regular shop, compare the visit number, purchases, prices paid and removal targets, not unbought stock. Other discs stay blue, including when the records are incomplete. Connecting lines stay blue. A dashed Winged Boots jump leaves horizontally and curves into its destination vertically. Vanilla's path and travel controls stay active.
-
-By default, show only partner visits below the current row. **Full route** includes the rest of the recorded route in this act. Hover a room the current run has left or a visible partner visit to see that run's panel. At a node both runs already left, show their panels together, including different resolutions of the same `?`.
-
-On different Act 2 layouts, draw the remaining partner rooms in a hoverable column along the parchment's right edge. With Golden Compass on one side, share only the Ancient and opening fight. With normal versus Spoils, use up to five floors including the Ancient, stopping at the first missing position, different map marker or missing incoming path, regardless of the player's route. Never rejoin after the split. Align the bosses at the same height and space the final five Compass floors evenly over the last three ordinary floor positions before the boss.
+- **Play again:** From Run History, starts a fresh run with the selected history's seed, character, acts, mode, Ascension, and modifiers, following vanilla Custom Run progression rules. Requires no active single-player run. Starts with the selected history as **Partner**, even if older than the ten most recent runs; floor-1 replays start with **Compare** off and no partner.
+- **Compare toggle:** For manual seeds or floor-1 replays, turn on **Compare** below the map legend to choose a matching partner from the ten most recent runs. Turning it off removes the overlay; turning it back on restores the partner and route setting, including after continuing on the same device.
+- **Run-end comparison:** If **Compare** is on at victory or defeat and neither run ended on floor 1, **Compare** beside the return button opens the comparison view; **Back** returns to the result screen.
+- **Route markers and matching:**
+  - Discs behind room icons mark partner visits. **Green** means both runs finished the same node with matching encounters, offers, decisions, and net changes to HP, max HP, gold, and potion belt. Starting totals, timing, combat length, intermediate damage/healing, and an extra unchosen Lasting Candy card need not match; using or discarding a potion counts. Regular shops compare visit number, purchases, prices paid, and removal targets, not unbought stock. Other or incomplete nodes stay **blue**; connecting lines stay blue.
+  - Winged Boots jumps render as dashed curves; vanilla path and travel controls stay active.
+  - By default show only partner visits below the current row; **Full route** includes the rest of the act. Hovering a room the current run has left or a visible partner visit shows its panel (both panels together when both runs left the node, including different `?` resolutions).
+- **Different Act 2 layouts:** Draw remaining partner rooms in a hoverable right-edge column, aligned at the boss without rejoining after the split. With Golden Compass on one side, share only the Ancient and opening fight. With normal versus Spoils, share up to five floors including the Ancient, stopping at the first missing position, different map marker, or missing incoming path regardless of the player's route.
 
 ## Route correspondence
 
-Hover an act title to see its map. Gold marks rooms and paths taken only by the left run, blue marks the right run’s, and green marks those taken by both. Room icons keep their original colors and sit on borderless discs in their route color when visited. Different layouts appear side by side. When only one run takes Golden Compass, its map uses 30% of the ordinary width. The map’s quest marker identifies the Spoils chest and Fur Coat fights, including unvisited rooms when their positions are known. If the layout cannot be reconstructed, show only recorded visits. Visits without recorded coordinates appear in a separate column.
-
-Merge matching positions and types, as well as Ancient, pre-boss campfire and boss anchors. Different outcomes of one `?` share a position, not a room. When only one run uses Spoils Map, keep non-anchors separate. Golden Compass adds two Act 2 positions **before** the shared campfire, without shifting the other run's route. Give A10's second Act 3 boss its own column. Stop each route at its recorded end.
-
-Trace acquisitions and losses in both directions. Hovering a room also highlights cards upgraded there. Show recorded Winged Boots uses on the incoming edge, merging two uses only when both endpoints are shared. At a shared node consider both histories. Suppress ambiguous matches and those already shared there.
+- **Act map previews:** Hover an act title to preview its map. Gold marks left-only rooms/paths, blue marks right-only, and green marks shared ones. Different layouts appear side by side (Golden Compass uses a narrower map beside an ordinary layout). Quest markers identify Spoils chest and Fur Coat fights, including known unvisited rooms. If a layout cannot be reconstructed, show recorded visits only; visits without coordinates appear in a separate column.
+- **Node alignment:** Merge matching positions and types, plus Ancient, pre-boss campfire, and boss anchors. Different `?` outcomes share a position, not a room. Keep non-anchors separate when only one run uses Spoils Map. Golden Compass adds two Act 2 positions **before** the shared campfire without shifting the other route. Give A10's second Act 3 boss its own column. Stop each route at its recorded end.
+- **Highlighting:** Trace acquisitions and losses in both directions; hovering a room also highlights cards upgraded there. Show Winged Boots uses on the incoming edge, merging only when both endpoints are shared. Consider both histories at a shared node; suppress ambiguous matches and matches already shared there.
 
 | Cross-run highlight | Match by |
 |---|---|
-| Card reward | Offer address regardless of choice. A card recovered from Thieving Hopper retains its acquisition floor but does not match the original offer again. |
+| Card reward | Offer address regardless of choice. Cards recovered from Thieving Hopper retain their acquisition floor without rematching the original offer. |
 | Shop | Visit number across all acts, including `?` shops. |
 | Event | Event identity. |
 | Nonempty chest | Chest ordinal. |
@@ -45,24 +38,25 @@ Trace acquisitions and losses in both directions. Hovering a room also highlight
 
 ## Inventories
 
-An aligned position selects both **entry** inventories before room effects. Show both floor numbers if different. A trailing abandonment checkpoint can supply inventories and a belt, never a map visit. If no rooms were visited, show it above the inventory. Missing checkpoints stay unknown. If one timeline is unreadable, omit its checkpoint inventories but retain its vanilla final inventory.
-
-- Preserve relic acquisition order. Align as many identical relics as possible, then match remaining choices by offer address. Shop matches require the same stock position. Unknown provenance cannot establish an address match.
-- Keep deck order and stack equivalent cards at their first position, even when offer matches conflict. Preserve upgrades, enchantments, saved properties and persistent relic counters. Count relic-held cards only inside the relic.
-- Totals count survivors. Show losses starting at the entry **after** removal. Count lost copies beside surviving stacks, including transformed originals but not returned stolen cards. Hiding final HP, gold, potions and category counts removes no saved data.
+- Selecting an aligned position shows both **entry** inventories before room effects (showing both floor numbers if different). A trailing abandonment checkpoint can supply inventories and a belt, never a map visit; show it above the inventory if no rooms were visited. Missing checkpoints stay unknown; if one timeline is unreadable, fall back to its vanilla final inventory.
+- **Relics:** Preserve acquisition order, align identical relics first, then match remaining choices by offer address. Shop matches require the same stock position; unknown provenance cannot match.
+- **Deck:** Keep deck order and stack equivalent cards at their first position, even when offer matches conflict. Preserve upgrades, enchantments, saved properties, and persistent relic counters. Count relic-held cards inside the relic only.
+- **Losses and totals:** Totals count survivors. Show losses starting at the entry **after** removal beside surviving stacks, including transformed originals but not returned stolen cards. Hiding final HP, gold, potions, or category counts removes no saved data.
 
 ## Room evidence
 
-Show the floor number in red where a run ended in defeat, both in the room header and beside the run outcome.
+Show the defeat floor number in red in both the room header and run outcome.
 
-**HP and gold.** Start Neow after the initial heal. In combat or when values change, show entry, signed changes and exit. Right-align entry and exit totals for current HP, max HP and gold. Center the signed changes beneath their respective columns. At exit, show only the HP values that differ from entry, with a slash only when both changed. Equal damage and healing remain visible in the changes row. Omit unchanged exit gold when only HP changes. Outside combat show unchanged totals once. Omit zero HP changes. Preserve hit and heal order, including healing-only turns. For older histories, keep room-only healing separate from turn losses. Use starting monsters, not later spawns.
+- **HP and gold:** Start Neow after the initial heal. In combat or when values change, show entry, signed changes, and changed exit totals (omit unchanged exit values and zero HP changes; keep equal damage and healing visible in the changes row; show unchanged totals once outside combat). Preserve hit/heal order, including healing-only turns; on older histories keep room-only healing separate from turn losses. Show starting monsters only.
+- **Potions:** Repeat entry and victory belts when capacity, contents, or slot order changed, or a combat use/grant occurred. Show combat uses and successful combat grants between them without altering snapshots or reward rows. Without phase records, move only uses supported by net loss out of floor actions. Exclude post-combat Architect uses at final victory.
+- **Time and reloads:** Pick one timeline per run (recorded ms → tenths → vanilla seconds; no per-floor fallback). Measure entry to next entry, or run end on the last visited floor; split combat at victory (remainder covers rewards and map choice; none after final victory), displaying at most tenths. Omit intervals missing a boundary. Combine combat entry and victory reloads after the turn count; elsewhere show nonzero counts at their checkpoint; unlocated reloads count toward the run total only.
+- **Choices and rewards:**
+  - Show event and campfire choices before rewards, preserving native choices absent from offers. Keep menu order and distinguish chosen, skipped, unresolved, rerolled, and alternative rewards. Hide forced pages; Slippery Bridge and Endless Conveyor omit Hold On / Leave, and Colossal Flower shows chosen steps only. Without a recorded menu, reconstruct only fixed initial choices, never conditional options.
+  - Pair Relic Trader's outgoing and offered relics in menu order. Treat Future of Potions payment as a trade, not a discard. Show initial shop shelves and unused removal separately from Courier restocks, and show successful purchases only.
+- **Selection styling:** Acquired potions stay in the item rewards row before card offers; Courier replacements share a separate row. Taken cards, relics, and potions use a green outline; skipped cards sit centered at 90% size with a gray cross and no outline; skipped relics and potions use a red outline and gray cross.
 
-**Potions.** Repeat entry and victory belts if capacity, contents or slot order changed, or a combat use or grant occurred. Between them show combat uses and successful combat grants, without changing the snapshots or removing potions from rewards. Without phase records, move only uses supported by net loss of that potion out of floor actions. Exclude post-combat Architect uses at final victory.
+## Localization and known gaps
 
-**Time and reloads.** Choose one timeline per run, preferring recorded milliseconds, then tenths, then vanilla seconds. Measure entry to next entry, or run end on the last visited floor. Split combat time at victory; the remainder includes rewards and map choice. No remainder follows final victory. Display at most tenths. If the selected timeline lacks a boundary, omit the interval. Per-floor fallback to coarser timestamps is out of scope. Combine combat entry and victory reloads after the turn count. Elsewhere show nonzero counts at their checkpoint. Unlocated reloads count only toward the run total.
+Comparison and single-run inspection follow the game's Simplified or Traditional Chinese setting. Reward-difference explanations, controller navigation, and non-standard aspect ratios remain deferred.
 
-**Choices and rewards.** Preserve native choices absent from offers. Show event and campfire choices before rewards. Keep menu order and distinguish chosen, skipped and unresolved. Hide forced pages. Slippery Bridge and Endless Conveyor show successive offers without Hold On or Leave. Colossal Flower shows only chosen steps. Without a recorded menu, reconstruct only known fixed initial choices. Never infer conditional options.
-
-Keep rerolls and alternative rewards distinct from skips. Show Relic Trader's outgoing and offered relics as pairs in menu order. The Future of Potions payment is a trade, not a discard. Reconstruct initial shop shelves and unused removal separately from Courier restocks. Show successful purchases, not failed attempts.
-
-For presentation, see the [rendered checks](../tests/Seedline.ComparisonUi/Probe.cs) and [visual examples](../tests/comparison-fixtures/README.md).
+For rendered checks and manual inspection, see [Probe.cs](../tests/Seedline.ComparisonUi/Probe.cs) and [comparison fixtures](../tests/comparison-fixtures/README.md).
