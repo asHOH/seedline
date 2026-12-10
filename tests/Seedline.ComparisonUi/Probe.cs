@@ -577,8 +577,8 @@ public static partial class Probe
                 await Screenshot("chinese-room");
                 var saved = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
                     .Single(r => (int?)r["seedline_comparison"]?["reloads"] == 1);
-                var run = new RunComparisonScreen.SavedRun(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(saved.ToJsonString()).SaveData!, saved);
                 saved["seedline_comparison"]!["reload_locations"]!.AsArray().Add(new JsonArray(19, "victory", 2));
+                var run = new RunComparisonScreen.SavedRun(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(saved.ToJsonString()).SaveData!);
                 var combined = RunComparisonScreen.RoomPanel(run, 0, 1, 1, 800);
                 screen.AddChild(combined);
                 CheckCombatReloads(combined, "SL 3");
@@ -1529,7 +1529,7 @@ public static partial class Probe
             ["title"] = new JsonObject { ["key"] = prefix + "RED.title", ["table"] = "events" } });
         obs["event_menus"] = new JsonArray(new JsonObject { ["at"] = new JsonArray(0, 2, 0),
             ["options"] = new JsonArray(prefix + "GREEN", prefix + "RED", prefix + "GREEN"), ["chosen"] = 1 });
-        RunComparisonScreen.SavedRun Read() => new(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!, record);
+        RunComparisonScreen.SavedRun Read() => new(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!);
         var panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
         screen.AddChild(panel); await Delay(.2);
         var labels = Descendants(panel).OfType<Label>().Select(l => l.Text).ToArray();
@@ -1592,6 +1592,16 @@ public static partial class Probe
         var roomHeal = Descendants(panel).OfType<Label>().Single(l => l.Text == "Room healing");
         Check(roomHeal.GetParent().GetChild<Label>(1).Text == "+2", "room healing excludes the six HP already shown on turns");
         panel.QueueFree();
+        var location = generated["at"]!.DeepClone();
+        generated["at"] = new JsonArray(0);
+        var fallback = Read();
+        panel = RunComparisonScreen.RoomPanel(fallback, 0, 0, 7, 800);
+        screen.AddChild(panel);
+        Check(fallback.Records == null && !fallback.Json.ContainsKey(RunHistoryLabels.ComparisonName) &&
+            RunHistoryLabels.IsSeedline(fallback.History) && Descendants(panel).Any(c => c.Name == "RoomHeader"),
+            "an invalid offer location drops only comparison records and the vanilla floor remains inspectable");
+        panel.QueueFree();
+        generated["at"] = location;
         record["map_point_history"] = new JsonArray();
         obs["potion_belts"] = JsonNode.Parse("""[[1,"entry",[null,"POTION.BLOCK_POTION"]]]""");
         obs["winged_boots_floors"] = new JsonArray(2);
@@ -1974,10 +1984,9 @@ public static partial class Probe
     private static async Task CheckRareRoomContents(Control screen, JsonObject record)
     {
         // Synthetic outcomes on copies of actual offers. Never rewrite the saved history.
-        var data = record.DeepClone().AsObject();
         var history = JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!;
-        var run = new RunComparisonScreen.SavedRun(history, data);
-        var offers = data["seedline_comparison"]!["offers"]!.AsArray();
+        var run = new RunComparisonScreen.SavedRun(history);
+        var offers = run.Records!["offers"]!.AsArray();
         var original = offers.OfType<JsonObject>().First(o => (string?)o["kind"] == "reward" && (string?)o["items"]![0]!["type"] == "card");
         original["state"] = "rerolled";
         original["actions"] = new JsonArray();

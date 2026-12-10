@@ -96,6 +96,19 @@ public static partial class Checks
             "the existing history manager restores the marker and original seed");
         Assert(JsonNode.DeepEquals(JsonNode.Parse(JsonSerializationUtility.ToJson(loaded))![RunHistoryLabels.ComparisonName], comparison),
             "history serializer round-trips comparison records");
+        using var document = JsonDocument.Parse(json);
+        var original = document.RootElement.GetProperty(RunHistoryLabels.ComparisonName).GetRawText();
+        RunHistory WithComparison(string record) => JsonSerializationUtility.FromJson<RunHistory>(json.Replace(original, record, StringComparison.Ordinal)).SaveData!;
+        foreach (var invalid in new[] { "[]", """{"schema_version":1,"schema_version":1}""" })
+        {
+            var fallback = WithComparison(invalid);
+            Assert(RunHistoryLabels.IsSeedline(fallback) && fallback.Seed == history.Seed && RunHistoryLabels.ComparisonRecords(fallback) == null,
+                "an unreadable optional comparison does not prevent loading the marked history");
+        }
+        var future = WithComparison("""{"schema_version":2,"extra":true}""");
+        Assert(new RunComparisonScreen.SavedRun(future).Records == null &&
+            (bool?)JsonNode.Parse(JsonSerializationUtility.ToJson(future))![RunHistoryLabels.ComparisonName]!["extra"] == true,
+            "unknown comparison schemas round-trip without being displayed");
         manager.SaveHistory(ordinary);
         Assert(store.ReadFile(path) == JsonSerializationUtility.ToJson(ordinary),
             "non-Seedline history export remains byte-for-byte vanilla");

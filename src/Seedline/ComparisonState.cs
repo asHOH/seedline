@@ -186,9 +186,17 @@ internal sealed class ComparisonState
 
     internal static ComparisonState Read(JsonElement element)
     {
+        if (JsonNode.Parse(element.GetRawText()) is not JsonObject root)
+            throw new InvalidDataException("Expected comparison records.");
+        ValidateRecords(root);
+        if (root.TryGetPropertyValue("inventories", out var inventory)) CheckpointInventories.Validate(inventory);
+        return new(root);
+    }
+
+    internal static void ValidateRecords(JsonObject root)
+    {
         try
         {
-            var root = JsonNode.Parse(element.GetRawText())!.AsObject();
             if (root["schema_version"]?.GetValue<int>() != SchemaVersion || root["complete"] is null ||
                 root["environments"] is not JsonArray environments || root["map_coords"] is not JsonArray coords ||
                 root["offers"] is not JsonArray offers)
@@ -225,7 +233,7 @@ internal sealed class ComparisonState
                     }
             if (root.TryGetPropertyValue("elapsed_ms", out var elapsed) && !IsTime(elapsed))
                 throw new InvalidDataException("Invalid comparison clock.");
-            foreach (var field in new[] { "floor_times", "floor_times_ms" })
+            foreach (var field in new[] { "floor_times", "floor_times_ms", "floor_times_ds" })
             {
                 if (!root.TryGetPropertyValue(field, out var times)) continue;
                 if (times is not JsonArray floors || floors.All(t => t is null) || floors.Any(t => t != null && !IsTime(t) &&
@@ -245,7 +253,6 @@ internal sealed class ComparisonState
                 }
             }
             for (var index = 0; index < offers.Count; index++) ValidateOffer(offers[index], index);
-            if (root.TryGetPropertyValue("inventories", out var inventory)) CheckpointInventories.Validate(inventory);
             if (root.TryGetPropertyValue("event_menus", out var menus))
             {
                 if (menus is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected event menus.");
@@ -306,7 +313,6 @@ internal sealed class ComparisonState
                         !locations.Add((row[0]!.GetValue<int>(), row[1]!.GetValue<string>())))
                         throw new InvalidDataException("Invalid reload location.");
             }
-            return new(root);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or NullReferenceException or FormatException)
         {
@@ -317,6 +323,23 @@ internal sealed class ComparisonState
     private static bool IsTime(JsonNode? node) => node is JsonValue value && value.TryGetValue<long>(out _);
     private static bool IsCheckpointKind(JsonNode? node) => node?.GetValue<string>() is "entry" or "victory" or "ancient";
     private static bool IsName(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var name) && !string.IsNullOrEmpty(name);
+
+    private static bool IsModel(JsonNode? node, string prefix) =>
+        node is JsonObject model && model["id"]?.GetValue<string>() is { } id &&
+        id.StartsWith(prefix, StringComparison.Ordinal) && id.Length > prefix.Length && id.IndexOf('.', prefix.Length) < 0;
+
+    private static bool ValidItem(JsonObject item) => item.TryGetPropertyValue("value", out var value) &&
+        item["type"]?.GetValue<string>() switch
+        {
+            "card" => IsModel(value, "CARD."),
+            "removal" => value == null || IsModel(value, "CARD."),
+            "relic" => IsModel(value, "RELIC."),
+            "potion" => IsModel(value, "POTION."),
+            "option" => value is JsonObject option && IsName(option["option_id"]) &&
+                (option["relic"] == null || IsModel(option["relic"], "RELIC.")),
+            "gold" => value is JsonValue gold && gold.TryGetValue<int>(out _),
+            _ => false
+        };
 
     internal static void ValidateOffer(JsonNode? node, int index)
     {
@@ -329,12 +352,13 @@ internal sealed class ComparisonState
         if (offer["at"] is { } at && (at.AsArray().Count != 3 || at.AsArray().Any(v => v!.GetValue<int>() < 0)))
             throw new InvalidDataException("Invalid comparison location.");
         foreach (var item in items)
-            if (item is not JsonObject value || !value.ContainsKey("value") ||
-                value["type"]?.GetValue<string>() is not ("card" or "relic" or "potion" or "gold" or "option" or "removal"))
+            if (item is not JsonObject value || !ValidItem(value))
                 throw new InvalidDataException("Invalid comparison item.");
+        bool ItemIndices(JsonNode? list) => list is JsonArray indices && indices.All(v => (uint)v!.GetValue<int>() < items.Count);
+        if (offer.TryGetPropertyValue("bundles", out var bundles) && (bundles is not JsonArray groups || !groups.All(ItemIndices)))
+            throw new InvalidDataException("Invalid comparison bundle.");
         foreach (var action in actions)
-            if (action is not JsonObject || action["order"]!.GetValue<int>() < 0 || action["items"] is not JsonArray selected ||
-                selected.Any(v => v!.GetValue<int>() < 0 || v.GetValue<int>() >= items.Count) ||
+            if (action is not JsonObject || action["order"]!.GetValue<int>() < 0 || !ItemIndices(action["items"]) ||
                 action["result"]?.GetValue<string>() is not ("success" or "skipped" or "failed" or "bought" or "combat_reward"))
                 throw new InvalidDataException("Invalid comparison action.");
         if (offer["parent"] is { } parent && (parent["offer"]!.GetValue<int>() < 0 || parent["offer"]!.GetValue<int>() >= index))

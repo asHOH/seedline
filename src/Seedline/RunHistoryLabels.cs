@@ -95,17 +95,31 @@ internal static class RunHistoryLabels
             };
             property.ShouldSerialize = (_, value) => value is true;
             __result.Properties.Add(property);
-            var comparison = __result.CreateJsonPropertyInfo(typeof(JsonObject), ComparisonName);
+            var comparison = __result.CreateJsonPropertyInfo(typeof(JsonNode), ComparisonName);
             comparison.Get = history => comparisons.TryGetValue((RunHistory)history, out var records) ? records : null;
             comparison.Set = (history, value) =>
             {
-                if (value is JsonObject records)
-                    comparisons.AddOrUpdate((RunHistory)history, (JsonObject)records.DeepClone());
+                if (value is JsonObject records && CanStore(records))
+                    comparisons.AddOrUpdate((RunHistory)history, records);
                 else
                     comparisons.Remove((RunHistory)history);
             };
             comparison.ShouldSerialize = (_, value) => value != null;
             __result.Properties.Add(comparison);
+        }
+
+        private static bool CanStore(JsonObject records)
+        {
+            try
+            {
+                // Preserve future schemas for serialization. Only known records reach comparison views.
+                if (!RunComparisonData.KnownSchema(records)) return true;
+                ComparisonState.ValidateRecords(records);
+                return (records["reloads"] == null || records["reloads"]!.GetValue<int>() >= 0) &&
+                    (records["run_id"] == null || Guid.TryParse(records["run_id"]!.GetValue<string>(), out _)) &&
+                    (records["run_time_ds"] == null || records["run_time_ds"]!.GetValue<long>() >= 0);
+            }
+            catch (Exception error) when (error is InvalidDataException or InvalidOperationException or FormatException or ArgumentException) { return false; }
         }
     }
 

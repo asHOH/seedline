@@ -33,13 +33,14 @@ namespace Seedline;
 // A read-only prototype built from the same interactive controls as vanilla history.
 internal sealed partial class RunComparisonScreen
 {
-    internal sealed class SavedRun(RunHistory history, JsonObject? json = null, JsonObject? liveRecords = null, string? file = null)
+    internal sealed class SavedRun(RunHistory history, JsonObject? liveRecords = null, string? file = null)
     {
+        private JsonObject? json;
         internal RunHistory History => history;
         internal LiveHistoryId HistoryId => LiveHistoryId.From(history.StartTime, file);
         internal bool Defeated => liveRecords == null && !history.Win && !history.WasAbandoned;
         internal JsonObject Json => json ??= DisplayHistory();
-        internal JsonObject? Records { get; } = (liveRecords ?? json?[RunHistoryLabels.ComparisonName] as JsonObject ??
+        internal JsonObject? Records { get; } = (liveRecords ??
             RunHistoryLabels.ComparisonRecords(history)) is { } records && RunComparisonData.KnownSchema(records) ? records : null;
         private JsonObject DisplayHistory()
         {
