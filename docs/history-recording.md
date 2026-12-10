@@ -52,7 +52,7 @@ Action = {
 }
 ```
 
-Omit absent `?` fields; preserve empty arrays; `null` only where shown; 0-based indices (`uint` ≥ 0); vanilla IDs and saved properties. Offer cards omit `floor_added_to_deck` and occurrence metadata (`entry` holds the address).
+Omit absent `?` fields; preserve empty arrays; `null` only where shown; 0-based indices (`uint` ≥ 0); vanilla IDs and saved properties. Offer cards omit `floor_added_to_deck`. Offer snapshots omit occurrence metadata, including on cards held by relics (`entry` holds the address).
 
 ## Recording invariants
 

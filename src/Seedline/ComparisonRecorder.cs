@@ -170,17 +170,12 @@ internal static class ComparisonRecorder
         {
             var save = card.ToSerializable();
             save.FloorAddedToDeck = null;
-            save.Props?.strings?.RemoveAll(p => p.name == CardOccurrences.SavedName);
-            var snapshot = JsonSerializer.SerializeToNode(save, JsonSerializationUtility.GetTypeInfo<MegaCrit.Sts2.Core.Saves.Runs.SerializableCard>())!.AsObject();
-            if (snapshot["props"] is JsonObject props)
-            {
-                foreach (var name in props.Where(p => p.Value is JsonArray { Count: 0 }).Select(p => p.Key).ToArray()) props.Remove(name);
-                if (props.Count == 0) snapshot.Remove("props");
-            }
-            return snapshot;
+            return InventoryProjection.Clean(JsonSerializer.SerializeToNode(save,
+                JsonSerializationUtility.GetTypeInfo<MegaCrit.Sts2.Core.Saves.Runs.SerializableCard>())!.AsObject());
         }
         if (model is RelicModel relic)
-            return JsonSerializer.SerializeToNode(relic.ToSerializable(), JsonSerializationUtility.GetTypeInfo<MegaCrit.Sts2.Core.Saves.Runs.SerializableRelic>())!.AsObject();
+            return InventoryProjection.Clean(JsonSerializer.SerializeToNode(relic.ToSerializable(),
+                JsonSerializationUtility.GetTypeInfo<MegaCrit.Sts2.Core.Saves.Runs.SerializableRelic>())!.AsObject());
         return JsonSerializer.SerializeToNode(((PotionModel)model).ToSerializable(0), JsonSerializationUtility.GetTypeInfo<MegaCrit.Sts2.Core.Saves.Runs.SerializablePotion>())!.AsObject();
     }
 

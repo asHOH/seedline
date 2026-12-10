@@ -331,6 +331,15 @@ public static partial class Checks
                 "comparison unchosen Ancient relic options retain their saved properties, including Sea Glass character");
             await MeasureComparisonFixture("ancient-with-sea-glass", run, measurements);
 
+            var archaic = (ArchaicTooth)ModelDb.Relic<ArchaicTooth>().ToMutable();
+            Assert(archaic.SetupForPlayer(player), "Orobas can offer Archaic Tooth for the starter deck");
+            var snapshotCards = ComparisonRecorder.Snapshot(archaic)["props"]!["cards"]!.AsArray();
+            var starter = snapshotCards.Single(c => (string?)c!["name"] == nameof(archaic.StarterCard))!["value"]!;
+            Assert((string?)starter["id"] == archaic.StarterCard!.Id!.ToString() &&
+                !snapshotCards.ToJsonString().Contains(CardOccurrences.SavedName, StringComparison.Ordinal) &&
+                archaic.StarterCard.Props!.strings!.Any(s => s.name == CardOccurrences.SavedName),
+                "Archaic Tooth's offer omits card occurrences without altering the playable relic");
+
             var storedCard = player.Deck.Cards[0];
             var tooth = (PaelsTooth)ModelDb.Relic<PaelsTooth>().ToMutable();
             player.AddRelicInternal(tooth);
