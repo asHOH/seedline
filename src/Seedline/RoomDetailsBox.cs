@@ -9,6 +9,7 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
     private static readonly StringName notificationCallback = nameof(_Notification);
     private Vector2? grabOffset;
     private bool moved;
+    private bool? onRight;
     internal bool IsGrabbed => grabOffset.HasValue;
 
     public RoomDetailsBox() => AddThemeConstantOverride("separation", 12);
@@ -20,8 +21,8 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
         {
             // Enter the upper room horizontally without passing through its lower partner.
             var rightSpace = GetViewportRect().Size.X - owner.End.X;
-            var onRight = Size.X + 12 <= rightSpace || rightSpace >= owner.Position.X;
-            anchor = new(onRight ? owner.End.X : owner.Position.X - Size.X, owner.Position.Y);
+            onRight ??= Math.Max(Size.X, GetCombinedMinimumSize().X) + 12 <= rightSpace || rightSpace >= owner.Position.X;
+            anchor = new(onRight.Value ? owner.End.X : owner.Position.X - Size.X, owner.Position.Y);
         }
         PositionInsideViewport(moved ? GlobalPosition : anchor);
     }

@@ -778,6 +778,19 @@ public static partial class Probe
                     "floor 46 clears the left upgrades and highlights the right run's two upgrades and acquired Stone Armor+");
                 await Finish(history); return;
             }
+            if (scenario == "wide-hp")
+            {
+                var (node, width) = await PositionWideHpRoom(screen);
+                await Hover(node, "hp-beside-node");
+                var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
+                Check(box.GlobalPosition.X >= node.GetGlobalRect().End.X - 1, "collapsed room opens to the right");
+                var toggle = box.FindChild("HpHistoryToggle", true, false) as Button;
+                var click = toggle!.GetGlobalRect().GetCenter();
+                Click(click); await Delay(.5);
+                Check(GodotObject.IsInstanceValid(box) && box.Size.X > width + 16 && box.GetGlobalRect().HasPoint(click),
+                    "expanding a wide HP row keeps the same tooltip under the pointer");
+                await Finish(history); return;
+            }
             if (scenario == "boots-branch")
             {
                 var map = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_6");

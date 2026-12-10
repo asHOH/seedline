@@ -90,6 +90,11 @@ public static partial class Probe
             picks.Single(p => p.Name == "LeftRun").Choose(left);
             await WaitForComparison(screen);
         }
+        if (scenario == "wide-hp")
+        {
+            var (node, _) = await PositionWideHpRoom(screen);
+            node.GrabFocus();
+        }
         if (scenario == "observations")
             Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
         if (scenario is "double-boss" or "defeat-floor")
@@ -98,5 +103,16 @@ public static partial class Probe
             Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover1_1_7").GetGlobalRect().GetCenter());
         Check(screen.IsVisibleInTree() && picks.All(p => !p.Menu.Visible), "manual inspection visible with both selectors closed");
         File.WriteAllText(Path.Combine(root, "inspection.ready"), $"{pairs} comparison seeds.");
+    }
+
+    private static async Task<(Control Node, float Width)> PositionWideHpRoom(Control screen)
+    {
+        var node = (Control)screen.FindChild("MapHover0_0_6", true, false);
+        node.GrabFocus(); await Delay(.5);
+        var width = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single().Size.X;
+        node.ReleaseFocus(); Move(new(20, 20)); await Delay(.5);
+        // Leave room on the right for the collapsed panel, but not the full HP row.
+        node.GetParentControl().GlobalPosition += Vector2.Right * (node.GetViewportRect().End.X - width - 16 - node.GetGlobalRect().End.X);
+        return (node, width);
     }
 }

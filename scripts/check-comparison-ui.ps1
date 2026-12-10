@@ -87,8 +87,18 @@ if ($Scenario -eq 'discovery-sparse') {
         $dread.start_time = 1796500000
         $dread | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir '1796500000.run')
     }
-} elseif ($Scenario -in 'boots-branch', 'live-map', 'live-landmarks', 'live-shop', 'live-grant') {
+} elseif ($Scenario -in 'boots-branch', 'wide-hp', 'live-map', 'live-landmarks', 'live-shop', 'live-grant') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-fixtures/boots-branch/1796588684.run') -Destination $historyDir
+    if ($Scenario -eq 'wide-hp') {
+        $path = Join-Path $historyDir '1796580527.run'
+        $history = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+        $fight = $history.seedline_comparison.combat_hp_loss.Where({ ($_.at -join ',') -eq '0,6,0' })[0]
+        $fight.hp_changes[1] = @(-1, 1) * 10 + @(-5)
+        $stats = $history.map_point_history[0][6].player_stats[0]
+        $stats.hp_healed += 10
+        $stats.damage_taken += 10
+        $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
+    }
     if ($Scenario -eq 'live-grant') {
         # Keep the floor's actual potion and belt changes, but supply the potion through Alchemize.
         foreach ($file in Get-ChildItem -LiteralPath $historyDir -Filter '*.run') {

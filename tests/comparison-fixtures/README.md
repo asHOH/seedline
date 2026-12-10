@@ -30,7 +30,7 @@ UI probes, manual inspection launcher, and recorded v0.114.0/a7b9a9c0 fixtures f
 
 Pass `-Scenario <name>` (and matching `-FixtureDir` when needed). [check-comparison-ui.ps1](../../scripts/check-comparison-ui.ps1) and [Probe.cs](../Seedline.ComparisonUi/Probe.cs) define all scenarios:
 
-- **History comparison & solo:** `standard`, `localized` (`natural-drift/histories`, `-Language zhs`), `boots-compass`, `double-boss`, `millisecond-replay`, `observations`, `entry-inventory`, `counter-pair`, `solo-*`, `run-years`, `build-warning`.
+- **History comparison & solo:** `standard`, `localized` (`natural-drift/histories`, `-Language zhs`), `boots-compass`, `double-boss`, `millisecond-replay`, `observations`, `wide-hp` (expand the elite’s HP history), `entry-inventory`, `counter-pair`, `solo-*`, `run-years`, `build-warning`.
 - **Act maps:** `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers`.
 - **Live map & replay:** `replay-entry`, `live-map`, `live-landmarks`, `live-map-act2`, `live-route-colors`, `live-grant`, `live-shop`, `live-partner-*`, `blocked-replay`, `run-end-*`.
 - **Perf & other:** `discovery-*`, `large-profile`, `sweep`, `seeded-opt-out`.
