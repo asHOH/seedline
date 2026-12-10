@@ -201,4 +201,13 @@ public class RunComparisonDataTests
         Assert.Empty(Problems(h, History()));
         Assert.Equal(before, h.ToJsonString());
     }
+
+    [Theory]
+    [InlineData(80, 0, 80)]
+    [InlineData(80, 1, 80)]
+    [InlineData(80, 2, 64)]
+    [InlineData(75, 2, 60)]
+    [InlineData(79, 10, 63)]
+    public void StartingHpAppliesWearyTravelerAtAscensionTwo(int maxHp, int ascension, int expected) =>
+        Assert.Equal(expected, RunComparisonData.StartingHp(maxHp, ascension));
 }

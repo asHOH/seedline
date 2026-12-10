@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.addons.mega_text;
 using static Seedline.NoticeText;
-using MegaCrit.Sts2.Core.Entities.Ascension;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Helpers;
@@ -386,8 +385,7 @@ internal sealed partial class RunComparisonScreen
         var hp = previous?.CurrentHp ?? stats.CurrentHp + stats.DamageTaken - healed;
         if (previous == null && point.Rooms.FirstOrDefault()?.ModelId?.Entry == "NEOW")
         {
-            // Neow sets HP to zero and heals to starting health before any choice.
-            hp = ascension >= (int)AscensionLevel.WearyTraveler ? maxHp * 8 / 10 : maxHp;
+            hp = RunComparisonData.StartingHp(maxHp, ascension);
             healed -= hp;
         }
         var lostGold = stats.GoldSpent + stats.GoldLost + stats.GoldStolen;

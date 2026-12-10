@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using MegaCrit.Sts2.Core.Entities.Ascension;
 
 namespace Seedline;
 
@@ -217,7 +216,7 @@ internal sealed class LiveRoomMatch
             if ((string?)room?["model_id"] == "EVENT.NEOW")
             {
                 int startingMax = N("max_hp") - deltaMax;
-                deltaHp = N("current_hp") - (ascension >= (int)AscensionLevel.WearyTraveler ? startingMax * 8 / 10 : startingMax);
+                deltaHp = N("current_hp") - RunComparisonData.StartingHp(startingMax, ascension);
             }
         }
         var decisions = new JsonObject { ["changes"] = new JsonArray(deltaHp, deltaMax, deltaGold) };

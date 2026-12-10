@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using MegaCrit.Sts2.Core.Entities.Ascension;
 
 namespace Seedline;
 
@@ -251,4 +252,8 @@ internal static class RunComparisonData
         else Span("floor", start, end);
         return spans;
     }
+
+    // Neow sets HP to zero and heals to starting health before any choice.
+    internal static int StartingHp(int startingMaxHp, int ascension) =>
+        ascension >= (int)AscensionLevel.WearyTraveler ? startingMaxHp * 8 / 10 : startingMaxHp;
 }
