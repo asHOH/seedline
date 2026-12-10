@@ -163,7 +163,6 @@ internal sealed partial class LiveMapComparison : Control
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         map.AddChild(picker.Menu);
         picker.Menu.MouseForcePassScrollEvents = false;
-        BindControllerSelect(picker);
         backdrop.GuiInput += input => picker.DismissOnBackdropClick(backdrop, input);
         picker.Pressed += () =>
         {
@@ -175,7 +174,6 @@ internal sealed partial class LiveMapComparison : Control
                 rows.Add(picker, saved, index, false, accent, note);
             }
             rows.Align();
-            foreach (var option in picker.Rows.GetChildren().Cast<Button>()) BindControllerSelect(option);
             backdrop.MoveToFront();
             backdrop.Show();
             picker.OpenMenu(Math.Min(map.Size.Y / 2, map.GetGlobalRect().End.Y - picker.GetGlobalRect().End.Y - 8), fitRows: true);
@@ -239,18 +237,6 @@ internal sealed partial class LiveMapComparison : Control
             }
             picker.CustomMinimumSize = new(0, details.GetCombinedMinimumSize().Y + 8);
         }
-    }
-
-    private static void BindControllerSelect(Button button)
-    {
-        button.GuiInput += input =>
-        {
-            if (input.IsActionReleased(MegaInput.select) && !input.IsAction("ui_accept"))
-            {
-                button.AcceptEvent();
-                button.EmitSignal(BaseButton.SignalName.Pressed);
-            }
-        };
     }
 
     private void InitializeHover()

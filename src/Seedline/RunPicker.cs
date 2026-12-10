@@ -2,7 +2,7 @@ using Godot;
 
 namespace Seedline;
 
-internal sealed partial class RunPicker : Button
+internal sealed partial class RunPicker : ComparisonButton
 {
     internal PanelContainer Menu { get; } = new() { Visible = false };
     internal ScrollContainer Scroll { get; } = new() { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -89,7 +89,7 @@ internal sealed partial class RunPicker : Button
 
     internal HBoxContainer AddOption(int index, string name, bool disabled, Color accent, Label? note = null)
     {
-        var option = new Button { AccessibilityName = name, Disabled = disabled, CustomMinimumSize = new(0, 38) };
+        var option = new ComparisonButton { AccessibilityName = name, Disabled = disabled, CustomMinimumSize = new(0, 38) };
         Rows.AddChild(option);
         if (index == Selected) selectedRow = option;
         var empty = new StyleBoxEmpty();

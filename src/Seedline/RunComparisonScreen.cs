@@ -411,7 +411,7 @@ internal sealed partial class RunComparisonScreen
         else
         {
             var floors = string.Join(" / ", new[] { selected.FloorA, selected.FloorB }.OfType<int>().Distinct());
-            var heading = new Godot.Button
+            var heading = new ComparisonButton
             {
                 Name = "InventoryFloor",
                 Text = floors,
@@ -1217,7 +1217,7 @@ internal sealed partial class RunComparisonScreen
 
     internal static Godot.Button Button(string text, string name)
     {
-        var button = new Godot.Button { Text = text, Name = name, CustomMinimumSize = new(150, 38), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+        var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
         StyleButton(button);
         return button;
     }

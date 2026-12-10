@@ -221,7 +221,7 @@ internal sealed partial class RunComparisonScreen
         if (rows.Length == 0 && roomHealing <= 0) return;
         var overlay = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         hpCell.AddChild(overlay);
-        var toggle = new Button
+        var toggle = new ComparisonButton
         {
             Name = "HpHistoryToggle",
             Icon = DisclosureClosedIcon,

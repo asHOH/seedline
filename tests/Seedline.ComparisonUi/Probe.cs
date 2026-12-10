@@ -325,6 +325,19 @@ public static partial class Probe
                 var first = primary.Selected;
                 var second = secondary.Selected;
                 Check(second >= 0 && second != first, "starts with a compatible pair");
+                void SelectWithController(Button control)
+                {
+                    control.GrabFocus();
+                    foreach (var down in new[] { true, false })
+                        PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
+                }
+                SelectWithController(secondary);
+                await WaitForComparison(screen);
+                Check(secondary.Menu.Visible, "remapped Select opens the focused history picker");
+                SelectWithController(secondary.Rows.GetChild<Button>(0));
+                await WaitForComparison(screen);
+                Check(!secondary.Menu.Visible && secondary.Selected == -1, "remapped Select activates a history picker row");
+                secondary.Choose(second); await WaitForComparison(screen);
                 var back = screen.GetNode<NBackButton>("CloseComparison");
                 var bounds = back.GetGlobalRect();
                 var actTwoBounds = ((Control)screen.FindChild("RouteAct1", true, false)).GetGlobalRect();
