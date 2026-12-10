@@ -7,6 +7,11 @@ if ($lines.Count -lt 2 -or $lines[0] -cne "# Seedline $version") {
     throw "Expected a '# Seedline $version' heading and release notes in $source."
 }
 $notes = foreach ($line in ($lines | Select-Object -Skip 1)) {
+    if ($line -match '^## (\S.*)$') {
+        ''
+        "[b]$($Matches[1])[/b]"
+        continue
+    }
     if ($line -notmatch '^- (\S.*)$') { throw "Expected one plain-text bullet per change in $source." }
     $Matches[1]
 }

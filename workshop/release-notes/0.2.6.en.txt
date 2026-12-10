@@ -1,0 +1,13 @@
+[b]v0.2.6[/b]
+
+Room healing no longer double-counts healing already listed on individual combat turns.
+When a transformed card is upgraded as it enters your deck, the comparison now shows the upgraded card.
+
+[b]Other minor fixes (most players can skip these)[/b]
+You can still view the base game's run history if the comparison record is damaged.
+If the selected run can't be displayed, Play again and Inspect / compare no longer open the previous run.
+Play again stays disabled when you open Run History during a run. In StS2 v0.114.0, a game bug prevents you from opening Run History from the pause menu.
+The run comparison screen now respects your controller's Select binding.
+Room details stay on the same side when expanded.
+If you switch away from the game while dragging room details, the panel stops following the cursor.
+If a monster portrait fails to load, the game tries again the next time you open the room details.
