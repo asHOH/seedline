@@ -247,7 +247,6 @@ internal sealed partial class RunComparisonScreen
     private static async void PopulatePortraits(HBoxContainer row, MonsterModel[] monsters)
     {
         if (monsters.Length == 0) return;
-        var captures = new List<Task<Portrait>>();
         var cells = new List<TextureRect>();
         foreach (var monster in monsters)
         {
@@ -265,19 +264,31 @@ internal sealed partial class RunComparisonScreen
             cells.Add(cell);
         }
         if (!row.IsInsideTree()) await row.ToSignal(row, Node.SignalName.Ready);
-        foreach (var monster in monsters)
-        {
-            var key = (monster.Id, SaveManager.Instance.PrefsSave.PhobiaMode);
-            if (!portraits.TryGetValue(key, out var portrait)) portraits[key] = portrait = CapturePortrait(monster, row.GetTree());
-            captures.Add(portrait);
-        }
-        var stills = await Task.WhenAll(captures);
+        var tree = row.GetTree();
+        var stills = await Task.WhenAll(monsters.Select(monster => GetPortrait(monster, tree)));
         if (!GodotObject.IsInstanceValid(row)) return;
-        var roomZoom = stills.Min(p => p.Zoom);
+        var roomZoom = stills.OfType<Portrait>().Select(p => p.Zoom).DefaultIfEmpty(1f).Min();
         for (int i = 0; i < stills.Length; i++)
         {
-            cells[i].CustomMinimumSize = PortraitSize * (roomZoom / stills[i].Zoom);
-            cells[i].Texture = stills[i].Texture;
+            if (stills[i] is not { } still) continue;
+            cells[i].CustomMinimumSize = PortraitSize * (roomZoom / still.Zoom);
+            cells[i].Texture = still.Texture;
+        }
+    }
+
+    private static async Task<Portrait?> GetPortrait(MonsterModel monster, SceneTree tree)
+    {
+        var key = (monster.Id, SaveManager.Instance.PrefsSave.PhobiaMode);
+        if (!portraits.TryGetValue(key, out var capture)) portraits[key] = capture = CapturePortrait(monster, tree);
+        try { return await capture; }
+        catch (Exception error)
+        {
+            if (portraits.GetValueOrDefault(key) == capture)
+            {
+                portraits.Remove(key);
+                MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: could not capture {monster.Id}: {error.Message}");
+            }
+            return null;
         }
     }
 
@@ -290,23 +301,26 @@ internal sealed partial class RunComparisonScreen
             World2D = new World2D(),
             RenderTargetUpdateMode = SubViewport.UpdateMode.Always
         };
-        var art = monster.CreateVisuals();
-        view.AddChild(art);
-        tree.Root.AddChild(view);
-        art.SetUpSkin(monster);
-        art.UpdatePhobiaMode(monster);
-        var bounds = art.Bounds.GetRect();
-        var scale = Math.Min(148 / bounds.Size.X, 120 / bounds.Size.Y);
-        var zoom = scale / art.Scale.X;
-        art.Scale = Vector2.One * scale;
-        art.Position = (Vector2)view.Size / 2 - bounds.GetCenter() * scale;
-        // Spine builds its first mesh on an idle frame after entering the tree.
-        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-        await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        using var image = view.GetTexture().GetImage();
-        view.QueueFree();
-        return new Portrait(ImageTexture.CreateFromImage(image), zoom);
+        try
+        {
+            var art = monster.CreateVisuals();
+            view.AddChild(art);
+            tree.Root.AddChild(view);
+            art.SetUpSkin(monster);
+            art.UpdatePhobiaMode(monster);
+            var bounds = art.Bounds.GetRect();
+            var scale = Math.Min(148 / bounds.Size.X, 120 / bounds.Size.Y);
+            var zoom = scale / art.Scale.X;
+            art.Scale = Vector2.One * scale;
+            art.Position = (Vector2)view.Size / 2 - bounds.GetCenter() * scale;
+            // Spine builds its first mesh on an idle frame after entering the tree.
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var image = view.GetTexture().GetImage();
+            return new Portrait(ImageTexture.CreateFromImage(image), zoom);
+        }
+        finally { view.QueueFree(); }
     }
 
     private static MarginContainer? RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats,

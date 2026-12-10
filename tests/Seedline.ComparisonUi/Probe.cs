@@ -181,6 +181,11 @@ public static partial class Probe
             var before = files.ToDictionary(f => f, File.ReadAllText);
             var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario is "boots-compass" or "back-layout" or "run-years" or "history-picker-modes" ? 3 : 2;
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
+            if (scenario == "portrait-retry")
+            {
+                await CheckPortraitRetry(RunComparisonScreen.LoadInspectable(Path.GetFileName(files[0]))!);
+                Write("passed"); Tree.Quit(); return;
+            }
             if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
             if (scenario == "blocked-replay") { await CheckBlockedReplay(false); return; }
             if (scenario is "run-end-victory" or "run-end-defeat" or "run-end-disabled" or "run-end-floor-one") { await CheckRunEnd(scenario, false); return; }
