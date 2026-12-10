@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using HarmonyLib;
@@ -12,6 +13,20 @@ public static partial class Probe
     private static long comparisonCallbackTicks;
     private static long inventorySetupTicks, inventoryTicks;
     private static long projectionTicks;
+    private sealed record TimingEvent(string Action, string Boundary, double Milliseconds, ulong ProcessFrame, int DrawnFrame);
+    private static readonly List<TimingEvent> timingEvents = [];
+    private static string? measuredAction;
+    private static long inputStart;
+    private static void TraceBoundary(string boundary)
+    {
+        if (measuredAction != null)
+            timingEvents.Add(new(measuredAction, boundary, Stopwatch.GetElapsedTime(inputStart).TotalMilliseconds,
+                Engine.GetProcessFrames(), Engine.GetFramesDrawn()));
+    }
+    private static void BodyBegin(System.Reflection.MethodBase __originalMethod) => TraceBoundary(__originalMethod.Name + " start");
+    private static void BodyEnd(System.Reflection.MethodBase __originalMethod) => TraceBoundary(__originalMethod.Name + " end");
+    private static void SliceStarted() => TraceBoundary("slice start");
+    private static void SliceEnded() => TraceBoundary("slice end");
     private static void BeforeDiscover(out long __state) => __state = Stopwatch.GetTimestamp();
     private static void AfterDiscover(long __state) => comparisonCallbackTicks += Stopwatch.GetTimestamp() - __state;
     private static void AfterProjection(long __state) => projectionTicks += Stopwatch.GetTimestamp() - __state;
@@ -51,7 +66,11 @@ public static partial class Probe
         var discover = AccessTools.Method(typeof(RunComparisonScreen), "Discover");
         var build = AccessTools.Method(typeof(RunComparisonScreen), "BuildInventory");
         patch.Patch(discover, new HarmonyMethod(typeof(Probe), nameof(BeforeDiscover)), new HarmonyMethod(typeof(Probe), nameof(AfterDiscover)));
+        foreach (var name in new[] { "ResetInventoryBody", "AttachInventoryBody" })
+            patch.Patch(AccessTools.Method(typeof(RunComparisonScreen), name), new HarmonyMethod(typeof(Probe), nameof(BodyBegin)), new HarmonyMethod(typeof(Probe), nameof(BodyEnd)));
         patch.Patch(build, postfix: new HarmonyMethod(typeof(Probe), nameof(TimeInventory)));
+        patch.Patch(AccessTools.Method(typeof(RunComparisonScreen.ViewWork), "RenderSlice"),
+            new HarmonyMethod(typeof(Probe), nameof(SliceStarted)), new HarmonyMethod(typeof(Probe), nameof(SliceEnded)));
         patch.Patch(AccessTools.Method(typeof(RunComparisonScreen.SavedRun), "DisplayHistory"),
             new HarmonyMethod(typeof(Probe), nameof(BeforeDiscover)), new HarmonyMethod(typeof(Probe), nameof(AfterProjection)));
         try
@@ -62,9 +81,12 @@ public static partial class Probe
                 // completed draw, not WaitForComparison's extra settling frame.
                 await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 comparisonCallbackTicks = inventoryTicks = inventorySetupTicks = projectionTicks = 0;
-                long start = Stopwatch.GetTimestamp(), last = start, worst = 0;
+                measuredAction = name;
+                long start = inputStart = Stopwatch.GetTimestamp(), last = start, worst = 0;
+                TraceBoundary("input start");
                 action();
                 var inputTicks = Stopwatch.GetTimestamp() - start;
+                TraceBoundary("input end");
                 var work = Screen().GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
                 int frames = 0;
                 do
@@ -72,22 +94,27 @@ public static partial class Probe
                     await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                     frames++;
                     var now = Stopwatch.GetTimestamp();
+                    TraceBoundary("post draw");
                     worst = Math.Max(worst, now - last);
                     last = now;
                     if (Stopwatch.GetElapsedTime(start, now).TotalSeconds > 60) throw new TimeoutException(name);
                 } while (work.Building || !work.IsStopped());
+                measuredAction = null;
                 static double Ms(long ticks) => ticks * 1000d / Stopwatch.Frequency;
                 Check(Named("CardSlots0").GetChildCount() > 0 && Named("CardSlots1").GetChildCount() > 0,
                     $"{name}: input {Ms(inputTicks):F2} ms, scheduled callbacks {Ms(comparisonCallbackTicks):F2} ms, history projection {Ms(projectionTicks):F2} ms, inventory data + setup {Ms(inventorySetupTicks):F2} ms, all inventory {Ms(inventoryTicks):F2} ms, first complete draw {Ms(last - start):F2} ms ({frames} frames), worst frame {Ms(worst):F2} ms");
             }
             await Measure("first open", () => Press(inspect));
-            Press(Named("CloseComparison"));
-            await Delay(.3);
-            await Measure("cached reopen", () => Press(inspect));
-            var before = ((RunPicker)Named("LeftRun")).Selected;
-            var swap = Named("SwapRuns");
-            await Measure("run swap", () => Press(swap));
-            Check(((RunPicker)Named("RightRun")).Selected == before, "timed swap exchanges the displayed runs");
+            for (int trial = 1; trial <= 3; trial++)
+            {
+                Press(Named("CloseComparison"));
+                await Delay(.3);
+                await Measure($"cached reopen {trial}", () => Press(inspect));
+                var before = ((RunPicker)Named("LeftRun")).Selected;
+                var swap = Named("SwapRuns");
+                await Measure($"run swap {trial}", () => Press(swap));
+                Check(((RunPicker)Named("RightRun")).Selected == before, "timed swap exchanges the displayed runs");
+            }
             if (entries)
             {
                 // After swapping, the earlier run is on the left. Use a developed deck, not the starting room.
@@ -97,7 +124,7 @@ public static partial class Probe
                 var index = floor - 1 - runs[0]["map_point_history"]!.AsArray().Take(act).Sum(a => a!.AsArray().Count);
                 var col = RunComparisonData.RouteColumns(runs[0], runs[1], act).Single(c => c.A == index && c.B == index);
                 var room = Named(col.Shared ? $"SharedMap_{act}_{col.Index}" : $"MapHover0_{act}_{index}");
-                foreach (var visit in new[] { "first floor visit", "floor revisit" })
+                foreach (var visit in new[] { "first floor visit", "floor revisit 1", "floor revisit 2", "floor revisit 3" })
                 {
                     await Measure(visit, () => Press(room));
                     var actual = new[] { 0, 1 }.Select(side => (int.Parse(((Label)Named($"DeckCount{side}")).Text),
@@ -109,7 +136,13 @@ public static partial class Probe
                 }
             }
         }
-        finally { patch.UnpatchAll(patch.Id); }
+        finally
+        {
+            patch.UnpatchAll(patch.Id);
+            File.WriteAllText(Path.Combine(root, "frame-trace.json"), JsonSerializer.Serialize(timingEvents));
+            timingEvents.Clear();
+            measuredAction = null;
+        }
         await Finish(history);
     }
 }

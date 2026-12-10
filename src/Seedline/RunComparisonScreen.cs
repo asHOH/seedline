@@ -380,6 +380,8 @@ internal sealed partial class RunComparisonScreen
         if (work.Building) work.Start();
     }
 
+    private void AttachInventoryBody() => scroll.AddChild(body);
+
     private void ResetInventoryBody()
     {
         if (body != null)
@@ -437,7 +439,7 @@ internal sealed partial class RunComparisonScreen
         {
             shared.AddChild(Text(Comparison("These runs cannot be compared"), 22, Muted));
             foreach (var problem in problems) body.AddChild(Text(Comparison(problem), 26, Gold));
-            scroll.AddChild(body);
+            AttachInventoryBody();
             return;
         }
         work.Routes = BuildRoutes(a, b, setup, partner);
@@ -496,7 +498,7 @@ internal sealed partial class RunComparisonScreen
         var inventory = catalog.Inventory(a, b, selected);
         // Avoid entering an unbounded subtree in one frame on unusually large inventories.
         // Ordinary grids stay detached until complete and participate in layout only once.
-        if (inventory.RelicSlots.Length + inventory.CardSlots.Length > 128) scroll.AddChild(body);
+        if (inventory.RelicSlots.Length + inventory.CardSlots.Length > 128) AttachInventoryBody();
         yield return null;
         var first = inventory.Left;
         var second = inventory.Right;
@@ -607,7 +609,7 @@ internal sealed partial class RunComparisonScreen
             rightCard?.Invoke(i);
             yield return null;
         }
-        if (body.GetParent() == null) scroll.AddChild(body);
+        if (body.GetParent() == null) AttachInventoryBody();
         // Focus may have arrived before the matching controls were attached.
         if (activeMap != null) HighlightMap(activeMap);
         else if (activeItem != null) HighlightItem(activeItem);
