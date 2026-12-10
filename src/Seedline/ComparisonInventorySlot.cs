@@ -123,7 +123,6 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
     internal Label Title { get; private set; } = null!;
     protected override float HoverScale => 1.5f;
     private static readonly Color Lost = new("78828d");
-    private static readonly Dictionary<CardPoolModel, Material> frames = [];
 
     internal static Display Describe(RunComparisonScreen.SavedRun run, RunComparisonInventory.Copy copy)
     {
@@ -153,9 +152,7 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         Icon = back;
         back.TextureFilter = TextureFilterEnum.Nearest;
         back.SelfModulate = card.Model.Pool.DeckEntryCardColor;
-        var pool = card.Model.VisualCardPool;
-        if (!frames.TryGetValue(pool, out var material)) frames[pool] = material = card.Model.FrameMaterial;
-        back.Material = material;
+        back.Material = card.Model.FrameMaterial;
         if (remaining == 0) back.Modulate = Lost;
         back.AddChild(new ComparisonCardFace(card.Model.Type, card.Model.Rarity));
         if (card.Enchantment != null)
@@ -197,9 +194,8 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
 // The back uses the game's frame shader. Its five unshaded foreground layers share one canvas item.
 internal sealed partial class ComparisonCardFace : Node2D
 {
-    private static readonly Dictionary<string, Texture2D> Textures = new();
-    internal static Texture2D Texture(string name) => Textures.TryGetValue(name, out var tex) ? tex :
-        Textures[name] = PreloadManager.Cache.GetCompressedTexture2D($"res://images/packed/run_history/{name}.png");
+    internal static Texture2D Texture(string name) =>
+        PreloadManager.Cache.GetCompressedTexture2D($"res://images/packed/run_history/{name}.png");
     private readonly Texture2D portrait, shadow;
     private readonly Color banner;
     internal ComparisonCardFace(CardType type, CardRarity rarity)

@@ -75,6 +75,7 @@ public static partial class Probe
                 return;
             }
             await Screenshot(scenario + "-comparison");
+            var oldBack = Descendants(screen).OfType<ComparisonCardRow>().First().GetChild<TextureRect>(0).Texture;
             var close = screen.GetNode<NBackButton>("CloseComparison");
             Click(close.GetGlobalRect().GetCenter());
             await Delay(.3);
@@ -82,6 +83,23 @@ public static partial class Probe
                 "Back returns to the same result summary");
             Check(runHud.Select(control => control.Visible).SequenceEqual(resultVisibility),
                 "Back restores the result screen's HUD visibility");
+            if (scenario == "run-end-victory")
+            {
+                var game = NGame.Instance!;
+                await game.ReturnToMainMenuAfterRun();
+                while (game.Transition.InTransition) await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+                await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                Check(!GodotObject.IsInstanceValid(oldBack), "returning to the main menu evicts the used comparison card texture");
+                var history = game.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
+                await Delay(2);
+                history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
+                var reopened = history.GetNode<Control>("SeedlineComparison");
+                await WaitForComparison(reopened);
+                var backs = Descendants(reopened).OfType<ComparisonCardRow>().Select(c => c.GetChild<TextureRect>(0)).ToArray();
+                Check(backs.Length > 0 && backs.All(b => GodotObject.IsInstanceValid(b.Texture) &&
+                    GodotObject.IsInstanceValid(b.Material) && b.Texture.GetWidth() > 0),
+                    "reopened comparison draws card faces with live textures and frame materials");
+            }
         }
         Write("passed");
         Tree.Quit();
