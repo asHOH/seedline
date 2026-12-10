@@ -40,7 +40,7 @@ Store vanilla, Seedline and required RitsuLib state in one checkpoint at the [mo
 
 #### Save files and cloud operations
 
-Delegate discovery, deletion, completed-run cleanup and cloud operations to game facilities. Ordinary cloud writes exclude `.backup`. Single-file `CloudSaveStore.OverwriteCloudWithLocal` bypasses backup/repair filtering.
+Delegate discovery, deletion, completed-run cleanup and cloud operations to game facilities. Ordinary cloud writes exclude `.backup`. Single-file `CloudSaveStore.OverwriteCloudWithLocal` bypasses backup/repair filtering. Cloud save handling is covered by simulated tests; live Steam Cloud sync remains unverified.
 
 ### Run history
 
@@ -70,7 +70,7 @@ RitsuLib does not change Seedline's RNG behavior or state format.
 
 #### Activation and validation
 
-- Apply the [untested-version warning](compatibility.md#ritsulib) once per session.
+- Warn once per session on untested RitsuLib versions while keeping checkpoint validation enabled.
 - Activation and checkpoint validation remain required.
 - Envelope presence must match activation, including empty envelopes.
 - Validate live slot values before setup because retained JSON can conceal failed imports.

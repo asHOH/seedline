@@ -40,17 +40,15 @@ For manual installation, download `Seedline-<version>.zip` from the [latest rele
 
 ## Run history
 
-In **Run History**, open a completed Seedline run and choose **Inspect / compare**. Runs ending on floor 1 are excluded from inspection and comparison, but remain eligible for **Play again** under its usual rules. Use the right selector to change partners or choose **Single run** to inspect the left run alone. Click on a floor to see the deck and relics on entry. Older histories may lack floor details.
+- **Inspect / compare:** Open any completed Seedline run (past floor 1) in **Run History** to compare it floor by floor with a matching partner, or choose **Single run** to inspect it alone. Click a floor to view entry deck and relics.
+- **Play again & live map:** Choose **Play again** to replay the same seed with the original route marked on your map (hover marked rooms for details; turn on **Full route** to see remaining rooms in the act). For manual seeds or floor-1 replays, turn on **Compare** below the map legend to pick a recent matching partner.
+- **Eligibility:** Requires the same seed, character, custom modifiers, Ascension group (`A0`, `A1–6`, or `A7–10`), and compatible game build. See [Run comparison behavior](docs/history-comparison.md) for full rules.
 
-Both runs need the same seed, character, custom modifiers and settings, and Ascension group (A0, A1–6 or A7–10). A known game-build mismatch blocks comparison. If the build is unknown for part of either run, you can still compare them with a warning.
-
-Choose **Play again** to replay the same seed. Unless the run ended on floor 1, its route is marked on your map. Hover over a marked room to see what happened there. If you enter a seed yourself or replay a floor-1 run, turn on **Compare** below the map legend to choose a matching run from your ten most recent runs. Turn on **Full route** to see its remaining route in this act.
-
-For vanilla runs, please use other mods like [SeedReview](https://github.com/938936/Sts2-SeedReview).
+For vanilla runs, use other mods such as [SeedReview](https://github.com/938936/Sts2-SeedReview).
 
 ## Saves
 
-Keep the game version, Seedline and RitsuLib setup fixed during a run. A Seedline run may load with Seedline disabled but show a black screen on Save and Quit. See [compatibility and save guidance](docs/compatibility.md).
+Keep the game version, Seedline, and RitsuLib setup fixed during a run. See [compatibility and saves](docs/compatibility.md#saves) for details, mod compatibility, and backup advice.
 
 ## Report a problem
 
