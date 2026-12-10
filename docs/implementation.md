@@ -1,6 +1,6 @@
 # Implementation
 
-State and integration contracts for developers. See [Development](development.md) for build, test and release instructions.
+State and integration contracts for developers. See [Development](development.md) for local build and validation, and [Releasing](releasing.md) for publishing.
 
 ## State and checkpoints
 
@@ -47,6 +47,10 @@ Delegate discovery, deletion, completed-run cleanup and cloud operations to game
 Mark newly recorded Seedline histories with the optional `seedline` JSON boolean, using captured checkpoint state to identify activation.
 
 See [Run history recording](history-recording.md) for the schema and capture hooks, and [Run comparison behavior](history-comparison.md) for how to interpret the records.
+
+### Diagnostics
+
+Retain recent reward, shuffle, selection, and enemy-intent decisions in a rolling buffer (up to 8 MiB). **Settings → Seedline diagnostics → Export diagnostics** bundles them with the game's logs and saves.
 
 ## Mod integration
 

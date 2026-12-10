@@ -38,4 +38,4 @@
 
 ## Releases
 
-"Prepare a release commit" means make documentation changes without commiting. "Publish" includes commiting, pushing, tagging, GitHub publication and Workshop submission. Follow the [release workflow](docs/development.md#releases).
+"Prepare a release commit" means make documentation changes without commiting. "Publish" includes commiting, pushing, tagging, GitHub publication and Workshop submission. Follow the [release workflow](docs/releasing.md).

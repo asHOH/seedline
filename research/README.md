@@ -57,16 +57,6 @@ node research/event-overlap/within-act-chain.mjs
 
 Scripts check assertions and write ignored `*-results.json` beside themselves. Simulations use fixed seeds. Historical pools and prescribed state histories isolate algorithm tradeoffs; current gameplay frequencies require representative recorded routes.
 
-### Event workbook
-
-The [workbook](../docs/StS2_Events.xlsx) records v0.114.0. Regenerate it using the current extracted reference, ILSpyCmd 9.1.0.7988 (.NET 8), and Codex's bundled Node runtime (`@oai/artifact-tool`).
-
-```powershell
-& '<Codex bundled Node executable>' ./scripts/build-events.mjs
-```
-
-The [generator](../scripts/build-events.mjs) uses the workbook as its template, verifies the reference version, and checks event and Ancient coverage against the extracted source. Review its export in `research/event-workbook/` before replacing `docs/StS2_Events.xlsx`. Game sources and previews stay local.
-
 ### Multi-Rare offers
 
 Cohort: v0.111.0 standard single-player A7–10 runs reaching the **first Act 3 boss**, including wins, losses and abandons; each counted once. Sources: elites, Orrery, Lost Coffer, Trial's Nondescript Guilty and Brain Leech's Share Knowledge.
