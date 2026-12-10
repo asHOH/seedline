@@ -1560,6 +1560,7 @@ public static partial class Probe
             !Descendants(panel).Any(c => c.Name == "ChoiceDivider"), "Endless Conveyor retains dishes and the initial alternative without repeated Leave rows or dividers");
         panel.QueueFree();
         var fight = obs["combat_hp_loss"]!.AsArray().Single(f => (int)f!["at"]![0]! == 0 && (int)f["at"]![1]! == 7)!;
+        record["map_point_history"]![0]![7]!["player_stats"]![0]!["hp_healed"] = 8;
         fight["hp_changes"] = JsonNode.Parse("[[-1,2,-1],[4],[-2],[],[],[]]");
         fight["potion_uses"] = new JsonArray("POTION.RADIANT_TINCTURE");
         obs["potion_belts"] = JsonNode.Parse("""[[8,"entry",["POTION.RADIANT_TINCTURE",null]],[8,"victory",["POTION.RADIANT_TINCTURE",null]]]""");
@@ -1588,6 +1589,8 @@ public static partial class Probe
         Check(hpRows["Turn 1"].Select(l => l.Text).SequenceEqual(new[] { "−1", "+2", "−1" }) &&
             hpRows["Turn 2"].Single().Text == "+4" && hpRows["Turn 1"].All(l => l.GetThemeColor("font_color") ==
                 new Color(l.Text.StartsWith("+") ? "99df9e" : "ff8a84")), "HP history shows healing-only turns and signed colors in hit order");
+        var roomHeal = Descendants(panel).OfType<Label>().Single(l => l.Text == "Room healing");
+        Check(roomHeal.GetParent().GetChild<Label>(1).Text == "+2", "room healing excludes the six HP already shown on turns");
         panel.QueueFree();
         record["map_point_history"] = new JsonArray();
         obs["potion_belts"] = JsonNode.Parse("""[[1,"entry",[null,"POTION.BLOCK_POTION"]]]""");

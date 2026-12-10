@@ -190,6 +190,8 @@ public sealed class ComparisonTests
     [InlineData("combat_hp_loss", "null")]
     [InlineData("combat_hp_loss", """[{"at":[0,0],"turns":[]}]""")]
     [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[]]}]""")]
+    [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[],"potion_uses":null}]""")]
+    [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[],"potion_uses":[1]}]""")]
     [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[[[null,0]]]]}]""")]
     [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[[[["MONSTER.A"],1]]]]}]""")]
     [InlineData("potion_belts", "null")]

@@ -286,6 +286,9 @@ internal sealed class ComparisonState
                         (changes is not JsonArray rows || rows.Count != turns.Count || rows.Any(row =>
                             row is not JsonArray deltas || deltas.Any(delta => delta is not JsonValue v || !v.TryGetValue<int>(out var d) || d == 0))))
                         throw new InvalidDataException("Invalid turn HP changes.");
+                    if (fight.TryGetPropertyValue("potion_uses", out var potions) &&
+                        (potions is not JsonArray ids || ids.Any(id => !IsName(id))))
+                        throw new InvalidDataException("Invalid combat potion uses.");
                     foreach (var turn in turns)
                         if (turn is not JsonArray { Count: 1 or 2 } sides || sides.Any(side => side is not JsonArray losses ||
                             losses.Any(loss => loss is not JsonArray { Count: 2 } pair || pair[1]!.GetValue<long>() <= 0 ||

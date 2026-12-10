@@ -214,12 +214,11 @@ internal sealed partial class RunComparisonScreen
         };
     }
 
-    private static void HpHistory(VBoxContainer body, MarginContainer hpCell, JsonObject[] fights, int roomHealing)
+    private static void HpHistory(VBoxContainer body, MarginContainer hpCell, JsonObject[] fights, int floorHealing)
     {
         var rows = fights.SelectMany((fight, index) => TurnRows(fight).Select(row => (Fight: index + 1, row.Number, row.Values))).ToArray();
-        var turnHealing = rows.Sum(row => row.Values.Where(v => v > 0).Sum());
-        var showRoomHealing = roomHealing > turnHealing;
-        if (rows.Length == 0 && !showRoomHealing) return;
+        var roomHealing = floorHealing - rows.Sum(row => row.Values.Where(v => v > 0).Sum());
+        if (rows.Length == 0 && roomHealing <= 0) return;
         var overlay = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         hpCell.AddChild(overlay);
         var toggle = new Button
@@ -264,7 +263,7 @@ internal sealed partial class RunComparisonScreen
                     foreach (var row in group)
                         AddHpRow(details, Comparison("Turn {0}", row.Number), row.Values);
                 }
-                if (showRoomHealing) AddHpRow(details, Comparison("Room healing"), [roomHealing]);
+                if (roomHealing > 0) AddHpRow(details, Comparison("Room healing"), [roomHealing]);
             }
             strip.CustomMinimumSize = new(Math.Min(520, details.GetCombinedMinimumSize().X), 0);
             strip.Visible = !strip.Visible;
