@@ -101,7 +101,8 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
-    private static bool SupportsHistory(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) && RunHistoryLabels.IsSeedline(history);
+    private static bool SupportsHistory(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) &&
+        RunHistoryLabels.IsSeedline(history) && history.Modifiers?.All(m => m != null) == true;
     internal static bool CanCompare(RunHistory history) => SupportsHistory(history) && Floors(history) != 1;
 
     internal static IEnumerable<SavedRun> LocalHistories()
@@ -1396,20 +1397,20 @@ internal sealed partial class RunComparisonScreen
     [HarmonyPatch(typeof(NRunHistory), "RefreshAndSelectRun")]
     private static class SelectedHistory
     {
-        private static void Postfix(NRunHistory __instance, int index, List<string> ____runNames,
+        private static void Finalizer(Exception? __exception, NRunHistory __instance, int index, List<string> ____runNames,
             RunHistory? ____history, Control ____outOfDateVisual)
         {
             var button = __instance.GetNodeOrNull<NConfirmButton>("CompareSeedlineRuns");
             if (button == null) return;
             if (index < 0 || index >= ____runNames.Count) return;
-            var selected = !____outOfDateVisual.Visible && ____history != null && SupportsHistory(____history)
+            var selected = __exception == null && !____outOfDateVisual.Visible && ____history != null && SupportsHistory(____history)
                 ? new SavedRun(____history, file: ____runNames[index]) : null;
             button.Visible = selected != null && CanCompare(selected.History);
             button.SetEnabled(button.Visible);
             var replay = __instance.GetNode<NConfirmButton>("ReplaySeedlineRun");
             replay.Visible = selected != null && HistoryReplay.CanReplay(selected.History);
             replay.SetEnabled(replay.Visible);
-            var blocked = replay.Visible && SaveManager.Instance.HasRunSave;
+            var blocked = replay.Visible && HistoryReplay.HasCurrentRun;
             replay.Modulate = blocked ? new Color(.6f, .6f, .6f) : Colors.White;
             replay.MouseFilter = blocked ? Control.MouseFilterEnum.Ignore : Control.MouseFilterEnum.Stop;
             replay.FocusMode = replay.Visible && !blocked ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;

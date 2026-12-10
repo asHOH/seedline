@@ -1,14 +1,75 @@
 using Godot;
+using HarmonyLib;
+using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.ControllerInput;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
+using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Unlocks;
 using Seedline;
 
 public static partial class Probe
 {
+    private static async Task CheckActiveReplay(bool manual)
+    {
+        var sample = RunComparisonScreen.LocalHistories().First(r => HistoryReplay.CanReplay(r.History)).History;
+        var game = NGame.Instance!;
+        var player = Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(sample.Players[0].Character), UnlockState.all, 1);
+        await game.StartNewSingleplayerRun(player, false, sample.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
+            [], sample.Seed, sample.GameMode, false, sample.Ascension);
+        var menu = NRun.Instance!.GlobalUi.SubmenuStack;
+        menu.ShowScreen(CapstoneSubmenuType.Compendium);
+        var history = menu.Stack.PushSubmenuType<NRunHistory>();
+        await Delay(2);
+        var inspect = history.GetNode<NConfirmButton>("CompareSeedlineRuns");
+        var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
+        var hint = replay.GetNode<Control>("LockedHint");
+        Check(!SaveManager.Instance.HasRunSave && inspect.IsVisibleInTree() && inspect.IsEnabled &&
+            hint.IsVisibleInTree() && replay.FocusMode == Control.FocusModeEnum.None,
+            "in-run history locks Play again even with no resumable save and leaves Inspect available");
+        if (manual)
+        {
+            hint.GrabFocus();
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "In-run History with blocked Play again focused.");
+            return;
+        }
+        await Screenshot("active-replay");
+
+        // The second history deserializes, but vanilla cannot display a run with no players.
+        var names = AccessTools.FieldRefAccess<NRunHistory, List<string>>(history, "_runNames");
+        var file = Directory.GetFiles(root, names[1], SearchOption.AllDirectories).Single();
+        var saved = File.ReadAllText(file);
+        var select = AccessTools.Method(typeof(NRunHistory), "RefreshAndSelectRun").CreateDelegate<Func<int, Task>>(history);
+        try
+        {
+            var broken = JsonNode.Parse(saved)!;
+            broken["players"] = new JsonArray();
+            File.WriteAllText(file, broken.ToJsonString());
+            Exception? failure = null;
+            try { await select(1); } catch (Exception e) { failure = e; }
+            Check(failure != null && !inspect.Visible && !inspect.IsEnabled && !replay.Visible && !replay.IsEnabled,
+                "vanilla's display error propagates and clears both actions for the previous history");
+            inspect.EmitSignal(NClickableControl.SignalName.Released, inspect);
+            Check(!history.HasNode("SeedlineComparison"), "Inspect no longer holds the previous history");
+            await select(0);
+            broken = JsonNode.Parse(saved)!;
+            broken["modifiers"] = new JsonArray((JsonNode?)null);
+            File.WriteAllText(file, broken.ToJsonString());
+            await select(1);
+            Check(!inspect.Visible && !replay.Visible, "a missing modifier in a displayed history cannot target the previous run");
+        }
+        finally { File.WriteAllText(file, saved); }
+        await select(1);
+        Check(inspect.Visible && inspect.IsEnabled && hint.IsVisibleInTree(), "a valid selection restores both actions");
+        Write("passed");
+        Tree.Quit();
+    }
+
     private static async Task CheckBlockedReplay(bool manual)
     {
         // Use a resumable run in the disposable profile, including in the manual window.

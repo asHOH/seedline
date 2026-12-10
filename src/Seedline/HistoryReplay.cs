@@ -38,9 +38,11 @@ internal static class HistoryReplay
         !RunComparisonData.BuildFromRecords(RunHistoryLabels.ComparisonRecords(h))
             .ConflictsWith(new(ModEntry.GameBuild, true, false));
 
+    internal static bool HasCurrentRun => RunManager.Instance.IsInProgress || SaveManager.Instance.HasRunSave;
+
     internal static async Task Start(RunHistory h, string? file = null)
     {
-        if (launching || RunManager.Instance.IsInProgress || SaveManager.Instance.HasRunSave) return;
+        if (launching || HasCurrentRun) return;
         launching = true;
         var game = NGame.Instance!;
         try

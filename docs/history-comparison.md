@@ -12,7 +12,7 @@
 
 ## Live map comparison
 
-- **Play again:** Starts a fresh run with the history's seed, character, acts, mode, Ascension, and modifiers (vanilla Custom Run rules; requires no active run) with that history as **Partner**, even if older than 10 runs. Floor-1 replays start with **Compare** off.
+- **Play again:** Starts a fresh run with the history's seed, character, acts, mode, Ascension, and modifiers (vanilla Custom Run rules; requires no active run or single-player save) with that history as **Partner**, even if older than 10 runs. Floor-1 replays start with **Compare** off.
 - **Compare toggle:** For manual seeds or floor-1 replays, pick a partner from the 10 most recent matching runs. Toggling off/on preserves partner and route settings across continues on the same device. At victory/defeat (past floor 1) with **Compare** on, offer **Compare** beside return.
 - **Node matching:** Partner visits show **green** when both runs finished the node with matching encounters, offers, decisions, and net changes to HP, max HP, gold, and potion belt (starting totals, timing, turn count, intermediate HP swings, and unchosen Lasting Candy need not match; potion use/discard counts; regular shops compare visit ordinal, purchases, prices paid, and removals, not unbought stock); otherwise **blue**.
 - **Visibility:** Show partner visits below the current row by default, or the whole act with **Full route**. Hover left rooms or visible partner visits for panels (both panels when both runs left the node, including differing `?` outcomes).
