@@ -176,8 +176,12 @@ public static partial class Checks
 
             var transformInput = player.Deck.Cards.First(c => c.IsTransformable);
             var inputAddress = CardOccurrences.Info(transformInput).Address;
-            await CardCmd.Transform(new CardTransformation(transformInput).Yield(), player.PlayerRng.Transformations, CardPreviewStyle.None);
+            var generated = run.CreateCard<Anger>(player);
+            var received = (await CardCmd.Transform(transformInput, generated, CardPreviewStyle.None))!.Value.cardAdded;
             var transform = state.Offers.Last(o => o!["kind"]!.GetValue<string>() == "transform")!;
+            Assert(generated.CurrentUpgradeLevel == 0 && received.CurrentUpgradeLevel == 1 && player.Deck.Cards.Contains(received) &&
+                JsonNode.DeepEquals(transform["items"]![0]!["value"], ComparisonRecorder.Snapshot(received)),
+                "comparison shows the transform result upgraded by Molten Egg on entering the deck");
             Assert(transform["items"]![0]!["original_entry"]!.GetValue<string>() == inputAddress &&
                 transform["items"]![0]!["original"] is JsonObject && transform["actions"]!.AsArray().Count == 1,
                 "comparison transforms retain paired snapshots and the original occurrence address");

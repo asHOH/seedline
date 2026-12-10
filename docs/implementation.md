@@ -30,6 +30,7 @@ Store vanilla, Seedline and required RitsuLib state in one checkpoint at the [mo
 
 - Load all payloads from the same primary or backup.
 - Recover from a complete backup only when the primary is missing, empty or has malformed JSON syntax.
+- Detecting or repairing a saved supply marker whose eligible identities cannot occur in its supply is out of scope (no reachable path).
 
 #### Failure handling
 

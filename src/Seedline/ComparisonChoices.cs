@@ -112,6 +112,7 @@ internal static class ComparisonChoices
         private static void Postfix(CardPile __instance, CardModel card)
         {
             if (__instance.Type != PileType.Deck || !pending.TryGetValue(card, out var attempt)) return;
+            attempt.Item.Data["value"] = ComparisonRecorder.Snapshot(card);
             ComparisonAcquisitions.Complete(attempt, true);
             pending.Remove(card);
         }
