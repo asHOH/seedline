@@ -1,8 +1,5 @@
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
-using System.Reflection.PortableExecutable;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -44,26 +41,24 @@ internal static class RewardMaterialization
         return pairs;
     }
 
-    // Search the installed game's own call tokens first. Decode only candidate bodies with Harmony
-    // so an operand that happens to contain the same bytes is never mistaken for an instruction.
+    // Search the loaded game assembly's IL in memory for call tokens first. Decode only candidate bodies
+    // with Harmony so an operand that happens to contain the same bytes is never mistaken for an instruction.
     internal static IEnumerable<MethodBase> CallersOf(IEnumerable<MethodInfo> factories)
     {
-        var module = typeof(RelicFactory).Module;
-        using var pe = new PEReader(File.Open(module.FullyQualifiedName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete));
-        var metadata = pe.GetMetadataReader();
+        const BindingFlags declared = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         var calls = factories.Distinct().Select(m => (byte[])[(byte)OpCodes.Call.Value, .. BitConverter.GetBytes(m.MetadataToken)]).ToArray();
-        foreach (var handle in metadata.MethodDefinitions)
-        {
-            var method = metadata.GetMethodDefinition(handle);
-            if (method.RelativeVirtualAddress == 0 || (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) != MethodImplAttributes.IL) continue;
-            var il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILContent();
-            foreach (var call in calls)
+        foreach (var type in AccessTools.GetTypesFromAssembly(typeof(RelicFactory).Assembly))
+            foreach (var method in type.GetMethods(declared).Concat<MethodBase>(type.GetConstructors(declared)))
             {
-                if (il.AsSpan().IndexOf(call) < 0) continue;
-                yield return module.ResolveMethod(MetadataTokens.GetToken(handle))!;
-                break;
+                if (method.IsAbstract || (method.MethodImplementationFlags & MethodImplAttributes.CodeTypeMask) != MethodImplAttributes.IL ||
+                    method.GetMethodBody()?.GetILAsByteArray() is not { Length: >= 5 } il) continue;
+                foreach (var call in calls)
+                {
+                    if (il.AsSpan().IndexOf(call) < 0) continue;
+                    yield return method;
+                    break;
+                }
             }
-        }
     }
 
     private static IEnumerable<(int Source, int Consumer, MethodInfo Wrapper)> Matches(List<CodeInstruction> il, MethodBase caller)
