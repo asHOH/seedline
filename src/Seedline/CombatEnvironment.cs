@@ -3,7 +3,6 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -70,20 +69,22 @@ internal static class CombatEnvironment
         }
     }
 
-    [HarmonyPatch(typeof(ToughEgg), "Hatch")]
+    [ModelPatch("Monsters.ToughEgg", "Hatch")]
     private static class Hatch
     {
-        private static bool Prefix(ToughEgg __instance, ref Task __result)
+        private static bool Prefix(MonsterModel __instance, ref Task __result)
         {
             if (RunScope.Bypasses(__instance.CombatState.RunState)) return true;
             __result = Apply(__instance);
             return false;
         }
-        private static async Task Apply(ToughEgg egg)
+        private static async Task Apply(MonsterModel egg)
         {
             await CreatureCmd.TriggerAnim(egg.Creature, "Hatch", 0.5f);
             var combat = (CombatState)egg.CombatState;
-            var hp = RollHp(CombatStateScope.Require(combat), egg.HatchlingMinHp, egg.HatchlingMaxHp, []);
+            var hp = RollHp(CombatStateScope.Require(combat),
+                GameModels.Property<int>(egg, "HatchlingMinHp"),
+                GameModels.Property<int>(egg, "HatchlingMaxHp"), []);
             await CreatureCmd.SetMaxAndCurrentHp(egg.Creature,
                 Creature.ScaleHpForMultiplayer(hp, combat.Encounter, combat.Players.Count, combat.RunState.CurrentActIndex));
         }

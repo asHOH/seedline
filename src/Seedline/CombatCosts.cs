@@ -5,8 +5,6 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Enchantments;
-using MegaCrit.Sts2.Core.Models.Powers;
 
 namespace Seedline;
 
@@ -18,10 +16,7 @@ internal static class CombatCosts
         internal int? Confused;
     }
     private static readonly AsyncLocal<DrawCost?> draw = new();
-    private static readonly Func<ConfusedPower, int> vanillaConfused = AccessTools.MethodDelegate<Func<ConfusedPower, int>>(
-        AccessTools.Method(typeof(ConfusedPower), "NextEnergyCost"));
-    private static readonly AccessTools.FieldRef<ConfusedPower, int> testConfused =
-        AccessTools.FieldRefAccess<ConfusedPower, int>("_testEnergyCostOverride");
+    private static MethodInfo? vanillaConfused;
 
     internal static string Category(CardModel card)
     {
@@ -39,12 +34,14 @@ internal static class CombatCosts
         return index < 0 ? "others" : $"other Basic {index + 1}";
     }
 
-    private static int Confused(ConfusedPower power, CardModel card)
+    private static int Confused(PowerModel power, CardModel card)
     {
         if (CharacterCompatibility.UseVanillaCards(card.Owner))
-            return vanillaConfused(power);
+            return (int)(vanillaConfused ??= AccessTools.DeclaredMethod(power.GetType(), "NextEnergyCost")
+                ?? throw new InvalidOperationException($"Missing method {power.GetType().FullName}.NextEnergyCost.")).Invoke(power, null)!;
         var scope = CombatStateScope.Require((CombatState)power.Owner.CombatState!);
-        var value = testConfused(power) >= 0 ? testConfused(power)
+        var overrideCost = GameModels.Field<int>(power, "_testEnergyCostOverride");
+        var value = overrideCost >= 0 ? overrideCost
             : scope.Random.NextIntInclusive(scope.For("Confused cost", Category(card)), 0, 3);
         if (draw.Value is { } current && current.Card == card)
             current.Confused = value;
@@ -62,7 +59,7 @@ internal static class CombatCosts
         private static void Finalizer(DrawCost? __state) => draw.Value = __state;
     }
 
-    [HarmonyPatch(typeof(ConfusedPower), nameof(ConfusedPower.AfterCardDrawn))]
+    [ModelPatch("Powers.ConfusedPower", "AfterCardDrawn")]
     private static class ConfusedDraw
     {
         private static bool Prefix(CardModel card, ref Task __result)
@@ -77,7 +74,8 @@ internal static class CombatCosts
             var count = 0;
             foreach (var instruction in instructions)
             {
-                if (instruction.Calls(AccessTools.Method(typeof(ConfusedPower), "NextEnergyCost")))
+                if ((instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt) &&
+                    instruction.operand is MethodInfo method && method.Name == "NextEnergyCost" && method.DeclaringType?.Name == "ConfusedPower")
                 {
                     yield return new CodeInstruction(OpCodes.Ldarg_2).MoveLabelsFrom(instruction);
                     instruction.opcode = OpCodes.Call;
@@ -91,16 +89,16 @@ internal static class CombatCosts
         }
     }
 
-    [HarmonyPatch(typeof(Slither), "NextEnergyCost")]
+    [ModelPatch("Enchantments.Slither", "NextEnergyCost")]
     private static class SlitherCost
     {
-        private static bool Prefix(Slither __instance, ref int __result)
+        private static bool Prefix(EnchantmentModel __instance, ref int __result)
         {
             if (CharacterCompatibility.UseVanillaCards(__instance.Card.Owner)) return true;
             if (draw.Value is { Confused: int reused } current && current.Card == __instance.Card)
                 __result = reused;
-            else if (__instance.TestEnergyCostOverride >= 0)
-                __result = __instance.TestEnergyCostOverride;
+            else if (GameModels.Property<int>(__instance, "TestEnergyCostOverride") is >= 0 and var testOverride)
+                __result = testOverride;
             else
             {
                 var scope = CombatStateScope.Require((CombatState)__instance.Card.Owner.Creature.CombatState!);

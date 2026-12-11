@@ -1,14 +1,10 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Powers;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Random;
 
 namespace Seedline;
@@ -16,17 +12,19 @@ namespace Seedline;
 internal static class CombatGeneration
 {
     private static readonly AsyncLocal<Type?> source = new();
-    internal static bool IsMetamorphosis => source.Value == typeof(Metamorphosis);
-    private static readonly Type[] sources =
-    [typeof(Stoke), typeof(CallOfTheVoidPower), typeof(ChoicesParadox), typeof(CalamityPower), typeof(CreativeAiPower),
-        typeof(HelloWorldPower), typeof(Jackpot), typeof(BigHat), typeof(BundleOfJoy), typeof(JackOfAllTrades),
-        typeof(ManifestAuthority), typeof(Quasar), typeof(SpectrumShiftPower), typeof(OrangeDough), typeof(Toolbox),
-        typeof(TheHierophant), typeof(Discovery), typeof(MadScience), typeof(VexingPuzzlebox), typeof(InfernalBlade),
-        typeof(Crossbow), typeof(Distraction), typeof(Abundance), typeof(WhiteNoise), typeof(BlotOutTheSky),
-        typeof(Metamorphosis), typeof(TheLovers), typeof(Splash), typeof(Ocarina)];
-    private static readonly HashSet<Type> freeTurn =
-    [typeof(Discovery), typeof(MadScience), typeof(VexingPuzzlebox), typeof(InfernalBlade), typeof(Crossbow),
-        typeof(Distraction), typeof(Abundance), typeof(WhiteNoise), typeof(BlotOutTheSky)];
+    internal static bool IsMetamorphosis => source.Value?.Name == "Metamorphosis";
+    private static readonly string[] sources =
+    [
+        "Cards.Stoke", "Powers.CallOfTheVoidPower", "Relics.ChoicesParadox", "Powers.CalamityPower", "Powers.CreativeAiPower",
+        "Powers.HelloWorldPower", "Cards.Jackpot", "Relics.BigHat", "Cards.BundleOfJoy", "Cards.JackOfAllTrades",
+        "Cards.ManifestAuthority", "Cards.Quasar", "Powers.SpectrumShiftPower", "Relics.OrangeDough", "Relics.Toolbox",
+        "Cards.TheHierophant", "Cards.Discovery", "Cards.MadScience", "Relics.VexingPuzzlebox", "Cards.InfernalBlade",
+        "Relics.Crossbow", "Cards.Distraction", "Cards.Abundance", "Cards.WhiteNoise", "Cards.BlotOutTheSky",
+        "Cards.Metamorphosis", "Cards.TheLovers", "Cards.Splash", "Relics.Ocarina"
+    ];
+    private static readonly HashSet<string> freeTurn =
+    ["Discovery", "MadScience", "VexingPuzzlebox", "InfernalBlade", "Crossbow",
+        "Distraction", "Abundance", "WhiteNoise", "BlotOutTheSky"];
 
     internal static CardModel Draw(Player player, string group, string poolId, IEnumerable<CardModel> pool, IEnumerable<CardModel> eligible)
     {
@@ -51,23 +49,24 @@ internal static class CombatGeneration
             return result;
         if (eligible.Length == 0)
             throw new InvalidOperationException("No eligible combat card generation.");
-        var group = freeTurn.Contains(generator) ? "free this turn" : generator == typeof(Metamorphosis) ? "free this combat" :
-            generator == typeof(Splash) ? "Splash" : "ordinary costs";
+        var name = generator.Name;
+        var group = freeTurn.Contains(name) ? "free this turn" : name == "Metamorphosis" ? "free this combat" :
+            name == "Splash" ? "Splash" : "ordinary costs";
         IEnumerable<CardModel> pool;
         string poolId;
-        if (generator == typeof(Ocarina))
+        if (name == "Ocarina")
         {
             pool = player.UnlockState.CharacterCardPools.SelectMany(p => Pool(player, p))
                 .Where(c => c.Tags.Any(t => t is CardTag.Wah or CardTag.Cho or CardTag.Ki));
             poolId = "melodies";
         }
-        else if (generator == typeof(TheLovers) || generator == typeof(Splash))
+        else if (name is "TheLovers" or "Splash")
         {
             var pools = player.UnlockState.CharacterCardPools.ToList();
             if (pools.Count > 1)
                 pools.Remove(player.Character.CardPool);
             pool = pools.SelectMany(p => Pool(player, p));
-            if (generator == typeof(Splash))
+            if (name == "Splash")
                 pool = pool.Where(c => c.Type == CardType.Attack);
             poolId = "other characters";
         }
@@ -75,7 +74,7 @@ internal static class CombatGeneration
         {
             var cardPool = eligible[0].Pool;
             pool = Pool(player, cardPool);
-            if (generator == typeof(Metamorphosis))
+            if (name == "Metamorphosis")
                 pool = pool.Where(c => c.Type == CardType.Attack);
             poolId = cardPool.Id.Entry;
         }
@@ -91,9 +90,7 @@ internal static class CombatGeneration
     [HarmonyPatch]
     internal static class Sources
     {
-        internal static IEnumerable<MethodBase> TargetMethods() => sources.SelectMany(t => t.GetMethods(
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-            .Where(m => m.GetCustomAttribute<AsyncStateMachineAttribute>() != null);
+        internal static IEnumerable<MethodBase> TargetMethods() => GameModels.DeclaredAsyncMethods(sources);
         private static void Prefix(object __instance, out Type? __state)
         {
             __state = source.Value;
@@ -118,10 +115,9 @@ internal static class CombatGeneration
         }
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Powers.MythicFormPower", "BeforeHandDraw", Async = true)]
     private static class MythicForm
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(MythicFormPower), nameof(MythicFormPower.BeforeHandDraw));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             instructions = RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Rng) && m.Name == nameof(Rng.NextItem),

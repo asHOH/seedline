@@ -7,10 +7,6 @@ using MegaCrit.Sts2.Core.Commands.Builders;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Orbs;
-using MegaCrit.Sts2.Core.Models.Powers;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Random;
 
 namespace Seedline;
@@ -18,7 +14,7 @@ namespace Seedline;
 internal static class EnemyTargets
 {
     internal static string CardGroup(CardModel card) => card.Type == CardType.Attack ||
-        card is BubbleBubble or CaptureSpirit or DeadlyPoison or Judgement or KnifeTrap or Snakebite
+        card.Id.Entry is "BUBBLE_BUBBLE" or "CAPTURE_SPIRIT" or "DEADLY_POISON" or "JUDGEMENT" or "KNIFE_TRAP" or "SNAKEBITE"
         ? "Direct damage" : "Other";
 
     internal static Creature? Select(IEnumerable<Creature> candidates, string group)
@@ -53,23 +49,24 @@ internal static class EnemyTargets
     private static class DamageSources
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [RewardPatches.AsyncMethod(typeof(AttackCommand), "ExecuteInternal"),
-            RewardPatches.AsyncMethod(typeof(BeatDown), "OnPlay"), RewardPatches.AsyncMethod(typeof(BouncingFlask), "OnPlay"),
-            RewardPatches.AsyncMethod(typeof(CacophonyPower), nameof(CacophonyPower.AfterCardDrawn)),
-            RewardPatches.AsyncMethod(typeof(HauntPower), nameof(HauntPower.AfterCardPlayed)),
-            RewardPatches.AsyncMethod(typeof(ViolentChordPower), nameof(ViolentChordPower.AfterCardPlayed)),
-            RewardPatches.AsyncMethod(typeof(JuggernautPower), nameof(JuggernautPower.AfterBlockGained)),
-            RewardPatches.AsyncMethod(typeof(SerpentFormPower), nameof(SerpentFormPower.AfterCardPlayed)),
-            RewardPatches.AsyncMethod(typeof(Tingsha), nameof(Tingsha.AfterCardDiscarded)),
-            RewardPatches.AsyncMethod(typeof(Kusarigama), nameof(Kusarigama.AfterCardPlayed)),
-            RewardPatches.AsyncMethod(typeof(ParryingShield), nameof(ParryingShield.AfterSideTurnEnd))];
+            GameModels.AsyncMethods(
+                ("Cards.BeatDown", "OnPlay"),
+                ("Cards.BouncingFlask", "OnPlay"),
+                ("Powers.CacophonyPower", "AfterCardDrawn"),
+                ("Powers.HauntPower", "AfterCardPlayed"),
+                ("Powers.ViolentChordPower", "AfterCardPlayed"),
+                ("Powers.JuggernautPower", "AfterBlockGained"),
+                ("Powers.SerpentFormPower", "AfterCardPlayed"),
+                ("Relics.Tingsha", "AfterCardDiscarded"),
+                ("Relics.Kusarigama", "AfterCardPlayed"),
+                ("Relics.ParryingShield", "AfterSideTurnEnd"))
+            .Prepend(RewardPatches.AsyncMethod(typeof(AttackCommand), "ExecuteInternal"));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => Replace(instructions, nameof(Damage));
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Orbs.LightningOrb", "ApplyLightningDamage", Async = true)]
     private static class LightningSource
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(LightningOrb), "ApplyLightningDamage");
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => Replace(instructions, nameof(Lightning));
     }
 
@@ -77,15 +74,15 @@ internal static class EnemyTargets
     private static class RelicSources
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [RewardPatches.AsyncMethod(typeof(ForgottenSoul), nameof(ForgottenSoul.AfterCardExhausted)),
-            RewardPatches.AsyncMethod(typeof(ObsidianVice), nameof(ObsidianVice.BeforeSideTurnEnd))];
+            GameModels.AsyncMethods(
+                ("Relics.ForgottenSoul", "AfterCardExhausted"),
+                ("Relics.ObsidianVice", "BeforeSideTurnEnd"));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => Replace(instructions, nameof(Relics));
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Powers.CountdownPower", "AfterSideTurnStart", Async = true)]
     private static class Countdown
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(CountdownPower), nameof(CountdownPower.AfterSideTurnStart));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => Replace(instructions, nameof(Other));
     }
 

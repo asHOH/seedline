@@ -7,10 +7,6 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Extensions;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Monsters;
-using MegaCrit.Sts2.Core.Models.Powers;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Random;
 
 namespace Seedline;
@@ -24,31 +20,33 @@ internal static class CombatSelection
         internal int PowerCellTier;
     }
     private static readonly AsyncLocal<SelectionSource?> source = new();
-    private static readonly MethodInfo[] methods =
-    [AccessTools.Method(typeof(Cinder), "OnPlay"), AccessTools.Method(typeof(TrueGrit), "OnPlay"),
-        AccessTools.Method(typeof(Thrash), "OnPlay"), AccessTools.Method(typeof(HiddenGem), "OnPlay"),
-        AccessTools.Method(typeof(MummifiedHand), nameof(MummifiedHand.AfterCardPlayed)),
-        AccessTools.Method(typeof(Bookmark), nameof(Bookmark.AfterFlush)),
-        AccessTools.Method(typeof(JeweledMask), nameof(JeweledMask.BeforeHandDraw)),
-        AccessTools.Method(typeof(SimpletonPower), nameof(SimpletonPower.AfterAutoPostPlayPhaseEntered)),
-        AccessTools.Method(typeof(StampedePower), nameof(StampedePower.AfterAutoPostPlayPhaseEntered)),
-        AccessTools.Method(typeof(BeatDown), "OnPlay"), AccessTools.Method(typeof(Uproar), "OnPlay"),
-        AccessTools.Method(typeof(Catastrophe), "OnPlay"), AccessTools.Method(typeof(DrainPower), "OnPlay"),
-        AccessTools.Method(typeof(StoneCracker), nameof(StoneCracker.AfterRoomEntered)),
-        AccessTools.Method(typeof(AggressionPower), nameof(AggressionPower.BeforeSideTurnStart)),
-        AccessTools.Method(typeof(EcstasyPower), nameof(EcstasyPower.AfterPlayerTurnStart)),
-        AccessTools.Method(typeof(PunchOfJoy), "OnPlay"), AccessTools.Method(typeof(SeekerStrike), "OnPlay"),
-        AccessTools.Method(typeof(Growth), "OnPlay"),
-        AccessTools.Method(typeof(TheFool), "OnPlay"), AccessTools.Method(typeof(PowerCell), nameof(PowerCell.BeforeSideTurnStart)),
-        AccessTools.Method(typeof(Anointed), "OnPlay"), AccessTools.Method(typeof(TheWorld), "OnPlay")];
+    private static readonly (string Type, string Method)[] methodSpecs =
+    [
+        ("Cards.Cinder", "OnPlay"), ("Cards.TrueGrit", "OnPlay"),
+        ("Cards.Thrash", "OnPlay"), ("Cards.HiddenGem", "OnPlay"),
+        ("Relics.MummifiedHand", "AfterCardPlayed"),
+        ("Relics.Bookmark", "AfterFlush"),
+        ("Relics.JeweledMask", "BeforeHandDraw"),
+        ("Powers.SimpletonPower", "AfterAutoPostPlayPhaseEntered"),
+        ("Powers.StampedePower", "AfterAutoPostPlayPhaseEntered"),
+        ("Cards.BeatDown", "OnPlay"), ("Cards.Uproar", "OnPlay"),
+        ("Cards.Catastrophe", "OnPlay"), ("Cards.DrainPower", "OnPlay"),
+        ("Relics.StoneCracker", "AfterRoomEntered"),
+        ("Powers.AggressionPower", "BeforeSideTurnStart"),
+        ("Powers.EcstasyPower", "AfterPlayerTurnStart"),
+        ("Cards.PunchOfJoy", "OnPlay"), ("Cards.SeekerStrike", "OnPlay"),
+        ("Cards.Growth", "OnPlay"),
+        ("Cards.TheFool", "OnPlay"), ("Relics.PowerCell", "BeforeSideTurnStart"),
+        ("Cards.Anointed", "OnPlay"), ("Cards.TheWorld", "OnPlay")
+    ];
 
-    internal static string Group(AbstractModel model) => model switch
+    internal static string Group(AbstractModel model) => model.Id.Entry switch
     {
-        Cinder or TrueGrit => "exhaust",
-        DrainPower or StoneCracker => "upgrade",
-        Anointed or JeweledMask or PowerCell or TheWorld => "return",
-        BeatDown or Uproar or StampedePower or SimpletonPower or TheFool => "auto-play",
-        PunchOfJoy or EcstasyPower or Growth => "Sadness conversion",
+        "CINDER" or "TRUE_GRIT" => "exhaust",
+        "DRAIN_POWER" or "STONE_CRACKER" => "upgrade",
+        "ANOINTED" or "JEWELED_MASK" or "POWER_CELL" or "THE_WORLD" => "return",
+        "BEAT_DOWN" or "UPROAR" or "STAMPEDE_POWER" or "SIMPLETON_POWER" or "THE_FOOL" => "auto-play",
+        "PUNCH_OF_JOY" or "ECSTASY_POWER" or "GROWTH" => "Sadness conversion",
         _ => model.Id.Entry
     };
 
@@ -97,11 +95,12 @@ internal static class CombatSelection
     {
         var current = source.Value ?? throw new InvalidOperationException("Missing combat selection source.");
         var model = current.Model;
+        var id = model.Id.Entry;
         var eligible = candidates.ToArray();
-        var whole = model is Anointed or DrainPower or StoneCracker or SeekerStrike or AggressionPower or PowerCell or TheWorld or EcstasyPower or PunchOfJoy;
-        if (model is Anointed or AggressionPower or PowerCell or TheWorld && eligible.Length > 0)
+        var whole = id is "ANOINTED" or "DRAIN_POWER" or "STONE_CRACKER" or "SEEKER_STRIKE" or "AGGRESSION_POWER" or "POWER_CELL" or "THE_WORLD" or "ECSTASY_POWER" or "PUNCH_OF_JOY";
+        if (id is "ANOINTED" or "AGGRESSION_POWER" or "POWER_CELL" or "THE_WORLD" && eligible.Length > 0)
             whole &= CardPile.MaxCardsInHand - eligible[0].Owner.PlayerCombatState!.Hand.Cards.Count >= Math.Min(count, eligible.Length);
-        return Select(eligible, count, Group(model), whole, model is not SeekerStrike);
+        return Select(eligible, count, Group(model), whole, id != "SEEKER_STRIKE");
     }
 
     private static CardModel? One(Rng rng, IEnumerable<CardModel> cards) =>
@@ -116,21 +115,19 @@ internal static class CombatSelection
     private static List<T> Ordered<T>(List<T> cards) where T : CardModel
     {
         var current = source.Value ?? throw new InvalidOperationException("Missing combat selection source.");
+        var id = current.Model.Id.Entry;
         var count = current.Model switch
         {
-            BeatDown card => card.DynamicVars.Cards.IntValue,
-            SeekerStrike card => card.DynamicVars.Cards.IntValue,
-            PunchOfJoy card => card.DynamicVars.Cards.IntValue,
-            StoneCracker relic => relic.DynamicVars.Cards.IntValue,
-            PowerCell relic => Math.Max(0, relic.DynamicVars.Cards.IntValue - current.PowerCellTaken),
-            AggressionPower power => power.Amount,
-            EcstasyPower power => power.Amount,
+            CardModel card when id is "BEAT_DOWN" or "SEEKER_STRIKE" or "PUNCH_OF_JOY" => card.DynamicVars.Cards.IntValue,
+            RelicModel relic when id == "STONE_CRACKER" => relic.DynamicVars.Cards.IntValue,
+            RelicModel relic when id == "POWER_CELL" => Math.Max(0, relic.DynamicVars.Cards.IntValue - current.PowerCellTaken),
+            PowerModel power when id is "AGGRESSION_POWER" or "ECSTASY_POWER" => power.Amount,
             _ => 1
         };
         if (count <= 0)
             return cards;
         List<CardModel> selected;
-        if (current.Model is PowerCell && current.PowerCellTier++ > 0)
+        if (id == "POWER_CELL" && current.PowerCellTier++ > 0)
         {
             // Innate fallback orders the entire tier without consuming its return clocks.
             selected = cards.Count < 2 ? cards.Cast<CardModel>().ToList() :
@@ -138,7 +135,7 @@ internal static class CombatSelection
         }
         else
             selected = Choose(cards, count);
-        if (current.Model is PowerCell)
+        if (id == "POWER_CELL")
             current.PowerCellTaken += Math.Min(count, cards.Count);
         var remainder = cards.Where(c => !selected.Contains(c)).ToArray();
         cards.Clear();
@@ -150,7 +147,7 @@ internal static class CombatSelection
     [HarmonyPatch]
     private static class Context
     {
-        private static IEnumerable<MethodBase> TargetMethods() => methods;
+        private static IEnumerable<MethodBase> TargetMethods() => GameModels.Methods(methodSpecs);
         private static void Prefix(AbstractModel __instance, out SelectionSource? __state)
         {
             __state = source.Value;
@@ -163,7 +160,7 @@ internal static class CombatSelection
     [HarmonyPatch]
     private static class Selectors
     {
-        private static IEnumerable<MethodBase> TargetMethods() => methods.Select(m =>
+        private static IEnumerable<MethodBase> TargetMethods() => GameModels.Methods(methodSpecs).Select(m =>
             m.GetCustomAttribute<AsyncStateMachineAttribute>() is { } async
                 ? AccessTools.Method(async.StateMachineType, "MoveNext") : m);
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
@@ -194,17 +191,20 @@ internal static class CombatSelection
             var type = __originalMethod.DeclaringType!;
             if (type.DeclaringType != null)
                 type = type.DeclaringType;
-            var expected = type == typeof(MummifiedHand) ? 4 :
-                type == typeof(Uproar) || type == typeof(Catastrophe) || type == typeof(PowerCell) ? 2 : 1;
+            var expected = type.Name switch
+            {
+                "MummifiedHand" => 4,
+                "Uproar" or "Catastrophe" or "PowerCell" => 2,
+                _ => 1
+            };
             if (count != expected)
                 throw new InvalidOperationException($"Expected {expected} combat selection calls in {type.Name}, found {count}.");
         }
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Monsters.ThievingHopper", "ThieveryMove", Async = true)]
     private static class Hopper
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(ThievingHopper), "ThieveryMove");
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Rng) && m.Name == nameof(Rng.NextItem),
                 AccessTools.Method(typeof(Hopper), nameof(Choose)));

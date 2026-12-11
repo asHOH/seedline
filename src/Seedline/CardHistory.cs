@@ -6,9 +6,6 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Runs;
@@ -61,8 +58,9 @@ internal sealed class CardHistory
         internal HashSet<string> SourceKeyAcquisitions { get; } = new(StringComparer.Ordinal);
         private int nextIndex;
         // Byrdine transforms in deck order. Its replacements differ only by inherited upgrade.
-        private int nextUpgradedIndex = source is Byrdine byrdine ? byrdine.Owner.Deck.Cards.OfType<ByrdSwoop>().Count(c => !c.IsUpgraded) : 0;
-        internal int NextIndex(CardModel card) => source is Byrdine && card.IsUpgraded ? nextUpgradedIndex++ : nextIndex++;
+        private int nextUpgradedIndex = source is RelicModel { Id.Entry: "BYRDINE" } byrdine
+            ? byrdine.Owner.Deck.Cards.Count(c => c.Id.Entry == "BYRD_SWOOP" && !c.IsUpgraded) : 0;
+        internal int NextIndex(CardModel card) => source?.Id.Entry == "BYRDINE" && card.IsUpgraded ? nextUpgradedIndex++ : nextIndex++;
     }
     private static readonly AsyncLocal<AcquisitionBatch?> batch = new();
     internal static AbstractModel? AcquisitionSource => batch.Value?.Model;
@@ -104,12 +102,14 @@ internal sealed class CardHistory
             AccessTools.Method(typeof(CardCmd), nameof(CardCmd.Transform),
                 [typeof(IEnumerable<CardTransformation>), typeof(Rng), typeof(CardPreviewStyle)]),
             AccessTools.Method(typeof(CardReward), "OnSelect"),
-            AccessTools.Method(typeof(EventModel), "SelectCardsToAddToDeckFromGrid"),
-            AccessTools.Method(typeof(Astrolabe), nameof(Astrolabe.AfterObtained)),
-            AccessTools.Method(typeof(Dowsing), nameof(Dowsing.BeforeRoomEntered)),
-            AccessTools.Method(typeof(ScrollBoxes), nameof(ScrollBoxes.AfterObtained)),
-            AccessTools.Method(typeof(MorphicGrove), "Group"), AccessTools.Method(typeof(Trial), "NondescriptInnocent"),
-            AccessTools.Method(typeof(SeaGlass), nameof(SeaGlass.AfterObtained))]);
+            AccessTools.Method(typeof(EventModel), "SelectCardsToAddToDeckFromGrid")])
+            .Concat(GameModels.Methods(
+                ("Relics.Astrolabe", "AfterObtained"),
+                ("Cards.Dowsing", "BeforeRoomEntered"),
+                ("Relics.ScrollBoxes", "AfterObtained"),
+                ("Events.MorphicGrove", "Group"),
+                ("Events.Trial", "NondescriptInnocent"),
+                ("Relics.SeaGlass", "AfterObtained")));
         private static void Prefix(object? __instance, MethodBase __originalMethod, out AcquisitionBatch? __state)
         {
             __state = batch.Value;
@@ -149,7 +149,8 @@ internal sealed class CardHistory
                 CardOccurrences.Find(card) is not { Acquisition: not null } info ||
                 card.Owner?.RunState is not RunState run || RunCheckpoints.Find(run) is not { } state)
                 return;
-            var stored = card.Owner.Relics.OfType<PaelsTooth>().SelectMany(r => r.SerializableCards);
+            var stored = card.Owner.Relics.Where(r => r.Id.Entry == "PAELS_TOOTH")
+                .SelectMany(r => GameModels.Property<IEnumerable<SerializableCard>>(r, "SerializableCards"));
             if (stored.Any(c => c.Props?.strings?.Any(p => p.name == CardOccurrences.SavedName &&
                 CardOccurrences.Read(p.value).Address == info.Address) == true))
                 return;

@@ -1,9 +1,7 @@
-using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
 using MegaCrit.Sts2.Core.Random;
 
@@ -78,7 +76,8 @@ internal static class EnemyAi
             var moves = __instance.States.Select(s => (Id: s.stateId, Weight: weight(s, owner))).ToArray();
             var count = moves.Count(m => m.Weight > 0);
             var monster = owner.Monster!;
-            if (monster is TwoTailedRat)
+            var isDecimillipede = monster.GetType().BaseType?.Name == "DecimillipedeSegment";
+            if (monster.Id.Entry == "TWO_TAILED_RAT")
             {
                 var summon = moves.FirstOrDefault(m => m.Id == "CALL_FOR_BACKUP_MOVE");
                 var summonBefore = scope.Random.Position(scope.For("rat summon"));
@@ -112,13 +111,13 @@ internal static class EnemyAi
                     selected
                 });
             }
-            else if (monster is Inklet or Exoskeleton or ScrollOfBiting or LeafSlimeS or DecimillipedeSegment)
+            else if (monster.Id.Entry is "INKLET" or "EXOSKELETON" or "SCROLL_OF_BITING" or "LEAF_SLIME_S" || isDecimillipede)
             {
-                var group = monster is DecimillipedeSegment ? "Decimillipede" : monster.Id.Entry;
+                var group = isDecimillipede ? "Decimillipede" : monster.Id.Entry;
                 var address = scope.For("enemy intent", group);
-                if (monster is Inklet inklet)
-                    address = address.With(inklet.MiddleInklet ? "middle" : "outer");
-                __result = Percentile(scope, address, moves, monster is LeafSlimeS ? ordinal == 0 : count >= 2, occurrence.Address.Key);
+                if (monster.Id.Entry == "INKLET")
+                    address = address.With(GameModels.Property<bool>(monster, "MiddleInklet") ? "middle" : "outer");
+                __result = Percentile(scope, address, moves, monster.Id.Entry == "LEAF_SLIME_S" ? ordinal == 0 : count >= 2, occurrence.Address.Key);
             }
             else
                 __result = Priorities(scope, scope.For("enemy intent", monster.Id.Entry).At(ordinal), moves, occurrence.Address.Key);
@@ -126,11 +125,10 @@ internal static class EnemyAi
         }
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Monsters.Fabricator", "SpawnBot", Async = true)]
     private static class FabricatorBots
     {
-        private static readonly AsyncLocal<Fabricator?> source = new();
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(Fabricator), "SpawnBot");
+        private static readonly AsyncLocal<MonsterModel?> source = new();
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Rng) && m.Name == nameof(Rng.NextItem),
                 AccessTools.Method(typeof(FabricatorBots), nameof(Choose)));
@@ -145,15 +143,15 @@ internal static class EnemyAi
             return eligible[scope.Random.NextIntInclusive(address, 0, eligible.Length - 1)];
         }
 
-        [HarmonyPatch(typeof(Fabricator), "SpawnBot")]
+        [ModelPatch("Monsters.Fabricator", "SpawnBot")]
         private static class Context
         {
-            private static void Prefix(Fabricator __instance, out Fabricator? __state)
+            private static void Prefix(MonsterModel __instance, out MonsterModel? __state)
             {
                 __state = source.Value;
                 source.Value = __instance;
             }
-            private static void Finalizer(Fabricator? __state) => source.Value = __state;
+            private static void Finalizer(MonsterModel? __state) => source.Value = __state;
         }
     }
 }

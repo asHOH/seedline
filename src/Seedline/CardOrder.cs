@@ -7,10 +7,6 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Enchantments;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.CardPools;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Enchantments;
-using MegaCrit.Sts2.Core.Models.Events;
 
 namespace Seedline;
 
@@ -50,13 +46,13 @@ internal static partial class CardOrder
     internal static FrozenCardOrder CaptureIdentity(CardModel card) => new(Rank(card.CanonicalInstance), null);
 
     internal static PermanentCardEquivalence Equivalence(CardModel card) => new(card.Id.Entry, card.CurrentUpgradeLevel,
-        card.Enchantment?.Id.Entry, card.Enchantment?.Amount ?? 0, card switch
+        card.Enchantment?.Id.Entry, card.Enchantment?.Amount ?? 0, card.Id.Entry switch
         {
-            GeneticAlgorithm c => c.IncreasedBlock,
-            TheScythe c => c.IncreasedDamage,
-            ShowOff c => c.IncreasedAim,
-            Dowsing c => c.RoomsEntered,
-            Guilty c => c.CombatsSeen,
+            "GENETIC_ALGORITHM" => GameModels.Property<int>(card, "IncreasedBlock"),
+            "THE_SCYTHE" => GameModels.Property<int>(card, "IncreasedDamage"),
+            "SHOW_OFF" => GameModels.Property<int>(card, "IncreasedAim"),
+            "DOWSING" => GameModels.Property<int>(card, "RoomsEntered"),
+            "GUILTY" => GameModels.Property<int>(card, "CombatsSeen"),
             _ => 0
         });
 
@@ -102,20 +98,20 @@ internal static partial class CardOrder
         var enchantId = enchantment?.Id.Entry ?? "NONE";
         var neutral = expired || enchantId is "NONE" or "SPIRAL" or "CLONE" or "IMBUED";
         var enchantRank = neutral ? 1d : Array.IndexOf(enchantments, enchantId);
-        var momentum = enchantment is Momentum ? (int)AccessTools.Field(typeof(Momentum), "_extraDamage").GetValue(enchantment)! : 0;
-        if (enchantment is Momentum && momentum > 0)
+        var momentum = enchantId == "MOMENTUM" ? GameModels.Field<int>(enchantment!, "_extraDamage") : 0;
+        if (enchantId == "MOMENTUM" && momentum > 0)
             enchantRank = 6.5;
         var neutralTie = enchantId == "NONE" ? 0 : expired ? 1 : enchantId == "SPIRAL" ? 2 : enchantId == "CLONE" ? 3 : 4;
         var lastingEnergy = inCombat ? CombatEnergy(card, listeners, false) : card.EnergyCost.GetWithModifiers(CostModifiers.None);
         var energy = card.EnergyCost.CostsX ? 0.5 : lastingEnergy;
-        if (enchantment is Slither)
+        if (enchantId == "SLITHER")
             energy = 2.5;
         english ??= JsonSerializer.Deserialize<Dictionary<string, string>>(ModHelper.ReadGameText("res://localization/eng/cards.json")
             ?? throw new InvalidDataException("Could not read the English card titles.")) ?? throw new JsonException("Missing English card titles.");
         var title = english.GetValueOrDefault(id + ".title", id).ToUpperInvariant();
-        var special = card is Slimed && replay > 0 ? statuses.Length :
+        var special = id == "SLIMED" && replay > 0 ? statuses.Length :
             category == 0 ? Array.IndexOf(curses, id) : category == 1 ? Array.IndexOf(statuses, id) : -1;
-        var carried = inCombat ? CarriedValue(card) : card is GeneticAlgorithm or TheScythe or ShowOff ? persistent.Progress : 0;
+        var carried = inCombat ? CarriedValue(card) : id is "GENETIC_ALGORITHM" or "THE_SCYTHE" or "SHOW_OFF" ? persistent.Progress : 0;
         var keywords = inCombat ? CombatKeywords(card, listeners) : card.Keywords;
         var restoration = inCombat ? Restoration(card) : 0;
         var temporaryKeywords = inCombat ? TemporaryKeywords(card, keywords, combat) : 0;
@@ -126,15 +122,15 @@ internal static partial class CardOrder
             category < 2 ? false : keywords.Contains(CardKeyword.Retain),
             category < 2 ? 0d : card.HasStarCostX ? 0.5 : Math.Max(0, inCombat ? CombatStars(card, listeners, false) : card.BaseStarCost), category < 2 ? false : rarity >= 10,
             category < 2 ? 0d : energy, category < 2 ? 0 : Draws(card), category < 2 ? 0 : rarity,
-            category < 2 ? false : card.Pool is ColorlessCardPool || card.Pool.Id.Entry is "EVENT_CARD_POOL" or "TOKEN_CARD_POOL",
+            category < 2 ? false : card.Pool.Id.Entry is "COLORLESS_CARD_POOL" or "EVENT_CARD_POOL" or "TOKEN_CARD_POOL",
             title, id };
         if (inCombat)
-            rank.Add(card.Affliction is not MegaCrit.Sts2.Core.Models.Afflictions.Bound);
+            rank.Add(card.Affliction?.Id.Entry != "BOUND");
         rank.AddRange([carried, enchantRank, persistent.EnchantmentAmount, momentum,
             inCombat ? card.IsUpgraded ? 2 : restoration > 0 ? 1 : 0 : persistent.UpgradeLevel]);
         if (inCombat)
             rank.Add(card.CurrentUpgradeLevel);
-        rank.AddRange([card is Guilty ? persistent.Progress : 0, keywords.Contains(CardKeyword.Retain),
+        rank.AddRange([id == "GUILTY" ? persistent.Progress : 0, keywords.Contains(CardKeyword.Retain),
             keywords.Contains(CardKeyword.Ethereal), keywords.Contains(CardKeyword.Sly)]);
         if (inCombat)
             rank.AddRange([PendingUse(card, combat), restoration, turnEffects,
@@ -174,10 +170,10 @@ internal static partial class CardOrder
 
     internal static int Draws(CardModel card)
     {
-        if (card.Enchantment is Swift { Status: EnchantmentStatus.Normal })
+        if (card.Enchantment is { Id.Entry: "SWIFT", Status: EnchantmentStatus.Normal })
             return 2;
-        if (card is MadScience mad)
-            return mad.TinkerTimeRider == TinkerTime.RiderEffect.Wisdom ? 2 : 0;
+        if (card.Id.Entry == "MAD_SCIENCE")
+            return GameModels.Property<object>(card, "TinkerTimeRider")?.ToString() == "Wisdom" ? 2 : 0;
         if (card.Id.Entry == "COMPILE_DRIVER")
             return 2;
         var type = card.GetType();

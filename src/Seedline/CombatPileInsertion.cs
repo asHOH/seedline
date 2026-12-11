@@ -5,7 +5,6 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Random;
 
 namespace Seedline;
@@ -20,15 +19,15 @@ internal static class CombatPileInsertion
     {
         if (index == randomGap)
         {
-            var group = card switch
+            var group = card.Id.Entry switch
             {
-                Soul => "Soul",
-                Dazed => "Dazed",
-                Soot when CombatCards.IsTheSunGrant => "The Sun",
-                Soot => "Biiig Hug",
-                Beckon => "Soul Fysh",
-                Wither => "Aeonglass",
-                FranticEscape => "The Insatiable",
+                "SOUL" => "Soul",
+                "DAZED" => "Dazed",
+                "SOOT" when CombatCards.IsTheSunGrant => "The Sun",
+                "SOOT" => "Biiig Hug",
+                "BECKON" => "Soul Fysh",
+                "WITHER" => "Aeonglass",
+                "FRANTIC_ESCAPE" => "The Insatiable",
                 _ when CombatGeneration.IsMetamorphosis => "Metamorphosis",
                 _ => null
             };

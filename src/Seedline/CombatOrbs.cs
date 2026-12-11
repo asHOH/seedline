@@ -7,9 +7,6 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Orbs;
-using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Random;
 
 namespace Seedline;
@@ -17,15 +14,14 @@ namespace Seedline;
 internal static class CombatOrbs
 {
     private static readonly ConditionalWeakTable<OrbModel, CombatStateScope> pending = new();
+    private static readonly string[] orbIds = ["LIGHTNING_ORB", "FROST_ORB", "DARK_ORB", "PLASMA_ORB", "GLASS_ORB"];
 
     private static OrbModel Choose(Rng rng)
     {
         if (RunScope.IsBypassed || CharacterCompatibility.IsModdedRun) return OrbModel.GetRandomOrb(rng);
         var scope = CombatStateScope.Require(CombatManager.Instance.DebugOnlyGetState()!);
         var address = scope.For("orb type");
-        OrbModel[] pool = [ModelDb.Orb<LightningOrb>(), ModelDb.Orb<FrostOrb>(), ModelDb.Orb<DarkOrb>(),
-            ModelDb.Orb<PlasmaOrb>(), ModelDb.Orb<GlassOrb>()];
-        return pool[AddressRandom.IntInclusive(scope.Seed, address.At(scope.Random.Position(address)), 0, pool.Length - 1)];
+        return ModelDb.GetById<OrbModel>(new("ORB", orbIds[AddressRandom.IntInclusive(scope.Seed, address.At(scope.Random.Position(address)), 0, orbIds.Length - 1)]));
     }
 
     private static Task Channel(PlayerChoiceContext context, OrbModel orb, Player player)
@@ -39,8 +35,10 @@ internal static class CombatOrbs
     private static class Sources
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [RewardPatches.AsyncMethod(typeof(Chaos), "OnPlay"), RewardPatches.AsyncMethod(typeof(TheMagician), "OnPlay"),
-            RewardPatches.AsyncMethod(typeof(TrashToTreasurePower), nameof(TrashToTreasurePower.AfterCardGeneratedForCombat))];
+            GameModels.AsyncMethods(
+                ("Cards.Chaos", "OnPlay"),
+                ("Cards.TheMagician", "OnPlay"),
+                ("Powers.TrashToTreasurePower", "AfterCardGeneratedForCombat"));
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {

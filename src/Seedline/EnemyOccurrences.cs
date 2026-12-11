@@ -4,8 +4,6 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Monsters;
-using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace Seedline;
@@ -45,7 +43,7 @@ internal static class EnemyOccurrences
                 var source = Info(batch.Source).Address;
                 batch.Ordinal ??= scope.Random.Advance(scope.For("enemy spawn", source.Key));
                 address = source.With("spawn").At(batch.Ordinal.Value).At(batch.Index++);
-                if (__result.Monster is TwoTailedRat)
+                if (__result.Monster?.Id.Entry == "TWO_TAILED_RAT")
                     rat = scope.Random.Advance(scope.For("summoned rat"));
             }
             else
@@ -58,10 +56,11 @@ internal static class EnemyOccurrences
     private static class Spawns
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(MonsterModel), nameof(MonsterModel.PerformMove)),
-            AccessTools.Method(typeof(InfestedPower), nameof(InfestedPower.AfterDeath)),
-            AccessTools.Method(typeof(StockPower), nameof(StockPower.AfterDeath)),
-            AccessTools.Method(typeof(SurprisePower), nameof(SurprisePower.AfterDeath))];
+            GameModels.Methods(
+                ("Powers.InfestedPower", "AfterDeath"),
+                ("Powers.StockPower", "AfterDeath"),
+                ("Powers.SurprisePower", "AfterDeath"))
+            .Prepend(AccessTools.Method(typeof(MonsterModel), nameof(MonsterModel.PerformMove)));
 
         private static void Prefix(object __instance, out SpawnBatch? __state)
         {

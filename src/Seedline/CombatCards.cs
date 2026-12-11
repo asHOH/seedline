@@ -6,12 +6,6 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Dread.Dominions;
-using MegaCrit.Sts2.Core.Models.Monsters;
-using MegaCrit.Sts2.Core.Models.Potions;
-using MegaCrit.Sts2.Core.Models.Powers;
-using MegaCrit.Sts2.Core.Models.Relics;
 
 namespace Seedline;
 
@@ -53,7 +47,7 @@ internal static class CombatCards
     }
 
     private static readonly AsyncLocal<Grant?> grant = new();
-    internal static bool IsTheSunGrant => grant.Value?.Source == ModelDb.GetId<TheSun>().Entry;
+    internal static bool IsTheSunGrant => grant.Value?.Source == "THE_SUN";
     private static readonly ConditionalWeakTable<CardModel, CombatCardOccurrence> cards = new();
     private static readonly ConditionalWeakTable<CardModel, object> copies = new();
     internal static CombatCardOccurrence? Find(CardModel card) => cards.TryGetValue(card, out var info) ? info : null;
@@ -180,27 +174,28 @@ internal static class CombatCards
     [HarmonyPatch]
     private static class Sources
     {
-        private static readonly Type[] fixedSources =
-        [typeof(Anger), typeof(AdaptiveStrike), typeof(DualWield), typeof(HeirloomHammer), typeof(Undeath),
-            typeof(NightmarePower), typeof(JugglingPower), typeof(MythicFormPower), typeof(EntropyPower),
-            typeof(BurningSticks), typeof(MusicBox), typeof(HistoryCourse),
-            typeof(Begone), typeof(BoostAway), typeof(BrightenUp), typeof(CollisionCourse), typeof(Compact),
-            typeof(CrashLanding), typeof(FightThrough), typeof(Florescence), typeof(Growth), typeof(Guards), typeof(GunkUp),
-            typeof(Jest), typeof(MightyShield), typeof(MightyWeapon), typeof(MourningBlow), typeof(Overclock),
-            typeof(PrimalForce), typeof(PunchOfJoy), typeof(Rummage), typeof(SelfDeprecate), typeof(SorrowfulStrike),
-            typeof(Turbo), typeof(Vitriol), typeof(EcstasyPower), typeof(EnnuiPower), typeof(SentryModePower),
-            typeof(AeonglassDominionPower), typeof(PersonalHivePower), typeof(BiiigHug), typeof(BizarreLamp),
-            typeof(BlessedAntler), typeof(FuneraryMask), typeof(RadiantPearl), typeof(TeaOfDiscourtesy), typeof(Byrdine),
-            typeof(Noisebot), typeof(SoulFysh), typeof(TheInsatiable), typeof(Aeonglass), typeof(Myte), typeof(MechaKnight),
-            typeof(HauntedShip), typeof(EyeWithTeeth), typeof(LeafSlimeS), typeof(LeafSlimeM), typeof(Wriggler),
-            typeof(Vantom), typeof(TwigSlimeM), typeof(TestSubject), typeof(SlimedBerserker), typeof(PhrogParasite),
-            typeof(Chomper), typeof(SoulFyshDominion), typeof(PainfulStabsPower), typeof(WitheringPresencePower), typeof(TheSun),
-            typeof(CrystallineEuphoria)];
+        private static readonly string[] fixedSources =
+        [
+            "Cards.Anger", "Cards.AdaptiveStrike", "Cards.DualWield", "Cards.HeirloomHammer", "Cards.Undeath",
+            "Powers.NightmarePower", "Powers.JugglingPower", "Powers.MythicFormPower", "Powers.EntropyPower",
+            "Relics.BurningSticks", "Relics.MusicBox", "Relics.HistoryCourse",
+            "Cards.Begone", "Cards.BoostAway", "Cards.BrightenUp", "Cards.CollisionCourse", "Cards.Compact",
+            "Cards.CrashLanding", "Cards.FightThrough", "Cards.Florescence", "Cards.Growth", "Cards.Guards", "Cards.GunkUp",
+            "Cards.Jest", "Cards.MightyShield", "Cards.MightyWeapon", "Cards.MourningBlow", "Cards.Overclock",
+            "Cards.PrimalForce", "Cards.PunchOfJoy", "Cards.Rummage", "Cards.SelfDeprecate", "Cards.SorrowfulStrike",
+            "Cards.Turbo", "Cards.Vitriol", "Powers.EcstasyPower", "Powers.EnnuiPower", "Powers.SentryModePower",
+            "Powers.AeonglassDominionPower", "Powers.PersonalHivePower", "Relics.BiiigHug", "Relics.BizarreLamp",
+            "Relics.BlessedAntler", "Relics.FuneraryMask", "Relics.RadiantPearl", "Relics.TeaOfDiscourtesy", "Relics.Byrdine",
+            "Monsters.Noisebot", "Monsters.SoulFysh", "Monsters.TheInsatiable", "Monsters.Aeonglass", "Monsters.Myte", "Monsters.MechaKnight",
+            "Monsters.HauntedShip", "Monsters.EyeWithTeeth", "Monsters.LeafSlimeS", "Monsters.LeafSlimeM", "Monsters.Wriggler",
+            "Monsters.Vantom", "Monsters.TwigSlimeM", "Monsters.TestSubject", "Monsters.SlimedBerserker", "Monsters.PhrogParasite",
+            "Monsters.Chomper", "Dread.Dominions.SoulFyshDominion", "Powers.PainfulStabsPower", "Powers.WitheringPresencePower", "Cards.TheSun",
+            "Potions.CrystallineEuphoria"
+        ];
 
         private static IEnumerable<MethodBase> TargetMethods() => CombatGeneration.Sources.TargetMethods()
-            .Concat(PotionEffects.Sources.TargetMethods()).Concat(
-            fixedSources.SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-                .Where(m => m.GetCustomAttribute<AsyncStateMachineAttribute>() != null)).Distinct();
+            .Concat(PotionEffects.Sources.TargetMethods())
+            .Concat(GameModels.DeclaredAsyncMethods(fixedSources)).Distinct();
         private static void Prefix(AbstractModel __instance, out Grant? __state)
         {
             __state = grant.Value;

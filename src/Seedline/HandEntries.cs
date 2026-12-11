@@ -1,11 +1,8 @@
 using System.Runtime.CompilerServices;
-using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Potions;
-using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace Seedline;
@@ -24,13 +21,13 @@ internal static class HandEntries
     // The logical record carries this history through combat routing.
     private static readonly ConditionalWeakTable<CombatCardOccurrence, Entry> entries = new();
     private static readonly ConditionalWeakTable<CombatState, Dictionary<long, long>> creationEntries = new();
-    private static readonly ConditionalWeakTable<SneckoOil, Queue<int>> oilCosts = new();
+    private static readonly ConditionalWeakTable<PotionModel, Queue<int>> oilCosts = new();
     internal static Entry? Find(CardModel card) => CombatCards.Find(card) is { } occurrence &&
         entries.TryGetValue(occurrence, out var entry) ? entry : null;
     internal static Entry Info(CardModel card) => Find(card)
         ?? throw new InvalidOperationException($"Missing hand-entry history for {card.Id}.");
 
-    [HarmonyPatch(typeof(StratagemPower), nameof(StratagemPower.AfterShuffle))]
+    [ModelPatch("Powers.StratagemPower", "AfterShuffle")]
     private static class Stratagem
     {
         private static void Prefix(Player player, out Batch? __state)
@@ -42,10 +39,10 @@ internal static class HandEntries
         private static void Finalizer(Batch? __state) => batch.Value = __state;
     }
 
-    [HarmonyPatch(typeof(AggressionPower), nameof(AggressionPower.BeforeSideTurnStart))]
+    [ModelPatch("Powers.AggressionPower", "BeforeSideTurnStart")]
     private static class Aggression
     {
-        private static void Prefix(AggressionPower __instance, out Batch? __state)
+        private static void Prefix(PowerModel __instance, out Batch? __state)
         {
             __state = batch.Value;
             if (RunScope.Bypasses(__instance.Owner.Player!.RunState)) return;
@@ -77,10 +74,10 @@ internal static class HandEntries
         entries.AddOrUpdate(occurrence, new(ordinal, CardOrder.CaptureCombat(card)));
     }
 
-    internal static RandomAddress OilAddress(SneckoOil potion, string category) =>
+    internal static RandomAddress OilAddress(PotionModel potion, string category) =>
         RandomAddress.For("Oil cost").At(PotionEffects.EffectOrdinal(potion)).With(category);
 
-    private static Queue<int> Assign(SneckoOil potion)
+    private static Queue<int> Assign(PotionModel potion)
     {
         var state = RunCheckpoints.Require((RunState)potion.Owner.RunState);
         var cards = potion.Owner.PlayerCombatState!.Hand.Cards
@@ -93,12 +90,12 @@ internal static class HandEntries
         return new(cards.Select(c => costs[c]));
     }
 
-    [HarmonyPatch(typeof(SneckoOil), "NextEnergyCost")]
+    [ModelPatch("Potions.SneckoOil", "NextEnergyCost")]
     private static class Oil
     {
-        private static bool Prefix(SneckoOil __instance, ref int __result)
+        private static bool Prefix(PotionModel __instance, ref int __result)
         {
-            if (CharacterCompatibility.UseVanillaCards(__instance.Owner) || __instance.TestEnergyCostOverride >= 0)
+            if (CharacterCompatibility.UseVanillaCards(__instance.Owner) || GameModels.Property<int>(__instance, "TestEnergyCostOverride") >= 0)
                 return true;
             __result = oilCosts.GetValue(__instance, Assign).Dequeue();
             return false;

@@ -7,7 +7,6 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
 
 namespace Seedline;
 
@@ -269,17 +268,23 @@ internal static class CombatReferences
         }
     }
 
+    private static readonly (string Type, string Method)[] pendingPlayMethods =
+    [
+        ("Cards.BeatDown", "OnPlay"),
+        ("Cards.ChoChorus", "OnPlay"),
+        ("Cards.Eidolon", "OnPlay"),
+        ("Cards.DecisionsDecisions", "OnPlay")
+    ];
+
     [HarmonyPatch]
     private static class PendingPlayBatches
     {
-        private static IEnumerable<MethodBase> TargetMethods() =>
-            new[] { typeof(BeatDown), typeof(ChoChorus), typeof(Eidolon), typeof(DecisionsDecisions) }
-                .Select(t => AccessTools.Method(t, "OnPlay"));
+        private static IEnumerable<MethodBase> TargetMethods() => GameModels.Methods(pendingPlayMethods);
         private static void Prefix(CardModel __instance, out PendingFrame? __state)
         {
             __state = pending.Value;
             if (RunScope.Bypasses(__instance.Owner.RunState)) return;
-            pending.Value = new(__state, __instance is DecisionsDecisions ? __instance.DynamicVars.Repeat.IntValue : 0);
+            pending.Value = new(__state, __instance.Id.Entry == "DECISIONS_DECISIONS" ? __instance.DynamicVars.Repeat.IntValue : 0);
         }
         private static void Finalizer(PendingFrame? __state) => pending.Value = __state;
     }
@@ -287,21 +292,19 @@ internal static class CombatReferences
     [HarmonyPatch]
     private static class PendingPlaySteps
     {
-        private static IEnumerable<MethodBase> TargetMethods() =>
-            new[] { typeof(BeatDown), typeof(ChoChorus), typeof(Eidolon), typeof(DecisionsDecisions) }
-                .Select(t => RewardPatches.AsyncMethod(t, "OnPlay"));
+        private static IEnumerable<MethodBase> TargetMethods() => GameModels.AsyncMethods(pendingPlayMethods);
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
-            var type = __originalMethod.DeclaringType!.DeclaringType!;
+            var name = __originalMethod.DeclaringType!.DeclaringType!.Name;
             var patched = instructions;
-            if (type != typeof(DecisionsDecisions))
+            if (name != "DecisionsDecisions")
                 patched = RewardPatches.Replace(patched,
                     m => m.DeclaringType == typeof(Enumerable) && m.IsGenericMethod && m.GetGenericArguments()[0] == typeof(CardModel) &&
-                        m.Name == (type == typeof(BeatDown) ? nameof(Enumerable.Take) : nameof(Enumerable.ToList)),
-                    AccessTools.Method(typeof(PendingPlaySteps), type == typeof(BeatDown) ? nameof(Take) : nameof(List)));
+                        m.Name == (name == "BeatDown" ? nameof(Enumerable.Take) : nameof(Enumerable.ToList)),
+                    AccessTools.Method(typeof(PendingPlaySteps), name == "BeatDown" ? nameof(Take) : nameof(List)));
             return RewardPatches.Replace(patched,
                 m => m.DeclaringType == typeof(CardCmd) && m.Name == nameof(CardCmd.AutoPlay),
-                AccessTools.Method(typeof(CombatReferences), nameof(PendingAutoPlay)), type == typeof(BeatDown) ? 2 : 1);
+                AccessTools.Method(typeof(CombatReferences), nameof(PendingAutoPlay)), name == "BeatDown" ? 2 : 1);
         }
         private static List<CardModel> List(IEnumerable<CardModel> cards)
         {

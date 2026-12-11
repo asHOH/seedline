@@ -5,9 +5,6 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Combat.History;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Powers;
-using MegaCrit.Sts2.Core.Models.Relics;
 
 namespace Seedline;
 
@@ -42,8 +39,8 @@ internal static partial class CardOrder
                 foreach (var model in state.IterateHookListeners())
                 {
                     // These cost hooks affect only their own copy. Keep their position among shared hooks.
-                    if (model is Coda or ChoLimbs)
-                        selfPositions.Add((CardModel)model, listeners.Count);
+                    if (model is CardModel { Id.Entry: "CODA" or "CHO_LIMBS" } selfCard)
+                        selfPositions.Add(selfCard, listeners.Count);
                     else if (model is not CardModel)
                         listeners.Add(model);
                 }
@@ -81,8 +78,9 @@ internal static partial class CardOrder
     private static ICombatState? PendingCombat(CardModel card) =>
         card.DeckVersion != card && card.Pile == null ? card.Owner?.Creature.CombatState : null;
     private static bool AffectsRankCost(AbstractModel m, bool turn) =>
-        m is not (FreeAttackPower or FreeSkillPower or FreePowerPower or VeilpiercerPower or VoidFormPower or BrilliantScarf or EnsemblePower) &&
-        (turn || m is not (BorrowedTimePower or TangledPower or Coda or ChoLimbs));
+        m.Id.Entry is not ("FREE_ATTACK_POWER" or "FREE_SKILL_POWER" or "FREE_POWER_POWER" or
+            "VEILPIERCER_POWER" or "VOID_FORM_POWER" or "BRILLIANT_SCARF" or "ENSEMBLE_POWER") &&
+        (turn || m.Id.Entry is not ("BORROWED_TIME_POWER" or "TANGLED_POWER" or "CODA" or "CHO_LIMBS"));
 
     private static int CombatEnergy(CardModel card, AbstractModel[] listeners, bool turn)
     {
@@ -120,7 +118,7 @@ internal static partial class CardOrder
     {
         var keywords = card.GetKeywordsWithSources(KeywordSources.Local).ToHashSet();
         foreach (var listener in listeners)
-            if (listener is not HexPower)
+            if (listener.Id.Entry != "HEX_POWER")
                 listener.TryModifyKeywordsInCombat(card, keywords);
         return keywords;
     }
@@ -152,23 +150,23 @@ internal static partial class CardOrder
     {
         if (card.IsCanonical)
             return 0;
-        var power = card.Owner?.Creature.Powers.OfType<DampenPower>().FirstOrDefault();
+        var power = card.Owner?.Creature.Powers.FirstOrDefault(p => p.Id.Entry == "DAMPEN_POWER");
         if (power == null)
             return 0;
-        var data = AccessTools.Field(typeof(PowerModel), "_internalData").GetValue(power)!;
-        var levels = (Dictionary<CardModel, int>)AccessTools.Field(data.GetType(), "downgradedCardsToOldUpgradeLevels").GetValue(data)!;
+        var data = GameModels.Field<object>(power, "_internalData");
+        var levels = GameModels.Field<Dictionary<CardModel, int>>(data, "downgradedCardsToOldUpgradeLevels");
         return levels.GetValueOrDefault(card);
     }
 
     private static bool PendingUse(CardModel card, ICombatState? combat)
     {
         if (combat == null)
-            return card is Fetch;
+            return card.Id.Entry == "FETCH";
         var plays = CombatManager.Instance.History.CardPlaysFinished.Where(e => e.CardPlay.Card == card);
-        return card switch
+        return card.Id.Entry switch
         {
-            Fetch => !plays.Any(e => e.HappenedThisTurn(combat)),
-            Bolas or ThrummingHatchet or Bounce => plays.Any(e => playerTurns(e).GetValueOrDefault(card.Owner.NetId) == card.Owner.PlayerCombatState!.TurnNumber ||
+            "FETCH" => !plays.Any(e => e.HappenedThisTurn(combat)),
+            "BOLAS" or "THRUMMING_HATCHET" or "BOUNCE" => plays.Any(e => playerTurns(e).GetValueOrDefault(card.Owner.NetId) == card.Owner.PlayerCombatState!.TurnNumber ||
                 (e.HappenedLastPlayerTurn(card.Owner) && (!returnDraws.TryGetValue(card, out var draw) || draw.Turn != card.Owner.PlayerCombatState!.TurnNumber))),
             _ => false
         };
@@ -178,8 +176,7 @@ internal static partial class CardOrder
     private static class ReturnDrawn
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(Bolas), nameof(Bolas.BeforeHandDraw)), AccessTools.Method(typeof(ThrummingHatchet), nameof(ThrummingHatchet.BeforeHandDraw)),
-            AccessTools.Method(typeof(Bounce), nameof(Bounce.BeforeHandDraw))];
+            GameModels.Methods(("Cards.Bolas", "BeforeHandDraw"), ("Cards.ThrummingHatchet", "BeforeHandDraw"), ("Cards.Bounce", "BeforeHandDraw"));
         private static void Prefix(CardModel __instance, MegaCrit.Sts2.Core.Entities.Players.Player player)
         {
             if (player == __instance.Owner)
@@ -187,19 +184,19 @@ internal static partial class CardOrder
         }
     }
 
-    private static decimal CarriedValue(CardModel card) => card switch
+    private static decimal CarriedValue(CardModel card) => card.Id.Entry switch
     {
-        GeneticAlgorithm c => c.CurrentBlock,
-        TheScythe c => c.CurrentDamage,
-        ShowOff c => c.CurrentAim,
-        Wither c => c.DynamicVars.Damage.BaseValue,
-        SovereignBlade => PrivateValue(card, "CurrentDamage"),
-        Rampage => PrivateValue(card, "ExtraDamageFromPlays"),
-        Claw => PrivateValue(card, "ExtraDamageFromClawPlays"),
-        Maul => PrivateValue(card, "ExtraDamageFromMaulPlays"),
-        KinglyPunch or Thrash => PrivateValue(card, "ExtraDamage"),
+        "GENETIC_ALGORITHM" => NumericProperty(card, "CurrentBlock"),
+        "THE_SCYTHE" => NumericProperty(card, "CurrentDamage"),
+        "SHOW_OFF" => NumericProperty(card, "CurrentAim"),
+        "WITHER" => card.DynamicVars.Damage.BaseValue,
+        "SOVEREIGN_BLADE" => NumericProperty(card, "CurrentDamage"),
+        "RAMPAGE" => NumericProperty(card, "ExtraDamageFromPlays"),
+        "CLAW" => NumericProperty(card, "ExtraDamageFromClawPlays"),
+        "MAUL" => NumericProperty(card, "ExtraDamageFromMaulPlays"),
+        "KINGLY_PUNCH" or "THRASH" => NumericProperty(card, "ExtraDamage"),
         _ => 0
     };
-    private static decimal PrivateValue(CardModel card, string property) =>
-        Convert.ToDecimal(AccessTools.Property(card.GetType(), property).GetValue(card));
+    private static decimal NumericProperty(CardModel card, string property) =>
+        Convert.ToDecimal(GameModels.Property<object>(card, property));
 }

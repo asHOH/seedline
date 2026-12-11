@@ -8,12 +8,6 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Enchantments;
-using MegaCrit.Sts2.Core.Models.Monsters;
-using MegaCrit.Sts2.Core.Models.Potions;
-using MegaCrit.Sts2.Core.Models.Powers;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
 using MegaCrit.Sts2.Core.Runs;
@@ -26,11 +20,11 @@ internal static class CombatRouting
     internal static bool IsChoicePatch(Type type) => type == typeof(GeneratedChoice) || type == typeof(HandChoice) ||
         type == typeof(UpgradeChoice) || type == typeof(PileChoice);
     private static readonly AsyncLocal<AbstractModel?> source = new();
-    private static readonly ConditionalWeakTable<ThievingHopper, object> theftFinished = new();
+    private static readonly ConditionalWeakTable<MonsterModel, object> theftFinished = new();
 
-    internal static bool Protected(CardModel card) => card is GeneticAlgorithm or TheScythe or ShowOff ||
-        card.Enchantment is Goopy || card.CombatState is CombatState combat && combat.Enemies.Any(c =>
-            c.IsAlive && c.Monster is ThievingHopper hopper && !theftFinished.TryGetValue(hopper, out _));
+    internal static bool Protected(CardModel card) => card.Id.Entry is "GENETIC_ALGORITHM" or "THE_SCYTHE" or "SHOW_OFF" ||
+        card.Enchantment?.Id.Entry == "GOOPY" || card.CombatState is CombatState combat && combat.Enemies.Any(c =>
+            c.IsAlive && c.Monster is { Id.Entry: "THIEVING_HOPPER" } hopper && !theftFinished.TryGetValue(hopper, out _));
 
     private static bool Equivalent(CardModel a, CardModel b, Func<CardModel, FrozenCardOrder> rank,
         Func<CardModel, CardModel, bool> pendingEquivalent) =>
@@ -115,7 +109,7 @@ internal static class CombatRouting
     };
 
     private static bool RouteChoices(Player player) => !CombatCards.UseVanilla(player) &&
-        RunManager.Instance.CardSelectorStack.GetSelector(player) is not VakuuCardSelector;
+        RunManager.Instance.CardSelectorStack.GetSelector(player)?.GetType().Name != "VakuuCardSelector";
 
     private static async Task<IEnumerable<CardModel>> Complete(Task<IEnumerable<CardModel>> task, Choice? choice)
     {
@@ -226,14 +220,15 @@ internal static class CombatRouting
     {
         private static IEnumerable<MethodBase> TargetMethods()
         {
-            Type[] cards = [typeof(Charge), typeof(Cleanse), typeof(CosmicIndifference), typeof(Dredge),
-                typeof(Graveblast), typeof(Headbutt), typeof(Hologram), typeof(KiChant), typeof(LockedIn), typeof(NeowsFury),
-                typeof(Seance), typeof(SecretTechnique), typeof(SecretWeapon), typeof(SeekerStrike), typeof(Tutor), typeof(WahKi), typeof(Wish)];
-            foreach (var type in cards) yield return AccessTools.Method(type, "OnPlay");
-            yield return AccessTools.Method(typeof(DropletOfPrecognition), "OnUse");
-            yield return AccessTools.Method(typeof(LiquidMemories), "OnUse");
-            yield return AccessTools.Method(typeof(ForegoneConclusionPower), nameof(ForegoneConclusionPower.BeforeHandDraw));
-            yield return AccessTools.Method(typeof(StratagemPower), nameof(StratagemPower.AfterShuffle));
+            string[] cards = ["Cards.Charge", "Cards.Cleanse", "Cards.CosmicIndifference", "Cards.Dredge",
+                "Cards.Graveblast", "Cards.Headbutt", "Cards.Hologram", "Cards.KiChant", "Cards.LockedIn", "Cards.NeowsFury",
+                "Cards.Seance", "Cards.SecretTechnique", "Cards.SecretWeapon", "Cards.SeekerStrike", "Cards.Tutor", "Cards.WahKi", "Cards.Wish"];
+            return cards.Select(c => GameModels.Method(c, "OnPlay")).OfType<MethodBase>()
+                .Concat(GameModels.Methods(
+                    ("Potions.DropletOfPrecognition", "OnUse"),
+                    ("Potions.LiquidMemories", "OnUse"),
+                    ("Powers.ForegoneConclusionPower", "BeforeHandDraw"),
+                    ("Powers.StratagemPower", "AfterShuffle")));
         }
         private static void Prefix(AbstractModel __instance, out AbstractModel? __state)
         {
@@ -273,11 +268,11 @@ internal static class CombatRouting
         }
     }
 
-    [HarmonyPatch(typeof(ThievingHopper), "ThieveryMove")]
+    [ModelPatch("Monsters.ThievingHopper", "ThieveryMove")]
     private static class Theft
     {
-        private static void Postfix(ThievingHopper __instance, ref Task __result) => __result = Complete(__result, __instance);
-        private static async Task Complete(Task task, ThievingHopper hopper)
+        private static void Postfix(MonsterModel __instance, ref Task __result) => __result = Complete(__result, __instance);
+        private static async Task Complete(Task task, MonsterModel hopper)
         {
             await task;
             theftFinished.GetValue(hopper, _ => new());

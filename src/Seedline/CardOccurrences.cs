@@ -10,10 +10,6 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Enchantments;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.Modifiers;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Serialization;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
@@ -166,8 +162,7 @@ internal static class CardOccurrences
     private static class AcquisitionCopies
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(Hoarder), nameof(Hoarder.AfterCardChangedPiles)),
-            AccessTools.Method(typeof(BingBong), nameof(BingBong.AfterCardChangedPiles))];
+            GameModels.Methods(("Modifiers.Hoarder", "AfterCardChangedPiles"), ("Relics.BingBong", "AfterCardChangedPiles"));
 
         private static void Prefix(AbstractModel __instance, CardModel card, out CopyGrant? __state)
         {
@@ -187,19 +182,20 @@ internal static class CardOccurrences
     internal static class CopySources
     {
         internal static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(DollysMirror), "AfterObtained"),
-            AccessTools.Method(typeof(Reflections), "Shatter"), AccessTools.Method(typeof(CloneRestSiteOption), "OnSelect")];
+            GameModels.Methods(("Relics.DollysMirror", "AfterObtained"), ("Events.Reflections", "Shatter"))
+                .Append(AccessTools.Method(typeof(CloneRestSiteOption), "OnSelect"));
         private static void Prefix(object __instance, out CopyGrant? __state)
         {
             __state = copyGrant.Value;
-            var player = (Player)AccessTools.Property(__instance.GetType(), "Owner").GetValue(__instance)!;
+            var player = GameModels.Property<Player>(__instance, "Owner");
             if (CharacterCompatibility.UseVanillaCards(player)) return;
             var state = RunCheckpoints.Require((RunState)player.RunState);
             var source = __instance is AbstractModel model ? model.Id.Entry : "CLONE_REST_SITE";
             var address = RandomAddress.For("card copy", source);
             Dictionary<CardModel, int>? indices = null;
-            if (__instance is Reflections or CloneRestSiteOption)
-                indices = player.Deck.Cards.Where(c => __instance is Reflections || c.Enchantment is Clone)
+            var reflections = source == "REFLECTIONS";
+            if (reflections || __instance is CloneRestSiteOption)
+                indices = player.Deck.Cards.Where(c => reflections || c.Enchantment?.Id.Entry == "CLONE")
                     .OrderBy(CardOrder.CapturePermanent).Select((card, index) => (card, index)).ToDictionary(p => p.card, p => p.index);
             copyGrant.Value = new(address, state.Random, indices);
         }
@@ -266,10 +262,9 @@ internal static class CardOccurrences
         }
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Relics.PaelsTooth", "AfterCombatEnd", Async = true)]
     private static class StoredReturn
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(PaelsTooth), "AfterCombatEnd");
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(List<SerializableCard>) && m.Name == "Remove",
                 AccessTools.Method(typeof(StoredReturn), nameof(Remove)));
