@@ -1503,7 +1503,7 @@ Alternatives to [non-Summon selection](#rat-sampling)
 
 ## Appendix: vanilla mechanics
 
-The [event workbook](../docs/StS2_Events.xlsx) records v0.114.0 offers and eligibility for **61 ordinary events, forced War Historian Repy and 8 Ancients**.
+See the [event workbook](../docs/StS2_Events.xlsx) for event offers and entry conditions.
 
 ### Rooms, events and combat
 

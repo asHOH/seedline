@@ -17,4 +17,4 @@
 
 - Fix only reachable issues within Seedline's documented scope (third-party limits stay out of scope); validate at input boundaries without repeating checks internally.
 - Keep save compatibility with Seedline 0.2.0+.
-- Regenerate game references into gitignored `sts2-decompiled/` with version and DLL hash; never hand-edit generated code. Label temporary older builds for comparison and delete afterward.
+- Regenerate each game reference in its own gitignored `sts2-decompiled/<version>-<commit>/` directory. Record the version, commit and DLL SHA-256 in `reference.json`. Never hand-edit generated code. Remove temporary comparison builds after use.

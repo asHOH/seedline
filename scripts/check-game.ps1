@@ -74,10 +74,9 @@ if ($DeactivationOrder) {
 if ($RitsuLibDir) {
     $ritsuPackage = (Resolve-Path -LiteralPath $RitsuLibDir).Path
     $manifest = Get-Content -LiteralPath (Join-Path $ritsuPackage 'mod_manifest.json') -Raw | ConvertFrom-Json
-    # RitsuLib names its v0.113.1-compatible runtime directory 0.113.0.
     if ($manifest.id -ne 'STS2-RitsuLib' -or
-        !(Test-Path -LiteralPath (Join-Path $ritsuPackage 'compat/0.113.0/STS2-RitsuLib.dll'))) {
-        throw 'Checks require the complete RitsuLib package, including compat/0.113.0.'
+        !(Test-Path -LiteralPath (Join-Path $ritsuPackage 'STS2-RitsuLib.dll') -PathType Leaf)) {
+        throw 'Checks require the RitsuLib package root containing mod_manifest.json and STS2-RitsuLib.dll.'
     }
     $ritsuTarget = Join-Path $hostDir 'mods/STS2-RitsuLib'
     New-Item -ItemType Directory -Path $ritsuTarget -Force | Out-Null

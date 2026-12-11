@@ -9,12 +9,14 @@ const { FileBlob, SpreadsheetFile }=await import(pathToFileURL(runtimeRequire.re
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = `${root}/research/event-workbook`;
-const sourceRoot = `${root}/sts2-decompiled`;
+const version = 'v0.115.0';
+const commit = '5b7e59a8';
+const sourceRoot = `${root}/sts2-decompiled/${version}-${commit}`;
 const sourceDir = `${sourceRoot}/MegaCrit.Sts2.Core.Models.Events`;
 const workbookPath = `${root}/docs/StS2_Events.xlsx`;
-const version = 'v0.114.0';
 const reference = JSON.parse(await fs.readFile(`${sourceRoot}/reference.json`, 'utf8'));
 assert.equal(reference.version, version, 'Review workbook data before changing the target build');
+assert.equal(reference.commit, commit, 'Reference must match the workbook build');
 assert.equal(createHash('sha256').update(await fs.readFile(reference.sourceAssembly)).digest('hex'),
  reference.sha256.toLowerCase(), 'Reference DLL must match the recorded build');
 const sourceCitation = id => `StS2 ${version}: MegaCrit.Sts2.Core.Models.Events.${id}`;
@@ -72,7 +74,7 @@ const data = [
  ['UnrestSite','Act 1 — Overgrowth','HP ≤ 70% of max HP.','Rest: heal fully and add Poor Sleep. Kill: lose 8 max HP for a hidden random relic.',true,'Fixed options; healing amount follows current HP.'],
  ['WarHistorianRepy','Act 3 — forced','Forced by Lantern Key in Act 3; ordinary IsAllowed always returns false.','Use Lantern Key for History Course or a chest containing 2 random relics and 2 potions. Redeemed keys are removed; extra keys can permit both rewards.',true,'Fixed cage/chest choices conditional on keys/player state. Hidden rewards are excluded. Key count and multiplayer affect redemption.'],
  ['WaterloggedScriptorium','Act 1 — Underdocks','Gold ≥ 55.','Bloody ink: +6 max HP. Pay 55 to enchant 1 card with Steady, or 120 to enchant 2.',true,'Fixed prices; affordability changes locked state. The 120-gold option requires sufficient current gold.'],
- ['WelcomeToWongos','Act 2 — Hive','Gold ≥ 100.','100 gold: hidden Common relic. 200: displayed Rare relic. 300: ticket yielding 3 random relics after 5 combats. Leave: downgrade a random upgraded card. Loyalty badge is a scripted bonus.',false,'Featured Rare identity is pulled and displayed on entry, even if declined. Featured item requires 200 gold; Mystery Box requires 300.'],
+ ['WelcomeToWongos','Act 2 — Hive','Gold ≥ 100.','Spend 100 gold for a hidden Common relic and 32 points, 200 for the displayed Rare relic and 16 points, or 300 for a ticket and 8 points. The ticket awards 3 random relics after 5 combats. Leaving downgrades a random upgraded card, if any.',false,'The Rare relic is drawn and displayed on entry, even if declined. A purchase awards a badge when its points take the run-start balance across a multiple of 2,000.'],
  ['Wellspring','Act 1 — Overgrowth','None.','Bottle: receive a hidden random potion. Bathe: remove 1 selected card and add Guilty.',true,'Fixed offered reward types.'],
  ['WhisperingHollow','Act 1 — Overgrowth','Gold ≥ 44.','Pay 26–44 gold for 2 hidden random potions, or take 9 damage to transform 1 selected card.',false,'Quoted potion price is rolled.'],
  ['WoodCarvings','Act 1 — Overgrowth','A removable Basic card.','Transform a selected Basic card into Peck or Toric Toughness, or enchant 1 card with Slither.',true,'Fixed transformations and enchantment; targets/locks depend on deck. Snake also requires a card eligible for Slither.'],

@@ -247,7 +247,7 @@ public static partial class Checks
             root => root["seedline"]!["game_build"] = "another build",
             root => root["seedline"]!["game_build"] = "invalid/commit",
             root => root["seedline"]!["game_build"] = "v0.114.2147483648/overflow",
-            root => root["seedline"]!["game_build"] = "v0.113.0/16ac0fe3",
+            root => root["seedline"]!["game_build"] = "v0.114.0/a7b9a9c0",
             root => root["seedline"]!["game_build"] = ModEntry.GameBuild.Split('/', 2)[0],
             root => root["seedline"]!["game_build"] = ModEntry.GameBuild.Split('/', 2)[0] + "/ ",
             root => root["seedline"]!["game_build"] = $"v{gameVersion.Major + 1}.0.0/next",
