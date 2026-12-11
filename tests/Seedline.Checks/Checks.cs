@@ -223,6 +223,7 @@ public static partial class Checks
         var patchVersion = new SemanticVersion(gameVersion.Major, gameVersion.Minor, gameVersion.Patch + 1,
             prerelease: gameVersion.Prerelease).ToString();
         var patchBuild = patchVersion + "/patch-commit";
+        var olderBuild = gameVersion.Minor > 0 ? $"v{gameVersion.Major}.{gameVersion.Minor - 1}.0/previous" : $"v{gameVersion.Major - 1}.0.0/previous";
         Action<JsonObject>[] mutations =
         [
             root => { if (!root.Remove("_ritsulib")) root["_ritsulib"] = new JsonObject { ["version"] = 1, ["run_saved_data"] = new JsonObject() }; },
@@ -247,7 +248,7 @@ public static partial class Checks
             root => root["seedline"]!["game_build"] = "another build",
             root => root["seedline"]!["game_build"] = "invalid/commit",
             root => root["seedline"]!["game_build"] = $"v{gameVersion.Major}.{gameVersion.Minor}.2147483648/overflow",
-            root => root["seedline"]!["game_build"] = "v0.114.0/a7b9a9c0",
+            root => root["seedline"]!["game_build"] = olderBuild,
             root => root["seedline"]!["game_build"] = ModEntry.GameBuild.Split('/', 2)[0],
             root => root["seedline"]!["game_build"] = ModEntry.GameBuild.Split('/', 2)[0] + "/ ",
             root => root["seedline"]!["game_build"] = $"v{gameVersion.Major + 1}.0.0/next",

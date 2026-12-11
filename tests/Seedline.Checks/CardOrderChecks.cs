@@ -17,6 +17,9 @@ public static partial class Checks
             CardOrder.CapturePermanent(ModelDb.Card<Zap>()).Category == 6,
             "Zap ranks as Other Basic rather than Other Attack");
 
+        Assert(CardOrder.CaptureIdentity(ModelDb.Card<SteadyCadence>()).Category == 9,
+            "Steady Cadence ranks as a Conditional even without held melodies");
+
         Assert(CardOrder.Permanent.Compare(ModelDb.Card<Backflip>(), ModelDb.Card<DodgeAndRoll>()) > 0 &&
             CardOrder.Permanent.Compare(ModelDb.Card<DarkEmbrace>(), ModelDb.Card<Envenom>()) > 0 &&
             CardOrder.Permanent.Compare(ModelDb.Card<CalculatedGamble>(), ModelDb.Card<Rage>()) > 0,

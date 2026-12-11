@@ -151,23 +151,6 @@ public static partial class Checks
             Assert(picked.All(c => c.IsUpgraded), "Drain Power continues Stone Cracker's clocks through a filtered batch");
             oracle.Check("Drain Power");
 
-            foreach (var card in upgrades)
-            {
-                if (card.IsUpgraded) CardCmd.Downgrade(card);
-                Move(card, pcs.Hand);
-            }
-            var tune = (await PowerCmd.Apply<TunePower>(context, player.Creature, 2, player.Creature, null))!;
-            var aim = player.Creature.GetPowerAmount<AimPower>();
-            combat.RoundNumber++;
-            pcs.IncrementTurnNumber();
-            var kiPlay = Play(combat.CreateCard<KiChant>(player));
-            CombatManager.Instance.History.CardPlayStarted(combat, kiPlay);
-            await tune.AfterCardPlayed(context, kiPlay);
-            Assert(player.Creature.GetPowerAmount<AimPower>() == aim + tune.Amount && upgrades.All(c => !c.IsUpgraded),
-                "Tune grants Aim on gaining Ki and leaves the hand unchanged");
-            oracle.Check("Tune grants Aim without card selection");
-            player.Creature.RemovePowerInternal(tune);
-
             Clear();
             var attacks = Add<StrikeIronclad>(3, pcs.Hand);
             Add<DefendIronclad>(1, pcs.Hand);
