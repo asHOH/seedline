@@ -279,7 +279,7 @@ public static partial class Checks
                 prefix: new HarmonyMethod(typeof(Checks), nameof(CaptureHistory)));
             try
             {
-                RunHistoryUtilities.CreateRunHistoryEntry(end, false, true, default);
+                RunHistoryUtilities.CreateRunHistoryEntry(end, false, true, 0, default);
                 Assert(RunHistoryLabels.Inventories(recordedHistory!) is [{ Kind: "victory", Floor: 1 }],
                     "completed history exposes the recorded inventory without a phantom final checkpoint");
                 var history = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializationUtility.ToJson(recordedHistory!))!;

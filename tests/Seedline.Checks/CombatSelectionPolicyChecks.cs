@@ -157,34 +157,15 @@ public static partial class Checks
                 Move(card, pcs.Hand);
             }
             var tune = (await PowerCmd.Apply<TunePower>(context, player.Creature, 2, player.Creature, null))!;
-            async Task TriggerTune()
-            {
-                combat.RoundNumber++;
-                pcs.IncrementTurnNumber();
-                var kiPlay = Play(combat.CreateCard<KiChant>(player));
-                CombatManager.Instance.History.CardPlayStarted(combat, kiPlay);
-                await tune.AfterCardPlayed(context, kiPlay);
-            }
-            picked = oracle.Pick(upgrades, 2, "upgrade");
-            await TriggerTune();
-            Assert(upgrades.Where(c => c.IsUpgraded).ToHashSet().SetEquals(picked),
-                "Tune shares exact upgrade clocks with Stone Cracker and Drain Power");
-            oracle.Check("partial Tune");
-            var laterKi = Play(combat.CreateCard<KiChant>(player));
-            CombatManager.Instance.History.CardPlayStarted(combat, laterKi);
-            await tune.AfterCardPlayed(context, laterKi);
-            await tune.AfterCardPlayed(context, Play(combat.CreateCard<Anger>(player)));
-            Assert(upgrades.Count(c => c.IsUpgraded) == 2, "Tune ignores later Ki plays and non-Ki cards");
-            oracle.Check("non-triggering Tune");
-            oracle.Pick(upgrades.Where(c => c.IsUpgradable), 2, "upgrade", whole: true);
-            await TriggerTune();
-            Assert(upgrades.All(c => c.IsUpgraded), "whole-set Tune upgrades every eligible hand card");
-            oracle.Check("whole-set Tune");
-            CardCmd.Downgrade(upgrades[0]);
-            await TriggerTune();
-            Assert(upgrades[0].IsUpgraded, "singleton Tune retains existing selection history");
-            await TriggerTune();
-            oracle.Check("singleton and empty Tune");
+            var aim = player.Creature.GetPowerAmount<AimPower>();
+            combat.RoundNumber++;
+            pcs.IncrementTurnNumber();
+            var kiPlay = Play(combat.CreateCard<KiChant>(player));
+            CombatManager.Instance.History.CardPlayStarted(combat, kiPlay);
+            await tune.AfterCardPlayed(context, kiPlay);
+            Assert(player.Creature.GetPowerAmount<AimPower>() == aim + tune.Amount && upgrades.All(c => !c.IsUpgraded),
+                "Tune grants Aim on gaining Ki and leaves the hand unchanged");
+            oracle.Check("Tune grants Aim without card selection");
             player.Creature.RemovePowerInternal(tune);
 
             Clear();

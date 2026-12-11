@@ -57,6 +57,7 @@ internal static class EnemyTargets
             RewardPatches.AsyncMethod(typeof(BeatDown), "OnPlay"), RewardPatches.AsyncMethod(typeof(BouncingFlask), "OnPlay"),
             RewardPatches.AsyncMethod(typeof(CacophonyPower), nameof(CacophonyPower.AfterCardDrawn)),
             RewardPatches.AsyncMethod(typeof(HauntPower), nameof(HauntPower.AfterCardPlayed)),
+            RewardPatches.AsyncMethod(typeof(ViolentChordPower), nameof(ViolentChordPower.AfterCardPlayed)),
             RewardPatches.AsyncMethod(typeof(JuggernautPower), nameof(JuggernautPower.AfterBlockGained)),
             RewardPatches.AsyncMethod(typeof(SerpentFormPower), nameof(SerpentFormPower.AfterCardPlayed)),
             RewardPatches.AsyncMethod(typeof(Tingsha), nameof(Tingsha.AfterCardDiscarded)),

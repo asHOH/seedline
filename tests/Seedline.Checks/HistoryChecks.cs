@@ -39,7 +39,7 @@ public static partial class Checks
         {
             foreach (var (save, abandoned) in new[] { (finished, false), (menuSave, true) })
             {
-                RunHistoryUtilities.CreateRunHistoryEntry(save, !abandoned, abandoned, default);
+                RunHistoryUtilities.CreateRunHistoryEntry(save, !abandoned, abandoned, 0, default);
                 var history = recordedHistory!;
                 histories.SaveHistory(history);
                 var path = RunHistorySaveManager.GetHistoryPath(1) + $"/{history.StartTime}.run";
@@ -61,10 +61,10 @@ public static partial class Checks
         RunHistory ordinary;
         try
         {
-            RunHistoryUtilities.CreateRunHistoryEntry(snapshot, false, true, default);
+            RunHistoryUtilities.CreateRunHistoryEntry(snapshot, false, true, 0, default);
             history = recordedHistory!;
             var unmarked = JsonSerializationUtility.FromJson<SerializableRun>(JsonSerializationUtility.ToJson(snapshot)).SaveData!;
-            RunHistoryUtilities.CreateRunHistoryEntry(unmarked, false, true, default);
+            RunHistoryUtilities.CreateRunHistoryEntry(unmarked, false, true, 0, default);
             ordinary = recordedHistory!;
             Assert(RunHistoryLabels.IsSeedline(history) && !RunHistoryLabels.IsSeedline(ordinary),
                 "history activation follows the captured run, not the installed mod or existing card metadata");

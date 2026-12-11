@@ -35,7 +35,6 @@ internal static class CombatSelection
         AccessTools.Method(typeof(BeatDown), "OnPlay"), AccessTools.Method(typeof(Uproar), "OnPlay"),
         AccessTools.Method(typeof(Catastrophe), "OnPlay"), AccessTools.Method(typeof(DrainPower), "OnPlay"),
         AccessTools.Method(typeof(StoneCracker), nameof(StoneCracker.AfterRoomEntered)),
-        AccessTools.Method(typeof(TunePower), nameof(TunePower.AfterCardPlayed)),
         AccessTools.Method(typeof(AggressionPower), nameof(AggressionPower.BeforeSideTurnStart)),
         AccessTools.Method(typeof(EcstasyPower), nameof(EcstasyPower.AfterPlayerTurnStart)),
         AccessTools.Method(typeof(PunchOfJoy), "OnPlay"), AccessTools.Method(typeof(SeekerStrike), "OnPlay"),
@@ -46,7 +45,7 @@ internal static class CombatSelection
     internal static string Group(AbstractModel model) => model switch
     {
         Cinder or TrueGrit => "exhaust",
-        DrainPower or StoneCracker or TunePower => "upgrade",
+        DrainPower or StoneCracker => "upgrade",
         Anointed or JeweledMask or PowerCell or TheWorld => "return",
         BeatDown or Uproar or StampedePower or SimpletonPower or TheFool => "auto-play",
         PunchOfJoy or EcstasyPower or Growth => "Sadness conversion",
@@ -99,7 +98,7 @@ internal static class CombatSelection
         var current = source.Value ?? throw new InvalidOperationException("Missing combat selection source.");
         var model = current.Model;
         var eligible = candidates.ToArray();
-        var whole = model is Anointed or DrainPower or StoneCracker or TunePower or SeekerStrike or AggressionPower or PowerCell or TheWorld or EcstasyPower or PunchOfJoy;
+        var whole = model is Anointed or DrainPower or StoneCracker or SeekerStrike or AggressionPower or PowerCell or TheWorld or EcstasyPower or PunchOfJoy;
         if (model is Anointed or AggressionPower or PowerCell or TheWorld && eligible.Length > 0)
             whole &= CardPile.MaxCardsInHand - eligible[0].Owner.PlayerCombatState!.Hand.Cards.Count >= Math.Min(count, eligible.Length);
         return Select(eligible, count, Group(model), whole, model is not SeekerStrike);

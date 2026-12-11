@@ -4,8 +4,8 @@ namespace Seedline;
 
 internal static class GameCompatibility
 {
-    internal const string MinimumVersion = "0.114.0";
-    internal const string ValidatedBuild = "v0.114.0/a7b9a9c0";
+    internal const string MinimumVersion = "0.115.0";
+    internal const string ValidatedBuild = "v0.115.0/5b7e59a8";
 
     internal static string Check(string? version, string? commit, Action<string> warn)
     {

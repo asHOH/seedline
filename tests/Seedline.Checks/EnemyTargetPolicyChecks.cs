@@ -102,6 +102,10 @@ public static partial class Checks
                 return relic;
             }
 
+            var wah = Play(combat.CreateCard<WahHammer>(player));
+            CombatManager.Instance.History.CardPlayStarted(combat, wah);
+            await RandomDamage("Violent Chord", "Direct damage", 7, () => Power<ViolentChordPower>(7).AfterCardPlayed(context, wah));
+
             await Auto<BubbleBubble>("Direct damage"); // No target is poisoned yet.
             await Auto<Judgement>("Direct damage"); // All targets exceed the execution threshold.
             await Auto<KnifeTrap>("Direct damage"); // No Shivs exist yet.

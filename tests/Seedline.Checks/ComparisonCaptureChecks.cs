@@ -438,7 +438,7 @@ public static partial class Checks
             prefix: new HarmonyMethod(typeof(Checks), nameof(CaptureHistory)));
         try
         {
-            RunHistoryUtilities.CreateRunHistoryEntry(save, false, true, default);
+            RunHistoryUtilities.CreateRunHistoryEntry(save, false, true, 0, default);
             var json = JsonNode.Parse(JsonSerializationUtility.ToJson(recordedHistory!))!.AsObject();
             var comparison = json[RunHistoryLabels.ComparisonName]!;
             var compact = Encoding.UTF8.GetByteCount(json.ToJsonString());

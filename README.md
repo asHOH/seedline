@@ -13,7 +13,7 @@ See [detailed gameplay changes](design/DESIGN.md#shared-vanilla-deviations). A v
 
 ## Supported setup
 
-- **Requirements:** StS2 **v0.114.0+**, single-player Standard/Dread. Windows supported; macOS (Apple Silicon/Intel) experimental and untested.
+- **Requirements:** StS2 **v0.115.0+**, single-player Standard/Dread. Windows supported; macOS (Apple Silicon/Intel) experimental and untested.
 - **Custom & inactive:** Supports **Flight, Murderous, Terminal, Night Terrors, Midas, Big Game Hunter, Character Cards, Hoarder, and Draft** in any combination. Inactive in Multiplayer (partners don't need Seedline), Blitz, Daily, and other custom modifiers. Right-click **Start** on a seeded run to opt out for that run.
 - **Unlocks:** Uses fully unlocked content without altering profile unlocks or Ascension limits.
 

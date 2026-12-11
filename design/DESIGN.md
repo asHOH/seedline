@@ -38,7 +38,7 @@ Grade modes independently: `NoSL x, SL y` when they differ, `NoSL x` when equal,
 
 ## Scope
 
-Standalone StS2 v0.114.0 (`public-beta`) mod for everyday play, also suited to competition.
+Standalone StS2 v0.115.0 (`public-beta`) mod for everyday play, also suited to competition.
 
 Applies to standard and Dread single-player runs with matching seeds, versions and rules, and fully unlocked, unmodded content.
 
@@ -1284,7 +1284,7 @@ Use [combat-card selection state](#combat-card-selection-state). Renew consumed 
 | Shared clock scope | Sources |
 |---|---|
 | Exhaust | Cinder, unupgraded True Grit |
-| Upgrade | Drain Power, Stone Cracker, Tune |
+| Upgrade | Drain Power, Stone Cracker |
 | Return | Anointed, Jeweled Mask, Power Cell, The World |
 | Auto-play | Beat Down, Uproar, Stampede, Simpleton, The Fool |
 | Sadness conversion | Punch of Joy, Ecstasy, Growth |
@@ -1293,7 +1293,7 @@ Thrash, Hidden Gem, Bookmark, Mummified Hand, Aggression, Catastrophe and Seeker
 
 **Consumption exceptions:** empty or forced-singleton selections preserve clocks and renewal counts.
 
-Whole-set selections by Anointed, Drain Power, Stone Cracker, Tune, Seeker Strike, Aggression, Power Cell, The World, Ecstasy and Punch of Joy also preserve them. Whole-set hand returns qualify only when every selected card fits.
+Whole-set selections by Anointed, Drain Power, Stone Cracker, Seeker Strike, Aggression, Power Cell, The World, Ecstasy and Punch of Joy also preserve them. Whole-set hand returns qualify only when every selected card fits.
 
 **Whole-set ordering:** for the whole-set cases above except Seeker Strike, order the batch by logical occurrence address, then uniformly shuffle it if it contains at least two cards. Use one shared RNG addressed by `purpose = incidental shuffle` + [combat address](#combat-addresses).
 
@@ -1791,7 +1791,7 @@ Front bias can affect several later positions, depending on bag composition.
 
 **Persistent card state:** `SerializableCard.Equals` compares identity, upgrade level and enchantment while omitting card-specific saved properties.
 
-Genetic Algorithm maintains `CurrentBlock = 1 + IncreasedBlock`; The Scythe maintains `CurrentDamage = 13 + IncreasedDamage`. Show Off saves `IncreasedAim` and writes gains through its linked deck card; its power retains the played copy until an enemy dies or the turn ends.
+Genetic Algorithm maintains `CurrentBlock = 1 + IncreasedBlock`; The Scythe maintains `CurrentDamage = 13 + IncreasedDamage`. Show Off's power retains the played copy until the next Shot resolves. A qualifying kill increases `IncreasedAim` on its linked deck card.
 
 **Tinker Time** grants one configured Mad Science; later copies inherit its type/rider configuration.
 
