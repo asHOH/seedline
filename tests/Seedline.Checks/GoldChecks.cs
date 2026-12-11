@@ -96,9 +96,9 @@ public static partial class Checks
 
     private static void EndGoldUiNotification(bool __state) => TestMode.IsOn = __state;
 
-    private static RunState StartGoldRun(int ascension = 7, GameMode mode = GameMode.Standard, string seed = "GOLDCHECK")
+    private static RunState StartGoldRun(int ascension = 7, GameMode mode = GameMode.Standard, string seed = "GOLDCHECK", UnlockState? unlocks = null)
     {
-        var run = RunState.CreateForNewRun([Player.CreateForNewRun<Ironclad>(UnlockState.all, 1)],
+        var run = RunState.CreateForNewRun([Player.CreateForNewRun<Ironclad>(unlocks ?? UnlockState.all, 1)],
             ActModel.GetDefaultList().Select(a => a.ToMutable()).ToList(), [], mode, false, ascension, seed);
         RunManager.Instance.SetUpNewSingleplayer(run, true);
         LocalContext.NetId = RunManager.Instance.NetService.NetId;

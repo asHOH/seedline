@@ -39,7 +39,7 @@ public static partial class Checks
 
     private static async Task CheckRunContent()
     {
-        var partial = new UnlockState(EpochModel.AllEpochIds.Except([EpochModel.GetId<Fool6Epoch>()]), [], 0);
+        var partial = new UnlockState(EpochModel.AllEpochIds.Except([EpochModel.GetId<Fool6Epoch>()]), [], 0, 1968);
         // Vanilla records starting relic discovery when constructing a player.
         _ = Player.CreateForNewRun<Fool>(partial, 1);
         var progress = JsonSerializationUtility.ToJson(SaveManager.Instance.Progress.ToSerializable());
@@ -57,7 +57,8 @@ public static partial class Checks
                 Assert(!player.UnlockState.IsEpochRevealed<Fool6Epoch>() && !run.UnlockState.IsEpochRevealed<Fool6Epoch>(),
                     $"{mode}: unattached players and runs keep their original unlocks");
                 RunManager.Instance.SetUpNewSingleplayer(run, true);
-                Assert(player.UnlockState == UnlockState.all && run.UnlockState == UnlockState.all && run.AscensionLevel == 7,
+                Assert(RunContent.Missing(player.UnlockState) == "" && player.UnlockState.WongoPoints == 1968 &&
+                    run.UnlockState == UnlockState.all && run.UnlockState.WongoPoints == 0 && run.AscensionLevel == 7,
                     $"{mode}: new Seedline run grants full content before initialization and preserves selected Ascension");
                 if (mode == GameMode.Dread)
                 {
@@ -78,7 +79,7 @@ public static partial class Checks
                 var playerUnlocks = restored.Players[0].UnlockState;
                 await RunManager.Instance.SetUpSavedSingleplayer(restored, loaded);
                 Assert(restored.UnlockState == restoredUnlocks && restored.Players[0].UnlockState == playerUnlocks &&
-                    RunContent.Missing(restored.UnlockState) == "" &&
+                    RunContent.Missing(restored.UnlockState) == "" && playerUnlocks.WongoPoints == 1968 &&
                     restored.AscensionLevel == 7 && SameState(RunCheckpoints.Require(restored), savedState) &&
                     JsonNode.DeepEquals(JsonNode.Parse(bytes)!["seedline"]!["rewards"],
                         JsonNode.Parse(RunCheckpoints.Encode(RunManager.Instance.ToSave(null)))!["seedline"]!["rewards"]),

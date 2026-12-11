@@ -6,7 +6,6 @@ using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
-using MegaCrit.Sts2.Core.Unlocks;
 
 namespace Seedline;
 
@@ -47,7 +46,7 @@ internal static class HistoryReplay
         var game = NGame.Instance!;
         try
         {
-            var player = Player.CreateForNewRun(ModelDb.GetById<CharacterModel>(h.Players[0].Character), UnlockState.all, 1);
+            var player = Player.CreateForNewRun(ModelDb.GetById<CharacterModel>(h.Players[0].Character), SaveManager.Instance.GenerateUnlockStateFromProgress(), 1);
             MarkSeeded(player);
             var acts = h.Acts.Select(ModelDb.GetById<ActModel>).ToList();
             var modifiers = h.Modifiers.Select(ModifierModel.FromSerializable).ToList();

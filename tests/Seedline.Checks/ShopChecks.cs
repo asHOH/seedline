@@ -14,6 +14,9 @@ using MegaCrit.Sts2.Core.Models.Modifiers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Migrations;
+using MegaCrit.Sts2.Core.Saves.Test;
 using MegaCrit.Sts2.Core.Unlocks;
 
 namespace Seedline.Checks;
@@ -103,7 +106,11 @@ public static partial class Checks
         foreach (var gold in new[] { 199, 200 })
         {
             RunManager.Instance.CleanUp();
-            var run = StartGoldRun();
+            var store = new MockGodotFileIo("wongos");
+            var profile = new ProgressSaveManager(1, store, new MigrationManager(store));
+            var startingPoints = gold == 199 ? 1967 : 1968;
+            profile.Progress.WongoPoints = startingPoints;
+            var run = StartGoldRun(unlocks: profile.GenerateUnlockState());
             var player = run.Players[0];
             player.Gold = gold;
             RelicRewards.Initialize(player);
@@ -132,6 +139,12 @@ public static partial class Checks
                 state.Random.Position(RandomAddress.For("relic rarity", "generic")) == 0 &&
                 state.Random.Position(RandomAddress.For("relic rarity", "shop")) == 0,
                 "Wongos Common purchase removes the first eligible generic entry without a marker or rarity roll");
+            Assert(player.Relics.Any(r => r is WongoCustomerAppreciationBadge) == (startingPoints + 32 == 2000) &&
+                player.ExtraFields.WongoPoints == 32, "Bargain Bin awards the badge at 2000 and records only the 32 points earned");
+            var snapshot = RunManager.Instance.ToSave(null);
+            var loaded = RunCheckpoints.Decode(System.Text.Encoding.UTF8.GetString(RunCheckpoints.Encode(snapshot)), snapshot.SchemaVersion);
+            profile.UpdateWithRunData(loaded, victory: false);
+            Assert(profile.Progress.WongoPoints == startingPoints + 32, "run completion credits just the saved purchase points to the profile");
         }
         RunManager.Instance.CleanUp();
     }

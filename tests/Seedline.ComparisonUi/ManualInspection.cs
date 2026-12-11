@@ -31,15 +31,15 @@ public static partial class Probe
         saves.MarkFtueAsComplete(NAscensionSingleplayerFtue.id);
         saves.MarkFtueAsComplete(NAscensionMultiplayerFtue.id);
         // Imported histories do not populate profile statistics. Avoid vanilla first-run encounters and rewards.
-        foreach (var group in runs.GroupBy(r => r.History.Players[0].Character))
+        foreach (var group in runs.GroupBy(r => (r.History.Players[0].Character, r.History.GameMode)))
         {
-            var stats = saves.Progress.GetOrCreateCharacterStats(group.Key);
+            var stats = saves.Progress.GetOrCreateCharacterStats(group.Key.Character).GetStatsForMode(group.Key.GameMode, true);
             stats.TotalWins = group.Count(r => r.History.Win);
             stats.TotalLosses = group.Count(r => !r.History.Win);
         }
         var unlock = new UnlockConsoleCmd().Process(null, ["all"]);
         NGame.Instance!.MainMenu!.RefreshButtons();
-        Check(unlock.success && saves.Progress.NumberOfRuns > 0 && !saves.Progress.EnableFtues &&
+        Check(unlock.success && saves.Progress.GetTotalNumberOfRuns() > 0 && !saves.Progress.EnableFtues &&
             saves.SeenPopup(NAscensionSingleplayerFtue.id) && saves.SeenPopup(NAscensionMultiplayerFtue.id) &&
             EpochModel.AllEpochIds.All(saves.Progress.IsEpochRevealed), "manual inspection profile unlocked without tutorials");
         await Delay(2.1);

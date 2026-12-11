@@ -30,7 +30,11 @@ internal static class RunContent
     internal static void Grant(RunState run)
     {
         foreach (var player in run.Players)
-            AccessTools.Field(typeof(Player), "<UnlockState>k__BackingField").SetValue(player, UnlockState.all);
+        {
+            var unlocks = UnlockState.all.ToSerializable();
+            unlocks.WongoPoints = player.UnlockState.WongoPoints;
+            AccessTools.Field(typeof(Player), "<UnlockState>k__BackingField").SetValue(player, UnlockState.FromSerializable(unlocks));
+        }
         AccessTools.Property(typeof(RunState), nameof(RunState.UnlockState)).SetValue(run, UnlockState.all);
     }
 

@@ -236,7 +236,7 @@ public static partial class Probe
         var saves = SaveManager.Instance;
         var replayStart = saves.LoadRunSave().SaveData!.StartTime;
         await NGame.Instance!.ReturnToMainMenu();
-        var stats = saves.Progress.GetOrCreateCharacterStats(history.Players[0].Character);
+        var stats = saves.Progress.GetOrCreateCharacterStats(history.Players[0].Character).GetStatsForMode(history.GameMode, true);
         stats.CurrentWinStreak = 3;
         var losses = stats.TotalLosses;
         NGame.Instance.MainMenu!.RefreshButtons();

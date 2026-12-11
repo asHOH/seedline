@@ -16,6 +16,7 @@ public static partial class Probe
         SaveManager.Instance.SetFtuesEnabled(false);
         // Older than the other matching history, so normal history auto-pairing would choose wrong.
         var partner = SaveManager.Instance.LoadRunHistory("1796503033.run").SaveData!;
+        SaveManager.Instance.Progress.WongoPoints = 1968;
         await HistoryReplay.Start(partner);
         if (scenario == "run-end-disabled")
         {
@@ -25,6 +26,8 @@ public static partial class Probe
         NMapScreen.Instance!.Close(false);
         var manager = RunManager.Instance;
         var run = manager.DebugOnlyGetState()!;
+        Check(run.Players[0].UnlockState.WongoPoints == 1968 && run.Players[0].ExtraFields.WongoPoints == 0,
+            "Play Again carries the current profile's Wongo points and starts with zero earned");
         if (scenario != "run-end-floor-one")
             await manager.EnterMapCoord(run.Map.StartingMapPoint.Children.First().coord);
         if (scenario == "run-end-defeat") await CreatureCmd.Kill(run.Players[0].Creature);
@@ -38,6 +41,7 @@ public static partial class Probe
             await Delay(.1);
         }
         Check(result != null && manager.History?.Win == (scenario != "run-end-defeat"), "expected native run result");
+        Check(SaveManager.Instance.Progress.WongoPoints == 1968, "ending a replay without a purchase preserves the Wongo balance");
         result!.GetNode<NGameOverContinueButton>("%ContinueButton").ForceClick();
         var back = result.GetNode<NReturnToMainMenuButton>("%MainMenuButton");
         for (int i = 0; i < 160 && !back.Visible; i++) await Delay(.1);
