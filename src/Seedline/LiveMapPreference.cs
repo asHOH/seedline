@@ -1,6 +1,6 @@
 using System.Text.Json;
-using HarmonyLib;
 using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Saves;
 
 namespace Seedline;
@@ -17,22 +17,26 @@ internal sealed record LiveMapPreference(Guid RunId, LiveHistoryId? Partner, Liv
 {
     internal const string FileName = "seedline-live-map.json";
 
-    private static (ISaveStore Store, string Path) LocalFile()
-    {
-        var saves = SaveManager.Instance;
-        var store = AccessTools.FieldRefAccess<SaveManager, ISaveStore>(saves, "_saveStore");
-        return (store is CloudSaveStore cloud ? cloud.LocalStore : store,
-            System.IO.Path.Combine(UserDataPathProvider.GetProfileDir(saves.CurrentProfileId), FileName));
-    }
+    private static string StorageName => $"{UserDataPathProvider.GetProfileDir(SaveManager.Instance.CurrentProfileId)}/{FileName}";
 
     internal static LiveMapPreference? Read(Guid runId)
     {
         try
         {
-            var (store, path) = LocalFile();
-            if (!store.FileExists(path)) return null;
-            var value = JsonSerializer.Deserialize<LiveMapPreference>(store.ReadFile(path)!);
-            return value?.RunId == runId ? value : null;
+            var store = ModStorage.For(ModEntry.Id);
+            var name = StorageName;
+            var legacy = !store.Exists(name);
+            string? json;
+            if (legacy)
+            {
+                // Older versions kept the preference beside the profile's saves folder.
+                var profile = new GodotFileIo(UserDataPathProvider.GetProfileScopedBasePath(SaveManager.Instance.CurrentProfileId));
+                json = profile.FileExists(FileName) ? profile.ReadFile(FileName) : null;
+            }
+            else json = store.ReadText(name);
+            if (json == null || JsonSerializer.Deserialize<LiveMapPreference>(json) is not { } value || value.RunId != runId) return null;
+            if (legacy) value.Write();
+            return value;
         }
         catch (Exception error)
         {
@@ -45,8 +49,7 @@ internal sealed record LiveMapPreference(Guid RunId, LiveHistoryId? Partner, Liv
     {
         try
         {
-            var (store, path) = LocalFile();
-            store.WriteFile(path, JsonSerializer.Serialize(this));
+            ModStorage.For(ModEntry.Id).WriteText(StorageName, JsonSerializer.Serialize(this));
         }
         catch (Exception error)
         {

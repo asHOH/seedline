@@ -46,9 +46,14 @@ public static partial class Probe
             File.Move(Path.Combine(library, $"{other}.run"), Path.Combine(library, imported));
             var legacy = JsonNode.Parse(File.ReadAllText(preferenceFile))!.AsObject();
             legacy.Remove("Enabled");
-            File.WriteAllText(preferenceFile, legacy.ToJsonString());
+            var oldProfileFile = UserDataPathProvider.GetProfileScopedPath(saves.CurrentProfileId, LiveMapPreference.FileName);
+            File.WriteAllText(ProjectSettings.GlobalizePath(oldProfileFile), legacy.ToJsonString());
+            File.Delete(preferenceFile);
+            Check(LiveMapPreference.Read(Guid.Empty) == null && !File.Exists(preferenceFile),
+                "a preference from another run is not migrated");
         }
         await ContinueSavedRun();
+        if (!manual) Check(File.Exists(preferenceFile), "Continue migrates the matching legacy preference to mod storage");
         Check(RunManager.Instance.DebugOnlyGetState()!.IsCustomGame &&
             NRun.Instance!.GlobalUi.TopBar.GetNode<Control>("%AchievementLock").IsVisibleInTree(),
             "Continue restores the replay with the vanilla progression lock visible");

@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Enchantments;
+using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Cards;
@@ -109,7 +110,8 @@ internal static partial class CardOrder
         var energy = card.EnergyCost.CostsX ? 0.5 : lastingEnergy;
         if (enchantment is Slither)
             energy = 2.5;
-        english ??= JsonSerializer.Deserialize<Dictionary<string, string>>(Godot.FileAccess.GetFileAsString("res://localization/eng/cards.json"))!;
+        english ??= JsonSerializer.Deserialize<Dictionary<string, string>>(ModHelper.ReadGameText("res://localization/eng/cards.json")
+            ?? throw new InvalidDataException("Could not read the English card titles.")) ?? throw new JsonException("Missing English card titles.");
         var title = english.GetValueOrDefault(id + ".title", id).ToUpperInvariant();
         var special = card is Slimed && replay > 0 ? statuses.Length :
             category == 0 ? Array.IndexOf(curses, id) : category == 1 ? Array.IndexOf(statuses, id) : -1;
