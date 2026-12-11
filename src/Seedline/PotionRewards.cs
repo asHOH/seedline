@@ -10,10 +10,6 @@ using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent.CrystalSphereItems;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.Potions;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Odds;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rewards;
@@ -216,16 +212,16 @@ internal static class PotionRewards
         }
     }
 
-    [HarmonyPatch(typeof(Alchemize), "OnPlay")]
+    [ModelPatch("Cards.Alchemize", "OnPlay")]
     private static class AlchemizeGrant
     {
-        private static bool Prefix(Alchemize __instance, ref Task __result)
+        private static bool Prefix(CardModel __instance, ref Task __result)
         {
             if (RunScope.Bypasses(__instance.Owner.RunState)) return true;
             __result = Play(__instance);
             return false;
         }
-        private static async Task Play(Alchemize source)
+        private static async Task Play(CardModel source)
         {
             var player = source.Owner;
             await CreatureCmd.TriggerAnim(player.Creature, "Cast", player.Character.CastAnimDelay);
@@ -240,10 +236,10 @@ internal static class PotionRewards
                 break;
     }
 
-    [HarmonyPatch(typeof(EntropicBrew), "OnUse")]
+    [ModelPatch("Potions.EntropicBrew", "OnUse")]
     private static class BrewGrant
     {
-        private static bool Prefix(EntropicBrew __instance, Creature? target, ref Task __result)
+        private static bool Prefix(PotionModel __instance, Creature? target, ref Task __result)
         {
             if (RunScope.IsBypassed) return true;
             ArgumentNullException.ThrowIfNull(target);
@@ -252,10 +248,10 @@ internal static class PotionRewards
         }
     }
 
-    [HarmonyPatch(typeof(DelicateFrond), nameof(DelicateFrond.BeforeCombatStart))]
+    [ModelPatch("Relics.DelicateFrond", "BeforeCombatStart")]
     private static class FrondGrant
     {
-        private static bool Prefix(DelicateFrond __instance, ref Task __result)
+        private static bool Prefix(RelicModel __instance, ref Task __result)
         {
             if (RunScope.Bypasses(__instance.Owner.RunState)) return true;
             __instance.Flash();
@@ -268,7 +264,7 @@ internal static class PotionRewards
     private static class PickupGrant
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(AlchemicalCoffer), "AfterObtained"), AccessTools.Method(typeof(PhialHolster), "AfterObtained")];
+            GameModels.Methods(("Relics.AlchemicalCoffer", "AfterObtained"), ("Relics.PhialHolster", "AfterObtained"));
         private static bool Prefix(RelicModel __instance, ref Task __result)
         {
             if (RunScope.Bypasses(__instance.Owner.RunState)) return true;
@@ -280,10 +276,11 @@ internal static class PotionRewards
             var player = relic.Owner;
             var originalSlots = player.MaxPotionCount;
             await PlayerCmd.GainMaxPotionCount(relic.DynamicVars["PotionSlots"].IntValue, player);
-            var count = relic.DynamicVars[relic is AlchemicalCoffer ? "PotionSlots" : "Potions"].IntValue;
+            var coffer = relic.Id.Entry == "ALCHEMICAL_COFFER";
+            var count = relic.DynamicVars[coffer ? "PotionSlots" : "Potions"].IntValue;
             var excluded = new HashSet<string>(StringComparer.Ordinal);
             for (var i = 0; i < count; i++)
-                await Grant(player, "generic", false, excluded, relic is AlchemicalCoffer ? originalSlots + i : -1, relic.Id.ToString());
+                await Grant(player, "generic", false, excluded, coffer ? originalSlots + i : -1, relic.Id.ToString());
         }
     }
 
@@ -291,15 +288,14 @@ internal static class PotionRewards
     private static class EventPotions
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [
-            RewardPatches.AsyncMethod(typeof(Wellspring), "Bottle"),
-            RewardPatches.AsyncMethod(typeof(WuppyInTrouble), "Ignore"),
-            RewardPatches.AsyncMethod(typeof(TheLegendsWereTrue), "SlowlyFindAnExit"),
-            RewardPatches.AsyncMethod(typeof(BattlewornDummy), "Resume"),
-            RewardPatches.AsyncMethod(typeof(EndlessConveyor), "SuspiciousCondiment"),
-            RewardPatches.AsyncMethod(typeof(PotionCourier), "Ransack"),
-            AccessTools.Method(typeof(CrystalSpherePotion), "ToReward")
-        ];
+            GameModels.AsyncMethods(
+                ("Events.Wellspring", "Bottle"),
+                ("Events.WuppyInTrouble", "Ignore"),
+                ("Events.TheLegendsWereTrue", "SlowlyFindAnExit"),
+                ("Events.BattlewornDummy", "Resume"),
+                ("Events.EndlessConveyor", "SuspiciousCondiment"),
+                ("Events.PotionCourier", "Ransack"))
+            .Append(AccessTools.Method(typeof(CrystalSpherePotion), "ToReward"));
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {

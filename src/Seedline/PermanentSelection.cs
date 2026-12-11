@@ -1,5 +1,4 @@
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -38,7 +37,7 @@ internal static class PermanentSelection
         var eligible = cards.ToArray();
         var selected = Select(eligible, count, Upgrade, preserveForced: true);
         if (eligible.Length > count)
-            foreach (var card in selected.OfType<DingyDagger>())
+            foreach (var card in selected.Where(c => c.Id.Entry == "DINGY_DAGGER"))
                 RefillUpgrade(card);
         return selected;
     }

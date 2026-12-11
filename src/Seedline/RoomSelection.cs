@@ -1,9 +1,6 @@
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Acts;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Odds;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -48,30 +45,30 @@ internal static class RoomSelection
         }
     }
 
-    private static string Condition(EventModel model, ActModel act) => model switch
+    private static string Condition(EventModel model, ActModel act) => model.Id.Entry switch
     {
-        WhisperingHollow => "gold 44",
-        WaterloggedScriptorium => "gold 55",
-        MorphicGrove or WelcomeToWongos or CrystalSphere => "gold 100",
-        EndlessConveyor => "gold 120",
-        ZenWeaver => "gold 125",
-        LuminousChoir => "gold 149",
-        TeaMaster when act is Overgrowth => "gold 149",
-        TeaMaster => "gold 150",
-        TheLegendsWereTrue => "HP 10",
-        SlipperyBridge => "floor over 6",
-        UnrestSite or TrashHeap or PunchOff or ColossalFlower or Amalgamator or StoneOfAllTime or RoundTeaParty or GraveOfTheForgotten or
-            ThermaeNonupeipe or FakeMerchant or RanwidTheElder or RelicTrader or TheFutureOfPotions => model.Id.Entry,
+        "WHISPERING_HOLLOW" => "gold 44",
+        "WATERLOGGED_SCRIPTORIUM" => "gold 55",
+        "MORPHIC_GROVE" or "WELCOME_TO_WONGOS" or "CRYSTAL_SPHERE" => "gold 100",
+        "ENDLESS_CONVEYOR" => "gold 120",
+        "ZEN_WEAVER" => "gold 125",
+        "LUMINOUS_CHOIR" => "gold 149",
+        "TEA_MASTER" when act.Id.Entry == "OVERGROWTH" => "gold 149",
+        "TEA_MASTER" => "gold 150",
+        "THE_LEGENDS_WERE_TRUE" => "HP 10",
+        "SLIPPERY_BRIDGE" => "floor over 6",
+        "UNREST_SITE" or "TRASH_HEAP" or "PUNCH_OFF" or "COLOSSAL_FLOWER" or "AMALGAMATOR" or "STONE_OF_ALL_TIME" or "ROUND_TEA_PARTY" or "GRAVE_OF_THE_FORGOTTEN" or
+            "THERMAE_NONUPEIPE" or "FAKE_MERCHANT" or "RANWID_THE_ELDER" or "RELIC_TRADER" or "THE_FUTURE_OF_POTIONS" => model.Id.Entry,
         _ => "always"
     };
 
-    internal static bool Available(EventModel model, int act) => model switch
+    internal static bool Available(EventModel model, int act) => model.Id.Entry switch
     {
-        WarHistorianRepy => false,
-        BrainLeech or RoomFullOfCheese or TeaMaster => act < 2,
-        CrystalSphere or FakeMerchant or PotionCourier or RanwidTheElder or RelicTrader or Symbiote => act > 0,
-        DollRoom or MuseumOfTorture or StoneOfAllTime or WelcomeToWongos => act == 1,
-        TheLegendsWereTrue => act == 0,
+        "WAR_HISTORIAN_REPY" => false,
+        "BRAIN_LEECH" or "ROOM_FULL_OF_CHEESE" or "TEA_MASTER" => act < 2,
+        "CRYSTAL_SPHERE" or "FAKE_MERCHANT" or "POTION_COURIER" or "RANWID_THE_ELDER" or "RELIC_TRADER" or "SYMBIOTE" => act > 0,
+        "DOLL_ROOM" or "MUSEUM_OF_TORTURE" or "STONE_OF_ALL_TIME" or "WELCOME_TO_WONGOS" => act == 1,
+        "THE_LEGENDS_WERE_TRUE" => act == 0,
         _ => true
     };
 
@@ -80,8 +77,9 @@ internal static class RoomSelection
         var state = RunCheckpoints.Require(run);
         if (state.Events.Act == run.CurrentActIndex)
             return;
-        var all = ModelDb.AllEvents.Where(e => e is not WarHistorianRepy &&
-            !(e is ShrineOfTheWarlord && run.Acts[2].Ancient is Tanx) && !(e is ThermaeNonupeipe && run.Acts[2].Ancient is Nonupeipe));
+        var all = ModelDb.AllEvents.Where(e => e.Id.Entry != "WAR_HISTORIAN_REPY" &&
+            !(e.Id.Entry == "SHRINE_OF_THE_WARLORD" && run.Acts[2].Ancient.Id.Entry == "TANX") &&
+            !(e.Id.Entry == "THERMAE_NONUPEIPE" && run.Acts[2].Ancient.Id.Entry == "NONUPEIPE"));
         var visited = run.VisitedEventIds.Select(id => id.Entry).ToHashSet(StringComparer.Ordinal);
         for (var act = state.Events.Act + 1; act <= run.CurrentActIndex; act++)
         {
@@ -98,8 +96,8 @@ internal static class RoomSelection
 
     internal static EventModel SelectEvent(RunState run, IReadOnlyList<EventModel> fallback)
     {
-        if (run.CurrentActIndex == 2 && run.Players[0].Deck.Cards.Any(c => c is LanternKey))
-            return ModelDb.Event<WarHistorianRepy>();
+        if (run.CurrentActIndex == 2 && run.Players[0].Deck.Cards.Any(c => c.Id.Entry == "LANTERN_KEY"))
+            return ModelDb.GetById<EventModel>(new("EVENT", "WAR_HISTORIAN_REPY"));
         EnterActs(run);
         var state = RunCheckpoints.Require(run);
         var models = ModelDb.AllEvents.ToDictionary(e => e.Id.Entry, StringComparer.Ordinal);

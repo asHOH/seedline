@@ -16,7 +16,6 @@ using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
 using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
 using MegaCrit.Sts2.Core.Runs;
-using MegaCrit.Sts2.Core.Timeline.Epochs;
 using MegaCrit.Sts2.Core.Unlocks;
 using MegaCrit.Sts2.addons.mega_text;
 
@@ -66,9 +65,11 @@ internal static class RunContent
         Add(NoticeText.Get("SharedPotions"), potions.Where(p => characters.All(character => p.Pool != character.PotionPool)).Select(p => p.Title.GetFormattedText()), 5);
         Add(NoticeText.Get("Acts"), ModelDb.ActsByIndex.SelectMany(a => a).Where(a => !a.IsUnlocked(unlocks)).Select(a => a.Title.GetFormattedText()));
         Add(NoticeText.Get("Ancients"), Ancients(UnlockState.all).Except(Ancients(unlocks)).Select(a => a.Title.GetFormattedText()));
-        Add(NoticeText.Get("Events"), (unlocks.IsEpochRevealed<Event1Epoch>() ? [] : Event1Epoch.Events)
-            .Concat(unlocks.IsEpochRevealed<Event2Epoch>() ? [] : Event2Epoch.Events)
-            .Concat(unlocks.IsEpochRevealed<Event3Epoch>() ? [] : Event3Epoch.Events).Select(e => e.Title.GetFormattedText()));
+        var revealed = unlocks.ToSerializable().UnlockedEpochs.ToHashSet(StringComparer.Ordinal);
+        Add(NoticeText.Get("Events"), new[] { ("EVENT1_EPOCH", "Event1Epoch"), ("EVENT2_EPOCH", "Event2Epoch"), ("EVENT3_EPOCH", "Event3Epoch") }
+            .Where(e => !revealed.Contains(e.Item1))
+            .SelectMany(e => GameModels.StaticProperty<IEnumerable<EventModel>>($"MegaCrit.Sts2.Core.Timeline.Epochs.{e.Item2}", "Events") ?? [])
+            .Select(e => e.Title.GetFormattedText()));
         return string.Join("\n\n", groups);
     }
 

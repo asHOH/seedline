@@ -5,8 +5,6 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -32,7 +30,7 @@ internal static class CardRewards
         if (options.RngOverride != null)
             copy.WithRngOverride(options.RngOverride);
         options = Hook.ModifyCardRewardCreationOptions(player.RunState, player, copy);
-        var rug = player.GetRelic<DingyRug>() != null && originalPools.Any(p => !p.IsColorless) &&
+        var rug = player.GetRelicById(new("RELIC", "DINGY_RUG")) != null && originalPools.Any(p => !p.IsColorless) &&
             (candy ? originalPools.Any(p => p.IsColorless) : options.Flags.HasFlag(CardCreationFlags.IsCardReward) &&
                 !options.Flags.HasFlag(CardCreationFlags.NoCardPoolModifications));
         // Keep the modified options for reward hooks, especially Candy's inherited pool.
@@ -185,7 +183,7 @@ internal static class CardRewards
                 }
                 else if (typed && types[0] != CardType.Power)
                 {
-                    var eventId = ModelDb.GetId<TheFutureOfPotions>();
+                    var eventId = new ModelId("EVENT", "THE_FUTURE_OF_POTIONS");
                     var address = RandomAddress.For("event card", eventId.Entry, rarity.ToString()!, types[0].ToString());
                     var partition = pool.Where(c => c.Rarity == rarity).ToArray();
                     var eligible = partition.Where(c => cards.All(r => r.Card.Id != c.Id)).Select(c => c.Id.Entry).ToHashSet();

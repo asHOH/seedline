@@ -3,9 +3,6 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Extensions;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.Powers;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves.Runs;
@@ -21,10 +18,14 @@ internal static class PermanentSelectionPatches
     private static class UpgradeBatches
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(Whetstone), nameof(Whetstone.AfterObtained)), AccessTools.Method(typeof(WarPaint), nameof(WarPaint.AfterObtained)),
-            AccessTools.Method(typeof(SandCastle), nameof(SandCastle.AfterObtained)), AccessTools.Method(typeof(WarHammer), nameof(WarHammer.AfterCombatVictory)),
-            RewardPatches.AsyncMethod(typeof(FragrantMushroom), nameof(FragrantMushroom.AfterObtained)),
-            RewardPatches.AsyncMethod(typeof(BattlewornDummy), nameof(BattlewornDummy.Resume))];
+            GameModels.Methods(
+                ("Relics.Whetstone", "AfterObtained"),
+                ("Relics.WarPaint", "AfterObtained"),
+                ("Relics.SandCastle", "AfterObtained"),
+                ("Relics.WarHammer", "AfterCombatVictory"))
+            .Concat(GameModels.AsyncMethods(
+                ("Relics.FragrantMushroom", "AfterObtained"),
+                ("Events.BattlewornDummy", "Resume")));
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(RewardPatches.Replace(instructions,
@@ -40,17 +41,19 @@ internal static class PermanentSelectionPatches
     private static class UpgradeSingles
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(FishingRod), nameof(FishingRod.AfterCombatEnd)),
-            AccessTools.Method(typeof(EndlessConveyor), "SpicySnappy"), AccessTools.Method(typeof(EndlessConveyor), "ObserveChef"),
-            RewardPatches.AsyncMethod(typeof(TabletOfTruth), "LoseMaxHpAndUpgrade")];
+            GameModels.Methods(
+                ("Relics.FishingRod", "AfterCombatEnd"),
+                ("Events.EndlessConveyor", "SpicySnappy"),
+                ("Events.EndlessConveyor", "ObserveChef"))
+            .Concat(GameModels.AsyncMethods(("Events.TabletOfTruth", "LoseMaxHpAndUpgrade")));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, NextCard, AccessTools.Method(typeof(PermanentSelection), nameof(PermanentSelection.UpgradeOne)));
     }
 
-    [HarmonyPatch(typeof(ImprovementPower), nameof(ImprovementPower.AfterCombatEnd))]
+    [ModelPatch("Powers.ImprovementPower", "AfterCombatEnd")]
     private static class Improvement
     {
-        private static bool Prefix(ImprovementPower __instance, ref Task __result)
+        private static bool Prefix(PowerModel __instance, ref Task __result)
         {
             if (CharacterCompatibility.UseVanillaCards(__instance.Owner.Player)) return true;
             foreach (var card in PermanentSelection.UpgradeBatch(__instance.Owner.Player!.Deck.Cards.Where(c => c.IsUpgradable), (int)__instance.Amount))
@@ -60,18 +63,16 @@ internal static class PermanentSelectionPatches
         }
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Events.WelcomeToWongos", "Leave", Async = true)]
     private static class Wongos
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(WelcomeToWongos), "Leave");
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, NextCard, AccessTools.Method(typeof(PermanentSelection), nameof(PermanentSelection.DowngradeOne)));
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Events.Reflections", "TouchAMirror", Async = true)]
     private static class Mirrors
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(Reflections), "TouchAMirror");
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             var lists = 0;
@@ -104,7 +105,7 @@ internal static class PermanentSelectionPatches
             ? rng.NextItem(cards)! : cards.First();
     }
 
-    [HarmonyPatch(typeof(SlipperyBridge), "GetNewRandomCard")]
+    [ModelPatch("Events.SlipperyBridge", "GetNewRandomCard")]
     private static class Bridge
     {
         private static void Prefix(CardModel? ____randomCardToLose)
@@ -120,7 +121,7 @@ internal static class PermanentSelectionPatches
             ? rng.NextItem(cards) : PermanentSelection.Select(cards, 1, PermanentSelection.Bridge).FirstOrDefault();
     }
 
-    [HarmonyPatch(typeof(BeautifulBracelet), nameof(BeautifulBracelet.AfterObtained))]
+    [ModelPatch("Relics.BeautifulBracelet", "AfterObtained")]
     private static class Bracelet
     {
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
@@ -130,10 +131,9 @@ internal static class PermanentSelectionPatches
             ? cards.TakeRandom(count, rng) : PermanentSelection.Fixed(cards, count, "Beautiful Bracelet");
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Relics.PaelsTooth", "AfterCombatEnd", Async = true)]
     private static class Tooth
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(PaelsTooth), nameof(PaelsTooth.AfterCombatEnd));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Rng) && m.Name == nameof(Rng.NextItem),
                 AccessTools.Method(typeof(Tooth), nameof(Select)));
@@ -151,7 +151,7 @@ internal static class PermanentSelectionPatches
     private static class PotionSacrifice
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(RanwidTheElder), "GenerateInitialOptions"), AccessTools.Method(typeof(StoneOfAllTime), "GenerateInitialOptions")];
+            GameModels.Methods(("Events.RanwidTheElder", "GenerateInitialOptions"), ("Events.StoneOfAllTime", "GenerateInitialOptions"));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Rng) && m.Name == nameof(Rng.NextItem) &&
                 m.IsGenericMethod && m.GetGenericArguments()[0] == typeof(PotionModel), AccessTools.Method(typeof(PotionSacrifice), nameof(Select)));

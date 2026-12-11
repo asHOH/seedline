@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Modifiers;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 
@@ -11,9 +10,9 @@ internal static class RunScope
     private static readonly ConditionalWeakTable<IRunState, object> multiplayer = new();
     private static readonly HashSet<ModelId> supportedModifiers =
     [
-        ModelDb.GetId<Flight>(), ModelDb.GetId<Murderous>(), ModelDb.GetId<Terminal>(),
-        ModelDb.GetId<NightTerrors>(), ModelDb.GetId<Midas>(), ModelDb.GetId<BigGameHunter>(),
-        ModelDb.GetId<CharacterCards>(), ModelDb.GetId<Hoarder>(), ModelDb.GetId<Draft>()
+        new("MODIFIER", "FLIGHT"), new("MODIFIER", "MURDEROUS"), new("MODIFIER", "TERMINAL"),
+        new("MODIFIER", "NIGHT_TERRORS"), new("MODIFIER", "MIDAS"), new("MODIFIER", "BIG_GAME_HUNTER"),
+        new("MODIFIER", "CHARACTER_CARDS"), new("MODIFIER", "HOARDER"), new("MODIFIER", "DRAFT")
     ];
 
     internal static bool Supports(ModelId? modifier) => modifier != null && supportedModifiers.Contains(modifier);

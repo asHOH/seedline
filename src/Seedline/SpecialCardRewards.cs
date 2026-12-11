@@ -1,13 +1,8 @@
-using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Characters;
-using MegaCrit.Sts2.Core.Models.Enchantments;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -15,14 +10,14 @@ namespace Seedline;
 
 internal static class SpecialCardRewards
 {
-    [HarmonyPatch(typeof(WingCharm), nameof(WingCharm.TryModifyCardRewardOptionsLate))]
+    [ModelPatch("Relics.WingCharm", "TryModifyCardRewardOptionsLate")]
     private static class Wing
     {
-        private static bool Prefix(WingCharm __instance, Player player, List<CardCreationResult> cardRewards, ref bool __result)
+        private static bool Prefix(RelicModel __instance, Player player, List<CardCreationResult> cardRewards, ref bool __result)
         {
             if (player != __instance.Owner || cardRewards.Any(c => CardOccurrences.Find(c.Card) == null))
                 return true;
-            var swift = ModelDb.Enchantment<Swift>();
+            var swift = ModelDb.GetById<EnchantmentModel>(new("ENCHANTMENT", "SWIFT"));
             var eligible = cardRewards.Where(c => swift.CanEnchant(c.Card)).ToArray();
             if (eligible.Length == 0)
             {
@@ -53,17 +48,17 @@ internal static class SpecialCardRewards
             var chosen = candidates.OrderBy(c => CardRewards.Unit(state, "Wing Charm", CardOffers.Find(c.Card)?.WingAddress ?? CardOccurrences.Info(c.Card).Address))
                 .ThenBy(c => CardOccurrences.Info(c.Card).Address, StringComparer.Ordinal).First();
             var card = player.RunState.CloneCard(chosen.Card);
-            CardCmd.Enchant<Swift>(card, __instance.DynamicVars["SwiftAmount"].BaseValue);
+            CardCmd.Enchant(swift.ToMutable(), card, __instance.DynamicVars["SwiftAmount"].BaseValue);
             chosen.ModifyCard(card, __instance);
             __result = true;
             return false;
         }
     }
 
-    [HarmonyPatch(typeof(ScrollBoxes), nameof(ScrollBoxes.AfterObtained))]
+    [ModelPatch("Relics.ScrollBoxes", "AfterObtained")]
     private static class Scrolls
     {
-        private static bool Prefix(ScrollBoxes __instance, ref Task __result)
+        private static bool Prefix(RelicModel __instance, ref Task __result)
         {
             if (RunScope.Bypasses(__instance.Owner.RunState)) return true;
             __result = Obtain(__instance.Owner);
@@ -79,8 +74,9 @@ internal static class SpecialCardRewards
 
     internal static List<IReadOnlyList<CardModel>> GenerateBundles(Player player)
     {
-        var rng = NeowRelicRandom.Get(player, ModelDb.GetId<ScrollBoxes>());
-        var claws = new[] { player.Character is Defect && rng.NextInt(100) < 1, player.Character is Defect && rng.NextInt(100) < 1 };
+        var rng = NeowRelicRandom.Get(player, new("RELIC", "SCROLL_BOXES"));
+        var isDefect = player.Character.Id.Entry == "DEFECT";
+        var claws = new[] { isDefect && rng.NextInt(100) < 1, isDefect && rng.NextInt(100) < 1 };
         var state = RunCheckpoints.Require((RunState)player.RunState);
         var address = RandomAddress.For("card offer", "SCROLL_BOXES");
         var opportunity = address.At(state.Random.Advance(address));
@@ -105,7 +101,7 @@ internal static class SpecialCardRewards
                 {
                     var rarity = slot < 2 ? CardRarity.Common : CardRarity.Uncommon;
                     var eligible = ordinary.Where(c => c.Rarity == rarity && !used.Contains(c.Id)).ToArray();
-                    var canonical = claws[bundle] ? ModelDb.Card<Claw>() : eligible[rng.NextInt(eligible.Length)];
+                    var canonical = claws[bundle] ? ModelDb.GetById<CardModel>(new("CARD", "CLAW")) : eligible[rng.NextInt(eligible.Length)];
                     card = CardGeneration.Create(player, canonical, opportunity.At(bundle * 3 + slot).Key);
                     if (!claws[bundle])
                         used.Add(canonical.Id);
@@ -119,13 +115,12 @@ internal static class SpecialCardRewards
         return bundles;
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Relics.Kaleidoscope", "AfterObtained", Async = true)]
     private static class KaleidoscopeRng
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(Kaleidoscope), "AfterObtained");
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, m => m.Name == "get_NonCombatGeneration", AccessTools.Method(typeof(KaleidoscopeRng), nameof(Event)));
         private static Rng Event(PlayerRngSet rng) => RunScope.IsBypassed ? rng.NonCombatGeneration
-            : NeowRelicRandom.Get(RunManager.Instance.DebugOnlyGetState()!.Players[0], ModelDb.GetId<Kaleidoscope>());
+            : NeowRelicRandom.Get(RunManager.Instance.DebugOnlyGetState()!.Players[0], new("RELIC", "KALEIDOSCOPE"));
     }
 }

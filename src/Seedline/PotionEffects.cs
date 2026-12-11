@@ -8,8 +8,6 @@ using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Potions;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rewards;
@@ -22,8 +20,12 @@ internal static class PotionEffects
     private sealed record Opportunity(long Ordinal);
     private sealed record Generation(PotionModel Potion, RewardState Supply);
     private static readonly AsyncLocal<Generation?> generating = new();
-    private static readonly Type[] types = [typeof(AttackPotion), typeof(SkillPotion), typeof(PowerPotion),
-        typeof(ColorlessPotion), typeof(CosmicConcoction), typeof(OrobicAcid), typeof(BottledSong), typeof(SneckoOil)];
+    private static readonly string[] generators =
+    ["Potions.AttackPotion", "Potions.SkillPotion", "Potions.PowerPotion",
+        "Potions.ColorlessPotion", "Potions.CosmicConcoction", "Potions.OrobicAcid", "Potions.BottledSong"];
+    private static readonly HashSet<string> trackedIds =
+    ["ATTACK_POTION", "SKILL_POTION", "POWER_POTION", "COLORLESS_POTION",
+        "COSMIC_CONCOCTION", "OROBIC_ACID", "BOTTLED_SONG", "SNECKO_OIL"];
     private static readonly ConditionalWeakTable<PotionModel, Opportunity> committed = new();
     private static readonly ConditionalWeakTable<PotionReward, object> cauldronRewards = new();
     private static readonly ConditionalWeakTable<PotionReward, object> skippedRewards = new();
@@ -35,10 +37,10 @@ internal static class PotionEffects
     internal static List<CardModel> Generate(Player player, PotionModel potion, IEnumerable<CardModel> cards, int count, RewardState supply)
     {
         var options = CardFactory.FilterForCombat(cards).Where(c => c.IsAllowedInRun(player.RunState)).ToArray();
-        var pool = potion switch
+        var pool = potion.Id.Entry switch
         {
-            OrobicAcid => CombatGeneration.Pool(player, player.Character.CardPool),
-            BottledSong => player.UnlockState.CharacterCardPools.SelectMany(p => CombatGeneration.Pool(player, p))
+            "OROBIC_ACID" => CombatGeneration.Pool(player, player.Character.CardPool),
+            "BOTTLED_SONG" => player.UnlockState.CharacterCardPools.SelectMany(p => CombatGeneration.Pool(player, p))
                 .Where(c => c.Tags.Any(t => t is CardTag.Wah or CardTag.Cho or CardTag.Ki)),
             _ => options
         };
@@ -60,8 +62,7 @@ internal static class PotionEffects
     [HarmonyPatch]
     internal static class Sources
     {
-        internal static IEnumerable<MethodBase> TargetMethods() => types.Where(t => t != typeof(SneckoOil))
-            .Select(t => AccessTools.Method(t, "OnUse"));
+        internal static IEnumerable<MethodBase> TargetMethods() => generators.Select(t => GameModels.Method(t, "OnUse")).OfType<MethodBase>();
         private static void Prefix(PotionModel __instance, out Generation? __state)
         {
             __state = generating.Value;
@@ -73,11 +74,10 @@ internal static class PotionEffects
     [HarmonyPatch]
     private static class Factory
     {
-        private static IEnumerable<MethodBase> TargetMethods() => types.Where(t => t != typeof(SneckoOil))
-            .Select(t => RewardPatches.AsyncMethod(t, "OnUse"));
+        private static IEnumerable<MethodBase> TargetMethods() => generators.Select(t => GameModels.Method(t, "OnUse", async: true)).OfType<MethodBase>();
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod) =>
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(CardFactory) && m.Name == nameof(CardFactory.GetDistinctForCombat),
-                AccessTools.Method(typeof(Factory), nameof(Create)), __originalMethod.DeclaringType!.DeclaringType == typeof(OrobicAcid) ? 3 : 1);
+                AccessTools.Method(typeof(Factory), nameof(Create)), __originalMethod.DeclaringType!.DeclaringType!.Name == "OrobicAcid" ? 3 : 1);
         private static IEnumerable<CardModel> Create(Player player, IEnumerable<CardModel> cards, int count, Rng rng)
         {
             if (CharacterCompatibility.UseVanillaCards(player))
@@ -105,7 +105,7 @@ internal static class PotionEffects
     {
         private static void Postfix(Player __instance, PotionModel potion)
         {
-            if (!CharacterCompatibility.UseVanillaCards(__instance) && types.Contains(potion.GetType()))
+            if (!CharacterCompatibility.UseVanillaCards(__instance) && trackedIds.Contains(potion.Id.Entry))
                 committed.AddOrUpdate(potion, new(Consume(__instance, potion.Id.Entry)));
         }
     }
@@ -116,7 +116,7 @@ internal static class PotionEffects
         private static void Postfix(PotionReward __instance, bool ____wasTaken)
         {
             if (CharacterCompatibility.UseVanillaCards(__instance.Player) ||
-                ____wasTaken || __instance.Potion is not { } potion || !types.Contains(potion.GetType()) ||
+                ____wasTaken || __instance.Potion is not { } potion || !trackedIds.Contains(potion.Id.Entry) ||
                 skippedRewards.TryGetValue(__instance, out _))
                 return;
             Consume(__instance.Player, potion.Id.Entry);
@@ -136,13 +136,13 @@ internal static class PotionEffects
             var result = await PotionCmd.TryToProcure(potion, player, slotIndex);
             // Vanilla dismisses blocked rewards as taken, so OnSkipped will not consume them.
             if (result.failureReason == PotionProcureFailureReason.NotAllowed &&
-                !CharacterCompatibility.UseVanillaCards(player) && types.Contains(potion.GetType()))
+                !CharacterCompatibility.UseVanillaCards(player) && trackedIds.Contains(potion.Id.Entry))
                 Consume(player, potion.Id.Entry);
             return result;
         }
     }
 
-    [HarmonyPatch(typeof(Cauldron), "GenerateRewards")]
+    [ModelPatch("Relics.Cauldron", "GenerateRewards")]
     private static class CauldronOffers
     {
         private static void Postfix(List<Reward> __result)
@@ -159,7 +159,7 @@ internal static class PotionEffects
         {
             if (CharacterCompatibility.UseVanillaCards(set.Player)) return;
             foreach (var reward in set.Rewards.OfType<PotionReward>())
-                if (cauldronRewards.Remove(reward) && reward.Potion is { } potion && types.Contains(potion.GetType()))
+                if (cauldronRewards.Remove(reward) && reward.Potion is { } potion && trackedIds.Contains(potion.Id.Entry))
                     RunCheckpoints.Require((RunState)set.Player.RunState).Random.Advance(RandomAddress.For("Cauldron exemption", potion.Id.Entry));
         }
     }
@@ -171,9 +171,8 @@ internal static class PotionEffects
         {
             if (RunScope.Bypasses(runState) || CharacterCompatibility.IsModdedRun) return;
             var random = RunCheckpoints.Require((RunState)runState).Random;
-            foreach (var type in types)
+            foreach (var id in trackedIds)
             {
-                var id = ModelDb.GetId(type).Entry;
                 var granted = random.Position(RandomAddress.For("Cauldron exemption", id));
                 var consumed = RandomAddress.For("Cauldron exemption consumed", id);
                 while (random.Position(consumed) < granted)

@@ -9,10 +9,6 @@ using MegaCrit.Sts2.Core.Extensions;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.CardPools;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.Relics;
-using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
@@ -25,7 +21,7 @@ internal static class PermanentGeneration
     internal static CardModel Draw(Player player, CardPoolModel pool, IEnumerable<CardModel> eligible, bool sourceKey = true) => CardGeneration.Draw(player,
         RandomAddress.For("permanent card identity", pool.Id.Entry),
         pool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint)
-            .Where(c => pool is CurseCardPool || c.Rarity is CardRarity.Common or CardRarity.Uncommon or CardRarity.Rare), eligible, sourceKey);
+            .Where(c => pool.Id.Entry == "CURSE_CARD_POOL" || c.Rarity is CardRarity.Common or CardRarity.Uncommon or CardRarity.Rare), eligible, sourceKey);
 
     internal static CardTransformation[] Prepare(IEnumerable<CardTransformation> transformations)
     {
@@ -102,15 +98,17 @@ internal static class PermanentGeneration
     private static class SequentialBatches
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [RewardPatches.AsyncMethod(typeof(Astrolabe), nameof(Astrolabe.AfterObtained)),
-            RewardPatches.AsyncMethod(typeof(MorphicGrove), "Group"), RewardPatches.AsyncMethod(typeof(Trial), "NondescriptInnocent"),
-            RewardPatches.AsyncMethod(typeof(EntropyPower), nameof(EntropyPower.AfterPlayerTurnStart))];
+            GameModels.AsyncMethods(
+                ("Relics.Astrolabe", "AfterObtained"),
+                ("Events.MorphicGrove", "Group"),
+                ("Events.Trial", "NondescriptInnocent"),
+                ("Powers.EntropyPower", "AfterPlayerTurnStart"));
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
             instructions = RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Enumerable) && m.Name == nameof(Enumerable.ToList) &&
                 m.GetGenericArguments()[0] == typeof(CardModel), AccessTools.Method(typeof(SequentialBatches), nameof(Resolve)));
-            return __originalMethod.DeclaringType!.DeclaringType == typeof(Astrolabe)
+            return __originalMethod.DeclaringType!.DeclaringType!.Name == "Astrolabe"
                 ? RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(CardFactory) && m.Name == nameof(CardFactory.CreateRandomCardForTransform),
                     AccessTools.Method(typeof(SequentialBatches), nameof(Replacement)))
                 : RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(CardCmd) && m.Name == nameof(CardCmd.TransformToRandom),
@@ -137,10 +135,9 @@ internal static class PermanentGeneration
                 (await CardCmd.Transform(original, Replacement(original, false, rng), style))!.Value;
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Relics.PandorasBox", "AfterObtained", Async = true)]
     private static class PandoraBatch
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(PandorasBox), nameof(PandorasBox.AfterObtained));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => RewardPatches.Replace(instructions,
             m => m.DeclaringType == typeof(Enumerable) && m.Name == nameof(Enumerable.Select), AccessTools.Method(typeof(PandoraBatch), nameof(Deferred)));
         private static IEnumerable<CardTransformation> Deferred(IEnumerable<CardModel> cards, Func<CardModel, CardTransformation> transform) =>
@@ -151,13 +148,16 @@ internal static class PermanentGeneration
     private static class Additions
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [RewardPatches.AsyncMethod(typeof(InfestedAutomaton), "Study"), RewardPatches.AsyncMethod(typeof(InfestedAutomaton), "TouchCore"),
-            RewardPatches.AsyncMethod(typeof(EndlessConveyor), "FriedEel"), RewardPatches.AsyncMethod(typeof(ArcaneScroll), "AfterObtained"),
-            RewardPatches.AsyncMethod(typeof(WaterfallOfObviousSecrets), "Negotiate")];
+            GameModels.AsyncMethods(
+                ("Events.InfestedAutomaton", "Study"),
+                ("Events.InfestedAutomaton", "TouchCore"),
+                ("Events.EndlessConveyor", "FriedEel"),
+                ("Relics.ArcaneScroll", "AfterObtained"),
+                ("Events.WaterfallOfObviousSecrets", "Negotiate"));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod) =>
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(CardFactory) && m.Name == nameof(CardFactory.CreateForReward),
-                AccessTools.Method(typeof(Additions), __originalMethod.DeclaringType!.DeclaringType == typeof(EndlessConveyor) ? nameof(Eel) :
-                    __originalMethod.DeclaringType!.DeclaringType == typeof(InfestedAutomaton) ? nameof(Automaton) : nameof(Create)));
+                AccessTools.Method(typeof(Additions), __originalMethod.DeclaringType!.DeclaringType!.Name == "EndlessConveyor" ? nameof(Eel) :
+                    __originalMethod.DeclaringType!.DeclaringType!.Name == "InfestedAutomaton" ? nameof(Automaton) : nameof(Create)));
         private static IEnumerable<CardCreationResult> Automaton(Player player, int count, CardCreationOptions options) => Generate(player, count, options, "Infested Automaton");
         private static IEnumerable<CardCreationResult> Create(Player player, int count, CardCreationOptions options) => Generate(player, count, options, "direct addition");
         private static IEnumerable<CardCreationResult> Eel(Player player, int count, CardCreationOptions options) => Generate(player, count, options, "Fried Eel");
@@ -167,19 +167,21 @@ internal static class PermanentGeneration
     private static class Curses
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [RewardPatches.AsyncMethod(typeof(NeowsBones), "AfterObtained"), RewardPatches.AsyncMethod(typeof(DistinguishedCape), "AfterObtained"),
-            RewardPatches.AsyncMethod(typeof(MuseumOfTorture), "TakeRelic")];
+            GameModels.AsyncMethods(
+                ("Relics.NeowsBones", "AfterObtained"),
+                ("Relics.DistinguishedCape", "AfterObtained"),
+                ("Events.MuseumOfTorture", "TakeRelic"));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
             instructions = RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Rng) && m.Name == nameof(Rng.NextItem),
                 AccessTools.Method(typeof(Curses), nameof(Choose)));
             instructions = RewardPatches.Replace(instructions, m => m.Name == "CreateCard" && !m.IsGenericMethod,
                 AccessTools.Method(typeof(Curses), nameof(Created)));
-            return __originalMethod.DeclaringType!.DeclaringType == typeof(MuseumOfTorture) ? instructions : RewardPatches.Replace(instructions,
+            return __originalMethod.DeclaringType!.DeclaringType!.Name == "MuseumOfTorture" ? instructions : RewardPatches.Replace(instructions,
                 m => m.DeclaringType == typeof(List<CardModel>) && m.Name == "Remove", AccessTools.Method(typeof(Curses), nameof(Remove)));
         }
         private static CardModel Choose(Rng rng, IEnumerable<CardModel> eligible) => RunScope.IsBypassed ? rng.NextItem(eligible)!
-            : Draw(RunManager.Instance.DebugOnlyGetState()!.Players[0], ModelDb.CardPool<CurseCardPool>(), eligible, false);
+            : Draw(RunManager.Instance.DebugOnlyGetState()!.Players[0], ModelDb.GetById<CardPoolModel>(new("CARD_POOL", "CURSE_CARD_POOL")), eligible, false);
         private static CardModel Created(IRunState run, CardModel card, Player player) => RunScope.Bypasses(run) ? run.CreateCard(card, player) : card;
         private static bool Remove(List<CardModel> cards, CardModel card) => cards.Remove(RunScope.IsBypassed ? card : card.CanonicalInstance);
     }

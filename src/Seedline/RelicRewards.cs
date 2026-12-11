@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -7,9 +6,6 @@ using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Extensions;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.RelicPools;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -20,7 +16,7 @@ internal static class RelicRewards
     private static readonly string[] sources = ["generic", "shop", "Courier"];
     private static readonly RelicRarity[] rarities = [RelicRarity.Shop, RelicRarity.Common, RelicRarity.Uncommon, RelicRarity.Rare];
     internal static RandomAddress Address(string source, RelicRarity rarity) => RandomAddress.For("relic identity", source, rarity.ToString());
-    internal static IEnumerable<RelicModel> Pool(Player player) => ModelDb.RelicPool<SharedRelicPool>().GetUnlockedRelics(player.UnlockState)
+    internal static IEnumerable<RelicModel> Pool(Player player) => ModelDb.GetById<RelicPoolModel>(new("RELIC_POOL", "SHARED_RELIC_POOL")).GetUnlockedRelics(player.UnlockState)
         .Concat(player.Character.RelicPool.GetUnlockedRelics(player.UnlockState)).Where(r => rarities.Contains(r.Rarity));
 
     internal static int[] AllocationCounts(RelicRarity rarity, int poolSize)
@@ -92,7 +88,7 @@ internal static class RelicRewards
         var pool = Pool(player).ToDictionary(r => r.Id.Entry, StringComparer.Ordinal);
         foreach (var relic in pool.Values.Where(r => !r.IsAllowed(player.RunState)))
             Retire(rewards, relic.Id.Entry);
-        var shared = ModelDb.RelicPool<SharedRelicPool>().AllRelics.Select(r => r.Id.Entry).ToHashSet(StringComparer.Ordinal);
+        var shared = ModelDb.GetById<RelicPoolModel>(new("RELIC_POOL", "SHARED_RELIC_POOL")).AllRelics.Select(r => r.Id.Entry).ToHashSet(StringComparer.Ordinal);
         HashSet<string> Eligible(RelicRarity r) => pool.Values.Where(model => model.Rarity == r &&
             !rewards.RetiredRelics.Contains(model.Id.Entry) && (filter == null || filter(model)) &&
             (!chest || (shared.Contains(model.Id.Entry) && !rewards.ChestOffers.Contains(model.Id.Entry))))
@@ -238,10 +234,10 @@ internal static class RelicRewards
             : Roll(RunManager.Instance.DebugOnlyGetState()!.Players[0], ShopRewards.IsInitial ? "shop" : "Courier");
     }
 
-    [HarmonyPatch(typeof(RelicTrader), "get_NewRelics")]
+    [ModelPatch("Events.RelicTrader", "get_NewRelics")]
     private static class TraderSupply
     {
-        private static bool Prefix(RelicTrader __instance, ref IReadOnlyList<RelicModel>? ____newRelics, ref IReadOnlyList<RelicModel> __result)
+        private static bool Prefix(EventModel __instance, ref IReadOnlyList<RelicModel>? ____newRelics, ref IReadOnlyList<RelicModel> __result)
         {
             if (RunScope.Bypasses(__instance.Owner!.RunState)) return true;
             if (____newRelics == null)
@@ -257,15 +253,14 @@ internal static class RelicRewards
         }
     }
 
-    [HarmonyPatch]
+    [ModelPatch("Relics.NeowsBones", "AfterObtained", Async = true)]
     private static class NeowPair
     {
-        private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(NeowsBones), "AfterObtained");
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
             RewardPatches.Replace(instructions, m => m.Name == "UnstableShuffle" && m.IsGenericMethod &&
                 m.GetGenericArguments()[0] == typeof(RelicModel), AccessTools.Method(typeof(NeowPair), nameof(Shuffle)));
         private static List<RelicModel> Shuffle(List<RelicModel> relics, Rng rng) =>
             relics.UnstableShuffle(RunScope.IsBypassed ? rng :
-                NeowRelicRandom.Get(RunManager.Instance.DebugOnlyGetState()!.Players[0], ModelDb.GetId<NeowsBones>()));
+                NeowRelicRandom.Get(RunManager.Instance.DebugOnlyGetState()!.Players[0], new("RELIC", "NEOWS_BONES")));
     }
 }

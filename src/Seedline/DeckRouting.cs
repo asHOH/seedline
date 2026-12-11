@@ -5,8 +5,6 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.Relics;
 
 namespace Seedline;
 
@@ -70,12 +68,11 @@ internal static class DeckRouting
     private static class SpecialChoices
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [RewardPatches.AsyncMethod(typeof(PaelsTooth), nameof(PaelsTooth.AfterObtained)),
-            RewardPatches.AsyncMethod(typeof(WoodCarvings), "Torus"), RewardPatches.AsyncMethod(typeof(WoodCarvings), "Bird")];
+            GameModels.AsyncMethods(("Relics.PaelsTooth", "AfterObtained"), ("Events.WoodCarvings", "Torus"), ("Events.WoodCarvings", "Bird"));
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
-            var tooth = __originalMethod.DeclaringType?.DeclaringType == typeof(PaelsTooth);
+            var tooth = __originalMethod.DeclaringType?.DeclaringType?.Name == "PaelsTooth";
             return RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(CardSelectCmd) &&
                 m.Name == (tooth ? nameof(CardSelectCmd.FromDeckForRemoval) : nameof(CardSelectCmd.FromDeckGeneric)),
                 AccessTools.Method(typeof(SpecialChoices), tooth ? nameof(Store) : nameof(Transform)));

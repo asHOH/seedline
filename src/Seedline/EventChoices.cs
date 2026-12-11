@@ -6,7 +6,6 @@ using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Extensions;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -22,7 +21,7 @@ internal static class EventChoices
 
     internal static List<EventOption> Order(AncientEventModel source, IEnumerable<EventOption> options, string pool) => options
         .Where(o => o.Relic?.IsAllowed(source.Owner!.RunState) ?? true).GroupBy(o => o.Relic?.Id.Entry ?? o.TextKey)
-        .OrderBy(g => source is Pael && pool == "2" ? -Math.Log(Priority(source, "Ancient offering", pool, g.Key)) / g.Count()
+        .OrderBy(g => source.Id.Entry == "PAEL" && pool == "2" ? -Math.Log(Priority(source, "Ancient offering", pool, g.Key)) / g.Count()
             : Priority(source, "Ancient offering", pool, g.Key))
         .ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => g.First()).ToList();
 
@@ -33,11 +32,11 @@ internal static class EventChoices
         {
             if (RunScope.Bypasses(__instance.Owner!.RunState)) return;
             // Singleton pools retain the vanilla RNG calls for the other menu components.
-            if (__instance is Tezcatara)
+            if (__instance.Id.Entry == "TEZCATARA")
                 pool1 = Order(__instance, pool1, "1").Take(1).ToList();
-            if (__instance is Pael)
+            if (__instance.Id.Entry == "PAEL")
                 pool2 = Order(__instance, pool2, "2").Take(1).ToList();
-            if (__instance is Pael or Orobas)
+            if (__instance.Id.Entry is "PAEL" or "OROBAS")
                 pool3 = Order(__instance, pool3, "3").Take(1).ToList();
         }
     }
@@ -46,7 +45,7 @@ internal static class EventChoices
     private static class AncientMenus
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [AccessTools.Method(typeof(Tanx), "GenerateInitialOptions"), AccessTools.Method(typeof(Nonupeipe), "GenerateInitialOptions")];
+            GameModels.Methods(("Events.Tanx", "GenerateInitialOptions"), ("Events.Nonupeipe", "GenerateInitialOptions"));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             var count = 0;
@@ -74,10 +73,10 @@ internal static class EventChoices
         }
     }
 
-    [HarmonyPatch(typeof(TheFutureOfPotions), "get_PotionToCardType")]
+    [ModelPatch("Events.TheFutureOfPotions", "get_PotionToCardType")]
     private static class PotionTypes
     {
-        private static bool Prefix(TheFutureOfPotions __instance, ref Dictionary<PotionModel, CardType>? ____cardTypes, ref Dictionary<PotionModel, CardType> __result)
+        private static bool Prefix(EventModel __instance, ref Dictionary<PotionModel, CardType>? ____cardTypes, ref Dictionary<PotionModel, CardType> __result)
         {
             if (RunScope.Bypasses(__instance.Owner!.RunState)) return true;
             ____cardTypes ??= AssignTypes(__instance);
@@ -86,7 +85,7 @@ internal static class EventChoices
         }
     }
 
-    internal static Dictionary<PotionModel, CardType> AssignTypes(TheFutureOfPotions source)
+    internal static Dictionary<PotionModel, CardType> AssignTypes(EventModel source)
     {
         var state = RunCheckpoints.Require((RunState)source.Owner!.RunState);
         var copies = new Dictionary<string, int>();
@@ -115,7 +114,7 @@ internal static class EventChoices
         return result;
     }
 
-    [HarmonyPatch(typeof(RanwidTheElder), "GenerateInitialOptions")]
+    [ModelPatch("Events.RanwidTheElder", "GenerateInitialOptions")]
     private static class RanwidRelic
     {
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => RewardPatches.Replace(instructions,
@@ -130,7 +129,7 @@ internal static class EventChoices
         }
     }
 
-    internal static RelicModel[] Outgoing(RelicTrader source)
+    internal static RelicModel[] Outgoing(EventModel source)
     {
         var pairs = source.Owner!.Relics.Where(r => r.IsTradable).SelectMany(r => Enumerable.Range(0, 3)
             .Select(slot => (Relic: r, Slot: slot, Priority: Priority(source, "outgoing assignment", r.Id.Entry, slot.ToString(System.Globalization.CultureInfo.InvariantCulture)))))
@@ -146,10 +145,10 @@ internal static class EventChoices
         return assigned.OrderBy(p => p.Key).Select(p => p.Value).ToArray();
     }
 
-    [HarmonyPatch(typeof(RelicTrader), "get_OwnedRelics")]
+    [ModelPatch("Events.RelicTrader", "get_OwnedRelics")]
     private static class Trader
     {
-        private static bool Prefix(RelicTrader __instance, ref IReadOnlyList<RelicModel>? ____ownedRelics, ref IReadOnlyList<RelicModel> __result)
+        private static bool Prefix(EventModel __instance, ref IReadOnlyList<RelicModel>? ____ownedRelics, ref IReadOnlyList<RelicModel> __result)
         {
             if (RunScope.Bypasses(__instance.Owner!.RunState)) return true;
             ____ownedRelics ??= Outgoing(__instance);
@@ -178,7 +177,7 @@ internal static class EventChoices
         }
     }
 
-    [HarmonyPatch(typeof(EndlessConveyor), "RollDish")]
+    [ModelPatch("Events.EndlessConveyor", "RollDish")]
     private static class Conveyor
     {
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
@@ -198,12 +197,12 @@ internal static class EventChoices
             if (count != 1)
                 throw new InvalidOperationException("Expected one random dish roll.");
         }
-        private static float Roll(Rng rng, float maximum, EndlessConveyor source)
+        private static float Roll(Rng rng, float maximum, EventModel source)
         {
             if (RunScope.Bypasses(source.Owner!.RunState)) return rng.NextFloat(maximum);
             var player = source.Owner!;
-            var previous = (string)AccessTools.Field(typeof(EndlessConveyor), "_lastDishId").GetValue(source)!;
-            var grabs = (int)AccessTools.Field(typeof(EndlessConveyor), "_numOfGrabs").GetValue(source)!;
+            var previous = GameModels.Field<string>(source, "_lastDishId");
+            var grabs = GameModels.Field<int>(source, "_numOfGrabs");
             var eligible = Dishes.Where(d => d.Id != previous && (d.Id != "SUSPICIOUS_CONDIMENT" || player.HasOpenPotionSlots) &&
                 (d.Id != "CLAM_ROLL" || player.Creature.CurrentHp != player.Creature.MaxHp) && (d.Id != "GOLDEN_FYSH" || grabs > 1)).ToArray();
             var chosen = Dish(RunCheckpoints.Require((RunState)player.RunState), eligible.Select(d => d.Id).ToHashSet(StringComparer.Ordinal));

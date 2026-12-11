@@ -4,9 +4,6 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.CardPools;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -18,25 +15,24 @@ internal static class CardRewardPatches
     private static class Offers
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [
-            AccessTools.Method(typeof(CardReward), nameof(CardReward.Populate)),
-            RewardPatches.AsyncMethod(typeof(BrainLeech), "ShareKnowledge"),
-            RewardPatches.AsyncMethod(typeof(RoomFullOfCheese), "Gorge"),
-            RewardPatches.AsyncMethod(typeof(HeftyTablet), nameof(HeftyTablet.AfterObtained)),
-            RewardPatches.AsyncMethod(typeof(LeadPaperweight), nameof(LeadPaperweight.AfterObtained)),
-            RewardPatches.AsyncMethod(typeof(Kaleidoscope), nameof(Kaleidoscope.AfterObtained)),
-            RewardPatches.AsyncMethod(typeof(SeaGlass), nameof(SeaGlass.AfterObtained))
-        ];
+            GameModels.AsyncMethods(
+                ("Events.BrainLeech", "ShareKnowledge"),
+                ("Events.RoomFullOfCheese", "Gorge"),
+                ("Relics.HeftyTablet", "AfterObtained"),
+                ("Relics.LeadPaperweight", "AfterObtained"),
+                ("Relics.Kaleidoscope", "AfterObtained"),
+                ("Relics.SeaGlass", "AfterObtained"))
+            .Prepend(AccessTools.Method(typeof(CardReward), nameof(CardReward.Populate)));
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod) =>
             RewardPatches.Replace(instructions, IsRewardFactory, AccessTools.Method(typeof(Offers),
-                __originalMethod.DeclaringType?.DeclaringType == typeof(Kaleidoscope) ? nameof(CreateKaleidoscope) : nameof(Create)),
-                __originalMethod.DeclaringType?.DeclaringType == typeof(SeaGlass) ? 3 : 1);
+                __originalMethod.DeclaringType?.DeclaringType?.Name == "Kaleidoscope" ? nameof(CreateKaleidoscope) : nameof(Create)),
+                __originalMethod.DeclaringType?.DeclaringType?.Name == "SeaGlass" ? 3 : 1);
 
         private static IEnumerable<CardCreationResult> CreateKaleidoscope(Player player, int cardCount, CardCreationOptions options)
         {
             if (!RunScope.Bypasses(player.RunState))
-                options.WithRngOverride(NeowRelicRandom.Get(player, ModelDb.GetId<Kaleidoscope>()));
+                options.WithRngOverride(NeowRelicRandom.Get(player, new("RELIC", "KALEIDOSCOPE")));
             return Create(player, cardCount, options);
         }
 
@@ -44,12 +40,12 @@ internal static class CardRewardPatches
         {
             var pools = options.CardPools.ToArray();
             var kind = pools.Length == 1 && pools[0] == player.Character.CardPool ? CardOfferKind.OwnCharacter
-                : pools.Length == 1 && pools[0] is not ColorlessCardPool ? CardOfferKind.OtherCharacter : CardOfferKind.Colorless;
+                : pools.Length == 1 && pools[0].Id.Entry != "COLORLESS_CARD_POOL" ? CardOfferKind.OtherCharacter : CardOfferKind.Colorless;
             return CardRewards.Generate(player, cardCount, options, kind);
         }
     }
 
-    [HarmonyPatch(typeof(LastingCandy), nameof(LastingCandy.TryModifyCardRewardOptions))]
+    [ModelPatch("Relics.LastingCandy", "TryModifyCardRewardOptions")]
     private static class Candy
     {
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>

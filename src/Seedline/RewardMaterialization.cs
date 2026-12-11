@@ -9,7 +9,6 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Random;
 
 namespace Seedline;
@@ -32,11 +31,14 @@ internal static class RewardMaterialization
                     factory.GetParameters().Select(p => p.ParameterType).ToArray()) is { } wrapper)
                     pairs.Add((factory, type == typeof(RelicFactory) ? relicCopy : potionCopy), wrapper);
 
-        var featured = AccessTools.Property(typeof(WelcomeToWongos), "FeaturedItem");
-        var filtered = AccessTools.Method(typeof(RelicFactory), nameof(RelicFactory.PullNextRelicFromFront),
-            [typeof(Player), typeof(RelicRarity), typeof(Func<RelicModel, bool>)]);
-        pairs.Add((filtered, featured.SetMethod!), AccessTools.Method(typeof(EventRelicDraws), nameof(EventRelicDraws.GenerateFeatured)));
-        pairs.Add((featured.GetMethod!, relicCopy), AccessTools.Method(typeof(EventRelicDraws), nameof(EventRelicDraws.TakeFeatured)));
+        if (GameModels.Method("Events.WelcomeToWongos", "set_FeaturedItem") is { } setFeatured &&
+            GameModels.Method("Events.WelcomeToWongos", "get_FeaturedItem") is { } getFeatured)
+        {
+            var filtered = AccessTools.Method(typeof(RelicFactory), nameof(RelicFactory.PullNextRelicFromFront),
+                [typeof(Player), typeof(RelicRarity), typeof(Func<RelicModel, bool>)]);
+            pairs.Add((filtered, setFeatured), AccessTools.Method(typeof(EventRelicDraws), nameof(EventRelicDraws.GenerateFeatured)));
+            pairs.Add((getFeatured, relicCopy), AccessTools.Method(typeof(EventRelicDraws), nameof(EventRelicDraws.TakeFeatured)));
+        }
         pairs.Add((AccessTools.PropertyGetter(typeof(IReadOnlyList<RelicModel>), "Item"), relicCopy),
             AccessTools.Method(typeof(EventRelicDraws), nameof(EventRelicDraws.TakeTrade)));
         return pairs;
@@ -81,7 +83,7 @@ internal static class RewardMaterialization
 
     private static IEnumerable<MethodBase> TargetMethods() => CallersOf(conversions.Keys.Select(p => p.Producer).Where(m => m.IsStatic))
         .Where(m => Matches(PatchProcessor.GetOriginalInstructions(m), m).Any())
-        .Concat([RewardPatches.AsyncMethod(typeof(WelcomeToWongos), "BuyFeaturedItem"), RewardPatches.AsyncMethod(typeof(RelicTrader), "Trade")]).Distinct();
+        .Concat(GameModels.AsyncMethods(("Events.WelcomeToWongos", "BuyFeaturedItem"), ("Events.RelicTrader", "Trade"))).Distinct();
 
     internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
     {

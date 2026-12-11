@@ -9,9 +9,6 @@ using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.CardPools;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.Modifiers;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -50,8 +47,8 @@ internal static class ShopRewards
         if (!character)
             return Hook.ModifyMerchantCardPool(player.RunState, player, options);
         foreach (var model in player.RunState.IterateHookListeners(null))
-            options = model is CharacterCards modifier
-                ? options.Union(ModelDb.GetById<CharacterModel>(modifier.CharacterModel).CardPool
+            options = model.Id.Entry == "CHARACTER_CARDS"
+                ? options.Union(ModelDb.GetById<CharacterModel>(GameModels.Property<ModelId>(model, "CharacterModel")).CardPool
                     .GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint))
                 : model.ModifyMerchantCardPool(player, options);
         return options;
@@ -102,7 +99,7 @@ internal static class ShopRewards
             }
             else
             {
-                var basePool = type == null ? ModelDb.CardPool<ColorlessCardPool>() : player.Character.CardPool;
+                var basePool = type == null ? ModelDb.GetById<CardPoolModel>(new("CARD_POOL", "COLORLESS_CARD_POOL")) : player.Character.CardPool;
                 var full = MerchantPool(player,
                     basePool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint), type != null)
                     .Where(c => c.Rarity == rarity && (type == null || c.Type == type)).ToArray();
@@ -145,7 +142,7 @@ internal static class ShopRewards
             else if (model is CardModel card)
             {
                 var cost = card.Rarity == CardRarity.Rare ? 150 : card.Rarity == CardRarity.Uncommon ? 75 : 50;
-                if (card.Pool is ColorlessCardPool)
+                if (card.Pool.Id.Entry == "COLORLESS_CARD_POOL")
                     cost = Mathf.RoundToInt(cost * 1.15f);
                 ____cost = Mathf.RoundToInt(cost * (float)(0.95 + 0.10 * unit));
                 if (((MerchantCardEntry)__instance).IsOnSale)
@@ -155,10 +152,10 @@ internal static class ShopRewards
         }
     }
 
-    [HarmonyPatch(typeof(FakeMerchant), "BeforeEventStarted")]
+    [ModelPatch("Events.FakeMerchant", "BeforeEventStarted")]
     private static class FakePrices
     {
-        private static void Prefix(FakeMerchant __instance, out Rng? __state)
+        private static void Prefix(EventModel __instance, out Rng? __state)
         {
             __state = fakePrices;
             fakePrices = __instance.Rng;
