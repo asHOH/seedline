@@ -32,17 +32,20 @@ Sources live in [workshop/](../workshop/README.md); upload workspaces stay in ig
 
 1. Stage: `./scripts/prepare-workshop.ps1` (`-Update` reuses `workshop/mod_id.txt` and keeps online text/visibility; `-IncludeGallery` syncs previews and deletes missing images).
 2. Upload (Steam running): `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe upload -w <workspace>`. Save any new `mod_id.txt` in `workshop/`.
+3. Verify published files (optional): `./scripts/verify-workshop-download.ps1 -GameDir 'D:/Games/Slay the Spire 2'` downloads the Workshop item via Steam and checks SHA-256 hashes against `artifacts/Seedline-<version>.zip` (or `-Archive <zip>`).
 
 - **Review:** Steam may hold updates for moderator approval (report "submitted, awaiting moderator approval"); check status before retrying on error.
 - **Branch bounds:** `workshop.json` targets `public-beta` via `minBranch`/`maxBranch`. On `Failed to set required game versions!`, the upload still succeeds — set bounds in Workshop Change Notes.
 - **Languages:** Uploader v0.2.0 writes English page text only; change notes are bilingual.
 
-### Store description updates
+### Store metadata updates
 
-Edit `workshop/titles.json` and `workshop/descriptions/{english,schinese}.bbcode`, then run with Steam signed in:
+Edit `workshop/titles.json`, `workshop/descriptions/{english,schinese}.bbcode`, `workshop/workshop.json` (`tags`), or `workshop/artwork/`, then run with Steam signed in:
 
 ```powershell
 ./scripts/update-workshop-descriptions.ps1 -GameDir 'D:/Games/Slay the Spire 2'
+./scripts/update-workshop-item.ps1 -GameDir 'D:/Games/Slay the Spire 2' -Cover -Tags -Gallery
 ```
 
-Uploads both languages unconditionally without changing binaries, visibility, or notes. Keep local text synced with online edits; QQ placeholders are fine privately; keep the Bilibili link in Chinese only.
+- `update-workshop-descriptions.ps1` uploads both languages unconditionally without changing binaries, visibility, or notes. Keep local text synced with online edits; QQ placeholders are fine privately; keep the Bilibili link in Chinese only.
+- `update-workshop-item.ps1` updates only the requested metadata (`-Cover`, `-Tags`, `-Gallery` for missing gallery images, or `-ListGallery` to inspect current previews) without changing binaries, descriptions, visibility, or notes.
