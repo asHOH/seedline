@@ -16,7 +16,10 @@ public static class ModEntry
     internal static string Version => ModManager.GetLoadedMods().FirstOrDefault(m => m.manifest?.id == Id)?.manifest?.version
         ?? typeof(ModEntry).Assembly.GetName().Version!.ToString(3);
     internal static string GameBuild { get; private set; } = "";
+    private static HashSet<string> optionalFeatures = [];
     private static bool loggedMods;
+
+    internal static bool IsOptionalActive(string feature) => optionalFeatures.Contains(feature);
 
     internal static void LogLoadedMods()
     {
@@ -43,12 +46,16 @@ public static class ModEntry
         GameBuild = GameCompatibility.Check(release?.Version, release?.Commit, message => Log.Warn(message));
 
         var harmony = new Harmony(Id);
+        Dictionary<string, Harmony>? optional = null;
         try
         {
             PotionRewards.PatchFactory(harmony);
-            // Install choice entry points before rewritten callers can inline their original async stubs.
-            foreach (var patch in typeof(ModEntry).Assembly.GetTypes()
+            var patchTypes = typeof(ModEntry).Assembly.GetTypes()
                 .Where(t => t.IsDefined(typeof(HarmonyPatch), false) || t.IsDefined(typeof(ModelPatchAttribute), false))
+                .ToArray();
+            // Install choice entry points before rewritten callers can inline their original async stubs.
+            foreach (var patch in patchTypes
+                .Where(t => !t.IsDefined(typeof(OptionalPatchAttribute), false))
                 .OrderByDescending(t => CombatRouting.IsChoicePatch(t) || DeckRouting.IsChoicePatch(t)))
                 GameModels.Patch(harmony, patch);
             PrecompiledCallers.Refresh(harmony,
@@ -56,6 +63,9 @@ public static class ModEntry
                 AccessTools.Method(typeof(TreasureRoom), nameof(TreasureRoom.Exit)),
                 RewardPatches.AsyncMethod(AccessTools.GetDeclaredMethods(typeof(CombatManager))
                     .Single(m => m.Name == "EndCombatInternal" && m.GetParameters().Length == 1)));
+            optional = GameModels.PatchOptional(Id,
+                patchTypes.Where(t => t.IsDefined(typeof(OptionalPatchAttribute), false)),
+                GameModels.IsStrict, message => Log.Warn(message));
             DecisionTrace.Initialize(() => Path.Combine(Godot.OS.GetUserDataDir(), "logs", "seedline"), () =>
             {
                 var run = RunManager.Instance.DebugOnlyGetState();
@@ -71,10 +81,14 @@ public static class ModEntry
                     round = combat?.RunState == run ? combat?.RoundNumber : null
                 };
             }, error => Log.Warn($"Seedline: randomness diagnostics stopped for this session. {error}"));
+            optionalFeatures = [.. optional.Keys];
             Log.Info($"Seedline: version={typeof(ModEntry).Assembly.GetName().Version}; Reward supplies and checkpoints initialized for {GameBuild}; checkpoint schema={RunCheckpoints.SchemaVersion}.");
         }
         catch
         {
+            if (optional != null)
+                foreach (var featureHarmony in optional.Values)
+                    featureHarmony.UnpatchAll(featureHarmony.Id);
             harmony.UnpatchAll(Id);
             throw;
         }

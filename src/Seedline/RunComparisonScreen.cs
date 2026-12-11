@@ -1292,12 +1292,14 @@ internal sealed partial class RunComparisonScreen
     // Native potion holders create their own tips in OnFocus. Keep their focus behavior and clicks.
     private static readonly StringName NoComparisonHoverTip = new("SeedlineNoComparisonHoverTip");
 
+    [OptionalPatch("ComparisonHoverTip")]
     [HarmonyPatch(typeof(NHoverTipSet), nameof(NHoverTipSet.CreateAndShow), [typeof(Control), typeof(IEnumerable<IHoverTip>), typeof(HoverTipAlignment)])]
     private static class NativeComparisonHoverTip
     {
         private static bool Prefix(Control owner) => !owner.IsInGroup(NoComparisonHoverTip);
     }
 
+    [OptionalPatch("RunHistoryComparison")]
     [HarmonyPatch(typeof(NRunHistory), nameof(NRunHistory._Ready))]
     private static class Entry
     {
@@ -1460,6 +1462,7 @@ internal sealed partial class RunComparisonScreen
         protected override void OnUnfocus() => NHoverTipSet.Remove(this);
     }
 
+    [OptionalPatch("RunHistoryComparison")]
     [HarmonyPatch(typeof(NRunHistory), "RefreshAndSelectRun")]
     private static class SelectedHistory
     {

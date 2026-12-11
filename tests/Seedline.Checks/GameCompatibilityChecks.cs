@@ -26,6 +26,33 @@ public static partial class Checks
         private static void Prefix() { }
     }
 
+    private static class OptionalPatchTarget
+    {
+        public static int A() => 1;
+        public static int B() => 2;
+    }
+
+    [OptionalPatch("Good")]
+    [HarmonyPatch(typeof(OptionalPatchTarget), nameof(OptionalPatchTarget.A))]
+    private static class GoodOptionalProbe
+    {
+        private static void Prefix() { }
+    }
+
+    [OptionalPatch("Broken")]
+    [HarmonyPatch(typeof(OptionalPatchTarget), nameof(OptionalPatchTarget.B))]
+    private static class BrokenOptionalFirstProbe
+    {
+        private static void Prefix() { }
+    }
+
+    [OptionalPatch("Broken")]
+    [HarmonyPatch(typeof(OptionalPatchTarget), "MissingMethod")]
+    private static class BrokenOptionalSecondProbe
+    {
+        private static void Prefix() { }
+    }
+
     private static void CheckGameCompatibility()
     {
         var warnings = new List<string>();
@@ -59,6 +86,7 @@ public static partial class Checks
         }
 
         CheckConcreteModelDecoupling();
+        CheckOptionalPatchIsolation();
     }
 
     private static void CheckConcreteModelDecoupling()
@@ -122,5 +150,38 @@ public static partial class Checks
         {
             harmony.UnpatchAll(probeId);
         }
+    }
+
+    private static void CheckOptionalPatchIsolation()
+    {
+        var probePrefix = "Seedline.OptionalPatchProbe." + Guid.NewGuid().ToString("N");
+        Type[] probes = [typeof(GoodOptionalProbe), typeof(BrokenOptionalFirstProbe), typeof(BrokenOptionalSecondProbe)];
+        var targetA = AccessTools.Method(typeof(OptionalPatchTarget), nameof(OptionalPatchTarget.A));
+        var targetB = AccessTools.Method(typeof(OptionalPatchTarget), nameof(OptionalPatchTarget.B));
+        var warnings = new List<string>();
+        var installed = GameModels.PatchOptional(probePrefix, probes, strict: false, warnings.Add);
+        try
+        {
+            Assert(installed.Count == 1 && installed.ContainsKey("Good") && warnings.Count == 1 && warnings[0].Contains("Broken"),
+                "unvalidated builds warn and isolate a failing optional UI feature");
+            Assert(Harmony.GetPatchInfo(targetA)?.Owners.Contains($"{probePrefix}.Good") == true,
+                "unaffected optional UI features remain installed");
+            Assert(Harmony.GetPatchInfo(targetB)?.Owners.Contains($"{probePrefix}.Broken") != true,
+                "a failing optional UI feature rolls back its earlier patches");
+        }
+        finally
+        {
+            foreach (var h in installed.Values)
+                h.UnpatchAll(h.Id);
+        }
+
+        warnings.Clear();
+        var strictFailed = false;
+        try { GameModels.PatchOptional(probePrefix, probes, strict: true, warnings.Add); }
+        catch (Exception) { strictFailed = true; }
+        Assert(strictFailed && warnings.Count == 0 &&
+            Harmony.GetPatchInfo(targetA)?.Owners.Contains($"{probePrefix}.Good") != true &&
+            Harmony.GetPatchInfo(targetB)?.Owners.Contains($"{probePrefix}.Broken") != true,
+            "strict optional UI patching fails fast and rolls back all optional groups");
     }
 }

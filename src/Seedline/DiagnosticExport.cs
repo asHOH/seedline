@@ -16,6 +16,7 @@ using MegaCrit.Sts2.addons.mega_text;
 
 namespace Seedline;
 
+[OptionalPatch("DiagnosticExport")]
 [HarmonyPatch(typeof(NSettingsScreen), "LocalizeLabels")]
 internal static class DiagnosticExport
 {

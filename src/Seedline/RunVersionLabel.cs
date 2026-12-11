@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Nodes.Debug;
 
 namespace Seedline;
 
+[OptionalPatch("VersionLabel")]
 [HarmonyPatch(typeof(NDebugInfoLabelManager), nameof(NDebugInfoLabelManager._Ready))]
 internal static class RunVersionLabel
 {

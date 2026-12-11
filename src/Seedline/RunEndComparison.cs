@@ -15,6 +15,7 @@ internal sealed partial class RunComparisonScreen
         protected override string[] Hotkeys => [];
     }
 
+    [OptionalPatch("RunEndComparison")]
     [HarmonyPatch(typeof(NGameOverScreen), nameof(NGameOverScreen._Ready))]
     private static class RunEndEntry
     {

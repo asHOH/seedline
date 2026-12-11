@@ -15,6 +15,12 @@ internal sealed class ModelPatchAttribute(string type, string method) : Attribut
     public bool Async { get; set; }
 }
 
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+internal sealed class OptionalPatchAttribute(string feature) : Attribute
+{
+    public string Feature { get; } = feature;
+}
+
 internal static class GameModels
 {
     private const string Root = "MegaCrit.Sts2.Core.Models.";
@@ -106,6 +112,37 @@ internal static class GameModels
             return;
         }
         harmony.CreateClassProcessor(patchType).Patch();
+    }
+
+    internal static Dictionary<string, Harmony> PatchOptional(string ownerPrefix, IEnumerable<Type> patchTypes, bool strict, Action<string> warn)
+    {
+        var installed = new Dictionary<string, Harmony>(StringComparer.Ordinal);
+        try
+        {
+            foreach (var group in patchTypes.GroupBy(t => t.GetCustomAttribute<OptionalPatchAttribute>(false)!.Feature, StringComparer.Ordinal))
+            {
+                var featureHarmony = new Harmony($"{ownerPrefix}.{group.Key}");
+                installed.Add(group.Key, featureHarmony);
+                try
+                {
+                    foreach (var patchType in group)
+                        Patch(featureHarmony, patchType, strict: true, warn);
+                }
+                catch (Exception error) when (!strict)
+                {
+                    featureHarmony.UnpatchAll(featureHarmony.Id);
+                    installed.Remove(group.Key);
+                    warn($"Seedline: skipping optional UI feature '{group.Key}' on unvalidated build: {error.GetBaseException().Message}");
+                }
+            }
+            return installed;
+        }
+        catch
+        {
+            foreach (var featureHarmony in installed.Values)
+                featureHarmony.UnpatchAll(featureHarmony.Id);
+            throw;
+        }
     }
 
     private static void Apply(Harmony harmony, Type patchType, MethodBase[] targets)

@@ -41,6 +41,7 @@ internal sealed partial class LiveMapComparison : Control
     private Task? search;
     private LiveHistoryId? replaySource;
 
+    [OptionalPatch(ControlName)]
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Initialize))]
     private static class RestorePartner
     {
@@ -59,6 +60,7 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
+    [OptionalPatch(ControlName)]
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Open))]
     private static class OpenMap
     {
@@ -71,6 +73,7 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
+    [OptionalPatch(ControlName)]
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.SetMap))]
     private static class RebuiltMap
     {
@@ -91,7 +94,8 @@ internal sealed partial class LiveMapComparison : Control
 
     internal static void SelectReplay(RunState state, RunHistory history, string? file)
     {
-        var view = ForMap(state, NMapScreen.Instance!);
+        if (!ModEntry.IsOptionalActive(ControlName) || NMapScreen.Instance == null) return;
+        var view = ForMap(state, NMapScreen.Instance);
         var source = new SavedRun(history, file: file);
         view.replaySource = source.HistoryId;
         view.partner = view.AddPartner(source, view.CurrentSetup());
@@ -482,6 +486,7 @@ internal sealed partial class LiveMapComparison : Control
         hoverCheck.Start();
     }
 
+    [OptionalPatch(ControlName)]
     [HarmonyPatch(typeof(NMapPoint), "OnFocus")]
     private static class Focus
     {

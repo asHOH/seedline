@@ -141,6 +141,7 @@ internal static class RunHistoryLabels
         label.SetMeta(CopyableSeed, seed);
     }
 
+    [OptionalPatch("RunHistoryLabel")]
     [HarmonyPatch(typeof(NRunHistory), "LoadTimeDetails")]
     private static class Display
     {

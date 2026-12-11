@@ -23,7 +23,8 @@ public static partial class Checks
         var seedline = mods.Single(m => m.manifest?.id == ModEntry.Id);
         Assert(seedline.state == ModLoadState.Loaded && seedline.errors is not { Count: > 0 },
             $"{modId} {order}: Seedline initializer completes successfully");
-        var patched = Harmony.GetAllPatchedMethods().Any(method => Harmony.GetPatchInfo(method)!.Owners.Contains(ModEntry.Id));
+        var patched = Harmony.GetAllPatchedMethods().Any(method => Harmony.GetPatchInfo(method)!.Owners
+            .Any(owner => owner == ModEntry.Id || owner.StartsWith(ModEntry.Id + ".", StringComparison.Ordinal)));
         if (order == "Disabled")
         {
             Assert(incompatible.state == ModLoadState.Disabled && patched && ModEntry.GameBuild != "",
