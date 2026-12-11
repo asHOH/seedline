@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Modding;
-using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
@@ -76,14 +76,14 @@ internal static class ComparisonLifecycle
         }
     }
 
-    [HarmonyPatch(typeof(WingedBoots), nameof(WingedBoots.AfterRoomEntered))]
+    [ModelPatch("Relics.WingedBoots", "AfterRoomEntered")]
     private static class WingedBootsUse
     {
-        private static void Prefix(WingedBoots __instance, out int __state) => __state = __instance.TimesUsed;
+        private static void Prefix(RelicModel __instance, out int __state) => __state = GameModels.Property<int>(__instance, "TimesUsed");
 
-        private static void Postfix(WingedBoots __instance, int __state)
+        private static void Postfix(RelicModel __instance, int __state)
         {
-            if (__instance.TimesUsed > __state && __instance.Owner.RunState is RunState run && !IsReconstructing(run))
+            if (GameModels.Property<int>(__instance, "TimesUsed") > __state && __instance.Owner.RunState is RunState run && !IsReconstructing(run))
                 RunCheckpoints.Find(run)?.Comparison.RecordWingedBootsUse(run.TotalFloor);
         }
     }

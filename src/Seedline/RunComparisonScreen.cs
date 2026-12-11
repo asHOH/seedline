@@ -12,8 +12,6 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
@@ -942,7 +940,7 @@ internal sealed partial class RunComparisonScreen
             if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame, false); return; }
             var copy = saved[index];
             var model = SaveUtil.RelicOrDeprecated(ModelId.Deserialize((string)copy.Value["id"]!));
-            if (copy.Value["props"] != null || model is YummyCookie || model.ShowCounter)
+            if (copy.Value["props"] != null || model.Id.Entry == "YUMMY_COOKIE" || model.ShowCounter)
                 model = run.Relic(copy, occurrenceIndices[index]);
             var holder = new ComparisonRelicSlot();
             holder.Bind(model, copy.Lost != null);
@@ -1391,7 +1389,7 @@ internal sealed partial class RunComparisonScreen
             art.AddChild(render);
             var card = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
             card.Name = "Reboot";
-            card.Model = ModelDb.Card<Reboot>().ToMutable();
+            card.Model = SaveUtil.CardOrDeprecated(new("CARD", "REBOOT")).ToMutable();
             card.Position = (Vector2)render.Size / 2;
             render.AddChild(card);
             card.UpdateVisuals(PileType.None, CardPreviewMode.Normal);

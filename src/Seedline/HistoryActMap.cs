@@ -3,9 +3,6 @@ using MegaCrit.Sts2.Core.Entities.Ascension;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Modifiers;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
@@ -209,7 +206,7 @@ internal sealed partial class RunComparisonScreen
 
         private static bool HadFurCoat(SavedRun run)
         {
-            var id = ModelDb.GetId<FurCoat>();
+            var id = new ModelId("RELIC", "FUR_COAT");
             return run.History.Players[0].Relics.Any(r => r.Id == id) ||
                 run.History.MapPointHistory.SelectMany(act => act).SelectMany(point => point.PlayerStats)
                     .Any(s => s.IsAffectedByFurCoat || s.RelicsRemoved.Contains(id) || s.RelicChoices.Any(c => c.wasPicked && c.choice == id));
@@ -239,7 +236,7 @@ internal sealed partial class RunComparisonScreen
                     ? ImageHelper.GetRoomIconPath(type, room.RoomType, room.ModelId) : null;
                 sheet.Visits[coord] = new(type, path == null ? null : GD.Load<Texture2D>(path));
                 if (entry.PlayerStats.Any(s => s.IsAffectedByFurCoat)) sheet.CoatFights.Add(coord);
-                if (entry.PlayerStats.Any(s => s.CompletedQuests.Contains(ModelDb.GetId<SpoilsMap>()))) sheet.SpoilsChests.Add(coord);
+                if (entry.PlayerStats.Any(s => s.CompletedQuests.Contains(new("CARD", "SPOILS_MAP")))) sheet.SpoilsChests.Add(coord);
                 if (previous is { } from && from != coord && (from.col == Unlocated) == (coord.col == Unlocated))
                     sheet.Steps[(from, coord)] = RunComparisonData.UsedBootsOnFloor(run.Records, prior + i + 1);
                 previous = coord;
@@ -259,10 +256,10 @@ internal sealed partial class RunComparisonScreen
                         if (child != map.SecondBossMapPoint) sheet.Paths.Add((node.coord, child.coord));
                 }
             }
-            foreach (var coat in run.History.Players[0].Relics.Where(r => r.Id == ModelDb.GetId<FurCoat>()))
+            foreach (var coat in run.History.Players[0].Relics.Where(r => r.Id == new ModelId("RELIC", "FUR_COAT")))
             {
                 var props = coat.Props;
-                if (props?.ints?.Any(p => p.name == nameof(FurCoat.FurCoatActIndex) && p.value == act) != true ||
+                if (props?.ints?.Any(p => p.name == "FurCoatActIndex" && p.value == act) != true ||
                     props.bools?.Any(p => p.name == "FurCoatCoordsSet" && p.value) != true) continue;
                 var cols = props.intArrays?.Find(p => p.name == "FurCoatCoordCols").value;
                 var rows = props.intArrays?.Find(p => p.name == "FurCoatCoordRows").value;
@@ -286,7 +283,8 @@ internal sealed partial class RunComparisonScreen
             if (RunComparisonData.GoldenCompassAct(run.Json) == act) return new GoldenPathActMap(NullRunState.Instance);
             var spoils = RunComparisonData.UsesSpoilsMap(run.Json, act);
             if (spoils && !RunComparisonData.SupportsSpoilsHistoryLayout(run.Records)) return null;
-            var hunter = h.Modifiers.Any(m => m.Id == ModelDb.GetId<BigGameHunter>());
+            var hunterId = new ModelId("MODIFIER", "BIG_GAME_HUNTER");
+            var hunter = h.Modifiers.Any(m => m.Id == hunterId);
             var seed = new RunRngSet(h.Seed).Seed;
             var rng = new Rng(seed, $"act_{act + 1}_map");
             var counts = new HistoryMapCounts(model.GetMapPointTypes(rng), h.Ascension);
@@ -301,7 +299,8 @@ internal sealed partial class RunComparisonScreen
                 if (second) state.Act.SetSecondBossEncounter(model.BossDiscoveryOrder.First());
             }
             ActMap map = spoils ? new SpoilsActMap(state!, counts) : new StandardActMap(rng, model, false, false, second, counts);
-            return hunter ? ModelDb.Modifier<BigGameHunter>().ModifyGeneratedMap(state!, map, act) : map;
+            return hunter && ModelDb.GetByIdOrNull<ModifierModel>(hunterId) is { } bigGameHunter
+                ? bigGameHunter.ModifyGeneratedMap(state!, map, act) : map;
         }
 
         private void DrawMaps()

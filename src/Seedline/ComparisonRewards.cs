@@ -6,7 +6,6 @@ using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
@@ -83,11 +82,10 @@ internal static class ComparisonRewards
     private static class PowerExtras
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
-        [
-            AccessTools.Method(typeof(RoyaltiesPower), nameof(RoyaltiesPower.AfterCombatEnd)),
-            AccessTools.Method(typeof(HeistPower), nameof(HeistPower.BeforeDeath)),
-            AccessTools.Method(typeof(SwipePower), nameof(SwipePower.BeforeDeath))
-        ];
+            GameModels.Methods(
+                ("Powers.RoyaltiesPower", "AfterCombatEnd"),
+                ("Powers.HeistPower", "BeforeDeath"),
+                ("Powers.SwipePower", "BeforeDeath"));
 
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod) =>
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(CombatRoom) && m.Name == nameof(CombatRoom.AddExtraReward),

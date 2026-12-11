@@ -4,8 +4,6 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Events;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rooms;
 
 namespace Seedline;
@@ -40,10 +38,10 @@ internal static class ComparisonEvents
         if (current.Value is not { } selection || selection.Item.Offer.Run != player.RunState || model is not RelicModel relic) return null;
         var option = selection.Item;
         var kind = option.Offer.Data["kind"]!.GetValue<string>();
-        if (kind == "shop" && !selection.Granted && relic is not WongoCustomerAppreciationBadge)
+        if (kind == "shop" && !selection.Granted && relic.Id.Entry != "WONGO_CUSTOMER_APPRECIATION_BADGE")
         {
             selection.Granted = true;
-            var grant = ComparisonRecorder.Begin(player, "grant", ModelDb.GetId<WelcomeToWongos>().ToString(), [relic],
+            var grant = ComparisonRecorder.Begin(player, "grant", "EVENT.WELCOME_TO_WONGOS", [relic],
                 RewardEntries.Find(relic)?.Address, option.Offer, option.Index)!;
             return new(grant, 0);
         }
@@ -71,9 +69,10 @@ internal static class ComparisonEvents
             if (relic != null) value["relic"] = ComparisonRecorder.Snapshot(relic);
             var item = new ComparisonRecorder.Item(offer, offer.Items.Count);
             offer.Items.Add(new JsonObject { ["type"] = "option", ["value"] = value });
-            if (relic != null && (source is WelcomeToWongos ? EventRelicDraws.Entry(source, 0, relic) : RewardEntries.Find(relic)) is { } entry)
+            var wongos = source.Id.Entry == "WELCOME_TO_WONGOS";
+            if (relic != null && (wongos ? EventRelicDraws.Entry(source, 0, relic) : RewardEntries.Find(relic)) is { } entry)
                 item.Data["entry"] = entry.Address;
-            if (source is WelcomeToWongos)
+            if (wongos)
             {
                 var cost = option.TextKey.Contains("FEATURED_ITEM", StringComparison.Ordinal) ? "FeaturedItemCost" :
                     option.TextKey.Contains("BARGAIN_BIN", StringComparison.Ordinal) ? "BargainBinCost" :
@@ -105,17 +104,17 @@ internal static class ComparisonEvents
         }
     }
 
-    [HarmonyPatch(typeof(WelcomeToWongos), "GenerateInitialOptions")]
+    [ModelPatch("Events.WelcomeToWongos", "GenerateInitialOptions")]
     private static class Wongos
     {
-        private static void Postfix(WelcomeToWongos __instance, IReadOnlyList<EventOption> __result, RelicModel? ____featuredItem) =>
+        private static void Postfix(EventModel __instance, IReadOnlyList<EventOption> __result, RelicModel? ____featuredItem) =>
             Observe(__instance, __result, ____featuredItem);
     }
 
-    [HarmonyPatch(typeof(RelicTrader), "GenerateInitialOptions")]
+    [ModelPatch("Events.RelicTrader", "GenerateInitialOptions")]
     private static class Trader
     {
-        private static void Postfix(RelicTrader __instance, IReadOnlyList<EventOption> __result,
+        private static void Postfix(EventModel __instance, IReadOnlyList<EventOption> __result,
             IReadOnlyList<RelicModel>? ____ownedRelics, IReadOnlyList<RelicModel>? ____newRelics)
         {
             if (____ownedRelics == null || ____newRelics == null) return;

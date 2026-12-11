@@ -1,6 +1,5 @@
 using Godot;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 
 namespace Seedline;
@@ -17,12 +16,12 @@ internal sealed partial class MapRouteInk : Node2D
     internal static MapRouteInk ForAct(ActModel act) => new()
     {
         // About 1.5:1 contrast against each painted scroll.
-        routeColor = new Color(act switch
+        routeColor = new Color(act.Id.Entry switch
         {
-            Overgrowth => "95b6cc",
-            Underdocks => "9fc1e2",
-            Hive => "9fbcd5",
-            Glory => "98bee0",
+            "OVERGROWTH" => "95b6cc",
+            "UNDERDOCKS" => "9fc1e2",
+            "HIVE" => "9fbcd5",
+            "GLORY" => "98bee0",
             _ => "839fa4"
         })
     };

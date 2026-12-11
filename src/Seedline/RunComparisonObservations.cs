@@ -5,8 +5,8 @@ using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes.Potions;
+using MegaCrit.Sts2.Core.Saves;
 
 namespace Seedline;
 
@@ -22,16 +22,17 @@ internal sealed partial class RunComparisonScreen
     internal static void AddBootsMarker(Line2D edge, JsonNode? records, int floor, int side, Vector2 midpoint, bool sharedEndpoints = false)
     {
         if (!RunComparisonData.UsedBootsOnFloor(records, floor)) return;
+        var boots = SaveUtil.RelicOrDeprecated(new("RELIC", "WINGED_BOOTS"));
         if (sharedEndpoints && side == 1 && edge.GetNodeOrNull<PanelContainer>("BootsUse0") is { } shared)
         {
             shared.Name = "SharedBootsUse";
-            shared.AccessibilityName = Comparison("Both runs used {0} to reach this floor.", ModelDb.Relic<WingedBoots>().Title.GetFormattedText());
+            shared.AccessibilityName = Comparison("Both runs used {0} to reach this floor.", boots.Title.GetFormattedText());
             return;
         }
-        var hint = Comparison("{0} used to reach this floor.", ModelDb.Relic<WingedBoots>().Title.GetFormattedText());
+        var hint = Comparison("{0} used to reach this floor.", boots.Title.GetFormattedText());
         var badge = new PanelContainer { Name = $"BootsUse{side}", AccessibilityName = hint, MouseFilter = Control.MouseFilterEnum.Ignore };
         badge.AddThemeStyleboxOverride("panel", ItemStyle());
-        var icon = RoomIcon(ModelDb.Relic<WingedBoots>().Icon, hint, 17);
+        var icon = RoomIcon(boots.Icon, hint, 17);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         badge.AddChild(icon);
         edge.AddChild(badge);
@@ -297,7 +298,7 @@ internal sealed partial class RunComparisonScreen
     {
         // Grave's relic, curse and enchantment are fixed. History serializes their names in the run's language.
         if (HasFixedGraveNames(title))
-            ModelDb.Event<MegaCrit.Sts2.Core.Models.Events.GraveOfTheForgotten>().DynamicVars.AddTo(title);
+            ModelDb.GetByIdOrNull<EventModel>(new("EVENT", "GRAVE_OF_THE_FORGOTTEN"))?.DynamicVars.AddTo(title);
         return title.GetFormattedText();
     }
 

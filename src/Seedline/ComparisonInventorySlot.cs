@@ -6,8 +6,6 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.Fonts;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Relics;
 using MegaCrit.Sts2.Core.Saves;
@@ -106,7 +104,7 @@ internal sealed partial class ComparisonRelicSlot : ComparisonInventorySlot
         outline.SelfModulate = new Color("00000080");
         icon.AddChild(outline);
         AddChild(icon);
-        if (lost || !(model.ShowCounter || model is WingedBoots)) return;
+        if (lost || !(model.ShowCounter || model.Id.Entry == "WINGED_BOOTS")) return;
         var counter = Caption(model.DisplayAmount.ToString(), CaptionStyle.Counter, Cream);
         counter.Name = "RelicCounter";
         counter.HorizontalAlignment = HorizontalAlignment.Right;
@@ -131,12 +129,12 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
     {
         var state = copy.Value;
         var model = SaveUtil.CardOrDeprecated(ModelId.Deserialize((string)state["id"]!));
-        if (model is DingyDagger or MadScience)
+        if (model.Id.Entry is "DINGY_DAGGER" or "MAD_SCIENCE")
         {
             model = run.Card(copy);
             return new(model, model.Title, model.CurrentUpgradeLevel, model.Enchantment?.Icon);
         }
-        if (model is DeprecatedCard) return new(model, model.Title, 0, null);
+        if (model.Id.Entry == "DEPRECATED_CARD") return new(model, model.Title, 0, null);
         var upgrade = (int?)state["current_upgrade_level"] ?? 0;
         var title = model.Title + (upgrade <= 0 ? "" : model.MaxUpgradeLevel > 1 ? $"+{upgrade}" : "+");
         var icon = state["enchantment"]?["id"] is { } id ? SaveUtil.EnchantmentOrDeprecated(ModelId.Deserialize((string)id!)).Icon : null;

@@ -7,7 +7,6 @@ using MegaCrit.Sts2.Core.Entities.Gold;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Events;
 
 namespace Seedline;
 
@@ -21,28 +20,28 @@ internal static class ComparisonShops
         internal PurchaseStatus? Failure;
     }
     private static readonly AsyncLocal<Purchase?> current = new();
-    private static readonly AsyncLocal<FakeMerchant?> fakeMerchant = new();
+    private static readonly AsyncLocal<EventModel?> fakeMerchant = new();
     private static readonly ConditionalWeakTable<MerchantEntry, ComparisonRecorder.Item> entries = new();
     internal static bool IsPurchasing(ComparisonRecorder.Item item) => current.Value?.Item == item;
 
-    [HarmonyPatch(typeof(FakeMerchant), "BeforeEventStarted")]
+    [ModelPatch("Events.FakeMerchant", "BeforeEventStarted")]
     private static class FakeStock
     {
-        private static void Prefix(FakeMerchant __instance, out FakeMerchant? __state)
+        private static void Prefix(EventModel __instance, out EventModel? __state)
         {
             __state = fakeMerchant.Value;
             fakeMerchant.Value = __instance;
         }
-        private static void Finalizer(FakeMerchant? __state) => fakeMerchant.Value = __state;
+        private static void Finalizer(EventModel? __state) => fakeMerchant.Value = __state;
     }
 
-    [HarmonyPatch(typeof(FakeMerchant), "OnEventFinished")]
+    [ModelPatch("Events.FakeMerchant", "OnEventFinished")]
     private static class FakeFinished
     {
-        private static void Postfix(FakeMerchant __instance)
+        private static void Postfix(EventModel __instance)
         {
-            if (__instance.StartedFight) return;
-            foreach (var entry in __instance.Inventory.AllEntries)
+            if (GameModels.Property<bool>(__instance, "StartedFight")) return;
+            foreach (var entry in GameModels.Property<MerchantInventory>(__instance, "Inventory").AllEntries)
                 if (entries.TryGetValue(entry, out var item)) item.Offer.Close();
         }
     }
@@ -77,7 +76,7 @@ internal static class ComparisonShops
         private static void Postfix(MerchantInventory __instance)
         {
             var source = fakeMerchant.Value?.Id.ToString() ?? ComparisonRecorder.Source("MerchantInventory.Setup");
-            var fake = source == ModelDb.GetId<FakeMerchant>().ToString();
+            var fake = source == "EVENT.FAKE_MERCHANT";
             var offer = ComparisonRecorder.Begin(__instance.Player, fake ? "fake_merchant" : "shop", source, [],
                 fake ? null : ShopRewards.InitialAddress);
             if (offer == null) return;

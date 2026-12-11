@@ -8,8 +8,6 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Runs;
@@ -332,7 +330,7 @@ internal sealed partial class LiveMapComparison : Control
     private static bool LiveUsesSpoilsMap(RunState run, int act)
     {
         if (act != 1) return false;
-        var id = ModelDb.GetId<SpoilsMap>();
+        var id = new ModelId("CARD", "SPOILS_MAP");
         var priorStats = run.MapPointHistory.Take(act).SelectMany(a => a).SelectMany(p => p.PlayerStats).ToArray();
         var gained = priorStats.Sum(s => s.CardsGained.Count(c => c.Id == id));
         var removed = priorStats.Sum(s => s.CardsRemoved.Count(c => c.Id == id));
@@ -363,7 +361,7 @@ internal sealed partial class LiveMapComparison : Control
         LiveRoomMatch? currentRooms = null, partnerRooms = null;
         var golden = RunComparisonData.GoldenCompassAct(partner.Json) == act;
         var liveGolden = run.Map is GoldenPathActMap || run.Map is SavedActMap &&
-            run.Players[0].Relics.OfType<GoldenCompass>().Any(r => r.GoldenPathAct == act);
+            run.Players[0].Relics.Any(r => r.Id.Entry == "GOLDEN_COMPASS" && GameModels.Property<int>(r, "GoldenPathAct") == act);
         var liveSpoils = run.Map is SpoilsActMap || run.Map is SavedActMap && LiveUsesSpoilsMap(run, act);
         var sameLayout = golden == liveGolden && (golden ||
             RunComparisonData.UsesSpoilsMap(partner.Json, act) == liveSpoils);

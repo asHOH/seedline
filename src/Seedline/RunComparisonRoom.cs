@@ -652,7 +652,8 @@ internal sealed partial class RunComparisonScreen
         foreach (var card in stats.CardsEnchanted) Symbol($"{CardModel.FromSerializable(card.Card).Title} · {SaveUtil.EnchantmentOrDeprecated(card.Enchantment).Title.GetFormattedText()}", Blue);
         foreach (var quest in stats.CompletedQuests)
             AddAction(OutcomeMark(true, 20, Gain), Text(SaveUtil.CardOrDeprecated(quest).Title, 20, Gain));
-        if (stats.IsAffectedByFurCoat) Symbol(MegaCrit.Sts2.Core.Models.Relics.FurCoat.HistoryEntry.GetFormattedText(), Muted);
+        if (stats.IsAffectedByFurCoat && GameModels.StaticProperty<LocString>("Relics.FurCoat", "HistoryEntry") is { } coat)
+            Symbol(coat.GetFormattedText(), Muted);
         actions.Visible = actions.GetChildCount() > 0;
     }
 
@@ -948,7 +949,7 @@ internal sealed partial class RunComparisonScreen
         var state = (string?)offer["state"];
         Control? mark = state == "rerolled" ? RoomIcon(SvgIcon("<path d='M24 14a9 9 0 1 0-1 9m1-16v8h-8'/>"), Comparison("Rerolled"), 28) : alternative?.ToUpperInvariant() switch
         {
-            "SACRIFICE" => RoomIcon(ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.PaelsWing>().Icon, Comparison("Sacrificed to {0}", ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.PaelsWing>().Title.GetFormattedText()), 32),
+            "SACRIFICE" => PaelsWingMark(),
             "SKIP" => null,
             not null => Text(LocString.GetIfExists("card_reward_ui", $"OPTION_{alternative.ToUpperInvariant()}.name")?.GetFormattedText() ?? alternative, 17, Muted),
             _ when state == "unresolved" => Text(Comparison("Unresolved"), 17, Muted),
@@ -959,6 +960,12 @@ internal sealed partial class RunComparisonScreen
             mark.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
             body.AddChild(mark);
         }
+    }
+
+    private static TextureRect PaelsWingMark()
+    {
+        var wing = SaveUtil.RelicOrDeprecated(new("RELIC", "PAELS_WING"));
+        return RoomIcon(wing.Icon, Comparison("Sacrificed to {0}", wing.Title.GetFormattedText()), 32);
     }
 
     private static void StrikeRerolledRows(GridContainer grid)
