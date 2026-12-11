@@ -1,7 +1,31 @@
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using HarmonyLib;
+
 namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    [ModelPatch("Powers.RemovedBetaPower", "AfterCardPlayed")]
+    private static class MissingModelPatchProbe
+    {
+        private static void Prefix() { }
+    }
+
+    [HarmonyPatch]
+    private static class EmptyTargetMethodsProbe
+    {
+        private static IEnumerable<MethodBase> TargetMethods() => [];
+        private static void Prefix() { }
+    }
+
+    [ModelPatch("Relics.WingCharm", "TryModifyCardRewardOptionsLate")]
+    private static class PresentModelPatchProbe
+    {
+        private static void Prefix() { }
+    }
+
     private static void CheckGameCompatibility()
     {
         var warnings = new List<string>();
@@ -32,6 +56,71 @@ public static partial class Checks
             catch (InvalidOperationException) { rejected = true; }
             Assert(rejected && warnings.Count == 0,
                 $"older or unidentified game build {version}/{commit} is rejected");
+        }
+
+        CheckConcreteModelDecoupling();
+    }
+
+    private static void CheckConcreteModelDecoupling()
+    {
+        using var stream = File.OpenRead(typeof(ModEntry).Assembly.Location);
+        using var pe = new PEReader(stream);
+        var metadata = pe.GetMetadataReader();
+        var concreteRefs = new List<string>();
+        foreach (var handle in metadata.TypeReferences)
+        {
+            var typeRef = metadata.GetTypeReference(handle);
+            var ns = metadata.GetString(typeRef.Namespace);
+            if (ns.StartsWith("MegaCrit.Sts2.Core.Models.", StringComparison.Ordinal) ||
+                ns.StartsWith("MegaCrit.Sts2.Core.Timeline.Epochs", StringComparison.Ordinal))
+                concreteRefs.Add($"{ns}.{metadata.GetString(typeRef.Name)}");
+        }
+        Assert(concreteRefs.Count == 0,
+            $"Seedline.dll has no compile-time concrete model references (found: {string.Join(", ", concreteRefs)})");
+
+        Assert(GameModels.IsStrict, "validated game build keeps strict model resolution enabled");
+        var warnings = new List<string>();
+        foreach (var (label, resolve) in new (string, Func<bool, Action<string>, object?>)[]
+        {
+            ("missing model type", (strict, warn) => GameModels.ResolveType("Powers.RemovedBetaPower", strict, warn)),
+            ("missing model method", (strict, warn) => GameModels.ResolveMethod("Relics.WingCharm", "RemovedMethod", strict, warn)),
+            ("inherited non-overridden model method", (strict, warn) => GameModels.ResolveMethod("Relics.WingCharm", "AfterObtained", strict, warn)),
+            ("non-async model method with async=true", (strict, warn) => GameModels.ResolveMethod("Relics.WingCharm", "TryModifyCardRewardOptionsLate", strict, warn, async: true))
+        })
+        {
+            warnings.Clear();
+            Assert(resolve(false, warnings.Add) == null && warnings.Count == 1,
+                $"unvalidated builds skip {label} with a warning");
+            var threw = false;
+            try { resolve(true, _ => { }); }
+            catch (InvalidOperationException) { threw = true; }
+            Assert(threw, $"strict model resolution fails fast on {label}");
+        }
+
+        var probeId = "Seedline.ModelPatchProbe." + Guid.NewGuid().ToString("N");
+        var harmony = new Harmony(probeId);
+        try
+        {
+            warnings.Clear();
+            GameModels.Patch(harmony, typeof(MissingModelPatchProbe), strict: false, warnings.Add);
+            Assert(warnings.Count == 1, "unvalidated builds skip missing ModelPatch targets with a warning");
+
+            var strictFailed = false;
+            try { GameModels.Patch(harmony, typeof(MissingModelPatchProbe), strict: true, _ => { }); }
+            catch (InvalidOperationException) { strictFailed = true; }
+            Assert(strictFailed, "strict patching fails fast on missing ModelPatch targets");
+
+            GameModels.Patch(harmony, typeof(EmptyTargetMethodsProbe), strict: false, _ => { });
+            Assert(!harmony.GetPatchedMethods().Any(), "unvalidated builds skip empty TargetMethods without patching or throwing");
+
+            GameModels.Patch(harmony, typeof(PresentModelPatchProbe), strict: true, _ => { });
+            var target = GameModels.Method("Relics.WingCharm", "TryModifyCardRewardOptionsLate")!;
+            Assert(Harmony.GetPatchInfo(target)?.Owners.Contains(probeId) == true,
+                "ModelPatch installs patches on resolved model methods");
+        }
+        finally
+        {
+            harmony.UnpatchAll(probeId);
         }
     }
 }
