@@ -16,6 +16,7 @@ public static partial class Checks
     private static async Task CheckComparisonLifecycle(SerializableRun snapshot)
     {
         var manager = RunManager.Instance;
+        var previousBuild = ModEntry.GameBuild.Split('/', 2)[0] + "/previous-commit";
         foreach (var mode in new[] { "missing", "partial", "changed" })
         {
             var root = JsonNode.Parse(RunCheckpoints.Encode(snapshot))!;
@@ -24,14 +25,14 @@ public static partial class Checks
             else
             {
                 records["complete"] = mode == "changed";
-                records["environments"]![0]!["game_build"] = "v0.114.0/previous-commit";
+                records["environments"]![0]!["game_build"] = previousBuild;
                 records["environments"]![0]!["seedline_version"] = "0.1.8";
             }
             var loaded = RunCheckpoints.Decode(root.ToJsonString(), snapshot.SchemaVersion);
             if (mode != "missing") loaded.VisitedMapCoords.Add(new MapCoord(0, 0));
             var before = RunCheckpoints.Require(loaded).Comparison.ToJson();
             Assert(RunCheckpoints.Require(loaded).Comparison.SinglePlayedBuild ==
-                (mode == "changed" ? "v0.114.0/previous-commit" : null),
+                (mode == "changed" ? previousBuild : null),
                 $"{mode}: loading alone neither adds the installed build nor invents complete provenance");
 
             if (mode == "changed")

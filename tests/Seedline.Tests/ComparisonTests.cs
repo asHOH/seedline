@@ -9,7 +9,7 @@ public sealed class ComparisonTests
     private static ComparisonState Started(bool complete = true)
     {
         var state = new ComparisonState(complete);
-        state.EnterEnvironment(0, "v0.114.0/first", "0.1.10", [("Z", null), ("A", "1")]);
+        state.EnterEnvironment(0, "v1.0.0/first", "0.1.10", [("Z", null), ("A", "1")]);
         return state;
     }
 
@@ -67,16 +67,16 @@ public sealed class ComparisonTests
     public void EnvironmentsDeduplicateAdjacentValuesAndLocateChanges()
     {
         var state = Started();
-        state.EnterEnvironment(1, "v0.114.0/first", "0.1.10", [("A", "1"), ("Z", null)]);
+        state.EnterEnvironment(1, "v1.0.0/first", "0.1.10", [("A", "1"), ("Z", null)]);
         Assert.Single(state.ToJson()["environments"]!.AsArray());
         state.Offers.Add(Offer());
-        state.EnterEnvironment(2, "v0.114.0/first", "0.1.11", [("A", "1"), ("Z", null)]);
+        state.EnterEnvironment(2, "v1.0.0/first", "0.1.11", [("A", "1"), ("Z", null)]);
         var second = state.ToJson()["environments"]![1]!;
         Assert.Equal(2, second["reload"]!.GetValue<int>());
         Assert.Equal(1, second["from"]!.GetValue<int>());
-        Assert.Equal("v0.114.0/first", state.SinglePlayedBuild);
-        state.EnterEnvironment(3, "v0.114.0/hotfix", "0.1.11", []);
-        state.EnterEnvironment(4, "v0.114.0/first", "0.1.10", [("Z", null), ("A", "1")]);
+        Assert.Equal("v1.0.0/first", state.SinglePlayedBuild);
+        state.EnterEnvironment(3, "v1.0.0/hotfix", "0.1.11", []);
+        state.EnterEnvironment(4, "v1.0.0/first", "0.1.10", [("Z", null), ("A", "1")]);
         Assert.Equal(4, state.ToJson()["environments"]!.AsArray().Count);
         Assert.Null(state.SinglePlayedBuild);
         Assert.True(JsonNode.DeepEquals(state.ToJson(), Read(state.ToJson()).ToJson()));
@@ -88,7 +88,7 @@ public sealed class ComparisonTests
         Assert.Null(new ComparisonState().SinglePlayedBuild);
         var partial = Started(false);
         Assert.Null(partial.SinglePlayedBuild);
-        partial.EnterEnvironment(4, "v0.114.0/first", "0.1.10", []);
+        partial.EnterEnvironment(4, "v1.0.0/first", "0.1.10", []);
         Assert.Null(Read(partial.ToJson()).SinglePlayedBuild);
         Assert.False(partial.Complete);
     }

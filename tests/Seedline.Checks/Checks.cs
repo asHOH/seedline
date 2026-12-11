@@ -246,7 +246,7 @@ public static partial class Checks
             root => root["seedline"]!["random_positions"] = new JsonObject { [RandomAddress.For("counter").Key] = "1" },
             root => root["seedline"]!["game_build"] = "another build",
             root => root["seedline"]!["game_build"] = "invalid/commit",
-            root => root["seedline"]!["game_build"] = "v0.114.2147483648/overflow",
+            root => root["seedline"]!["game_build"] = $"v{gameVersion.Major}.{gameVersion.Minor}.2147483648/overflow",
             root => root["seedline"]!["game_build"] = "v0.114.0/a7b9a9c0",
             root => root["seedline"]!["game_build"] = ModEntry.GameBuild.Split('/', 2)[0],
             root => root["seedline"]!["game_build"] = ModEntry.GameBuild.Split('/', 2)[0] + "/ ",

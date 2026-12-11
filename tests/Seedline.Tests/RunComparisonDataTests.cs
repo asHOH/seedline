@@ -41,7 +41,7 @@ public class RunComparisonDataTests
         {"seedline":true,"seed":"TEST","players":[{"character":"CHARACTER.IRONCLAD"}],
          "ascension":7,"game_mode":"standard","modifiers":[],
          "seedline_comparison":{"schema_version":1,"complete":true,
-           "environments":[{"game_build":"v0.114.0/a","seedline_version":"0.1.10"}],
+           "environments":[{"game_build":"v1.0.0/a","seedline_version":"0.1.10"}],
            "map_coords":[[[2,0],null]]}}
         """)!.AsObject();
 
@@ -115,7 +115,7 @@ public class RunComparisonDataTests
         foreach (var mode in new[] { "missing", "partial" })
         {
             var b = History();
-            b["build_id"] = "v0.114.0/abandoned-elsewhere";
+            b["build_id"] = "v1.0.0/abandoned-elsewhere";
             if (mode == "missing") b.Remove("seedline_comparison");
             else b["seedline_comparison"]!["complete"] = false;
             Assert.False(ReadSetup(b).Build.Complete);
@@ -133,11 +133,11 @@ public class RunComparisonDataTests
         var b = History();
         var records = b["seedline_comparison"]!;
         records["complete"] = complete;
-        records["environments"]![0]!["game_build"] = "v0.114.0/b";
+        records["environments"]![0]!["game_build"] = "v1.0.0/b";
         Assert.NotEmpty(Problems(a, b));
         a.Remove("seedline_comparison");
         Assert.Empty(Problems(a, b));
-        records["environments"]!.AsArray().Add(new JsonObject { ["game_build"] = "v0.114.0/a" });
+        records["environments"]!.AsArray().Add(new JsonObject { ["game_build"] = "v1.0.0/a" });
         Assert.NotEmpty(Problems(a, b));
         Assert.NotEmpty(Problems(b, a));
     }
@@ -151,7 +151,7 @@ public class RunComparisonDataTests
             h => h["ascension"] = 6,
             h => h["seedline"] = false,
             h => h["modifiers"]!.AsArray().Add(new JsonObject { ["id"] = "MODIFIER.HOARDER", ["value"] = 2 }),
-            h => h["seedline_comparison"]!["environments"]![0]!["game_build"] = "v0.114.0/b"
+            h => h["seedline_comparison"]!["environments"]![0]!["game_build"] = "v1.0.0/b"
         };
         foreach (var change in mutations)
         {
@@ -164,7 +164,7 @@ public class RunComparisonDataTests
     public void MalformedOrUnknownProvenanceCannotEstablishAgreement()
     {
         foreach (var payload in new[] {
-            "{\"schema_version\":2,\"complete\":true,\"environments\":[{\"game_build\":\"v0.114.0/a\"}]}",
+            "{\"schema_version\":2,\"complete\":true,\"environments\":[{\"game_build\":\"v1.0.0/a\"}]}",
             "{\"schema_version\":\"1\",\"complete\":true}",
             "{\"schema_version\":1,\"complete\":\"true\"}",
             "{\"schema_version\":1,\"complete\":true,\"environments\":[null]}",

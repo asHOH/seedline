@@ -5,7 +5,7 @@ Version, mod, and save guidance for players. See [README](../README.md#supported
 ## Game builds
 
 - Requires StS2 `v0.115.0/5b7e59a8` or later. Older game versions refuse to load Seedline. On other eligible builds, Seedline warns and tries to start. New runs summarize temporary content unlocks if profile content is missing.
-- Saves transfer across patch versions (`v0.115.0` ↔ `v0.115.1`) if formats match and validation passes, but not across minor versions (`v0.114.x` ↔ `v0.115.x`) or differing prerelease labels (`-beta.1` ↔ `-beta.2`).
+- Saves transfer across patch versions (`v0.115.0` ↔ `v0.115.1`) if formats match and validation passes, but not across minor versions or differing prerelease labels (`-beta.1` ↔ `-beta.2`).
 
 ## RitsuLib and modded characters
 

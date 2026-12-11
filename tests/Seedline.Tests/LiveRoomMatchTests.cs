@@ -259,7 +259,7 @@ public class LiveRoomMatchTests
               "seedline_comparison": {
                 "schema_version": 1,
                 "complete": true,
-                "environments": [{"reload":0,"from":0,"game_build":"v0.114.0/test","seedline_version":"0.2.6","mods":[]}],
+                "environments": [{"reload":0,"from":0,"game_build":"v1.0.0/test","seedline_version":"0.2.6","mods":[]}],
                 "map_coords": [[[0,0],[0,1]],[[0,0],[0,1]]],
                 "potion_belts": [
                   [1,"entry",[null,null]],

@@ -116,7 +116,7 @@ Carried values include Genetic Algorithm's Block, Show Off's Aim, and damage acc
 **Turn effects and lasting costs**
 
 - Rows 12b–12c recalculate costs with turn-limited modifiers included, preserving modifier application order.
-- Row 13 covers Hand Trick's temporary Sly. Per-card temporary Retain has no source in v0.114.0, and whole-hand retention does not qualify.
+- Row 13 covers Hand Trick's temporary Sly. Per-card temporary Retain has no source in v0.115.0, and whole-hand retention does not qualify.
 - Row 14 uses the resulting energy cost under [lasting properties](#property-scope), including Slither before its first roll and after later overrides.
 
 ### 5. Tie-breaks
