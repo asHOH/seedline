@@ -47,9 +47,10 @@ public static class ModEntry
         {
             PotionRewards.PatchFactory(harmony);
             // Install choice entry points before rewritten callers can inline their original async stubs.
-            foreach (var patch in typeof(ModEntry).Assembly.GetTypes().Where(t => t.IsDefined(typeof(HarmonyPatch), false))
+            foreach (var patch in typeof(ModEntry).Assembly.GetTypes()
+                .Where(t => t.IsDefined(typeof(HarmonyPatch), false) || t.IsDefined(typeof(ModelPatchAttribute), false))
                 .OrderByDescending(t => CombatRouting.IsChoicePatch(t) || DeckRouting.IsChoicePatch(t)))
-                harmony.CreateClassProcessor(patch).Patch();
+                GameModels.Patch(harmony, patch);
             PrecompiledCallers.Refresh(harmony,
                 AccessTools.Method(typeof(Player), nameof(Player.PopulateCombatState)),
                 AccessTools.Method(typeof(TreasureRoom), nameof(TreasureRoom.Exit)),
