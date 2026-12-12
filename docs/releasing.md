@@ -12,6 +12,8 @@ Package and publish Seedline to GitHub and Steam Workshop. See [Development](dev
 ./scripts/package-release.ps1 -GameDir 'D:/Games/Slay the Spire 2'
 ```
 
+Keep `artifacts/Seedline-<version>.zip.build.json` local. It records the pre-commit revision, input and archive hashes, and verification output.
+
 ## 2. Publish
 
 Sync Chinese note edits to `docs/releases/<version>.md` and rerun `generate-workshop-notes.ps1` (notes-only edits only need Workshop restaging; code/manifest/`LICENSE`/dependency changes require repackaging; never reuse a published version). Commit all release changes, then publish `artifacts/Seedline-<version>.zip` and `.sha256`:
