@@ -12,10 +12,11 @@ internal static class RunComparisonData
         internal bool HasB => B.HasValue;
     }
 
-    internal static ILookup<(int Act, int Point), string> HoverMatches(JsonObject history)
+    internal static ILookup<(int Act, int Point), string> HoverMatches(JsonObject history,
+        RewardCorrespondence? rewards = null, JsonObject? records = null)
     {
         var matches = new List<((int, int) Point, string Key)>();
-        var offers = (history["seedline_comparison"]?["offers"] as JsonArray ?? []).OfType<JsonObject>()
+        var offers = ((records ?? history["seedline_comparison"])?["offers"] as JsonArray ?? []).OfType<JsonObject>()
             .Where(o => o["at"] is JsonArray && (string?)o["kind"] is "reward" or "grant" && !RunComparisonOffer.IsReturnedCard(o))
             .ToLookup(o => ((int)o["at"]![0]!, (int)o["at"]![1]!));
 
@@ -51,11 +52,11 @@ internal static class RunComparisonData
                         break;
                     case "rest_site":
                         foreach (var key in RestSiteMatches(stats, ref lifts)) matches.Add((point, key));
-                        continue;
+                        break;
                 }
                 foreach (var offer in offers[point])
-                    if ((string?)offer["address"] is { } address && offer["items"]!.AsArray().Any(item => (string?)item?["type"] == "card"))
-                        matches.Add((point, address));
+                    if (rewards?.CardOffer(offer) != null)
+                        matches.Add((point, (string)offer["address"]!));
             }
         }
         return matches.ToLookup(m => m.Point, m => m.Key);

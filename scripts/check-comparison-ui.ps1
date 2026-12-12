@@ -129,6 +129,15 @@ if ($Scenario -eq 'discovery-sparse') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -eq 'reward-inspection') {
+    # Give a rest site a card offer on the private copy. Its counterpart is the other run's floor 7 elite.
+    $file = Join-Path $historyDir '1796629169.run'
+    $history = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
+    $offer = $history.seedline_comparison.offers.Where({ ($_.at -join ',') -eq '0,8,0' -and $_.address -like '*card triple*' })[0]
+    $offer.at[1] = 7
+    $offer.source = 'RELIC.DREAM_CATCHER'
+    $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $file
+}
 if ($Scenario -eq 'inventory-overflow') {
     foreach ($file in $inspectionFixtures) {
         $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable

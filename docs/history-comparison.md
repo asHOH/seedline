@@ -26,7 +26,7 @@
 
 | Cross-run highlight | Match by |
 |---|---|
-| Card reward | Offer address (recovered Thieving Hopper cards keep acquisition floor without rematching). |
+| Card reward | Unique [offer address](../design/DESIGN.md#reward-offer-addresses) in both runs, including rest-site rewards and identifiable direct grants. Ignore observation counters and Thieving Hopper returns before matching. A shared extra card alone cannot link two offers. |
 | Shop | Visit ordinal across all acts (including `?` shops). |
 | Event / Chest | Event identity / nonempty chest ordinal. |
 | Rest site | Smith on same card identity, Lift ordinal, or Dig relic. |

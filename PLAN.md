@@ -11,7 +11,7 @@ Use the existing [history recording format](docs/history-recording.md). Keep pin
 - [x] Track offer matches, individual draw matches and outcome equality separately.
   - Follow the [card offer address rules](design/DESIGN.md#reward-offer-addresses), including the first entry's original address for offers built from individual draws. A matching extra card from Lasting Candy cannot establish a match between its parent offers.
   - Exclude fallback observation counters and cards returned by Thieving Hopper before checking for a unique match in both runs. Test collisions, returned cards, rerolls, ambiguous matches and incomplete histories.
-- [ ] Use the same card matches for route highlighting and offer links.
+- [x] Use the same card matches for route highlighting and offer links.
   - Include rest-site card rewards while preserving Smith, Lift and Dig highlights. Include direct card grants only when the recorded evidence identifies the corresponding opportunity.
 - [ ] Pin room details independently on each side without changing the selected inventory.
   - Right-click a room or use a visible pin button to toggle its pin. Pinning another room on that side replaces it. Left-click still selects or clears the entry inventory.

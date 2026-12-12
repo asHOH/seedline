@@ -244,42 +244,49 @@ public static partial class Probe
             }
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
-            var replayRect = replay.GetGlobalRect();
-            // Pixel-snapped labels with different width parity can differ by half a pixel.
-            var centerOffset = slash.GetGlobalRect().GetCenter().X - replay.GetNode<Label>("Caption").GetGlobalRect().GetCenter().X;
-            Check(Math.Abs(centerOffset) <= .5f &&
-                slash.GetThemeFontSize("font_size") < inspectWord.GetThemeFontSize("font_size") &&
-                slash.GetThemeColor("font_color").S < .01f, $"subdued separator shares its centerline with the replay caption (offset {centerOffset})");
-            Check(replay.IsVisibleInTree() && replay.AccessibilityName == Local("Play again", "复盘", "復盤") &&
-                replayRect.Position.Y - entryRect.End.Y is >= 0 and <= 12 &&
-                Mathf.IsEqualApprox(replayRect.Size.X, chinese ? 286 : 300) && Mathf.IsEqualApprox(entryRect.Size.X, 390) &&
-                replayRect.Size.X < entryRect.Size.X &&
-                Mathf.IsEqualApprox(entryRect.End.X, replayRect.End.X), $"replay is narrower and below Inspect / compare ({entryRect}, {replayRect})");
-            var reboot = replay.GetNode<NCard>("Image/RebootArt/CardRender/Reboot");
-            var cardTitle = reboot.GetNode<MegaCrit.Sts2.addons.mega_text.MegaLabel>("%TitleLabel");
-            Check(replay.GetNode<Label>("Caption").GetGlobalRect().End.X <= replay.GetNode<TextureRect>("Image/RebootArt").GlobalPosition.X,
-                "Reboot sits to the right of the replay caption");
-            Check(reboot.Model is MegaCrit.Sts2.Core.Models.Cards.Reboot && cardTitle.Text == reboot.Model.Title &&
-                cardTitle.IsVisibleInTree() && !reboot.GetNode<Control>("%DescriptionLabel").Visible &&
-                replay.GetNode<TextureRect>("Image").ClipChildren == CanvasItem.ClipChildrenMode.AndDraw,
-                $"native Reboot face and localized title '{cardTitle.Text}' inside the replay banner");
-            var backRect = history.GetNode<NBackButton>("BackButton").GetGlobalRect();
             var viewport = history.GetViewportRect();
-            Check(Mathf.IsEqualApprox(entryRect.Size.Y, backRect.Size.Y) &&
-                entryRect.HasPoint(new(viewport.End.X - 1, entryRect.GetCenter().Y)), $"history entry meets the right edge (entry {entryRect}, Back {backRect}, viewport {viewport})");
-            var banner = button.GetNode<TextureRect>("Image");
-            var door = banner.GetNode<TextureRect>("door-maker");
-            var fighters = banner.GetNode<TextureRect>("punch-off");
-            var art = replay.GetNode<TextureRect>("Image/RebootArt");
-            var render = art.GetNode<SubViewport>("CardRender");
-            var cardLeft = art.GlobalPosition.X + reboot.GetNode<Control>("%TitleBanner").GetGlobalRect().Position.X * art.Size.X / render.Size.X;
-            Check(cardLeft < fighters.GlobalPosition.X && cardLeft > viewport.End.X - 96, "Reboot remains at the right edge");
-            Check(banner.ClipChildren == CanvasItem.ClipChildrenMode.AndDraw && door.IsVisibleInTree() && fighters.IsVisibleInTree() &&
-                !banner.GetNode<Control>("Icon").Visible, "both illustrations are masked to the painted banner without the tick");
-            Check(door.Size.Y >= entryRect.Size.Y && fighters.Size.Y > entryRect.Size.Y / 2 &&
-                Math.Abs(viewport.End.X - fighters.GlobalPosition.X - fighters.Size.X * 160 / 190) <= 2 && inspectWord.VerticalAlignment == VerticalAlignment.Center &&
-                door.GetGlobalRect().End.X <= inspectWord.GlobalPosition.X && fighters.GetGlobalRect().GetCenter().X > compare.GetGlobalRect().End.X &&
-                fighters.GetGlobalRect().GetCenter().Y > compare.GetGlobalRect().GetCenter().Y, "portrait at the tip and fighters low on the right");
+            if (scenario == "reward-inspection")
+            {
+                Check(!replay.Visible, "older histories remain inspectable without enabling cross-build replay");
+            }
+            else
+            {
+                var replayRect = replay.GetGlobalRect();
+                // Pixel-snapped labels with different width parity can differ by half a pixel.
+                var centerOffset = slash.GetGlobalRect().GetCenter().X - replay.GetNode<Label>("Caption").GetGlobalRect().GetCenter().X;
+                Check(Math.Abs(centerOffset) <= .5f &&
+                    slash.GetThemeFontSize("font_size") < inspectWord.GetThemeFontSize("font_size") &&
+                    slash.GetThemeColor("font_color").S < .01f, $"subdued separator shares its centerline with the replay caption (offset {centerOffset})");
+                Check(replay.IsVisibleInTree() && replay.AccessibilityName == Local("Play again", "复盘", "復盤") &&
+                    replayRect.Position.Y - entryRect.End.Y is >= 0 and <= 12 &&
+                    Mathf.IsEqualApprox(replayRect.Size.X, chinese ? 286 : 300) && Mathf.IsEqualApprox(entryRect.Size.X, 390) &&
+                    replayRect.Size.X < entryRect.Size.X &&
+                    Mathf.IsEqualApprox(entryRect.End.X, replayRect.End.X), $"replay is narrower and below Inspect / compare ({entryRect}, {replayRect})");
+                var reboot = replay.GetNode<NCard>("Image/RebootArt/CardRender/Reboot");
+                var cardTitle = reboot.GetNode<MegaCrit.Sts2.addons.mega_text.MegaLabel>("%TitleLabel");
+                Check(replay.GetNode<Label>("Caption").GetGlobalRect().End.X <= replay.GetNode<TextureRect>("Image/RebootArt").GlobalPosition.X,
+                    "Reboot sits to the right of the replay caption");
+                Check(reboot.Model is MegaCrit.Sts2.Core.Models.Cards.Reboot && cardTitle.Text == reboot.Model.Title &&
+                    cardTitle.IsVisibleInTree() && !reboot.GetNode<Control>("%DescriptionLabel").Visible &&
+                    replay.GetNode<TextureRect>("Image").ClipChildren == CanvasItem.ClipChildrenMode.AndDraw,
+                    $"native Reboot face and localized title '{cardTitle.Text}' inside the replay banner");
+                var backRect = history.GetNode<NBackButton>("BackButton").GetGlobalRect();
+                Check(Mathf.IsEqualApprox(entryRect.Size.Y, backRect.Size.Y) &&
+                    entryRect.HasPoint(new(viewport.End.X - 1, entryRect.GetCenter().Y)), $"history entry meets the right edge (entry {entryRect}, Back {backRect}, viewport {viewport})");
+                var banner = button.GetNode<TextureRect>("Image");
+                var door = banner.GetNode<TextureRect>("door-maker");
+                var fighters = banner.GetNode<TextureRect>("punch-off");
+                var art = replay.GetNode<TextureRect>("Image/RebootArt");
+                var render = art.GetNode<SubViewport>("CardRender");
+                var cardLeft = art.GlobalPosition.X + reboot.GetNode<Control>("%TitleBanner").GetGlobalRect().Position.X * art.Size.X / render.Size.X;
+                Check(cardLeft < fighters.GlobalPosition.X && cardLeft > viewport.End.X - 96, "Reboot remains at the right edge");
+                Check(banner.ClipChildren == CanvasItem.ClipChildrenMode.AndDraw && door.IsVisibleInTree() && fighters.IsVisibleInTree() &&
+                    !banner.GetNode<Control>("Icon").Visible, "both illustrations are masked to the painted banner without the tick");
+                Check(door.Size.Y >= entryRect.Size.Y && fighters.Size.Y > entryRect.Size.Y / 2 &&
+                    Math.Abs(viewport.End.X - fighters.GlobalPosition.X - fighters.Size.X * 160 / 190) <= 2 && inspectWord.VerticalAlignment == VerticalAlignment.Center &&
+                    door.GetGlobalRect().End.X <= inspectWord.GlobalPosition.X && fighters.GetGlobalRect().GetCenter().X > compare.GetGlobalRect().End.X &&
+                    fighters.GetGlobalRect().GetCenter().Y > compare.GetGlobalRect().GetCenter().Y, "portrait at the tip and fighters low on the right");
+            }
             if (scenario == "replay-entry")
             {
                 var older = before.Keys.Single(f => Path.GetFileName(f) == "1796503033.run");
@@ -735,6 +742,22 @@ public static partial class Probe
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
             picks[0].Choose(leftIndex); await WaitForComparison(screen);
+            if (scenario == "reward-inspection")
+            {
+                var pair = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
+                Control VisitNode(int side, int act, int index)
+                {
+                    var col = RunComparisonData.RouteColumns(pair[0], pair[1], act).Single(c => (side == 0 ? c.A : c.B) == index);
+                    var name = col.Shared ? $"SharedMap_{act}_{col.Index}" : $"MapHover{side}_{act}_{index}";
+                    return Descendants(screen).OfType<Control>().Single(c => c.Name == name);
+                }
+                await Hover(VisitNode(0, 0, 7), "rest-reward");
+                CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_7", "ffffff", ("Map0_0_6", "67c7d8"));
+                await Hover(VisitNode(0, 1, 1), "reroll");
+                Move(new(20, 20)); await Delay(.4);
+                await Screenshot("leave");
+                await Finish(history); return;
+            }
             if (scenario == "natural-drift")
             {
                 var runs = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
@@ -1010,7 +1033,8 @@ public static partial class Probe
                 Check(mapNodes.OfType<ComparisonCardRow>().Where(c => c.Name.ToString().StartsWith("Card1_") && c.Name.ToString().EndsWith("_PYRE"))
                     .Any(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0),
                     "hovering Smith highlights Pyre in the deck");
-                var hopperKeys = RunComparisonData.HoverMatches(ordered[1])[(1, 1)].ToArray();
+                var linked = new RewardCorrespondence(ordered[0]["seedline_comparison"]!.AsObject(), ordered[1]["seedline_comparison"]!.AsObject());
+                var hopperKeys = RunComparisonData.HoverMatches(ordered[1], linked)[(1, 1)].ToArray();
                 var hopperOffers = ordered[1]["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>()
                     .Where(o => o["at"] is JsonArray at && (int)at[0]! == 1 && (int)at[1]! == 1).ToArray();
                 Check(!hopperKeys.Contains((string)hopperOffers.Single(RunComparisonOffer.IsReturnedCard)["address"]!) &&

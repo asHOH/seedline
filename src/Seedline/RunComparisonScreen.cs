@@ -141,6 +141,7 @@ internal sealed partial class RunComparisonScreen
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
     private readonly Godot.Button swap = Button("", "SwapRuns");
     private readonly List<MapNode> maps = [];
+    private RewardCorrespondence? rewardMatches;
     private readonly List<ItemNode> items = [];
     private sealed record SelectedRoom(int Act, int Slot, int? FloorA, int? FloorB);
     private SelectedRoom? selectedRoom;
@@ -419,6 +420,7 @@ internal sealed partial class RunComparisonScreen
             summary.Visible = false;
         }
         maps.Clear();
+        rewardMatches = null;
         items.Clear();
         activeMap = null;
         activeItem = null;
@@ -469,7 +471,9 @@ internal sealed partial class RunComparisonScreen
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
             .Select(act => RunComparisonData.RouteColumns(leftJson, rightJson, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
-        var matches = new[] { RunComparisonData.HoverMatches(a.Json), b == null ? null : RunComparisonData.HoverMatches(b.Json) };
+        rewardMatches = b == null ? null : new RewardCorrespondence(a.Records, b.Records);
+        var matches = new[] { RunComparisonData.HoverMatches(a.Json, rewardMatches, a.Records),
+            b == null ? null : RunComparisonData.HoverMatches(b.Json, rewardMatches, b.Records) };
         yield return null;
         routes.CustomMinimumSize = new(Math.Min(root.GetViewportRect().Size.X - 80, 182 + 54 + 68 * Math.Max(0, slots - 1)), 0);
         for (var act = 0; act < routeColumns.Length; act++)

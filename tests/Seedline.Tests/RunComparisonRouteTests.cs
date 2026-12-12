@@ -51,7 +51,7 @@ public class RunComparisonRouteTests
     }
 
     [Fact]
-    public void RestSitesMatchOnlySmithTargetsLiftOrdinalsAndDugRelics()
+    public void RestSitesKeepSmithLiftAndDigAndLinkOnlyUniqueRecordedOffers()
     {
         var run = History((0, "rest_site"), (1, "rest_site"), (2, "rest_site"), (3, "rest_site"));
         var points = run["map_point_history"]![0]!;
@@ -59,12 +59,26 @@ public class RunComparisonRouteTests
         points[1]!["player_stats"] = JsonNode.Parse("""[{"rest_site_choices":["LIFT"]}]""");
         points[2]!["player_stats"] = JsonNode.Parse("""[{"rest_site_choices":["DIG"],"relic_choices":[{"choice":"RELIC.ANCHOR","was_picked":true}]}]""");
         points[3]!["player_stats"] = JsonNode.Parse("""[{"rest_site_choices":["HEAL"]}]""");
-        run["seedline_comparison"]!["offers"] = JsonNode.Parse("""[{"kind":"reward","address":"rest-card","at":[0,3,0],"items":[{"type":"card"}]}]""");
-        var matches = RunComparisonData.HoverMatches(run);
+        var records = run["seedline_comparison"]!.AsObject();
+        records["schema_version"] = 1;
+        const string key = """["card triple","IRONCLAD","non-Rare",4]""";
+        var offer = new JsonObject
+        {
+            ["kind"] = "reward",
+            ["address"] = key,
+            ["at"] = new JsonArray(0, 3, 0),
+            ["items"] = JsonNode.Parse("""[{"type":"card","value":{"id":"CARD.BASH"}}]""")
+        };
+        records["offers"] = new JsonArray(offer);
+        var other = records.DeepClone().AsObject();
+        other["offers"]![0]!["at"]![1] = 1;
+        var matches = RunComparisonData.HoverMatches(run, new RewardCorrespondence(records, other));
         Assert.Equal(new[] { "lift:1", "smith:CARD.BASH" }, matches[(0, 0)].Order());
         Assert.Equal("lift:2", matches[(0, 1)].Single());
         Assert.Equal("dig:RELIC.ANCHOR", matches[(0, 2)].Single());
-        Assert.Empty(matches[(0, 3)]);
+        Assert.Equal(key, matches[(0, 3)].Single());
+        other["offers"]!.AsArray().Add(offer.DeepClone());
+        Assert.Empty(RunComparisonData.HoverMatches(run, new RewardCorrespondence(records, other))[(0, 3)]);
         points[0]!["player_stats"]![0]!["upgraded_cards"]!.AsArray().Add("CARD.STRIKE");
         Assert.Equal("lift:1", RunComparisonData.HoverMatches(run)[(0, 0)].Single());
     }
