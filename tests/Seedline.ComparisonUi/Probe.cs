@@ -74,9 +74,9 @@ public static partial class Probe
         if (!condition) throw new Exception(label);
         checks.Add(label);
     }
-    private static async Task Screenshot(string name)
+    private static async Task Screenshot(string name, double delay = .6)
     {
-        await Delay(.6);
+        await Delay(delay);
         await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         Check(Tree.Root.GetTexture().GetImage().SavePng(Path.Combine(root, name + ".png")) == Error.Ok, name + " screenshot");
     }
@@ -245,7 +245,7 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            if (scenario == "reward-inspection")
+            if (scenario is "reward-inspection" or "boots-compass")
             {
                 Check(!replay.Visible, "older histories remain inspectable without enabling cross-build replay");
             }
@@ -1862,6 +1862,13 @@ public static partial class Probe
             "shared Boots edges have one badge each and neither selector repeats a use count");
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_3"), "tablet");
         var tablet = Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
+        var slot = Descendants(tablet).OfType<NPotionHolder>().First();
+        var clip = Descendants(tablet).OfType<ScrollContainer>().First().GetGlobalRect();
+        Move(slot.GetGlobalRect().GetCenter());
+        await Screenshot("checkpoint-potion-hover", .125);
+        var raised = slot.Potion!.Image.GetGlobalRect();
+        Check(raised.Position.Y < slot.GetParent<Control>().GlobalPosition.Y && clip.Encloses(raised),
+            "the top-row potion rises above the belt without being clipped by the room scroll area");
         var tabletOptions = Descendants(tablet).OfType<Label>().Where(l => l.Text is "×" or "✓").ToArray();
         Check(tabletOptions.Select(l => l.Text).SequenceEqual(new[] { "×", "✓" }) &&
             tabletOptions[1].GetParent().GetChild<Label>(1).Text == "Smash", "Tablet keeps Smash second with its native option title");

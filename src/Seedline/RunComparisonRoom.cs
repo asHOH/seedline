@@ -155,8 +155,14 @@ internal sealed partial class RunComparisonScreen
         var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, persistent ? .98f : sideTitle == null ? .7f : .85f);
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         // Keep both pin controls outside the scrollbar gutter.
-        var fixedHeader = pinButton != null ? Column(5) : null;
-        if (fixedHeader != null) panel.AddChild(fixedHeader);
+        var fixedHeader = pinButton != null ? Column(0) : null;
+        var headerGap = fixedHeader != null ? 5 : 0;
+        if (fixedHeader != null)
+        {
+            panel.AddChild(fixedHeader);
+            // Put the gap inside the scroll area so a top-row potion can bounce into it.
+            scroll.AddThemeStyleboxOverride("panel", new StyleBoxEmpty { ContentMarginTop = headerGap });
+        }
         var body = Column(5);
         scroll.AddChild(body);
         if (sideTitle != null) body.AddChild(Text(sideTitle, 19, color));
@@ -274,7 +280,7 @@ internal sealed partial class RunComparisonScreen
         RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
-            Math.Min(body.GetCombinedMinimumSize().Y, maxHeight - (fixedHeader != null ? firstHeader.GetCombinedMinimumSize().Y + 5 : 0)));
+            Math.Min(body.GetCombinedMinimumSize().Y + headerGap, maxHeight - (fixedHeader != null ? firstHeader.GetCombinedMinimumSize().Y : 0)));
         body.MinimumSizeChanged += Fit;
         Fit();
         return panel;
