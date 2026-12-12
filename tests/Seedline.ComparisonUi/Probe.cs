@@ -762,6 +762,11 @@ public static partial class Probe
                         Check(PointerViewport.GuiGetHoveredControl() == control && control.TooltipText == "" &&
                             !string.IsNullOrWhiteSpace(control.AccessibilityName),
                             $"{state} on side {side} has an accessible name and no text tooltip on hover");
+                        var hover = (StyleBoxFlat)control.GetThemeStylebox("hover");
+                        Check(hover.BorderWidthLeft == 0 && hover.BorderWidthRight == 0 &&
+                            hover.BorderWidthTop == 0 && hover.BorderWidthBottom == 0 &&
+                            hover.BgColor.R == 1 && hover.BgColor.G == 1 && hover.BgColor.B == 1 &&
+                            hover.BgColor.A is > 0 and < .2f, $"{state} on side {side} only brightens the panel");
                         await Screenshot($"{state}-hover-{side}");
                     }
                 }

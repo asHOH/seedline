@@ -76,10 +76,15 @@ internal sealed partial class RunComparisonScreen
     {
         // The gold panel is lighter, especially when pinned, so its icon needs a brighter stroke.
         var accent = visit.Side == 0 ? new Color(pinned ? "fad890" : "f1cd88") : Blue;
-        var button = Button("", $"PinRoom{visit.Side}", accent);
+        var button = Button("", $"PinRoom{visit.Side}");
         button.AccessibilityName = Comparison(pinned ? "Unpin room" : "Pin room");
         button.CustomMinimumSize = new(38, 36);
         button.IconAlignment = HorizontalAlignment.Center;
+        // Lighten the panel underneath, including translucent previews.
+        var highlight = (StyleBoxFlat)button.GetThemeStylebox("normal").Duplicate();
+        highlight.BgColor = new Color(Colors.White, .09f);
+        foreach (var state in new[] { "hover", "pressed", "hover_pressed", "focus" })
+            button.AddThemeStyleboxOverride(state, highlight);
         button.Icon = SvgIcon(pinned
             ? "<path d='M8 8L24 24M8 24L24 8'/>"
             : "<path d='M14 5L27 18M16 7L9 15L5 16L16 27L17 23L25 16M10 22L4 28'/>", accent);

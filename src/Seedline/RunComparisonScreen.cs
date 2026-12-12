@@ -1296,10 +1296,10 @@ internal sealed partial class RunComparisonScreen
             }
     }
 
-    internal static Godot.Button Button(string text, string name, Color? accent = null)
+    internal static Godot.Button Button(string text, string name)
     {
         var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
-        StyleButton(button, accent);
+        StyleButton(button);
         return button;
     }
 
