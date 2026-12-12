@@ -5,7 +5,7 @@ Package and publish Seedline to GitHub and Steam Workshop. See [Development](dev
 ## 1. Prepare
 
 1. Bump matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`; sync relevant translations.
-2. Write Chinese notes in `workshop/release-notes/<version>.zh-CN.txt`, translate as one plain-text bullet per change in `docs/releases/<version>.md`, and run `./scripts/generate-workshop-notes.ps1`.
+2. Review the net diff against the previous release tag. Include only player-facing changes since that release. Write Chinese notes in `workshop/release-notes/<version>.zh-CN.txt`, translate as one plain-text bullet per change in `docs/releases/<version>.md`, and run `./scripts/generate-workshop-notes.ps1`.
 3. Package with only release changes pending (runs `verify.ps1`; leave uncommitted for review; add `-RitsuLibDir '<package>'` when releasing with verified RitsuLib support):
 
 ```powershell
