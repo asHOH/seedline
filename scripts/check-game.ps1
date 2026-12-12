@@ -101,16 +101,45 @@ $start.Environment['SEEDLINE_DEACTIVATION_MOD'] = $DeactivationMod
 foreach ($argument in '--headless', '--audio-driver', 'Dummy', '--force-steam=off', '--log-file', (Join-Path $runDir 'game.log')) {
     $start.ArgumentList.Add($argument)
 }
-$process = [System.Diagnostics.Process]::Start($start)
-if (!$process.WaitForExit(180000)) {
-    $process.Kill()
-    throw "Game checks timed out. Inspect $runDir/game.log"
+$start.RedirectStandardOutput = $true
+$start.RedirectStandardError = $true
+$timer = [Diagnostics.Stopwatch]::StartNew()
+$process = $stdout = $stderr = $null
+try {
+    $stdout = [IO.File]::Create("$runDir/stdout.log")
+    $stderr = [IO.File]::Create("$runDir/stderr.log")
+    $process = [System.Diagnostics.Process]::Start($start)
+    # Drain both pipes concurrently so a full pipe cannot block the game.
+    $outTask = $process.StandardOutput.BaseStream.CopyToAsync($stdout)
+    $errTask = $process.StandardError.BaseStream.CopyToAsync($stderr)
+    $timedOut = !$process.WaitForExit(180000)
+    if ($timedOut) { $process.Kill($true) } else { $exitCode = $process.ExitCode }
+    if (![Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($outTask, $errTask), 10000)) {
+        throw "Game log capture timed out. Inspect $runDir"
+    }
+} finally {
+    if ($process) { $process.Dispose() }
+    if ($stdout) { $stdout.Dispose() }
+    if ($stderr) { $stderr.Dispose() }
 }
+
+$label = if ($DeactivationOrder) { "$DeactivationMod $DeactivationOrder" } elseif ($RitsuFirst) { 'RitsuLib first' } else { $suite }
+$summary = "$label ($([math]::Round($timer.Elapsed.TotalSeconds, 1))s)"
+$result = $null
 $resultPath = Join-Path $runDir 'result.json'
-if ($Prewarm -and !(Select-String -LiteralPath (Join-Path $runDir 'game.log') -SimpleMatch 'Seedline.Prewarm: vanilla callers compiled before Seedline.' -Quiet)) {
-    throw "Precompilation fixture did not run before Seedline. Inspect $runDir/game.log"
+try {
+    if ($timedOut) { throw 'Game checks timed out.' }
+    if (!(Test-Path -LiteralPath $resultPath)) { throw "Game checks produced no result (exit $exitCode)." }
+    $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+    if (!$result.success -or $exitCode -ne 0) { throw "Game checks failed (exit $exitCode): $($result.error)" }
+    if ($Prewarm -and !(Select-String -LiteralPath "$runDir/game.log" -SimpleMatch 'Seedline.Prewarm: vanilla callers compiled before Seedline.' -Quiet)) {
+        throw 'Precompilation fixture did not run before Seedline.'
+    }
+} catch {
+    $excerpt = if ($result.error) { "$_" -split '\r?\n' | Select-Object -First 8 } else {
+        "$_"
+        Get-Content -LiteralPath "$runDir/stdout.log", "$runDir/stderr.log" -Tail 4
+    }
+    throw "$summary. Logs: $runDir`n$($excerpt -join "`n")"
 }
-if (!(Test-Path -LiteralPath $resultPath)) { throw "Game checks produced no result. Inspect $runDir/game.log" }
-$result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
-if (!$result.success -or $process.ExitCode -ne 0) { throw "Game checks failed: $($result.error) Log: $runDir/game.log" }
-Write-Output "$($result.checks.Count) in-engine checks passed. Evidence: $resultPath"
+Write-Output "$summary. $($result.checks.Count) in-engine checks passed. Evidence: $resultPath"
