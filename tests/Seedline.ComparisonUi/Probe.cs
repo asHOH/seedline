@@ -752,10 +752,24 @@ public static partial class Probe
                     return Descendants(screen).OfType<Control>().Single(c => c.Name == name);
                 }
                 var route = Descendants(screen).ToArray();
+                async Task HoverRoomButtons(Node parent, string state)
+                {
+                    for (int side = 0; side < 2; side++)
+                    {
+                        var control = (Button)parent.FindChild($"PinRoom{side}", true, false);
+                        Move(control.GetGlobalRect().GetCenter());
+                        await Delay(.9);
+                        Check(PointerViewport.GuiGetHoveredControl() == control && control.TooltipText == "" &&
+                            !string.IsNullOrWhiteSpace(control.AccessibilityName),
+                            $"{state} on side {side} has an accessible name and no text tooltip on hover");
+                        await Screenshot($"{state}-hover-{side}");
+                    }
+                }
                 await Hover(VisitNode(0, 0, 7), "upgrade-only");
                 CheckMapHighlights(route, "Map0_0_7", "ffffff");
                 CheckRoundedHighlight(route.OfType<ComparisonCardRow>().Single(c =>
                     c.Name.ToString().StartsWith("Card1_") && c.Name.ToString().EndsWith("_POMMEL_STRIKE")));
+                await HoverRoomButtons(NGame.Instance!.HoverTipsContainer!, "pin");
                 // Losing a Defend at Slippery Bridge matches the other event, never the starting deck.
                 await Hover(VisitNode(0, 1, 4), "removal");
                 CheckMapHighlights(route, "Map0_1_4", "dfb35c", ("Map1_1_4", "67c7d8"));
@@ -792,6 +806,7 @@ public static partial class Probe
                 var sharedRoom = VisitNode(0, 0, 7);
                 Click(sharedRoom.GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
                 Check(PinnedFloor(0) == "8" && PinnedFloor(1) == "8", "right-clicking a shared node pins both sides");
+                await HoverRoomButtons(Pinned(0).GetParent(), "close");
                 Click(((Button)Pinned(0).FindChild("PinRoom0", true, false)).GetGlobalRect().GetCenter());
                 await Delay(.3);
                 Check(!screen.HasNode("PinnedRooms/RoomPanel0") && PinnedFloor(1) == "8", "the panel button clears only its own pin");

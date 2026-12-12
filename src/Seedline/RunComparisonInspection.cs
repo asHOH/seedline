@@ -74,11 +74,10 @@ internal sealed partial class RunComparisonScreen
 
     private Control InspectionPanel(Visit visit, float maxHeight, bool pinned)
     {
-        var caption = Comparison(pinned ? "Unpin room" : "Pin room");
         // The gold panel is lighter, especially when pinned, so its icon needs a brighter stroke.
         var accent = visit.Side == 0 ? new Color(pinned ? "fad890" : "f1cd88") : Blue;
         var button = Button("", $"PinRoom{visit.Side}", accent);
-        button.AccessibilityName = button.TooltipText = caption;
+        button.AccessibilityName = Comparison(pinned ? "Unpin room" : "Pin room");
         button.CustomMinimumSize = new(38, 36);
         button.IconAlignment = HorizontalAlignment.Center;
         button.Icon = SvgIcon(pinned
