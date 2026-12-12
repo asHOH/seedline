@@ -8,7 +8,6 @@ node_modules/
 ~$*.xlsx
 
 # Local artifact workspaces and reproducible scratch results.
-/research/event-workbook/
 /research/event-overlap/*-results.json
 /tests/comparison-fixtures/**/ui-results.json
 

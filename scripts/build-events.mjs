@@ -8,7 +8,7 @@ const runtimeRequire=createRequire(path.resolve(path.dirname(process.execPath),'
 const { FileBlob, SpreadsheetFile }=await import(pathToFileURL(runtimeRequire.resolve('@oai/artifact-tool')).href);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const out = `${root}/research/event-workbook`;
+const out = `${root}/artifacts/event-workbook`;
 const version = 'v0.115.0';
 const commit = '5b7e59a8';
 const sourceRoot = `${root}/sts2-decompiled/${version}-${commit}`;
