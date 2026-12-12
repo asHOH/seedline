@@ -10,18 +10,48 @@ internal sealed partial class RunComparisonScreen
     private sealed record Pin(Visit Visit, Control Panel);
     private readonly Pin?[] pins = new Pin?[2];
     private RoomDetailsBox? pinnedBox;
+    private Pin? preview;
 
     private void ClearPins()
     {
+        ClearRoomDetails();
+        preview = null;
         pinnedBox?.QueueFree();
         pinnedBox = null;
         Array.Clear(pins);
+    }
+
+    private void ClearPreview()
+    {
+        if (preview == null) return;
+        pinnedBox!.RemoveChild(preview.Panel);
+        preview.Panel.QueueFree();
+        preview = null;
+    }
+
+    private float InspectionHeight => root.GetViewportRect().Size.Y - scroll.GlobalPosition.Y - 56;
+
+    private void PreviewBesidePin(Visit[] visits)
+    {
+        if (pinnedBox == null || pins[0] != null && pins[1] != null) return;
+        var reference = (pins[0] ?? pins[1])!.Visit;
+        // A shared node supplies the other run. A split node always shows the room under the pointer.
+        var visit = visits.Length == 1 ? visits[0] : visits[1 - reference.Side];
+        if (visit == reference || visit == preview?.Visit) return;
+        ClearPreview();
+        var panel = InspectionPanel(visit, InspectionHeight, false);
+        panel.Name = "RoomPreview";
+        preview = new(visit, panel);
+        pinnedBox.AddPanel(panel);
+        if (reference.Side == 1) pinnedBox.MoveChild(panel, 0);
+        PlacePins();
     }
 
     private void TogglePins(params Visit[] visits)
     {
         autoPair = false;
         ClearRoomDetails();
+        ClearPreview();
         NHoverTipSet.Clear();
         // With one side pinned, keep it as the reference even on completely shared routes.
         if (visits.Length == 2 && (pins[0] == null) != (pins[1] == null))
@@ -53,8 +83,7 @@ internal sealed partial class RunComparisonScreen
                 root.MoveChild(pinnedBox, menuBackdrop.GetIndex());
                 pinnedBox.Resized += PlacePins;
             }
-            var height = root.GetViewportRect().Size.Y - scroll.GlobalPosition.Y - 56;
-            var panel = InspectionPanel(visit, height, true);
+            var panel = InspectionPanel(visit, InspectionHeight, true);
             pins[side] = new(visit, panel);
             pinnedBox.AddPanel(panel);
             if (side == 0) pinnedBox.MoveChild(panel, 0);
@@ -67,15 +96,17 @@ internal sealed partial class RunComparisonScreen
     {
         if (pinnedBox == null) return;
         var center = root.GetViewportRect().Size.X / 2;
-        var x = right.Selected == SingleRun ? center - pinnedBox.Size.X / 2 :
-            pins[0] is { } leftPin ? center - leftPin.Panel.Size.X - 6 : center + 6;
+        var first = pins[0] ?? preview;
+        var x = right.Selected == SingleRun && preview == null ? center - pinnedBox.Size.X / 2 :
+            first != null ? center - first.Panel.Size.X - 6 : center + 6;
         pinnedBox.PlacePinned(new(x, scroll.GlobalPosition.Y + 4));
     }
 
     private Control InspectionPanel(Visit visit, float maxHeight, bool pinned)
     {
-        // The gold panel is lighter, especially when pinned, so its icon needs a brighter stroke.
-        var accent = visit.Side == 0 ? new Color(pinned ? "fad890" : "f1cd88") : Blue;
+        // Both panels in the pinned box sit over inventory text and need the same opaque backdrop.
+        var persistent = pinnedBox != null;
+        var accent = visit.Side == 0 ? new Color(persistent ? "fad890" : "f1cd88") : Blue;
         var button = Button("", $"PinRoom{visit.Side}");
         button.AccessibilityName = Comparison(pinned ? "Unpin room" : "Pin room");
         button.CustomMinimumSize = new(34, 34);
@@ -92,6 +123,6 @@ internal sealed partial class RunComparisonScreen
             : "<path d='M14 5L27 18M16 7L9 15L5 16L16 27L17 23L25 16M10 22L4 28'/>", accent);
         button.Pressed += () => TogglePins(visit);
         return RoomPanel(visit.Run.Room, visit.Run.InventoryOwner, visit.Side, visit.Act, visit.Point,
-            maxHeight, pinButton: button, pinned: pinned);
+            maxHeight, pinButton: button, persistent: persistent);
     }
 }

@@ -37,7 +37,9 @@
 
 Hover a route node for a preview. Right-click to pin or unpin its details below the route. A shared node pins both rooms together unless one side is already pinned, in which case it fills the empty side. Use the pin or close button on either panel to change just that side. Pinning another room on the same side replaces it.
 
-Drag the panels to move them. While pinned, hovering another node still highlights matches but leaves the panels in place. Left-click controls the entry inventory independently. The live map keeps its usual hover behavior.
+With one room pinned, hover or click another node to preview it beside the pin. A shared node shows the other run's room. The preview stays available for inspection until you choose another room or change the pins. With both rooms pinned, hovering only highlights matches.
+
+Drag the panels to move them. Left-click still selects or clears the entry inventory. The live map keeps its usual hover behavior.
 
 The header stays visible as you scroll. Back or Escape dismisses pinned rooms before closing comparison.
 

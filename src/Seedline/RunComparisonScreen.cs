@@ -414,7 +414,6 @@ internal sealed partial class RunComparisonScreen
         selectedRoom = null;
         selectionFrame.Clear();
         ClearPins();
-        ClearRoomDetails();
         NHoverTipSet.Clear();
         foreach (var child in shared.GetChildren()) { shared.RemoveChild(child); child.QueueFree(); }
         ResetInventoryBody();
@@ -734,9 +733,15 @@ internal sealed partial class RunComparisonScreen
                 MouseDefaultCursorShape = Control.CursorShape.Help
             };
             canvas.AddChild(hover);
+            var visits = entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray();
             void SelectEntry()
             {
                 autoPair = false;
+                if (pinnedBox != null)
+                {
+                    ClearRoomDetails();
+                    PreviewBesidePin(visits);
+                }
                 var col = columns[slot];
                 var room = new SelectedRoom(act, slot, col.A is int x ? Floor(a, x) : null, col.B is int y ? Floor(b!, y) : null);
                 selectedRoom = selectedRoom == room ? null : room;
@@ -749,7 +754,7 @@ internal sealed partial class RunComparisonScreen
                 if (input is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
                 {
                     hover.AcceptEvent();
-                    TogglePins(entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray());
+                    TogglePins(visits);
                     return;
                 }
                 if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } ||
@@ -762,13 +767,14 @@ internal sealed partial class RunComparisonScreen
             positions.Add((side, slot, hover, node));
             void Focus()
             {
-                if (roomDetails?.IsGrabbed == true) return;
+                if (roomDetails?.IsGrabbed == true || pinnedBox?.IsGrabbed == true) return;
                 HighlightMap(node);
-                if (pinnedBox != null || roomOwner == hover) return;
+                if (roomOwner == hover || pins[0] != null && pins[1] != null) return;
                 ClearRoomDetails();
                 roomOwner = hover;
                 var pairedUpper = side == 0 && entries.Length == 1 && columns[slot].HasB;
-                pendingRoom = () => ShowRoomDetails(hover, act, entries, pairedUpper);
+                pendingRoom = pinnedBox != null ? () => PreviewBesidePin(visits) :
+                    () => ShowRoomDetails(hover, visits, pairedUpper);
                 hoverDelay.Start();
             }
             void Unfocus() { LeaveRoomDetails(hover); ResetHighlights(); }
@@ -890,7 +896,7 @@ internal sealed partial class RunComparisonScreen
         roomOwner = null;
     }
 
-    private void ShowRoomDetails(Control owner, int act, (SavedRun Run, int Side, int Index)[] entries, bool besideOwner)
+    private void ShowRoomDetails(Control owner, Visit[] visits, bool besideOwner)
     {
         NHoverTipSet.Clear();
         autoPair = false;
@@ -899,8 +905,8 @@ internal sealed partial class RunComparisonScreen
         roomDetails = tip;
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
-        foreach (var (run, side, index) in entries)
-            tip.AddPanel(InspectionPanel(new(run, side, act, index), root.GetViewportRect().Size.Y * RoomHeightFraction, false));
+        foreach (var visit in visits)
+            tip.AddPanel(InspectionPanel(visit, root.GetViewportRect().Size.Y * RoomHeightFraction, false));
         void Place() => tip.Place(owner.GetGlobalRect(), besideOwner);
         tip.Resized += Place;
         Place();

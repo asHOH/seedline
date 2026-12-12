@@ -132,7 +132,7 @@ internal sealed partial class RunComparisonScreen
         RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle);
 
     internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight,
-        string? sideTitle = null, Control? pinButton = null, bool pinned = false)
+        string? sideTitle = null, Control? pinButton = null, bool persistent = false)
     {
         var point = run.MapPointHistory[act][index];
         var stats = point.GetEntry(run.PlayerId);
@@ -152,7 +152,7 @@ internal sealed partial class RunComparisonScreen
             .OrderBy(ChainStart).Select(i => allOffers[i]!.AsObject()).ToArray();
         var shop = offers.Any(RunComparisonOffer.IsStock);
         var color = side == 0 ? Gold : Blue;
-        var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, pinned ? .98f : sideTitle == null ? .7f : .85f);
+        var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, persistent ? .98f : sideTitle == null ? .7f : .85f);
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         // Keep both pin controls outside the scrollbar gutter.
         var fixedHeader = pinButton != null ? Column(5) : null;

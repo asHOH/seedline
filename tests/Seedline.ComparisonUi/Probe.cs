@@ -784,16 +784,29 @@ public static partial class Probe
                 var origin = VisitNode(0, 1, 1);
                 var other = VisitNode(1, 1, 5);
                 Control Pinned(int side) => screen.GetNode<Control>($"PinnedRooms/RoomPanel{side}");
-                string PinnedFloor(int side) => Descendants(Pinned(side).FindChild("RoomHeader", true, false).GetChild(0))
+                string PanelFloor(Control panel) => Descendants(panel.FindChild("RoomHeader", true, false).GetChild(0))
                     .OfType<Label>().First().Text;
+                string PinnedFloor(int side) => PanelFloor(Pinned(side));
+                Control Preview() => screen.GetNode<Control>("PinnedRooms/RoomPreview");
                 var pin = Descendants(Tree.Root).OfType<Button>().Single(b => b.Name == "PinRoom0");
                 Click(pin.GetGlobalRect().GetCenter());
                 Move(new(20, 20)); await Delay(.4);
                 Check(Pinned(0).IsVisibleInTree(), "visible pin keeps the room open after leaving");
+                var reference = Pinned(0);
+                await Hover(other, "compare-hover");
+                Check(Pinned(0) == reference && PanelFloor(Preview()) == "23" && Preview().FindChild("PinRoom1", true, false) != null,
+                    "hovering the other route previews floor 23 beside the pinned floor 19");
+                CheckRoomPanelGap(reference, Preview());
+                CheckRoomFrame(Preview(), 1, .98f);
                 Click(VisitNode(0, 0, 7).GetGlobalRect().GetCenter()); await WaitForComparison(screen);
+                Move(new(20, 20)); await Delay(.3);
+                await Screenshot("compare-click");
+                Check(Pinned(0) == reference && PanelFloor(Preview()) == "8" && Preview().FindChild("PinRoom1", true, false) != null,
+                    "clicking a shared node keeps the other run available for inspection");
                 var inventoryFloor = (Button)screen.FindChild("InventoryFloor", true, false);
                 Check(inventoryFloor.Text == "8", "left click selects inventory alongside a pin");
-                Click(other.GetGlobalRect().GetCenter(), MouseButton.Right);
+                Move(other.GetGlobalRect().GetCenter()); await Delay(.4);
+                Click(((Button)Preview().FindChild("PinRoom1", true, false)).GetGlobalRect().GetCenter());
                 Move(new(20, 20)); await Delay(.4);
                 Check(PinnedFloor(0) == "19" && PinnedFloor(1) == "23" && inventoryFloor.IsVisibleInTree(),
                     "separate rooms stay pinned across floors without changing inventory");
@@ -801,11 +814,20 @@ public static partial class Probe
                 await Screenshot("pinned");
                 await CheckRoomDrag(pinned: true);
                 Move(VisitNode(0, 0, 1).GetGlobalRect().GetCenter()); await Delay(.3);
-                Check(!NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails"), "pins suppress transient previews");
+                Check(!NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails") && !screen.HasNode("PinnedRooms/RoomPreview") &&
+                    PinnedFloor(0) == "19" && PinnedFloor(1) == "23", "two pins stay fixed on hover");
                 Click(VisitNode(1, 1, 1).GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
                 Check(PinnedFloor(0) == "19" && PinnedFloor(1) == "19", "replacing the right pin preserves the left");
                 Click(origin.GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
                 Check(!screen.HasNode("PinnedRooms/RoomPanel0") && PinnedFloor(1) == "19", "right click unpins one side");
+                await Hover(origin, "compare-right-pin");
+                Check(PanelFloor(Preview()) == "19" && Preview().FindChild("PinRoom0", true, false) != null,
+                    "the left preview works with the right side pinned");
+                CheckRoomPanelGap(Preview(), Pinned(1));
+                CheckRoomFrame(Preview(), 0, .98f);
+                await Hover(other, "compare-same-run");
+                Check(PanelFloor(Preview()) == "23" && Preview().FindChild("PinRoom1", true, false) != null && PinnedFloor(1) == "19",
+                    "another room from the pinned run can be inspected alongside it");
                 screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
                 Check(!screen.HasNode("PinnedRooms") && inventoryFloor.IsVisibleInTree(), "Back dismisses pins before comparison");
                 var sharedRoom = VisitNode(0, 0, 7);
