@@ -1214,10 +1214,10 @@ internal sealed partial class RunComparisonScreen
         return row;
     }
 
-    private static Texture2D SvgIcon(string paths)
+    private static Texture2D SvgIcon(string paths, Color? stroke = null)
     {
         var image = new Image();
-        image.LoadSvgFromString($"<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><g fill='none' stroke='#dfbb72' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>");
+        image.LoadSvgFromString($"<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><g fill='none' stroke='#{(stroke ?? Gold).ToHtml(false)}' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>");
         return ImageTexture.CreateFromImage(image);
     }
 
@@ -1296,10 +1296,10 @@ internal sealed partial class RunComparisonScreen
             }
     }
 
-    internal static Godot.Button Button(string text, string name)
+    internal static Godot.Button Button(string text, string name, Color? accent = null)
     {
         var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
-        StyleButton(button);
+        StyleButton(button, accent);
         return button;
     }
 
