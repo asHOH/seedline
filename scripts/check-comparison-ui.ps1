@@ -130,11 +130,19 @@ if ($Scenario -eq 'discovery-sparse') {
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
 if ($Scenario -eq 'reward-inspection') {
-    # Give a rest site a card offer on the private copy. Its counterpart is the other run's floor 7 elite.
+    # Both runs heal on floor 16. Move a skipped reward there to isolate it from floor 8's Smith.
     $file = Join-Path $historyDir '1796629169.run'
     $history = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
-    $offer = $history.seedline_comparison.offers.Where({ ($_.at -join ',') -eq '0,8,0' -and $_.address -like '*card triple*' })[0]
-    $offer.at[1] = 7
+    $offer = $history.seedline_comparison.offers.Where({ ($_.at -join ',') -eq '0,14,0' -and $_.address -like '*card triple*' })[0]
+    $combat = $history.map_point_history[0][14].player_stats[0]
+    $rest = $history.map_point_history[0][15].player_stats[0]
+    if ($offer.actions[0].alternative -ne 'Skip' -or $rest.card_choices -or
+        ($combat.card_choices.card.id -join ',') -ne ($offer.items.value.id -join ',')) {
+        throw 'Expected a single skipped floor 15 card reward and no floor 16 card choices.'
+    }
+    $rest.card_choices = $combat.card_choices
+    $combat.Remove('card_choices')
+    $offer.at[1] = 15
     $offer.source = 'RELIC.DREAM_CATCHER'
     $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $file
 }

@@ -751,8 +751,16 @@ public static partial class Probe
                     var name = col.Shared ? $"SharedMap_{act}_{col.Index}" : $"MapHover{side}_{act}_{index}";
                     return Descendants(screen).OfType<Control>().Single(c => c.Name == name);
                 }
-                await Hover(VisitNode(0, 0, 7), "rest-reward");
-                CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_7", "ffffff", ("Map0_0_6", "67c7d8"));
+                var route = Descendants(screen).ToArray();
+                await Hover(VisitNode(0, 0, 7), "upgrade-only");
+                CheckMapHighlights(route, "Map0_0_7", "ffffff");
+                CheckRoundedHighlight(route.OfType<ComparisonCardRow>().Single(c =>
+                    c.Name.ToString().StartsWith("Card1_") && c.Name.ToString().EndsWith("_POMMEL_STRIKE")));
+                // Losing a Defend at Slippery Bridge matches the other event, never the starting deck.
+                await Hover(VisitNode(0, 1, 4), "removal");
+                CheckMapHighlights(route, "Map0_1_4", "dfb35c", ("Map1_1_4", "67c7d8"));
+                await Hover(VisitNode(0, 0, 15), "rest-reward");
+                CheckMapHighlights(route, "Map0_0_15", "ffffff", ("Map1_0_14", "67c7d8"));
                 await Hover(VisitNode(0, 1, 1), "reroll");
                 var origin = VisitNode(0, 1, 1);
                 var other = VisitNode(1, 1, 5);

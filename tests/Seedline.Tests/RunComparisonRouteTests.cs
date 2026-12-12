@@ -83,6 +83,29 @@ public class RunComparisonRouteTests
         Assert.Equal("lift:1", RunComparisonData.HoverMatches(run)[(0, 0)].Single());
     }
 
+    [Theory]
+    [InlineData("""{"upgraded_cards":["CARD.BASH"]}""")]
+    [InlineData("""{"downgraded_cards":["CARD.BASH"]}""")]
+    [InlineData("""{"cards_enchanted":[{"card":{"id":"CARD.BASH","floor_added_to_deck":1},"enchantment":"ENCHANTMENT.PERFECT_FIT"}]}""")]
+    [InlineData("""{"cards_transformed":[{"original_card":{"id":"CARD.BASH","floor_added_to_deck":1}}]}""")]
+    [InlineData("""{"cards_removed":[{"id":"CARD.BASH","floor_added_to_deck":1}]}""")]
+    public void ChangingAnAcquiredCardDoesNotReuseItsRewardMatch(string change)
+    {
+        var run = History((0, "monster"), (1, "event"));
+        var points = run["map_point_history"]![0]!;
+        points[0]!["player_stats"] = JsonNode.Parse("""[{"cards_gained":[{"id":"CARD.BASH","floor_added_to_deck":1}]}]""");
+        points[1]!["player_stats"] = new JsonArray(JsonNode.Parse(change));
+        var records = run["seedline_comparison"]!.AsObject();
+        records["schema_version"] = 1;
+        records["offers"] = JsonNode.Parse("""
+            [{"kind":"reward","address":"[\"card triple\",\"IRONCLAD\",\"non-Rare\",0]",
+              "at":[0,0,0],"items":[{"type":"card","value":{"id":"CARD.BASH"}}]}]
+            """);
+        var matches = RunComparisonData.HoverMatches(run, new RewardCorrespondence(records, records.DeepClone().AsObject()));
+        Assert.Single(matches[(0, 0)]);
+        Assert.Empty(matches[(0, 1)]);
+    }
+
     [Fact]
     public void IdenticalRoutesHaveOneSharedNodePerColumn()
     {
