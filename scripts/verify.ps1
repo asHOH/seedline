@@ -33,22 +33,24 @@ $formatJob = Start-ThreadJob -ArgumentList $Dotnet, $repo -ScriptBlock {
     & $Dotnet format Seedline.slnx --verify-no-changes --no-restore
     if ($LASTEXITCODE) { throw 'Formatting check failed.' }
 }
-$standaloneJob = $null
+$gameJobs = @()
 try {
     & $Dotnet run --project tests/Seedline.Tests -c Release --no-build -- -noLogo
     if ($LASTEXITCODE) { throw 'Foundation tests failed.' }
-    $standaloneJob = Start-ThreadJob -ArgumentList $PSScriptRoot, $env:STS2_GAME_DIR -ScriptBlock {
-        param($scripts, $gameDir)
-        $ErrorActionPreference = 'Stop'
-        & (Join-Path $scripts 'check-game.ps1') -GameDir $gameDir
-        & (Join-Path $scripts 'check-game.ps1') -GameDir $gameDir -Prewarm
+    # Each mode has its own game host. The deactivation cases below share one.
+    foreach ($prewarm in $false, $true) {
+        $gameJobs += Start-ThreadJob -ArgumentList $PSScriptRoot, $env:STS2_GAME_DIR, $prewarm -ScriptBlock {
+            param($scripts, $gameDir, $prewarm)
+            $ErrorActionPreference = 'Stop'
+            & (Join-Path $scripts 'check-game.ps1') -GameDir $gameDir -Prewarm:$prewarm
+        }
     }
     foreach ($mod in 'HextechRunes', 'CardAscension') {
         foreach ($order in 'Before', 'After', 'Disabled') {
             & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -DeactivationOrder $order -DeactivationMod $mod
         }
     }
-    $standaloneJob | Receive-Job -Wait -ErrorAction Stop
+    $gameJobs | Receive-Job -Wait -ErrorAction Stop
     if ($RitsuLibDir) {
         & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -RitsuLibDir $RitsuLibDir
         & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -RitsuLibDir $RitsuLibDir -RitsuFirst
@@ -56,7 +58,7 @@ try {
     $formatJob | Receive-Job -Wait -ErrorAction Stop
 }
 finally {
-    foreach ($job in @($standaloneJob, $formatJob) | Where-Object { $_ }) {
+    foreach ($job in $gameJobs + $formatJob) {
         $job | Stop-Job
         # ThreadJob can still report a nonterminal state after Stop-Job returns.
         $job | Remove-Job -Force

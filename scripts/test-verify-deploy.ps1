@@ -19,7 +19,7 @@ if ($args[0] -eq 'format') {
     if (!(Test-Path -LiteralPath "$PSScriptRoot/built.signal")) { throw 'Formatting started before build completed.' }
     'started' | Set-Content -LiteralPath "$PSScriptRoot/format-started.signal"
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
-    while (!(Test-Path -LiteralPath "$PSScriptRoot/checks.signal")) {
+    while (!(Test-Path -LiteralPath "$PSScriptRoot/standalone.signal")) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'Formatting did not overlap game checks.' }
         Start-Sleep -Milliseconds 10
     }
@@ -28,16 +28,22 @@ if ($args[0] -eq 'format') {
 $global:LASTEXITCODE = if ($args[0] -eq $failure) { 1 } else { 0 }
 '@ | Set-Content -LiteralPath "$fixture/dotnet.ps1"
 @'
-param([string]$GameDir, [string]$RitsuLibDir, [switch]$RitsuFirst, [string]$DeactivationOrder, [string]$DeactivationMod)
-if (-not $DeactivationOrder) {
-    'started' | Set-Content -LiteralPath "$PSScriptRoot/../checks.signal"
-}
+param([string]$GameDir, [string]$RitsuLibDir, [switch]$RitsuFirst, [switch]$Prewarm, [string]$DeactivationOrder, [string]$DeactivationMod)
 $deadline = [DateTime]::UtcNow.AddSeconds(10)
+if (-not $DeactivationOrder) {
+    $own, $other = if ($Prewarm) { 'prewarm', 'standalone' } else { 'standalone', 'prewarm' }
+    'started' | Set-Content -LiteralPath "$PSScriptRoot/../$own.signal"
+    while (!(Test-Path -LiteralPath "$PSScriptRoot/../$other.signal")) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Standalone and prewarm checks did not overlap.' }
+        Start-Sleep -Milliseconds 10
+    }
+}
 while (!(Test-Path -LiteralPath "$PSScriptRoot/../format-started.signal")) {
     if ([DateTime]::UtcNow -gt $deadline) { throw 'Game checks did not overlap formatting.' }
     Start-Sleep -Milliseconds 10
 }
-if ((Get-Content -LiteralPath "$PSScriptRoot/../failure.txt") -eq 'checks') {
+$failure = Get-Content -LiteralPath "$PSScriptRoot/../failure.txt"
+if ($failure -eq 'checks' -or (-not $DeactivationOrder -and $failure -eq $own)) {
     throw 'Simulated game check failure'
 }
 '@ | Set-Content -LiteralPath "$fixture/scripts/check-game.ps1"
@@ -69,6 +75,8 @@ $cases = [ordered]@{
     build = 'Build failed.'
     run = 'Foundation tests failed.'
     checks = 'Simulated game check failure'
+    standalone = 'Simulated game check failure'
+    prewarm = 'Simulated game check failure'
     'deploy-failure' = 'Simulated deployment failure'
     deploy = $null
 }
@@ -86,7 +94,7 @@ foreach ($case in $cases.Keys) {
     $failureMessage = $null
     try { & "$fixture/scripts/verify.ps1" @arguments | Out-Null }
     catch { $failureMessage = $_.Exception.Message }
-    if (Get-Job) { throw "Formatting job was not cleaned up after $case" }
+    if (Get-Job) { throw "Background job was not cleaned up after $case" }
     if ($failureMessage -ne $cases[$case] -or ($null -eq $cases[$case] -and $LASTEXITCODE -ne 0)) {
         throw "Unexpected verifier result for ${case}: exit code $LASTEXITCODE, error $failureMessage"
     }
@@ -96,9 +104,9 @@ foreach ($case in $cases.Keys) {
         throw 'Deployment received the wrong game directory.'
     }
 }
-Write-Output 'All 8 cases passed.'
+Write-Output 'All 10 cases passed.'
 '@ | Set-Content -LiteralPath "$fixture/run-cases.ps1"
 $pwsh = (Get-Process -Id $PID).Path
 $output = & $pwsh -NoProfile -File "$fixture/run-cases.ps1" -Fixture $fixture 2>&1 | Out-String
-if ($LASTEXITCODE -or $output.Trim() -ne 'All 8 cases passed.') { throw "Verify/deploy checks failed: $output" }
+if ($LASTEXITCODE -or $output.Trim() -ne 'All 10 cases passed.') { throw "Verify/deploy checks failed: $output" }
 Write-Output 'Verify/deploy checks passed (no game installation changed).'
