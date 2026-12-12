@@ -7,7 +7,9 @@ Downloads Seedline from Steam Workshop and verifies its files match a packaged r
 #>
 param(
     [Parameter(Mandatory = $true)][string]$GameDir,
-    [string]$Archive
+    [string]$Archive,
+    [string]$ChangeNote,
+    [string]$StagedContent
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -88,8 +90,29 @@ try {
             throw "Downloaded Workshop folder is missing $name."
         }
         $actual = (Get-FileHash -LiteralPath $installedPath -Algorithm SHA256).Hash
+        if ($StagedContent -and $actual -cne (Get-FileHash -LiteralPath "$StagedContent/$name").Hash) {
+            throw "Downloaded $name does not match the staged update."
+        }
         if ($actual -cne $expectedHashes[$name]) {
             throw "Downloaded $name does not match $(Split-Path -Leaf $Archive)."
+        }
+    }
+    if ($ChangeNote) {
+        $response = Invoke-RestMethod -TimeoutSec 20 -Method Post -Uri 'https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/' -Body @{
+            itemcount = 1
+            'publishedfileids[0]' = $itemId
+        }
+        $remote = $response.response.publishedfiledetails[0]
+        if ($remote.result -ne 1 -or $remote.publishedfileid -ne $itemId -or $remote.visibility -ne 0 -or
+            $remote.banned -or [uint64]$remote.hcontent_file -eq 0 -or $remote.time_updated -ne $timestamp -or $remote.file_size -ne $size) {
+            throw 'Public Workshop manifest does not match the download.'
+        }
+        $page = Invoke-WebRequest -TimeoutSec 20 -Uri "https://steamcommunity.com/sharedfiles/filedetails/changelog/${itemId}?l=english"
+        $latest = ($page.Content -split '<div class="changelog headline">', 3)[1]
+        if ($latest -notmatch "(?s)<p id=`"$timestamp`">(.*?)</p>") { throw 'Latest public change note unavailable.' }
+        $actualNote = [Net.WebUtility]::HtmlDecode(($Matches[1] -replace '<br\s*/?>', "`n" -replace '</?b>', ''))
+        if ($actualNote.Trim().ReplaceLineEndings() -cne ($ChangeNote -replace '\[/?b\]', '').Trim().ReplaceLineEndings()) {
+            throw 'Public Workshop change note differs from the staged update.'
         }
     }
     Write-Output "Downloaded Workshop item $itemId matches $(Split-Path -Leaf $Archive). Folder: $folder; timestamp: $timestamp; size: $size"

@@ -260,6 +260,34 @@ namespace Steamworks {
         throw "Unexpected download call sequence: $([Steamworks.SteamAPI]::Calls -join ', ')"
     }
 
+    # A timeout can follow a successful commit. Simulate the uploader and both public endpoints.
+    (Get-Content -Raw "$PSScriptRoot/upload-workshop-update.ps1").Replace(
+        '$repo/.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe', '$repo/uploader.ps1'
+    ) | Set-Content "$fixture/scripts/upload-workshop-update.ps1"
+    'Add-Content "$PSScriptRoot/attempts" "upload"; Write-Output $mockResult; exit 1' | Set-Content "$fixture/uploader.ps1"
+    Copy-Item "$fixture/workshop/mod_id.txt" "$fixture/stage/"
+    Copy-Item $stage "$fixture/stage/content" -Recurse
+    @{ changeNote = "[b]v0.9.9[/b]`nA & B`n中文" } | ConvertTo-Json | Set-Content "$fixture/stage/workshop.json"
+    $update = @{ GameDir = "$fixture/game"; Workspace = "$fixture/stage"; Archive = "$fixture/custom.zip" }
+    Copy-Item $archivePath $update.Archive
+    $mockResult = 'k_EResultTimeout'
+    $remote = @{ result = 1; publishedfileid = '1234567890'; visibility = 0; hcontent_file = '99'; time_updated = 456; file_size = 123 }
+    function Invoke-RestMethod { @{ response = @{ publishedfiledetails = @($remote) } } }
+    function Invoke-WebRequest { @{ Content = '<div class="changelog headline"><p id="456"><b>v0.9.9</b><br>A &amp; B<br>中文</p>' } }
+    Invoke-Checked 'upload-workshop-update.ps1' $update
+    if ($LASTEXITCODE -or ![Steamworks.SteamAPI]::Calls.Contains('download:1234567890:True')) { throw 'Timeout recovery failed.' }
+    [IO.File]::WriteAllText($update.Archive, 'broken')
+    Invoke-Checked 'upload-workshop-update.ps1' $update '*Check publication*'
+    $update.Remove('Archive')
+    $remote.time_updated = 455
+    Invoke-Checked 'upload-workshop-update.ps1' $update '*manifest does not match*'
+    $remote.time_updated = 456
+    '{"changeNote":"wrong"}' | Set-Content "$fixture/stage/workshop.json"
+    Invoke-Checked 'upload-workshop-update.ps1' $update '*change note differs*'
+    $mockResult = 'k_EResultFail'
+    Invoke-Checked 'upload-workshop-update.ps1' $update 'Workshop upload failed*'
+    if ([Steamworks.SteamAPI]::Calls.Count -or (Get-Content "$fixture/attempts").Count -ne 5) { throw 'Unexpected verification or retry.' }
+
     # 6. Mismatched downloaded file fails cleanly and shuts down Steam.
     [IO.File]::WriteAllBytes("$fixture/installed/Seedline.dll", [byte[]]@(1, 1, 1))
     Invoke-Checked 'verify-workshop-download.ps1' @{ GameDir = "$fixture/game" } 'Downloaded Seedline.dll does not match*'

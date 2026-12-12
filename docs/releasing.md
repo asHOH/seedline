@@ -31,7 +31,7 @@ gh release edit "v$v" --draft=false --latest  # after verifying assets and notes
 Sources live in [workshop/](../workshop/README.md); upload workspaces stay in ignored `artifacts/`.
 
 1. Stage: `./scripts/prepare-workshop.ps1` (`-Update` reuses `workshop/mod_id.txt` and keeps online text/visibility; `-IncludeGallery` syncs previews and deletes missing images).
-2. Upload (Steam running): `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe upload -w <workspace>`. Save any new `mod_id.txt` in `workshop/`.
+2. With Steam running, upload updates with `./scripts/upload-workshop-update.ps1 -Workspace <workspace> -GameDir 'D:/Games/Slay the Spire 2'`. If staged with `-Archive`, pass the same argument here. On timeout it checks the public manifest, downloaded files and latest bilingual notes without resubmitting. For initial publication use `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe upload -w <workspace>` and save the new `mod_id.txt` in `workshop/`.
 3. Verify published files (optional): `./scripts/verify-workshop-download.ps1 -GameDir 'D:/Games/Slay the Spire 2'` downloads the Workshop item via Steam and checks SHA-256 hashes against `artifacts/Seedline-<version>.zip` (or `-Archive <zip>`).
 
 - **Review:** Steam may hold updates for moderator approval (report "submitted, awaiting moderator approval"); check status before retrying on error.
