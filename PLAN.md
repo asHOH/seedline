@@ -6,18 +6,16 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 ### First bundle — Reward matching and room inspection
 
-Use the existing [history recording format](docs/history-recording.md). Keep pinning and navigation on the run comparison screen. Leave live map behavior unchanged.
+Use the existing [history recording format](docs/history-recording.md). Keep pinning on the run comparison screen. Leave live map behavior unchanged.
 
 - [x] Track offer matches, individual draw matches and outcome equality separately.
   - Follow the [card offer address rules](design/DESIGN.md#reward-offer-addresses), including the first entry's original address for offers built from individual draws. A matching extra card from Lasting Candy cannot establish a match between its parent offers.
   - Exclude fallback observation counters and cards returned by Thieving Hopper before checking for a unique match in both runs. Test collisions, returned cards, rerolls, ambiguous matches and incomplete histories.
-- [x] Use the same card matches for route highlighting and offer links.
+- [x] Highlight rooms with uniquely matching card offers across runs.
   - Include rest-site card rewards while preserving Smith, Lift and Dig highlights. Include direct card grants only when the recorded evidence identifies the corresponding opportunity.
 - [x] Pin room details independently on each side without changing the selected inventory.
   - Right-click a room or use a visible pin button to toggle its pin. Pinning another room on that side replaces it. Left-click still selects or clears the entry inventory.
   - Suppress transient room previews while either side is pinned. Preserve panel dragging and native item inspection. Escape dismisses pinned details before closing comparison.
-- [x] Jump to the other run's uniquely matching card offer while keeping the origin visible.
-  - Open the target beside the origin, even on a different floor. Scroll to and highlight the exact offer, including individual rerolls. Keep an already visible target room in place. Back restores the previous inspection.
 
 ### Follow-ups
 
@@ -30,7 +28,7 @@ Use the existing [history recording format](docs/history-recording.md). Keep pin
 ## Planned
 
 - [ ] Expand automated same-seed checks across routes that vary the number and order of fights, shops and events. Compare corresponding reward opportunities across floors.
-- [ ] Extend cross-floor links to relics and potions when recorded draws identify a unique match. Use the existing shop visit order to link corresponding shops.
+- [ ] Extend route highlighting to relics and potions when recorded draws identify a unique match across floors.
 - [ ] Explain more reward differences by extending [history recording](docs/history-recording.md) where needed. Keep older histories readable and mark missing evidence as unknown.
 - [ ] Verify [RitsuLib compatibility](docs/compatibility.md#ritsulib-and-modded-characters) on StS2 v0.115.0 in both load orders.
 - [ ] Verify native macOS gameplay on Apple Silicon and Intel.

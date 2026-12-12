@@ -22,7 +22,8 @@
 
 - **Act map previews:** Hover an act title to preview left/right/shared routes (side by side when layouts differ), with quest markers for Spoils chest and Fur Coat. Fall back to recorded visits if layout reconstruction fails; show unlocated visits in a separate column.
 - **Alignment:** Merge matching positions/types plus Ancient, pre-boss campfire, and boss anchors. Different `?` outcomes share a position, not a room. Keep non-anchors separate when only one run has Spoils Map; Golden Compass inserts two Act 2 positions before the campfire without shifting the other route; A10's second Act 3 boss gets its own column. Stop at each route's recorded end.
-- **Highlighting:** Trace acquisitions/losses bidirectionally and highlight upgrades on room hover. Show Winged Boots on incoming edges (merged only when both endpoints match). Suppress ambiguous or already-shared matches.
+- Hover an inventory card or relic to highlight acquisition and loss floors for matching items in both runs. Hover a room to highlight items gained or lost there and cards upgraded there. Changing a card alone never highlights the room where it was acquired.
+- Hover a route node to highlight corresponding rooms in the other run. Suppress ambiguous or already-shared matches. Show Winged Boots on incoming edges, merged only when both endpoints match.
 
 | Cross-run highlight | Match by |
 |---|---|
@@ -38,9 +39,7 @@ Hover a route node for a preview. Right-click to pin or unpin its details below 
 
 Drag the panels to move them. While pinned, hovering another node still highlights matches but leaves the panels in place. Left-click controls the entry inventory independently. The live map keeps its usual hover behavior.
 
-Click the floor beside a card offer to pin its room and show the corresponding offer in the other run. Both offers are highlighted, including the specific reroll. A matching room already pinned stays in place.
-
-Back or Escape steps through previous inspections, restoring scroll positions and expanded HP history. Once you reach the first inspection, Back dismisses pins before closing comparison. Changing pins manually or switching runs clears the jump history.
+The header stays visible as you scroll. Back or Escape dismisses pinned rooms before closing comparison.
 
 ## Inventories
 
