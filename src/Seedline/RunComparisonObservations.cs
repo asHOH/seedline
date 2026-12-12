@@ -223,7 +223,7 @@ internal sealed partial class RunComparisonScreen
         grid.SortChildren += Align;
         foreach (var heart in hearts) heart.ItemRectChanged += Align;
         overlay.ItemRectChanged += Align;
-        var strip = new ScrollContainer { Name = "HpHistory", Visible = false, VerticalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var strip = new ScrollContainer { Visible = false, VerticalScrollMode = ScrollContainer.ScrollMode.Disabled };
         var details = Column(3);
         strip.AddChild(details);
         body.AddChild(strip);

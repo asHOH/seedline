@@ -141,7 +141,6 @@ internal sealed partial class RunComparisonScreen
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
     private readonly Godot.Button swap = Button("", "SwapRuns");
     private readonly List<MapNode> maps = [];
-    private RewardCorrespondence? rewardMatches;
     private readonly List<ItemNode> items = [];
     private sealed record SelectedRoom(int Act, int Slot, int? FloorA, int? FloorB);
     private SelectedRoom? selectedRoom;
@@ -307,7 +306,7 @@ internal sealed partial class RunComparisonScreen
         }
         if (pinnedBox != null)
         {
-            if (!ReturnFromOffer()) ClearPins();
+            ClearPins();
             return;
         }
         ClearRoomDetails();
@@ -426,7 +425,6 @@ internal sealed partial class RunComparisonScreen
             summary.Visible = false;
         }
         maps.Clear();
-        rewardMatches = null;
         items.Clear();
         activeMap = null;
         activeItem = null;
@@ -477,7 +475,7 @@ internal sealed partial class RunComparisonScreen
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
             .Select(act => RunComparisonData.RouteColumns(leftJson, rightJson, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
-        rewardMatches = b == null ? null : new RewardCorrespondence(a.Records, b.Records);
+        var rewardMatches = b == null ? null : new RewardCorrespondence(a.Records, b.Records);
         var matches = new[] { RunComparisonData.HoverMatches(a.Json, rewardMatches, a.Records),
             b == null ? null : RunComparisonData.HoverMatches(b.Json, rewardMatches, b.Records) };
         yield return null;
@@ -888,7 +886,6 @@ internal sealed partial class RunComparisonScreen
         hoverDelay.Stop();
         pendingRoom = null;
         roomDetails?.QueueFree();
-        previews.Clear();
         roomDetails = null;
         roomOwner = null;
     }
@@ -903,11 +900,7 @@ internal sealed partial class RunComparisonScreen
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         foreach (var (run, side, index) in entries)
-        {
-            var preview = InspectionPanel(new(run, side, act, index), root.GetViewportRect().Size.Y * RoomHeightFraction, false);
-            previews.Add(preview);
-            tip.AddPanel(preview.Panel);
-        }
+            tip.AddPanel(InspectionPanel(new(run, side, act, index), root.GetViewportRect().Size.Y * RoomHeightFraction, false));
         void Place() => tip.Place(owner.GetGlobalRect(), besideOwner);
         tip.Resized += Place;
         Place();

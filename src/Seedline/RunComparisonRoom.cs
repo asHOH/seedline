@@ -132,8 +132,7 @@ internal sealed partial class RunComparisonScreen
         RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle);
 
     internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight,
-        string? sideTitle = null, Control? pinButton = null, bool pinned = false,
-        Func<VBoxContainer, JsonObject, VBoxContainer>? offerBody = null)
+        string? sideTitle = null, Control? pinButton = null, bool pinned = false)
     {
         var point = run.MapPointHistory[act][index];
         var stats = point.GetEntry(run.PlayerId);
@@ -154,7 +153,7 @@ internal sealed partial class RunComparisonScreen
         var shop = offers.Any(RunComparisonOffer.IsStock);
         var color = side == 0 ? Gold : Blue;
         var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, pinned ? .98f : sideTitle == null ? .7f : .85f);
-        var scroll = new ScrollContainer { Name = "RoomScroll", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         // Keep both pin controls outside the scrollbar gutter.
         var fixedHeader = pinButton != null ? Column(5) : null;
         if (fixedHeader != null) panel.AddChild(fixedHeader);
@@ -270,7 +269,7 @@ internal sealed partial class RunComparisonScreen
         body.AddChild(rewards);
         RoomRewards(rewards, offers, stats, player);
         foreach (var offer in offers.Except(eventOffers).Where(o => !RunComparisonOffer.IsStock(o) && !IsItemReward(o)))
-            DrawOffer(offerBody?.Invoke(body, offer) ?? body, offer, player);
+            DrawOffer(body, offer, player);
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
         RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss);
 
