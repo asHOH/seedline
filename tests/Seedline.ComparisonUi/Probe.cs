@@ -115,16 +115,38 @@ public static partial class Probe
 
     private static async Task Hover(Control control, string name)
     {
-        Move(new(20, 20)); await Delay(.2);
+        var tips = NGame.Instance!.HoverTipsContainer!;
+        Move(new(20, 20));
         // Room dismissal is delayed and can take extra frames on a busy renderer.
         var deadline = Stopwatch.StartNew();
-        while (NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails"))
+        while (tips.HasNode("RoomDetails"))
         {
             if (deadline.Elapsed > TimeSpan.FromSeconds(4)) throw new Exception("Previous room did not dismiss before " + name);
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
         }
-        Move(control.GetGlobalRect().GetCenter()); await Delay(.8);
-        await Screenshot(name);
+        var target = control.Name.ToString();
+        if (target.StartsWith("MapHover") || target.StartsWith("SharedMap_"))
+        {
+            // A preview beside a pin stays visible until the next room replaces it.
+            var pins = control.FindParent("SeedlineComparison").GetNodeOrNull<Control>("PinnedRooms");
+            Control? Room() => pins == null ? tips.GetNodeOrNull<Control>("RoomDetails") : pins.GetNodeOrNull<Control>("RoomPreview");
+            var previous = Room();
+            Move(control.GetGlobalRect().GetCenter());
+            deadline.Restart();
+            // Monster portraits are captured asynchronously after the panel opens.
+            while (Room() is not { } room || room == previous || !room.IsVisibleInTree() || !room.GetGlobalRect().HasArea() ||
+                Descendants(room).OfType<TextureRect>().Any(t => t.Name == "MonsterPortrait" && t.Texture == null))
+            {
+                if (deadline.Elapsed > TimeSpan.FromSeconds(4)) throw new TimeoutException("Room did not finish rendering for " + name);
+                await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+            }
+            await Screenshot(name, 0);
+        }
+        else
+        {
+            Move(control.GetGlobalRect().GetCenter());
+            await Screenshot(name);
+        }
         if (control is NClickableControl clickable) Check(clickable.Get("IsFocused").AsBool(), name + " receives pointer hover at " + control.GetGlobalRect());
     }
     private static void PlaceInspectionWindow(Window window)
