@@ -4,21 +4,6 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 ## Next
 
-### First bundle — Reward matching and room inspection
-
-Use the existing [history recording format](docs/history-recording.md). Keep pinning on the run comparison screen. Leave live map behavior unchanged.
-
-- [x] Track offer matches, individual draw matches and outcome equality separately.
-  - Follow the [card offer address rules](design/DESIGN.md#reward-offer-addresses), including the first entry's original address for offers built from individual draws. A matching extra card from Lasting Candy cannot establish a match between its parent offers.
-  - Exclude fallback observation counters and cards returned by Thieving Hopper before checking for a unique match in both runs. Test collisions, returned cards, rerolls, ambiguous matches and incomplete histories.
-- [x] Highlight rooms with uniquely matching card offers across runs.
-  - Include rest-site card rewards while preserving Smith, Lift and Dig highlights. Include direct card grants only when the recorded evidence identifies the corresponding opportunity.
-- [x] Pin room details independently on each side without changing the selected inventory.
-  - Right-click a room or use a visible pin button to toggle its pin. Pinning another room on that side replaces it. Left-click still selects or clears the entry inventory.
-  - With one room pinned, preview other rooms beside it on hover or click. Keep two pinned rooms fixed. Preserve panel dragging and native item inspection. Escape dismisses pinned details before closing comparison.
-
-### Follow-ups
-
 - [ ] Use a native StS2 hover tip to explain a card reward's sequence and position in plain language only when one position describes the offer. Omit a group number for mixed-sequence offers.
 - [ ] Explain same-room reward differences that existing histories can establish, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
 - [ ] Jump to the first or next difference in routes, decisions or rewards.

@@ -1,0 +1,6 @@
+[b]v0.2.9[/b]
+
+In Inspect / compare, right-click a room or click the pin icon to pin its details.
+Fixed card rewards at rest sites failing to highlight when comparing routes.
+Fixed potion icons getting cut off on hover in room details.
+Refactored much of the codebase.
