@@ -78,7 +78,9 @@ internal sealed partial class RunComparisonScreen
         var accent = visit.Side == 0 ? new Color(pinned ? "fad890" : "f1cd88") : Blue;
         var button = Button("", $"PinRoom{visit.Side}");
         button.AccessibilityName = Comparison(pinned ? "Unpin room" : "Pin room");
-        button.CustomMinimumSize = new(38, 36);
+        button.CustomMinimumSize = new(34, 34);
+        button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        button.AddThemeConstantOverride("icon_max_width", 26);
         button.IconAlignment = HorizontalAlignment.Center;
         // Lighten the panel underneath, including translucent previews.
         var highlight = (StyleBoxFlat)button.GetThemeStylebox("normal").Duplicate();
