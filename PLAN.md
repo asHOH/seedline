@@ -16,7 +16,7 @@ Use the existing [history recording format](docs/history-recording.md). Keep pin
 - [x] Pin room details independently on each side without changing the selected inventory.
   - Right-click a room or use a visible pin button to toggle its pin. Pinning another room on that side replaces it. Left-click still selects or clears the entry inventory.
   - Suppress transient room previews while either side is pinned. Preserve panel dragging and native item inspection. Escape dismisses pinned details before closing comparison.
-- [ ] Jump to the other run's uniquely matching card offer while keeping the origin visible.
+- [x] Jump to the other run's uniquely matching card offer while keeping the origin visible.
   - Open the target beside the origin, even on a different floor. Scroll to and highlight the exact offer, including individual rerolls. Keep an already visible target room in place. Back restores the previous inspection.
 
 ### Follow-ups

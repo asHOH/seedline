@@ -777,6 +777,38 @@ public static partial class Probe
                 Check(!NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails"), "pins suppress transient previews");
                 Click(VisitNode(1, 1, 1).GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
                 Check(PinnedFloor(0) == "19" && PinnedFloor(1) == "19", "replacing the right pin preserves the left");
+                Button[] Links(int side) => Descendants(Pinned(side)).OfType<Button>().Where(b => b.Name == "JumpToOffer").ToArray();
+                var earlier = Pinned(1);
+                Move(new(20, 20)); await Screenshot("before-same-floor");
+                Check(Links(0).Length == 2 && Links(0)[0].Text == Local("Floor 19", "第 19 层", "第 19 層") &&
+                    Links(0)[1].Text == Local("Floor 23", "第 23 层", "第 23 層"), "original and replacement link to different offers");
+                Click(Links(0)[0].GetGlobalRect().GetCenter()); await Delay(.4);
+                Check(Pinned(1) == earlier && Links(1)[0].Text == Local("Back", "返回", "返回"),
+                    "a visible counterpart is highlighted without replacing the panel");
+                Move(new(20, 20)); await Screenshot("same-floor");
+                Click(Links(1)[0].GetGlobalRect().GetCenter()); await Delay(.3);
+                bool Expanded(int side) => ((Control)Pinned(side).FindChild("HpHistory", true, false)).Visible;
+                Click(((Button)Pinned(1).FindChild("HpHistoryToggle", true, false)).GetGlobalRect().GetCenter());
+                await Delay(.4);
+                var sourceScroll = (ScrollContainer)Pinned(0).FindChild("RoomScroll", true, false);
+                sourceScroll.ScrollVertical = 10000;
+                Move(new(20, 20)); await Screenshot("before-jump");
+                var offset = sourceScroll.ScrollVertical;
+                Check(offset > 0 && Expanded(1), $"scrolled source ({offset}) and expanded destination ({Expanded(1)}) before jump");
+                Click(Links(0)[1].GetGlobalRect().GetCenter()); await Delay(.4);
+                Check(PinnedFloor(0) == "19" && PinnedFloor(1) == "23" &&
+                    Links(0)[1].Text == Local("Back", "返回", "返回") && Links(1)[0].Text == Links(0)[1].Text,
+                    "replacement jumps to the matching floor and highlights both offers");
+                Move(new(20, 20)); await Screenshot("cross-floor");
+                screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.4);
+                await Screenshot("returned");
+                Check(Expanded(1), "Back restores the expanded HP history on the replaced side");
+                Check(PinnedFloor(1) == "19" && sourceScroll.ScrollVertical == offset && inventoryFloor.IsVisibleInTree(),
+                    $"Back restores the previous room ({PinnedFloor(1)}), scroll position ({sourceScroll.ScrollVertical}/{offset}) and inventory ({inventoryFloor.IsVisibleInTree()})");
+                Click(Links(1)[0].GetGlobalRect().GetCenter()); await Delay(.4);
+                Check(sourceScroll.GetGlobalRect().Encloses(Links(0)[0].GetGlobalRect()) && Links(0)[0].Text == Local("Back", "返回", "返回"),
+                    "jumping from the other side reveals the original offer");
+                Click(Links(1)[0].GetGlobalRect().GetCenter()); await Delay(.3);
                 Click(origin.GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
                 Check(!screen.HasNode("PinnedRooms/RoomPanel0") && PinnedFloor(1) == "19", "right click unpins one side");
                 screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
@@ -790,6 +822,13 @@ public static partial class Probe
                 Click(VisitNode(0, 0, 1).GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
                 Check(PinnedFloor(0) == "2" && PinnedFloor(1) == "8", "a different shared node fills only the open side");
                 Move(new(20, 20)); await Screenshot("shared-pins");
+                screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
+                await Hover(origin, "jump-preview");
+                var replacement = Descendants(NGame.Instance!.HoverTipsContainer!).OfType<Button>().Last(b => b.Name == "JumpToOffer");
+                Click(replacement.GetGlobalRect().GetCenter()); await Delay(.5);
+                Check(PinnedFloor(0) == "19" && PinnedFloor(1) == "23", "a link in a transient preview pins the source beside its counterpart");
+                Click(Links(1)[0].GetGlobalRect().GetCenter()); await Delay(.4);
+                Check(PinnedFloor(0) == "19" && !screen.HasNode("PinnedRooms/RoomPanel1"), "return restores the single source inspection");
                 screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
                 await Finish(history); return;
             }

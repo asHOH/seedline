@@ -36,7 +36,11 @@
 
 Hover a route node for a preview. Right-click to pin or unpin its details below the route. A shared node pins both rooms together unless one side is already pinned, in which case it fills the empty side. Use the pin or close button on either panel to change just that side. Pinning another room on the same side replaces it.
 
-Drag the panels to move them. While pinned, hovering another node still highlights matches but leaves the panels in place. Left-click controls the entry inventory independently. Back or Escape dismisses pinned panels before closing comparison. The live map keeps its usual hover behavior.
+Drag the panels to move them. While pinned, hovering another node still highlights matches but leaves the panels in place. Left-click controls the entry inventory independently. The live map keeps its usual hover behavior.
+
+Click the floor beside a card offer to pin its room and show the corresponding offer in the other run. Both offers are highlighted, including the specific reroll. A matching room already pinned stays in place.
+
+Back or Escape steps through previous inspections, restoring scroll positions and expanded HP history. Once you reach the first inspection, Back dismisses pins before closing comparison. Changing pins manually or switching runs clears the jump history.
 
 ## Inventories
 

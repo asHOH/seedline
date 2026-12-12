@@ -30,7 +30,7 @@ UI probes, manual inspection launcher, and recorded v0.114.0/a7b9a9c0 fixtures f
 
 Pass `-Scenario <name>` (and matching `-FixtureDir` when needed). [check-comparison-ui.ps1](../../scripts/check-comparison-ui.ps1) and [Probe.cs](../Seedline.ComparisonUi/Probe.cs) define all scenarios:
 
-- **Reward inspection:** `reward-inspection -Language zhs -FixtureDir tests/comparison-fixtures/natural-drift/histories` moves one card reward to a rest site on the disposable copy and checks cross-floor highlighting.
+- **Reward inspection:** `reward-inspection -Language zhs -FixtureDir tests/comparison-fixtures/natural-drift/histories` moves one card reward to a rest site on the disposable copy for cross-floor highlighting. Checks pinning, dragging, independent inventory selection and navigating the recorded floor 19 reroll to floors 19 and 23 and back.
 
 - **History comparison & solo:** `standard`, `localized` (`natural-drift/histories`, `-Language zhs`), `boots-compass`, `double-boss`, `millisecond-replay`, `observations`, `wide-hp` (expand the elite’s HP history), `entry-inventory`, `counter-pair`, `solo-*`, `run-years`, `build-warning`.
 - **Act maps:** `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers`.

@@ -307,7 +307,7 @@ internal sealed partial class RunComparisonScreen
         }
         if (pinnedBox != null)
         {
-            ClearPins();
+            if (!ReturnFromOffer()) ClearPins();
             return;
         }
         ClearRoomDetails();
@@ -888,6 +888,7 @@ internal sealed partial class RunComparisonScreen
         hoverDelay.Stop();
         pendingRoom = null;
         roomDetails?.QueueFree();
+        previews.Clear();
         roomDetails = null;
         roomOwner = null;
     }
@@ -902,7 +903,11 @@ internal sealed partial class RunComparisonScreen
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         foreach (var (run, side, index) in entries)
-            tip.AddPanel(InspectionPanel(new(run, side, act, index), root.GetViewportRect().Size.Y * RoomHeightFraction, false));
+        {
+            var preview = InspectionPanel(new(run, side, act, index), root.GetViewportRect().Size.Y * RoomHeightFraction, false);
+            previews.Add(preview);
+            tip.AddPanel(preview.Panel);
+        }
         void Place() => tip.Place(owner.GetGlobalRect(), besideOwner);
         tip.Resized += Place;
         Place();

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using static Seedline.NoticeText;
@@ -7,12 +8,18 @@ namespace Seedline;
 internal sealed partial class RunComparisonScreen
 {
     private sealed record Visit(SavedRun Run, int Side, int Act, int Point);
-    private sealed record Pin(Visit Visit, Control Panel);
+    private sealed record Pin(Visit Visit, Control Panel, Dictionary<JsonObject, OfferLink> Links)
+    {
+        internal ScrollContainer Scroll => (ScrollContainer)Panel.FindChild("RoomScroll", true, false);
+        internal ScrollContainer? HpHistory => Panel.FindChild("HpHistory", true, false) as ScrollContainer;
+    }
+    private readonly List<Pin> previews = [];
     private readonly Pin?[] pins = new Pin?[2];
     private RoomDetailsBox? pinnedBox;
 
     private void ClearPins()
     {
+        ClearJumps();
         pinnedBox?.QueueFree();
         pinnedBox = null;
         Array.Clear(pins);
@@ -21,6 +28,7 @@ internal sealed partial class RunComparisonScreen
     private void TogglePins(params Visit[] visits)
     {
         autoPair = false;
+        ClearJumps();
         ClearRoomDetails();
         NHoverTipSet.Clear();
         // With one side pinned, keep it as the reference even on completely shared routes.
@@ -54,10 +62,10 @@ internal sealed partial class RunComparisonScreen
                 pinnedBox.Resized += PlacePins;
             }
             var height = root.GetViewportRect().Size.Y - scroll.GlobalPosition.Y - 56;
-            var panel = InspectionPanel(visit, height, true);
-            pins[side] = new(visit, panel);
-            pinnedBox.AddPanel(panel);
-            if (side == 0) pinnedBox.MoveChild(panel, 0);
+            var pin = InspectionPanel(visit, height, true);
+            pins[side] = pin;
+            pinnedBox.AddPanel(pin.Panel);
+            if (side == 0) pinnedBox.MoveChild(pin.Panel, 0);
         }
         if (pins[0] == null && pins[1] == null) ClearPins();
         else PlacePins();
@@ -72,7 +80,7 @@ internal sealed partial class RunComparisonScreen
         pinnedBox.PlacePinned(new(x, scroll.GlobalPosition.Y + 4));
     }
 
-    private Control InspectionPanel(Visit visit, float maxHeight, bool pinned)
+    private Pin InspectionPanel(Visit visit, float maxHeight, bool pinned)
     {
         var caption = Comparison(pinned ? "Unpin room" : "Pin room");
         var button = Button("", $"PinRoom{visit.Side}");
@@ -83,7 +91,9 @@ internal sealed partial class RunComparisonScreen
             ? "<path d='M8 8L24 24M8 24L24 8'/>"
             : "<path d='M14 5L27 18M16 7L9 15L5 16L16 27L17 23L25 16M10 22L4 28'/>");
         button.Pressed += () => TogglePins(visit);
-        return RoomPanel(visit.Run.Room, visit.Run.InventoryOwner, visit.Side, visit.Act, visit.Point,
-            maxHeight, pinButton: button, pinned: pinned);
+        var links = new Dictionary<JsonObject, OfferLink>();
+        var panel = RoomPanel(visit.Run.Room, visit.Run.InventoryOwner, visit.Side, visit.Act, visit.Point,
+            maxHeight, pinButton: button, pinned: pinned, offerBody: (body, offer) => LinkOffer(body, offer, visit, links));
+        return new(visit, panel, links);
     }
 }

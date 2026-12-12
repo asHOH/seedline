@@ -12,18 +12,24 @@ public class RewardCorrespondenceTests
 
     private static JsonObject Card(string key) => new()
     {
-        ["type"] = "card", ["entry"] = key, ["value"] = new JsonObject { ["id"] = "CARD.INFLAME" }
+        ["type"] = "card",
+        ["entry"] = key,
+        ["value"] = new JsonObject { ["id"] = "CARD.INFLAME" }
     };
 
     private static JsonObject Offer(string key, int point, params JsonObject[] cards) => new()
     {
-        ["kind"] = "reward", ["source"] = "CardReward.OnSelect", ["address"] = key,
-        ["at"] = new JsonArray(1, point, 0), ["items"] = new JsonArray(cards)
+        ["kind"] = "reward",
+        ["source"] = "CardReward.OnSelect",
+        ["address"] = key,
+        ["at"] = new JsonArray(1, point, 0),
+        ["items"] = new JsonArray(cards)
     };
 
     private static JsonObject Records(params JsonObject[] offers) => new()
     {
-        ["schema_version"] = 1, ["offers"] = new JsonArray(offers)
+        ["schema_version"] = 1,
+        ["offers"] = new JsonArray(offers)
     };
 
     [Fact]

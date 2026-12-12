@@ -132,7 +132,8 @@ internal sealed partial class RunComparisonScreen
         RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle);
 
     internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight,
-        string? sideTitle = null, Control? pinButton = null, bool pinned = false)
+        string? sideTitle = null, Control? pinButton = null, bool pinned = false,
+        Func<VBoxContainer, JsonObject, VBoxContainer>? offerBody = null)
     {
         var point = run.MapPointHistory[act][index];
         var stats = point.GetEntry(run.PlayerId);
@@ -153,14 +154,19 @@ internal sealed partial class RunComparisonScreen
         var shop = offers.Any(RunComparisonOffer.IsStock);
         var color = side == 0 ? Gold : Blue;
         var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, pinned ? .98f : sideTitle == null ? .7f : .85f);
-        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        panel.AddChild(scroll);
+        var scroll = new ScrollContainer { Name = "RoomScroll", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        // Keep the floor and unpin control visible when jumping to a reward below the fold.
+        var fixedHeader = pinned ? Column(5) : null;
+        if (fixedHeader != null) panel.AddChild(fixedHeader);
         var body = Column(5);
         scroll.AddChild(body);
         if (sideTitle != null) body.AddChild(Text(sideTitle, 19, color));
-        var header = Row(7);
+        var firstHeader = Row(7);
+        var header = firstHeader;
         header.Name = "RoomHeader";
-        body.AddChild(header);
+        (fixedHeader ?? body).AddChild(header);
+        if (fixedHeader != null) fixedHeader.AddChild(scroll);
+        else panel.AddChild(scroll);
         var lastFloor = run.IsFinished && floor == run.TotalFloors;
         header.AddChild(RoomMetric("floor", floor.ToString(), "Floor", lastFloor && run.Defeated ? Loss : Muted));
         var snapshots = Checkpoints(records, floor).ToArray();
@@ -211,7 +217,6 @@ internal sealed partial class RunComparisonScreen
         }
         if (pinButton != null)
         {
-            var firstHeader = body.GetNode<HBoxContainer>("RoomHeader");
             firstHeader.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
             firstHeader.AddChild(pinButton);
         }
@@ -265,12 +270,12 @@ internal sealed partial class RunComparisonScreen
         body.AddChild(rewards);
         RoomRewards(rewards, offers, stats, player);
         foreach (var offer in offers.Except(eventOffers).Where(o => !RunComparisonOffer.IsStock(o) && !IsItemReward(o)))
-            DrawOffer(body, offer, player);
+            DrawOffer(offerBody?.Invoke(body, offer) ?? body, offer, player);
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
         RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
-            Math.Min(body.GetCombinedMinimumSize().Y, maxHeight));
+            Math.Min(body.GetCombinedMinimumSize().Y, maxHeight - (pinned ? firstHeader.GetCombinedMinimumSize().Y + 5 : 0)));
         body.MinimumSizeChanged += Fit;
         Fit();
         return panel;
