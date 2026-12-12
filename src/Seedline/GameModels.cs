@@ -148,9 +148,14 @@ internal static class GameModels
     private static void Apply(Harmony harmony, Type patchType, MethodBase[] targets)
     {
         var typeAttributes = HarmonyMethodExtensions.GetMergedFromType(patchType);
-        HarmonyMethod? Wrap(string name) => AccessTools.DeclaredMethod(patchType, name) is { } m
-            ? HarmonyMethod.Merge([typeAttributes, HarmonyMethodExtensions.GetMergedFromMethod(m), new HarmonyMethod(m)])
-            : null;
+        HarmonyMethod? Wrap(string name)
+        {
+            if (AccessTools.DeclaredMethod(patchType, name) is not { } method) return null;
+            // Merge copies Harmony attributes, but excludes the patch method itself.
+            var patch = HarmonyMethod.Merge([typeAttributes, HarmonyMethodExtensions.GetMergedFromMethod(method)]);
+            patch.method = method;
+            return patch;
+        }
         var prefix = Wrap("Prefix");
         var postfix = Wrap("Postfix");
         var transpiler = Wrap("Transpiler");
