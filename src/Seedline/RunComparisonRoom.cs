@@ -155,8 +155,8 @@ internal sealed partial class RunComparisonScreen
         var color = side == 0 ? Gold : Blue;
         var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, pinned ? .98f : sideTitle == null ? .7f : .85f);
         var scroll = new ScrollContainer { Name = "RoomScroll", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        // Keep the floor and unpin control visible when jumping to a reward below the fold.
-        var fixedHeader = pinned ? Column(5) : null;
+        // Keep both pin controls outside the scrollbar gutter.
+        var fixedHeader = pinButton != null ? Column(5) : null;
         if (fixedHeader != null) panel.AddChild(fixedHeader);
         var body = Column(5);
         scroll.AddChild(body);
@@ -275,7 +275,7 @@ internal sealed partial class RunComparisonScreen
         RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
-            Math.Min(body.GetCombinedMinimumSize().Y, maxHeight - (pinned ? firstHeader.GetCombinedMinimumSize().Y + 5 : 0)));
+            Math.Min(body.GetCombinedMinimumSize().Y, maxHeight - (fixedHeader != null ? firstHeader.GetCombinedMinimumSize().Y + 5 : 0)));
         body.MinimumSizeChanged += Fit;
         Fit();
         return panel;
