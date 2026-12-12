@@ -131,7 +131,8 @@ internal sealed partial class RunComparisonScreen
     internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null) =>
         RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle);
 
-    internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight, string? sideTitle = null)
+    internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight,
+        string? sideTitle = null, Control? pinButton = null, bool pinned = false)
     {
         var point = run.MapPointHistory[act][index];
         var stats = point.GetEntry(run.PlayerId);
@@ -151,7 +152,7 @@ internal sealed partial class RunComparisonScreen
             .OrderBy(ChainStart).Select(i => allOffers[i]!.AsObject()).ToArray();
         var shop = offers.Any(RunComparisonOffer.IsStock);
         var color = side == 0 ? Gold : Blue;
-        var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, sideTitle == null ? .7f : .85f);
+        var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, pinned ? .98f : sideTitle == null ? .7f : .85f);
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         panel.AddChild(scroll);
         var body = Column(5);
@@ -207,6 +208,12 @@ internal sealed partial class RunComparisonScreen
                     PopulatePortraits(monsters, room.MonsterIds.Take(count).Select(SaveUtil.MonsterOrDeprecated).ToArray());
                 }
             }
+        }
+        if (pinButton != null)
+        {
+            var firstHeader = body.GetNode<HBoxContainer>("RoomHeader");
+            firstHeader.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+            firstHeader.AddChild(pinButton);
         }
         var previous = run.MapPointHistory.SelectMany(a => a).Take(floor - 1).LastOrDefault()?.GetEntry(run.PlayerId);
         var finalBoss = run.Win && lastFloor && point.Rooms.Any(r => r.RoomType == RoomType.Boss);

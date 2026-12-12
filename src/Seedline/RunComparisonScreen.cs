@@ -305,6 +305,11 @@ internal sealed partial class RunComparisonScreen
             (left.Menu.Visible ? left : right).Menu.Hide();
             return;
         }
+        if (pinnedBox != null)
+        {
+            ClearPins();
+            return;
+        }
         ClearRoomDetails();
         NHoverTipSet.Clear();
         root.QueueFree();
@@ -409,6 +414,7 @@ internal sealed partial class RunComparisonScreen
         work.Routes = work.Inventory = null;
         selectedRoom = null;
         selectionFrame.Clear();
+        ClearPins();
         ClearRoomDetails();
         NHoverTipSet.Clear();
         foreach (var child in shared.GetChildren()) { shared.RemoveChild(child); child.QueueFree(); }
@@ -742,6 +748,12 @@ internal sealed partial class RunComparisonScreen
             }
             hover.GuiInput += input =>
             {
+                if (input is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
+                {
+                    hover.AcceptEvent();
+                    TogglePins(entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray());
+                    return;
+                }
                 if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } ||
                     input.IsActionPressed(MegaInput.select) || input is InputEventKey && input.IsActionPressed("ui_accept"))
                 {
@@ -754,7 +766,7 @@ internal sealed partial class RunComparisonScreen
             {
                 if (roomDetails?.IsGrabbed == true) return;
                 HighlightMap(node);
-                if (roomOwner == hover) return;
+                if (pinnedBox != null || roomOwner == hover) return;
                 ClearRoomDetails();
                 roomOwner = hover;
                 var pairedUpper = side == 0 && entries.Length == 1 && columns[slot].HasB;
@@ -890,7 +902,7 @@ internal sealed partial class RunComparisonScreen
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         foreach (var (run, side, index) in entries)
-            tip.AddPanel(RoomPanel(run, side, act, index, root.GetViewportRect().Size.Y * RoomHeightFraction));
+            tip.AddPanel(InspectionPanel(new(run, side, act, index), root.GetViewportRect().Size.Y * RoomHeightFraction, false));
         void Place() => tip.Place(owner.GetGlobalRect(), besideOwner);
         tip.Resized += Place;
         Place();

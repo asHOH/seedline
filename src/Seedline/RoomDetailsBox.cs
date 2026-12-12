@@ -27,6 +27,8 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
         PositionInsideViewport(moved ? GlobalPosition : anchor);
     }
 
+    internal void PlacePinned(Vector2 position) => PositionInsideViewport(moved ? GlobalPosition : position);
+
     private void PositionInsideViewport(Vector2 position)
     {
         var margin = new Vector2(12, 12);

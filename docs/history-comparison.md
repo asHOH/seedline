@@ -32,6 +32,12 @@
 | Rest site | Smith on same card identity, Lift ordinal, or Dig relic. |
 | Act 2–3 Ancient | Other run's chosen relic in that act, even if different. |
 
+## Room inspection
+
+Hover a route node for a preview. Right-click to pin or unpin its details below the route. A shared node pins both rooms together unless one side is already pinned, in which case it fills the empty side. Use the pin or close button on either panel to change just that side. Pinning another room on the same side replaces it.
+
+Drag the panels to move them. While pinned, hovering another node still highlights matches but leaves the panels in place. Left-click controls the entry inventory independently. Back or Escape dismisses pinned panels before closing comparison. The live map keeps its usual hover behavior.
+
 ## Inventories
 
 - Aligned positions show **entry** inventories before room effects (both floor numbers if different). Trailing abandonment checkpoints supply inventories/belt without a map visit. Missing checkpoints stay unknown; unreadable timelines fall back to vanilla final inventory.

@@ -754,8 +754,43 @@ public static partial class Probe
                 await Hover(VisitNode(0, 0, 7), "rest-reward");
                 CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_7", "ffffff", ("Map0_0_6", "67c7d8"));
                 await Hover(VisitNode(0, 1, 1), "reroll");
+                var origin = VisitNode(0, 1, 1);
+                var other = VisitNode(1, 1, 5);
+                Control Pinned(int side) => screen.GetNode<Control>($"PinnedRooms/RoomPanel{side}");
+                string PinnedFloor(int side) => Descendants(Pinned(side).FindChild("RoomHeader", true, false).GetChild(0))
+                    .OfType<Label>().First().Text;
+                var pin = Descendants(Tree.Root).OfType<Button>().Single(b => b.Name == "PinRoom0");
+                Click(pin.GetGlobalRect().GetCenter());
                 Move(new(20, 20)); await Delay(.4);
-                await Screenshot("leave");
+                Check(Pinned(0).IsVisibleInTree(), "visible pin keeps the room open after leaving");
+                Click(VisitNode(0, 0, 7).GetGlobalRect().GetCenter()); await WaitForComparison(screen);
+                var inventoryFloor = (Button)screen.FindChild("InventoryFloor", true, false);
+                Check(inventoryFloor.Text == "8", "left click selects inventory alongside a pin");
+                Click(other.GetGlobalRect().GetCenter(), MouseButton.Right);
+                Move(new(20, 20)); await Delay(.4);
+                Check(PinnedFloor(0) == "19" && PinnedFloor(1) == "23" && inventoryFloor.IsVisibleInTree(),
+                    "separate rooms stay pinned across floors without changing inventory");
+                CheckRoomPanelGap(Pinned(0), Pinned(1));
+                await Screenshot("pinned");
+                await CheckRoomDrag(pinned: true);
+                Move(VisitNode(0, 0, 1).GetGlobalRect().GetCenter()); await Delay(.3);
+                Check(!NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails"), "pins suppress transient previews");
+                Click(VisitNode(1, 1, 1).GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
+                Check(PinnedFloor(0) == "19" && PinnedFloor(1) == "19", "replacing the right pin preserves the left");
+                Click(origin.GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
+                Check(!screen.HasNode("PinnedRooms/RoomPanel0") && PinnedFloor(1) == "19", "right click unpins one side");
+                screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
+                Check(!screen.HasNode("PinnedRooms") && inventoryFloor.IsVisibleInTree(), "Back dismisses pins before comparison");
+                var sharedRoom = VisitNode(0, 0, 7);
+                Click(sharedRoom.GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
+                Check(PinnedFloor(0) == "8" && PinnedFloor(1) == "8", "right-clicking a shared node pins both sides");
+                Click(((Button)Pinned(0).FindChild("PinRoom0", true, false)).GetGlobalRect().GetCenter());
+                await Delay(.3);
+                Check(!screen.HasNode("PinnedRooms/RoomPanel0") && PinnedFloor(1) == "8", "the panel button clears only its own pin");
+                Click(VisitNode(0, 0, 1).GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
+                Check(PinnedFloor(0) == "2" && PinnedFloor(1) == "8", "a different shared node fills only the open side");
+                Move(new(20, 20)); await Screenshot("shared-pins");
+                screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
                 await Finish(history); return;
             }
             if (scenario == "natural-drift")
@@ -1424,7 +1459,7 @@ public static partial class Probe
         Write("passed");
         Tree.Quit();
     }
-    private static async Task CheckRoomDrag()
+    private static async Task CheckRoomDrag(bool pinned = false)
     {
         var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
         var header = Descendants(box).OfType<Control>().First(c => c.Name == "RoomHeader");
@@ -1435,7 +1470,7 @@ public static partial class Probe
         Move(start); await Delay(.2);
         var target = PointerViewport.GuiGetHoveredControl();
         Button(start, true);
-        var delta = new Vector2(64, 48);
+        var delta = new Vector2(64, pinned ? -48 : 48);
         Move(start + delta); await Delay(.3);
         Check(box.IsGrabbed && box.GlobalPosition.DistanceTo(origin + delta) < 1,
             $"room details follow the drag without closing (target {target?.GetPath()}, grabbed {box.IsGrabbed}, start {start}, origin {origin}, now {box.GlobalPosition}, size {box.Size}, view {box.GetViewportRect().Size})");
@@ -1449,7 +1484,7 @@ public static partial class Probe
         Move(start + delta + new Vector2(2, 2)); await Delay(.2);
         Check(box.GlobalPosition.DistanceTo(origin + delta) < 1, "the box stays at its dropped position");
         Move(new(20, 20)); await Delay(.4);
-        Check(!GodotObject.IsInstanceValid(box), "dragged room details dismiss after leaving");
+        Check(GodotObject.IsInstanceValid(box) == pinned, "only pinned rooms stay open after dragging and leaving");
     }
 
     private static void CheckPickerRows(RunPicker picker, int selectedRow)

@@ -13,7 +13,7 @@ Use the existing [history recording format](docs/history-recording.md). Keep pin
   - Exclude fallback observation counters and cards returned by Thieving Hopper before checking for a unique match in both runs. Test collisions, returned cards, rerolls, ambiguous matches and incomplete histories.
 - [x] Use the same card matches for route highlighting and offer links.
   - Include rest-site card rewards while preserving Smith, Lift and Dig highlights. Include direct card grants only when the recorded evidence identifies the corresponding opportunity.
-- [ ] Pin room details independently on each side without changing the selected inventory.
+- [x] Pin room details independently on each side without changing the selected inventory.
   - Right-click a room or use a visible pin button to toggle its pin. Pinning another room on that side replaces it. Left-click still selects or clears the entry inventory.
   - Suppress transient room previews while either side is pinned. Preserve panel dragging and native item inspection. Escape dismisses pinned details before closing comparison.
 - [ ] Jump to the other run's uniquely matching card offer while keeping the origin visible.
