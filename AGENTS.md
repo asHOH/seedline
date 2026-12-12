@@ -2,9 +2,18 @@
 
 ## Workflow
 
-- English is authoritative except Workshop pages (Chinese); edit only authoritative docs unless preparing a release. Keep player-facing docs and release notes free of technical details.
 - For comparison UI changes, leave one manual inspection window running via the [inspection launcher](tests/comparison-fixtures/README.md#manual-inspection-window) (`zhs`, selectors closed unless requested).
 - **Releases** ([workflow](docs/releasing.md)): "Prepare a release commit" = update docs/versions without committing; "Publish" = commit, push, tag, GitHub release, and Workshop submission.
+
+## Documentation
+
+English is authoritative except Workshop pages (Chinese). Edit only authoritative docs unless preparing a release. Keep player-facing docs and release notes free of technical details.
+
+- [PLAN.md](PLAN.md) tracks upcoming work and priorities. Remove shipped items when preparing a release.
+- [Gameplay design](design/DESIGN.md) defines gameplay rules and their rationale.
+- [Run comparison](docs/history-comparison.md) describes current comparison behavior. [History recording](docs/history-recording.md) defines the saved data and recording rules.
+- [README](README.md) covers setup and everyday use. [Workshop descriptions](workshop/descriptions/) cover public features, limitations and announced plans.
+- [Release notes](docs/releases/) summarize changes by version. Follow the [release workflow](docs/releasing.md) for translations and Workshop notes.
 
 ## Design
 
