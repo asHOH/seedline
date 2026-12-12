@@ -8,7 +8,7 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 Use the existing [history recording format](docs/history-recording.md). Keep pinning and navigation on the run comparison screen. Leave live map behavior unchanged.
 
-- [ ] Track offer matches, individual draw matches and outcome equality separately.
+- [x] Track offer matches, individual draw matches and outcome equality separately.
   - Follow the [card offer address rules](design/DESIGN.md#reward-offer-addresses), including the first entry's original address for offers built from individual draws. A matching extra card from Lasting Candy cannot establish a match between its parent offers.
   - Exclude fallback observation counters and cards returned by Thieving Hopper before checking for a unique match in both runs. Test collisions, returned cards, rerolls, ambiguous matches and incomplete histories.
 - [ ] Use the same card matches for route highlighting and offer links.
