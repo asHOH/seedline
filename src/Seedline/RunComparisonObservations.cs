@@ -213,7 +213,7 @@ internal sealed partial class RunComparisonScreen
         overlay.AddChild(toggle);
         var grid = hpCell.GetParent<GridContainer>();
         var hearts = grid.GetChildren().OfType<HBoxContainer>().SelectMany(metric => metric.GetChildren())
-            .OfType<TextureRect>().Where(icon => icon.Name == "Heart").ToArray();
+            .OfType<Control>().Where(icon => icon.Name == "Heart").ToArray();
         void Align()
         {
             var first = hearts[0].GetGlobalRect().GetCenter();

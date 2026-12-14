@@ -1698,7 +1698,7 @@ public static partial class Probe
         var toggle = Descendants(room).OfType<Button>().Single(c => c.Name == "HpHistoryToggle");
         Check(toggle.GetThemeStylebox("hover") is StyleBoxEmpty && Descendants(room).Single(n => n.Name == "RoomVitals").IsAncestorOf(toggle),
             "turn disclosure is in the vitals grid and has no opaque hover fill");
-        var hearts = Descendants(vitals).OfType<TextureRect>().Where(t => t.AccessibilityName == "HP").ToArray();
+        var hearts = Descendants(vitals).OfType<TextureProgressBar>().Where(t => t.AccessibilityName == "HP").ToArray();
         Check(hearts.Length == 2 && toggle.Size.X >= 40 && toggle.GetGlobalRect().GetCenter().DistanceTo(
             (hearts[0].GetGlobalRect().GetCenter() + hearts[1].GetGlobalRect().GetCenter()) / 2) < 1,
             "the enlarged HP disclosure is centered between both hearts");
@@ -1853,6 +1853,7 @@ public static partial class Probe
         string[] HpRow(int row) => Descendants(vitals.GetChild(row * vitals.Columns)).OfType<Label>().Select(l => l.Text).Where(s => s != "").ToArray();
         Check(HpRow(0).SequenceEqual(["63", "/", "80"]) && HpRow(1).SequenceEqual(["−65", "+2"]) && HpRow(2).SequenceEqual(["0"]),
             "the A9 death preserves Blood Vial healing and the zero-HP exit");
+        CheckHeart(Descendants(vitals.GetChild(2 * vitals.Columns)).OfType<TextureProgressBar>().Single(), 0, 80);
     }
 
     private static async Task BootsCompass(Control screen, string[] files)
@@ -2105,10 +2106,14 @@ public static partial class Probe
             var exitGold = !goldMoved && hpMoved ? "" : stats["current_gold"]!.ToString();
             Check(Values(cells[^2]) == exitHp && Values(cells[^1]) == exitGold,
                 $"floor {floor} shows the saved exit values without repeating an unchanged stat beside a changed one");
-            Check(Descendants(cells[^2]).OfType<TextureRect>().Any(t => t.Name == "Heart") == (exitHp != ""),
+            var exitHeart = Descendants(cells[^2]).OfType<TextureProgressBar>().SingleOrDefault();
+            Check((exitHeart != null) == (exitHp != ""),
                 $"floor {floor} shows the exit heart only with a changed HP total or a standalone total");
+            if (exitHeart != null)
+                CheckHeart(exitHeart, int.Parse(finalHp[0]), int.Parse(finalHp[1]));
             if (cells.Length == 6)
             {
+                CheckHeart(Descendants(cells[0]).OfType<TextureProgressBar>().Single(), int.Parse(entryHp[0]), int.Parse(entryHp[1]));
                 Check(!Descendants(cells[2]).OfType<Label>().Any(l => l.Text == "0"), "zero HP variation is omitted");
                 var previous = acts.SelectMany(a => a!.AsArray()).Take(floor - 1).LastOrDefault()?["player_stats"]?[0];
                 if (previous != null)
@@ -2175,10 +2180,36 @@ public static partial class Probe
             "the trash icon has equal right and bottom margins inside the frame");
     }
 
+    private static void CheckHeart(TextureProgressBar heart, int hp, int maxHp)
+    {
+        var width = heart.Size.X;
+        var sized = maxHp switch
+        {
+            < 62 => width < 18,
+            62 => Mathf.IsEqualApprox(width, 18),
+            80 => Mathf.RoundToInt(width) == 25,
+            89 => Mathf.IsEqualApprox(width, 28),
+            > 89 => width > 28,
+            _ => width is > 18 and < 28
+        };
+        var slot = heart.GetParent<Control>();
+        var background = heart.GetChild<TextureRect>(0);
+        var sprite = GD.Load<AtlasTexture>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_heart.tres");
+        Check(background.ShowBehindParent && background.Texture is AtlasTexture full && full.Region == sprite.Region &&
+            background.GetGlobalRect().End.X <= slot.GetParent().GetChild<Control>(1).GlobalPosition.X,
+            $"the {maxHp} max HP heart keeps the full shadow clear of the numbers");
+        Check(heart.MaxValue == maxHp && heart.Value == Math.Clamp(hp, 0, maxHp) &&
+            heart.FillMode == (int)TextureProgressBar.FillModeEnum.BottomToTop &&
+            heart.TextureProgress != null && sized && slot.Size.X == 28 &&
+            heart.GetGlobalRect().GetCenter().DistanceTo(slot.GetGlobalRect().GetCenter()) < 1,
+            $"the {hp}/{maxHp} heart fills from the bottom at {width:F2}px in a fixed-width slot");
+    }
+
     private static void CheckCompactHp(Control panel, bool maxOnly)
     {
-        var totals = Descendants(panel).OfType<TextureRect>().Where(t => t.AccessibilityName == "HP")
+        var totals = Descendants(panel).OfType<Control>().Where(t => t.Name == "Heart")
             .Select(t => t.GetParent().GetChild(1).GetChildren().OfType<Label>().ToArray()).ToArray();
+        var hearts = Descendants(panel).OfType<TextureProgressBar>().Where(t => t.AccessibilityName == "HP").ToArray();
         var reason = maxOnly ? "Max HP gained" : "Damage";
         var changes = Descendants(panel).OfType<Label>().First(l => l.AccessibilityName == reason).GetParent<Control>();
         var column = maxOnly ? 2 : 0;
@@ -2189,6 +2220,10 @@ public static partial class Probe
             $"{reason} centers under its column while the entry and exit totals still align on the right");
         Check(totals[1][1].Text == "" && totals[1][maxOnly ? 0 : 2].Text == "" && totals[1][maxOnly ? 2 : 0].Text != "",
             $"{reason} alone shows only the changed exit value in its column without a slash");
+        CheckHeart(hearts[0], int.Parse(totals[0][0].Text), int.Parse(totals[0][2].Text));
+        CheckHeart(hearts[1], int.Parse(totals[maxOnly ? 0 : 1][0].Text), int.Parse(totals[maxOnly ? 1 : 0][2].Text));
+        Check(hearts[1].Ratio != hearts[0].Ratio && (maxOnly ? hearts[1].Size.X > hearts[0].Size.X : hearts[1].Size.X == hearts[0].Size.X),
+            $"{reason} changes the fill and only max HP changes the heart size");
     }
 
     private static void CheckSavedInventoryVisuals(string file)
@@ -2261,13 +2296,18 @@ public static partial class Probe
         int shopIndex = (int)shop["at"]![1]!;
         var shopStats = history.MapPointHistory[0][shopIndex].GetEntry(history.Players[0].Id);
         shopStats.DamageTaken = shopStats.HpHealed = 0;
-        shopStats.CurrentHp = history.MapPointHistory[0][shopIndex - 1].GetEntry(history.Players[0].Id).CurrentHp;
+        var beforeShop = history.MapPointHistory[0][shopIndex - 1].GetEntry(history.Players[0].Id);
+        beforeShop.MaxHp = 47;
+        shopStats.CurrentHp = beforeShop.CurrentHp = 35;
         shopStats.MaxHpLost = 10;
-        shopStats.MaxHpGained = 20;
-        shopStats.MaxHp = history.MapPointHistory[0][shopIndex - 1].GetEntry(history.Players[0].Id).MaxHp + 10;
+        shopStats.MaxHpGained = 112;
+        shopStats.MaxHp = 149;
         panel = RunComparisonScreen.RoomPanel(run, 0, 0, shopIndex, 960);
-        screen.AddChild(panel); await Delay(.3);
+        screen.AddChild(panel);
+        panel.Position = new(24, 120);
+        await Delay(.3);
         CheckCompactHp(panel, maxOnly: true);
+        await Screenshot("heart-size-range");
         var stockCells = Descendants(panel).OfType<PanelContainer>().Where(c => c.HasMeta("outcome")).ToArray();
         Check(stockCells.Count(c => c.GetMeta("outcome").AsString() == "bought") == bought &&
             stockCells.All(c => !c.AccessibilityName.Contains("failed")), "failed attempts neither mark stock nor hide a successful purchase");

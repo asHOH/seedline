@@ -383,6 +383,61 @@ internal sealed partial class RunComparisonScreen
         finally { view.QueueFree(); }
     }
 
+    private static readonly Lazy<(AtlasTexture Full, AtlasTexture Fill)> HeartTextures = new(() =>
+    {
+        var sprite = GD.Load<AtlasTexture>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_heart.tres");
+        // The 93×77 sprite includes a drop shadow. Only the 86×69 red face measures HP.
+        var full = new AtlasTexture { Atlas = sprite.Atlas, Region = sprite.Region };
+        var fill = new AtlasTexture { Atlas = sprite.Atlas, Region = sprite.Region.GrowIndividual(0, -1, -7, -7) };
+        return (full, fill);
+    });
+
+    private static Control RoomHeart(int hp, int maxHp)
+    {
+        var (full, fill) = HeartTextures.Value;
+        var slot = new Control
+        {
+            Name = "Heart",
+            CustomMinimumSize = new(28, 28),
+            MouseFilter = Control.MouseFilterEnum.Pass
+        };
+        // Room max HP, p5–p95, weighting each of 190,686 standard solo v0.111.0 runs equally.
+        // Taper outside that interval. The largest face and shadow still fit before the digits.
+        float width = maxHp switch
+        {
+            < 62 => 18 - 6f * (62f - maxHp) / (30 + (62f - maxHp)),
+            > 89 => 28 + 4f * (maxHp - 89f) / (20 + (maxHp - 89f)),
+            _ => Mathf.Remap(maxHp, 62, 89, 18, 28)
+        };
+        var scale = width / fill.GetWidth();
+        var heart = new TextureProgressBar
+        {
+            AccessibilityName = Comparison("HP"),
+            Size = fill.GetSize() * scale,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            NinePatchStretch = true,
+            TextureProgress = fill,
+            FillMode = (int)TextureProgressBar.FillModeEnum.BottomToTop,
+            MaxValue = Math.Max(1, maxHp),
+            Value = hp,
+            Modulate = ImageTint
+        };
+        slot.AddChild(heart);
+        heart.SetAnchorsPreset(Control.LayoutPreset.Center);
+        heart.Position = (slot.Size - heart.Size) / 2;
+        heart.AddChild(new TextureRect
+        {
+            Texture = full,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            Size = full.GetSize() * scale,
+            Position = (full.Region.Position - fill.Region.Position) * scale,
+            ShowBehindParent = true,
+            SelfModulate = new Color(.48f, .68f, .8f),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        });
+        return slot;
+    }
+
     private static MarginContainer? RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats,
         PlayerMapPointHistoryEntry? previous, int ascension, MapPointHistoryEntry point, ILookup<bool, Control> checkpoints, HBoxContainer? potionChanges)
     {
@@ -456,9 +511,8 @@ internal sealed partial class RunComparisonScreen
             if (current.HasValue || max.HasValue)
             {
                 var hpMetric = Row(5);
-                hpMetric.AddChild(Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_heart.tres"), Comparison("HP")));
-                hpMetric.GetChild<TextureRect>(0).Name = "Heart";
-                hpMetric.GetChild<TextureRect>(0).SelfModulate = ImageTint;
+                // Exit labels omit unchanged values, but the heart needs both.
+                hpMetric.AddChild(RoomHeart(current ?? stats.CurrentHp, max ?? stats.MaxHp));
                 var parts = Row(0);
                 hpMetric.AddChild(parts);
                 HpParts(parts, HpText(current?.ToString() ?? ""), Text(current.HasValue && max.HasValue ? "/" : "", 14, HpSeparatorGray),
