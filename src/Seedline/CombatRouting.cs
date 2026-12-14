@@ -38,10 +38,8 @@ internal static class CombatRouting
     internal sealed class Choice
     {
         private readonly CardModel[][] groups;
-        private readonly string operation;
-        internal Choice(IEnumerable<CardModel> eligible, string operation)
+        internal Choice(IEnumerable<CardModel> eligible)
         {
-            this.operation = operation;
             var classes = new List<List<CardModel>>();
             var byIdentity = new Dictionary<ModelId, List<List<CardModel>>>();
             var ranks = new Dictionary<CardModel, FrozenCardOrder>();
@@ -71,7 +69,7 @@ internal static class CombatRouting
             groups = classes.Select(g => g.ToArray()).ToArray();
         }
 
-        internal void Commit(IReadOnlyCollection<CardModel> clicked)
+        internal void Commit(IReadOnlyCollection<CardModel> clicked, string operation)
         {
             if (clicked.Count == 0) return;
             var selected = clicked.ToHashSet();
@@ -93,11 +91,12 @@ internal static class CombatRouting
         }
     }
 
-    internal static string Operation(AbstractModel model) => model.GetType().Name switch
+    internal static string Operation(AbstractModel model, CardType? selectedType = null) => model.GetType().Name switch
     {
         "DecisionsDecisions" => "play",
+        "TheHermit" => selectedType == CardType.Curse ? "exhaust" : "discard",
         "Acrobatics" or "DaggerThrow" or "GamblersBrew" or "GamblingChip" or "HiddenDaggers" or
-            "Prepared" or "Survivor" or "TheHermit" or "ToolsOfTheTradePower" => "discard",
+            "Prepared" or "Survivor" or "ToolsOfTheTradePower" => "discard",
         "Ashwater" or "Brand" or "BurningPact" or "Cleanse" or "Purity" or "Scavenge" or
             "ToastyMittens" or "TrueGrit" or "TyrannyPower" => "exhaust",
         "Dredge" or "DropletOfPrecognition" or "ForegoneConclusionPower" or "Graveblast" or
@@ -111,16 +110,17 @@ internal static class CombatRouting
     private static bool RouteChoices(Player player) => !CombatCards.UseVanilla(player) &&
         RunManager.Instance.CardSelectorStack.GetSelector(player)?.GetType().Name != "VakuuCardSelector";
 
-    private static async Task<IEnumerable<CardModel>> Complete(Task<IEnumerable<CardModel>> task, Choice? choice)
+    private static async Task<IEnumerable<CardModel>> Complete(Task<IEnumerable<CardModel>> task, Choice choice, AbstractModel source)
     {
         var clicked = (await task).ToArray();
-        choice?.Commit(clicked);
+        if (clicked.Length > 0)
+            choice.Commit(clicked, Operation(source, clicked[0].Type));
         return clicked;
     }
     private static async Task<CardModel?> CompleteOne(Task<CardModel?> task, Choice? choice)
     {
         var clicked = await task;
-        if (clicked != null) choice?.Commit([clicked]);
+        if (clicked != null) choice?.Commit([clicked], "upgrade");
         return clicked;
     }
 
@@ -135,15 +135,19 @@ internal static class CombatRouting
     private static class HandChoice
     {
         private static void Prefix(Player player, Func<CardModel, bool>? filter, AbstractModel? source, out Choice? __state) =>
-            __state = source != null && RouteChoices(player) ? new(player.PlayerCombatState!.Hand.Cards.Where(c => filter?.Invoke(c) ?? true), Operation(source)) : null;
-        private static void Postfix(Choice? __state, ref Task<IEnumerable<CardModel>> __result) => __result = Complete(__result, __state);
+            __state = source != null && RouteChoices(player) ? new(player.PlayerCombatState!.Hand.Cards.Where(c => filter?.Invoke(c) ?? true)) : null;
+        private static void Postfix(AbstractModel? source, Choice? __state, ref Task<IEnumerable<CardModel>> __result)
+        {
+            if (__state != null && source != null)
+                __result = Complete(__result, __state, source);
+        }
     }
 
     [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromHandForUpgrade))]
     private static class UpgradeChoice
     {
         private static void Prefix(Player player, out Choice? __state) =>
-            __state = RouteChoices(player) ? new(player.PlayerCombatState!.Hand.Cards.Where(c => c.IsUpgradable), "upgrade") : null;
+            __state = RouteChoices(player) ? new(player.PlayerCombatState!.Hand.Cards.Where(c => c.IsUpgradable)) : null;
         private static void Postfix(Choice? __state, ref Task<CardModel?> __result) => __result = CompleteOne(__result, __state);
     }
 
@@ -151,7 +155,7 @@ internal static class CombatRouting
     internal sealed class PileSelection(string operation, CardModel[] pileOrder)
     {
         private Choice? presented;
-        internal void Present(IEnumerable<CardModel> shown) => presented = new(shown, operation);
+        internal void Present(IEnumerable<CardModel> shown) => presented = new(shown);
         internal Task<IEnumerable<CardModel>> SelectGrid(NCombatPileCardSelectScreen screen)
         {
             Present(screen.GetNode<NCardGrid>("%CardGrid").SortedCards);
@@ -161,7 +165,7 @@ internal static class CombatRouting
         {
             var clicked = (await task).ToArray();
             if (clicked.Length > 0)
-                (presented ?? new Choice(pileOrder, operation)).Commit(clicked);
+                (presented ?? new Choice(pileOrder)).Commit(clicked, operation);
             return clicked;
         }
     }
@@ -264,7 +268,7 @@ internal static class CombatRouting
             if (CombatCards.UseVanilla(card.Owner)) return;
             // The action has validated play/target; capture equivalence before spending changes costs.
             var eligible = card.Owner.PlayerCombatState!.Hand.Cards.Where(c => c.CanPlay(out _, out _)).ToArray();
-            new Choice(eligible, "play").Commit([card]);
+            new Choice(eligible).Commit([card], "play");
         }
     }
 

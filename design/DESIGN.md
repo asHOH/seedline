@@ -455,7 +455,7 @@ Retain Thieving Hopper's stolen-card entry until recovery, then replace it with 
 
 Use [card keys](#card-keys) for:
 
-- Other starting Basics.
+- Starting Basics, including Replay-promoted Strikes and Defends.
 - New reward cards, including supplementary cards and bundles.
 - Cards purchased from initial shop stock or Courier restocks.
 - [Transformations and direct additions](#permanent-transformations-and-direct-card-additions) with shared generation entries, allowing only unfiltered, rarity-only or transformation-filter-only generation.
@@ -543,6 +543,8 @@ Sharing the removal scope aligns surviving originals after [input retirement](#o
 Use [routing](#routing) for each player selection of an existing combat card. Only copies available for that choice participate. Follow [combat-card selection state](#combat-card-selection-state).
 
 Partition routing clocks by card identity. Play, discard, exhaust, retrieval into hand, upgrade, enchantment and transformation each share one routing scope across granting sources. Other choices use the choice purpose and granting source as their scope, including Thinking Ahead's return to the top of the draw pile.
+
+Use the operation performed directly on the selected card. The Hermit uses exhaust for Curses and discard otherwise.
 
 Use [card processing order](#card-processing-order)'s state comparisons for equivalence, excluding origin rank; include consequential pending effects on particular copies.
 

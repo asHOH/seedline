@@ -232,7 +232,7 @@ public static partial class Checks
             var returnRoute = routingScope.For("combat routing", "return check", returning.Id.Entry);
             routingScope.Selection.Get(routingScope.Seed, returnRoute, CombatCards.Info(returning).Key).Remaining = 0.25;
             routingScope.Selection.Get(routingScope.Seed, returnRoute, CombatCards.Info(idle).Key).Remaining = 1;
-            new CombatRouting.Choice([returning, idle], "return check").Commit([idle]);
+            new CombatRouting.Choice([returning, idle]).Commit([idle], "return check");
             Assert(CardOrder.CombatEquivalent(returning, idle), "routing transfers resolved return history without resurrecting a pending draw");
             Played(returning);
             Assert(!CardOrder.CombatEquivalent(returning, idle), "replaying a returned card makes the following hand-draw return pending again");

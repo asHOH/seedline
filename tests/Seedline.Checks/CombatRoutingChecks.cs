@@ -203,8 +203,49 @@ public static partial class Checks
         }
         await CheckCombatPlayRouting();
         await CheckPendingCombatRouting();
+        await CheckHermitRouting();
         await CheckFlorescenceRouting();
         await CheckWahKiRouting();
+    }
+
+    private static async Task CheckHermitRouting()
+    {
+        foreach (var curse in new[] { true, false })
+        {
+            var run = StartGoldRun();
+            var player = run.Players[0];
+            var combat = CombatFixture.CreateActiveCombat(run);
+            var pcs = player.PlayerCombatState!;
+            CardModel[] injuries = [combat.CreateCard<Injury>(player), combat.CreateCard<Injury>(player)];
+            CardModel[] strikes = [combat.CreateCard<StrikeIronclad>(player), combat.CreateCard<StrikeIronclad>(player)];
+            foreach (var card in injuries.Concat(strikes)) pcs.Hand.AddInternal(card);
+
+            var copies = curse ? injuries : strikes;
+            var scope = CombatStateScope.Require(combat);
+            var discard = scope.For("combat routing", "discard", copies[0].Id.Entry);
+            var exhaust = scope.For("combat routing", "exhaust", copies[0].Id.Entry);
+            var keys = copies.Select(c => CombatCards.Info(c).Key).ToArray();
+            // Make the clocks prefer opposite copies and click the loser of the intended operation.
+            for (var i = 0; i < keys.Length; i++)
+            {
+                scope.Selection.Get(scope.Seed, discard, keys[i]).Remaining = i + 1;
+                scope.Selection.Get(scope.Seed, exhaust, keys[i]).Remaining = 2 - i;
+            }
+            var operation = curse ? exhaust : discard;
+            var predicted = scope.Selection.Copy();
+            var key = predicted.Select(scope.Seed, operation, keys, 1).Single();
+            predicted.Renew(scope.Seed, operation, key);
+            var clicked = copies[curse ? 0 : 1];
+            var selector = new TestCardSelector();
+            selector.PrepareToSelect([clicked]);
+            using (CardSelectorStack.SetTestSelector(selector))
+                await CardCmd.AutoPlay(new ThrowingPlayerChoiceContext(), combat.CreateCard<TheHermit>(player), null);
+
+            Assert(clicked.Pile == (curse ? pcs.ExhaustPile : pcs.DiscardPile) && CombatCards.Info(clicked).Key == key &&
+                JsonSerializer.Serialize(scope.Selection) == JsonSerializer.Serialize(predicted),
+                $"The Hermit routes {clicked.Id.Entry} through the {(curse ? "exhaust" : "discard")} clocks only");
+            RunManager.Instance.CleanUp();
+        }
     }
 
     private static async Task CheckFlorescenceRouting()
