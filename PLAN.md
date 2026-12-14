@@ -16,7 +16,13 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 - [ ] Extend route highlighting to relics and potions when recorded draws identify a unique match across floors.
 - [ ] Explain more reward differences by extending [history recording](docs/history-recording.md) where needed. Keep older histories readable and mark missing evidence as unknown.
 - [ ] Verify [RitsuLib compatibility](docs/compatibility.md#ritsulib-and-modded-characters) on StS2 v0.115.0 in both load orders.
-- [ ] Verify native macOS gameplay on Apple Silicon and Intel.
+
+## Awaiting external verification
+
+These checks require hardware or environments unavailable to the maintainer. Community verification is welcome.
+
+- [ ] Verify native macOS gameplay on Apple Silicon.
+- [ ] Verify native macOS gameplay on Intel.
 - [ ] Verify that a Seedline run can resume on another device after live Steam Cloud sync.
 
 ## Exploring
