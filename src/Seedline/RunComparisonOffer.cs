@@ -2,9 +2,31 @@ using System.Text.Json.Nodes;
 
 namespace Seedline;
 
-// Read one item's recorded outcome, not the last action on the offer as a whole.
+// Interpret original records so room panels and cross-run lookups share offer identity.
 internal static class RunComparisonOffer
 {
+    internal static int? RerollParent(JsonArray offers, int index)
+    {
+        if (offers[index]?["parent"] is not JsonObject parent || parent["item"] != null ||
+            parent["offer"] is not JsonValue value || !value.TryGetValue<int>(out var previous) ||
+            previous < 0 || previous >= index || (string?)offers[previous]?["state"] != "rerolled") return null;
+        return previous;
+    }
+
+    internal static JsonObject[] AtPoint(JsonObject? records, int act, int point)
+    {
+        if (records?["offers"] is not JsonArray offers) return [];
+        // A reroll may have been recorded after other rewards on the same screen.
+        int ChainStart(int i)
+        {
+            while (RerollParent(offers, i) is int previous) i = previous;
+            return i;
+        }
+        return Enumerable.Range(0, offers.Count)
+            .Where(i => offers[i]?["at"] is JsonArray at && (int)at[0]! == act && (int)at[1]! == point)
+            .OrderBy(ChainStart).Select(i => offers[i]!.AsObject()).ToArray();
+    }
+
     internal static bool IsReturnedCard(JsonObject offer) => (string?)offer["source"] == "POWER.SWIPE_POWER";
 
     internal readonly record struct ItemOutcome(string State, int? AcquisitionOrder, int? Paid)

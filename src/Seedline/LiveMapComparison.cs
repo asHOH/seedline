@@ -320,7 +320,7 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
-    private static LiveRoomMatch LiveRooms(RunState run, JsonObject? records, int act)
+    private static RoomComparison LiveRooms(RunState run, JsonObject? records, int act)
     {
         var prior = run.MapPointHistory.Take(act).ToArray();
         var firstFloor = prior.Sum(a => a.Count) + 1;
@@ -362,7 +362,8 @@ internal sealed partial class LiveMapComparison : Control
         }
         if (partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id || act >= partner.History.MapPointHistory.Count) return;
         var partnerPoints = partner.History.MapPointHistory[act];
-        LiveRoomMatch? currentRooms = null, partnerRooms = null;
+        var records = RunCheckpoints.Require(run).Comparison.Records;
+        var pair = new RunComparisonPair(new(records, n => LiveRooms(run, records, n)), partner.ComparisonSide());
         var golden = RunComparisonData.GoldenCompassAct(partner.Json) == act;
         var liveGolden = run.Map is GoldenPathActMap || run.Map is SavedActMap &&
             run.Players[0].Relics.Any(r => r.Id.Entry == "GOLDEN_COMPASS" && GameModels.Property<int>(r, "GoldenPathAct") == act);
@@ -468,9 +469,7 @@ internal sealed partial class LiveMapComparison : Control
             visits[target] = (liveIndex, i);
             var connect = ink.Marks.LastOrDefault()?.Index == i - 1 &&
                 (detached || jump || node != null && previous?.Point.Children.Contains(node.Point) == true);
-            var match = liveIndex >= 0 &&
-                (currentRooms ??= LiveRooms(run, RunCheckpoints.Require(run).Comparison.Records, act))
-                    .Matches(liveIndex, partnerRooms ??= LiveRoomMatch.FromHistory(partner.Json, partner.Records, act), i);
+            var match = liveIndex >= 0 && pair.CompareVisit(act, liveIndex, i) == VisitAgreement.Match;
             ink.Marks.Add(new(i, target, art, radius, jump, connect, match));
             previous = node;
         }

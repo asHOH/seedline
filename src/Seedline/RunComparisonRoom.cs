@@ -138,18 +138,7 @@ internal sealed partial class RunComparisonScreen
         var stats = point.GetEntry(run.PlayerId);
         var floor = run.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1;
         var records = run.Records;
-        var allOffers = records?["offers"] as JsonArray ?? [];
-        // A reroll may have been recorded after other rewards on the same screen.
-        int ChainStart(int i)
-        {
-            while (allOffers[i]?["parent"] is JsonObject parent && parent["item"] == null &&
-                (int)parent["offer"]! is var previous && previous >= 0 && previous < i && (string?)allOffers[previous]?["state"] == "rerolled")
-                i = previous;
-            return i;
-        }
-        var offers = Enumerable.Range(0, allOffers.Count)
-            .Where(i => allOffers[i]?["at"] is JsonArray at && (int)at[0]! == act && (int)at[1]! == index)
-            .OrderBy(ChainStart).Select(i => allOffers[i]!.AsObject()).ToArray();
+        var offers = RunComparisonOffer.AtPoint(records, act, index);
         var shop = offers.Any(RunComparisonOffer.IsStock);
         var color = side == 0 ? Gold : Blue;
         var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, persistent ? .98f : sideTitle == null ? .7f : .85f);

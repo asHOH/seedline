@@ -45,6 +45,7 @@ internal sealed partial class RunComparisonScreen
         internal Player InventoryOwner => inventoryOwner ??= CreateOwner(history.Players[0].Character, history.Players[0].Id);
         private RoomRun? room;
         internal RoomRun Room => room ??= RoomRun.FromHistory(history, Records);
+        internal RunComparisonPair.Side ComparisonSide() => RunComparisonPair.Side.History(Json, Records);
         private SerializableCard[]? finalDeck;
         private SerializableRelic[]? finalRelics;
         private Dictionary<(string Relic, int Floor), int>? ancientActs;
@@ -144,6 +145,7 @@ internal sealed partial class RunComparisonScreen
     private readonly List<ItemNode> items = [];
     private sealed record SelectedRoom(int Act, int Slot, int? FloorA, int? FloorB);
     private SelectedRoom? selectedRoom;
+    private RunComparisonPair? pair;
     private readonly RouteSelectionFrame selectionFrame = new() { Name = "RouteSelection", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
     private VBoxContainer body = null!;
     private readonly ScrollContainer scroll = new()
@@ -412,6 +414,7 @@ internal sealed partial class RunComparisonScreen
     {
         work.Routes = work.Inventory = null;
         selectedRoom = null;
+        pair = null;
         selectionFrame.Clear();
         ClearPins();
         NHoverTipSet.Clear();
@@ -474,7 +477,8 @@ internal sealed partial class RunComparisonScreen
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
             .Select(act => RunComparisonData.RouteColumns(leftJson, rightJson, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
-        var rewardMatches = b == null ? null : new RewardCorrespondence(a.Records, b.Records);
+        if (b != null) pair = new(a.ComparisonSide(), b.ComparisonSide());
+        var rewardMatches = pair?.Rewards;
         var matches = new[] { RunComparisonData.HoverMatches(a.Json, rewardMatches, a.Records),
             b == null ? null : RunComparisonData.HoverMatches(b.Json, rewardMatches, b.Records) };
         yield return null;

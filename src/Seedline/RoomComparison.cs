@@ -3,8 +3,11 @@ using System.Text.Json.Nodes;
 
 namespace Seedline;
 
-// The map has already established that these are corresponding, visited nodes.
-internal sealed class LiveRoomMatch
+internal enum VisitAgreement { InsufficientEvidence, Match, Different }
+
+// The caller chooses corresponding visits. Whole-visit agreement requires both exits.
+// Individual offers can still be compared independently on an incomplete visit.
+internal sealed class RoomComparison
 {
     private sealed record Room(JsonArray Encounters, JsonObject Decisions, JsonObject Belt, JsonArray Menus, JsonArray Offers);
     private readonly int act;
@@ -18,7 +21,7 @@ internal sealed class LiveRoomMatch
     private ILookup<int, JsonObject>? roomFights;
     private Dictionary<int, (JsonArray First, JsonArray Last)>? entryBelts;
 
-    internal LiveRoomMatch(int act, int ascension, int firstFloor, JsonNode? previousPoint, JsonArray points, JsonObject? data)
+    internal RoomComparison(int act, int ascension, int firstFloor, JsonNode? previousPoint, JsonArray points, JsonObject? data)
     {
         this.act = act;
         this.ascension = ascension;
@@ -28,26 +31,28 @@ internal sealed class LiveRoomMatch
         this.data = data;
     }
 
-    internal static LiveRoomMatch FromHistory(JsonObject run, JsonObject? data, int act)
+    internal static RoomComparison FromHistory(JsonObject run, JsonObject? data, int act)
     {
         var acts = run["map_point_history"]!.AsArray();
+        var points = acts.ElementAtOrDefault(act) as JsonArray ?? [];
         var prior = acts.Take(act).Cast<JsonArray>().ToArray();
         var firstFloor = prior.Sum(points => points.Count) + 1;
         var previous = prior.LastOrDefault(points => points.Count > 0)?.Last();
-        return new(act, (int)run["ascension"]!, firstFloor, previous, acts[act]!.AsArray(), data);
+        return new(act, (int)run["ascension"]!, firstFloor, previous, points, data);
     }
 
-    internal bool Matches(int index, LiveRoomMatch other, int otherIndex)
+    internal VisitAgreement Compare(int index, RoomComparison other, int otherIndex)
     {
         // Saved comparison history is optional JSON, not a validated live checkpoint.
         try
         {
             var a = Read(index);
-            return a != null && other.Read(otherIndex) is { } b && MatchesRecordedRooms(a, b);
+            if (a == null || other.Read(otherIndex) is not { } b) return VisitAgreement.InsufficientEvidence;
+            return MatchesRecordedRooms(a, b) ? VisitAgreement.Match : VisitAgreement.Different;
         }
         catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException or
             ArgumentException or NullReferenceException or FormatException or OverflowException)
-        { return false; }
+        { return VisitAgreement.InsufficientEvidence; }
     }
 
     private static bool MatchesRecordedRooms(Room a, Room b)

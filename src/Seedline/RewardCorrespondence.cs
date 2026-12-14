@@ -6,10 +6,14 @@ namespace Seedline;
 // One selected pair. Keys are the actual records used by the room panels, never display indices.
 internal sealed class RewardCorrespondence
 {
-    internal sealed record Offer(JsonObject Record, int Act, int Point);
+    internal sealed record Offer(JsonObject Record, int Act, int Point, int Index);
+    internal enum Outcome { InsufficientEvidence, Match, UnexplainedDifference, ExplainedDifference }
+    internal readonly record struct CardComparison(Outcome Result, Offer? EarlierReroll = null);
+    internal sealed record Position(string Sequence, long Index);
     internal sealed record Draw(Offer Offer, JsonObject Item);
     internal sealed record Match<T>(T Other, bool SameOutcome);
 
+    private readonly Recorded a, b;
     private readonly Dictionary<JsonObject, Match<Offer>> offers = [];
     private readonly Dictionary<JsonObject, Match<Draw>> draws = [];
     internal Match<Offer>? CardOffer(JsonObject offer) => offers.GetValueOrDefault(offer);
@@ -17,17 +21,12 @@ internal sealed class RewardCorrespondence
 
     internal RewardCorrespondence(JsonObject? left, JsonObject? right)
     {
-        var a = Index(left);
-        var b = Index(right);
+        a = Index(left);
+        b = Index(right);
         foreach (var (key, x) in a.Offers)
         {
             if (x == null || b.Offers.GetValueOrDefault(key) is not { } y) continue;
-            // Compare the options as offered. Different picks or a reroll do not change this result.
-            var first = x.Record["items"]!.AsArray();
-            var second = y.Record["items"]!.AsArray();
-            var same = JsonNode.DeepEquals(x.Record["bundles"], y.Record["bundles"]) &&
-                first.Count == second.Count && first.Zip(second).All(pair =>
-                    JsonNode.DeepEquals(pair.First!["value"], pair.Second!["value"]));
+            var same = SameCards(x.Record, y.Record);
             offers[x.Record] = new(y, same);
             offers[y.Record] = new(x, same);
         }
@@ -40,8 +39,72 @@ internal sealed class RewardCorrespondence
         }
     }
 
+    // The caller selects two offers (e.g. in corresponding rooms). This is independent
+    // of whether both rooms have exit checkpoints and of what the player chose.
+    internal CardComparison CompareCards(JsonObject? left, JsonObject? right)
+    {
+        if (a.Unique(left) is not { } x || b.Unique(right) is not { } y)
+            return new(Outcome.InsufficientEvidence);
+        if (SameCards(x.Record, y.Record)) return new(Outcome.Match);
+        var reroll = EarlierReplacement(a, x, y) ?? EarlierReplacement(b, y, x);
+        return reroll == null ? new(Outcome.UnexplainedDifference) : new(Outcome.ExplainedDifference, reroll);
+    }
+
+    private static bool SameCards(JsonObject x, JsonObject y)
+    {
+        var first = x["items"]!.AsArray();
+        var second = y["items"]!.AsArray();
+        return JsonNode.DeepEquals(x["bundles"], y["bundles"]) &&
+            first.Count == second.Count && first.Zip(second).All(pair =>
+                JsonNode.DeepEquals(pair.First!["value"], pair.Second!["value"]));
+    }
+
+    // Establish only a single skipped position. An ordinal gap alone proves no cause.
+    private Offer? EarlierReplacement(Recorded run, Offer current, Offer other)
+    {
+        if (CardOffer(other.Record) is not { SameOutcome: true, Other: var replacement } ||
+            replacement.Index >= current.Index || run.Rows is not { } rows ||
+            RunComparisonOffer.RerollParent(rows, replacement.Index) is not int parent ||
+            run.Unique(rows[parent] as JsonObject) is not { } original ||
+            !JsonNode.DeepEquals(original.Record["at"], replacement.Record["at"]) ||
+            CardOffer(original.Record) is not { Other: var baseline } || baseline.Index >= other.Index ||
+            (string?)baseline.Record["state"] != "closed") return null;
+
+        var before = SequencePosition(original.Record);
+        var used = SequencePosition(replacement.Record);
+        var now = SequencePosition(current.Record);
+        var expected = SequencePosition(other.Record);
+        return used != null && used == expected && before?.Sequence == used.Sequence && now?.Sequence == used.Sequence &&
+            before.Index == used.Index - 1 && used.Index == now.Index - 1 ? replacement : null;
+    }
+
+    // The recorded offer address alone can describe just the first group of a mixed offer.
+    internal static Position? SequencePosition(JsonObject offer)
+    {
+        if (offer["address"] is not JsonValue key || !key.TryGetValue<string>(out var address) ||
+            Purpose(address, draw: false) is not ("card triple" or "card offer") ||
+            offer["items"] is not JsonArray { Count: > 0 } items) return null;
+        var group = JsonNode.Parse(address)!.AsArray();
+        foreach (var item in items)
+        {
+            if ((string?)item?["type"] != "card" || item["entry"] is not JsonValue entry ||
+                !entry.TryGetValue<string>(out var draw) || Purpose(draw, draw: true) == null) return null;
+            var parts = JsonNode.Parse(draw)!.AsArray();
+            parts.RemoveAt(parts.Count - 1);
+            if (!JsonNode.DeepEquals(group, parts)) return null;
+        }
+        long index = (long)group[^1]!;
+        group.RemoveAt(group.Count - 1);
+        return new(group.ToJsonString(), index);
+    }
+
     private sealed class Recorded
     {
+        internal JsonArray? Rows;
+        internal Offer? Unique(JsonObject? row) =>
+            row?["address"] is JsonValue key && key.TryGetValue<string>(out var address) &&
+            Offers.GetValueOrDefault(address) is { } found && ReferenceEquals(found.Record, row) ? found : null;
+
         internal readonly Dictionary<string, Offer?> Offers = [];
         internal readonly Dictionary<(string Type, string Entry), Draw?> Draws = [];
     }
@@ -50,12 +113,13 @@ internal sealed class RewardCorrespondence
     {
         var index = new Recorded();
         if (!RunComparisonData.KnownSchema(records) || records?["offers"] is not JsonArray list) return index;
-        foreach (var row in list.OfType<JsonObject>())
+        index.Rows = list;
+        for (int i = 0; i < list.Count; i++)
         {
-            if (RunComparisonOffer.IsReturnedCard(row) || row["items"] is not JsonArray { Count: > 0 } items ||
+            if (list[i] is not JsonObject row || RunComparisonOffer.IsReturnedCard(row) || row["items"] is not JsonArray { Count: > 0 } items ||
                 row["at"] is not JsonArray { Count: 3 } at) continue;
-            var offer = new Offer(row, (int)at[0]!, (int)at[1]!);
-            if ((string?)row["kind"] is "reward" or "grant" && items.All(i => (string?)i?["type"] == "card") &&
+            var offer = new Offer(row, (int)at[0]!, (int)at[1]!, i);
+            if ((string?)row["kind"] is "reward" or "grant" && items.All(item => (string?)item?["type"] == "card" && item["value"]?["id"] != null) &&
                 (string?)row["address"] is { } key && IsCardOffer(key, row, items))
             {
                 // A second occurrence makes the whole key ambiguous in both directions.

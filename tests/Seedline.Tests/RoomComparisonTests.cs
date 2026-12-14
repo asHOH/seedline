@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Seedline.Tests;
 
-public class LiveRoomMatchTests
+public class RoomComparisonTests
 {
     private static JsonObject History() => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "live-room.run")))!.AsObject();
     private static JsonObject Stats(JsonObject run, int index) => run["map_point_history"]![0]![index]!["player_stats"]![0]!.AsObject();
@@ -11,7 +11,7 @@ public class LiveRoomMatchTests
     private static JsonObject Offer(JsonObject run, int index, string source) => Records(run)["offers"]!.AsArray().OfType<JsonObject>()
         .First(o => (int?)o["at"]![0] == 0 && (int?)o["at"]![1] == index && (string?)o["source"] == source);
     private static bool Match(JsonObject a, JsonObject b, int index = 1) =>
-        LiveRoomMatch.FromHistory(a, Records(a), 0).Matches(index, LiveRoomMatch.FromHistory(b, Records(b), 0), index);
+        RoomComparison.FromHistory(a, Records(a), 0).Compare(index, RoomComparison.FromHistory(b, Records(b), 0), index) == VisitAgreement.Match;
 
     [Fact]
     public void NetChangesIgnoreBaselinesAndCombatDetailsButNotDecisions()
@@ -206,10 +206,10 @@ public class LiveRoomMatchTests
         var b = History();
         Records(b)["potion_belts"]!.AsArray().Insert(5, new JsonArray(3, "entry", new JsonArray(null, null)));
         var source = b.ToJsonString();
-        var left = LiveRoomMatch.FromHistory(a, Records(a), 0);
-        var right = LiveRoomMatch.FromHistory(b, Records(b), 0);
-        Assert.False(left.Matches(2, right, 2));
-        Assert.True(left.Matches(1, right, 1));
+        var left = RoomComparison.FromHistory(a, Records(a), 0);
+        var right = RoomComparison.FromHistory(b, Records(b), 0);
+        Assert.Equal(VisitAgreement.Different, left.Compare(2, right, 2));
+        Assert.Equal(VisitAgreement.Match, left.Compare(1, right, 1));
         Assert.Equal(source, b.ToJsonString());
     }
 
@@ -280,19 +280,19 @@ public class LiveRoomMatchTests
         var b = ActTwoRun(priorHp: 40, ancientHp: 50, exitPotion: null);
         var actPointsA = a["map_point_history"]![1]!.AsArray();
         var priorA = a["map_point_history"]![0]![1];
-        var scopedA = new LiveRoomMatch(act: 1, ascension: 10, firstFloor: 3, priorA, actPointsA, Records(a));
-        var historyB = LiveRoomMatch.FromHistory(b, Records(b), 1);
+        var scopedA = new RoomComparison(act: 1, ascension: 10, firstFloor: 3, priorA, actPointsA, Records(a));
+        var historyB = RoomComparison.FromHistory(b, Records(b), 1);
         // Same +10 HP delta across different Act 1 exit baselines matches.
-        Assert.True(scopedA.Matches(0, historyB, 0));
+        Assert.Equal(VisitAgreement.Match, scopedA.Compare(0, historyB, 0));
 
         // Changing Act 1's final HP changes Act 2 floor 0's net delta and breaks the match.
         var differentDelta = ActTwoRun(priorHp: 45, ancientHp: 50, exitPotion: null);
-        Assert.False(scopedA.Matches(0, LiveRoomMatch.FromHistory(differentDelta, Records(differentDelta), 1), 0));
+        Assert.Equal(VisitAgreement.Different, scopedA.Compare(0, RoomComparison.FromHistory(differentDelta, Records(differentDelta), 1), 0));
 
         // Changing floor 4's entry belt (Act 2 floor 0's exit boundary) breaks the match.
         var differentBelt = ActTwoRun(priorHp: 40, ancientHp: 50, exitPotion: "POTION.FIRE_POTION");
-        Assert.False(scopedA.Matches(0, LiveRoomMatch.FromHistory(differentBelt, Records(differentBelt), 1), 0));
+        Assert.Equal(VisitAgreement.Different, scopedA.Compare(0, RoomComparison.FromHistory(differentBelt, Records(differentBelt), 1), 0));
 
-        Assert.False(scopedA.Matches(9, historyB, 9));
+        Assert.Equal(VisitAgreement.InsufficientEvidence, scopedA.Compare(9, historyB, 9));
     }
 }
