@@ -30,17 +30,17 @@ namespace Seedline;
 // A read-only prototype built from the same interactive controls as vanilla history.
 internal sealed partial class RunComparisonScreen
 {
-    internal sealed class SavedRun(RunHistory history, string? file = null)
+    internal sealed class SavedRun(RunHistory history, HistoryFile? file = null)
     {
         private JsonObject? json;
         internal RunHistory History => history;
-        internal LiveHistoryId HistoryId => LiveHistoryId.From(history.StartTime, file);
+        internal HistoryId HistoryId { get; } = HistoryId.From(history.StartTime, file);
         internal bool Defeated => !history.Win && !history.WasAbandoned;
         internal JsonObject Json => json ??= DisplayHistory();
         internal JsonObject? Records { get; } = RunHistoryLabels.ComparisonRecords(history) is { } records &&
             RunComparisonData.KnownSchema(records) ? records : null;
         private RunComparisonInventory? inventory;
-        internal RunComparisonInventory Inventory => inventory ??= new(Json, HistoryId.FileName);
+        internal RunComparisonInventory Inventory => inventory ??= new(Json, HistoryId.File.Name);
         private Player? inventoryOwner;
         internal Player InventoryOwner => inventoryOwner ??= CreateOwner(history.Players[0].Character, history.Players[0].Id);
         private RoomRun? room;
@@ -178,12 +178,12 @@ internal sealed partial class RunComparisonScreen
 
     internal static IEnumerable<SavedRun> LocalHistories()
     {
-        foreach (var file in SaveManager.Instance.GetAllRunHistoryNames().OrderDescending())
+        foreach (var file in HistoryLibrary.Current.Files(HistorySource.Personal))
             if (LoadInspectable(file) is { } run) yield return run;
     }
 
-    internal static SavedRun? LoadInspectable(string file) =>
-        SaveManager.Instance.LoadRunHistory(file) is { Success: true, SaveData: { } history } && CanCompare(history) ? new(history, file: file) : null;
+    internal static SavedRun? LoadInspectable(HistoryFile file, long? expectedStart = null) =>
+        HistoryLibrary.Current.Load(file, expectedStart) is { } history && CanCompare(history) ? new(history, file) : null;
 
     private void Build(int initial, int partner = SingleRun)
     {
@@ -1464,7 +1464,7 @@ internal sealed partial class RunComparisonScreen
             replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
                 if (!catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
-                MegaCrit.Sts2.Core.Helpers.TaskHelper.RunSafely(HistoryReplay.Start(catalog.Selected.History, catalog.Selected.HistoryId.FileName));
+                MegaCrit.Sts2.Core.Helpers.TaskHelper.RunSafely(HistoryReplay.Start(catalog.Selected));
             }));
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
@@ -1497,7 +1497,7 @@ internal sealed partial class RunComparisonScreen
             if (button == null) return;
             if (index < 0 || index >= ____runNames.Count) return;
             var selected = __exception == null && !____outOfDateVisual.Visible && ____history != null && SupportsHistory(____history)
-                ? new SavedRun(____history, file: ____runNames[index]) : null;
+                ? new SavedRun(____history, HistoryFile.Personal(____runNames[index])) : null;
             button.Visible = selected != null && CanCompare(selected.History);
             button.SetEnabled(button.Visible);
             var replay = __instance.GetNode<NConfirmButton>("ReplaySeedlineRun");

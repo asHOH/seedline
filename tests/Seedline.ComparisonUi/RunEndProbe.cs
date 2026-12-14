@@ -17,7 +17,7 @@ public static partial class Probe
         // Older than the other matching history, so normal history auto-pairing would choose wrong.
         var partner = SaveManager.Instance.LoadRunHistory("1796503033.run").SaveData!;
         SaveManager.Instance.Progress.WongoPoints = 1968;
-        await HistoryReplay.Start(partner);
+        await HistoryReplay.Start(new(partner));
         if (scenario == "run-end-disabled")
         {
             var (picker, _) = await OpenRouteSettings();
@@ -148,7 +148,7 @@ public static partial class Probe
 
         // Older versions could save the floor-1 record as both the selected partner and replay source.
         await game.ReturnToMainMenu();
-        var stale = LiveHistoryId.From(source.StartTime, null);
+        var stale = HistoryId.From(source.StartTime);
         new LiveMapPreference(runId, stale, stale, false).Write();
         await ContinueSavedRun();
         (picker, _) = await OpenRouteSettings();
@@ -161,7 +161,7 @@ public static partial class Probe
         foreach (var i in new[] { 0, 1 })
         {
             picker.Choose(i);
-            Check(LiveMapComparison.ActivePartner?.HistoryId.FileName is "1796503033.run" or "1796503236.run",
+            Check(LiveMapComparison.ActivePartner?.HistoryId.File.Name is "1796503033.run" or "1796503236.run",
                 "only eligible histories can be selected as live partners");
         }
         Write("passed");

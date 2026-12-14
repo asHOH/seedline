@@ -215,7 +215,7 @@ public static partial class Probe
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
             if (scenario == "portrait-retry")
             {
-                await CheckPortraitRetry(RunComparisonScreen.LoadInspectable(Path.GetFileName(files[0]))!);
+                await CheckPortraitRetry(RunComparisonScreen.LoadInspectable(HistoryFile.Personal(Path.GetFileName(files[0])))!);
                 Write("passed"); Tree.Quit(); return;
             }
             if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }

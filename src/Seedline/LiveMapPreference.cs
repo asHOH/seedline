@@ -5,15 +5,7 @@ using MegaCrit.Sts2.Core.Saves;
 
 namespace Seedline;
 
-internal sealed record LiveHistoryId(long StartTime, string? Alias)
-{
-    internal static LiveHistoryId From(long stamp, string? file) =>
-        new(stamp, file == $"{stamp}.run" ? null : file);
-
-    internal string FileName => Alias ?? $"{StartTime}.run";
-}
-
-internal sealed record LiveMapPreference(Guid RunId, LiveHistoryId? Partner, LiveHistoryId? ReplaySource, bool ShowAhead, bool Enabled = true)
+internal sealed record LiveMapPreference(Guid RunId, HistoryId? Partner, HistoryId? ReplaySource, bool ShowAhead, bool Enabled = true)
 {
     internal const string FileName = "seedline-live-map.json";
 

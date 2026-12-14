@@ -21,7 +21,7 @@ public static partial class Probe
     private static async Task CheckRouteColors(bool manual)
     {
         var history = SaveManager.Instance.LoadRunHistory("1796503236.run").SaveData!;
-        await HistoryReplay.Start(history);
+        await HistoryReplay.Start(new(history));
         var run = RunManager.Instance.DebugOnlyGetState()!;
         var map = NMapScreen.Instance!;
         var (_, ahead) = await OpenRouteSettings();
@@ -73,7 +73,7 @@ public static partial class Probe
 
     private static async Task CheckPartnerModes(bool manual)
     {
-        await HistoryReplay.Start(SaveManager.Instance.LoadRunHistory("1796508426.run").SaveData!);
+        await HistoryReplay.Start(new(SaveManager.Instance.LoadRunHistory("1796508426.run").SaveData!));
         var (picker, ahead) = await OpenRouteSettings();
         var dreadLabel = RunPickerRows.ModeLabel(GameMode.Dread)!;
         var compare = CompareToggle(picker);
@@ -242,8 +242,8 @@ public static partial class Probe
         NGame.Instance.MainMenu!.RefreshButtons();
         NGame.Instance.MainMenu.AbandonRun();
         Check(stats.CurrentWinStreak == 3 && stats.TotalLosses == losses, "abandoning the replay preserves the streak and loss count");
-        var replay = RunComparisonScreen.LoadInspectable($"{replayStart}.run");
-        var original = RunComparisonScreen.LoadInspectable("1796503236.run")!;
+        var replay = RunComparisonScreen.LoadInspectable(HistoryFile.Personal($"{replayStart}.run"));
+        var original = RunComparisonScreen.LoadInspectable(HistoryFile.Personal("1796503236.run"))!;
         Check(replay?.History.IsCustomGame == true && RunComparisonData.Problems(replay.Setup, original.Setup).Length == 0,
             "the saved custom replay compares with its pre-fix non-custom source in run history");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "replay leaves source histories unchanged");
@@ -303,8 +303,8 @@ public static partial class Probe
     private static async Task CheckLiveShop(bool manual)
     {
         SaveManager.Instance.SetFtuesEnabled(false);
-        var partner = RunComparisonScreen.LoadInspectable("1796580527.run")!;
-        await HistoryReplay.Start(partner.History);
+        var partner = RunComparisonScreen.LoadInspectable(HistoryFile.Personal("1796580527.run"))!;
+        await HistoryReplay.Start(partner);
         var manager = RunManager.Instance;
         var run = manager.DebugOnlyGetState()!;
         InstallLiveMapPrefix(run, partner, floors: 3);

@@ -52,6 +52,28 @@ public static partial class Checks
         finally { probe.UnpatchAll(probe.Id); }
     }
 
+    private static void CheckHistorySources(RunHistory personal, RunHistory imported)
+    {
+        const string name = "same.run";
+        int personalReads = 0, importReads = 0;
+        var local = new HistoryLibrary.Reader(() => [name], _ => { personalReads++; return personal; });
+        var names = new List<string> { name };
+        var library = new HistoryLibrary(local, new(() => names, _ => { importReads++; return imported; }));
+        var file = library.Files(HistorySource.Imported).Single();
+        var key = HistoryId.From(imported.StartTime, file);
+        Assert(personal.StartTime == imported.StartTime && file != library.Files(HistorySource.Personal).Single() &&
+            ReferenceEquals(library.Load(file, key.StartTime), imported) && personalReads == 0,
+            "a colliding import resolves only through its own reader");
+        Assert(library.Load(file, key.StartTime + 1) == null && new HistoryLibrary(local).Load(file) == null,
+            "replaced and unavailable imports cannot resolve to a personal history");
+        names.Clear();
+        Assert(library.Load(file, key.StartTime) == null && importReads == 2 && personalReads == 0 &&
+            library.Load(HistoryFile.Personal("../same.run"), key.StartTime) == null && personalReads == 0,
+            "deleted imports and unlisted preference aliases do not trigger reads");
+        Assert(ReferenceEquals(library.Load(HistoryFile.Personal(name), key.StartTime), personal) && personalReads == 1,
+            "the colliding personal history is still available");
+    }
+
     private static void CheckHistory(SerializableRun snapshot)
     {
         var probe = new Harmony("Seedline.Checks.History");
@@ -92,6 +114,7 @@ public static partial class Checks
         Assert(JsonNode.DeepEquals(root, JsonNode.Parse(JsonSerializationUtility.ToJson(ordinary))),
             "comparison and marker are the only history-format changes; unmarked histories omit both");
         var loaded = manager.LoadHistory($"{history.StartTime}.run").SaveData!;
+        CheckHistorySources(history, loaded);
         Assert(RunHistoryLabels.IsSeedline(loaded) && loaded.Seed == history.Seed,
             "the existing history manager restores the marker and original seed");
         Assert(JsonNode.DeepEquals(JsonNode.Parse(JsonSerializationUtility.ToJson(loaded))![RunHistoryLabels.ComparisonName], comparison),

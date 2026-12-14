@@ -39,7 +39,7 @@ internal sealed partial class LiveMapComparison : Control
     private MapRouteInk? ink;
     internal const int RecentHistoryLimit = 10;
     private Task? search;
-    private LiveHistoryId? replaySource;
+    private HistoryId? replaySource;
 
     [OptionalPatch(ControlName)]
     [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Initialize))]
@@ -51,7 +51,7 @@ internal sealed partial class LiveMapComparison : Control
                 LiveMapPreference.Read(live.RunId) is not { } preference) return;
             var view = ForMap(runState, __instance);
             var setup = view.CurrentSetup();
-            SavedRun? Load(LiveHistoryId? id) => id == null ? null : view.LoadPartner(id.FileName, setup, id);
+            SavedRun? Load(HistoryId? id) => id == null ? null : view.LoadPartner(id.File, setup, id.StartTime);
             var source = Load(preference.ReplaySource);
             view.replaySource = source?.HistoryId;
             view.partner = preference.Partner == preference.ReplaySource ? source : Load(preference.Partner);
@@ -92,11 +92,10 @@ internal sealed partial class LiveMapComparison : Control
         return view;
     }
 
-    internal static void SelectReplay(RunState state, RunHistory history, string? file)
+    internal static void SelectReplay(RunState state, SavedRun source)
     {
         if (!ModEntry.IsOptionalActive(ControlName) || NMapScreen.Instance == null) return;
         var view = ForMap(state, NMapScreen.Instance);
-        var source = new SavedRun(history, file: file);
         view.replaySource = source.HistoryId;
         view.partner = view.AddPartner(source, view.CurrentSetup());
         view.comparisonEnabled = view.partner != null;
@@ -290,14 +289,12 @@ internal sealed partial class LiveMapComparison : Control
         return saved;
     }
 
-    private SavedRun? LoadPartner(string file, RunComparisonData.Setup setup, LiveHistoryId? expected = null)
+    private SavedRun? LoadPartner(HistoryFile file, RunComparisonData.Setup setup, long? expectedStart = null)
     {
         try
         {
-            // Only trust an imported filename from the preference if the history directory lists it.
-            if (expected?.Alias != null && !SaveManager.Instance.GetAllRunHistoryNames().Contains(file)) return null;
-            var saved = RunComparisonScreen.LoadInspectable(file);
-            return saved != null && (expected == null || saved.History.StartTime == expected.StartTime) ? AddPartner(saved, setup) : null;
+            var saved = RunComparisonScreen.LoadInspectable(file, expectedStart);
+            return saved == null ? null : AddPartner(saved, setup);
         }
         catch (Exception error)
         {
@@ -309,9 +306,9 @@ internal sealed partial class LiveMapComparison : Control
     private async Task LoadPartners()
     {
         var setup = CurrentSetup();
-        var pinned = partners.Select(p => p.Run.HistoryId.FileName).ToHashSet(StringComparer.Ordinal);
+        var pinned = partners.Select(p => p.Run.HistoryId.File).ToHashSet();
         var tree = GetTree();
-        foreach (var file in SaveManager.Instance.GetAllRunHistoryNames().OrderDescending(StringComparer.Ordinal).Take(RecentHistoryLimit))
+        foreach (var file in HistoryLibrary.Current.Files(HistorySource.Personal).Take(RecentHistoryLimit))
         {
             if (pinned.Contains(file)) continue;
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);

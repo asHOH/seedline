@@ -39,9 +39,10 @@ internal static class HistoryReplay
 
     internal static bool HasCurrentRun => RunManager.Instance.IsInProgress || SaveManager.Instance.HasRunSave;
 
-    internal static async Task Start(RunHistory h, string? file = null)
+    internal static async Task Start(RunComparisonScreen.SavedRun source)
     {
         if (launching || HasCurrentRun) return;
+        var h = source.History;
         launching = true;
         var game = NGame.Instance!;
         try
@@ -52,7 +53,7 @@ internal static class HistoryReplay
             var modifiers = h.Modifiers.Select(ModifierModel.FromSerializable).ToList();
             await game.Transition.FadeOut(.8f, player.Character.CharacterSelectTransitionPath);
             var run = await game.StartNewSingleplayerRun(player, true, acts, modifiers, h.Seed, h.GameMode, isCustomGame: true, h.Ascension);
-            if (RunComparisonScreen.CanCompare(h)) LiveMapComparison.SelectReplay(run, h, file);
+            if (RunComparisonScreen.CanCompare(h)) LiveMapComparison.SelectReplay(run, source);
         }
         catch (Exception error)
         {

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Godot;
-using MegaCrit.Sts2.Core.Saves;
 using static Seedline.NoticeText;
 
 namespace Seedline;
@@ -24,7 +23,7 @@ internal sealed partial class RunComparisonScreen
             return inventories[key] = room == null ? a.Inventory.Final(b?.Inventory)
                 : a.Inventory.AtEntry(a.Entry(room.FloorA), b?.Inventory, b?.Entry(room.FloorB));
         }
-        private readonly Dictionary<string, int> known = [];
+        private readonly Dictionary<HistoryFile, int> known = [];
         private readonly List<int> checkedFiles = [];
         private readonly Dictionary<int, PartnerSearch> searches = [];
         internal int? KnownPartner(int id) => searches.GetValueOrDefault(id)?.Result;
@@ -35,14 +34,14 @@ internal sealed partial class RunComparisonScreen
             if (!searches.TryGetValue(id, out var search)) searches.Add(id, search = new(Runs[id].Setup));
             return search;
         }
-        private string[]? files;
-        internal int FileCount => (files ??= SaveManager.Instance.GetAllRunHistoryNames().OrderDescending().ToArray()).Length;
+        private HistoryFile[]? files;
+        internal int FileCount => (files ??= HistoryLibrary.Current.Files(HistorySource.Personal).ToArray()).Length;
 
         internal int Remember(SavedRun run)
         {
-            var name = run.HistoryId.FileName;
-            if (known.TryGetValue(name, out var id)) return id;
-            known.Add(name, id = Runs.Count);
+            var file = run.HistoryId.File;
+            if (known.TryGetValue(file, out var id)) return id;
+            known.Add(file, id = Runs.Count);
             Runs.Add(run);
             return id;
         }

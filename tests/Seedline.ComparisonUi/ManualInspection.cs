@@ -16,7 +16,7 @@ public static partial class Probe
         var saves = SaveManager.Instance;
         var fixtureNames = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',');
         var runs = scenario == "discovery-sparse"
-            ? fixtureNames.Select(name => RunComparisonScreen.LoadInspectable(name)!).ToArray()
+            ? fixtureNames.Select(name => RunComparisonScreen.LoadInspectable(HistoryFile.Personal(name))!).ToArray()
             : RunComparisonScreen.LocalHistories().ToArray();
         // Count independent seed pairs using the same eligibility rules as the picker.
         var pairs = runs.GroupBy(r => r.History.Seed).Count(group => group.Any(a =>
@@ -68,7 +68,7 @@ public static partial class Probe
         else
         {
             var initial = fixtureNames
-                .Select(name => Array.FindIndex(runs, r => r.HistoryId.FileName == name)).Where(i => i >= 0).ToArray();
+                .Select(name => Array.FindIndex(runs, r => r.HistoryId.File.Name == name)).Where(i => i >= 0).ToArray();
             var left = scenario switch
             {
                 "double-boss" or "defeat-floor" or "room-spacing" => initial.First(i => runs[i].History.Ascension == 9),

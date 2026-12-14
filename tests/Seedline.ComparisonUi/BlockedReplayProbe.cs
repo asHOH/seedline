@@ -74,7 +74,7 @@ public static partial class Probe
     {
         // Use a resumable run in the disposable profile, including in the manual window.
         var game = NGame.Instance!;
-        await HistoryReplay.Start(RunComparisonScreen.LocalHistories().First(r => HistoryReplay.CanReplay(r.History)).History);
+        await HistoryReplay.Start(RunComparisonScreen.LocalHistories().First(r => HistoryReplay.CanReplay(r.History)));
         await SaveManager.Instance.SaveRun(null);
         await game.ReturnToMainMenu();
         while (game.Transition.InTransition) await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
