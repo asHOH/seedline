@@ -18,14 +18,16 @@ internal static class DecisionTrace
         recorder = new(directory, failed);
     }
 
-    internal static void Record(string kind, Func<object> data) => recorder?.Write(() => new
+    internal static long Sequence => Interlocked.Read(ref sequence);
+
+    internal static void Record(string kind, Func<object> data, Func<object>? owner = null) => recorder?.Write(() => new
     {
         format = 1,
         session,
-        sequence = ++sequence,
+        sequence = Interlocked.Increment(ref sequence),
         utc = DateTime.UtcNow,
         kind,
-        context = context!(),
+        context = (owner ?? context!)(),
         data = data()
     });
 }

@@ -10,6 +10,8 @@ using MegaCrit.Sts2.Core.Saves;
 
 namespace Seedline;
 
+internal sealed record TraceAttempt(Guid Id, int Reload, int? Floor, string? Checkpoint);
+
 internal sealed record CheckpointState(Guid RunId, string Seed, RandomState Random, JsonObject? Ritsu = null)
 {
     internal RewardState Rewards { get; init; } = new();
@@ -18,6 +20,7 @@ internal sealed record CheckpointState(Guid RunId, string Seed, RandomState Rand
     internal CardHistory Cards { get; init; } = new();
     internal ComparisonState Comparison { get; init; } = new();
     internal bool ExplicitSeed { get; init; }
+    internal TraceAttempt? Attempt { get; set; }
     internal CheckpointState Copy(bool copyRitsu = true) => this with
     {
         Random = Random.Copy(),
@@ -46,11 +49,12 @@ internal static class RunCheckpoints
         runs.Add(run, new CheckpointState(Guid.NewGuid(), run.Rng.StringSeed, new RandomState(run.Rng.StringSeed), RitsuBridge.Capture(run))
         {
             Comparison = new(complete: true),
+            Attempt = new(Guid.NewGuid(), 0, null, null),
             ExplicitSeed = HistoryReplay.HasExplicitSeed(run.Players[0])
         });
         ComparisonLifecycle.EnterEnvironment(Require(run).Comparison, 0);
         Log.Info($"Seedline: run state initialized; {Describe(run)}.");
-        DecisionTrace.Record("run-start", () => new { run = Find(run)!.RunId, seed = run.Rng.StringSeed });
+        DecisionTrace.Record("run-start", () => new { run = Find(run)!.RunId, seed = run.Rng.StringSeed }, () => ModEntry.TraceContext(run));
     }
 
     internal static void Capture(RunState run, SerializableRun save)
@@ -63,9 +67,12 @@ internal static class RunCheckpoints
                 var milliseconds = state.Comparison.Clock?.Milliseconds;
                 CheckLiveScope(run);
                 var snapshot = state.Copy(copyRitsu: false) with { Ritsu = RitsuBridge.Capture(run) };
+                if (state.Attempt is { } attempt)
+                    snapshot.Comparison.RecordTraceCutoff(attempt.Id, DecisionTrace.Sequence);
                 snapshot.Comparison.CheckpointMilliseconds = milliseconds;
                 snapshots.Add(save, snapshot);
-                DecisionTrace.Record("checkpoint-capture", () => new { run = state.RunId, seed = state.Seed, floor = run.TotalFloor, reloads = save.NumReloads });
+                DecisionTrace.Record("checkpoint-capture", () => new { run = state.RunId, seed = state.Seed, floor = run.TotalFloor, reloads = save.NumReloads, boundary = TraceBoundary(save) },
+                    () => ModEntry.TraceContext(run));
             }
             catch (Exception error)
             {
@@ -90,8 +97,11 @@ internal static class RunCheckpoints
             RitsuBridge.ValidateRestored(run, state.Ritsu);
             // SetUpSavedSingleplayer immediately increments and rewrites this snapshot.
             // Menu abandonment does not call Restore and must not add the installed build.
-            ComparisonLifecycle.EnterEnvironment(state.Comparison, checked(save.NumReloads + 1));
-            if (save.VisitedMapCoords.Count > 0 && Location(save) is { } location)
+            var reload = checked(save.NumReloads + 1);
+            var origin = save.VisitedMapCoords.Count > 0 ? Location(save) : null;
+            state.Attempt = new(Guid.NewGuid(), reload, origin?.Floor, origin?.Kind);
+            ComparisonLifecycle.EnterEnvironment(state.Comparison, reload);
+            if (origin is { } location)
                 state.Comparison.RecordReload(location.Floor, location.Kind);
             runs.Add(run, state.Copy());
         }
@@ -100,8 +110,16 @@ internal static class RunCheckpoints
             Log.Error($"Seedline: checkpoint restore failed; {Describe(save)}\n{error}");
             throw;
         }
-        Log.Info($"Seedline: run state restored; {Describe(run)}; reloads={save.NumReloads}.");
-        DecisionTrace.Record("checkpoint-restore", () => new { run = Find(run)!.RunId, seed = run.Rng.StringSeed, floor = run.TotalFloor, reloads = save.NumReloads });
+        Log.Info($"Seedline: run state restored; {Describe(run)}; reloads={Require(run).Attempt!.Reload}.");
+        DecisionTrace.Record("checkpoint-restore", () => new { run = Require(run).RunId, seed = run.Rng.StringSeed, floor = run.TotalFloor, reloads = Require(run).Attempt!.Reload, boundary = TraceBoundary(save) },
+            () => ModEntry.TraceContext(run));
+    }
+
+    internal static object TraceBoundary(SerializableRun save)
+    {
+        var location = save.VisitedMapCoords.Count > 0 ? Location(save) : null;
+        var path = Find(save)?.Comparison.Records["trace_path"] as JsonArray;
+        return new { floor = location?.Floor, checkpoint = location?.Kind, cutoff = path?.LastOrDefault() };
     }
 
     internal static CheckpointState Require(RunState run) => runs.TryGetValue(run, out var state)

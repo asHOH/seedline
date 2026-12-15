@@ -36,6 +36,8 @@ For selected and pinned floor record counts, zero means no trace records for tha
 
 ### Auditing random decisions
 
+Every active run has a fresh `context.attempt.Id` at start and on each resume. `Reload` starts at zero. `Floor` and `Checkpoint` identify the resumed boundary (null for a new run or an unknown location), independently of the current floor. Use the selected history’s [trace cutoffs](history-recording.md) to distinguish retained gameplay from later retries. A reload number alone can repeat when restoring a backup. Keep records outside the saved path for investigation. Missing attribution is unknown.
+
 Follow an advancing check through both outcomes. For a forced or blocked check, distinguish a skipped roll from a consumed miss. Use the recorded values without repeating RNG draws or eligibility hooks.
 
 | Decision | Evidence |

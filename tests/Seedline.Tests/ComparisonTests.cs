@@ -130,6 +130,22 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void TraceCutoffsAreFrozenPerAttempt()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var run = Started();
+        var snapshot = run.Copy();
+        snapshot.RecordTraceCutoff(first, 42);
+        Assert.Null(run.Records["trace_path"]);
+        var resumed = Read(snapshot.ToJson());
+        resumed.RecordTraceCutoff(second, 3);
+        var history = Read(resumed.ToJson()).ToHistory(Guid.NewGuid(), 1);
+        Assert.Equal($"[[\"{first}\",42],[\"{second}\",3]]", history["trace_path"]!.ToJsonString());
+        Assert.Single(snapshot.Records["trace_path"]!.AsArray());
+    }
+
+    [Fact]
     public void PotionDropEvidenceFollowsTheCheckpointAndDoesNotInferOlderChecks()
     {
         var live = Read(Started().ToJson());
@@ -211,6 +227,10 @@ public sealed class ComparisonTests
     [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[[[null,0]]]]}]""")]
     [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[[[["MONSTER.A"],1]]]]}]""")]
     [InlineData("potion_drops", "null")]
+    [InlineData("trace_path", "[]")]
+    [InlineData("trace_path", "[[\"bad\",3]]")]
+    [InlineData("trace_path", "[[\"00000000-0000-0000-0000-000000000001\",-1]]")]
+    [InlineData("trace_path", "[[\"00000000-0000-0000-0000-000000000001\",1],[\"00000000-0000-0000-0000-000000000001\",2]]")]
     [InlineData("potion_drops", "[]")]
     [InlineData("potion_drops", "[[[0,1],1,true]]")]
     [InlineData("potion_drops", "[[[0,1,0],-1,true]]")]

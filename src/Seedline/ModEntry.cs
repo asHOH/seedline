@@ -21,6 +21,25 @@ public static class ModEntry
 
     internal static bool IsOptionalActive(string feature) => optionalFeatures.Contains(feature);
 
+    internal static string? TraceVersion => typeof(ModEntry).Assembly.GetName().Version?.ToString();
+
+    internal static object TraceContext(RunState? run)
+    {
+        var combat = CombatManager.Instance.DebugOnlyGetState();
+        var state = run == null ? null : RunCheckpoints.Find(run);
+        return new
+        {
+            build = GameBuild,
+            version = TraceVersion,
+            run = state?.RunId,
+            attempt = state?.Attempt,
+            seed = run?.Rng.StringSeed,
+            act = run?.CurrentActIndex + 1,
+            floor = run?.TotalFloor,
+            round = combat?.RunState == run ? combat?.RoundNumber : null
+        };
+    }
+
     internal static void LogLoadedMods()
     {
         if (loggedMods || ModManager.State != ModManagerState.Initialized)
@@ -66,21 +85,9 @@ public static class ModEntry
             optional = GameModels.PatchOptional(Id,
                 patchTypes.Where(t => t.IsDefined(typeof(OptionalPatchAttribute), false)),
                 GameModels.IsStrict, message => Log.Warn(message));
-            DecisionTrace.Initialize(() => Path.Combine(Godot.OS.GetUserDataDir(), "logs", "seedline"), () =>
-            {
-                var run = RunManager.Instance.DebugOnlyGetState();
-                var combat = MegaCrit.Sts2.Core.Combat.CombatManager.Instance.DebugOnlyGetState();
-                return new
-                {
-                    build = GameBuild,
-                    version = typeof(ModEntry).Assembly.GetName().Version?.ToString(),
-                    run = run == null ? null : RunCheckpoints.Find(run)?.RunId.ToString(),
-                    seed = run?.Rng.StringSeed,
-                    act = run?.CurrentActIndex + 1,
-                    floor = run?.TotalFloor,
-                    round = combat?.RunState == run ? combat?.RoundNumber : null
-                };
-            }, error => Log.Warn($"Seedline: randomness diagnostics stopped for this session. {error}"));
+            DecisionTrace.Initialize(() => Path.Combine(Godot.OS.GetUserDataDir(), "logs", "seedline"),
+                () => TraceContext(RunManager.Instance.DebugOnlyGetState()),
+                error => Log.Warn($"Seedline: randomness diagnostics stopped for this session. {error}"));
             optionalFeatures = [.. optional.Keys];
             Log.Info($"Seedline: version={typeof(ModEntry).Assembly.GetName().Version}; Reward supplies and checkpoints initialized for {GameBuild}; checkpoint schema={RunCheckpoints.SchemaVersion}.");
         }

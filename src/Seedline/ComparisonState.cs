@@ -169,6 +169,9 @@ internal sealed class ComparisonState
         losses.Add(new JsonArray(cause, (long)amount));
     }
 
+    internal void RecordTraceCutoff(Guid attempt, long sequence) =>
+        (data["trace_path"] ??= new JsonArray()).AsArray().Add(new JsonArray(attempt.ToString(), sequence));
+
     internal void RecordReload(int floor, string checkpoint)
     {
         var locations = (data["reload_locations"] ??= new JsonArray()).AsArray();
@@ -314,6 +317,15 @@ internal sealed class ComparisonState
                                 !(pair[0] == null || IsName(pair[0]) || pair[0] is JsonArray { Count: 2 } move && move.All(IsName)))))
                             throw new InvalidDataException("Invalid turn HP losses.");
                 }
+            }
+            if (root.TryGetPropertyValue("trace_path", out var path))
+            {
+                if (path is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected trace cutoffs.");
+                var ids = new HashSet<Guid>();
+                foreach (var row in rows)
+                    if (row is not JsonArray { Count: 2 } || !Guid.TryParse(row[0]!.GetValue<string>(), out var id) ||
+                        !ids.Add(id) || row[1]!.GetValue<long>() < 0)
+                        throw new InvalidDataException("Invalid trace cutoff.");
             }
             if (root.TryGetPropertyValue("reload_locations", out var reloads))
             {

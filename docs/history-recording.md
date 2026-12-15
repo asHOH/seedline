@@ -8,6 +8,7 @@
 Comparison = {
   schema_version: 1, complete: boolean,
   run_id?: uuid, reloads?: uint,
+  trace_path?: [attempt: uuid, through_sequence: uint][],
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
   floor_times?: (int|[int,int]|null)[],
@@ -58,6 +59,8 @@ Omit absent `?` fields; preserve empty arrays; `null` only where shown; 0-based 
 ## Recording invariants
 
 ### Provenance and checkpoints
+
+Each snapshot appends one cutoff to its own copy of `trace_path`. It keeps prior cutoffs inherited on resume. Each attempt ID occurs once. Compare the trace's decimal string `sequence` numerically with that attempt's cutoff. Gameplay decisions through the cutoff belong to the saved path. Later decisions from the same attempt do not. A reload-count rewrite keeps the saved path unchanged. Omit the field for legacy data with no cutoffs.
 
 Omit `potion_drops` when no checks are recorded. Each combat potion check appends a `potion_drops` row in check order. The location identifies the act, map point and room, including event subrooms. A rolled check stores its zero-based run-wide ordinal even on a miss. A forced drop stores `null` and `true`. The result describes the check, regardless of collection. Potion identities remain in offer items. Missing evidence is unknown, including in older saves resumed mid-run.
 

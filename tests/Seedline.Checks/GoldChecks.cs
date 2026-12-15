@@ -296,12 +296,18 @@ public static partial class Checks
         }
         manager.CleanUp();
 
+        var attempts = new HashSet<string>();
         for (var reload = 0; reload < 2; reload++)
         {
             var save = SaveManager.Instance.LoadRunSave().SaveData!;
+            var expectedReload = save.NumReloads + 1;
             run = RunState.FromSerializable(save);
             await manager.SetUpSavedSingleplayer(run, save);
             var resumed = RunCheckpoints.Require(run).Comparison;
+            var attempt = LastDecisionRecord("checkpoint-restore")["context"]!["attempt"]!;
+            Assert((string?)attempt["Checkpoint"] == "victory" && (string?)attempt["Floor"] == "1" &&
+                (string?)attempt["Reload"] == expectedReload.ToString() && attempts.Add((string)attempt["Id"]!),
+                "each victory resume gets a distinct trace attempt with the post-increment reload count");
             Assert(resumed.CheckpointMilliseconds == null && resumed.Clock!.Milliseconds >= 17875 &&
                 resumed.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs &&
                 RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.CheckpointMilliseconds == 17875,
@@ -327,6 +333,8 @@ public static partial class Checks
             };
             await manager.EnterMapPointInternal(1, mapType, restoredRoom, false);
             await offered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert((string?)LastDecisionRecord("potion-drop")["context"]!["attempt"]!["Id"] == (string?)attempt["Id"],
+                "regenerated drops identify the resumed attempt");
             Assert(run.CurrentRoom == restoredRoom && run.CurrentRoomCount == (parent == null ? 1 : 2) &&
                 (parent == null || manager.EventSynchronizer.GetLocalEvent().Id == parent.Id),
                 $"{encounter.Id}: load rebuilds the correct room stack and parent event");
@@ -340,6 +348,10 @@ public static partial class Checks
                 if (parent != null) resumed.Clock = null;
                 await manager.EnterMapPointInternal(2, MapPointType.RestSite, null, true);
                 var next = SaveManager.Instance.LoadRunSave().SaveData!;
+                var boundary = LastDecisionRecord("checkpoint-written")["data"]!["boundary"]!;
+                Assert((string?)boundary["checkpoint"] == "entry" && (string?)boundary["floor"] == "2" &&
+                    (string?)boundary["cutoff"]![0] == (string?)attempt["Id"],
+                    "an entry write identifies the upcoming floor and saved attempt, not the previous victory");
                 var nextBelts = RunCheckpoints.Require(next).Comparison.ToJson()["potion_belts"]!.AsArray();
                 Assert(nextBelts.Count == 2 && nextBelts[1]!.ToJsonString() == """[2,"entry"]""",
                     $"{encounter.Id}: the next entry carries the unchanged belt after reload, before the route entry exists");
