@@ -842,6 +842,11 @@ public static partial class Probe
                 Check(Pinned(0).IsVisibleInTree(), "visible pin keeps the room open after leaving");
                 var reference = Pinned(0);
                 var rewards = Descendants(reference).OfType<GridContainer>().Where(g => g.HasMeta("offer_items")).ToArray();
+                var original = Descendants(rewards[0]).OfType<NCard>().ToArray();
+                Check(original.Length == 3 && original.All(card =>
+                    Mathf.IsEqualApprox((rewards[0].GetGlobalTransform().AffineInverse() * card.GetGlobalTransform()).X.Length() * NCard.defaultSize.X, 90)) &&
+                    !Descendants(rewards[0]).Any(c => c.Name == "SkippedReward"),
+                    "the three rerolled cards shrink to 90 units without skip crosses");
                 for (int i = 0; i < 2; i++)
                 {
                     var rewardCard = rewards[i].GetChild<Control>(1);

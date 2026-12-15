@@ -890,10 +890,9 @@ internal sealed partial class RunComparisonScreen
     {
         var face = MiniCard(card, player);
         if (state == "skipped")
-        {
             CornerMark(face, OutcomeMark(false, 24, Muted), "SkippedReward");
+        if (state is "skipped" or "rerolled")
             face = InsetCard(face);
-        }
         var frame = Marked(face, state, hint);
         return WithCardTip(frame, () => RewardTip(card, state, offer, item));
     }
