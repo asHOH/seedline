@@ -18,30 +18,37 @@ internal static class DecisionTrace
         recorder = new(directory, failed);
     }
 
-    internal static void Record(string kind, Func<object> data) => recorder?.Write(() => new
+    internal static void Capture(ComparisonState snapshot, TraceAttempt attempt)
+    {
+        if (recorder is not { } writer) return;
+        lock (DecisionSegments.Gate)
+            snapshot.RecordTraceCutoff(attempt.Id, sequence, writer.Stopped ? null : attempt.Count);
+    }
+
+    internal static void Record(string kind, Func<object> data, Func<object>? owner = null) => recorder?.Write(() => new
     {
         format = 1,
         session,
-        sequence = ++sequence,
+        sequence = Interlocked.Increment(ref sequence),
         utc = DateTime.UtcNow,
         kind,
-        context = context!(),
+        context = (owner ?? context!)(),
         data = data()
     });
 }
 
 // Each record is flushed to the OS. No worker, queue, or gameplay state is retained.
-internal sealed class DecisionRecorder(Func<string> directory, Action<Exception> failed, int limit = 4 * 1024 * 1024) : IDisposable
+internal sealed class DecisionRecorder(Func<string> directory, Action<Exception> failed, int limit = DecisionSegments.MaxBytes) : IDisposable
 {
     private static readonly JsonSerializerOptions options = new() { NumberHandling = JsonNumberHandling.WriteAsString };
     private static readonly Regex steamLikeNumber = new(@"\b76561\d{12}\b", RegexOptions.CultureInvariant);
-    private readonly object gate = new();
+    internal bool Stopped => stopped;
     private FileStream? stream;
     private bool stopped;
 
     internal void Write(Func<object> record)
     {
-        lock (gate)
+        lock (DecisionSegments.Gate)
         {
             if (stopped)
                 return;
@@ -68,12 +75,14 @@ internal sealed class DecisionRecorder(Func<string> directory, Action<Exception>
                     }
                     stream.Seek(0, SeekOrigin.End);
                 }
-                if (stream.Length + bytes.Length > limit)
+                if (stream.Length > 0 && stream.Length + bytes.Length > Math.Min(limit, DecisionSegments.Target))
                 {
                     stream.Dispose();
                     stream = null;
-                    File.Move(path, Path.Combine(folder, "decisions.previous.jsonl"), overwrite: true);
-                    stream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite);
+                    var previous = Path.Combine(folder, "decisions.previous.jsonl");
+                    if (File.Exists(previous)) DecisionSegments.Seal(folder, previous, limit);
+                    DecisionSegments.Seal(folder, path, limit);
+                    stream = new(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
                 }
                 stream.Write(bytes);
                 stream.Flush();
@@ -92,7 +101,7 @@ internal sealed class DecisionRecorder(Func<string> directory, Action<Exception>
 
     public void Dispose()
     {
-        lock (gate)
+        lock (DecisionSegments.Gate)
         {
             stopped = true;
             stream?.Dispose();

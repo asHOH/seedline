@@ -25,15 +25,65 @@ public sealed class DecisionRecorderTests : IDisposable
                 writer.Write(() => new { index = i, text = new string('a', 100) });
                 Assert.Contains($"\"index\":\"{i}\"", ReadText(Path.Combine(directory, "decisions.jsonl")));
             }
-        Assert.Equal(2, Directory.GetFiles(directory).Length);
-        Assert.All(Directory.GetFiles(directory), path => Assert.InRange(new FileInfo(path).Length, 1, limit));
+        var sealedFiles = Directory.GetFiles(DecisionSegments.Folder(directory), "*.segment");
+        Assert.NotEmpty(sealedFiles);
+        Assert.InRange(sealedFiles.Sum(path => new FileInfo(path).Length), 1, limit);
         var retained = File.ReadAllText(Path.Combine(directory, "decisions.jsonl"));
         using (var writer = new DecisionRecorder(() => directory, e => throw e, limit))
             writer.Write(() => new { index = 15 });
         Assert.StartsWith(retained, File.ReadAllText(Path.Combine(directory, "decisions.jsonl")));
-        foreach (var path in Directory.GetFiles(directory))
-            foreach (var line in File.ReadLines(path))
-                using (JsonDocument.Parse(line)) { }
+        var indices = DecisionSegments.Lines(directory, []).Select(line =>
+        {
+            using var json = JsonDocument.Parse(line);
+            return int.Parse(json.RootElement.GetProperty("index").GetString()!);
+        }).ToArray();
+        Assert.Equal(Enumerable.Range(0, 16), indices);
+    }
+
+    [Fact]
+    public void RotationPreservesLegacyLogsAndRecoversRawSegmentsAfterInterruption()
+    {
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "decisions.previous.jsonl"), "{\"old\":true}\n");
+        File.WriteAllText(Path.Combine(directory, "decisions.jsonl"), "{\"middle\":true}\n");
+        using var writer = new DecisionRecorder(() => directory, e => throw e);
+        writer.Write(() => new { huge = new string('x', DecisionSegments.Target) });
+        writer.Write(() => new { tail = true });
+        var lines = DecisionSegments.Lines(directory, []).ToArray();
+        Assert.Equal(4, lines.Length);
+        Assert.Equal("{\"old\":true}", lines[0]);
+        Assert.Equal("{\"middle\":true}", lines[1]);
+        Assert.Equal("{\"tail\":true}", lines[3]);
+        var folder = DecisionSegments.Folder(directory);
+        var compressed = Directory.GetFiles(folder, "*.segment").Order().Last();
+        Assert.True(new FileInfo(compressed).Length < 2048);
+        var stored = File.ReadAllBytes(compressed);
+        File.WriteAllBytes(compressed, stored[..^8]);
+        var truncated = new List<string>();
+        Assert.Equal(3, DecisionSegments.Lines(directory, truncated).Count());
+        Assert.Equal(Path.GetFileName(compressed), Assert.Single(truncated));
+        File.WriteAllText(compressed, lines[2] + "\n");
+        File.WriteAllText(Path.Combine(folder, "writing.tmp"), "partial");
+        Assert.Equal(lines, DecisionSegments.Lines(directory, []).ToArray());
+        File.WriteAllBytes(compressed, [1, 2, 3]);
+        var unreadable = new List<string>();
+        Assert.Equal(3, DecisionSegments.Lines(directory, unreadable).Count());
+        Assert.Equal(Path.GetFileName(compressed), Assert.Single(unreadable));
+    }
+
+    [Fact]
+    public void RetentionEvictsOnlyAnOlderPrefix()
+    {
+        const int limit = 512;
+        using var writer = new DecisionRecorder(() => directory, e => throw e, limit);
+        for (var i = 0; i < 100; i++)
+            writer.Write(() => new { index = i, text = new string('x', 120) });
+        var lines = DecisionSegments.Lines(directory, []).ToArray();
+        Assert.InRange(lines.Length, 2, 99);
+        for (var i = 0; i < lines.Length; i++)
+            Assert.Contains($"\"index\":\"{100 - lines.Length + i}\"", lines[i]);
+        Assert.True(Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+            .Sum(path => new FileInfo(path).Length) <= 2 * limit);
     }
 
     [Fact]

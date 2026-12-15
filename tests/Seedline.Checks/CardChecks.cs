@@ -52,6 +52,17 @@ public static partial class Checks
             var normal = Offer(RoomType.Monster);
             Assert(normal.Length == 3 && normal.All(c => c.Rarity != CardRarity.Rare) && normal.Select(c => c.Id).Distinct().Count() == 3,
                 "first Scarcity normal reward is a distinct non-Rare triple");
+            var slots = DecisionRecords("card-slot").TakeLast(3).Select(r => r["data"]!).ToArray();
+            var rewardPool = CardCreationOptions.ForRoom(player, RoomType.Monster).GetPossibleCards(player)
+                .Where(card => card.IsAllowedInRun(run)).ToArray();
+            Assert(slots.Length == 3 && slots.Select((slot, i) =>
+            {
+                var eligible = slot["eligible"]!.AsArray().Select(id => (string)id!).ToHashSet();
+                var expected = rewardPool.Where(card => card.Rarity == normal[i].Rarity)
+                    .Select(card => card.Id.Entry).Except(normal.Take(i).Select(card => card.Id.Entry));
+                return (string?)slot["entry"] == CardOccurrences.Info(normal[i]).Address &&
+                    (string?)slot["identity"] == normal[i].Id.Entry && eligible.SetEquals(expected);
+            }).All(valid => valid), "slot traces match the offered cards and the full rarity pool minus earlier picks");
             var modifierCopy = run.CloneCard(normal[0]);
             CardOffers.AssignKeys([modifierCopy]);
             Assert(CardOccurrences.Info(modifierCopy).Address == CardOccurrences.Info(normal[0]).Address &&

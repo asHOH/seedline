@@ -34,9 +34,11 @@ internal static class PotionRewards
         var rarity = fixedRarity;
         var rarityAddress = RandomAddress.For("potion rarity", source, uniform ? "uniform" : "standard");
         var before = state.Random.Position(rarityAddress);
+        double? rarityRoll = null;
         if (rarity == null)
         {
-            var roll = state.Random.NextUnit(RandomAddress.For("potion rarity", source, uniform ? "uniform" : "standard"));
+            var roll = state.Random.NextUnit(rarityAddress);
+            rarityRoll = roll;
             if (uniform)
             {
                 var index = (int)(roll * options.Length);
@@ -57,6 +59,7 @@ internal static class PotionRewards
             rarity = rarity.ToString(),
             fixedRarity = fixedRarity?.ToString(),
             rarityAddress = rarityAddress.Key,
+            roll = rarityRoll,
             before,
             after = state.Random.Position(rarityAddress),
             eligible = options.Select(p => p.Id.Entry),
@@ -194,20 +197,98 @@ internal static class PotionRewards
             AccessTools.Method(typeof(MerchantInventory), "GetDefaultPotionEntries"));
     }
 
+    private static void Bypassed(Player player, AbstractRoom room, string reason)
+    {
+        if (room is not CombatRoom combat || RunScope.Bypasses(player.RunState)) return;
+        DecisionTrace.Record("potion-drop-bypassed", () => new
+        {
+            encounter = combat.ModelId.Entry,
+            roomType = combat.RoomType.ToString(),
+            reason
+        });
+    }
+
+    // Observe the return values used by WithRewardsFromRoom. Never repeat a reward hook.
+    [HarmonyPatch(typeof(Hook), nameof(Hook.TryReplaceDefaultRoomRewards))]
+    private static class DefaultRewards
+    {
+        private static void Postfix(Player player, AbstractRoom room, bool __result)
+        {
+            if (__result) Bypassed(player, room, "replaced");
+            else if (room.RoomType == RoomType.Boss && player.RunState.CurrentActIndex == player.RunState.Acts.Count - 1)
+                Bypassed(player, room, "last-act-boss");
+        }
+    }
+
+    [HarmonyPatch(typeof(RewardsSet), "TryGenerateTutorialRewards")]
+    private static class TutorialRewards
+    {
+        private static void Postfix(Player player, AbstractRoom room, bool __result)
+        {
+            if (__result) Bypassed(player, room, "tutorial");
+        }
+    }
+
+    [HarmonyPatch(typeof(RewardsSet), nameof(RewardsSet.EmptyForRoom))]
+    private static class EmptyRoomRewards
+    {
+        private static void Postfix(RewardsSet __instance, AbstractRoom room) =>
+            Bypassed(__instance.Player, room, "empty-room-rewards");
+    }
+
+    // Both fresh and restored victories can go straight to the map without creating a RewardsSet.
+    [HarmonyPatch(typeof(MegaCrit.Sts2.Core.Nodes.Combat.NCombatUi), nameof(MegaCrit.Sts2.Core.Nodes.Combat.NCombatUi.ProceedWithoutRewards))]
+    private static class NoRewards
+    {
+        private static void Prefix()
+        {
+            if (RunManager.Instance.DebugOnlyGetState() is { CurrentRoom: CombatRoom room, Players.Count: 1 } run)
+                Bypassed(run.Players[0], room, "proceed-without-rewards");
+        }
+    }
+
     [HarmonyPatch(typeof(PotionRewardOdds), nameof(PotionRewardOdds.Roll))]
     private static class Drops
     {
         private static bool Prefix(PotionRewardOdds __instance, Player player, RoomType roomType, ref bool __result)
         {
             if (RunScope.Bypasses(player.RunState)) return true;
-            if (Hook.ShouldForcePotionReward(player.RunState, player, roomType))
-                __result = true;
-            else
+            var forced = Hook.ShouldForcePotionReward(player.RunState, player, roomType);
+            var baseChance = __instance.CurrentValue;
+            var bonus = roomType == RoomType.Elite ? 0.125f : 0f;
+            long? ordinal = null;
+            long? after = null;
+            double? roll = null;
+            var result = true;
+            if (!forced)
             {
                 var random = RunCheckpoints.Require((RunState)player.RunState).Random;
-                __result = random.NextUnit(RandomAddress.For("potion drop")) < __instance.CurrentValue + (roomType == RoomType.Elite ? 0.125f : 0);
-                __instance.OverrideCurrentValue(__instance.CurrentValue + (__result ? -0.1f : 0.1f));
+                var address = RandomAddress.For("potion drop");
+                ordinal = random.Position(address);
+                roll = random.NextUnit(address);
+                after = random.Position(address);
+                result = roll.Value < baseChance + bonus;
+                __instance.OverrideCurrentValue(baseChance + (result ? -0.1f : 0.1f));
             }
+            __result = result;
+            if (player.RunState is RunState { CurrentRoom: CombatRoom room } run &&
+                RunCheckpoints.Find(run) is { } state && ComparisonLifecycle.Location(run, room) is { } at)
+                state.Comparison.RecordPotionDrop(at, ordinal, result);
+            DecisionTrace.Record("potion-drop", () => new
+            {
+                address = RandomAddress.For("potion drop").Key,
+                before = ordinal,
+                after,
+                encounter = (player.RunState.CurrentRoom as CombatRoom)?.ModelId.Entry,
+                roomType = roomType.ToString(),
+                forced,
+                ordinal,
+                roll,
+                baseChance,
+                bonus = forced ? 0f : bonus,
+                result,
+                nextChance = __instance.CurrentValue
+            });
             return false;
         }
     }

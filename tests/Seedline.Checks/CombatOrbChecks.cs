@@ -47,6 +47,7 @@ public static partial class Checks
                 await Play<Chaos>();
                 Assert(queue.Orbs.Count == 0 && scope.Random.Position(address) == 0,
                     "failed Defect channeling leaves the next random orb available");
+                Assert((bool)LastDecisionRecord("orb-type")["data"]!["preview"]!, "failed channel has no committed orb draw");
                 queue.AddCapacity(3);
             }
             await Play<Chaos>();
@@ -56,6 +57,8 @@ public static partial class Checks
             AccessTools.Property(typeof(PowerModel), nameof(PowerModel.Amount)).SetValue(power, 1);
             await power.AfterCardGeneratedForCombat(combat.CreateCard<Dazed>(player), player);
             var actual = string.Join("|", queue.Orbs.Select(o => o.Id.Entry));
+            var trace = LastDecisionRecord("orb-type")["data"]!;
+            Assert(!(bool)trace["preview"]! && (string?)trace["after"] == "5", "successful orb traces commit once");
             expected ??= actual;
             Assert(actual == expected && queue.Orbs.Count == 5 && scope.Random.Position(address) == 5,
                 $"Chaos, The Magician and Trash to Treasure share successful channel opportunities across failed attempts ({branch}: {actual}; count {queue.Orbs.Count}, position {scope.Random.Position(address)})");

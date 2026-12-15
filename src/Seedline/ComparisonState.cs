@@ -125,6 +125,21 @@ internal sealed class ComparisonState
         (fight?["potion_uses"] as JsonArray)?.Add(id);
     }
 
+    internal void RecordPotionDrop(JsonArray at, long? ordinal, bool dropped) =>
+        (data["potion_drops"] ??= new JsonArray()).AsArray().Add(new JsonArray(at, ordinal, dropped));
+
+    internal void RecordEventRejection(int act, long ordinal, string condition, bool passed, string? candidate, int nextPosition) =>
+        (data["event_rejections"] ??= new JsonArray()).AsArray().Add(
+            new JsonArray(act, ordinal, condition, passed, candidate, nextPosition));
+
+    // Store only committed, run-wide steps that cannot be recovered from visible offers.
+    internal void RecordStep(int floor, RandomAddress address, long before, long after, string action, string detail)
+    {
+        if (floor < 1) return;
+        (data["sequence_steps"] ??= new JsonArray()).AsArray().Add(
+            new JsonArray(floor, address.Key, before, after, action, detail));
+    }
+
     internal void RecordPotionBelt(int floor, string checkpoint, string?[] slots)
     {
         var rows = (data["potion_belts"] ??= new JsonArray()).AsArray();
@@ -164,6 +179,13 @@ internal sealed class ComparisonState
                 return;
             }
         losses.Add(new JsonArray(cause, (long)amount));
+    }
+
+    internal void RecordTraceCutoff(Guid attempt, long sequence, long? count = null)
+    {
+        var row = new JsonArray(attempt.ToString(), sequence);
+        if (count.HasValue) row.Add(count.Value);
+        (data["trace_path"] ??= new JsonArray()).AsArray().Add(row);
     }
 
     internal void RecordReload(int floor, string checkpoint)
@@ -266,6 +288,36 @@ internal sealed class ComparisonState
                         (page.TryGetPropertyValue("chosen", out var chosen) && (uint)chosen!.GetValue<int>() >= options.Count))
                         throw new InvalidDataException("Invalid event menu.");
             }
+            if (root.TryGetPropertyValue("event_rejections", out var rejections))
+            {
+                if (rejections is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected event rejections.");
+                foreach (var row in rows)
+                    if (row is not JsonArray { Count: 6 } || row[0]!.GetValue<int>() < 0 || row[1]!.GetValue<long>() < 0 ||
+                        !IsName(row[2]) || row[3] is not JsonValue value || !value.TryGetValue<bool>(out var passed) ||
+                        row[5]!.GetValue<int>() < 0 || row[4] != null && (!passed || !IsName(row[4]) || row[5]!.GetValue<int>() == 0))
+                        throw new InvalidDataException("Invalid event rejection.");
+            }
+            if (root.TryGetPropertyValue("sequence_steps", out var steps))
+            {
+                if (steps is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected sequence steps.");
+                foreach (var row in rows)
+                {
+                    if (row is not JsonArray { Count: 6 } || row[0]!.GetValue<int>() < 1 || !IsName(row[1]) ||
+                        row[2]!.GetValue<long>() < 0 || row[3]!.GetValue<long>() < row[2]!.GetValue<long>() ||
+                        !IsName(row[4]) || !IsName(row[5]))
+                        throw new InvalidDataException("Invalid sequence step.");
+                    RandomAddress.Parse(row[1]!.GetValue<string>());
+                }
+            }
+            if (root.TryGetPropertyValue("potion_drops", out var drops))
+            {
+                if (drops is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected potion checks.");
+                foreach (var row in rows)
+                    if (row is not JsonArray { Count: 3 } check || check[0] is not JsonArray { Count: 3 } at ||
+                        at.Any(v => v!.GetValue<int>() < 0) || check[2] is not JsonValue result ||
+                        !result.TryGetValue<bool>(out var dropped) || (check[1] == null ? !dropped : check[1]!.GetValue<long>() < 0))
+                        throw new InvalidDataException("Invalid potion drop check.");
+            }
             if (root.TryGetPropertyValue("potion_belts", out var belts))
             {
                 if (belts is not JsonArray { Count: > 0 } rows || rows[0] is not JsonArray { Count: 3 })
@@ -302,6 +354,16 @@ internal sealed class ComparisonState
                                 !(pair[0] == null || IsName(pair[0]) || pair[0] is JsonArray { Count: 2 } move && move.All(IsName)))))
                             throw new InvalidDataException("Invalid turn HP losses.");
                 }
+            }
+            if (root.TryGetPropertyValue("trace_path", out var path))
+            {
+                if (path is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected trace cutoffs.");
+                var ids = new HashSet<Guid>();
+                foreach (var row in rows)
+                    if (row is not JsonArray { Count: 2 or 3 } cutoff || !Guid.TryParse(row[0]!.GetValue<string>(), out var id) ||
+                        !ids.Add(id) || row[1]!.GetValue<long>() < 0 ||
+                        cutoff.Count == 3 && (row[2]!.GetValue<long>() < 0 || row[2]!.GetValue<long>() > row[1]!.GetValue<long>()))
+                        throw new InvalidDataException("Invalid trace cutoff.");
             }
             if (root.TryGetPropertyValue("reload_locations", out var reloads))
             {

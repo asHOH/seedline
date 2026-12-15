@@ -21,7 +21,10 @@ internal static class CombatOrbs
         if (RunScope.IsBypassed || CharacterCompatibility.IsModdedRun) return OrbModel.GetRandomOrb(rng);
         var scope = CombatStateScope.Require(CombatManager.Instance.DebugOnlyGetState()!);
         var address = scope.For("orb type");
-        return ModelDb.GetById<OrbModel>(new("ORB", orbIds[AddressRandom.IntInclusive(scope.Seed, address.At(scope.Random.Position(address)), 0, orbIds.Length - 1)]));
+        var before = scope.Random.Position(address);
+        var orb = ModelDb.GetById<OrbModel>(new("ORB", orbIds[AddressRandom.IntInclusive(scope.Seed, address.At(before), 0, orbIds.Length - 1)]));
+        DecisionTrace.Record("orb-type", () => new { address = address.Key, before, after = before, preview = true, identity = orb.Id.Entry });
+        return orb;
     }
 
     private static Task Channel(PlayerChoiceContext context, OrbModel orb, Player player)
@@ -57,8 +60,10 @@ internal static class CombatOrbs
             // Commit before channel hooks can generate the next random orb.
             if (pending.TryGetValue(orb, out var scope))
             {
-                scope.Random.Advance(scope.For("orb type"));
+                var address = scope.For("orb type");
+                var before = scope.Random.Advance(address);
                 pending.Remove(orb);
+                DecisionTrace.Record("orb-type", () => new { address = address.Key, before, after = scope.Random.Position(address), preview = false, identity = orb.Id.Entry });
             }
         }
     }

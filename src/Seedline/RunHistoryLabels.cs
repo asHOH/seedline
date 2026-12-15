@@ -40,7 +40,7 @@ internal static class RunHistoryLabels
         return history;
     }
 
-    private static string SerializeHistory(RunHistory history)
+    internal static string SerializeHistory(RunHistory history)
     {
         if (!IsSeedline(history)) return JsonSerializationUtility.ToJson(history);
         using var stream = new MemoryStream();

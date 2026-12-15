@@ -27,20 +27,36 @@ internal static class RoomSelection
         {
             if (RunScope.Bypasses(runState)) return true;
             var allowed = Hook.ModifyUnknownMapPointRoomTypes(runState, ____nonEventOdds.Keys.Append(RoomType.Event).Except(blacklist).ToHashSet());
-            if (allowed.SetEquals(new[] { RoomType.Event }))
+            var before = new Dictionary<RoomType, float>(____nonEventOdds);
+            var address = RandomAddress.For("room type").At(runState.CurrentActIndex);
+            long? ordinal = null;
+            double? roll = null;
+            var selected = RoomType.Event;
+            if (!allowed.SetEquals(new[] { RoomType.Event }))
             {
-                __result = RoomType.Event;
-                return false;
+                var state = RunCheckpoints.Require((RunState)runState);
+                double Width(RoomType type) => allowed.Contains(type) ? ____nonEventOdds[type] : 0;
+                ordinal = state.Random.Position(address);
+                roll = state.Random.NextUnit(address);
+                selected = Resolve(roll.Value, Width(RoomType.Monster), Width(RoomType.Treasure), Width(RoomType.Shop));
+                foreach (var (type, chance) in ____baseOdds)
+                    if (selected == type)
+                        ____nonEventOdds[type] = chance;
+                    else if (allowed.Contains(type))
+                        ____nonEventOdds[type] += Hook.ModifyOddsIncreaseForUnrolledRoomType(runState, type, chance);
             }
-            var state = RunCheckpoints.Require((RunState)runState);
-            double Width(RoomType type) => allowed.Contains(type) ? ____nonEventOdds[type] : 0;
-            __result = Resolve(state.Random.NextUnit(RandomAddress.For("room type").At(runState.CurrentActIndex)),
-                Width(RoomType.Monster), Width(RoomType.Treasure), Width(RoomType.Shop));
-            foreach (var (type, chance) in ____baseOdds)
-                if (__result == type)
-                    ____nonEventOdds[type] = chance;
-                else if (allowed.Contains(type))
-                    ____nonEventOdds[type] += Hook.ModifyOddsIncreaseForUnrolledRoomType(runState, type, chance);
+            __result = selected;
+            DecisionTrace.Record("unknown-room", () => new
+            {
+                address = address.Key,
+                ordinal,
+                roll,
+                forced = !roll.HasValue,
+                allowed = allowed.Select(t => t.ToString()),
+                before,
+                after = ____nonEventOdds,
+                selected = selected.ToString()
+            });
             return false;
         }
     }
@@ -97,7 +113,10 @@ internal static class RoomSelection
     internal static EventModel SelectEvent(RunState run, IReadOnlyList<EventModel> fallback)
     {
         if (run.CurrentActIndex == 2 && run.Players[0].Deck.Cards.Any(c => c.Id.Entry == "LANTERN_KEY"))
+        {
+            DecisionTrace.Record("event-choice", () => new { source = "Lantern Key", selected = "WAR_HISTORIAN_REPY" });
             return ModelDb.GetById<EventModel>(new("EVENT", "WAR_HISTORIAN_REPY"));
+        }
         EnterActs(run);
         var state = RunCheckpoints.Require(run);
         var models = ModelDb.AllEvents.ToDictionary(e => e.Id.Entry, StringComparer.Ordinal);
@@ -117,13 +136,16 @@ internal static class RoomSelection
             "floor over 6" => run.TotalFloor > 6,
             _ => IsEligible(condition)
         };
-        var selected = state.Events.Select(state.Seed, run.VisitedEventIds.Select(id => id.Entry).ToHashSet(StringComparer.Ordinal), Passes, IsEligible);
+        var selected = state.Events.Select(state.Seed, run.VisitedEventIds.Select(id => id.Entry).ToHashSet(StringComparer.Ordinal),
+            Passes, IsEligible, state.Comparison);
         if (selected != null)
             return models[selected];
         var remaining = fallback.Where(e => models.ContainsKey(e.Id.Entry)).ToArray();
         if (remaining.Length == 0)
             throw new InvalidOperationException("No events from the act's fallback list remain in the event pool.");
-        return remaining[(int)((state.Events.Ordinal - 1) % remaining.Length)];
+        var choice = remaining[(int)((state.Events.Ordinal - 1) % remaining.Length)];
+        DecisionTrace.Record("event-choice", () => new { source = "fallback", ordinal = state.Events.Ordinal - 1, selected = choice.Id.Entry });
+        return choice;
     }
 
     [HarmonyPatch(typeof(ActModel), nameof(ActModel.PullNextEvent))]

@@ -21,12 +21,18 @@ internal static class CheckpointStore
         {
             // Freeze the complete checkpoint before the first await, including reload-count rewrites.
             var bytes = RunCheckpoints.Encode(save);
+            var state = RunCheckpoints.Find(save)!;
+            var attempt = state.Attempt;
+            var floor = save.FloorReached;
+            var reloads = save.NumReloads;
+            var boundary = RunCheckpoints.TraceBoundary(save);
             stage = "write";
             if (synchronous)
                 store.WriteFile(path, bytes);
             else
                 await store.WriteFileAsync(path, bytes);
-            DecisionTrace.Record("checkpoint-written", () => new { checkpoint = RunCheckpoints.Describe(save) });
+            DecisionTrace.Record("checkpoint-written", () => new { reloads, boundary },
+                () => new { run = state.RunId, seed = state.Seed, attempt = attempt?.ForRecord(), floor, build = ModEntry.GameBuild, version = ModEntry.TraceVersion });
             stage = "saved callback (write completed)";
             saved?.Invoke();
         }

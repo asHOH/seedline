@@ -8,12 +8,16 @@
 Comparison = {
   schema_version: 1, complete: boolean,
   run_id?: uuid, reloads?: uint,
+  trace_path?: [attempt: uuid, through_sequence: uint, expected_records?: uint][],
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
   floor_times?: (int|[int,int]|null)[],
   floor_times_ms?: (int|[int,int]|null)[],
   elapsed_ms?: int,
   potion_belts?: ([floor: uint, checkpoint: Checkpoint]|[floor: uint, checkpoint: Checkpoint, slots: (string|null)[]])[],
+  potion_drops?: [at: [uint,uint,uint], ordinal: uint|null, dropped: boolean][],
+  sequence_steps?: [floor: uint, address: string, before: uint, after: uint, action: string, detail: string][],
+  event_rejections?: [act: uint, ordinal: uint, condition: string, passed: boolean, candidate: string|null, next_position: uint][],
   inventories?: {states: (Card|Relic)[], rows: InventoryRow[]},
   combat_hp_loss?: {at: [uint,uint,uint], initial_count?: uint, turns: Turn[], hp_changes?: int[][], potion_uses?: string[]}[],
   event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint, history_key?: string, locked?: uint[]}[],
@@ -56,7 +60,27 @@ Omit absent `?` fields; preserve empty arrays; `null` only where shown; 0-based 
 
 ## Recording invariants
 
+### Choosing persistent evidence
+
+Keep a decision in history when it affects a later opportunity across rooms or a later offer in the same event, and visible history cannot establish what advanced or stayed fixed. Prefer an existing offer entry, action or dedicated row over duplicating it. Keep candidate pools, raw rolls, previews, combat-only counters and derived explanations in diagnostics. Never regenerate missing evidence from an assumed starting position.
+
+For `sequence_steps`, append in execution order on a known one-based floor. Omit the field if no steps were recorded. Store the canonical counter address and zero-based positions, including an unchanged position when protected. These rows describe observations only and never drive gameplay.
+
+| Counter | Action | Detail |
+|---|---|---|
+| Potion effect by type | `use`, `discard-or-trade`, `skip`, `blocked` | `advanced` or `exempt` (one Cauldron exemption spent) |
+| Cauldron exemption granted or consumed | `grant` or `expire` | Potion type. Expiry can retire several exemptions at once. |
+| Endless Conveyor dish selection | `accept` or `reject` | Candidate dish ID. Fixed dishes do not roll. |
+
+For ordinary events, `event_rejections` retains only unsuccessful attempts by act and act-local selection ordinal. A failed condition takes no candidate. After a passed condition, a named candidate was rejected at `next_position - 1`, while null indicates no candidate remained. Omit this array when no rejection was observed.
+
 ### Provenance and checkpoints
+
+Each snapshot appends one cutoff to its own copy of `trace_path`. It keeps prior cutoffs inherited on resume. Each attempt ID occurs once. Compare the trace's decimal string `sequence` numerically with that attempt's cutoff. Gameplay decisions through the cutoff belong to the saved path. Later decisions from the same attempt do not. A reload-count rewrite keeps the saved path unchanged. Omit the field for legacy data with no cutoffs.
+
+`expected_records` counts records scoped to that attempt through the same cutoff, including lifecycle events. Count distinct sequence numbers for that attempt. Other attempts can interleave in the session. Older cutoffs and snapshots taken after a recorder failure omit the count. Trace retention is independent of the history's `complete` flag.
+
+Omit `potion_drops` when no checks are recorded. Each combat potion check appends a `potion_drops` row in check order. The location identifies the act, map point and room, including event subrooms. A rolled check stores its zero-based run-wide ordinal even on a miss. A forced drop stores `null` and `true`. The result describes the check, regardless of collection. Potion identities remain in offer items. Missing evidence is unknown, including in older saves resumed mid-run.
 
 - **Coverage:** `complete` requires recording and played-build provenance from creation (never backfilled). Histories carry `run_id`/`reloads`; checkpoints already own both. Record initial environment and adjacent changes (`A→B→A`), with `reload` = load count, `from` = next offer index, and `mods` sorted by ID excluding Seedline.
 - **Route & Boots:** Record `CurrentMapCoord` (`[col,row]` or `null`) at `AppendToMapPointHistory`. Record Winged Boots destination floors once, ascending, only when charges are spent traveling.

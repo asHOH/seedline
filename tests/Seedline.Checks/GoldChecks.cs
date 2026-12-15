@@ -10,6 +10,7 @@ using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -183,10 +184,37 @@ public static partial class Checks
         Assert(player.Gold == before + (int)(gold.Amount * 1.25m) && gold.SuccessfullySelected && random.Position(normalGold) == 3,
             $"A{ascension}: real reward selection applies Bowler Hat and truncation once without re-consuming generation");
         run.CurrentActIndex = run.Acts.Count - 1;
+        var checks = random.Position(RandomAddress.For("potion drop"));
         var finalBoss = await RewardsCmd.GenerateForRoomEnd(player, new CombatRoom(ModelDb.Encounter<CeremonialBeastBoss>().ToMutable(), run));
+        var skipped = LastDecisionRecord("potion-drop-bypassed")["data"]!;
+        Assert((string?)skipped["encounter"] == ModelDb.Encounter<CeremonialBeastBoss>().Id.Entry &&
+            (string?)skipped["reason"] == "last-act-boss" && random.Position(RandomAddress.For("potion drop")) == checks,
+            "last-act boss bypasses standard rewards without consuming a potion check");
         Assert(finalBoss.Rewards.Count == 0 && random.Position(normalGold) == 3 && random.Position(eliteGold) == 1,
             $"A{ascension}: final boss omits ordinary rewards and leaves gold counters unchanged");
+        run.PushRoom(new EventRoom(ModelDb.Event<BattlewornDummy>()));
+        var dummy = new CombatRoom(ModelDb.Encounter<BattlewornDummyEventV1Encounter>().ToMutable(), run);
+        run.PushRoom(dummy);
+        var stop = new Harmony("Seedline.Checks.SkipMapTransition");
+        try
+        {
+            stop.Patch(AccessTools.Method(typeof(NCombatUi), nameof(NCombatUi.ProceedWithoutRewards)),
+                prefix: new HarmonyMethod(typeof(Checks), nameof(SkipMapTransition)) { priority = Priority.Last });
+            using var ui = new NCombatUi();
+            await ui.ProceedWithoutRewards();
+            var bypass = LastDecisionRecord("potion-drop-bypassed")["data"]!;
+            Assert(!dummy.Encounter.ShouldGiveRewards && (string?)bypass["encounter"] == dummy.ModelId.Entry &&
+                (string?)bypass["reason"] == "proceed-without-rewards" && random.Position(RandomAddress.For("potion drop")) == checks,
+                "Battleworn Dummy proceeds without a standard reward check");
+        }
+        finally { stop.UnpatchAll(stop.Id); }
         RunManager.Instance.CleanUp();
+    }
+
+    private static bool SkipMapTransition(ref Task __result)
+    {
+        __result = Task.CompletedTask;
+        return false;
     }
 
     private static async Task CheckGoldRouteOrder()
@@ -296,12 +324,18 @@ public static partial class Checks
         }
         manager.CleanUp();
 
+        var attempts = new HashSet<string>();
         for (var reload = 0; reload < 2; reload++)
         {
             var save = SaveManager.Instance.LoadRunSave().SaveData!;
+            var expectedReload = save.NumReloads + 1;
             run = RunState.FromSerializable(save);
             await manager.SetUpSavedSingleplayer(run, save);
             var resumed = RunCheckpoints.Require(run).Comparison;
+            var attempt = LastDecisionRecord("checkpoint-restore")["context"]!["attempt"]!;
+            Assert((string?)attempt["Checkpoint"] == "victory" && (string?)attempt["Floor"] == "1" &&
+                (string?)attempt["Reload"] == expectedReload.ToString() && attempts.Add((string)attempt["Id"]!),
+                "each victory resume gets a distinct trace attempt with the post-increment reload count");
             Assert(resumed.CheckpointMilliseconds == null && resumed.Clock!.Milliseconds >= 17875 &&
                 resumed.ToJson()["floor_times_ms"]!.ToJsonString() == firstMs &&
                 RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.CheckpointMilliseconds == 17875,
@@ -327,6 +361,8 @@ public static partial class Checks
             };
             await manager.EnterMapPointInternal(1, mapType, restoredRoom, false);
             await offered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert((string?)LastDecisionRecord("potion-drop")["context"]!["attempt"]!["Id"] == (string?)attempt["Id"],
+                "regenerated drops identify the resumed attempt");
             Assert(run.CurrentRoom == restoredRoom && run.CurrentRoomCount == (parent == null ? 1 : 2) &&
                 (parent == null || manager.EventSynchronizer.GetLocalEvent().Id == parent.Id),
                 $"{encounter.Id}: load rebuilds the correct room stack and parent event");
@@ -340,6 +376,11 @@ public static partial class Checks
                 if (parent != null) resumed.Clock = null;
                 await manager.EnterMapPointInternal(2, MapPointType.RestSite, null, true);
                 var next = SaveManager.Instance.LoadRunSave().SaveData!;
+                var boundary = LastDecisionRecord("checkpoint-written")["data"]!["boundary"]!;
+                Assert((string?)boundary["checkpoint"] == "entry" && (string?)boundary["floor"] == "2" &&
+                    (string?)boundary["cutoff"]![0] == (string?)attempt["Id"] &&
+                    long.Parse(boundary["cutoff"]![2]!.ToString()) > 0,
+                    "an entry write identifies the upcoming floor and saved attempt, not the previous victory");
                 var nextBelts = RunCheckpoints.Require(next).Comparison.ToJson()["potion_belts"]!.AsArray();
                 Assert(nextBelts.Count == 2 && nextBelts[1]!.ToJsonString() == """[2,"entry"]""",
                     $"{encounter.Id}: the next entry carries the unchanged belt after reload, before the route entry exists");

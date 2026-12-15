@@ -15,19 +15,11 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
-    private static string[] ReadDecisionLines(string path)
-    {
-        using var stream = new FileStream(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-    }
-
     private static JsonNode[] DecisionRecords(string kind)
     {
         var directory = Path.Combine(OS.GetUserDataDir(), "logs", "seedline");
         var marker = $"\"kind\":\"{kind}\"";
-        return new[] { "decisions.previous.jsonl", "decisions.jsonl" }.Select(n => Path.Combine(directory, n))
-            .Where(System.IO.File.Exists).SelectMany(ReadDecisionLines)
+        return DecisionSegments.Lines(directory, [])
             .Where(line => line.Contains(marker, StringComparison.Ordinal))
             .Select(line => JsonNode.Parse(line)!).Where(r => (string?)r["kind"] == kind).ToArray();
     }
@@ -36,12 +28,9 @@ public static partial class Checks
     {
         var directory = Path.Combine(OS.GetUserDataDir(), "logs", "seedline");
         var marker = $"\"kind\":\"{kind}\"";
-        foreach (var name in new[] { "decisions.jsonl", "decisions.previous.jsonl" })
+        foreach (var block in DecisionSegments.Blocks(directory, [], newestFirst: true))
         {
-            var path = Path.Combine(directory, name);
-            if (!System.IO.File.Exists(path))
-                continue;
-            var lines = ReadDecisionLines(path);
+            var lines = block.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             for (var i = lines.Length - 1; i >= 0; i--)
             {
                 if (!lines[i].Contains(marker, StringComparison.Ordinal))
@@ -75,8 +64,14 @@ public static partial class Checks
         var incorrect = Initial();
         incorrect.Clocks[address.With("B").Key].Remaining = 0.1;
         incorrect.Select(seed, address, ["A", "B", "C"], 1);
+        // Force the first four selections into a sealed segment before the final one.
+        DecisionTrace.Record("rotation-fixture", () => new { padding = new string('x', DecisionSegments.Target) });
         // A restored checkpoint repeats its original clocks, not the later live state.
         Initial().Select(seed, address, ["A", "B", "C"], 1);
+        var tail = Path.Combine(OS.GetUserDataDir(), "logs", "seedline", "decisions.jsonl");
+        using (var live = new StreamReader(new FileStream(tail, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite)))
+            Assert(live.ReadToEnd().Split('\n').Count(line => line.Contains(seed)) == 1,
+                "only the final selection remains in the active log before the real ZIP export");
         using var output = new MemoryStream();
         GetLogsConsoleCmd.ZipFiles(output, []);
         output.Position = 0;
@@ -154,7 +149,7 @@ public static partial class Checks
                 }
                 GD.Print($"Live combat-entry recording cost: cards={size}, ms={elapsed / 4:F3}, allocated={allocated / 4}");
             }
-            Assert(Directory.GetFiles(Path.Combine(OS.GetUserDataDir(), "logs", "seedline")).All(p => new FileInfo(p).Length <= 4 * 1024 * 1024),
+            Assert(Directory.GetFiles(Path.Combine(OS.GetUserDataDir(), "logs", "seedline")).All(p => new FileInfo(p).Length <= 8 * 1024 * 1024),
                 "real large-deck records retain bounded files");
         }
         finally

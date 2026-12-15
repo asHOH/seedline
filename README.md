@@ -34,7 +34,7 @@ Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails
 ## Saves & issues
 
 - Keep game version, Seedline, and RitsuLib fixed mid-run ([compatibility and saves](docs/compatibility.md#saves)).
-- Report bugs in Steam Workshop discussions (preferred) or QQ group **609823795** with repro steps and the ZIP from **Settings → Seedline diagnostics → Export diagnostics** (sent privately).
+- Report bugs in Steam Workshop discussions (preferred) or QQ group **609823795** with repro steps. Send the ZIP privately. For comparison issues, select the floor or pin rooms and choose **Export diagnostics** above the two runs. This includes a screenshot. For other issues use **Settings → Seedline → Export diagnostics**.
 
 ## Learn more
 

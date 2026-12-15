@@ -87,17 +87,46 @@ internal static class PotionEffects
         }
     }
 
-    private static long Consume(Player player, string type)
+    private static long Consume(Player player, string type, string action)
     {
-        var random = RunCheckpoints.Require((RunState)player.RunState).Random;
-        var ordinal = random.Position(Counter(type));
+        var run = (RunState)player.RunState;
+        var state = RunCheckpoints.Require(run);
+        var random = state.Random;
+        var counter = Counter(type);
+        var ordinal = random.Position(counter);
         var granted = RandomAddress.For("Cauldron exemption", type);
         var consumed = RandomAddress.For("Cauldron exemption consumed", type);
-        if (random.Position(consumed) < random.Position(granted))
+        var exemptions = random.Position(granted) - random.Position(consumed);
+        if (exemptions > 0)
             random.Advance(consumed);
         else
-            random.Advance(Counter(type));
+            random.Advance(counter);
+        var reason = exemptions > 0 ? "exempt" : "advanced";
+        state.Comparison.RecordStep(run.TotalFloor, counter, ordinal, random.Position(counter), action, reason);
+        DecisionTrace.Record("potion-effect", () => new
+        {
+            type,
+            action,
+            reason,
+            address = counter.Key,
+            before = ordinal,
+            after = random.Position(counter),
+            exemptionsBefore = exemptions,
+            exemptionsAfter = random.Position(granted) - random.Position(consumed)
+        });
         return ordinal;
+    }
+
+    [HarmonyPatch(typeof(PotionModel), nameof(PotionModel.RemoveBeforeUse))]
+    private static class UsingPotion
+    {
+        [ThreadStatic] internal static PotionModel? Current;
+        private static void Prefix(PotionModel __instance, out PotionModel? __state)
+        {
+            __state = Current;
+            Current = __instance;
+        }
+        private static void Finalizer(PotionModel? __state) => Current = __state;
     }
 
     [HarmonyPatch(typeof(Player), "RemovePotionInternal")]
@@ -106,7 +135,8 @@ internal static class PotionEffects
         private static void Postfix(Player __instance, PotionModel potion)
         {
             if (!CharacterCompatibility.UseVanillaCards(__instance) && trackedIds.Contains(potion.Id.Entry))
-                committed.AddOrUpdate(potion, new(Consume(__instance, potion.Id.Entry)));
+                committed.AddOrUpdate(potion, new(Consume(__instance, potion.Id.Entry,
+                    UsingPotion.Current == potion ? "use" : "discard-or-trade")));
         }
     }
 
@@ -119,7 +149,7 @@ internal static class PotionEffects
                 ____wasTaken || __instance.Potion is not { } potion || !trackedIds.Contains(potion.Id.Entry) ||
                 skippedRewards.TryGetValue(__instance, out _))
                 return;
-            Consume(__instance.Player, potion.Id.Entry);
+            Consume(__instance.Player, potion.Id.Entry, "skip");
             skippedRewards.Add(__instance, new());
         }
     }
@@ -137,7 +167,7 @@ internal static class PotionEffects
             // Vanilla dismisses blocked rewards as taken, so OnSkipped will not consume them.
             if (result.failureReason == PotionProcureFailureReason.NotAllowed &&
                 !CharacterCompatibility.UseVanillaCards(player) && trackedIds.Contains(potion.Id.Entry))
-                Consume(player, potion.Id.Entry);
+                Consume(player, potion.Id.Entry, "blocked");
             return result;
         }
     }
@@ -160,7 +190,24 @@ internal static class PotionEffects
             if (CharacterCompatibility.UseVanillaCards(set.Player)) return;
             foreach (var reward in set.Rewards.OfType<PotionReward>())
                 if (cauldronRewards.Remove(reward) && reward.Potion is { } potion && trackedIds.Contains(potion.Id.Entry))
-                    RunCheckpoints.Require((RunState)set.Player.RunState).Random.Advance(RandomAddress.For("Cauldron exemption", potion.Id.Entry));
+                {
+                    var run = (RunState)set.Player.RunState;
+                    var state = RunCheckpoints.Require(run);
+                    var random = state.Random;
+                    var type = potion.Id.Entry;
+                    var granted = RandomAddress.For("Cauldron exemption", type);
+                    var before = random.Advance(granted);
+                    state.Comparison.RecordStep(run.TotalFloor, granted, before, before + 1, "grant", type);
+                    DecisionTrace.Record("cauldron-exemption", () => new
+                    {
+                        type,
+                        action = "grant",
+                        address = granted.Key,
+                        before,
+                        after = before + 1,
+                        available = before + 1 - random.Position(RandomAddress.For("Cauldron exemption consumed", type))
+                    });
+                }
         }
     }
 
@@ -170,13 +217,29 @@ internal static class PotionEffects
         private static void Prefix(IRunState runState)
         {
             if (RunScope.Bypasses(runState) || CharacterCompatibility.IsModdedRun) return;
-            var random = RunCheckpoints.Require((RunState)runState).Random;
+            var run = (RunState)runState;
+            var state = RunCheckpoints.Require(run);
+            var random = state.Random;
             foreach (var id in trackedIds)
             {
                 var granted = random.Position(RandomAddress.For("Cauldron exemption", id));
                 var consumed = RandomAddress.For("Cauldron exemption consumed", id);
+                var before = random.Position(consumed);
                 while (random.Position(consumed) < granted)
                     random.Advance(consumed);
+                if (before < granted)
+                {
+                    state.Comparison.RecordStep(run.TotalFloor, consumed, before, granted, "expire", id);
+                    DecisionTrace.Record("cauldron-exemption", () => new
+                    {
+                        type = id,
+                        action = "expire",
+                        address = consumed.Key,
+                        before,
+                        after = granted,
+                        available = 0
+                    });
+                }
             }
         }
     }

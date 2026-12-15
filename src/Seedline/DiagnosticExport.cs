@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.DevConsole.ConsoleCommands;
@@ -15,6 +16,27 @@ using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.addons.mega_text;
 
 namespace Seedline;
+
+[HarmonyPatch(typeof(GetLogsConsoleCmd), "ArchiveLogFile")]
+internal static class DecisionLogExport
+{
+    private static bool Prefix(string file, ZipArchive archive, string entryName)
+    {
+        const string name = "logs/seedline/decisions.jsonl";
+        if (entryName.Replace('\\', '/') != name) return true;
+        var unreadable = new List<string>();
+        using var writer = new StreamWriter(archive.CreateEntry(name, CompressionLevel.Fastest).Open());
+        // Legacy decisions.previous.jsonl is still exported independently until its first rotation.
+        foreach (var block in DecisionSegments.Blocks(Path.GetDirectoryName(file)!, unreadable, includePrevious: false))
+        {
+            writer.Write(LogSanitizer.Sanitize(block));
+            if (!block.EndsWith('\n')) writer.Write('\n');
+        }
+        foreach (var skipped in unreadable)
+            Log.Warn($"Seedline: could not export decision segment {skipped}.");
+        return false;
+    }
+}
 
 [OptionalPatch("DiagnosticExport")]
 [HarmonyPatch(typeof(NSettingsScreen), "LocalizeLabels")]
@@ -82,9 +104,7 @@ internal static class DiagnosticExport
                 // The game collector always creates this entry, even without image data.
                 using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
                     zip.GetEntry("screenshot.png")!.Delete();
-                var error = OS.ShellShowInFileManager(ProjectSettings.GlobalizePath(path));
-                if (error != Error.Ok)
-                    Log.Error($"Error {error}: Cannot open OS file manager. Files zipped to '{path}'");
+                Reveal(path);
             }
             message = NoticeText.Get("DiagnosticsSaved", path.Replace('\\', '/'));
         }
@@ -108,6 +128,68 @@ internal static class DiagnosticExport
             if (GodotObject.IsInstanceValid(button))
                 button.Enable();
         }
+        ShowResult(message);
+    }
+
+    internal static async Task ExportComparison(Button button, RunComparisonScreen.SavedRun left, RunComparisonScreen.SavedRun right,
+        int? selectedLeft, int? selectedRight, int? pinnedLeft, int? pinnedRight)
+    {
+        if (exporting) return;
+        exporting = true;
+        button.Disabled = true;
+        string message;
+        try
+        {
+            var path = GetLogsConsoleCmd.GetBugReportPath("-Seedline-Comparison-" + Guid.NewGuid().ToString("N"));
+            var directory = Path.Combine(OS.GetUserDataDir(), "logs", "seedline");
+            var a = Capture(left, selectedLeft, pinnedLeft);
+            var b = Capture(right, selectedRight, pinnedRight);
+            using var image = button.GetViewport().GetTexture().GetImage();
+            var screenshot = image.SavePngToBuffer();
+            if (screenshot.Length == 0) throw new IOException("Empty comparison screenshot.");
+            await Task.Run(() =>
+            {
+                var temporary = path + ".partial";
+                var output = new FileStream(temporary, FileMode.CreateNew);
+                try
+                {
+                    using (output) ComparisonReport.Write(output, a, b, screenshot, directory, LogSanitizer.Sanitize);
+                    File.Move(temporary, path);
+                }
+                finally { File.Delete(temporary); }
+            });
+            Reveal(path);
+            message = NoticeText.Get("DiagnosticsSaved", path.Replace('\\', '/'));
+        }
+        catch (Exception error)
+        {
+            Log.Error($"Seedline: comparison export failed.\n{error}");
+            message = NoticeText.Get("DiagnosticsFailed", error.Message);
+        }
+        finally
+        {
+            exporting = false;
+            if (GodotObject.IsInstanceValid(button)) button.Disabled = false;
+        }
+        ShowResult(message);
+    }
+
+    private static ComparisonReport.Side Capture(RunComparisonScreen.SavedRun run, int? selected, int? pinned)
+    {
+        var history = Encoding.UTF8.GetBytes(RunHistoryLabels.SerializeHistory(run.History));
+        return new(Guid.TryParse((string?)run.Records?["run_id"], out var id) ? id : null,
+            run.History.StartTime, selected, pinned, LogSanitizer.AnonymizeSteamIds(history));
+    }
+
+    private static void Reveal(string path)
+    {
+        var error = OS.ShellShowInFileManager(ProjectSettings.GlobalizePath(path));
+        if (error != Error.Ok)
+            Log.Error($"Error {error}: Cannot open OS file manager. Files zipped to '{path}'");
+    }
+
+    private static void ShowResult(string message)
+    {
         var popup = NGenericPopup.Create()!;
         NModalContainer.Instance!.Add(popup);
         var result = popup.GetNode<NVerticalPopup>("VerticalPopup");

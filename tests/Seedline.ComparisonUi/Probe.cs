@@ -1035,6 +1035,7 @@ public static partial class Probe
                     "separate rooms stay pinned across floors without changing inventory");
                 CheckRoomPanelGap(Pinned(0), Pinned(1));
                 await Screenshot("pinned");
+                await CheckComparisonExport(screen, pair);
                 await CheckRoomDrag(pinned: true);
                 Move(VisitNode(0, 0, 1).GetGlobalRect().GetCenter()); await Delay(.3);
                 Check(!NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails") && !screen.HasNode("PinnedRooms/RoomPreview") &&
