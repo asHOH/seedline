@@ -21,8 +21,7 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 These checks require hardware or environments unavailable to the maintainer. Community verification is welcome.
 
-- [ ] Verify native macOS gameplay on Apple Silicon.
-- [ ] Verify native macOS gameplay on Intel.
+- [ ] Verify native macOS gameplay on Apple Silicon and Intel.
 - [ ] Verify that a Seedline run can resume on another device after live Steam Cloud sync.
 
 ## Exploring
