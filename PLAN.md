@@ -4,7 +4,7 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 ## Next
 
-- [ ] Use a native StS2 hover tip to explain a card reward's sequence and position in plain language only when one position describes the offer. Omit a group number for mixed-sequence offers.
+- [x] Show native StS2 tips on every room-panel card. Explain each card's group, individual draw or recorded action without assigning a single number to a mixed offer.
 - [ ] Explain same-room reward differences that existing histories can establish, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
 - [ ] Jump to the first or next difference in routes, decisions or rewards.
 - [ ] Export diagnostics for the selected pair of runs and floor directly from the comparison screen.

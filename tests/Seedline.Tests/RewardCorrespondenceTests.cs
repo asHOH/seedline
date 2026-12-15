@@ -33,6 +33,78 @@ public class RewardCorrespondenceTests
     };
 
     [Fact]
+    public void RewardPositionDescribesTheWholeOfferRegardlessOfCardOrder()
+    {
+        var offer = Offer(Triple, 1, Card("""["card triple","IRONCLAD","non-Rare",6,2]"""), Card(Entry));
+        Assert.Equal(new RewardCorrespondence.Position(new("IRONCLAD", "non-Rare"), 6), RewardCorrespondence.SequencePosition(offer));
+
+        var boxes = Offer("""["card offer","SCROLL_BOXES",0]""", 1, Card("""["card offer","SCROLL_BOXES",0,3]"""));
+        Assert.Equal(new RewardCorrespondence.Position(new("SCROLL_BOXES", null), 0), RewardCorrespondence.SequencePosition(boxes));
+    }
+
+    private static string Rug(string draw) => RandomAddress.For("Rug colorless identity").With(draw).Key;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RugKeepsTheOriginalGroupWithoutChangingTheRecordedDraw(bool replaceAll)
+    {
+        var other = """["card triple","IRONCLAD","non-Rare",6,1]""";
+        var offer = Offer(Triple, 1, Card(Rug(Entry)), Card(replaceAll ? Rug(other) : other));
+        var draw = RewardCorrespondence.ReadCardDraw(offer["items"]![0])!;
+        Assert.True(draw.Rug);
+        Assert.Equal(6, draw.Group(offer)!.Index);
+        Assert.Equal(draw.Group(offer), RewardCorrespondence.SequencePosition(offer));
+        Assert.Equal(Rug(Entry), (string?)offer["items"]![0]!["entry"]);
+        var pair = new RewardCorrespondence(Records(offer), Records(Offer(Triple, 1, Card(Entry))));
+        Assert.Null(pair.Item(offer["items"]![0]!.AsObject()));
+    }
+
+    [Fact]
+    public void LegacyTabletDrawCanIdentifyItsGroupWithoutInventingAnOffer()
+    {
+        const string entry = """["card triple","IRONCLAD","Rare",2,1]""";
+        var offer = Offer(entry, 1, Card(entry));
+        offer["kind"] = "grant";
+        offer["source"] = "RELIC.HEFTY_TABLET";
+        var draw = RewardCorrespondence.ReadCardDraw(offer["items"]![0])!;
+        Assert.Equal(2, draw.Group(offer)!.Index);
+        Assert.Null(RewardCorrespondence.SequencePosition(offer));
+        offer["source"] = "POWER.SWIPE_POWER";
+        Assert.Null(draw.Group(offer));
+    }
+
+    [Fact]
+    public void MixedRewardsKeepIndividualPositionsWithoutAWholeOfferNumber()
+    {
+        var offer = Offer(Triple, 1, Card(Entry), Card(Candy), Card(Rug("""["card identity","extra Rare","IRONCLAD","Rare",3]""")));
+        var draws = offer["items"]!.AsArray().Select(i => RewardCorrespondence.ReadCardDraw(i)!).ToArray();
+        Assert.Equal(6, draws[0].Group(offer)!.Index);
+        Assert.Null(draws[1].Group(offer));
+        Assert.Equal("Power", draws[1].Source);
+        Assert.Equal(0, draws[1].Index);
+        Assert.True(draws[2].Rug);
+        Assert.Equal("extra Rare", draws[2].Source);
+        Assert.Equal(3, draws[2].Index);
+        Assert.Null(RewardCorrespondence.SequencePosition(offer));
+    }
+
+    [Theory]
+    [InlineData("""["card triple","IRONCLAD","non-Rare",7,0]""")]
+    [InlineData("unreadable")]
+    [InlineData(null)]
+    public void MissingOrUnrelatedEntriesCannotBorrowTheOfferNumber(string? extra)
+    {
+        var item = Card(Entry);
+        item["entry"] = extra;
+        var offer = Offer(Triple, 1, item, Card(Entry));
+        Assert.Null(RewardCorrespondence.SequencePosition(offer));
+        Assert.Null(RewardCorrespondence.ReadCardDraw(item)?.Group(offer));
+        Assert.Null(RewardCorrespondence.ReadCardDraw(Card(Rug(Rug(Entry)))));
+        Assert.Null(RewardCorrespondence.ReadCardDraw(Card(Rug("unreadable"))));
+    }
+
+    [Fact]
     public void RerollsLinkIndependentlyOfDecisionsAndFinalValues()
     {
         var old = Offer(Triple, 1, Card(Entry));
@@ -97,6 +169,7 @@ public class RewardCorrespondenceTests
             Assert.Null(pair.Item(item));
         }
         extra["source"] = "POWER.SWIPE_POWER";
+        Assert.Null(RewardCorrespondence.SequencePosition(extra));
         var clean = new RewardCorrespondence(left, right);
         Assert.Same(a, clean.CardOffer(b)!.Other.Record);
         Assert.Null(clean.CardOffer(extra));
@@ -120,6 +193,7 @@ public class RewardCorrespondenceTests
         const string key = """["card identity","colorless","COLORLESS_CARD_POOL","Uncommon",2]""";
         var a = Offer(key, 2, Card(key), Card(Candy));
         var b = Offer(key, 4, Card(Candy), Card(key));
+        Assert.Null(RewardCorrespondence.SequencePosition(b));
         var left = Records(a);
         var right = Records(b);
         Assert.Same(b, new RewardCorrespondence(left, right).CardOffer(a)!.Other.Record);

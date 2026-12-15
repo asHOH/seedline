@@ -105,6 +105,15 @@ public static partial class Checks
             await relic.AfterObtained();
         }
 
+        void CheckPicker(string source, int count)
+        {
+            var offer = state.Comparison.Offers.Single(o => (string?)o!["kind"] == "reward" && (string?)o["source"] == source)!.AsObject();
+            Assert(offer["items"]!.AsArray().Count == count && (string?)offer["state"] == "closed" &&
+                RunComparisonOffer.ForItem(offer, 0).Taken && RunComparisonOffer.ForItem(offer, 1).State == "skipped" &&
+                offer["items"]!.AsArray().All(item => RewardCorrespondence.ReadCardDraw(item) != null),
+                $"{source} records the full choice and keeps the acquired card bound to it");
+        }
+
         var rareTriples = RandomAddress.For("card triple", player.Character.CardPool.Id.Entry, "Rare");
         var initialCount = player.Deck.Cards.Count;
         await Obtain(ModelDb.Relic<ArcaneScroll>().ToMutable());
@@ -115,6 +124,7 @@ public static partial class Checks
         await Obtain(ModelDb.Relic<HeftyTablet>().ToMutable());
         Assert(player.Deck.Cards.Count == initialCount + 3 && state.Random.Position(rareTriples) == 1,
             "Hefty Tablet source consumes one fixed-Rare offer and preserves its Injury grant");
+        CheckPicker("RELIC.HEFTY_TABLET", 3);
 
         selector.PrepareToSelect(new[] { 0 });
         var before = player.Deck.Cards.ToArray();
@@ -122,6 +132,7 @@ public static partial class Checks
         var paperweight = player.Deck.Cards.Except(before).Single();
         Assert(CardOccurrences.Info(paperweight).Address.StartsWith("[\"card identity\",\"colorless\",", StringComparison.Ordinal),
             "Lead Paperweight source uses colorless offer entries");
+        CheckPicker("RELIC.LEAD_PAPERWEIGHT", 2);
 
         var glass = (SeaGlass)ModelDb.Relic<SeaGlass>().ToMutable();
         glass.CharacterId = ModelDb.Character<Silent>().Id;

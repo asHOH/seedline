@@ -308,13 +308,7 @@ internal sealed class RoomComparison
             byIndex[originalIndex] = result.Count;
             foreach (var item in items.OfType<JsonObject>())
             {
-                // Older combat rewards identify the appended Candy Power by its generation address.
-                var entry = (string?)item["entry"];
-                if ((string?)offer["source"] == "CardReward.OnSelect" && items.Count > 1 && (string?)offer["address"] is { } reward &&
-                    reward.StartsWith("[\"card triple\",", StringComparison.Ordinal) &&
-                    (entry?.StartsWith("[\"card identity\",\"Power\",", StringComparison.Ordinal) == true ||
-                     entry?.StartsWith("[\"card identity\",\"Rug Power\",", StringComparison.Ordinal) == true))
-                    item["lasting_candy"] = true;
+                if (RunComparisonOffer.IsCandy(offer, item)) item["lasting_candy"] = true;
                 item.Remove("entry");
                 item.Remove("original_entry");
             }

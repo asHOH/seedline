@@ -28,12 +28,31 @@ internal static class ComparisonChoices
         private static void Finalizer(TransformBatch? __state) => transformBatch.Value = __state;
     }
 
-    private static async Task<IEnumerable<CardModel>> Selected(Task<IEnumerable<CardModel>> task, ComparisonRecorder.Offer? offer)
+    private static async Task<T> Selected<T>(Task<T> task, ComparisonRecorder.Offer? offer)
     {
         var selected = await task;
-        // Selection completion is final for a grid/bundle; acquisition is observed separately.
+        // A completed picker closes the offer. Acquisition is observed separately.
         offer?.Close();
         return selected;
+    }
+
+    // These relics use the same picker as in-combat card generation. Record only their permanent offers.
+    [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromChooseACardScreen))]
+    private static class RelicChoice
+    {
+        private static void Prefix(Player player, IReadOnlyList<CardModel> cards, out ComparisonRecorder.Offer? __state)
+        {
+            __state = null;
+            if (cards.Count == 0 || CardOffers.Find(cards[0]) == null) return;
+            var source = ComparisonRecorder.Source("");
+            if (source is "RELIC.HEFTY_TABLET" or "RELIC.LEAD_PAPERWEIGHT")
+                __state = ComparisonRecorder.Begin(player, "reward", source, cards);
+        }
+
+        private static void Postfix(ref Task<CardModel?> __result, ComparisonRecorder.Offer? __state)
+        {
+            if (__state != null) __result = Selected(__result, __state);
+        }
     }
 
     [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromSimpleGridForRewards))]

@@ -9,7 +9,8 @@ internal sealed class RewardCorrespondence
     internal sealed record Offer(JsonObject Record, int Act, int Point, int Index);
     internal enum Outcome { InsufficientEvidence, Match, UnexplainedDifference, ExplainedDifference }
     internal readonly record struct CardComparison(Outcome Result, Offer? EarlierReroll = null);
-    internal sealed record Position(string Sequence, long Index);
+    internal sealed record Sequence(string Scope, string? Category);
+    internal sealed record Position(Sequence Sequence, long Index);
     internal sealed record Draw(Offer Offer, JsonObject Item);
     internal sealed record Match<T>(T Other, bool SameOutcome);
 
@@ -78,24 +79,57 @@ internal sealed class RewardCorrespondence
             before.Index == used.Index - 1 && used.Index == now.Index - 1 ? replacement : null;
     }
 
-    // The recorded offer address alone can describe just the first group of a mixed offer.
+    // A Rug replacement keeps the original draw's place. Keep its actual address for item matching.
+    internal sealed record CardDraw(JsonArray Parts, bool Rug)
+    {
+        internal string Kind => (string)Parts[0]!;
+        internal string Source => (string)Parts[1]!;
+        internal long Index => (long)Parts[^1]!;
+
+        internal Position? Group(JsonObject offer)
+        {
+            if (Kind is not ("card triple" or "card offer") || RunComparisonOffer.IsReturnedCard(offer) ||
+                offer["address"] is not JsonValue key || !key.TryGetValue<string>(out var address)) return null;
+            // Older Hefty Tablet histories saved the selected card's draw as a grant, without its siblings.
+            if ((string?)offer["kind"] == "grant" && (string?)offer["source"] == "RELIC.HEFTY_TABLET" &&
+                Kind == "card triple" && (string?)Parts[2] == "Rare" && address == Parts.ToJsonString())
+                return new(new(Source, "Rare"), (long)Parts[3]!);
+            if ((string?)offer["kind"] != "reward" || Purpose(address, draw: false) != Kind) return null;
+            var group = JsonNode.Parse(address)!.AsArray();
+            for (int i = 0; i < group.Count; i++)
+                if (!JsonNode.DeepEquals(group[i], Parts[i])) return null;
+            return new(new(Source, Kind == "card triple" ? (string)Parts[2]! : null), (long)group[^1]!);
+        }
+    }
+
+    internal static CardDraw? ReadCardDraw(JsonNode? item)
+    {
+        if ((string?)item?["type"] != "card" || item["entry"] is not JsonValue entry ||
+            !entry.TryGetValue<string>(out var address)) return null;
+        var kind = Purpose(address, draw: true);
+        var rug = kind == "Rug colorless identity";
+        if (rug)
+        {
+            address = (string)JsonNode.Parse(address)![1]!;
+            kind = Purpose(address, draw: true);
+            if (kind is not ("card triple" or "card identity")) return null;
+        }
+        return kind is "card triple" or "card offer" or "card identity" or "event card" or "supplementary card"
+            or "shop card" or "Courier card identity" or "permanent card identity"
+            ? new(JsonNode.Parse(address)!.AsArray(), rug) : null;
+    }
+
+    // Only a position shared by every draw can explain a shift between whole offers.
     internal static Position? SequencePosition(JsonObject offer)
     {
-        if (offer["address"] is not JsonValue key || !key.TryGetValue<string>(out var address) ||
-            Purpose(address, draw: false) is not ("card triple" or "card offer") ||
-            offer["items"] is not JsonArray { Count: > 0 } items) return null;
-        var group = JsonNode.Parse(address)!.AsArray();
+        if ((string?)offer["kind"] != "reward" || offer["items"] is not JsonArray { Count: > 0 } items) return null;
+        Position? position = null;
         foreach (var item in items)
         {
-            if ((string?)item?["type"] != "card" || item["entry"] is not JsonValue entry ||
-                !entry.TryGetValue<string>(out var draw) || Purpose(draw, draw: true) == null) return null;
-            var parts = JsonNode.Parse(draw)!.AsArray();
-            parts.RemoveAt(parts.Count - 1);
-            if (!JsonNode.DeepEquals(group, parts)) return null;
+            if (ReadCardDraw(item)?.Group(offer) is not { } group || position != null && position != group) return null;
+            position = group;
         }
-        long index = (long)group[^1]!;
-        group.RemoveAt(group.Count - 1);
-        return new(group.ToJsonString(), index);
+        return position;
     }
 
     private sealed class Recorded

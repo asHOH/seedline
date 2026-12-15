@@ -29,6 +29,16 @@ internal static class RunComparisonOffer
 
     internal static bool IsReturnedCard(JsonObject offer) => (string?)offer["source"] == "POWER.SWIPE_POWER";
 
+    internal static bool IsCandy(JsonObject offer, JsonNode item)
+    {
+        if ((bool?)item["lasting_candy"] == true) return true;
+        // Older combat rewards identify the added Power by its generation address.
+        return (string?)offer["source"] == "CardReward.OnSelect" && offer["items"] is JsonArray { Count: > 1 } &&
+            (string?)offer["address"] is { } reward && reward.StartsWith("[\"card triple\",", StringComparison.Ordinal) &&
+            (string?)item["entry"] is { } entry && (entry.StartsWith("[\"card identity\",\"Power\",", StringComparison.Ordinal) ||
+                entry.StartsWith("[\"card identity\",\"Rug Power\",", StringComparison.Ordinal));
+    }
+
     internal readonly record struct ItemOutcome(string State, int? AcquisitionOrder, int? Paid)
     {
         internal bool Taken => AcquisitionOrder.HasValue;

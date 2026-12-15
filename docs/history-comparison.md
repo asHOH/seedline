@@ -46,6 +46,36 @@ Drag the panels to move them. Left-click still selects or clears the entry inven
 
 The header stays visible as you scroll. Back or Escape dismisses pinned rooms before closing comparison.
 
+### Card reward tips
+
+Hover any card in a room panel for its own details. Cards drawn together show their group number in gold. Cards drawn individually show their position in the relevant sequence. Both counts start at 1. A card's position in its sequence can differ from its place on screen.
+
+These examples cover [card offers](../design/DESIGN.md#card-reward-offers) in standard single-player runs without custom modifiers. The numbers are examples. A sequence depends on how the game drew the cards. A normal fight that happens to offer three Commons still uses **No Rares**.
+
+| Example tip | When it appears |
+|---|---|
+| No Rares · Group **8** | A regular reward with no Rare. The cards can be Common, Uncommon or both. |
+| One Rare · Group **2** | A regular reward with one Rare and two Common or Uncommon cards. |
+| Common only · Group **1** | A fixed Common reward from Glass Eye or Crystal Sphere. |
+| Uncommon only · Group **2** | A fixed Uncommon reward from Glass Eye or Crystal Sphere. |
+| Rare only · Group **3** | A non-final boss reward, White Star's extra elite reward, a delivered boss reward from The Hunt, or a fixed Rare reward from Hefty Tablet, Glass Eye or Crystal Sphere. |
+| Scroll Boxes · Group **1** | The Defect gets three Claws in at least one bundle. Both bundles belong to one offer. |
+
+Normal and elite fights, Dream Catcher, Prayer Wheel, The Hunt in normal and elite fights, Orrery, Lost Coffer and Trial's guilty verdict for the nondescript woman use the first two sequences. Each offer counts separately, including each reroll. For example, Driftwood can replace **No Rares · Group 7** with **No Rares · Group 8** or draw from **One Rare** instead. Prismatic Gem starts separate counts where it expands the card pool.
+
+**Mixed rewards.** Hover each card separately. No single number applies to the entire offer.
+
+| Example | What the tip shows |
+|---|---|
+| Dingy Rug replaces one or all three cards | Each replacement keeps the original entry's group or individual position and names Dingy Rug. |
+| Lasting Candy adds a fourth card | The first three retain their group. The extra card shows Lasting Candy and its Power sequence, for example **Rare Power · Card 1**. A colorless Power uses its own count. |
+| A0–6 reward with multiple Rares | The original cards keep their group. Replacements show **Extra Rares** and their individual positions, even after a Dingy Rug replacement. |
+| Brain Leech's Share Knowledge or Room Full of Cheese's Gorge | The three base cards show their group. The others show their extra-card numbers within that offer. |
+| Ordinary Scroll Boxes | The three cards drawn together keep their Common group. The others show bundle and card numbers. |
+| Lead Paperweight, Brain Leech's Rip, Kaleidoscope, Colorful Philosophers, Sea Glass or The Future of Potions | The card's individual position, with its pool, rarity or type where applicable. |
+
+**Other room cards.** Shop cards show their shelf or restock position, purchase status and recorded price. Removed, transformed, upgraded and enchanted cards describe the change. Returned cards, quest cards and direct grants show the known context or outcome. If an older history lacks the source, the tip says so. Missing choices are never reconstructed from nearby cards.
+
 ## Inventories
 
 - Aligned positions show **entry** inventories before room effects (both floor numbers if different). Trailing abandonment checkpoints supply inventories/belt without a map visit. Missing checkpoints stay unknown; unreadable timelines fall back to vanilla final inventory.

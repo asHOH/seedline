@@ -268,7 +268,7 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            if (scenario is "reward-inspection" or "boots-compass" or "hp-trend")
+            if (scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "hp-trend")
             {
                 Check(!replay.Visible, "older histories remain inspectable without enabling cross-build replay");
             }
@@ -799,6 +799,19 @@ public static partial class Probe
                         await Screenshot($"{state}-hover-{side}");
                     }
                 }
+                IEnumerable<NHoverTipSet> CardTips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+                    .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
+                async Task CheckPanelCard(string name, string expected)
+                {
+                    var panel = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails/RoomPanel0");
+                    var holder = Descendants(panel).OfType<PanelContainer>().First(c => c.HasMeta("outcome") && Descendants(c).OfType<NCard>().Any());
+                    Move(holder.GetGlobalRect().GetCenter());
+                    await Screenshot(name);
+                    Check(Descendants(CardTips().Single()).OfType<RichTextLabel>()
+                        .Any(l => l.GetParsedText().StartsWith(expected, StringComparison.Ordinal)), name + " shows card details");
+                }
+                await Hover(VisitNode(0, 0, 3), "shop-cards");
+                await CheckPanelCard("shop-card-tip", Local("Shop 1 · Slot 1", "第1家商店 第1位", "第1家商店 第1位"));
                 await Hover(VisitNode(0, 0, 7), "upgrade-only");
                 CheckMapHighlights(route, "Map0_0_7", "ffffff");
                 CheckRoundedHighlight(route.OfType<ComparisonCardRow>().Single(c =>
@@ -807,6 +820,7 @@ public static partial class Probe
                 // Losing a Defend at Slippery Bridge matches the other event, never the starting deck.
                 await Hover(VisitNode(0, 1, 4), "removal");
                 CheckMapHighlights(route, "Map0_1_4", "dfb35c", ("Map1_1_4", "67c7d8"));
+                await CheckPanelCard("removed-card-tip", NoticeText.Comparison("Removed from deck"));
                 await Hover(VisitNode(0, 0, 15), "rest-reward");
                 CheckMapHighlights(route, "Map0_0_15", "ffffff", ("Map1_0_14", "67c7d8"));
                 await Hover(VisitNode(0, 1, 1), "reroll");
@@ -822,6 +836,20 @@ public static partial class Probe
                 Move(new(20, 20)); await Delay(.4);
                 Check(Pinned(0).IsVisibleInTree(), "visible pin keeps the room open after leaving");
                 var reference = Pinned(0);
+                var rewards = Descendants(reference).OfType<GridContainer>().Where(g => g.HasMeta("offer_items")).ToArray();
+                for (int i = 0; i < 2; i++)
+                {
+                    var rewardCard = rewards[i].GetChild<Control>(1);
+                    Move(rewardCard.GetGlobalRect().GetCenter());
+                    await Screenshot($"card-reward-{i}");
+                    var expected = Local($"No Rares · Group {7 + i}", $"无稀有牌 第{7 + i}组", $"無稀有牌 第{7 + i}組")
+                        + "\n" + NoticeText.Comparison("The same group can appear on different floors.");
+                    Check(rewardCard.TooltipText == "" && CardTips().Count() == 1 &&
+                        Descendants(CardTips().Single()).OfType<RichTextLabel>().Any(l => l.GetParsedText() == expected),
+                        $"native card reward tip shows group {7 + i} on floor 19");
+                }
+                Move(new(20, 20)); await Delay(.3);
+                Check(!CardTips().Any(), "leaving the reward removes its native tip");
                 await Hover(other, "compare-hover");
                 Check(Pinned(0) == reference && PanelFloor(Preview()) == "23" && Preview().FindChild("PinRoom1", true, false) != null,
                     "hovering the other route previews floor 23 beside the pinned floor 19");
@@ -1057,6 +1085,23 @@ public static partial class Probe
                         Check(!Named($"Relic{side}_SHURIKEN").HasNode("RelicCounter"), $"run {side} hides the combat-only Shuriken counter");
                     }
                     Move(new(20, 20)); await Screenshot("entry-counters");
+                    await Hover(Named($"SharedMap_0_{boss.Index}"), "candy-reward");
+                    var candyOffer = Descendants(NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails/RoomPanel0"))
+                        .OfType<GridContainer>().Single(g => g.HasMeta("offer_items") && g.GetChildCount() == 4);
+                    for (int slot = 0; slot < 4; slot++)
+                    {
+                        Move(candyOffer.GetChild<Control>(slot).GetGlobalRect().GetCenter());
+                        if (slot >= 2) await Screenshot($"mixed-card-reward-{slot}");
+                        else await Delay(.2);
+                        var tip = Descendants(NGame.Instance.HoverTipsContainer!).OfType<NHoverTipSet>()
+                            .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
+                        var detail = Descendants(tip).OfType<RichTextLabel>().Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0);
+                        var expected = slot == 3 ? "Lasting Candy\nRare Power · Card 1" : "Rare only · Group 1\nThe same group can appear on different floors.";
+                        Check(detail.GetParsedText() == expected &&
+                            !detail.GetGlobalRect().Intersects(candyOffer.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()),
+                            $"slot {slot} has its own draw position outside both panels ({detail.GetParsedText()})");
+                    }
+                    Move(new(20, 20)); await Delay(.4);
                     foreach (var floor in new[] { 21, 22, 23 })
                     {
                         int index = floor - histories[0]["map_point_history"]![0]!.AsArray().Count - 1;

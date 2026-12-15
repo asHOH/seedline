@@ -6,6 +6,7 @@ using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
@@ -685,7 +686,6 @@ internal sealed partial class RunComparisonScreen
         else skipped.Free();
         var actions = new HFlowContainer();
         body.AddChild(actions);
-        void Symbol(string text, Color color) => actions.AddChild(Text(text, 20, color));
         void AddAction(Control marker, Control item, Container? destination = null)
         {
             var change = Row(4);
@@ -726,18 +726,32 @@ internal sealed partial class RunComparisonScreen
             var relic = SaveUtil.RelicOrDeprecated(id);
             Removed(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", Comparison("removed")));
         }
-        foreach (var id in stats.UpgradedCards) Symbol("↑ " + SaveUtil.CardOrDeprecated(id).Title, Gain);
-        foreach (var id in stats.DowngradedCards) Symbol("↓ " + SaveUtil.CardOrDeprecated(id).Title, Loss);
+        void CardAction(CardModel card, string text, Color color, string detail) =>
+            actions.AddChild(WithCardTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail)));
+        foreach (var card in stats.UpgradedCards.Select(SaveUtil.CardOrDeprecated))
+            CardAction(card, "↑ " + card.Title, Gain, Comparison("Upgraded"));
+        foreach (var card in stats.DowngradedCards.Select(SaveUtil.CardOrDeprecated))
+            CardAction(card, "↓ " + card.Title, Loss, Comparison("Downgraded"));
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
                 actions.AddChild(RemovedCard(card, player));
-        foreach (var card in stats.CardsTransformed)
-            Symbol($"{CardModel.FromSerializable(card.OriginalCard).Title} → {CardModel.FromSerializable(card.FinalCard).Title}", Muted);
-        foreach (var card in stats.CardsEnchanted) Symbol($"{CardModel.FromSerializable(card.Card).Title} · {SaveUtil.EnchantmentOrDeprecated(card.Enchantment).Title.GetFormattedText()}", Blue);
-        foreach (var quest in stats.CompletedQuests)
-            AddAction(OutcomeMark(true, 20, Gain), Text(SaveUtil.CardOrDeprecated(quest).Title, 20, Gain));
+        foreach (var change in stats.CardsTransformed)
+        {
+            var before = CardModel.FromSerializable(change.OriginalCard);
+            var after = CardModel.FromSerializable(change.FinalCard);
+            CardAction(after, $"{before.Title} → {after.Title}", Muted, Comparison("Transformed from {0}", before.Title));
+        }
+        foreach (var change in stats.CardsEnchanted)
+        {
+            var card = CardModel.FromSerializable(change.Card);
+            var enchantment = SaveUtil.EnchantmentOrDeprecated(change.Enchantment).Title.GetFormattedText();
+            CardAction(card, $"{card.Title} · {enchantment}", Blue, Comparison("Enchanted with {0}", enchantment));
+        }
+        foreach (var quest in stats.CompletedQuests.Select(SaveUtil.CardOrDeprecated))
+            AddAction(OutcomeMark(true, 20, Gain), WithCardTip(Text(quest.Title, 20, Gain),
+                () => new HoverTip(quest.TitleLocString, Comparison("Quest completed"))));
         if (stats.IsAffectedByFurCoat && GameModels.StaticProperty<LocString>("Relics.FurCoat", "HistoryEntry") is { } coat)
-            Symbol(coat.GetFormattedText(), Muted);
+            actions.AddChild(Text(coat.GetFormattedText(), 20, Muted));
         actions.Visible = actions.GetChildCount() > 0;
     }
 
@@ -871,21 +885,25 @@ internal sealed partial class RunComparisonScreen
         return frame;
     }
 
-    private static Control CardReward(SerializableCard card, Player player, string state, string hint)
+    private static Control CardReward(SerializableCard card, Player player, string state, string hint,
+        JsonObject? offer = null, JsonNode? item = null)
     {
         var face = MiniCard(card, player);
         if (state == "skipped")
         {
             CornerMark(face, OutcomeMark(false, 24, Muted), "SkippedReward");
-            return Marked(InsetCard(face), state, hint);
+            face = InsetCard(face);
         }
-        return Marked(face, state, hint);
+        var frame = Marked(face, state, hint);
+        return WithCardTip(frame, () => RewardTip(card, state, offer, item));
     }
 
     private static Control RemovedCard(SerializableCard card, Player player)
     {
         var face = MiniCard(card, player);
-        return Trashed(InsetCard(face, 10), CardModel.FromSerializable(card).Title);
+        var model = CardModel.FromSerializable(card);
+        return WithCardTip(Trashed(InsetCard(face, 10), model.Title), () =>
+            new HoverTip(model.TitleLocString, Comparison("Removed from deck")));
     }
 
     private static Control InsetCard(Control face, float rotationDegrees = 0)
@@ -973,7 +991,7 @@ internal sealed partial class RunComparisonScreen
             var card = value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
             title = CardModel.FromSerializable(card).Title;
             if (!price && type == "card")
-                return CardReward(card, player, outcome.State, $"{title} · {Comparison(outcome.State)}");
+                return CardReward(card, player, outcome.State, $"{title} · {Comparison(outcome.State)}", offer, item);
             visual = type == "removal" ? RemovedCard(card, player) : MiniCard(card, player);
         }
         else if (type == "relic" || type == "option" && value?["relic"] != null)
@@ -996,6 +1014,8 @@ internal sealed partial class RunComparisonScreen
         var reward = !price && (type is "card" or "relic" or "potion" || type == "option" && value?["relic"] != null);
         var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
             reward: reward);
+        if (price && type == "card")
+            WithCardTip(marked, () => ShopCardTip(item, outcome));
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);
         column.AddChild(marked);

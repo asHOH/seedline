@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Godot;
 using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.Potions;
@@ -327,18 +328,22 @@ internal sealed partial class RunComparisonScreen
             var name = options[i] is JsonArray pair ? $"{EventOptionTitle((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : EventOptionTitle((string)options[i]!);
             if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))
                 name = chosenTitle;
-            AddChoice(list, name, menu["chosen"] == null ? null : chosen);
+            var row = AddChoice(list, name, menu["chosen"] == null ? null : chosen);
+            if (options[i] is JsonArray option && (string?)option[1] is { } id && id.StartsWith("CARD.", StringComparison.Ordinal))
+                WithCardTip(row, () => new HoverTip(
+                    SaveUtil.CardOrDeprecated(ModelId.Deserialize(id)).TitleLocString, name));
         }
         AddChoiceGroup(groups, list, separate: pages == ChoicePages.Separate);
     }
 
-    private static void AddChoice(VBoxContainer page, string name, bool? chosen)
+    private static Control AddChoice(VBoxContainer page, string name, bool? chosen)
     {
         var row = Row(4);
         var color = chosen == true ? Gain : Muted;
         row.AddChild(ChoiceMark(chosen));
         row.AddChild(Text(name, 18, color));
         page.AddChild(row);
+        return row;
     }
 
     private static Label ChoiceMark(bool? chosen)
