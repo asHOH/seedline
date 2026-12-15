@@ -57,6 +57,7 @@ internal static class Analysis
         {
             if (a.Room(floor) != b.Room(floor)) continue;
             if (a.Drops.Any(d => d.Floor == floor) || b.Drops.Any(d => d.Floor == floor) ||
+                a.At(floor, "potion-drop-bypassed").Any() || b.At(floor, "potion-drop-bypassed").Any() ||
                 a.Draws.Any(d => d.Floor == floor) || b.Draws.Any(d => d.Floor == floor))
             {
                 compared++;
@@ -74,7 +75,15 @@ internal static class Analysis
         foreach (var detail in Steps("Left", a, fa).Concat(Steps("Right", b, fb))) yield return detail;
         var left = a.Drops.Where(d => d.Floor == fa).ToArray();
         var right = b.Drops.Where(d => d.Floor == fb).ToArray();
-        if (left is [var x] && right is [var y])
+        var leftBypass = a.At(fa, "potion-drop-bypassed").ToArray();
+        var rightBypass = b.At(fb, "potion-drop-bypassed").ToArray();
+        var bypass = leftBypass.Length + rightBypass.Length > 0;
+        if (bypass)
+        {
+            yield return DescribeCheck("Left", a, fa, left, leftBypass);
+            yield return DescribeCheck("Right", b, fb, right, rightBypass);
+        }
+        else if (left is [var x] && right is [var y])
         {
             yield return $"  Potion drop — left {x.Label}, right {y.Label}.";
             if (x.Ordinal == null || y.Ordinal == null)
@@ -126,8 +135,29 @@ internal static class Analysis
                 yield return $"  {why} — {first.Id} vs {second.Id}, {location}, {first.Address}.";
             }
         }
-        if (seen.Count == 0 && left.Length + right.Length == 0)
+        if (!bypass && seen.Count == 0 && left.Length + right.Length == 0)
             yield return "  Insufficient evidence — no comparable reward addresses or drop checks.";
+    }
+
+    private static string DescribeCheck(string side, History run, int floor, Drop[] checks, JsonObject[] bypasses)
+    {
+        if (checks is [var check] && bypasses.Length == 0) return $"  {side} potion drop — {check.Label}.";
+        if (checks.Length == 0 && bypasses is [var bypass] && !run.At(floor, "potion-drop").Any() &&
+            run.Rooms[floor - 1].Where(n => n.StartsWith("ENCOUNTER.", StringComparison.Ordinal)).ToArray() is [var encounter] &&
+            encounter == "ENCOUNTER." + (string?)bypass["encounter"])
+        {
+            var reason = (string?)bypass["reason"] switch
+            {
+                "last-act-boss" => "last-act boss",
+                "tutorial" => "tutorial rewards",
+                "replaced" => "default rewards replaced",
+                "empty-room-rewards" => "empty room rewards",
+                "proceed-without-rewards" => "proceeded without room rewards",
+                _ => null
+            };
+            if (reason != null) return $"  {side} standard potion check bypassed — {reason}.";
+        }
+        return $"  {side} insufficient evidence — missing or ambiguous potion checks.";
     }
 
     private static long? StandardPosition(History history, Draw draw)

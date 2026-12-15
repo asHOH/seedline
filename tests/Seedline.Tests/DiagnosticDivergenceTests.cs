@@ -198,6 +198,35 @@ public sealed class DiagnosticDivergenceTests : IDisposable
     }
 
     [Fact]
+    public void BypassNeedsAnExplicitUnambiguousEncounterAndCanFaceARolledCheck()
+    {
+        Records(b)["potion_drops"] = JsonNode.Parse("[[[0,1,0],7,false]]");
+        var bypass = Line(leftId, "potion-drop-bypassed", new { encounter = "BYGONE_EFFIGY_ELITE", reason = "replaced" });
+        var output = Describe(Pair(bypass));
+        Assert.Contains("Left standard potion check bypassed — default rewards replaced", output);
+        Assert.Contains("Right potion drop — check #8 miss", output);
+        Assert.DoesNotContain("position shift", output);
+        Assert.DoesNotContain("bypassed", Describe(Pair(bypass, bypass)));
+        Assert.DoesNotContain("bypassed", Describe(Pair(Line(leftId, "potion-drop-bypassed",
+            new { encounter = "OTHER", reason = "tutorial" }))));
+        Records(a)["potion_drops"] = JsonNode.Parse("[[[0,1,0],7,true]]");
+        Assert.Contains("Left insufficient evidence", Describe(Pair(bypass)));
+    }
+
+    [Fact]
+    public void LastActBossIsUnknownWithoutObservedBypass()
+    {
+        foreach (var run in new[] { a, b })
+            run["map_point_history"]![0]![1]!["rooms"] = run["map_point_history"]![0]![2]!["rooms"]!.DeepClone();
+        Assert.Contains("missing or ambiguous potion checks", Describe(Pair()));
+        var data = new { encounter = "CEREMONIAL_BEAST_BOSS", reason = "last-act-boss" };
+        var output = Describe(Pair(Line(leftId, "potion-drop-bypassed", data), Line(rightId, "potion-drop-bypassed", data)));
+        Assert.Contains("Left standard potion check bypassed — last-act boss", output);
+        Assert.Contains("Right standard potion check bypassed — last-act boss", output);
+        Assert.DoesNotContain("Insufficient evidence", output);
+    }
+
+    [Fact]
     public void CoverageCountsOnlyDistinctRecordsOnEachAttemptThroughTheCutoff()
     {
         var first = Guid.NewGuid();

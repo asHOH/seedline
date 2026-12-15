@@ -10,6 +10,7 @@ using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -183,10 +184,37 @@ public static partial class Checks
         Assert(player.Gold == before + (int)(gold.Amount * 1.25m) && gold.SuccessfullySelected && random.Position(normalGold) == 3,
             $"A{ascension}: real reward selection applies Bowler Hat and truncation once without re-consuming generation");
         run.CurrentActIndex = run.Acts.Count - 1;
+        var checks = random.Position(RandomAddress.For("potion drop"));
         var finalBoss = await RewardsCmd.GenerateForRoomEnd(player, new CombatRoom(ModelDb.Encounter<CeremonialBeastBoss>().ToMutable(), run));
+        var skipped = LastDecisionRecord("potion-drop-bypassed")["data"]!;
+        Assert((string?)skipped["encounter"] == ModelDb.Encounter<CeremonialBeastBoss>().Id.Entry &&
+            (string?)skipped["reason"] == "last-act-boss" && random.Position(RandomAddress.For("potion drop")) == checks,
+            "last-act boss bypasses standard rewards without consuming a potion check");
         Assert(finalBoss.Rewards.Count == 0 && random.Position(normalGold) == 3 && random.Position(eliteGold) == 1,
             $"A{ascension}: final boss omits ordinary rewards and leaves gold counters unchanged");
+        run.PushRoom(new EventRoom(ModelDb.Event<BattlewornDummy>()));
+        var dummy = new CombatRoom(ModelDb.Encounter<BattlewornDummyEventV1Encounter>().ToMutable(), run);
+        run.PushRoom(dummy);
+        var stop = new Harmony("Seedline.Checks.SkipMapTransition");
+        try
+        {
+            stop.Patch(AccessTools.Method(typeof(NCombatUi), nameof(NCombatUi.ProceedWithoutRewards)),
+                prefix: new HarmonyMethod(typeof(Checks), nameof(SkipMapTransition)) { priority = Priority.Last });
+            using var ui = new NCombatUi();
+            await ui.ProceedWithoutRewards();
+            var bypass = LastDecisionRecord("potion-drop-bypassed")["data"]!;
+            Assert(!dummy.Encounter.ShouldGiveRewards && (string?)bypass["encounter"] == dummy.ModelId.Entry &&
+                (string?)bypass["reason"] == "proceed-without-rewards" && random.Position(RandomAddress.For("potion drop")) == checks,
+                "Battleworn Dummy proceeds without a standard reward check");
+        }
+        finally { stop.UnpatchAll(stop.Id); }
         RunManager.Instance.CleanUp();
+    }
+
+    private static bool SkipMapTransition(ref Task __result)
+    {
+        __result = Task.CompletedTask;
+        return false;
     }
 
     private static async Task CheckGoldRouteOrder()

@@ -30,6 +30,8 @@ Store vanilla, Seedline, and required RitsuLib state in one checkpoint at the [m
 
 The `potion-drop` decision explains whether combat offered a potion. It records the encounter when available, room type, zero-based check ordinal, roll, base chance, applied bonus, result and next base chance. Forced drops have no ordinal or roll and preserve the base chance. The separate `potion-generation` decision identifies the potion.
 
+When combat bypasses standard rewards, `potion-drop-bypassed` records the encounter and reason. Last-act bosses, tutorial rewards, replaced rewards, empty room rewards and direct progression without rewards skip the standard check. A replacement can still grant a potion. No miss or ordinal is added to history. A missing record alone proves nothing.
+
 The comparison ZIP has five entries. `left.run` and `right.run` are serialized from the displayed histories with game account anonymization. `comparison.json` includes run IDs, start times, one-based selected and pinned floors by side (null when absent), trace counts, floors with records and read errors. `screenshot.png` captures the comparison viewport. `decisions.jsonl` includes only retained records matching a selected run ID, including `run-start` when only the payload has the ID. No seed-based fallback is used. Coverage is never assumed complete. A floor with records may still lack individual decisions.
 
 For selected and pinned floor record counts, zero means no trace records for that floor were found. Null means no floor was selected or pinned, or the run has no recorded ID.

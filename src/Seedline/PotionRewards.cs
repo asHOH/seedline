@@ -197,6 +197,56 @@ internal static class PotionRewards
             AccessTools.Method(typeof(MerchantInventory), "GetDefaultPotionEntries"));
     }
 
+    private static void Bypassed(Player player, AbstractRoom room, string reason)
+    {
+        if (room is not CombatRoom combat || RunScope.Bypasses(player.RunState)) return;
+        DecisionTrace.Record("potion-drop-bypassed", () => new
+        {
+            encounter = combat.ModelId.Entry,
+            roomType = combat.RoomType.ToString(),
+            reason
+        });
+    }
+
+    // Observe the return values used by WithRewardsFromRoom. Never repeat a reward hook.
+    [HarmonyPatch(typeof(Hook), nameof(Hook.TryReplaceDefaultRoomRewards))]
+    private static class DefaultRewards
+    {
+        private static void Postfix(Player player, AbstractRoom room, bool __result)
+        {
+            if (__result) Bypassed(player, room, "replaced");
+            else if (room.RoomType == RoomType.Boss && player.RunState.CurrentActIndex == player.RunState.Acts.Count - 1)
+                Bypassed(player, room, "last-act-boss");
+        }
+    }
+
+    [HarmonyPatch(typeof(RewardsSet), "TryGenerateTutorialRewards")]
+    private static class TutorialRewards
+    {
+        private static void Postfix(Player player, AbstractRoom room, bool __result)
+        {
+            if (__result) Bypassed(player, room, "tutorial");
+        }
+    }
+
+    [HarmonyPatch(typeof(RewardsSet), nameof(RewardsSet.EmptyForRoom))]
+    private static class EmptyRoomRewards
+    {
+        private static void Postfix(RewardsSet __instance, AbstractRoom room) =>
+            Bypassed(__instance.Player, room, "empty-room-rewards");
+    }
+
+    // Both fresh and restored victories can go straight to the map without creating a RewardsSet.
+    [HarmonyPatch(typeof(MegaCrit.Sts2.Core.Nodes.Combat.NCombatUi), nameof(MegaCrit.Sts2.Core.Nodes.Combat.NCombatUi.ProceedWithoutRewards))]
+    private static class NoRewards
+    {
+        private static void Prefix()
+        {
+            if (RunManager.Instance.DebugOnlyGetState() is { CurrentRoom: CombatRoom room, Players.Count: 1 } run)
+                Bypassed(run.Players[0], room, "proceed-without-rewards");
+        }
+    }
+
     [HarmonyPatch(typeof(PotionRewardOdds), nameof(PotionRewardOdds.Roll))]
     private static class Drops
     {

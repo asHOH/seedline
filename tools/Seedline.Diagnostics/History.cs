@@ -144,7 +144,7 @@ internal sealed class History(JsonObject root)
 
     internal void Observe(JsonObject record, JsonObject context, JsonObject data, bool shared)
     {
-        var relevant = record["kind"]?.ToString() is "potion-drop" or "identity-draw" or "potion-generation" or "card-reward" or "card-slot" or "shop-card";
+        var relevant = record["kind"]?.ToString() is "potion-drop" or "potion-drop-bypassed" or "identity-draw" or "potion-generation" or "card-reward" or "card-slot" or "shop-card";
         if (context["attempt"] is JsonObject attempt && GuidOf(attempt["Id"]) is Guid id &&
             Number(record["sequence"]) is long sequence && sequence > 0 && cutoffs.TryGetValue(id, out var cutoff))
         {
