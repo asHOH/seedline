@@ -28,6 +28,8 @@ UI probes, manual inspection launcher, and recorded v0.114.0/a7b9a9c0 fixtures f
 
 ## Scenarios
 
+The `reward-inspection` probe also exports the selected pair with floor 8 selected and floors 19 and 23 pinned. It checks both histories, the floor metadata, the screenshot and the limited file set without opening a file manager.
+
 Pass `-Scenario <name>` (and matching `-FixtureDir` when needed). [check-comparison-ui.ps1](../../scripts/check-comparison-ui.ps1) and [Probe.cs](../Seedline.ComparisonUi/Probe.cs) define all scenarios:
 
 - **HP trend** — `hp-trend -Language zhs -FixtureDir tests/comparison-fixtures/a9-a10/histories` checks the hover-only chart, miniature room icons, unchanged HP, shared nodes, defeat, the extra boss, swapping and the solo low-HP fade. Add `-KeepOpen` and hover the heart beside Act 1 to inspect the chart. Select single-run inspection on the right to see the A9 run drop to 15 HP, recover and later reach zero.

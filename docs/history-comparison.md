@@ -2,6 +2,10 @@
 
 [Comparison recording](history-recording.md) began in 0.1.10. Show available observations only; never use missing data to establish a match. Eligibility does not imply [gameplay alignment](../design/DESIGN.md#scope).
 
+## Reporting a difference
+
+Select a floor or pin the rooms you want to compare, then choose **Export diagnostics** in the comparison header. The ZIP contains a screenshot, both displayed histories in left/right order, the selected and pinned floors for each side, and available decision records for those runs. You can also export without selecting a floor. A missing trace does not mean a check failed. Older records may have expired.
+
 ## Partner selection
 
 - **Loading:** Open the selected run immediately, search newest first for the first eligible partner (or stay in single-run inspection), and preserve the player's view once they inspect, scroll, or open a selector. Selectors load remaining runs on demand; **Single run** keeps the left run.

@@ -141,6 +141,7 @@ internal sealed partial class RunComparisonScreen
     private static string SingleRunLabel => Comparison("Single run");
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
     private readonly Godot.Button swap = Button("", "SwapRuns");
+    private readonly Godot.Button export = Button(NoticeText.Get("ExportDiagnostics"), "ExportComparison");
     private readonly List<MapNode> maps = [];
     private readonly List<ItemNode> items = [];
     private sealed record SelectedRoom(int Act, int Slot, int? FloorA, int? FloorB);
@@ -218,6 +219,16 @@ internal sealed partial class RunComparisonScreen
         shared.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         heading.AddChild(shared);
         heading.AddChild(loading);
+        heading.AddChild(export);
+        export.Hide();
+        export.Pressed += () =>
+        {
+            int? PinnedFloor(int side) => pins[side]?.Visit is { } visit
+                ? visit.Run.History.MapPointHistory.Take(visit.Act).Sum(points => points.Count) + visit.Point + 1 : null;
+            if (right.Selected != SingleRun)
+                MegaCrit.Sts2.Core.Helpers.TaskHelper.RunSafely(DiagnosticExport.ExportComparison(export,
+                    runs[left.Selected], runs[right.Selected], selectedRoom?.FloorA, selectedRoom?.FloorB, PinnedFloor(0), PinnedFloor(1)));
+        };
         var pickers = Row(16);
         page.AddChild(pickers);
         ConfigurePicker(left, leftSummary, pickers);
@@ -439,6 +450,7 @@ internal sealed partial class RunComparisonScreen
         scroll.VerticalScrollMode = b == null
             ? ScrollContainer.ScrollMode.Reserve : ScrollContainer.ScrollMode.Auto;
         swap.Visible = b != null;
+        export.Visible = b != null;
         screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
         RefreshPickers();
         var showAscension = b != null && a.History.Ascension != b.History.Ascension;

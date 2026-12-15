@@ -7,7 +7,7 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 - [ ] Use a native StS2 hover tip to explain a card reward's sequence and position in plain language only when one position describes the offer. Omit a group number for mixed-sequence offers.
 - [ ] Explain same-room reward differences that existing histories can establish, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
 - [ ] Jump to the first or next difference in routes, decisions or rewards.
-- [ ] Export diagnostics for the selected pair of runs and floor directly from the comparison screen.
+- [x] Export diagnostics for the selected pair of runs and floor directly from the comparison screen.
 - [ ] Export individual runs and import them as read-only histories, separate from personal history and statistics. Support comparison and replay with the imported route on the live map.
 
 ## Planned
