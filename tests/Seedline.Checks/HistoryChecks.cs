@@ -85,7 +85,7 @@ public static partial class Checks
         {
             RunHistoryUtilities.CreateRunHistoryEntry(snapshot, false, true, 0, default);
             history = recordedHistory!;
-            var unmarked = JsonSerializationUtility.FromJson<SerializableRun>(JsonSerializationUtility.ToJson(snapshot)).SaveData!;
+            var unmarked = JsonSerializationUtility.FromJson<SerializableRun>(WithoutCheckpoint(snapshot)).SaveData!;
             RunHistoryUtilities.CreateRunHistoryEntry(unmarked, false, true, 0, default);
             ordinary = recordedHistory!;
             Assert(RunHistoryLabels.IsSeedline(history) && !RunHistoryLabels.IsSeedline(ordinary),

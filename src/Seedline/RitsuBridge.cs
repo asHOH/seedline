@@ -52,17 +52,12 @@ internal static class RitsuBridge
             ((JsonObject)AccessTools.Method(document.GetType(), "ToRootObject").Invoke(document, null)!)["_ritsulib"]!.DeepClone().AsObject();
     }
 
-    internal static JsonObject? Read(JsonElement root, SerializableRun save)
+    internal static JsonObject? Read(JsonElement data)
     {
-        var present = root.TryGetProperty("_ritsulib", out var data);
-        CheckConfiguration(present);
-        if (!present)
-            return null;
+        if (data.ValueKind == JsonValueKind.Undefined) return null;
         if (data.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Missing or invalid RitsuLib checkpoint payload.");
-        var payload = JsonNode.Parse(data.GetRawText())!.AsObject();
-        Attach(save, payload);
-        return payload;
+        return JsonNode.Parse(data.GetRawText())!.AsObject();
     }
 
     internal static void Attach(SerializableRun save, JsonObject? payload)

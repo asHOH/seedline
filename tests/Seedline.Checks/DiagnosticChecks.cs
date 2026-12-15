@@ -132,7 +132,7 @@ public static partial class Checks
             await ExpectFailure(() => CheckpointStore.Write(store, path, snapshot, true, FailSavedCallback));
             Assert(store.ReadFile(path) == json, "callback failure occurs after checkpoint write");
             Single(LogLevel.Error, "saved callback (write completed) failed", "inner callback failure", nameof(FailSavedCallback));
-            var unbound = JsonSerializationUtility.FromJson<SerializableRun>(json).SaveData!;
+            var unbound = JsonSerializationUtility.FromJson<SerializableRun>(WithoutCheckpoint(snapshot)).SaveData!;
             try { await CheckpointStore.Write(store, path, unbound, false, null); throw new Exception("Unbound save accepted."); }
             catch (InvalidDataException) { }
             Single(LogLevel.Error, "checkpoint encode failed", "run=unknown", "Seedline state is missing");

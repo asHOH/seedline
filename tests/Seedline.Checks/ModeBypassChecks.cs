@@ -162,7 +162,7 @@ public static partial class Checks
                 var store = new MockGodotFileIo("active-again");
                 var path = RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName);
                 var saves = new RunSaveManager(1, store, new MigrationManager(store));
-                store.WriteFile(path, JsonSerializationUtility.ToJson(snapshot));
+                store.WriteFile(path, WithoutCheckpoint(snapshot));
                 Assert(saves.LoadRunSave().Status == ReadSaveStatus.ValidationFailed,
                     $"{mode}: missing Seedline envelope still fails rather than bypassing");
                 var changedMode = JsonNode.Parse(RunCheckpoints.Encode(snapshot))!;
@@ -175,7 +175,7 @@ public static partial class Checks
                 store.WriteFile(path, changedMode.ToJsonString());
                 Assert(saves.LoadRunSave().Status == ReadSaveStatus.ValidationFailed,
                     $"{mode}: a Seedline envelope with an invalid mode still fails");
-                foreach (var json in new[] { JsonSerializationUtility.ToJson(snapshot).TrimEnd(), changedMode.ToJsonString() })
+                foreach (var json in new[] { WithoutCheckpoint(snapshot), changedMode.ToJsonString() })
                 {
                     var strictStore = new MockGodotFileIo("strict-repair");
                     var damaged = json[..^1];

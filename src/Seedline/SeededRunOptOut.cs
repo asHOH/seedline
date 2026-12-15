@@ -1,6 +1,4 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Text.Json.Serialization.Metadata;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Localization;
@@ -9,7 +7,6 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
-using MegaCrit.Sts2.Core.Saves;
 
 namespace Seedline;
 
@@ -65,23 +62,9 @@ internal static class SeededRunOptOut
         panel.YesButton.GrabFocus();
     }
 
-    [HarmonyPatch]
-    private static class SaveMarker
+    internal static void SetMarker(object save, bool value)
     {
-        private static MethodBase TargetMethod() =>
-            AccessTools.Method(JsonSerializationUtility.DefaultResolver.GetType(), "Create_SerializableRun");
-
-        private static void Postfix(JsonTypeInfo<SerializableRun> __result)
-        {
-            var property = __result.CreateJsonPropertyInfo(typeof(bool), SavedName);
-            property.Get = save => IsMarked(save);
-            property.Set = (save, value) =>
-            {
-                if (value is true) marked.GetOrCreateValue(save);
-                else marked.Remove(save);
-            };
-            property.ShouldSerialize = (_, value) => value is true;
-            __result.Properties.Add(property);
-        }
+        if (value) marked.GetOrCreateValue(save);
+        else marked.Remove(save);
     }
 }

@@ -89,6 +89,10 @@ public static partial class Checks
         RunCheckpoints.Require(state).Random.NextUInt64(address);
         var older = manager.ToSave(null);
         var olderPayload = RitsuDocument(older);
+        var copied = JsonSerializationUtility.FromJson<SerializableRun>(JsonSerializationUtility.ToJson(older)).SaveData!;
+        Assert(JsonNode.DeepEquals(olderPayload, RitsuDocument(copied)) &&
+            JsonNode.DeepEquals(olderPayload, RunCheckpoints.Require(copied).Ritsu),
+            "game JSON preserves and attaches both run and player slots from the same snapshot");
 
         setRun.Invoke(data, [state, new RitsuProbeData { Marker = 202 }]);
         setPlayer.Invoke(playerData, [state, 1UL, new RitsuProbeData { Marker = 22 }]);
@@ -249,9 +253,12 @@ public static partial class Checks
             return;
         try { if (JsonNode.Parse(bytes)?["seedline"] == null) return; }
         catch (System.Text.Json.JsonException) { return; }
-        var context = AccessTools.Field(RitsuType("RunData.Patches.RunSavedDataPatchHelpers"), "ActiveSaveRunCaptures").GetValue(null)!;
-        var stack = AccessTools.Property(context.GetType(), "Value").GetValue(context);
-        if (stack != null && (int)AccessTools.Property(stack.GetType(), "Count").GetValue(stack)! != 0)
+        // RitsuLib 0.6.23 uses a linked capture node instead of the earlier stack.
+        var helpers = RitsuType("RunData.Patches.RunSavedDataPatchHelpers");
+        var node = AccessTools.Field(helpers, "ActiveSaveRunCapture");
+        var context = (node ?? AccessTools.Field(helpers, "ActiveSaveRunCaptures")).GetValue(null)!;
+        var active = AccessTools.Property(context.GetType(), "Value").GetValue(context);
+        if (active != null && (node != null || (int)AccessTools.Property(active.GetType(), "Count").GetValue(active)! != 0))
             throw new InvalidOperationException("RitsuLib injection context escaped the replacing save prefix.");
         observedWrites++;
     }

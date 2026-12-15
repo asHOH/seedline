@@ -110,6 +110,7 @@ public static partial class Checks
                 "reload rewrite preserves frozen positions after live advancement");
             manager.CleanUp();
 
+            await CheckCheckpointJson(snapshot, original);
             await CheckStores(snapshot, schema, original, provenance);
             CheckHistory(snapshot);
             await CheckComparisonLifecycle(snapshot);
@@ -145,6 +146,51 @@ public static partial class Checks
         ((SceneTree)Engine.GetMainLoop()).Quit();
     }
 
+    private static string WithoutCheckpoint(SerializableRun save)
+    {
+        var root = JsonNode.Parse(RunCheckpoints.Encode(save))!.AsObject();
+        root.Remove("seedline");
+        root.Remove("_ritsulib");
+        return root.ToJsonString();
+    }
+
+    private static async Task CheckCheckpointJson(SerializableRun snapshot, byte[] original)
+    {
+        var expected = JsonNode.Parse(original);
+        foreach (var json in new[] { JsonSerializationUtility.ToJson(snapshot), await JsonSerializationUtility.SerializeAsync(snapshot) })
+        {
+            Assert(JsonNode.DeepEquals(JsonNode.Parse(json), expected), "game JSON writes the complete compact checkpoint payload");
+            var copy = JsonSerializationUtility.FromJson<SerializableRun>(json).SaveData!;
+            Assert(JsonNode.DeepEquals(JsonNode.Parse(RunCheckpoints.Encode(copy)), expected),
+                "game JSON rebinds the complete checkpoint for a subsequent save");
+            RunCheckpoints.Require(copy).Random.Advance(RandomAddress.For("copy only"));
+            Assert(RunCheckpoints.Encode(snapshot).SequenceEqual(original), "the JSON copy owns independent Seedline state");
+        }
+        var reversed = new JsonObject(expected!.AsObject().Reverse().Select(pair =>
+            KeyValuePair.Create(pair.Key, pair.Value?.DeepClone())));
+        var reordered = JsonSerializationUtility.FromJson<SerializableRun>(reversed.ToJsonString()).SaveData!;
+        Assert(JsonNode.DeepEquals(JsonNode.Parse(RunCheckpoints.Encode(reordered)), expected),
+            "checkpoint fields can precede the run and appear in either order");
+
+        var legacy = JsonNode.Parse(original)!.AsObject();
+        legacy["seedline"]!["explicit_seed"] = true;
+        var seeded = JsonSerializationUtility.FromJson<SerializableRun>(legacy.ToJsonString()).SaveData!;
+        Assert(RunCheckpoints.Require(seeded).ExplicitSeed &&
+            JsonNode.Parse(JsonSerializationUtility.ToJson(seeded))!["seedline"]!["explicit_seed"]!.GetValue<bool>(),
+            "game JSON retains an explicit seed for live map comparison");
+
+        legacy["seedline"]!.AsObject().Remove("comparison");
+        legacy["seedline"]!.AsObject().Remove("explicit_seed");
+        var older = JsonSerializationUtility.FromJson<SerializableRun>(legacy.ToJsonString()).SaveData!;
+        Assert(SameState(RunCheckpoints.Require(older), RunCheckpoints.Require(snapshot)) &&
+            !RunCheckpoints.Require(older).Comparison.Complete && !RunCheckpoints.Require(older).ExplicitSeed,
+            "schema 1 saves without optional observations or seed flags keep their provenance and RNG");
+
+        legacy["seedline"]!["schema_version"] = 2;
+        Assert(!JsonSerializationUtility.FromJson<SerializableRun>(legacy.ToJsonString()).Success,
+            "game JSON cannot silently discard an unsupported Seedline checkpoint");
+    }
+
     private static async Task CheckStores(SerializableRun snapshot, int schema, byte[] original, CheckpointState provenance)
     {
         foreach (var synchronous in new[] { false, true })
@@ -155,7 +201,7 @@ public static partial class Checks
             var path = RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName);
             var legacyPath = RunSaveManager.GetRunSavePath(1, "seedline_run.save", true);
             store.WriteFile(legacyPath, "development sentinel");
-            var ordinary = JsonSerializationUtility.ToJson(snapshot);
+            var ordinary = WithoutCheckpoint(snapshot);
             store.WriteFile(path, ordinary);
             store.WriteFile(path + ".backup", "ordinary backup sentinel");
             Assert(manager.LoadRunSave().Status == ReadSaveStatus.ValidationFailed && store.ReadFile(path) == ordinary &&
@@ -228,6 +274,8 @@ public static partial class Checks
         [
             root => { if (!root.Remove("_ritsulib")) root["_ritsulib"] = new JsonObject { ["version"] = 1, ["run_saved_data"] = new JsonObject() }; },
             root => root.Remove("seedline"),
+            root => root["seedline"] = null,
+            root => root["_ritsulib"] = null,
             root => root["seedline"]!["schema_version"] = RunCheckpoints.SchemaVersion + 1,
             root => root["seedline"]!["schema_version"] = RunCheckpoints.SchemaVersion - 1,
             root => root["seedline"]!.AsObject().Remove("schema_version"),
@@ -331,7 +379,7 @@ public static partial class Checks
             Assert(SameState(RunCheckpoints.Require(rebuiltRun), RunCheckpoints.Require(snapshot)),
                 $"compatible game build {compatibleBuild} preserves restored Seedline state");
         }
-        var vanilla = JsonSerializationUtility.ToJson(snapshot);
+        var vanilla = WithoutCheckpoint(snapshot);
         try
         {
             RunCheckpoints.Encode(JsonSerializationUtility.FromJson<SerializableRun>(vanilla).SaveData!);

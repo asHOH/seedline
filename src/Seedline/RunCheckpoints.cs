@@ -165,33 +165,14 @@ internal static class RunCheckpoints
 
     internal static byte[] Encode(SerializableRun save)
     {
-        var state = Require(save);
+        Require(save);
+        var info = JsonSerializationUtility.GetTypeInfo<SerializableRun>();
+        // Do not replace a good file if another initializer cached the vanilla contract before our patch.
+        if (!info.Properties.Any(p => p.Name == "seedline" && p.CustomConverter is CheckpointJson.StateConverter))
+            throw new InvalidDataException("Seedline checkpoint serializer is unavailable.");
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
-        {
-            writer.WriteStartObject();
-            foreach (var property in JsonSerializer.SerializeToElement(save, JsonSerializationUtility.GetTypeInfo<SerializableRun>()).EnumerateObject())
-                property.WriteTo(writer);
-            writer.WriteStartObject("seedline");
-            writer.WriteNumber("schema_version", SchemaVersion);
-            writer.WriteString("game_build", ModEntry.GameBuild);
-            writer.WriteString("run_id", state.RunId);
-            writer.WriteString("seed", state.Seed);
-            if (state.ExplicitSeed) writer.WriteBoolean("explicit_seed", true);
-            state.Random.Write(writer);
-            state.Rewards.Write(writer);
-            state.Selection.Write(writer);
-            state.Events.Write(writer);
-            state.Cards.Write(writer);
-            state.Comparison.Write(writer);
-            writer.WriteEndObject();
-            if (state.Ritsu is { } ritsu)
-            {
-                writer.WritePropertyName("_ritsulib");
-                ritsu.WriteTo(writer);
-            }
-            writer.WriteEndObject();
-        }
+            JsonSerializer.Serialize(writer, save, info);
         return stream.ToArray();
     }
 
@@ -205,9 +186,32 @@ internal static class RunCheckpoints
     {
         if (root.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Checkpoint root must be an object.");
-        var state = RequiredField(root, "seedline");
-        if (root.TryGetProperty(SeededRunOptOut.SavedName, out _))
-            throw new InvalidDataException("Seedline checkpoint also contains an inactive-run marker.");
+        SerializableRun save;
+        try
+        {
+            save = root.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRun>())
+                ?? throw new InvalidDataException("Seedline checkpoint has no run.");
+        }
+        catch (JsonException error) when (error.InnerException is InvalidDataException invalid)
+        {
+            throw new InvalidDataException(invalid.Message, error);
+        }
+        catch (Exception error) when (error is JsonException or ArgumentException)
+        {
+            throw new InvalidDataException("Seedline checkpoint contains invalid run data. Save preserved.", error);
+        }
+        if (save.SchemaVersion != gameSchema)
+            throw new InvalidDataException($"Vanilla checkpoint schema mismatch: expected={gameSchema}, actual={save.SchemaVersion}.");
+        if (Find(save) == null)
+            throw new InvalidDataException("Missing checkpoint field seedline.");
+        return save;
+    }
+
+    internal static void Bind(SerializableRun save, JsonElement state, JsonElement ritsu)
+    {
+        var gameSchema = SaveManager.Instance.GetLatestSchemaVersion<SerializableRun>();
+        if (save.SchemaVersion != gameSchema)
+            throw new InvalidDataException($"Vanilla checkpoint schema mismatch: expected={gameSchema}, actual={save.SchemaVersion}.");
         if (state.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Checkpoint field seedline must be an object.");
         var version = RequiredField(state, "schema_version");
@@ -236,26 +240,13 @@ internal static class RunCheckpoints
         var seed = RequiredField(state, "seed");
         if (seed.ValueKind != JsonValueKind.String)
             throw new InvalidDataException("Seedline checkpoint seed must be a string.");
-
-        SerializableRun save;
-        try
-        {
-            save = root.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRun>())
-                ?? throw new InvalidDataException("Seedline checkpoint has no run.");
-        }
-        catch (Exception error) when (error is JsonException or ArgumentException)
-        {
-            throw new InvalidDataException("Seedline checkpoint contains invalid run data. Save preserved.", error);
-        }
-        if (save.SchemaVersion != gameSchema)
-            throw new InvalidDataException($"Vanilla checkpoint schema mismatch: expected={gameSchema}, actual={save.SchemaVersion}.");
         var positions = RequiredField(state, "random_positions");
         var rewards = RequiredField(state, "rewards");
         var selection = RequiredField(state, "selection");
         var events = RequiredField(state, "events");
         var cards = RequiredField(state, "card_history");
         var random = RandomState.Read(seed.GetString()!, positions);
-        var restored = new CheckpointState(runId, seed.GetString()!, random, RitsuBridge.Read(root, save))
+        var restored = new CheckpointState(runId, seed.GetString()!, random, RitsuBridge.Read(ritsu))
         {
             Rewards = RewardState.Read(rewards),
             Selection = SelectionState.Read(selection),
@@ -265,8 +256,8 @@ internal static class RunCheckpoints
             Comparison = state.TryGetProperty("comparison", out var comparison) ? ComparisonState.Read(comparison) : new()
         };
         Validate(save, restored);
+        RitsuBridge.Attach(save, restored.Ritsu);
         snapshots.Add(save, restored);
-        return save;
     }
 
     private static JsonElement RequiredField(JsonElement parent, string name) => parent.TryGetProperty(name, out var value)

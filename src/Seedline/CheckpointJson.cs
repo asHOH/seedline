@@ -1,0 +1,105 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Saves;
+
+namespace Seedline;
+
+// Use the same JSON contract for the game's in-memory copies and the compact checkpoint on disk.
+[HarmonyPatch]
+internal static class CheckpointJson
+{
+    // Properties can arrive in any order. Bind only after the complete run has been read.
+    private sealed class Fields
+    {
+        internal JsonElement State;
+        internal JsonElement Ritsu;
+        internal bool HasMarker;
+    }
+
+    private static readonly ConditionalWeakTable<SerializableRun, Fields> pending = new();
+
+    private static MethodBase TargetMethod() =>
+        AccessTools.Method(JsonSerializationUtility.DefaultResolver.GetType(), "Create_SerializableRun");
+
+    private static void Postfix(JsonTypeInfo<SerializableRun> __result)
+    {
+        var marker = __result.CreateJsonPropertyInfo(typeof(bool), SeededRunOptOut.SavedName);
+        marker.Get = save => SeededRunOptOut.IsMarked(save);
+        marker.Set = (save, value) =>
+        {
+            pending.GetOrCreateValue((SerializableRun)save).HasMarker = true;
+            SeededRunOptOut.SetMarker(save, value is true);
+        };
+        marker.ShouldSerialize = (_, value) => value is true;
+        __result.Properties.Add(marker);
+
+        var state = __result.CreateJsonPropertyInfo(typeof(object), "seedline");
+        state.CustomConverter = new StateConverter();
+        state.Get = save => RunCheckpoints.Find((SerializableRun)save);
+        state.ShouldSerialize = (_, value) => value != null;
+        state.Set = (save, value) => pending.GetOrCreateValue((SerializableRun)save).State = (JsonElement)value!;
+        __result.Properties.Add(state);
+
+        var ritsu = __result.CreateJsonPropertyInfo(typeof(object), "_ritsulib");
+        ritsu.CustomConverter = state.CustomConverter;
+        ritsu.Get = save => RunCheckpoints.Find((SerializableRun)save)?.Ritsu;
+        ritsu.ShouldSerialize = (_, value) => value != null;
+        ritsu.Set = (save, value) => pending.GetOrCreateValue((SerializableRun)save).Ritsu = (JsonElement)value!;
+        __result.Properties.Add(ritsu);
+
+        var previous = __result.OnDeserialized;
+        __result.OnDeserialized = instance =>
+        {
+            previous?.Invoke(instance);
+            var save = (SerializableRun)instance;
+            if (!pending.TryGetValue(save, out var fields)) return;
+            pending.Remove(save);
+            if (fields.State.ValueKind == JsonValueKind.Undefined) return;
+            if (fields.HasMarker)
+                throw new JsonException("Seedline checkpoint also contains an inactive-run marker.");
+            try { RunCheckpoints.Bind(save, fields.State, fields.Ritsu); }
+            catch (Exception error) when (error is InvalidDataException or InvalidOperationException or ArgumentException or FormatException or OverflowException)
+            {
+                throw new JsonException(error.Message, error);
+            }
+        };
+    }
+
+    // The game's generated resolver knows object, but has no metadata for Seedline's types.
+    internal sealed class StateConverter : JsonConverter<object>
+    {
+        // Explicit null is invalid for both fields and must stay distinct from an absent property.
+        public override bool HandleNull => true;
+
+        public override object Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+            JsonElement.ParseValue(ref reader);
+
+        public override void Write(Utf8JsonWriter writer, object value, JsonSerializerOptions options)
+        {
+            if (value is JsonObject ritsu)
+            {
+                ritsu.WriteTo(writer);
+                return;
+            }
+            var state = (CheckpointState)value;
+            writer.WriteStartObject();
+            writer.WriteNumber("schema_version", RunCheckpoints.SchemaVersion);
+            writer.WriteString("game_build", ModEntry.GameBuild);
+            writer.WriteString("run_id", state.RunId);
+            writer.WriteString("seed", state.Seed);
+            if (state.ExplicitSeed) writer.WriteBoolean("explicit_seed", true);
+            state.Random.Write(writer);
+            state.Rewards.Write(writer);
+            state.Selection.Write(writer);
+            state.Events.Write(writer);
+            state.Cards.Write(writer);
+            state.Comparison.Write(writer);
+            writer.WriteEndObject();
+        }
+    }
+}
