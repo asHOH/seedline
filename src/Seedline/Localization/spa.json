@@ -1,6 +1,8 @@
 {
   "Title": "Todo el contenido para esta partida",
-  "Body": "Seedline utiliza todo el contenido desbloqueado para que las partidas con la misma semilla sean comparables.\n\nLos desbloqueos de tu perfil permanecen intactos.\n\nContenido adicional disponible:\n\n{0}",
+  "Body": "Seedline desbloquea todo para comparar partidas con la misma semilla.\n\nLos desbloqueos de tu perfil no cambian.",
+  "ShowContent": "Ver contenido adicional",
+  "HideContent": "Ocultar contenido adicional",
   "DontShowAgain": "No volver a mostrar",
   "Group": "{0}: {1}{2}",
   "More": " (+{0} más)",

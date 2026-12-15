@@ -125,7 +125,7 @@ public static partial class Checks
         Assert(!ContentNoticePatch.Prefix(screen, lobby, method), "partial unlocks pause Start for the content notice");
         var panel = ((Node)NModalContainer.Instance!.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
         Assert(panel.YesButton.HasFocus() && panel.YesButton.IsYes && panel.NoButton.Visible &&
-            panel.GetNode<MegaRichTextLabel>("Description").ScrollActive, "notice defaults to Proceed and exposes Cancel with a scrollable content list");
+            !panel.GetNode<MegaRichTextLabel>("AdditionalContent").Visible, "notice defaults to Proceed with Cancel available and details collapsed");
         Assert(!ContentNoticePatch.Prefix(screen, lobby, method) &&
             ((Node)NModalContainer.Instance.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup") == panel,
             "repeated Start clicks keep one pending notice");
@@ -144,7 +144,12 @@ public static partial class Checks
         panel = ((Node)NModalContainer.Instance.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
         await NGame.Instance.ToSignal(NGame.Instance.GetTree(), SceneTree.SignalName.ProcessFrame);
         Assert(!panel.GetNode<NTickbox>("DontShowAgain").IsTicked, "Cancel discards the checked preference");
-        var description = panel.GetNode<MegaRichTextLabel>("Description");
+        var toggle = panel.GetNode<Button>("ToggleContent");
+        toggle.EmitSignal(Button.SignalName.Pressed);
+        await NGame.Instance.ToSignal(NGame.Instance.GetTree(), SceneTree.SignalName.ProcessFrame);
+        var description = panel.GetNode<MegaRichTextLabel>("AdditionalContent");
+        Assert(description.Visible && description.ScrollActive && toggle.AccessibilityName == NoticeText.Get("HideContent") &&
+            description.GetRect().End.Y < panel.GetNode<NTickbox>("DontShowAgain").Position.Y, "expanded list scrolls separately above the notice preference");
         Assert(ModelDb.AllCharacters.All(character => description.Text.Contains(character.Title.GetFormattedText() + ":")) &&
             description.Text.Contains("Ancients:") &&
             description.GetContentHeight() > description.Size.Y && description.GetVScrollBar().MaxValue > description.GetVScrollBar().Page,
@@ -349,7 +354,7 @@ public static partial class Checks
                 var translation = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!;
                 Assert(english.Keys.ToHashSet().SetEquals(translation.Keys) &&
                     translation.All(p => !string.IsNullOrEmpty(p.Value) && NoticeText.GetTemplate(language, p.Key) == p.Value) &&
-                    !string.IsNullOrEmpty(string.Format(System.Globalization.CultureInfo.InvariantCulture, translation["Body"], "sample")) &&
+                    !translation["Body"].Contains("{0}") &&
                     new[] { 1, 2, 5, 12 }.All(count => !string.IsNullOrEmpty(string.Format(System.Globalization.CultureInfo.InvariantCulture, translation["More"], count))),
                     $"{language}: packaged translations cover every notice key and format cleanly");
                 if (!liveLocales.Contains(language))
@@ -358,9 +363,20 @@ public static partial class Checks
                 var missing = RunContent.Missing(UnlockState.none);
                 var panel = RunContent.Notice(missing, _ => { });
                 await NGame.Instance!.ToSignal(NGame.Instance.GetTree(), SceneTree.SignalName.ProcessFrame);
+                var summary = panel.GetNode<MegaRichTextLabel>("Description");
+                var caption = panel.GetNode<Label>("DontShowAgain/Caption");
+                Assert(caption.GetThemeFont("font") == summary.GetThemeFont("normal_font") &&
+                    caption.GetThemeFontSize("font_size") == summary.GetThemeFontSize("normal_font_size") &&
+                    caption.GetThemeColor("font_color") == summary.GetThemeColor("default_color") &&
+                    caption.GetThemeColor("font_shadow_color") == summary.GetThemeColor("font_shadow_color") &&
+                    caption.GetThemeConstant("shadow_offset_x") == summary.GetThemeConstant("shadow_offset_x") &&
+                    caption.GetThemeConstant("shadow_offset_y") == summary.GetThemeConstant("shadow_offset_y"),
+                    $"{language}: checkbox matches the native summary font, color and shadow");
                 Assert(panel.GetNode<MegaLabel>("Header").Text == translation["Title"] &&
-                    panel.GetNode<MegaRichTextLabel>("Description").Text == string.Format(locale.CultureInfo, translation["Body"], missing) &&
-                    panel.GetNode<Label>("DontShowAgain/Caption").Text == translation["DontShowAgain"] &&
+                    summary.Text == translation["Body"] && summary.GetContentHeight() <= summary.Size.Y &&
+                    panel.GetNode<Button>("ToggleContent").AccessibilityName == translation["ShowContent"] &&
+                    panel.GetNode<MegaRichTextLabel>("AdditionalContent").Text == missing &&
+                    caption.Text == translation["DontShowAgain"] &&
                     missing.Contains(translation["Ancients"]) &&
                     new[] { 1, 2, 5, 12 }.All(count => NoticeText.Get("More", count) == string.Format(locale.CultureInfo, translation["More"], count)),
                     $"{language}: notice title, body, checkbox, headings and counts follow the selected locale");

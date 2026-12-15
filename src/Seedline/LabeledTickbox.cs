@@ -9,6 +9,8 @@ internal sealed partial class LabeledTickbox : NTickbox
 {
     private static readonly StringName notificationCallback = nameof(_Notification);
 
+    internal RichTextLabel? CaptionStyle { get; init; }
+
     public override void _Ready()
     {
         FocusMode = FocusModeEnum.All;
@@ -19,10 +21,20 @@ internal sealed partial class LabeledTickbox : NTickbox
         visuals.UniqueNameInOwner = true;
         visuals.Position = new(-14, -8);
         visuals.Scale = new(.75f, .75f);
-        var label = RunComparisonScreen.Text(AccessibilityName, 22, Colors.White);
+        var label = CaptionStyle == null ? RunComparisonScreen.Text(AccessibilityName, 22, Colors.White) :
+            new Label { Text = AccessibilityName, MouseFilter = MouseFilterEnum.Ignore };
+        if (CaptionStyle is { } style)
+        {
+            label.AddThemeFontOverride("font", style.GetThemeFont("normal_font"));
+            label.AddThemeFontSizeOverride("font_size", style.GetThemeFontSize("normal_font_size"));
+            label.AddThemeColorOverride("font_color", style.GetThemeColor("default_color"));
+            label.AddThemeColorOverride("font_shadow_color", style.GetThemeColor("font_shadow_color"));
+            label.AddThemeConstantOverride("shadow_offset_x", style.GetThemeConstant("shadow_offset_x"));
+            label.AddThemeConstantOverride("shadow_offset_y", style.GetThemeConstant("shadow_offset_y"));
+        }
         label.Name = "Caption";
         AddChild(label);
-        const int captionInset = 40;
+        var captionInset = CaptionStyle == null ? 40 : 50;
         CustomMinimumSize = new(captionInset + label.GetCombinedMinimumSize().X, 48);
         label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         label.OffsetLeft = captionInset;

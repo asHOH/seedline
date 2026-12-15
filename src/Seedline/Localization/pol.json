@@ -1,6 +1,8 @@
 {
   "Title": "Pełna zawartość w tej rozgrywce",
-  "Body": "Seedline korzysta z w pełni odblokowanej zawartości, aby rozgrywki z tym samym ziarnem były porównywalne.\n\nOdblokowania w twoim profilu pozostają bez zmian.\n\nDodatkowa dostępna zawartość:\n\n{0}",
+  "Body": "Seedline odblokowuje całą zawartość, by porównać rozgrywki z tym samym ziarnem.\n\nOdblokowania w profilu nie zmienią się.",
+  "ShowContent": "Pokaż dodatkową zawartość",
+  "HideContent": "Ukryj dodatkową zawartość",
   "DontShowAgain": "Nie pokazuj ponownie",
   "Group": "{0}: {1}{2}",
   "More": " (jeszcze {0})",

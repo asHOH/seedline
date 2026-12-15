@@ -3,6 +3,7 @@ using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using Godot;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Localization;
@@ -80,27 +81,84 @@ internal static class RunContent
         var popup = NGenericPopup.Create() ?? throw new InvalidOperationException("Seedline notice could not be created.");
         NModalContainer.Instance!.Add(popup);
         var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
-        panel.SetText(NoticeText.Get("Title"), NoticeText.Get("Body", missing));
-        // Keep long missing-content lists readable in the game's existing popup.
+        panel.SetText(NoticeText.Get("Title"), NoticeText.Get("Body"));
         var body = panel.GetNode<MegaRichTextLabel>("Description");
         body.AutoSizeEnabled = false;
-        body.ScrollActive = true;
+        body.ScrollActive = false;
         body.Call("SetFontSize", 24);
-        // Keep the opt-out visible above the buttons even when the list scrolls.
-        var hideNotice = new LabeledTickbox { Name = "DontShowAgain", AccessibilityName = NoticeText.Get("DontShowAgain") };
+        body.AnchorBottom = 0;
+        body.OffsetTop = 126;
+        body.OffsetBottom = body.OffsetTop + Math.Max(112, body.GetContentHeight());
+
+        var toggle = new ComparisonButton
+        {
+            Name = "ToggleContent",
+            Flat = true,
+            FocusMode = Control.FocusModeEnum.All,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand
+        };
+        panel.AddChild(toggle);
+        toggle.AddThemeFontOverride("font", body.GetThemeFont("normal_font"));
+        toggle.AddThemeFontSizeOverride("font_size", body.GetThemeFontSize("normal_font_size"));
+        var gold = panel.GetNode<MegaLabel>("Header").GetThemeColor("font_color");
+        toggle.AddThemeColorOverride("font_color", gold);
+        foreach (var state in new[] { "focus", "hover", "pressed" })
+            toggle.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
+
+        var list = (MegaRichTextLabel)body.Duplicate((int)Node.DuplicateFlags.Scripts);
+        list.Name = "AdditionalContent";
+        list.Text = missing;
+        list.ScrollActive = true;
+        list.FocusMode = Control.FocusModeEnum.All;
+        panel.AddChild(list);
+        list.GuiInput += input =>
+        {
+            // Page through the list with the D-pad. At either end, let focus leave normally.
+            if (input.IsAction(MegaInput.select)) list.AcceptEvent();
+            var direction = input.IsActionPressed(MegaInput.down) ? 1 : input.IsActionPressed(MegaInput.up) ? -1 : 0;
+            if (direction == 0) return;
+            var scroll = list.GetVScrollBar();
+            var before = scroll.Value;
+            scroll.Value += direction * scroll.Page * .8;
+            if (scroll.Value != before) list.AcceptEvent();
+        };
+
+        var hideNotice = new LabeledTickbox
+        {
+            Name = "DontShowAgain",
+            AccessibilityName = NoticeText.Get("DontShowAgain"),
+            CaptionStyle = body
+        };
         panel.AddChild(hideNotice);
         hideNotice.IsTicked = false;
         hideNotice.Size = hideNotice.GetCombinedMinimumSize();
-        var rowHeight = hideNotice.Size.Y + 32;
-        body.OffsetBottom -= rowHeight;
-        hideNotice.Position = new((panel.Size.X - hideNotice.Size.X) / 2, body.GetRect().End.Y + 16);
 
-        body.FocusMode = Control.FocusModeEnum.All;
-        panel.YesButton.FocusMode = Control.FocusModeEnum.All;
-        panel.NoButton.FocusMode = Control.FocusModeEnum.All;
-        panel.YesButton.FocusNeighborTop = panel.NoButton.FocusNeighborTop = body.FocusNeighborBottom = hideNotice.GetPath();
-        hideNotice.FocusNeighborTop = body.GetPath();
+        panel.YesButton.FocusMode = panel.NoButton.FocusMode = Control.FocusModeEnum.All;
+        panel.YesButton.FocusNeighborTop = panel.NoButton.FocusNeighborTop = hideNotice.GetPath();
         hideNotice.FocusNeighborBottom = panel.YesButton.GetPath();
+        list.FocusNeighborTop = toggle.GetPath();
+        list.FocusNeighborBottom = hideNotice.GetPath();
+
+        // The native panel is a TextureRect. Keep its width and center when the list opens.
+        panel.Set("stretch_mode", (int)TextureRect.StretchModeEnum.Scale);
+        var center = panel.GetRect().GetCenter();
+        void SetExpanded(bool expanded)
+        {
+            toggle.AccessibilityName = NoticeText.Get(expanded ? "HideContent" : "ShowContent");
+            toggle.Text = (expanded ? "▼  " : "▶  ") + toggle.AccessibilityName;
+            toggle.Size = new(toggle.GetCombinedMinimumSize().X + 20, 48);
+            toggle.Position = new((panel.Size.X - toggle.Size.X) / 2, body.OffsetBottom + 16);
+            list.Visible = expanded;
+            list.OffsetTop = toggle.GetRect().End.Y + 12;
+            list.OffsetBottom = list.OffsetTop + (expanded ? Math.Min(180, list.GetContentHeight()) : 0);
+            hideNotice.Position = new((panel.Size.X - hideNotice.Size.X) / 2, list.OffsetBottom + 12);
+            panel.Size = new(panel.Size.X, hideNotice.GetRect().End.Y + 176);
+            panel.Position = center - panel.Size / 2;
+            toggle.FocusNeighborBottom = expanded ? list.GetPath() : hideNotice.GetPath();
+            hideNotice.FocusNeighborTop = expanded ? list.GetPath() : toggle.GetPath();
+        }
+        SetExpanded(false);
+        toggle.Pressed += () => SetExpanded(!list.Visible);
         panel.InitYesButton(NProceedButton.ProceedLoc, _ => proceed(hideNotice.IsTicked));
         panel.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { });
         panel.YesButton.GrabFocus();

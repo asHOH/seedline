@@ -1,6 +1,8 @@
 {
   "Title": "Full content for this run",
-  "Body": "Seedline uses fully unlocked content to keep same-seed runs comparable.\n\nYour profile unlocks stay unchanged.\n\nAdditional content available:\n\n{0}",
+  "Body": "Seedline unlocks all content for\nsame-seed comparisons.\n\nYour profile unlocks stay unchanged.",
+  "ShowContent": "View additional content",
+  "HideContent": "Hide additional content",
   "DontShowAgain": "Don't show again",
   "Group": "{0}: {1}{2}",
   "More": " (+{0} more)",

@@ -1,6 +1,8 @@
 {
   "Title": "Tutti i contenuti per questa partita",
-  "Body": "Seedline usa tutti i contenuti sbloccati per rendere confrontabili le partite con lo stesso seme.\n\nI contenuti sbloccati nel tuo profilo rimangono invariati.\n\nContenuti aggiuntivi disponibili:\n\n{0}",
+  "Body": "Seedline sblocca tutto per confrontare le partite con lo stesso seme.\n\nGli sblocchi del profilo non cambiano.",
+  "ShowContent": "Mostra contenuti aggiuntivi",
+  "HideContent": "Nascondi contenuti aggiuntivi",
   "DontShowAgain": "Non mostrare più",
   "Group": "{0}: {1}{2}",
   "More": " (+{0} in più)",
