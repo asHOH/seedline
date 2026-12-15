@@ -4,10 +4,8 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 ## Next
 
-- [x] Show native StS2 tips on every room-panel card. Explain each card's group, individual draw or recorded action without assigning a single number to a mixed offer.
 - [ ] Explain same-room reward differences that existing histories can establish, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
 - [ ] Jump to the first or next difference in routes, decisions or rewards.
-- [x] Export diagnostics for the selected pair of runs and floor directly from the comparison screen.
 - [ ] Export individual runs and import them as read-only histories, separate from personal history and statistics. Support comparison and replay with the imported route on the live map.
 
 ## Planned
