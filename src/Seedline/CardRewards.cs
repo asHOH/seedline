@@ -159,22 +159,38 @@ internal static class CardRewards
                 var rarity = fixedRarity;
                 if (rarity == null)
                 {
-                    var roll = other ? (options.RngOverride ?? EventRng(player)).NextFloat() :
-                        state.Random.NextUnit(RandomAddress.For("card rarity", candy ? "Lasting Candy" : "colorless", candy ? options.RarityOdds.ToString() : "shared"));
+                    var counter = other ? null : RandomAddress.For("card rarity", candy ? "Lasting Candy" : "colorless", candy ? options.RarityOdds.ToString() : "shared");
+                    var before = counter == null ? (long?)null : state.Random.Position(counter);
+                    var roll = counter == null ? (options.RngOverride ?? EventRng(player)).NextFloat() : state.Random.NextUnit(counter);
                     var rare = candy && options.RarityOdds == CardRarityOddsType.EliteEncounter
                         ? CardGeneration.EliteRareChance(scarcity) : CardGeneration.RegularRareChance(scarcity);
                     rarity = roll < rare ? CardRarity.Rare : roll < rare + 0.37 ? CardRarity.Uncommon : CardRarity.Common;
                     if (!candy && !other)
                         rarity = roll < rare ? CardRarity.Rare : CardRarity.Uncommon;
+                    var original = rarity;
                     for (var attempt = 0; attempt < 3 && !pool.Any(c => c.Rarity == rarity); attempt++)
                         rarity = rarity == CardRarity.Common ? CardRarity.Uncommon : rarity == CardRarity.Uncommon ? CardRarity.Rare : CardRarity.Common;
+                    DecisionTrace.Record("individual-card-rarity", () => new
+                    {
+                        source = options.Source.ToString(), slot, address = counter?.Key, before,
+                        after = counter == null ? (long?)null : state.Random.Position(counter),
+                        roll, rareChance = rare, original = original.ToString(), rarity = rarity.ToString(),
+                        available = rarities.Select(r => r.ToString())
+                    });
                 }
                 CardModel card;
                 if (candy && rug)
                 {
                     var eligible = pool.Where(c => c.Rarity == rarity && cards.All(r => r.Card.Id != c.Id)).ToArray();
-                    var colorless = state.Random.NextUnit(RandomAddress.For("Rug color choice", rarity.ToString()!)) <
-                        (double)eligible.Count(c => c.Pool.IsColorless) / eligible.Length;
+                    var color = RandomAddress.For("Rug color choice", rarity.ToString()!);
+                    var before = state.Random.Position(color);
+                    var roll = state.Random.NextUnit(color);
+                    var chance = (double)eligible.Count(c => c.Pool.IsColorless) / eligible.Length;
+                    var colorless = roll < chance;
+                    DecisionTrace.Record("rug-color", () => new
+                    {
+                        address = color.Key, before, after = state.Random.Position(color), slot, roll, chance, colorless
+                    });
                     var full = options.CardPools.SelectMany(p => p.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint))
                         .Where(c => c.Rarity == rarity && c.Type == CardType.Power && c.IsAllowedInRun(player.RunState) && c.Pool.IsColorless == colorless);
                     var address = colorless ? RandomAddress.For("card identity", "Rug Power", rarity.ToString()!) :

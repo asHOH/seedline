@@ -564,6 +564,10 @@ public static partial class Checks
             }
         Assert(skippedDishes.Contains("CLAM_ROLL") && skippedDishes.Contains("SUSPICIOUS_CONDIMENT"),
             "Conveyor sequence fixtures exercise HP and potion-slot exclusions");
+        var rejected = DecisionRecords("dish-selection").Select(r => r["data"]!).Where(d => !(bool)d["accepted"]!).ToArray();
+        Assert(skippedDishes.IsSubsetOf(rejected.Select(d => (string)d["candidate"]!)) &&
+            rejected.All(d => long.Parse((string)d["after"]!) == long.Parse((string)d["before"]!) + 1),
+            "Conveyor logs each consumed ineligible dish before retrying");
 
         RunManager.Instance.CleanUp();
         run = StartGoldRun(seed: "6T09M6UV7U1C");

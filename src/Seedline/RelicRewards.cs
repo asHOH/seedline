@@ -74,7 +74,15 @@ internal static class RelicRewards
     internal static RelicRarity Roll(Player player, string source)
     {
         var state = RunCheckpoints.Require((RunState)player.RunState);
-        return Rarity(state.Random.NextUnit(RandomAddress.For("relic rarity", source)));
+        var address = RandomAddress.For("relic rarity", source);
+        var before = state.Random.Position(address);
+        var roll = state.Random.NextUnit(address);
+        var rarity = Rarity(roll);
+        DecisionTrace.Record("relic-rarity", () => new
+        {
+            source, address = address.Key, before, after = state.Random.Position(address), roll, rarity = rarity.ToString()
+        });
+        return rarity;
     }
 
     internal static RelicRarity Rarity(double value) => value < 0.5 ? RelicRarity.Common : value < 0.83 ? RelicRarity.Uncommon : RelicRarity.Rare;

@@ -162,15 +162,24 @@ internal static class EventChoices
 
     internal static string Dish(CheckpointState state, HashSet<string> eligible)
     {
+        var address = RandomAddress.For("dish selection");
         while (true)
         {
-            var roll = state.Random.NextIntInclusive(RandomAddress.For("dish selection"), 0, 24);
+            var before = state.Random.Position(address);
+            var roll = state.Random.NextIntInclusive(address, 0, 24);
+            var remainder = roll;
             foreach (var dish in Dishes)
             {
-                roll -= dish.Weight;
-                if (roll >= 0)
+                remainder -= dish.Weight;
+                if (remainder >= 0)
                     continue;
-                if (eligible.Contains(dish.Id))
+                var accepted = eligible.Contains(dish.Id);
+                DecisionTrace.Record("dish-selection", () => new
+                {
+                    address = address.Key, before, after = state.Random.Position(address), roll,
+                    candidate = dish.Id, accepted, eligible
+                });
+                if (accepted)
                     return dish.Id;
                 break;
             }

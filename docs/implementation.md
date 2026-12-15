@@ -47,6 +47,12 @@ Follow an advancing check through both outcomes. For a forced or blocked check, 
 | Two-Tailed Rat | `rat-summon-check` records the roll and chance when eligible. Both are null when blocked. |
 | Card rarity | `card-reward` already records rarity state before and after, including progress toward a Rare when none appears. |
 | Direct potion grants | Compare the preview in `potion-generation` with `potion-grant-result` and `potion-grant-commit`. Failed grants do not advance the live supply. |
+| Potion effects | `potion-effect` distinguishes use, discard or trade, skipped rewards and blocked claims. The counter stays fixed when an exemption is spent. `cauldron-exemption` shows grants and expiry. |
+| Endless Conveyor | Each `dish-selection` consumes a roll even if the candidate is rejected. |
+| Merchant cards | `shop-card` separates requested rarity, the original result, hook modification and eligibility fallback. Only a rolled Courier restock advances a shared rarity counter. |
+| Individual card rewards | `individual-card-rarity` records roll and fallback. Event RNG has no Seedline counter. `rug-color` records the subsequent color choice for Lasting Candy with Rug. |
+| Relics and potions | `relic-rarity` and `potion-generation` record their rarity roll separately from the resulting identity draw. |
+| Random orbs | `orb-type` previews the current position. Only a successful channel commits it. |
 
 ## Mod integration
 

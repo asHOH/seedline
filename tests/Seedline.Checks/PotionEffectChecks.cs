@@ -54,6 +54,11 @@ public static partial class Checks
         await claimed.SelectUnsynchronized();
         claimed.OnSkipped();
         Assert(state.Random.Position(attack) == 3, "claimed potion rewards preserve effect progression");
+        var effects = DecisionRecords("potion-effect").Where(r => (string?)r["context"]!["run"] == state.RunId.ToString())
+            .Select(r => r["data"]!).ToArray();
+        Assert(effects.Select(e => (string?)e["action"]).SequenceEqual(["use", "discard-or-trade", "skip"]) &&
+            effects.Select(e => (string?)e["after"]).SequenceEqual(["1", "2", "3"]),
+            "trace distinguishes effect advances without duplicating canceled, acquired or repeated skip notifications");
 
         var cauldron = ModelDb.Relic<Cauldron>().ToMutable();
         player.AddRelicInternal(cauldron);
@@ -83,6 +88,9 @@ public static partial class Checks
         var save = RunManager.Instance.ToSave(null);
         var encoded = RunCheckpoints.Encode(save);
         await Hook.BeforeRoomEntered(run, new RestSiteRoom());
+        var expired = LastDecisionRecord("cauldron-exemption")["data"]!;
+        Assert((string?)expired["action"] == "expire" && (string?)expired["available"] == "0",
+            "expiration reports the loss of unused exemptions");
         await PotionCmd.Discard(contents[2]);
         Assert(state.Random.Position(skill) == 1,
             $"next-room entry expires unused Cauldron exemptions (skill ordinal {state.Random.Position(skill)})");
@@ -174,6 +182,10 @@ public static partial class Checks
                     state.Random.Position(PotionEffects.Counter(held.Id.Entry)) == expected &&
                     (!cauldron || state.Random.Position(RandomAddress.For("Cauldron exemption consumed", held.Id.Entry)) == 1),
                     $"Sozu/{cauldron}/{click}: clicking and skipping consume one reward opportunity, respecting Cauldron without acquiring or double-counting");
+                var trace = LastDecisionRecord("potion-effect")["data"]!;
+                Assert((string?)trace["action"] == (click ? "blocked" : "skip") && (string?)trace["before"] == "0" &&
+                    (string?)trace["after"] == expected.ToString() && (string?)trace["exemptionsBefore"] == (cauldron ? "1" : "0"),
+                    "Sozu diagnostics distinguish a blocked click from a skip and show the exemption used");
                 held.RemoveBeforeUse();
                 Assert(PotionEffects.EffectOrdinal(held) == expected,
                     $"Sozu/{cauldron}/{click}: the held potion uses the same effect address after either reward action");

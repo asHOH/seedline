@@ -78,11 +78,15 @@ internal static class ShopRewards
                 .Where(c => c.Rarity != CardRarity.Basic && c.IsAllowedInRun(player.RunState)).Except(blacklist).ToArray();
             int? slot = current == null ? null : current.Slot++;
             var initial = slot.HasValue ? RandomAddress.For("shop card").At(current!.Ordinal).At(slot.Value) : null;
+            var counter = initial == null && requested == null ? RandomAddress.For("Courier card rarity", type.ToString()!) : null;
+            var before = counter == null ? (long?)null : state.Random.Position(counter);
             var roll = initial != null ? AddressRandom.Unit(AddressRandom.UInt64(state.Seed, RandomAddress.For("shop card rarity").With(initial.Key)))
-                : requested == null ? state.Random.NextUnit(RandomAddress.For("Courier card rarity", type.ToString()!)) : 0;
+                : counter != null ? state.Random.NextUnit(counter) : 0;
             var rareChance = player.RunState.AscensionLevel >= 7 ? 0.045 : 0.108;
-            var rarity = Hook.ModifyMerchantCardRarity(player.RunState, player,
-                requested ?? (roll < rareChance ? CardRarity.Rare : roll < rareChance + 0.37 ? CardRarity.Uncommon : CardRarity.Common));
+            var original = requested ?? (roll < rareChance ? CardRarity.Rare : roll < rareChance + 0.37 ? CardRarity.Uncommon : CardRarity.Common);
+            var modified = Hook.ModifyMerchantCardRarity(player.RunState, player, original);
+            var candidates = eligible;
+            var rarity = modified;
             if (type != null)
             {
                 for (var attempts = 0; attempts < 3 && !eligible.Any(c => c.Type == type && c.Rarity == rarity); attempts++)
@@ -107,6 +111,15 @@ internal static class ShopRewards
                     full, eligible);
             }
             CardGeneration.Upgrade(player, card, -999999999m);
+            DecisionTrace.Record("shop-card", () => new
+            {
+                source = initial == null ? "Courier" : "shop", type = type?.ToString() ?? "colorless",
+                address = counter?.Key ?? initial?.Key, before, after = counter == null ? (long?)null : state.Random.Position(counter),
+                requested = requested?.ToString(), roll = requested.HasValue ? (double?)null : roll, rareChance,
+                original = original.ToString(), modified = modified.ToString(), rarity = rarity.ToString(),
+                available = candidates.Where(c => type == null || c.Type == type).Select(c => c.Rarity.ToString()).Distinct(),
+                eligible = eligible.Select(c => c.Id.Entry), identity = card.Id.Entry, entry = CardOccurrences.Info(card).Address
+            });
             __result = new(card);
             return false;
         }

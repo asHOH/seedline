@@ -65,10 +65,16 @@ public static partial class Checks
             if (potionFirst)
                 Assert(await potionEntry.OnTryPurchaseUnsynchronized(shop, ignoreCost: true), "Courier potion purchase succeeds");
             Assert(await cardEntry.OnTryPurchaseUnsynchronized(shop, ignoreCost: true), "Courier sale-card purchase succeeds");
+            var rolled = LastDecisionRecord("shop-card")["data"]!;
+            Assert((string?)rolled["source"] == "Courier" && rolled["roll"] != null && (string?)rolled["after"] == "1",
+                "rolled Courier restocks identify their rarity consumption");
             if (!potionFirst)
                 Assert(await potionEntry.OnTryPurchaseUnsynchronized(shop, ignoreCost: true), "Courier potion purchase succeeds");
             var rarityPositions = Enum.GetValues<CardType>().Select(t => state.Random.Position(RandomAddress.For("Courier card rarity", t.ToString()))).ToArray();
             Assert(await shop.ColorlessCardEntries[0].OnTryPurchaseUnsynchronized(shop, ignoreCost: true), "Courier colorless purchase succeeds");
+            var fixedCard = LastDecisionRecord("shop-card")["data"]!;
+            Assert(fixedCard["requested"] != null && fixedCard["roll"] == null && fixedCard["after"] == null,
+                "fixed Courier rarity has no consumed rarity roll");
             var restocked = cardEntry.CreationResult!.Card;
             Assert(shop.CardEntries.All(e => CardOccurrences.Info(e.CreationResult!.Card).SourceKey),
                 "character and colorless Courier restocks use generation-entry combat keys");

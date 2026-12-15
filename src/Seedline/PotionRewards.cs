@@ -34,9 +34,11 @@ internal static class PotionRewards
         var rarity = fixedRarity;
         var rarityAddress = RandomAddress.For("potion rarity", source, uniform ? "uniform" : "standard");
         var before = state.Random.Position(rarityAddress);
+        double? rarityRoll = null;
         if (rarity == null)
         {
-            var roll = state.Random.NextUnit(RandomAddress.For("potion rarity", source, uniform ? "uniform" : "standard"));
+            var roll = state.Random.NextUnit(rarityAddress);
+            rarityRoll = roll;
             if (uniform)
             {
                 var index = (int)(roll * options.Length);
@@ -57,6 +59,7 @@ internal static class PotionRewards
             rarity = rarity.ToString(),
             fixedRarity = fixedRarity?.ToString(),
             rarityAddress = rarityAddress.Key,
+            roll = rarityRoll,
             before,
             after = state.Random.Position(rarityAddress),
             eligible = options.Select(p => p.Id.Entry),
