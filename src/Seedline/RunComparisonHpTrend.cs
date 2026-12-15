@@ -98,10 +98,11 @@ internal sealed partial class RunComparisonScreen
         static int Peak(RoomRun run) => run.MapPointHistory.SelectMany(points => points)
             .Select(point => point.GetEntry(run.PlayerId).CurrentHp).DefaultIfEmpty(1).Max();
         var peak = Math.Max(1, Math.Max(Peak(a.Room), b == null ? 0 : Peak(b.Room)));
-        var compact = height < 80 && b != null;
-        var size = height < 80 ? 14 : 18;
+        var compactPair = b != null && height < 80;
+        var size = b == null ? 30 : compactPair ? 16 : 20;
         var offset = size / 2 + 9;
-        var top = compact ? 9 : offset + 8;
+        // Solo values always sit above their icons, so only the top needs label space.
+        var top = compactPair ? size / 2 + 1 : offset + 8;
         var bottom = height - (b == null ? size / 2 : top);
         float Y(int hp) => bottom - (bottom - top) * hp / peak;
         var paths = new List<Vector2>[] { [], [] };
@@ -155,7 +156,13 @@ internal sealed partial class RunComparisonScreen
                 label.AddThemeConstantOverride("outline_size", 5);
                 label.AddThemeColorOverride("font_outline_color", new Color("0b111b"));
                 label.Size = label.GetCombinedMinimumSize();
-                if (compact || stack)
+                if (b == null)
+                {
+                    // Center in the room column even if font metrics change on entering the tree.
+                    label.Size = new(gap, label.Size.Y);
+                    label.HorizontalAlignment = HorizontalAlignment.Center;
+                }
+                if (compactPair || stack)
                 {
                     // Keep labels beside stacked markers and compact shared routes.
                     if (stack && !sharedChange) y = markerY;

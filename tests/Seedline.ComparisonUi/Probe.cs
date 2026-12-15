@@ -1870,7 +1870,7 @@ public static partial class Probe
         Check(Shown("HpChart2") && !node.Visible && scroll.GetGlobalRect() == original &&
             At("Map0_0_16").GetGlobalRect() == lastRoom, "hover replaces the route without moving nodes or inventory");
         var miniature = (TextureRect)At("HpRoom0_2_14");
-        Check(miniature.Texture == node.GetNode<TextureRect>("%Icon").Texture && miniature.Size.X is > 0 and < 24 &&
+        Check(miniature.Texture == node.GetNode<TextureRect>("%Icon").Texture && miniature.Size.X == 20 &&
             Shown("HpRoom1_2_14") && Shown("HpRoom1_2_15") && !Shown("HpRoom0_2_15") &&
             Shown("HpRoom0_0_0") && !Shown("HpRoom1_0_0") && Shown("HpRoom0_0_3"),
             "miniatures use route icons, merge matching points, show unchanged rooms and stop at defeat");
@@ -1922,9 +1922,27 @@ public static partial class Probe
         await WaitForComparison(screen);
         Move(At("HpTrend").GetGlobalRect().GetCenter());
         await Screenshot("hp-trend-chart-single");
-        Check(Shown("HpChart0") && !Shown("HpValue1_0_0") && ((Label)At("HpValue0_2_15")).Text == "45",
-            "solo chart uses the selected run only");
+        void CheckSoloLabels()
+        {
+            var labels = Descendants(screen).OfType<Label>().Where(t => t.Name.ToString().StartsWith("HpValue") && t.IsVisibleInTree()).ToArray();
+            Check(labels.Length > 0 && labels.All(label =>
+            {
+                var value = label.GetGlobalRect().GetCenter();
+                var room = At(label.Name.ToString().Replace("HpValue", "HpRoom")).GetGlobalRect();
+                return label.HorizontalAlignment == HorizontalAlignment.Center &&
+                    Math.Abs(value.X - room.GetCenter().X) < 1 && value.Y < room.Position.Y;
+            }), "every solo HP number is centered above its own map icon");
+        }
+        CheckSoloLabels();
+        Check(Shown("HpChart0") && !Shown("HpValue1_0_0") && Shown("HpValue0_1_0") &&
+            !Shown("HpValue0_0_2") && ((Label)At("HpValue0_2_15")).Text == "45",
+            "solo chart labels only the selected run's act starts and HP changes");
         var soloIcons = Descendants(screen).OfType<TextureRect>().Where(t => t.Name.ToString().StartsWith("HpRoom")).ToArray();
+        var routeIcon = At("Map0_0_1").GetNode<TextureRect>("%Icon");
+        var routeWidth = routeIcon.GetGlobalRect().Size.X;
+        var chartWidth = At("HpRoom0_0_1").GetGlobalRect().Size.X;
+        Check(chartWidth == Mathf.RoundToInt(routeWidth * .75f),
+            $"solo chart uses {chartWidth}px icons, three quarters of the {routeWidth:F2}px route icons rounded to whole pixels");
         Check(soloIcons.Length == 49 && soloIcons.All(t => t.Material == null && t.SelfModulate.R == 1 &&
             t.SelfModulate.G == 1 && t.SelfModulate.B == 1), "solo inspection preserves the original colors of every room icon");
         Move(new(20, 20));
@@ -1932,6 +1950,7 @@ public static partial class Probe
         await WaitForComparison(screen);
         Move(At("HpTrend").GetGlobalRect().GetCenter());
         await Screenshot("hp-trend-low");
+        CheckSoloLabels();
         var red = new Color("ff4545");
         var safe = new Color("ffcd59");
         Check(HpText("HpValue0_0_6") == safe && HpText("HpValue0_0_7").IsEqualApprox(red.Lerp(safe, .75f)) &&
@@ -2015,7 +2034,7 @@ public static partial class Probe
             "shared question marks, resolved unknown fights and chests use white while monsters and campfires retain their artwork");
         var sharedPath = ((Line2D)screen.FindChild("HpLine0_0", true, false)!).Points;
         var sharedIcon = (TextureRect)screen.FindChild("HpRoom0_0_3", true, false)!;
-        Check(sharedPath[^1].Y - sharedPath[3].Y > sharedIcon.Size.Y &&
+        Check(sharedIcon.Size.X == 16 && sharedPath[^1].Y - sharedPath[3].Y > sharedIcon.Size.Y &&
             ((Label)screen.FindChild("HpValue0_0_3", true, false)!).GlobalPosition.X > sharedIcon.GetGlobalRect().End.X,
             "the 80 to 44 HP drop spans more than one miniature on a shared row, with the label beside the icon");
         Check(screen.FindChild("HpRoom0_2_4", true, false) is TextureRect &&
