@@ -172,6 +172,12 @@ public static partial class Checks
             var actual = odds.Roll(shopsAllowed ? [] : [RoomType.Shop], run);
             Assert(actual == expected && state.Random.Position(address) == position + 1,
                 $"unknown act {run.CurrentActIndex} roll {position}: addressed result and single advancement");
+            var check = LastDecisionRecord("unknown-room")["data"]!;
+            Assert((string?)check["ordinal"] == position.ToString() && (string?)check["selected"] == expected.ToString() &&
+                check["roll"] != null && !(bool)check["forced"]! &&
+                check["allowed"]!.AsArray().Any(t => (string?)t == "Shop") == shopsAllowed &&
+                check["before"]!["Monster"] != null && check["after"]!["Monster"] != null,
+                "unknown room diagnostics retain the roll, allowed types and stored odds");
             Assert(odds.MonsterOdds == (!fightsAllowed ? before.MonsterOdds : actual == RoomType.Monster ? .1f : before.MonsterOdds + .1f) &&
                 odds.EliteOdds == (fightsAllowed ? before.EliteOdds - 1 : before.EliteOdds) &&
                 odds.TreasureOdds == (actual == RoomType.Treasure ? .02f : before.TreasureOdds + .02f) &&
@@ -186,6 +192,10 @@ public static partial class Checks
         var beforeForced = (odds.MonsterOdds, odds.EliteOdds, odds.TreasureOdds, odds.ShopOdds);
         Assert(odds.Roll([], run) == RoomType.Event && state.Random.Position(RandomAddress.For("room type").At(0)) == 15 &&
             beforeForced == (odds.MonsterOdds, odds.EliteOdds, odds.TreasureOdds, odds.ShopOdds), "Golden Compass freezes room ordinal and stored chances");
+        var forcedRoom = LastDecisionRecord("unknown-room")["data"]!;
+        Assert((bool)forcedRoom["forced"]! && forcedRoom["ordinal"] == null && forcedRoom["roll"] == null &&
+            forcedRoom["before"]!.ToJsonString() == forcedRoom["after"]!.ToJsonString(),
+            "forced events report unchanged odds without a consumed room check");
         compass.GoldenPathAct = -1;
         CheckUnknownRoll();
 
@@ -245,6 +255,7 @@ public static partial class Checks
             foreach (var condition in conditions.Values)
                 condition.Priority = 100;
             pair.Priority = 0;
+            var priorAttempts = DecisionRecords("event-choice").Length;
             var selected = run.Act.PullNextEvent(run).Id.Entry;
             Assert(gold switch
             {
@@ -252,6 +263,10 @@ public static partial class Checks
                 149 => pair.Position == 2 && selected == choir,
                 _ => selected == tea
             }, $"Overgrowth gold {gold}: group gate and Tea Master's entry check");
+            var attempts = DecisionRecords("event-choice").Skip(priorAttempts).Select(r => r["data"]!).ToArray();
+            Assert((bool)attempts[0]["passed"]! == (gold >= 149) && (string?)attempts[0]["candidate"] == (gold >= 149 ? tea : null) &&
+                (string?)attempts[0]["selected"] == (gold >= 150 ? tea : null) && (string?)attempts[^1]["selected"] == selected,
+                "event traces distinguish a failed group condition from a rejected ID and final selection");
 
             run.CurrentActIndex = 1;
             RoomSelection.EnterActs(run);
@@ -289,6 +304,7 @@ public static partial class Checks
             priorEvents == JsonSerializer.Serialize(RunCheckpoints.Require(run).Events) &&
             run.Odds.UnknownMapPoint.Roll([], run) == RoomType.Event && RunCheckpoints.Require(run).Random.Position(RandomAddress.For("room type").At(2)) == 0,
             "Lantern Key records Repy while bypassing ordinary-event selection and room-type advancement");
+        Assert((string?)LastDecisionRecord("event-choice")["data"]!["source"] == "Lantern Key", "forced Repy has a distinct source");
 
         foreach (var ancient in new AncientEventModel[] { ModelDb.AncientEvent<Tanx>(), ModelDb.AncientEvent<Nonupeipe>(), ModelDb.AncientEvent<Vakuu>() })
         {
@@ -312,6 +328,7 @@ public static partial class Checks
             Assert(run.Act.PullNextEvent(run).Id == fallback[i % fallback.Length].Id &&
                 RunCheckpoints.Require(run).Events.Ordinal == i + 1,
                 $"exhausted ordinary events {i}: fallback follows ordinal indexing and wraps the original act list");
+            Assert((string?)LastDecisionRecord("event-choice")["data"]!["source"] == "fallback", "event fallback is explicit");
         }
 
         await Reset();

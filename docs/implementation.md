@@ -30,6 +30,18 @@ Store vanilla, Seedline, and required RitsuLib state in one checkpoint at the [m
 
 The `potion-drop` decision explains whether combat offered a potion. It records the encounter when available, room type, zero-based check ordinal, roll, base chance, applied bonus, result and next base chance. Forced drops have no ordinal or roll and preserve the base chance. The separate `potion-generation` decision identifies the potion.
 
+### Auditing random decisions
+
+Follow an advancing check through both outcomes. For a forced or blocked check, distinguish a skipped roll from a consumed miss. Use the recorded values without repeating RNG draws or eligibility hooks.
+
+| Decision | Evidence |
+|---|---|
+| Unknown map point | `unknown-room` records allowed rooms, stored odds before and after, act-local ordinal, roll and outcome. Forced events preserve odds and consume no roll. |
+| Event selection | Ordinary `event-choice` attempts share one act-local ordinal. A failed condition spends an attempt without taking an ID. A rejected candidate advances the ID position. Fallback and Lantern Key identify their source. |
+| Two-Tailed Rat | `rat-summon-check` records the roll and chance when eligible. Both are null when blocked. |
+| Card rarity | `card-reward` already records rarity state before and after, including progress toward a Rare when none appears. |
+| Direct potion grants | Compare the preview in `potion-generation` with `potion-grant-result` and `potion-grant-commit`. Failed grants do not advance the live supply. |
+
 ## Mod integration
 
 - Allow altered relic/card pool sizes.

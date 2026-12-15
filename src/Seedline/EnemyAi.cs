@@ -83,7 +83,9 @@ internal static class EnemyAi
                 var summonBefore = scope.Random.Position(scope.For("rat summon"));
                 var intentCounter = scope.For("rat intent").At(combat.RoundNumber);
                 var intentBefore = scope.Random.Position(intentCounter);
-                if (summon.Weight > 0 && scope.Random.NextUnit(scope.For("rat summon")) < summon.Weight / moves.Sum(m => m.Weight))
+                double? roll = summon.Weight > 0 ? scope.Random.NextUnit(scope.For("rat summon")) : null;
+                float? chance = roll.HasValue ? summon.Weight / moves.Sum(m => m.Weight) : null;
+                if (roll < chance)
                     __result = summon.Id;
                 else
                 {
@@ -103,6 +105,8 @@ internal static class EnemyAi
                     ordinal,
                     address = scope.For("rat summon").Key,
                     before = summonBefore,
+                    roll,
+                    chance,
                     after = scope.Random.Position(scope.For("rat summon")),
                     intentCounter = intentCounter.Key,
                     intentBefore,

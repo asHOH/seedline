@@ -67,21 +67,39 @@ internal sealed class EventState
                 continue;
             }
             var value = next.Value;
+            var priority = value.Priority;
+            var position = value.Position;
             value.Remaining--;
+            string? candidate = null;
             string? selected = null;
-            if (conditionPasses(next.Key))
+            var passed = conditionPasses(next.Key);
+            if (passed)
             {
                 while (value.Position < value.Order.Count && visited.Contains(value.Order[value.Position]))
                     value.Position++;
                 if (value.Position < value.Order.Count)
                 {
-                    var id = value.Order[value.Position++];
-                    if (eligible(id))
-                        selected = id;
+                    candidate = value.Order[value.Position++];
+                    if (eligible(candidate))
+                        selected = candidate;
                 }
             }
             if (value.Remaining > 0 && (selected == null || Act == 0))
                 value.Priority += Increment(seed, next.Key, value);
+            DecisionTrace.Record("event-choice", () => new
+            {
+                source = "ordinary",
+                ordinal = Ordinal - 1,
+                condition = next.Key,
+                passed,
+                candidate,
+                selected,
+                position,
+                nextPosition = value.Position,
+                remaining = value.Remaining,
+                priority,
+                nextPriority = value.Priority
+            });
             if (selected != null)
                 return selected;
         }

@@ -162,6 +162,9 @@ public static partial class Checks
                 Assert(actual == expected && scope.Random.Position(summonAddress) == summonOrdinal &&
                     scope.Random.Position(roundAddress) == roundOrdinal,
                     "rats preserve exact effective Summon odds, sequential teammate blocking, and separate non-Summon progression");
+                var check = LastDecisionRecord("rat-summon-check")["data"]!;
+                Assert((check["roll"] == null) == blocked && (check["chance"] == null) == blocked &&
+                    (string?)check["selected"] == actual, "blocked summons are distinguishable from consumed misses");
                 rat.Monster.SetMoveImmediate((MoveState)rat.Monster.MoveStateMachine.States[actual], true);
             }
             SetIntentHistory(rats[0], "SCREECH_MOVE", "SCRATCH_MOVE");
