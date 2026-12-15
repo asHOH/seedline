@@ -154,7 +154,7 @@ public static partial class Checks
                 }
                 GD.Print($"Live combat-entry recording cost: cards={size}, ms={elapsed / 4:F3}, allocated={allocated / 4}");
             }
-            Assert(Directory.GetFiles(Path.Combine(OS.GetUserDataDir(), "logs", "seedline")).All(p => new FileInfo(p).Length <= 4 * 1024 * 1024),
+            Assert(Directory.GetFiles(Path.Combine(OS.GetUserDataDir(), "logs", "seedline")).All(p => new FileInfo(p).Length <= 8 * 1024 * 1024),
                 "real large-deck records retain bounded files");
         }
         finally

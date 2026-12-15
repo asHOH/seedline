@@ -26,7 +26,7 @@ Store vanilla, Seedline, and required RitsuLib state in one checkpoint at the [m
 ### Run history and diagnostics
 
 - Mark Seedline histories with optional `seedline: true` based on captured checkpoint state. See [recording](history-recording.md) and [comparison](history-comparison.md).
-- Retain recent reward, shuffle, selection, and enemy-intent decisions in an 8 MiB rolling buffer exported with logs/saves via **Settings → Seedline diagnostics → Export diagnostics**.
+- Retain recent reward, shuffle, selection, and enemy-intent decisions in two rotating files of up to 8 MiB each (16 MiB total). **Settings → Seedline → Export diagnostics** includes both files with logs and saves.
 
 ## Mod integration
 

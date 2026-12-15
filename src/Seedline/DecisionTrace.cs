@@ -31,7 +31,7 @@ internal static class DecisionTrace
 }
 
 // Each record is flushed to the OS. No worker, queue, or gameplay state is retained.
-internal sealed class DecisionRecorder(Func<string> directory, Action<Exception> failed, int limit = 4 * 1024 * 1024) : IDisposable
+internal sealed class DecisionRecorder(Func<string> directory, Action<Exception> failed, int limit = 8 * 1024 * 1024) : IDisposable
 {
     private static readonly JsonSerializerOptions options = new() { NumberHandling = JsonNumberHandling.WriteAsString };
     private static readonly Regex steamLikeNumber = new(@"\b76561\d{12}\b", RegexOptions.CultureInvariant);
