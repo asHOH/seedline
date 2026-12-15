@@ -200,14 +200,34 @@ internal static class PotionRewards
         private static bool Prefix(PotionRewardOdds __instance, Player player, RoomType roomType, ref bool __result)
         {
             if (RunScope.Bypasses(player.RunState)) return true;
-            if (Hook.ShouldForcePotionReward(player.RunState, player, roomType))
-                __result = true;
-            else
+            var forced = Hook.ShouldForcePotionReward(player.RunState, player, roomType);
+            var baseChance = __instance.CurrentValue;
+            var bonus = roomType == RoomType.Elite ? 0.125f : 0f;
+            long? ordinal = null;
+            double? roll = null;
+            var result = true;
+            if (!forced)
             {
                 var random = RunCheckpoints.Require((RunState)player.RunState).Random;
-                __result = random.NextUnit(RandomAddress.For("potion drop")) < __instance.CurrentValue + (roomType == RoomType.Elite ? 0.125f : 0);
-                __instance.OverrideCurrentValue(__instance.CurrentValue + (__result ? -0.1f : 0.1f));
+                var address = RandomAddress.For("potion drop");
+                ordinal = random.Position(address);
+                roll = random.NextUnit(address);
+                result = roll.Value < baseChance + bonus;
+                __instance.OverrideCurrentValue(baseChance + (result ? -0.1f : 0.1f));
             }
+            __result = result;
+            DecisionTrace.Record("potion-drop", () => new
+            {
+                encounter = (player.RunState.CurrentRoom as CombatRoom)?.ModelId.Entry,
+                roomType = roomType.ToString(),
+                forced,
+                ordinal,
+                roll,
+                baseChance,
+                bonus = forced ? 0f : bonus,
+                result,
+                nextChance = __instance.CurrentValue
+            });
             return false;
         }
     }

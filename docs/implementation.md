@@ -28,6 +28,8 @@ Store vanilla, Seedline, and required RitsuLib state in one checkpoint at the [m
 - Mark Seedline histories with optional `seedline: true` based on captured checkpoint state. See [recording](history-recording.md) and [comparison](history-comparison.md).
 - Retain recent reward, shuffle, selection, and enemy-intent decisions in two rotating files of up to 8 MiB each (16 MiB total). **Settings → Seedline → Export diagnostics** includes both files with logs and saves.
 
+The `potion-drop` decision explains whether combat offered a potion. It records the encounter when available, room type, zero-based check ordinal, roll, base chance, applied bonus, result and next base chance. Forced drops have no ordinal or roll and preserve the base chance. The separate `potion-generation` decision identifies the potion.
+
 ## Mod integration
 
 - Allow altered relic/card pool sizes.

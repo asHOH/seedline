@@ -214,6 +214,8 @@ public static partial class Checks
                 var player = run.Players[0];
                 var state = RunCheckpoints.Require(run);
                 var address = RandomAddress.For("potion drop");
+                EncounterModel encounter = room == RoomType.Elite ? ModelDb.Encounter<BygoneEffigyElite>() : ModelDb.Encounter<DenseVegetationEventEncounter>();
+                run.PushRoom(new CombatRoom(encounter.ToMutable(), run));
                 var roll = (float)AddressRandom.Unit(AddressRandom.UInt64(state.Seed, address.At(0)));
                 var initial = roll - gap;
                 player.PlayerOdds.PotionReward.OverrideCurrentValue(initial);
@@ -224,6 +226,14 @@ public static partial class Checks
                     Math.Abs(player.PlayerOdds.PotionReward.CurrentValue - (initial + (shouldDrop ? -0.1f : 0.1f))) < 0.000001f &&
                     state.Random.Position(address) == 1 && vanilla.Equals(player.PlayerRng.Rewards.ToSerializable()),
                     $"{room}/{gap}: potion drops retain the 12.5-point elite bonus, 10-point update and independent ordinal");
+                var trace = LastDecisionRecord("potion-drop")["data"]!;
+                float Number(string key) => float.Parse((string)trace[key]!, System.Globalization.CultureInfo.InvariantCulture);
+                Assert((string?)trace["encounter"] == encounter.Id.Entry &&
+                    (string?)trace["roomType"] == room.ToString() && (string?)trace["ordinal"] == "0" &&
+                    !(bool)trace["forced"]! && (bool)trace["result"]! == shouldDrop && Number("roll") == roll &&
+                    Number("baseChance") == initial && Number("bonus") == (room == RoomType.Elite ? 0.125f : 0f) &&
+                    Number("nextChance") == player.PlayerOdds.PotionReward.CurrentValue,
+                    "potion drop diagnostics distinguish misses and hits with the applied odds");
                 RunManager.Instance.CleanUp();
             }
     }

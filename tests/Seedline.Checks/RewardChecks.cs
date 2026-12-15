@@ -157,6 +157,11 @@ public static partial class Checks
             Assert(player.PlayerOdds.PotionReward.Roll(player, MegaCrit.Sts2.Core.Rooms.RoomType.Elite) &&
                 player.PlayerOdds.PotionReward.CurrentValue == chance && state.Random.Position(dropAddress) == ordinal,
                 "White Beast Statue freezes drop probability and ordinal");
+            var forcedDrop = LastDecisionRecord("potion-drop")["data"]!;
+            Assert((bool)forcedDrop["forced"]! && (bool)forcedDrop["result"]! &&
+                forcedDrop["ordinal"] == null && forcedDrop["roll"] == null &&
+                (string?)forcedDrop["baseChance"] == (string?)forcedDrop["nextChance"],
+                "forced potion drops report no consumed roll or probability change");
             while (player.HasOpenPotionSlots)
                 player.AddPotionInternal(ModelDb.Potion<BlockPotion>().ToMutable());
             SupplyEntry NextPotion(RewardState rewards, PotionRarity rarity)
