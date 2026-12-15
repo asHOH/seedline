@@ -95,7 +95,7 @@ internal static class ReportReader
         foreach (var name in names)
         {
             if (zip.GetEntry(name) is not { } file) continue;
-            if (file.Length > 32 * 1024 * 1024) throw new InvalidDataException("Trace file exceeds 32 MiB.");
+            if (file.Length > 80 * 1024 * 1024) throw new InvalidDataException("Trace file exceeds 80 MiB.");
             using var reader = new StreamReader(file.Open());
             while (reader.ReadLine() is { } line)
             {

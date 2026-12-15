@@ -26,7 +26,11 @@ Store vanilla, Seedline, and required RitsuLib state in one checkpoint at the [m
 ### Run history and diagnostics
 
 - Mark Seedline histories with optional `seedline: true` based on captured checkpoint state. See [recording](history-recording.md) and [comparison](history-comparison.md).
-- Retain recent reward, shuffle, selection, and enemy-intent decisions in two rotating files of up to 8 MiB each (16 MiB total). **Settings → Seedline → Export diagnostics** includes both files with logs and saves.
+- Retain up to 16 MiB of recent reward, shuffle, selection and enemy-intent decisions after rotation. **Settings → Seedline → Export diagnostics** includes the retained trace with logs and saves.
+
+The active `logs/seedline/decisions.jsonl` stays readable and is flushed after each record. Before a new record would take it over 128 KiB, seal the previous block as one segment under `user://seedline-trace`. Keep a large record together up to the 8 MiB active-file limit. Each segment starts as plain JSONL. A temporary gzip copy replaces it atomically only if smaller. Ignore incomplete temporary files. Retain the newest whole segments up to 8 MiB stored or 48 MiB expanded, whichever comes first. The first rotation also imports the legacy `decisions.previous.jsonl`.
+
+Full diagnostic ZIPs expand the segments in order before the live tail in `logs/seedline/decisions.jsonl`. An unconverted legacy previous file stays separate. Comparison exports read the same records, filter by run and sanitize the resulting lines. Check the game log for full-export read warnings and `comparison.json` under `unreadable_files` for comparison warnings. The game's separate feedback upload path reads only plain files under `logs/`.
 
 The `potion-drop` decision explains whether combat offered a potion. It records the encounter when available, room type, zero-based check ordinal, roll, base chance, applied bonus, result and next base chance. Forced drops have no ordinal or roll and preserve the base chance. The separate `potion-generation` decision identifies the potion.
 

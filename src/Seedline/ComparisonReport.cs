@@ -52,34 +52,30 @@ internal static class ComparisonReport
         var unreadable = new List<string>();
         using (var writer = new StreamWriter(zip.CreateEntry("decisions.jsonl", CompressionLevel.Fastest).Open()))
         {
-            foreach (var file in new[] { "decisions.previous.jsonl", "decisions.jsonl" })
+            foreach (var line in DecisionSegments.Lines(logDirectory, unreadable))
             {
-                var path = Path.Combine(logDirectory, file);
-                foreach (var line in ReadLines(path, unreadable))
+                try
                 {
-                    try
+                    using var document = JsonDocument.Parse(line);
+                    var record = document.RootElement;
+                    if (record.ValueKind != JsonValueKind.Object || !record.TryGetProperty("context", out var context) ||
+                        context.ValueKind != JsonValueKind.Object) continue;
+                    // run-start fires before RunManager exposes the active run.
+                    var run = RunId(context);
+                    var floor = Floor(context);
+                    if (record.TryGetProperty("data", out var data) && RunId(data) is { } explicitRun)
                     {
-                        using var document = JsonDocument.Parse(line);
-                        var record = document.RootElement;
-                        if (record.ValueKind != JsonValueKind.Object || !record.TryGetProperty("context", out var context) ||
-                            context.ValueKind != JsonValueKind.Object) continue;
-                        // run-start fires before RunManager exposes the active run.
-                        var run = RunId(context);
-                        var floor = Floor(context);
-                        if (record.TryGetProperty("data", out var data) && RunId(data) is { } explicitRun)
-                        {
-                            if (run.HasValue && run != explicitRun) continue;
-                            run = explicitRun;
-                            floor ??= Floor(data);
-                        }
-                        if (!run.HasValue) continue;
-                        if (run != left.RunId && run != right.RunId) continue;
-                        if (run == left.RunId) a.Include(floor);
-                        if (run == right.RunId) b.Include(floor);
-                        writer.WriteLine(sanitize(line));
+                        if (run.HasValue && run != explicitRun) continue;
+                        run = explicitRun;
+                        floor ??= Floor(data);
                     }
-                    catch (JsonException) { skipped++; }
+                    if (!run.HasValue) continue;
+                    if (run != left.RunId && run != right.RunId) continue;
+                    if (run == left.RunId) a.Include(floor);
+                    if (run == right.RunId) b.Include(floor);
+                    writer.WriteLine(sanitize(line));
                 }
+                catch (JsonException) { skipped++; }
             }
         }
         Add("comparison.json", JsonSerializer.SerializeToUtf8Bytes(new
@@ -98,34 +94,4 @@ internal static class ComparisonReport
 
     private static int? Floor(JsonElement element) =>
         element.TryGetProperty("floor", out var floor) && int.TryParse(floor.ToString(), out var n) ? n : null;
-
-    private static IEnumerable<string> ReadLines(string path, List<string> unreadable)
-    {
-        StreamReader reader;
-        try
-        {
-            reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
-        }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { yield break; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            unreadable.Add(Path.GetFileName(path));
-            yield break;
-        }
-        using (reader)
-        {
-            while (true)
-            {
-                string? line;
-                try { line = reader.ReadLine(); }
-                catch (IOException)
-                {
-                    unreadable.Add(Path.GetFileName(path));
-                    yield break;
-                }
-                if (line == null) yield break;
-                yield return line;
-            }
-        }
-    }
 }

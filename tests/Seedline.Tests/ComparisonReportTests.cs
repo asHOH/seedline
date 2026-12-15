@@ -81,6 +81,20 @@ public sealed class ComparisonReportTests : IDisposable
     }
 
     [Fact]
+    public void CompressedSegmentsAreFilteredAndSanitizedWithTheLiveTail()
+    {
+        using var writer = new DecisionRecorder(() => directory, e => throw e, 512);
+        foreach (var run in new[] { left, Guid.NewGuid(), right })
+            writer.Write(() => new { context = new { run, floor = "15" }, data = "sensitive" + new string('z', 240) });
+        var (summary, lines) = Export(left, right);
+        Assert.Equal(2, lines.Length);
+        Assert.All(lines, line => Assert.Contains("removed", line));
+        Assert.Contains(left.ToString(), lines[0]);
+        Assert.Contains(right.ToString(), lines[1]);
+        Assert.Empty(summary["unreadable_files"]!.AsArray());
+    }
+
+    [Fact]
     public void SharedRunProducesOneCopyOfEachRecord()
     {
         File.WriteAllLines(Path.Combine(directory, "decisions.jsonl"), [Line(right, 17)]);

@@ -17,6 +17,27 @@ using MegaCrit.Sts2.addons.mega_text;
 
 namespace Seedline;
 
+[HarmonyPatch(typeof(GetLogsConsoleCmd), "ArchiveLogFile")]
+internal static class DecisionLogExport
+{
+    private static bool Prefix(string file, ZipArchive archive, string entryName)
+    {
+        const string name = "logs/seedline/decisions.jsonl";
+        if (entryName.Replace('\\', '/') != name) return true;
+        var unreadable = new List<string>();
+        using var writer = new StreamWriter(archive.CreateEntry(name, CompressionLevel.Fastest).Open());
+        // Legacy decisions.previous.jsonl is still exported independently until its first rotation.
+        foreach (var block in DecisionSegments.Blocks(Path.GetDirectoryName(file)!, unreadable, includePrevious: false))
+        {
+            writer.Write(LogSanitizer.Sanitize(block));
+            if (!block.EndsWith('\n')) writer.Write('\n');
+        }
+        foreach (var skipped in unreadable)
+            Log.Warn($"Seedline: could not export decision segment {skipped}.");
+        return false;
+    }
+}
+
 [OptionalPatch("DiagnosticExport")]
 [HarmonyPatch(typeof(NSettingsScreen), "LocalizeLabels")]
 internal static class DiagnosticExport
