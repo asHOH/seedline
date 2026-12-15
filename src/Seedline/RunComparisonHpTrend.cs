@@ -10,23 +10,35 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color[] HpColors = [new("ffcd59"), new("6bd5ff")];
     private const int LowHp = 20;
     private static readonly Color Danger = new("ff4545");
+    private static readonly Color Healthy = new("65ed89");
 
-    // Color by plotted HP so even a steep drop stays gold until it crosses 20.
-    private static readonly Shader LowHpLine = new()
+    internal static Color SoloHpColor(float hp, float maxHp)
     {
-        Code = $$"""
-            shader_type canvas_item;
-            uniform vec2 fade_y;
-            uniform vec4 danger : source_color;
-            varying float chart_y;
-            void vertex() { chart_y = VERTEX.y; }
-            void fragment() {
-                float fade = clamp((chart_y - fade_y.x) / (fade_y.y - fade_y.x), 0.0, 1.0);
-                COLOR.rgb = mix(COLOR.rgb, danger.rgb, fade);
-                {{StrokeCoverage}}
-            }
-            """
-    };
+        if (hp < LowHp) return Danger.Lerp(HpColors[0], Math.Max(0, hp) / LowHp);
+        if (maxHp <= 0 || hp <= .8f * maxHp) return HpColors[0];
+        return HpColors[0].Lerp(Healthy, Mathf.InverseLerp(.8f * maxHp, maxHp, Math.Min(hp, maxHp)));
+    }
+
+    // Stretch maps the texture by distance along the line. Interpolate HP before
+    // coloring so a steep drop crosses the same thresholds as a gradual one.
+    private static ImageTexture SoloHpStroke(List<Vector2> points, List<Vector2> health)
+    {
+        var distances = new float[points.Count];
+        for (var i = 1; i < points.Count; i++)
+            distances[i] = distances[i - 1] + points[i - 1].DistanceTo(points[i]);
+        var width = Mathf.CeilToInt(distances[^1]);
+        using var image = Image.CreateEmpty(width, 1, false, Image.Format.Rgba8);
+        var next = 1;
+        for (var x = 0; x < width; x++)
+        {
+            var distance = (x + .5f) * distances[^1] / width;
+            while (distance > distances[next]) next++;
+            var t = Mathf.InverseLerp(distances[next - 1], distances[next], distance);
+            var hp = health[next - 1].Lerp(health[next], t);
+            image.SetPixel(x, 0, SoloHpColor(hp.X, hp.Y));
+        }
+        return ImageTexture.CreateFromImage(image);
+    }
 
     // Replace the sprite hue rather than multiplying it by a competing run color.
     private static readonly ShaderMaterial HpRoomInk = new()
@@ -108,6 +120,7 @@ internal sealed partial class RunComparisonScreen
         var bottom = height - (b == null ? size / 2 : top);
         float Y(int hp) => bottom - (bottom - top) * hp / peak;
         var paths = new List<Vector2>[] { [], [] };
+        var soloHealth = new List<Vector2>();
         int?[] previous = [null, null];
         var markers = new List<Control>();
         foreach (var column in columns)
@@ -115,7 +128,9 @@ internal sealed partial class RunComparisonScreen
             var x = 27 + column.Index * gap;
             var leftPoint = column.A is int ai ? a.Room.MapPointHistory[act][ai] : null;
             var rightPoint = column.B is int bi ? b!.Room.MapPointHistory[act][bi] : null;
-            var leftHp = leftPoint?.GetEntry(a.Room.PlayerId).CurrentHp;
+            var leftStats = leftPoint?.GetEntry(a.Room.PlayerId);
+            var leftHp = leftStats?.CurrentHp;
+            if (b == null && leftStats != null) soloHealth.Add(new(leftStats.CurrentHp, leftStats.MaxHp));
             var rightHp = rightPoint?.GetEntry(b!.Room.PlayerId).CurrentHp;
             var sharedChange = leftHp == rightHp && leftHp != previous[0] && rightHp != previous[1];
             var close = leftHp is int l && rightHp is int r && Math.Abs(Y(l) - Y(r)) < size;
@@ -150,9 +165,7 @@ internal sealed partial class RunComparisonScreen
                 if (previous[side] == value) return;
                 previous[side] = value;
                 if (sharedChange && side == 1) return;
-                var color = sharedChange ? Colors.White : HpColors[side];
-                if (b == null && value < LowHp)
-                    color = Danger.Lerp(color, Math.Max(0, value) / (float)LowHp);
+                var color = b == null ? SoloHpColor(value, leftStats!.MaxHp) : sharedChange ? Colors.White : HpColors[side];
                 var label = Text(value.ToString(), 17, color, false);
                 label.Name = $"HpValue{side}_{act}_{column.Index}";
                 label.AddThemeConstantOverride("outline_size", 5);
@@ -187,19 +200,13 @@ internal sealed partial class RunComparisonScreen
             var line = new Line2D
             {
                 Name = $"HpLine{side}_{act}",
-                DefaultColor = new Color(HpColors[side], .8f),
+                DefaultColor = new Color(b == null ? Colors.White : HpColors[side], .8f),
+                Texture = b == null ? SoloHpStroke(paths[side], soloHealth) : null,
                 Width = 4,
                 TextureMode = Line2D.LineTextureMode.Stretch,
                 Material = CurveCoverage,
                 Points = paths[side].ToArray()
             };
-            if (b == null && paths[side].Any(p => p.Y > Y(LowHp)))
-            {
-                var material = new ShaderMaterial { Shader = LowHpLine };
-                material.SetShaderParameter("fade_y", new Vector2(Y(LowHp), bottom));
-                material.SetShaderParameter("danger", Danger);
-                line.Material = material;
-            }
             layer.AddChild(line);
         }
         foreach (var marker in markers) layer.AddChild(marker);

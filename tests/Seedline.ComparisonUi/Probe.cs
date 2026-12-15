@@ -1866,7 +1866,7 @@ public static partial class Probe
         bool Smoothed(Line2D line) => line.Width == 4 && line.TextureMode == Line2D.LineTextureMode.Stretch &&
             line.Material is ShaderMaterial;
         Check(lines.All(Smoothed), "both comparison lines use edge coverage across the stroke in every act");
-        Check(lines.All(l => l.Material == stroke) && HpText("HpValue0_2_14") == new Color("ffcd59"),
+        Check(lines.All(l => l.Material == stroke && l.Texture == null) && HpText("HpValue0_2_14") == new Color("ffcd59"),
             "paired runs keep ownership colors even at zero HP");
         Check(points[1].Y < points[2].Y && points[2].Y == points[3].Y && points[2].Y > lines.Single(t => t.Name == "HpLine1_0").Points[2].Y &&
             Math.Abs(points[^1].X + firstAct.GlobalPosition.X - lastRoom.GetCenter().X) < 5,
@@ -1965,13 +1965,19 @@ public static partial class Probe
         CheckSoloLabels();
         var red = new Color("ff4545");
         var safe = new Color("ffcd59");
+        var green = new Color("65ed89");
+        Check(HpText("HpValue0_0_0") == safe && HpText("HpValue0_1_2").IsEqualApprox(safe.Lerp(green, .625f)) &&
+            HpText("HpValue0_1_0").IsEqualApprox(green),
+            "solo HP text fades from gold at 64/80 through 74/80 to green at full HP");
+        Check(RunComparisonScreen.SoloHpColor(64, 64).IsEqualApprox(green) &&
+            RunComparisonScreen.SoloHpColor(15, 15).IsEqualApprox(red.Lerp(safe, .75f)),
+            "the same 64 HP is green at 64 max HP, but even full HP below 20 uses the warning color");
         Check(HpText("HpValue0_0_6") == safe && HpText("HpValue0_0_7").IsEqualApprox(red.Lerp(safe, .75f)) &&
             HpText("HpValue0_0_8") == safe && HpText("HpValue0_2_14") == red,
             "solo HP text fades from gold at 22 to orange at 15, returns to gold at 39 and reaches red at zero");
         Line2D SoloLine(int act) => (Line2D)screen.FindChild($"HpLine0_{act}", true, false)!;
-        Check(Enumerable.Range(0, 3).All(act => Smoothed(SoloLine(act))) &&
-            SoloLine(0).Material != stroke && SoloLine(1).Material == stroke && SoloLine(2).Material != stroke,
-            "solo lines keep smoothed edges with and without the low HP fade");
+        Check(Enumerable.Range(0, 3).All(act => Smoothed(SoloLine(act)) && SoloLine(act).Material == stroke),
+            "solo lines keep the same smoothed edges as paired lines");
         var finalDrop = SoloLine(2);
         var firstActPoints = SoloLine(0).Points;
         var roomGap = firstActPoints[1].X - firstActPoints[0].X;
@@ -1982,11 +1988,19 @@ public static partial class Probe
         Check(frame.Modulate.A == 0 && frame.GetGlobalRect() == selectionBounds && At("HpTrend").GetGlobalRect() == soloHeart &&
             At("HpRoom0_2_14").GetGlobalRect().End.Y < scroll.GlobalPosition.Y,
             "the solo chart hides the selection, keeps the heart stationary and clears the inventory");
-        var fade = ((ShaderMaterial)finalDrop.Material).GetShaderParameter("fade_y").AsVector2();
-        var zeroY = finalDrop.Points[^1].Y;
-        var thresholdY = Mathf.Lerp(zeroY, finalDrop.Points[^2].Y, 20f / 63);
-        Check(fade.IsEqualApprox(new Vector2(thresholdY, zeroY)),
-            "the final 63-to-zero segment starts fading at 20 HP and reaches red at zero");
+        using var rendered = PointerViewport.GetTexture().GetImage();
+        var pixels = rendered.GetSize() / PointerViewport.GetVisibleRect().Size;
+        Color StrokeAt(Line2D line, int start, float t)
+        {
+            var sample = line.Points[start].Lerp(line.Points[start + 1], t);
+            var center = (Vector2I)((line.GetGlobalTransform() * sample) * pixels);
+            return Enumerable.Range(-2, 5).Select(y => rendered.GetPixel(center.X, center.Y + y)).MaxBy(c => c.R + c.G);
+        }
+        var high = StrokeAt(SoloLine(0), 14, .5f);
+        var middle = StrokeAt(finalDrop, 13, .5f);
+        var low = StrokeAt(finalDrop, 13, .78f);
+        Check(high.G > high.R && middle.R > middle.G && middle.G > .75f * middle.R && low.G < .72f * low.R,
+            $"the 78/80 plateau is green and the final drop stays gold until low HP ({high}, {middle}, {low})");
         Move(new(20, 20));
         await Delay(.15);
         Check(scroll.GetGlobalRect() == soloScroll && At("HpTrend").GetGlobalRect() == soloHeart &&

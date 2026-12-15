@@ -909,17 +909,13 @@ internal sealed partial class RunComparisonScreen
     }
 
     // A four-unit strip leaves a one-unit antialiasing fringe on each side of the stroke.
-    private const string StrokeCoverage = """
-        float distance_to_edge = (0.25 - abs(UV.y - 0.5)) / max(fwidth(UV.y), 0.0001);
-        COLOR.a *= clamp(distance_to_edge + 0.5, 0.0, 1.0);
-        """;
-
     private static readonly ShaderMaterial CurveCoverage = new()
     {
-        Shader = new Shader { Code = $$"""
+        Shader = new Shader { Code = """
             shader_type canvas_item;
             void fragment() {
-                {{StrokeCoverage}}
+                float distance_to_edge = (0.25 - abs(UV.y - 0.5)) / max(fwidth(UV.y), 0.0001);
+                COLOR.a *= clamp(distance_to_edge + 0.5, 0.0, 1.0);
             }
             """ }
     };
