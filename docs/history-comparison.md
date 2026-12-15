@@ -74,7 +74,7 @@ Normal and elite fights, Dream Catcher, Prayer Wheel, The Hunt in normal and eli
 | Ordinary Scroll Boxes | The three cards drawn together keep their Common group. The others show bundle and card numbers. |
 | Lead Paperweight, Brain Leech's Rip, Kaleidoscope, Colorful Philosophers, Sea Glass or The Future of Potions | The card's individual position, with its pool, rarity or type where applicable. |
 
-**Other room cards.** Each shop row shares one tip across its cards and gaps. It lists the names in shelf order, the shop number when known, and each slot's purchase status and recorded price. Courier restocks have individual tips with their positions when recorded. Removed, transformed, upgraded and enchanted cards describe the change. Returned cards, quest cards and direct grants show the known context or outcome. If an older history lacks the source, the tip says so. Missing choices are never reconstructed from nearby cards.
+**Other room cards.** Each shop row shares one tip across its cards and gaps. It shows the card names in shelf order and the shop number when known. Each card's price and purchase status line up beneath its name. Courier restocks have individual tips with their positions when recorded. Removed, transformed, upgraded and enchanted cards describe the change. Returned cards, quest cards and direct grants show the known context or outcome. If an older history lacks the source, the tip says so. Missing choices are never reconstructed from nearby cards.
 
 ## Inventories
 

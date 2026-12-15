@@ -801,6 +801,19 @@ public static partial class Probe
                 }
                 IEnumerable<NHoverTipSet> CardTips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
                     .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
+                Label[] CardHeading(Node panel, string[] names)
+                {
+                    var title = panel.GetNode<Label>("%Title");
+                    var labels = Descendants(title.GetParent()).OfType<Label>().Where(l => l.IsVisibleInTree()).ToArray();
+                    var separator = NoticeText.Comparison(", ");
+                    Check(title.Text == string.Join(separator, names) && labels.Length == 2 * names.Length - 1 &&
+                        labels.Where((_, i) => i % 2 == 0).Select(l => l.Text).SequenceEqual(names) &&
+                        labels.Where((_, i) => i % 2 != 0).All(l => l.Text == separator &&
+                            l.GetThemeFontSize("font_size") < labels[0].GetThemeFontSize("font_size") &&
+                            l.GetThemeColor("font_color").ToHtml(false) == "aeb7c4"),
+                        $"card names appear in order with small muted separators ({title.Text})");
+                    return labels.Where((_, i) => i % 2 == 0).ToArray();
+                }
                 if (scenario == "candy-gem")
                 {
                     async Task<GridContainer> OfferAt(int side, int act, int point, string name)
@@ -823,7 +836,8 @@ public static partial class Probe
                         var bodyText = Descendants(tip).OfType<RichTextLabel>()
                             .Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0);
                         if (name.EndsWith("-group"))
-                            Check(title.GetLineCount() == 1 && bodyText.GetLineCount() == 3 &&
+                            Check(CardHeading(tip.GetNode("textHoverTipContainer").GetChild(0), names.Take(3).ToArray())
+                                .All(l => l.GetLineCount() == 1) && bodyText.GetLineCount() == 3 &&
                                 bodyText.Text.Contains("[color=#aeb7c4]", StringComparison.OrdinalIgnoreCase) &&
                                 !bodyText.GetGlobalRect().Intersects(grid.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()),
                                 $"{name} has a single-line title and three lines including a muted reminder outside the panels");
@@ -868,6 +882,15 @@ public static partial class Probe
                     var first = await Inspect(eventCards, 0, "philosophers-first");
                     var second = await Inspect(eventCards, 1, "philosophers-second");
                     Check(first != second, "individually drawn event cards keep their own positions");
+                    await Hover(VisitNode(0, 2, 2), "third-shop");
+                    var shelf = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails/RoomPanel0").FindChild("ShopShelves", true, false);
+                    var stock = Descendants(shelf).OfType<NCard>().Take(5).ToArray();
+                    Move(stock[0].GlobalPosition);
+                    await Screenshot("third-shop-tip");
+                    var shopTip = CardTips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+                    var headers = CardHeading(shopTip, stock.Select(c => c.Model!.Title).ToArray());
+                    Check(headers.All(l => l.GetLineCount() == 1) && shopTip.GetNode<RichTextLabel>("%Description").GetParsedText() ==
+                        NoticeText.Comparison("Source: {0}", NoticeText.Comparison("Shop {0}", 3)), "long names stay on one line at the third shop");
                     await Finish(history); return;
                 }
                 async Task CheckPanelCard(string name, string expected)
@@ -898,11 +921,13 @@ public static partial class Probe
                     await Screenshot(start == 0 ? "shop-card-tip" : "shop-colorless-tip");
                     var sharedTip = CardTips().Single();
                     var tipPanel = sharedTip.GetNode("textHoverTipContainer").GetChild<Control>(0);
-                    var heading = string.Join(NoticeText.Comparison(", "), row.Select(c => Descendants(c).OfType<NCard>().Single().Model!.Title));
-                    var details = tipPanel.GetNode<RichTextLabel>("%Description").GetParsedText().Split('\n');
-                    Check(previousRow != sharedTip && tipPanel.GetNode<Label>("%Title").Text == heading &&
-                        details.Length == count + 1 && details[0] == NoticeText.Comparison("Source: {0}", NoticeText.Comparison("Shop {0}", 1)),
-                        $"shop row starting at {start + 1} has one named tip ({heading})");
+                    var names = CardHeading(tipPanel, row.Select(c => Descendants(c).OfType<NCard>().Single().Model!.Title).ToArray());
+                    var source = tipPanel.GetNode<RichTextLabel>("%Description");
+                    var details = source.GetParent().GetChildren().OfType<HBoxContainer>().TakeLast(2)
+                        .Select(r => r.GetChildren().OfType<Label>().ToArray()).ToArray();
+                    Check(previousRow != sharedTip && details.All(line => line.Length == count) &&
+                        source.GetParsedText() == NoticeText.Comparison("Source: {0}", NoticeText.Comparison("Shop {0}", 1)),
+                        $"shop row starting at {start + 1} has a shared source, price row and purchase row");
                     previousRow = sharedTip;
                     for (int j = 0; j < count; j++)
                     {
@@ -917,9 +942,17 @@ public static partial class Probe
                         Move(cardRect.GetCenter());
                         await Delay(.1);
                         int price = new[] { 148, 49, 37, 151, 76, 85, 166 }[slot];
-                        Check(CardTips().SingleOrDefault() == sharedTip && details[j + 1] ==
-                            NoticeText.Comparison("Slot {0}", slot + 1) + " · " + NoticeText.Comparison(slot == 1 ? "bought" : "Not bought") +
-                            " · " + NoticeText.Comparison("{0} gold", price), $"slot {slot + 1} keeps the tip, price and purchase state");
+                        var cost = details[0][j];
+                        var status = details[1][j];
+                        var x = names[j].GetGlobalRect().GetCenter().X;
+                        Check(CardTips().SingleOrDefault() == sharedTip &&
+                            cost.Text == NoticeText.Comparison("{0} gold", price) &&
+                            status.Text == NoticeText.Comparison(slot == 1 ? "bought" : "Not bought") &&
+                            Math.Abs(cost.GetGlobalRect().GetCenter().X - x) < 1 && Math.Abs(status.GetGlobalRect().GetCenter().X - x) < 1 &&
+                            cost.GetGlobalRect().Position.Y >= source.GetGlobalRect().End.Y - 1 &&
+                            status.GetGlobalRect().Position.Y >= cost.GetGlobalRect().End.Y - 1,
+                            $"card {slot + 1} keeps the tip, with price and purchase state centered below its name " +
+                            $"({names[j].GetGlobalRect()}, {source.GetGlobalRect()}, {cost.Text} {cost.GetGlobalRect()}, {status.Text} {status.GetGlobalRect()})");
                     }
                 }
                 Move(shelves.GetChild<Control>(4).GetGlobalRect().GetCenter());
