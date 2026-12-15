@@ -366,7 +366,8 @@ if ($KeepOpen -or $InspectionOnly) {
     $log = Join-Path $manualRoot 'inspection.log'
     # Only this disposable host reads the startup override. The normal game and render probe are unaffected.
     Set-Content -LiteralPath (Join-Path $hostDir 'override.cfg') -Value "[display]`nwindow/size/mode=1"
-    $start.Arguments = "--resolution 1280x720 --audio-driver Dummy --force-steam=off --log-file `"$log`""
+    # D3D12 can lose the device on restore. Use Vulkan only for the manual window.
+    $start.Arguments = "--rendering-driver vulkan --resolution 1280x720 --audio-driver Dummy --force-steam=off --log-file `"$log`""
     # Serialize handoffs across worktrees. Keep the last working window until its replacement is ready.
     $handoff = [Threading.Mutex]::new($false, 'Local\SeedlineManualInspection')
     try {

@@ -8,7 +8,7 @@ UI probes, manual inspection launcher, and recorded v0.114.0/a7b9a9c0 fixtures f
 ./scripts/check-comparison-ui.ps1 -GameDir '<game directory>' -Scenario <name> -Language zhs -KeepOpen
 ```
 
-- **Modes:** Default runs checks on a private Windows desktop without touching installed mods or saves. `-KeepOpen` opens a minimized inspection window after checks pass; `-InspectionOnly` skips checks.
+- **Modes:** Default runs checks on a private Windows desktop without touching installed mods or saves. `-KeepOpen` opens a minimized inspection window after checks pass. `-InspectionOnly` skips checks. Both use Vulkan for the manual window only. Automated checks and the installed game keep their usual renderer.
 - **Window lifecycle:** Starts minimized without stealing focus and closes older inspection windows (across worktrees) without closing your regular game. Verify non-foreground startup with `./scripts/test-comparison-window.ps1 -GameDir '<game directory>'`.
 - **Disposable profile:** Defaults to `zhs` for the inspection window (`-Language eng` for English), Fast mode, full unlocks, tutorials off, selectors closed, and compatible pairs on `SEEDLINEIRONCLADFAST3` and `BOOTSCOMPASS197` plus `-FixtureDir`.
 
