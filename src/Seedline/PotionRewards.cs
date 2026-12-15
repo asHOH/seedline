@@ -207,6 +207,7 @@ internal static class PotionRewards
             var baseChance = __instance.CurrentValue;
             var bonus = roomType == RoomType.Elite ? 0.125f : 0f;
             long? ordinal = null;
+            long? after = null;
             double? roll = null;
             var result = true;
             if (!forced)
@@ -215,6 +216,7 @@ internal static class PotionRewards
                 var address = RandomAddress.For("potion drop");
                 ordinal = random.Position(address);
                 roll = random.NextUnit(address);
+                after = random.Position(address);
                 result = roll.Value < baseChance + bonus;
                 __instance.OverrideCurrentValue(baseChance + (result ? -0.1f : 0.1f));
             }
@@ -224,6 +226,9 @@ internal static class PotionRewards
                 state.Comparison.RecordPotionDrop(at, ordinal, result);
             DecisionTrace.Record("potion-drop", () => new
             {
+                address = RandomAddress.For("potion drop").Key,
+                before = ordinal,
+                after,
                 encounter = (player.RunState.CurrentRoom as CombatRoom)?.ModelId.Entry,
                 roomType = roomType.ToString(),
                 forced,

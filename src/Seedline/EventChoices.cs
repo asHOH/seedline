@@ -160,8 +160,9 @@ internal static class EventChoices
     internal static readonly (string Id, int Weight)[] Dishes =
     [("CAVIAR", 6), ("SPICY_SNAPPY", 3), ("JELLY_LIVER", 3), ("FRIED_EEL", 3), ("SUSPICIOUS_CONDIMENT", 3), ("CLAM_ROLL", 6), ("GOLDEN_FYSH", 1)];
 
-    internal static string Dish(CheckpointState state, HashSet<string> eligible)
+    private static string Dish(RunState run, HashSet<string> eligible)
     {
+        var state = RunCheckpoints.Require(run);
         var address = RandomAddress.For("dish selection");
         while (true)
         {
@@ -174,6 +175,8 @@ internal static class EventChoices
                 if (remainder >= 0)
                     continue;
                 var accepted = eligible.Contains(dish.Id);
+                state.Comparison.RecordStep(run.TotalFloor, address, before, state.Random.Position(address),
+                    accepted ? "accept" : "reject", dish.Id);
                 DecisionTrace.Record("dish-selection", () => new
                 {
                     address = address.Key, before, after = state.Random.Position(address), roll,
@@ -214,7 +217,7 @@ internal static class EventChoices
             var grabs = GameModels.Field<int>(source, "_numOfGrabs");
             var eligible = Dishes.Where(d => d.Id != previous && (d.Id != "SUSPICIOUS_CONDIMENT" || player.HasOpenPotionSlots) &&
                 (d.Id != "CLAM_ROLL" || player.Creature.CurrentHp != player.Creature.MaxHp) && (d.Id != "GOLDEN_FYSH" || grabs > 1)).ToArray();
-            var chosen = Dish(RunCheckpoints.Require((RunState)player.RunState), eligible.Select(d => d.Id).ToHashSet(StringComparer.Ordinal));
+            var chosen = Dish((RunState)player.RunState, eligible.Select(d => d.Id).ToHashSet(StringComparer.Ordinal));
             // Feed the chosen interval's midpoint into vanilla's dish construction and effects.
             return (eligible.TakeWhile(d => d.Id != chosen).Sum(d => d.Weight) + 0.5f) / eligible.Sum(d => d.Weight);
         }

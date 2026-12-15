@@ -89,7 +89,9 @@ internal static class PotionEffects
 
     private static long Consume(Player player, string type, string action)
     {
-        var random = RunCheckpoints.Require((RunState)player.RunState).Random;
+        var run = (RunState)player.RunState;
+        var state = RunCheckpoints.Require(run);
+        var random = state.Random;
         var counter = Counter(type);
         var ordinal = random.Position(counter);
         var granted = RandomAddress.For("Cauldron exemption", type);
@@ -99,9 +101,11 @@ internal static class PotionEffects
             random.Advance(consumed);
         else
             random.Advance(counter);
+        var reason = exemptions > 0 ? "exempt" : "advanced";
+        state.Comparison.RecordStep(run.TotalFloor, counter, ordinal, random.Position(counter), action, reason);
         DecisionTrace.Record("potion-effect", () => new
         {
-            type, action, address = counter.Key, before = ordinal, after = random.Position(counter),
+            type, action, reason, address = counter.Key, before = ordinal, after = random.Position(counter),
             exemptionsBefore = exemptions, exemptionsAfter = random.Position(granted) - random.Position(consumed)
         });
         return ordinal;
@@ -181,10 +185,13 @@ internal static class PotionEffects
             foreach (var reward in set.Rewards.OfType<PotionReward>())
                 if (cauldronRewards.Remove(reward) && reward.Potion is { } potion && trackedIds.Contains(potion.Id.Entry))
                 {
-                    var random = RunCheckpoints.Require((RunState)set.Player.RunState).Random;
+                    var run = (RunState)set.Player.RunState;
+                    var state = RunCheckpoints.Require(run);
+                    var random = state.Random;
                     var type = potion.Id.Entry;
                     var granted = RandomAddress.For("Cauldron exemption", type);
                     var before = random.Advance(granted);
+                    state.Comparison.RecordStep(run.TotalFloor, granted, before, before + 1, "grant", type);
                     DecisionTrace.Record("cauldron-exemption", () => new
                     {
                         type, action = "grant", address = granted.Key, before, after = before + 1,
@@ -200,7 +207,9 @@ internal static class PotionEffects
         private static void Prefix(IRunState runState)
         {
             if (RunScope.Bypasses(runState) || CharacterCompatibility.IsModdedRun) return;
-            var random = RunCheckpoints.Require((RunState)runState).Random;
+            var run = (RunState)runState;
+            var state = RunCheckpoints.Require(run);
+            var random = state.Random;
             foreach (var id in trackedIds)
             {
                 var granted = random.Position(RandomAddress.For("Cauldron exemption", id));
@@ -209,10 +218,13 @@ internal static class PotionEffects
                 while (random.Position(consumed) < granted)
                     random.Advance(consumed);
                 if (before < granted)
+                {
+                    state.Comparison.RecordStep(run.TotalFloor, consumed, before, granted, "expire", id);
                     DecisionTrace.Record("cauldron-exemption", () => new
                     {
                         type = id, action = "expire", address = consumed.Key, before, after = granted, available = 0
                     });
+                }
             }
         }
     }

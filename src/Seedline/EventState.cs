@@ -41,7 +41,8 @@ internal sealed class EventState
         return SortedInterleaving.Merge(seed, survivors, Address("surviving"), incoming, Address("incoming"), StringComparer.Ordinal);
     }
 
-    internal string? Select(string seed, HashSet<string> visited, Func<string, bool> conditionPasses, Func<string, bool> eligible)
+    internal string? Select(string seed, HashSet<string> visited, Func<string, bool> conditionPasses, Func<string, bool> eligible,
+        ComparisonState? observations = null)
     {
         Ordinal++;
         if (Act > 0)
@@ -86,6 +87,8 @@ internal sealed class EventState
             }
             if (value.Remaining > 0 && (selected == null || Act == 0))
                 value.Priority += Increment(seed, next.Key, value);
+            if (selected == null)
+                observations?.RecordEventRejection(Act, Ordinal - 1, next.Key, passed, candidate, value.Position);
             DecisionTrace.Record("event-choice", () => new
             {
                 source = "ordinary",

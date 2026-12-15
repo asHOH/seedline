@@ -89,6 +89,10 @@ public static partial class Checks
         var encoded = RunCheckpoints.Encode(save);
         await Hook.BeforeRoomEntered(run, new RestSiteRoom());
         var expired = LastDecisionRecord("cauldron-exemption")["data"]!;
+        var steps = state.Comparison.Records["sequence_steps"]!.AsArray();
+        Assert(steps.Any(step => (string?)step![5] == "exempt" && (long)step[2]! == (long)step[3]!) &&
+            (string?)steps[^1]![4] == "expire" && (string?)RunCheckpoints.Require(save).Comparison.Records["sequence_steps"]!.AsArray()[^1]![4] != "expire",
+            "effect history separates protected actions and expiry and leaves earlier snapshots untouched");
         Assert((string?)expired["action"] == "expire" && (string?)expired["available"] == "0",
             "expiration reports the loss of unused exemptions");
         await PotionCmd.Discard(contents[2]);

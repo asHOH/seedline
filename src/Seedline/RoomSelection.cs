@@ -136,7 +136,8 @@ internal static class RoomSelection
             "floor over 6" => run.TotalFloor > 6,
             _ => IsEligible(condition)
         };
-        var selected = state.Events.Select(state.Seed, run.VisitedEventIds.Select(id => id.Entry).ToHashSet(StringComparer.Ordinal), Passes, IsEligible);
+        var selected = state.Events.Select(state.Seed, run.VisitedEventIds.Select(id => id.Entry).ToHashSet(StringComparer.Ordinal),
+            Passes, IsEligible, state.Comparison);
         if (selected != null)
             return models[selected];
         var remaining = fallback.Where(e => models.ContainsKey(e.Id.Entry)).ToArray();

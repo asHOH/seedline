@@ -40,6 +40,12 @@ Every active run has a fresh `context.attempt.Id` at start and on each resume. `
 
 Follow an advancing check through both outcomes. For a forced or blocked check, distinguish a skipped roll from a consumed miss. Use the recorded values without repeating RNG draws or eligibility hooks.
 
+For new counter-based decisions, use `address` for the canonical sequence key and numeric `before` and `after` for the zero-based positions. Name the source or triggering action, outcome and reason when the kind alone is ambiguous. Include the roll, effective threshold and eligible choices where relevant. A branch that makes no check uses null roll and no consumed ordinal. A preview may advance a copy, so mark it explicitly and record the live commit separately. Never treat a missing record as a rejection. Legacy fields retain their own meanings (for example, `unknown-room.before` holds odds).
+
+Trace numbers are decimal strings. Parse them numerically when comparing with history numbers. Forced `potion-drop` records have null positions.
+
+Pair a log with a [compact history observation](history-recording.md#choosing-persistent-evidence) only when it meets the persistence criteria. Exercise a success, a rejected or bypassed path and checkpoint replay where applicable. Verify unchanged RNG positions against the pre-existing gameplay contract.
+
 | Decision | Evidence |
 |---|---|
 | Unknown map point | `unknown-room` records allowed rooms, stored odds before and after, act-local ordinal, roll and outcome. Forced events preserve odds and consume no roll. |

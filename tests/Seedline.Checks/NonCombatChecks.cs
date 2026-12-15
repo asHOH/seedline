@@ -267,6 +267,10 @@ public static partial class Checks
             Assert((bool)attempts[0]["passed"]! == (gold >= 149) && (string?)attempts[0]["candidate"] == (gold >= 149 ? tea : null) &&
                 (string?)attempts[0]["selected"] == (gold >= 150 ? tea : null) && (string?)attempts[^1]["selected"] == selected,
                 "event traces distinguish a failed group condition from a rejected ID and final selection");
+            var rejectedEvent = RunCheckpoints.Require(run).Comparison.Records["event_rejections"]?[0];
+            Assert(gold == 150 ? rejectedEvent == null : (bool)rejectedEvent![3]! == (gold == 149) &&
+                (string?)rejectedEvent[4] == (gold == 149 ? tea : null) && (int)rejectedEvent[5]! == (gold == 149 ? 1 : 0),
+                "history keeps rejected conditions and consumed event IDs without duplicating a visible success");
 
             run.CurrentActIndex = 1;
             RoomSelection.EnterActs(run);

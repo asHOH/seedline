@@ -130,6 +130,22 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void SequenceStepsPreserveHiddenAdvancementWithoutLoggingRolls()
+    {
+        var run = Read(Started().ToJson());
+        var counter = RandomAddress.For("dish selection");
+        run.RecordStep(0, counter, 0, 1, "reject", "UNKNOWN");
+        Assert.Null(run.Records["sequence_steps"]);
+        run.RecordStep(9, counter, 3, 4, "reject", "CLAM_ROLL");
+        run.RecordStep(9, counter, 4, 5, "accept", "CAVIAR");
+        var rows = Read(run.ToJson()).ToHistory(Guid.NewGuid(), 1)["sequence_steps"]!.AsArray();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(counter.Key, (string?)rows[1]![1]);
+        Assert.Equal("reject", (string?)rows[0]![4]);
+        Assert.Equal(4, (long)rows[1]![2]!);
+    }
+
+    [Fact]
     public void TraceCutoffsAreFrozenPerAttempt()
     {
         var first = Guid.NewGuid();
@@ -228,6 +244,9 @@ public sealed class ComparisonTests
     [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[[[["MONSTER.A"],1]]]]}]""")]
     [InlineData("potion_drops", "null")]
     [InlineData("trace_path", "[]")]
+    [InlineData("sequence_steps", "[]")]
+    [InlineData("sequence_steps", """[[1,"invalid",0,1,"reject","CLAM_ROLL"]]""")]
+    [InlineData("sequence_steps", """[[1,"[\"dish selection\"]",2,1,"accept","CAVIAR"]]""")]
     [InlineData("trace_path", "[[\"bad\",3]]")]
     [InlineData("trace_path", "[[\"00000000-0000-0000-0000-000000000001\",-1]]")]
     [InlineData("trace_path", "[[\"00000000-0000-0000-0000-000000000001\",1],[\"00000000-0000-0000-0000-000000000001\",2]]")]
