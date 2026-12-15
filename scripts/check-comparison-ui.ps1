@@ -201,6 +201,30 @@ if ($Scenario -eq 'act-map-underdocks') {
         $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file.FullName
     }
 }
+if ($Scenario -in 'discovery-backup', 'discovery-legacy') {
+    $primary = Join-Path $historyDir '1796503033.run'
+    if ($Scenario -eq 'discovery-backup') {
+        Copy-Item -LiteralPath $primary -Destination "$primary.backup"
+        Set-Content -LiteralPath $primary -Value '{"schema_version":12,"seedline":true,"seed":"WRONG","broken":!'
+    } else {
+        $older = Get-Content -Raw -LiteralPath $primary | ConvertFrom-Json -AsHashtable
+        $older.schema_version = 11
+        $older.start_time = 1796503034
+        $older.seed = 'OTHERHISTORY'
+        $older | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath (Join-Path $historyDir '1796503034.run')
+    }
+}
+if ($Scenario -eq 'discovery-dense') {
+    # The newest candidate shares the seed but is in the wrong Ascension group.
+    $sample = Get-Content -Raw -LiteralPath (Join-Path $historyDir '1796503033.run') | ConvertFrom-Json -AsHashtable
+    $seed = $sample.seed
+    foreach ($stamp in 1796503034..1796503055) {
+        $sample.seed = if ($stamp -eq 1796503034) { 'OTHERHISTORY' } else { $seed }
+        $sample.start_time = $stamp
+        if ($stamp -eq 1796503055) { $sample.ascension = 0 }
+        $sample | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath (Join-Path $historyDir "$stamp.run")
+    }
+}
 if ($Scenario -eq 'discovery-same-start') {
     $newer, $older = $inspectionFixtures | Sort-Object Name -Descending
     $imported = Get-Content -Raw -LiteralPath $older.FullName | ConvertFrom-Json -AsHashtable

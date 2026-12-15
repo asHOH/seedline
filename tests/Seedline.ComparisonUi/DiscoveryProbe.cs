@@ -69,11 +69,12 @@ public static partial class Probe
 
     private static async Task CheckDiscovery(string scenario, int fileCount)
     {
-        var small = scenario is "discovery-small" or "discovery-same-start";
+        var small = scenario is "discovery-small" or "discovery-same-start" or "discovery-backup";
+        var legacy = scenario == "discovery-legacy";
+        var dense = scenario == "discovery-dense";
         var interrupt = scenario == "discovery-interrupt";
-        var late = interrupt || scenario == "discovery-late";
         var none = scenario == "discovery-none";
-        Check(fileCount == (small ? 2 : 1000), "discovery profile size");
+        Check(fileCount == (small ? 2 : legacy ? 3 : dense ? 24 : 1000), "discovery profile size");
         var history = NGame.Instance!.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);
         AttachCaptureViewport(history);
@@ -110,10 +111,11 @@ public static partial class Probe
             while (screen.FindChild("CardSlots0", true, false) is not Godot.GridContainer { } cards ||
                 cards.GetChildCount() == 0) await Draw();
             var pausedAt = HistoryReads();
-            Check(pausedAt > firstRead && pausedAt < firstRead + 997, "Back is available during a partial scan");
+            Check(!screen.GetNode<Godot.Timer>("ComparisonWork").IsStopped() && pausedAt == firstRead,
+                "Back is available before loading the distant partner");
             Click(back.GetGlobalRect().GetCenter());
             await Delay(.3);
-            Check(!history.HasNode("SeedlineComparison") && HistoryReads() == pausedAt, "Back stops further file reads");
+            Check(!history.HasNode("SeedlineComparison") && HistoryReads() == pausedAt, "Back stops further history loads");
             history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
             await Delay(.35);
             screen = Open();
@@ -158,11 +160,12 @@ public static partial class Probe
             var work = screen.GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
             var routes = (Control)screen.FindChild("FrozenRoutes", true, false)!;
             double? firstRoute = null, inventoryReady = null;
-            double? firstNotice = null;
+            double? firstNotice = null, partnerAt = null;
             do
             {
                 await Draw();
                 if (search.Visible) firstNotice ??= previous;
+                if (partner.Selected >= 0) partnerAt ??= previous;
                 if (firstRoute == null && routes.FindChild("RouteAct0", true, false) != null)
                     firstRoute = previous;
                 if (work.Building) inventoryReady = null;
@@ -171,48 +174,53 @@ public static partial class Probe
             await Draw();
             await Draw();
             Check(firstNotice == null || firstNotice >= 1000, $"{visit}: no search notice in the first second");
-            if (scenario == "discovery-late" && visit == "open")
+            if (scenario == "discovery-late" && visit == "open" && partnerAt - firstRoute > 1100)
                 Check(firstNotice != null && !search.Visible, "a long search shows the notice and clears it on completion");
             Check((partner.Selected < 0) == none, none ? "no match leaves single-run inspection" : "newest eligible partner selected");
             Check(firstRoute != null && inventoryReady != null && screen.FindChild("CardSlots0", true, false) is GridContainer deck && deck.GetChildCount() > 0,
-                $"{visit}: first route {firstRoute:F0} ms, inventory {inventoryReady:F0} ms, settled {previous:F0} ms, worst frame {longest:F0} ms");
+                $"{visit}: partner {(partnerAt is { } time ? $"{time:F0} ms" : "none")}, first route {firstRoute:F0} ms, inventory {inventoryReady:F0} ms, settled {previous:F0} ms, worst frame {longest:F0} ms");
         }
         await Measure("open");
-        if (late || none)
-        {
-            var reads = HistoryReads() - firstRead;
-            Check(reads == fileCount - 1 + (interrupt ? 2 : 0), $"scan reads each file once plus native history browsing ({reads})");
-        }
         var cachedReads = HistoryReads();
+        if (scenario is "discovery-late" or "discovery-none" or "discovery-legacy" or "discovery-dense")
+        {
+            var loads = cachedReads - firstRead;
+            Check(loads == (none ? 0 : dense || legacy ? 2 : 1), $"only plausible partners and legacy files need native loading ({loads})");
+        }
         Click(screen.GetNode<NBackButton>("CloseComparison").GetGlobalRect().GetCenter());
         await Delay(.3);
         screen = Open();
         Check(!((Label)screen.FindChild("HistorySearch", true, false)!).Visible,
             "cached reopen does not announce a history search");
         await Measure("cached reopen");
-        Check(HistoryReads() == cachedReads, "cached reopen reads no histories");
+        Check(HistoryReads() == cachedReads, "cached reopen needs no native history loads");
         // Leave headroom for host variance, but reject the old synchronous build on these fixtures.
         var ceiling = small || scenario == "discovery-early" ? 180 : 2000;
         Check(worstAcrossOpens < ceiling, $"worst frame across opens {worstAcrossOpens:F0} ms (limit {ceiling} ms)");
-        if (scenario == "discovery-sparse")
+        if (scenario == "discovery-sparse" || dense)
         {
             var partner = (RunPicker)screen.FindChild("RightRun", true, false)!;
+            var timer = Stopwatch.StartNew();
             Click(partner.GetGlobalRect().GetCenter());
             await WaitForComparison(screen);
-            Check(partner.Menu.Visible && partner.Rows.GetChildCount() == 2 &&
-                partner.Rows.GetChild<Button>(0).AccessibilityName == NoticeText.Comparison("Single run"),
-                "the 1,000-history second selector contains only Single run and the selected seed's partner");
-            CheckPickerRows(partner, 1);
+            Check(partner.Menu.Visible && partner.Rows.GetChildCount() == (dense ? 22 : 2) &&
+                partner.Rows.GetChild<Button>(0).AccessibilityName == NoticeText.Comparison("Single run") &&
+                partner.Rows.GetChild<Button>(1).FindChild("SelectionDot", true, false) is TextureRect { Texture: not null },
+                $"right menu lists eligible runs with the newest selected in {timer.ElapsedMilliseconds} ms");
+            if (dense)
+                Check(HistoryReads() == cachedReads + 21, "right picker loads all unseen runs, including the other seed");
+            else CheckPickerRows(partner, 1);
         }
         if (scenario == "discovery-late")
         {
             var primary = (RunPicker)screen.FindChild("LeftRun", true, false)!;
+            var timer = Stopwatch.StartNew();
             Click(primary.GetGlobalRect().GetCenter());
             await WaitForComparison(screen);
             var more = primary.Rows.GetNode<Button>("ShowMore");
             var first = primary.Rows.GetChild<Button>(0);
             Check(primary.Rows.GetChildCount() == 21 && more.GetIndex() == 20 && more.Text == NoticeText.Comparison("Show more"),
-                "first page contains 20 inspectable runs followed by Show more");
+                $"left menu shows 20 inspectable runs followed by Show more in {timer.ElapsedMilliseconds} ms");
             primary.Scroll.EnsureControlVisible(more);
             await Draw();
             await Screenshot("primary-picker-page");

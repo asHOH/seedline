@@ -171,6 +171,7 @@ public static partial class Probe
         window.Position = work.Position + (work.Size - window.GetSizeWithDecorations()).Max(Vector2I.Zero) / 2 + clientOffset;
     }
 
+    // Counts successful native history loads, not metadata reads or failed attempts.
     private static int HistoryReads()
     {
         using var stream = File.Open(Path.Combine(root, "game.log"), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
@@ -268,7 +269,8 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            if (scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "hp-trend")
+            var olderDiscoveryFixture = scenario is "solo-unmatched" or "large-profile" && ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
+            if (olderDiscoveryFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "hp-trend")
             {
                 Check(!replay.Visible, "older histories remain inspectable without enabling cross-build replay");
             }
@@ -596,9 +598,9 @@ public static partial class Probe
             if (scenario == "large-profile")
             {
                 var afterOpen = HistoryReads();
-                // Two native browsing reads, then discovery reads the newer vanilla run and the partner.
-                Check(afterOpen == historyReads + 4 && picks.Single(p => p.Name == "RightRun").Selected == 1,
-                    $"discovery stops at the newest eligible partner without reading the 97 older files ({afterOpen - historyReads} total reads)");
+                // Browsing loads two histories. Discovery skips the newer vanilla run.
+                Check(afterOpen == historyReads + 3 && picks.Single(p => p.Name == "RightRun").Selected == 1,
+                    $"discovery stops at the newest eligible partner without reading the 97 older files ({afterOpen - historyReads} native loads)");
                 await CheckAppendedSelection(screen);
                 screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
                 button.ForceClick(); await Delay(.3);
@@ -684,12 +686,27 @@ public static partial class Probe
                     Check(single.AccessibilityName == "Single run", "single-run inspection is the first right selector option");
                     single.EmitSignal(Button.SignalName.Pressed); await WaitForComparison(screen);
                 }
-                Check(partner.Selected == -1 && partner.Text == "Single run" && primary.Selected == 0 &&
+                Check(partner.Selected == -1 && partner.Text == NoticeText.Comparison("Single run") && primary.Selected == 0 &&
                     !Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").Visible, "inspection keeps the current run and hides swap");
                 if (soloEntry)
                 {
                     Check(Descendants(screen).OfType<ComparisonCardRow>().Any() && screen.FindChild("CardSlots1", true, false) == null,
                         "direct inspection renders one deck");
+                    if (scenario == "solo-unmatched")
+                    {
+                        var beforeMenu = HistoryReads();
+                        Click(partner.GetGlobalRect().GetCenter());
+                        await WaitForComparison(screen);
+                        Check(partner.Menu.Visible && partner.Rows.GetChildCount() == 1 && HistoryReads() == beforeMenu,
+                            "right picker reuses the seed mismatch without loading the other run");
+                        partner.Menu.Hide();
+                        Check(!primary.Disabled, "a different seed remains selectable on the left");
+                        Click(primary.GetGlobalRect().GetCenter());
+                        await WaitForComparison(screen);
+                        primary.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed);
+                        await WaitForComparison(screen);
+                        Check(primary.Selected != 0 && partner.Selected == -1, "switch to the previously skipped seed");
+                    }
                     await Finish(history); return;
                 }
                 void CheckSoloLayout(Control progress)

@@ -24,10 +24,11 @@ internal sealed partial class RunComparisonScreen
                 : a.Inventory.AtEntry(a.Entry(room.FloorA), b?.Inventory, b?.Entry(room.FloorB));
         }
         private readonly Dictionary<HistoryFile, int> known = [];
-        private readonly List<int> checkedFiles = [];
+        private readonly Dictionary<HistoryFile, string> seeds = [];
+        private readonly Func<HistoryFile, HistoryLibrary.SeedHint?>? readHint = HistoryLibrary.PersonalHints();
         private readonly Dictionary<int, PartnerSearch> searches = [];
         internal int? KnownPartner(int id) => searches.GetValueOrDefault(id)?.Result;
-        internal bool Complete => files != null && checkedFiles.Count == files.Length;
+        internal bool Complete => files != null && known.Count == files.Length;
 
         internal PartnerSearch SearchFor(int id)
         {
@@ -40,21 +41,27 @@ internal sealed partial class RunComparisonScreen
         internal int Remember(SavedRun run)
         {
             var file = run.HistoryId.File;
-            if (known.TryGetValue(file, out var id)) return id;
-            known.Add(file, id = Runs.Count);
+            if (known.TryGetValue(file, out var id) && id >= 0) return id;
+            known[file] = id = Runs.Count;
             Runs.Add(run);
             return id;
         }
 
-        // Each cursor visits filenames newest first, including failed reads and non-Seedline runs.
-        internal int Read(int position)
+        // Only automatic pairing probes new files. A seed mismatch rules out a partner, not a left-side choice.
+        internal int Read(int position, string? partnerSeed = null, bool discover = false)
         {
-            if (position < checkedFiles.Count) return checkedFiles[position];
             var file = files![position];
-            var id = known.TryGetValue(file, out var existing) ? existing :
-                LoadInspectable(file) is { } run ? Remember(run) : -1;
-            checkedFiles.Add(id);
-            return id;
+            if (known.TryGetValue(file, out var id)) return id;
+            if (partnerSeed != null)
+            {
+                if (!seeds.TryGetValue(file, out var seed) && discover && readHint?.Invoke(file) is { } hint)
+                {
+                    if (!hint.Marked) return known[file] = -1;
+                    seeds[file] = seed = hint.Seed!;
+                }
+                if (seed != null && seed != partnerSeed) return -1;
+            }
+            return LoadInspectable(file) is { } run ? Remember(run) : known[file] = -1;
         }
     }
 
@@ -71,7 +78,7 @@ internal sealed partial class RunComparisonScreen
             var count = catalog.FileCount;
             while (Result == null && cursor < count)
             {
-                var id = catalog.Read(cursor);
+                var id = catalog.Read(cursor, setup.Seed, discover: true);
                 cursor++;
                 if (IsPartner(catalog, selected, id)) Result = id;
                 if (Stopwatch.GetElapsedTime(started) >= discoveryBudget) break;
@@ -147,7 +154,7 @@ internal sealed partial class RunComparisonScreen
             var reveal = false;
             while (MenuNeedsWork())
             {
-                var id = catalog.Read(scan.Cursor);
+                var id = catalog.Read(scan.Cursor, picker == left ? null : runs[left.Selected].History.Seed);
                 // Peek past a full page: only offer another page if an inspectable run exists.
                 if (picker == left && id >= 0 && leftRemaining == 0)
                 {
