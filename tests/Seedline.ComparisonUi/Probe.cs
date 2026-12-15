@@ -2010,10 +2010,17 @@ public static partial class Probe
             "independent fights stack gold above blue at equal HP with their common value centered");
         var goldElite = At("HpRoom0_0_6");
         var blueElite = At("HpRoom1_0_11");
-        Check(goldElite.Material is ShaderMaterial eliteInk && eliteInk.GetShaderParameter("elite").AsBool() &&
+        Check(goldElite.Material is ShaderMaterial eliteInk && eliteInk.GetShaderParameter("detail_channel").AsInt32() == 1 &&
             blueElite.Material == eliteInk && goldElite.SelfModulate == gold.SelfModulate &&
             blueElite.SelfModulate == blue.SelfModulate && eliteInk != gold.Material,
             "both independent elite colors use the high-contrast face shading");
+        var goldShop = At("HpRoom0_0_14");
+        var blueShop = At("HpRoom1_0_3");
+        Check(goldShop.Material is ShaderMaterial shopInk && shopInk.GetShaderParameter("detail_channel").AsInt32() == 0 &&
+            shopInk != gold.Material && blueShop.Material == shopInk && goldShop.SelfModulate == gold.SelfModulate &&
+            blueShop.SelfModulate == blue.SelfModulate, "both shop colors preserve the emblem against the bag");
+        Check(At("HpRoom0_0_8").Material == goldElite.Material && At("HpRoom1_0_5").Material == blueElite.Material &&
+            At("HpRoom0_0_15").Material == null, "independent rest sites preserve the flame and shared ones keep native colors");
         Check(At("HpRoom1_0_2").GetGlobalRect().End.Y <= At("HpRoom0_0_2").GlobalPosition.Y &&
             At("HpRoom1_0_2").GlobalPosition.X == At("HpRoom0_0_2").GlobalPosition.X &&
             At("HpRoom1_0_2").SelfModulate == blue.SelfModulate && At("HpRoom0_2_14").Material == null &&

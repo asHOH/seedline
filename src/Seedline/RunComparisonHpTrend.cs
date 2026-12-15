@@ -45,7 +45,7 @@ internal sealed partial class RunComparisonScreen
     {
         Shader = new Shader { Code = """
             shader_type canvas_item;
-            uniform bool elite = false;
+            uniform int detail_channel = -1;
             varying vec3 ink;
             void vertex() {
                 ink = COLOR.rgb;
@@ -53,19 +53,23 @@ internal sealed partial class RunComparisonScreen
             }
             void fragment() {
                 float light = max(COLOR.r, max(COLOR.g, COLOR.b));
-                // The elite's pink eyes and dark purple face differ most in green.
-                float shade = elite ? mix(0.32, 1.0, smoothstep(0.10, 0.48, COLOR.g))
-                                    : smoothstep(0.02, 0.7, light);
+                float shade = smoothstep(0.02, 0.7, light);
+                if (detail_channel >= 0) {
+                    shade = mix(0.32, 1.0, smoothstep(0.10, 0.48, COLOR[detail_channel]));
+                }
                 COLOR.rgb = ink * shade;
             }
             """ }
     };
-    private static readonly ShaderMaterial EliteInk = CreateEliteInk();
+    // Red separates the shop emblem from the green bag. Green separates both the
+    // flame from its red outline and the elite's pink eyes from its purple face.
+    private static readonly ShaderMaterial ShopInk = DetailInk(0);
+    private static readonly ShaderMaterial FlameAndEliteInk = DetailInk(1);
 
-    private static ShaderMaterial CreateEliteInk()
+    private static ShaderMaterial DetailInk(int channel)
     {
         var material = new ShaderMaterial { Shader = HpRoomInk.Shader };
-        material.SetShaderParameter("elite", true);
+        material.SetShaderParameter("detail_channel", channel);
         return material;
     }
 
@@ -156,7 +160,12 @@ internal sealed partial class RunComparisonScreen
                     if (b != null && (!column.Shared || neutral))
                     {
                         var point = side == 0 ? leftPoint : rightPoint;
-                        icon.Material = !neutral && point!.Rooms[0].RoomType == RoomType.Elite ? EliteInk : HpRoomInk;
+                        icon.Material = neutral ? HpRoomInk : point!.Rooms[0].RoomType switch
+                        {
+                            RoomType.Elite or RoomType.RestSite => FlameAndEliteInk,
+                            RoomType.Shop => ShopInk,
+                            _ => HpRoomInk
+                        };
                         icon.SelfModulate = neutral ? Colors.White : HpColors[side];
                     }
                     icon.Position = new Vector2(x, markerY) - Vector2.One * size / 2;
