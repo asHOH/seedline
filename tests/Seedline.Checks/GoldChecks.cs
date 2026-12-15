@@ -76,6 +76,7 @@ public static partial class Checks
             await CheckPotionEffects();
             await CheckOilCosts();
             await CheckCombatRouting();
+            await CheckCombatReplay();
             await CheckCombatSerialization();
             await CheckCombatHpLoss();
         }
