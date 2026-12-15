@@ -802,7 +802,7 @@ internal sealed partial class RunComparisonScreen
         }
         void PlaceFrame()
         {
-            if (selectedRoom is not { } selected || selected.Act != act) return;
+            if (showingHp || selectedRoom is not { } selected || selected.Act != act) return;
             var col = columns[selected.Slot];
             var centers = positions.Where(p => p.Slot == selected.Slot)
                 .Select(p => p.Hover.GetGlobalRect().GetCenter() - root.GlobalPosition).ToArray();
@@ -813,14 +813,28 @@ internal sealed partial class RunComparisonScreen
         }
         float? arrangedGap = null;
         Control? chart = null;
+        var routeHeight = canvas.CustomMinimumSize.Y;
+        // Leave a full room spacing and a half for solo HP after the icon and number.
+        var chartHeight = b == null ? 152 : routeHeight;
         void ShowHp(bool show)
         {
+            if (b == null)
+            {
+                // Short routes are centered next to Back. Keep the heart under the pointer
+                // when expanding the first row consumes that centering space.
+                if (hpTrend != null)
+                {
+                    var inset = show ? routes.Position.Y : 0;
+                    hpTrend.Position = new(hpTrend.Position.X, inset + (routeHeight - hpTrend.Size.Y * hpTrend.Scale.Y) / 2);
+                }
+                canvas.CustomMinimumSize = new(0, show ? chartHeight : routeHeight);
+            }
             edges.Visible = !show;
             foreach (var position in positions) position.Node.Visible = !show;
             if (show && chart == null && arrangedGap is float gap)
             {
                 var icons = positions.ToDictionary(p => (p.Side, p.Slot), p => p.Node.GetNode<TextureRect>("%Icon").Texture);
-                chart = BuildHpChart(a, b, act, columns, icons, gap, canvas.Size.Y);
+                chart = BuildHpChart(a, b, act, columns, icons, gap, chartHeight);
                 canvas.AddChild(chart);
             }
             if (chart != null) chart.Visible = show;
@@ -830,7 +844,8 @@ internal sealed partial class RunComparisonScreen
         {
             if (!GodotObject.IsInstanceValid(canvas) || !canvas.IsInsideTree()) return;
             var gap = Math.Min(68, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
-            if (arrangedGap == gap) { PlaceFrame(); return; }
+            // A preview-only height change must not animate the selection to a temporary row.
+            if (arrangedGap == gap) return;
             arrangedGap = gap;
             foreach (var child in edges.GetChildren()) { edges.RemoveChild(child); child.QueueFree(); }
             var middleY = singleRow ? 29 : 52;

@@ -82,6 +82,7 @@ internal sealed partial class RunComparisonScreen
         {
             if (showingHp == show) return;
             if (show) ClearRoomDetails();
+            selectionFrame.Modulate = show ? Colors.Transparent : Colors.White;
             showingHp = show;
             foreach (var preview in hpPreviews) preview(show);
         }

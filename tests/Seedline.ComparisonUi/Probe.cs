@@ -1948,7 +1948,15 @@ public static partial class Probe
         Move(new(20, 20));
         picks.Single(p => p.Name == "LeftRun").Choose(defeated);
         await WaitForComparison(screen);
-        Move(At("HpTrend").GetGlobalRect().GetCenter());
+        var soloHeart = At("HpTrend").GetGlobalRect();
+        var soloScroll = scroll.GetGlobalRect();
+        var selected = At("MapHover0_2_8");
+        Click(selected.GetGlobalRect().GetCenter());
+        await WaitForComparison(screen);
+        var frame = At("RouteSelection");
+        var selectionBounds = frame.GetGlobalRect();
+        Check(frame.Visible && frame.Modulate.A == 1, "Act 3 selection is visible before preview");
+        Move(soloHeart.GetCenter());
         await Screenshot("hp-trend-low");
         CheckSoloLabels();
         var red = new Color("ff4545");
@@ -1960,11 +1968,44 @@ public static partial class Probe
         Check(SoloLine(0).Material is ShaderMaterial && SoloLine(1).Material == null &&
             SoloLine(2).Material is ShaderMaterial, "only solo acts that drop below 20 HP use the line fade");
         var finalDrop = SoloLine(2);
+        var firstActPoints = SoloLine(0).Points;
+        var roomGap = firstActPoints[1].X - firstActPoints[0].X;
+        var drop = finalDrop.Points[^1].Y - finalDrop.Points[^2].Y;
+        var actOneSwing = firstActPoints[7].Y - firstActPoints[15].Y;
+        Check(drop >= roomGap && Mathf.IsEqualApprox(drop, actOneSwing),
+            "the 63 HP changes in Acts 1 and 3 span at least one column vertically at the same scale");
+        Check(frame.Modulate.A == 0 && frame.GetGlobalRect() == selectionBounds && At("HpTrend").GetGlobalRect() == soloHeart &&
+            At("HpRoom0_2_14").GetGlobalRect().End.Y < scroll.GlobalPosition.Y,
+            "the solo chart hides the selection, keeps the heart stationary and clears the inventory");
         var fade = ((ShaderMaterial)finalDrop.Material).GetShaderParameter("fade_y").AsVector2();
         var zeroY = finalDrop.Points[^1].Y;
         var thresholdY = Mathf.Lerp(zeroY, finalDrop.Points[^2].Y, 20f / 63);
         Check(fade.IsEqualApprox(new Vector2(thresholdY, zeroY)),
             "the final 63-to-zero segment starts fading at 20 HP and reaches red at zero");
+        Move(new(20, 20));
+        await Delay(.15);
+        Check(scroll.GetGlobalRect() == soloScroll && At("HpTrend").GetGlobalRect() == soloHeart &&
+            !Shown("HpChart0") && Shown("Map0_2_14"), "leaving the heart restores the compact solo layout");
+        Check(frame.Visible && frame.Modulate.A == 1 && frame.GetGlobalRect() == selectionBounds &&
+            frame.GetGlobalRect().GetCenter().DistanceTo(selected.GetGlobalRect().GetCenter()) < 1,
+            $"selection {frame.GetGlobalRect()} returns to room {selected.GetGlobalRect()} after the chart collapses");
+        Click(selected.GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await WaitForComparison(screen);
+
+        // Reproduce the centered single-act layout without changing the saved history.
+        var laterActs = new[] { At("RouteAct1").GetParent<Control>(), At("RouteAct2").GetParent<Control>() };
+        foreach (var row in laterActs) row.Hide();
+        await Delay(.3);
+        var shortHeart = At("HpTrend").GetGlobalRect();
+        Move(shortHeart.GetCenter());
+        await Delay(.4);
+        Check(shortHeart.Position.Y > soloHeart.Position.Y && Shown("HpChart0") &&
+            At("HpTrend").GetGlobalRect() == shortHeart, "the heart stays under the pointer when one centered act expands");
+        Move(new(20, 20));
+        await Delay(.3);
+        Check(!Shown("HpChart0") && At("HpTrend").GetGlobalRect() == shortHeart, "the centered heart returns after hover");
+        foreach (var row in laterActs) row.Show();
     }
 
     private static async Task DoubleBoss(Control screen, string[] files)
