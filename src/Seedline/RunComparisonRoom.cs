@@ -392,6 +392,27 @@ internal sealed partial class RunComparisonScreen
         return (full, fill);
     });
 
+    private static double HeartFillHeight(int hp, int maxHp)
+    {
+        if (hp <= 0 || maxHp <= 0) return 0;
+        if (hp >= maxHp) return 1;
+        // Cumulative red pixels from the tip up, excluding the shadow. Keep the atlas readback
+        // in the UI probe so opening a room never has to decompress the full UI atlas.
+        ReadOnlySpan<ushort> area =
+        [
+            0, 3, 9, 17, 27, 39, 54, 72, 92, 115, 141, 171, 204, 240, 279, 322, 368, 416, 467, 522,
+            580, 641, 705, 772, 842, 913, 985, 1059, 1135, 1211, 1289, 1367, 1447, 1528, 1609, 1690,
+            1773, 1856, 1940, 2024, 2108, 2192, 2277, 2362, 2446, 2530, 2614, 2699, 2783, 2866, 2949,
+            3032, 3115, 3197, 3278, 3358, 3437, 3513, 3587, 3657, 3722, 3784, 3841, 3893, 3941, 3983,
+            4020, 4047, 4056, 4062
+        ];
+        var target = (double)hp / maxHp * area[^1];
+        int row = 0;
+        while (area[row + 1] < target) row++;
+        var fraction = (target - area[row]) / (area[row + 1] - area[row]);
+        return (row + fraction) / (area.Length - 1);
+    }
+
     private static Control RoomHeart(int hp, int maxHp)
     {
         var (full, fill) = HeartTextures.Value;
@@ -418,8 +439,9 @@ internal sealed partial class RunComparisonScreen
             NinePatchStretch = true,
             TextureProgress = fill,
             FillMode = (int)TextureProgressBar.FillModeEnum.BottomToTop,
-            MaxValue = Math.Max(1, maxHp),
-            Value = hp,
+            MaxValue = 1,
+            Step = 0,
+            Value = HeartFillHeight(hp, maxHp),
             Modulate = ImageTint
         };
         slot.AddChild(heart);

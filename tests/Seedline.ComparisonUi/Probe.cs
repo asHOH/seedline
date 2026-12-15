@@ -2180,6 +2180,27 @@ public static partial class Probe
             "the trash icon has equal right and bottom margins inside the frame");
     }
 
+    private static readonly Lazy<int[]> HeartRowWidths = new(() =>
+    {
+        var sprite = GD.Load<AtlasTexture>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_heart.tres");
+        using var atlas = sprite.Atlas.GetImage();
+        if (atlas.IsCompressed()) atlas.Decompress();
+        // Measure the original sprite independently of the fill texture's crop and lookup table.
+        var bounds = (Rect2I)sprite.Region;
+        var widths = new List<int>();
+        for (int y = bounds.End.Y - 1; y >= bounds.Position.Y; y--)
+        {
+            int width = 0;
+            for (int x = bounds.Position.X; x < bounds.End.X; x++)
+            {
+                var pixel = atlas.GetPixel(x, y);
+                if (pixel.R8 > 100 && pixel.A8 > 96) width++;
+            }
+            if (width > 0) widths.Add(width);
+        }
+        return widths.ToArray();
+    });
+
     private static void CheckHeart(TextureProgressBar heart, int hp, int maxHp)
     {
         var width = heart.Size.X;
@@ -2198,8 +2219,14 @@ public static partial class Probe
         Check(background.ShowBehindParent && background.Texture is AtlasTexture full && full.Region == sprite.Region &&
             background.GetGlobalRect().End.X <= slot.GetParent().GetChild<Control>(1).GlobalPosition.X,
             $"the {maxHp} max HP heart keeps the full shadow clear of the numbers");
-        Check(heart.MaxValue == maxHp && heart.Value == Math.Clamp(hp, 0, maxHp) &&
-            heart.FillMode == (int)TextureProgressBar.FillModeEnum.BottomToTop &&
+        var widths = HeartRowWidths.Value;
+        var height = heart.Ratio * widths.Length;
+        var filled = widths.Select((pixels, row) => pixels * Math.Clamp(height - row, 0, 1)).Sum();
+        var fraction = filled / widths.Sum();
+        Check(Math.Abs(fraction - Math.Clamp((double)hp / maxHp, 0, 1)) < .001 &&
+            heart.TextureProgress?.GetHeight() == widths.Length,
+            $"the {hp}/{maxHp} fill covers {fraction:P2} of the heart face, excluding its shadow");
+        Check(heart.FillMode == (int)TextureProgressBar.FillModeEnum.BottomToTop &&
             heart.TextureProgress != null && sized && slot.Size.X == 28 &&
             heart.GetGlobalRect().GetCenter().DistanceTo(slot.GetGlobalRect().GetCenter()) < 1,
             $"the {hp}/{maxHp} heart fills from the bottom at {width:F2}px in a fixed-width slot");
@@ -2313,6 +2340,18 @@ public static partial class Probe
             stockCells.All(c => !c.AccessibilityName.Contains("failed")), "failed attempts neither mark stock nor hide a successful purchase");
         var strip = Descendants(panel).OfType<ScrollContainer>().Single(c => c.Name == "CourierStock");
         Check(strip.GetChild<HBoxContainer>(0).GetChildCount() == 2, "Courier replacements occupy one row apart from the initial shelves");
+        panel.QueueFree();
+
+        beforeShop.MaxHp = shopStats.MaxHp = 80;
+        beforeShop.CurrentHp = 60;
+        shopStats.CurrentHp = 40;
+        shopStats.DamageTaken = 20;
+        shopStats.MaxHpLost = shopStats.MaxHpGained = 0;
+        panel = RunComparisonScreen.RoomPanel(run, 0, 0, shopIndex, 960);
+        screen.AddChild(panel);
+        panel.Position = new(24, 120);
+        await Screenshot("heart-area");
+        CheckCompactHp(panel, maxOnly: false);
         panel.QueueFree();
     }
 
