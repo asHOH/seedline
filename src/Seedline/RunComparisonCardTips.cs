@@ -15,11 +15,17 @@ namespace Seedline;
 
 internal sealed partial class RunComparisonScreen
 {
-    private static Control WithCardTip(Control owner, Func<HoverTip> tip) =>
-        WithCardTip(owner, () => (tip(), null));
+    private const string CardSeparator = " / ";
+    private readonly record struct TipName(string Title, bool Acquired);
 
-    private static Control WithCardTip(Control owner, Func<(HoverTip Tip, string[]? Names)> content,
-        List<ShopCard>? shop = null)
+    private static Control WithCardTip(Control owner, Func<HoverTip> tip, bool acquired = false) =>
+        WithCardTip(owner, () =>
+        {
+            var single = tip();
+            return (single, [new TipName(single.Title!, acquired)]);
+        });
+
+    private static Control WithCardTip(Control owner, Func<(HoverTip Tip, TipName[] Names)> content)
     {
         owner.MouseFilter = Control.MouseFilterEnum.Pass;
         owner.MouseEntered += () =>
@@ -34,8 +40,8 @@ internal sealed partial class RunComparisonScreen
             var panel = flow.GetChild<Control>(0);
             var rightSpace = owner.GetViewportRect().Size.X - rooms.End.X;
             var available = Math.Max(NHoverTipSet.hoverTipWidth, Math.Max(rooms.Position.X, rightSpace));
-            if (names != null && (names.Length > 1 || shop != null))
-                LayoutCardColumns(panel, available, names, shop);
+            if (names.Length > 1) LayoutCardNames(panel, available, names);
+            else if (names[0].Acquired) panel.GetNode<Label>("%Title").AddThemeColorOverride("font_color", Gain);
             if (panel.Size.X > available)
             {
                 panel.GetNode<Label>("%Title").AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -59,67 +65,48 @@ internal sealed partial class RunComparisonScreen
         return owner;
     }
 
-    // The native title is a plain label. Keep its full text and draw the names separately
-    // so punctuation can recede and the two shop rows can share the same column widths.
-    private static void LayoutCardColumns(Control panel, float available, string[] names, List<ShopCard>? shop)
+    // Keep the native plain-text title intact and style each name separately.
+    private static void LayoutCardNames(Control panel, float available, TipName[] names)
     {
         var title = panel.GetNode<Label>("%Title");
-        var body = panel.GetNode<RichTextLabel>("%Description").GetParent<VBoxContainer>();
+        var heading = title.GetParent<HBoxContainer>();
+        var body = heading.GetParent<Control>();
         var remaining = available - (panel.GetCombinedMinimumSize().X - body.GetCombinedMinimumSize().X);
         title.Hide();
-        var heading = title.GetParent<HBoxContainer>();
         heading.AddThemeConstantOverride("separation", 0);
-        var rows = shop == null ? new[] { heading } : [heading, Row(0), Row(0)];
-        foreach (var row in rows)
-        {
-            row.MouseFilter = Control.MouseFilterEnum.Ignore;
-            if (row != heading) body.AddChild(row);
-        }
-
-        var columns = new List<Label[]>();
-        var separator = Comparison(", ");
         var size = title.GetThemeFontSize("font_size");
-        for (var i = 0; i < names.Length; i++)
+        var labels = new List<Label>();
+        foreach (var card in names)
         {
-            if (i > 0)
+            if (labels.Count > 0)
             {
-                var comma = Text(separator, 15, Muted);
-                comma.VerticalAlignment = VerticalAlignment.Bottom;
-                heading.AddChild(comma);
-                var gap = comma.GetCombinedMinimumSize().X;
-                remaining -= gap;
-                foreach (var row in rows.Skip(1))
-                    row.AddChild(new Control { CustomMinimumSize = new(gap, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
+                var slash = Text(CardSeparator, 15, Muted);
+                heading.AddChild(slash);
+                remaining -= slash.GetCombinedMinimumSize().X;
             }
-            var name = Text(names[i], size, title.GetThemeColor("font_color"));
+            var name = Text(card.Title, size, card.Acquired ? Gain : title.GetThemeColor("font_color"));
             name.AddThemeFontOverride("font", title.GetThemeFont("font"));
-            Label[] cells = shop == null ? [name] : [name, Text(shop[i].Price ?? "—", 17, Gold),
-                Text(shop[i].Status, 16, shop[i].Outcome.State == "bought" ? Gain : Muted)];
-            for (var j = 0; j < cells.Length; j++)
-            {
-                cells[j].HorizontalAlignment = HorizontalAlignment.Center;
-                rows[j].AddChild(cells[j]);
-            }
-            columns.Add(cells);
+            heading.AddChild(name);
+            labels.Add(name);
         }
 
-        // Try a smaller heading before wrapping long names. Short columns keep their natural width.
-        static float Width(Label[] cells) => cells.Max(cell => cell.GetCombinedMinimumSize().X);
-        while (size > 17 && columns.Sum(Width) > remaining)
+        // Try a smaller heading before wrapping long names. Short names keep their natural width.
+        static float Width(Label label) => label.GetCombinedMinimumSize().X;
+        while (size > 17 && labels.Sum(Width) > remaining)
         {
             size--;
-            foreach (var cells in columns) cells[0].AddThemeFontSizeOverride("font_size", size);
+            foreach (var label in labels) label.AddThemeFontSizeOverride("font_size", size);
         }
-        var count = names.Length;
-        foreach (var cells in columns.OrderBy(Width))
+        var count = labels.Count;
+        foreach (var label in labels.OrderBy(Width))
         {
-            var width = Math.Min(Width(cells), MathF.Floor(remaining / count--));
-            foreach (var cell in cells)
+            var width = MathF.Floor(remaining / count--);
+            if (Width(label) > width)
             {
-                if (cell.GetCombinedMinimumSize().X > width) cell.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                cell.CustomMinimumSize = new(width, 0);
+                label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                label.CustomMinimumSize = new(width, 0);
             }
-            remaining -= width;
+            remaining -= Width(label);
         }
         panel.ResetSize();
     }
@@ -133,7 +120,7 @@ internal sealed partial class RunComparisonScreen
         var table = LocManager.Instance.GetTable("static_hover_tips");
         if (!table.HasEntry(key)) table.MergeWith(new() { [key] = "{CardNames}" });
         var title = table.GetLocString(key);
-        title.Add("CardNames", string.Join(Comparison(", "), names));
+        title.Add("CardNames", string.Join(CardSeparator, names));
         return title;
     }
 
@@ -184,20 +171,26 @@ internal sealed partial class RunComparisonScreen
             var count = end - start;
             var owner = WithCardTip(new Control(), () =>
             {
+                string State(int i) => grid.GetChild<Control>(i).GetMeta("outcome").AsString();
                 if (group == null || GroupDescription(group) is not { } description)
-                    return (RewardTip(offer, items[slot], draws[slot], first.GetMeta("outcome").AsString()), null);
+                {
+                    var state = State(slot);
+                    var tip = RewardTip(offer, items[slot], draws[slot], state);
+                    return (tip, [new TipName(tip.Title!, RunComparisonOffer.Acquired(state))]);
+                }
 
                 var slots = Enumerable.Range(slot, count);
-                var names = slots.Select(i => CardModel.FromSerializable(SavedCard(items[i])).Title).ToArray();
+                var names = slots.Select(i => new TipName(CardModel.FromSerializable(SavedCard(items[i])).Title,
+                    RunComparisonOffer.Acquired(State(i)))).ToArray();
                 var source = group.Sequence.Scope == "SCROLL_BOXES" ? ModelName("RELIC.SCROLL_BOXES") : RewardSource(offer);
-                var replaced = slots.Where(i => draws[i]!.Rug).Select(i => names[i - slot]).ToArray();
+                var replaced = slots.Where(i => draws[i]!.Rug).Select(i => names[i - slot].Title).ToArray();
                 if (replaced.Length > 0)
                 {
                     source += " · " + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
-                    if (replaced.Length < count) source += " · " + string.Join(Comparison(", "), replaced);
+                    if (replaced.Length < count) source += " · " + string.Join($"[color=#{Muted.ToHtml(false)}]{CardSeparator}[/color]", replaced);
                 }
                 var note = Comparison("The same group can appear on different floors.");
-                return (new HoverTip(CardNames(names), $"{SourceLine(source)}\n{description}\n[color=#{Muted.ToHtml(false)}]{note}[/color]")
+                return (new HoverTip(CardNames(names.Select(n => n.Title)), $"{SourceLine(source)}\n{description}\n[color=#{Muted.ToHtml(false)}]{note}[/color]")
                 { ShouldOverrideTextOverflow = true }, names);
             });
             grid.AddChild(owner, false, Node.InternalMode.Back);
@@ -272,11 +265,7 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private sealed record ShopCard(JsonNode Item, RunComparisonOffer.ItemOutcome Outcome, string Title)
-    {
-        public string Status => Outcome.State == "stock" ? Comparison("Not bought") : Comparison(Outcome.State);
-        public string? Price => (Outcome.Paid ?? (int?)Item["initial_price"]) is int price ? Comparison("{0} gold", price) : null;
-    }
+    private sealed record ShopCard(JsonNode Item, TipName Name);
 
     // The top row is split into three containers to line up with the accessories below.
     // Span their grid cells, including the gaps, without covering the rest of the lower shelf.
@@ -288,9 +277,9 @@ internal sealed partial class RunComparisonScreen
         {
             var first = RewardCorrespondence.ReadCardDraw(cards[0].Item);
             var source = first?.Kind == "shop card" ? Comparison("Shop {0}", Number((long)first.Parts[1]!)) : Comparison("Shop");
-            var names = cards.Select(c => c.Title).ToArray();
-            return (new HoverTip(CardNames(names), SourceLine(source)), names);
-        }, cards);
+            var names = cards.Select(c => c.Name).ToArray();
+            return (new HoverTip(CardNames(names.Select(n => n.Title)), SourceLine(source)), names);
+        });
         shelves.AddChild(owner, false, Node.InternalMode.Back);
         shelves.SortChildren += () =>
         {
@@ -303,10 +292,9 @@ internal sealed partial class RunComparisonScreen
     {
         var card = CardModel.FromSerializable(SavedCard(stock.Item));
         var draw = RewardCorrespondence.ReadCardDraw(stock.Item);
-        var detail = draw?.Kind == "Courier card identity" ? Comparison("Restock · Card {0}", Number(draw.Index)) + "\n" +
+        var detail = draw?.Kind == "Courier card identity" ? "\n" + Comparison("Restock · Card {0}", Number(draw.Index)) + "\n" +
             (draw.Source == "colorless" ? Comparison("Colorless {0}", card.Rarity.ToLocString().GetFormattedText()) :
-                Comparison("{0} {1}", card.Rarity.ToLocString().GetFormattedText(), card.Type.ToLocString().GetFormattedText())) + "\n" : "";
-        var purchase = stock.Price is { } price ? stock.Status + " · " + price : stock.Status;
-        return new(CardNames([stock.Title]), SourceLine(ModelName("RELIC.THE_COURIER")) + "\n" + detail + purchase);
+                Comparison("{0} {1}", card.Rarity.ToLocString().GetFormattedText(), card.Type.ToLocString().GetFormattedText())) : "";
+        return new(CardNames([stock.Name.Title]), SourceLine(ModelName("RELIC.THE_COURIER")) + detail);
     }
 }

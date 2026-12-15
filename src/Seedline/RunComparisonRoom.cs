@@ -726,8 +726,8 @@ internal sealed partial class RunComparisonScreen
             var relic = SaveUtil.RelicOrDeprecated(id);
             Removed(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", Comparison("removed")));
         }
-        void CardAction(CardModel card, string text, Color color, string detail) =>
-            actions.AddChild(WithCardTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail)));
+        void CardAction(CardModel card, string text, Color color, string detail, bool acquired = false) =>
+            actions.AddChild(WithCardTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail), acquired));
         foreach (var card in stats.UpgradedCards.Select(SaveUtil.CardOrDeprecated))
             CardAction(card, "↑ " + card.Title, Gain, Comparison("Upgraded"));
         foreach (var card in stats.DowngradedCards.Select(SaveUtil.CardOrDeprecated))
@@ -739,7 +739,7 @@ internal sealed partial class RunComparisonScreen
         {
             var before = CardModel.FromSerializable(change.OriginalCard);
             var after = CardModel.FromSerializable(change.FinalCard);
-            CardAction(after, $"{before.Title} → {after.Title}", Muted, Comparison("Transformed from {0}", before.Title));
+            CardAction(after, $"{before.Title} → {after.Title}", Muted, Comparison("Transformed from {0}", before.Title), acquired: true);
         }
         foreach (var change in stats.CardsEnchanted)
         {
@@ -868,7 +868,7 @@ internal sealed partial class RunComparisonScreen
         frame.MouseFilter = Control.MouseFilterEnum.Pass;
         var stroke = outcome switch
         {
-            "bought" or "success" or "combat_reward" => Gain,
+            _ when RunComparisonOffer.Acquired(outcome) => Gain,
             "skipped" when reward => Loss,
             "trashed" => new Color("626d7a"),
             "failed" => Loss,
@@ -887,7 +887,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Control CardReward(SerializableCard card, Player player, string state, string hint) =>
         WithCardTip(RewardFrame(card, player, state, hint), () =>
-            new HoverTip(CardNames([CardModel.FromSerializable(card).Title]), SourceLine(null) + "\n" + Comparison(state)));
+            new HoverTip(CardNames([CardModel.FromSerializable(card).Title]), SourceLine(null) + "\n" + Comparison(state)), RunComparisonOffer.Acquired(state));
 
     private static Control RewardFrame(SerializableCard card, Player player, string state, string hint)
     {
@@ -1017,9 +1017,9 @@ internal sealed partial class RunComparisonScreen
             reward: reward);
         if (price && type == "card")
         {
-            var stockCard = new ShopCard(item, outcome, title);
+            var stockCard = new ShopCard(item, new TipName(title, outcome.Taken));
             if (shelf != null) shelf.Add(stockCard);
-            else WithCardTip(marked, () => RestockTip(stockCard));
+            else WithCardTip(marked, () => RestockTip(stockCard), outcome.Taken);
         }
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);

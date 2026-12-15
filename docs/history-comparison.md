@@ -48,7 +48,7 @@ The header stays visible as you scroll. Back or Escape dismisses pinned rooms be
 
 ### Card reward tips
 
-Hover a card or the gap between cards in the same group. One tip stays open across the group. It lists the card names in display order, then the source and the sequence with its number in gold. A muted reminder explains that the same group can appear on different floors. Individually drawn cards show their own names, sources and positions. Both counts start at 1. A card's position in its sequence can differ from its place on screen.
+Hover a card or the gap between cards in the same group. One tip stays open across the group. It lists the card names in display order, separated by muted slashes, then the source and the sequence with its number in gold. A muted reminder explains that the same group can appear on different floors. Individually drawn cards show their own names, sources and positions. Both counts start at 1. A card's position in its sequence can differ from its place on screen.
 
 These examples cover [card offers](../design/DESIGN.md#card-reward-offers) in standard single-player runs without custom modifiers. The numbers are examples. A sequence depends on how the game drew the cards. A normal fight that happens to offer three Commons still uses **No Rares**.
 
@@ -74,7 +74,7 @@ Normal and elite fights, Dream Catcher, Prayer Wheel, The Hunt in normal and eli
 | Ordinary Scroll Boxes | The three cards drawn together keep their Common group. The others show bundle and card numbers. |
 | Lead Paperweight, Brain Leech's Rip, Kaleidoscope, Colorful Philosophers, Sea Glass or The Future of Potions | The card's individual position, with its pool, rarity or type where applicable. |
 
-**Other room cards.** Each shop row shares one tip across its cards and gaps. It shows the card names in shelf order and the shop number when known. Each card's price and purchase status line up beneath its name. Courier restocks have individual tips with their positions when recorded. Removed, transformed, upgraded and enchanted cards describe the change. Returned cards, quest cards and direct grants show the known context or outcome. If an older history lacks the source, the tip says so. Missing choices are never reconstructed from nearby cards.
+**Other room cards.** Each shop row shares one tip across its cards and gaps. It shows the card names in shelf order and the shop number when known. Prices stay on the shelf. Across room tips, names are green for cards that entered the deck, including purchases, picks, direct grants and transformation results. Other names stay gold. Courier restocks have individual tips with their positions when recorded. Removed, transformed, upgraded and enchanted cards describe the change. Returned cards, quest cards and direct grants show the known context or outcome. If an older history lacks the source, the tip says so. Missing choices are never reconstructed from nearby cards.
 
 ## Inventories
 

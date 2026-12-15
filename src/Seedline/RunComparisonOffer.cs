@@ -65,7 +65,7 @@ internal static class RunComparisonOffer
         return new(result, acquired, (int?)action["paid"]);
     }
 
-    private static bool Acquired(string? result) => result is "success" or "bought" or "combat_reward";
+    internal static bool Acquired(string? result) => result is "success" or "bought" or "combat_reward";
 
     // Same latest non-failed stock action as ForItem, read in bulk for the inventory index.
     internal static IEnumerable<(int Position, int Order)> AcquiredItems(JsonObject offer)
