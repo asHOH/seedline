@@ -30,6 +30,7 @@ UI probes, manual inspection launcher, and recorded v0.114.0/a7b9a9c0 fixtures f
 
 Pass `-Scenario <name>` (and matching `-FixtureDir` when needed). [check-comparison-ui.ps1](../../scripts/check-comparison-ui.ps1) and [Probe.cs](../Seedline.ComparisonUi/Probe.cs) define all scenarios:
 
+- **HP trend** — `hp-trend -Language zhs -FixtureDir tests/comparison-fixtures/a9-a10/histories` checks the hover overlay, HP lines, unchanged rooms, shared nodes, defeat, the extra boss, swapping and solo inspection. Add `-KeepOpen` and hover the heart beside Act 1 for changes, then hold the left mouse button for the chart.
 - **Reward inspection:** `reward-inspection -Language zhs -FixtureDir tests/comparison-fixtures/natural-drift/histories` moves a skipped card reward from floor 15 to the floor 16 rest site on the disposable copy. Checks the matching reward separately from the floor 8 upgrade and floor 22 removal. Also checks previews beside a pinned room, pinning both rooms, dragging and independent inventory selection.
 
 - **History comparison & solo:** `standard`, `localized` (`natural-drift/histories`, `-Language zhs`), `boots-compass`, `double-boss`, `millisecond-replay`, `observations`, `wide-hp` (expand the elite’s HP history), `entry-inventory`, `counter-pair`, `solo-*`, `run-years`, `build-warning`.

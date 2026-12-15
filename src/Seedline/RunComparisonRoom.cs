@@ -413,7 +413,7 @@ internal sealed partial class RunComparisonScreen
         return (row + fraction) / (area.Length - 1);
     }
 
-    private static Control RoomHeart(int hp, int maxHp)
+    private static Control RoomHeart(int hp, int maxHp, ShaderMaterial? ink = null)
     {
         var (full, fill) = HeartTextures.Value;
         var slot = new Control
@@ -423,13 +423,15 @@ internal sealed partial class RunComparisonScreen
             MouseFilter = Control.MouseFilterEnum.Pass
         };
         // Room max HP, p5–p95, weighting each of 190,686 standard solo v0.111.0 runs equally.
-        // Taper outside that interval. The largest face and shadow still fit before the digits.
-        float width = maxHp switch
+        // Area is proportional to max HP in this range. Taper beyond it so even the
+        // largest face and shadow fit before the digits.
+        float areaHp = maxHp switch
         {
-            < 62 => 18 - 6f * (62f - maxHp) / (30 + (62f - maxHp)),
-            > 89 => 28 + 4f * (maxHp - 89f) / (20 + (maxHp - 89f)),
-            _ => Mathf.Remap(maxHp, 62, 89, 18, 28)
+            < 62 => 62 - (62f - maxHp) / (1 + (62f - maxHp) / 40),
+            > 89 => 89 + (maxHp - 89f) / (1 + (maxHp - 89f) / 26),
+            _ => maxHp
         };
+        var width = 28 * MathF.Sqrt(areaHp / 89);
         var scale = width / fill.GetWidth();
         var heart = new TextureProgressBar
         {
@@ -442,7 +444,8 @@ internal sealed partial class RunComparisonScreen
             MaxValue = 1,
             Step = 0,
             Value = HeartFillHeight(hp, maxHp),
-            Modulate = ImageTint
+            Material = ink,
+            Modulate = ink == null ? ImageTint : Colors.White
         };
         slot.AddChild(heart);
         heart.SetAnchorsPreset(Control.LayoutPreset.Center);
@@ -454,7 +457,8 @@ internal sealed partial class RunComparisonScreen
             Size = full.GetSize() * scale,
             Position = (full.Region.Position - fill.Region.Position) * scale,
             ShowBehindParent = true,
-            SelfModulate = new Color(.48f, .68f, .8f),
+            Material = ink,
+            SelfModulate = ink == null ? new Color(.48f, .68f, .8f) : new Color(.36f, .36f, .36f),
             MouseFilter = Control.MouseFilterEnum.Ignore
         });
         return slot;

@@ -78,7 +78,7 @@ public static partial class Probe
                 .Select(name => Array.FindIndex(runs, r => r.HistoryId.File.Name == name)).Where(i => i >= 0).ToArray();
             var left = scenario switch
             {
-                "double-boss" or "defeat-floor" or "room-spacing" => initial.First(i => runs[i].History.Ascension == 9),
+                "hp-trend" or "double-boss" or "defeat-floor" or "room-spacing" => initial.First(i => runs[i].History.Ascension == 9),
                 "observations" or "solo-only" or "solo-unmatched" or "boots-compass" => initial[0],
                 _ => initial.Length > 1 ? initial[1] : initial[0]
             };

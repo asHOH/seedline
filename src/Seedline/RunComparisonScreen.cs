@@ -427,6 +427,8 @@ internal sealed partial class RunComparisonScreen
             summary.Visible = false;
         }
         maps.Clear();
+        hpPreviews.Clear();
+        hpView = HpView.Off;
         items.Clear();
         activeMap = null;
         activeItem = null;
@@ -705,6 +707,8 @@ internal sealed partial class RunComparisonScreen
         canvas.SetMeta("single_row", singleRow);
         var edges = new Node2D();
         canvas.AddChild(edges);
+        var hpTrend = act == 0 && columns.Length != 0 ? ConfigureHpTrend(canvas) : null;
+        var resizeChart = BindHpChart(canvas, edges, a, b, act, columns);
         var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node)>();
         void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
         {
@@ -738,6 +742,7 @@ internal sealed partial class RunComparisonScreen
             };
             canvas.AddChild(hover);
             var visits = entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray();
+            BindHpPreview(hover, node, visits, singleRow);
             void SelectEntry()
             {
                 autoPair = false;
@@ -817,6 +822,16 @@ internal sealed partial class RunComparisonScreen
             arrangedGap = gap;
             foreach (var child in edges.GetChildren()) { edges.RemoveChild(child); child.QueueFree(); }
             var middleY = singleRow ? 29 : 52;
+            if (hpTrend != null)
+            {
+                // The button floats in the right margin and never enters the route layout.
+                var end = 54 + (columns.Length - 1) * gap;
+                var space = (root.Size.X - routes.CustomMinimumSize.X) / 2 + canvas.Size.X - end;
+                hpTrend.Scale = Vector2.One * Math.Min(1, (space - 4) / hpTrend.Size.X);
+                var size = hpTrend.Size * hpTrend.Scale;
+                hpTrend.Position = new(end + Math.Min(20, (space - size.X) / 2), middleY - size.Y / 2);
+            }
+            resizeChart(gap);
             bool SharedPath(int i) => columns[i].Shared || columns[i].DifferentResolution;
             Vector2 Center(int side, int i, bool path = false) => new(27 + i * gap,
                 middleY + (singleRow || columns[i].Shared || path && SharedPath(i) ? 0 :
@@ -1224,10 +1239,10 @@ internal sealed partial class RunComparisonScreen
         return row;
     }
 
-    private static Texture2D SvgIcon(string paths, Color? stroke = null)
+    private static Texture2D SvgIcon(string paths, Color? stroke = null, int size = 32)
     {
         var image = new Image();
-        image.LoadSvgFromString($"<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><g fill='none' stroke='#{(stroke ?? Gold).ToHtml(false)}' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>");
+        image.LoadSvgFromString($"<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 32 32'><g fill='none' stroke='#{(stroke ?? Gold).ToHtml(false)}' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>");
         return ImageTexture.CreateFromImage(image);
     }
 

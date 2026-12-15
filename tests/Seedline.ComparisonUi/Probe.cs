@@ -268,7 +268,7 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            if (scenario is "reward-inspection" or "boots-compass")
+            if (scenario is "reward-inspection" or "boots-compass" or "hp-trend")
             {
                 Check(!replay.Visible, "older histories remain inspectable without enabling cross-build replay");
             }
@@ -358,6 +358,12 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario == "hp-trend")
+            {
+                await CheckHpTrend(screen, picks);
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "HP trends leave both histories unchanged");
+                await Finish(history); return;
+            }
             if (scenario == "back-layout")
             {
                 await WaitForComparison(screen);
@@ -1824,6 +1830,96 @@ public static partial class Probe
         row.QueueFree();
     }
 
+    private static async Task CheckHpTrend(Control screen, RunPicker[] picks)
+    {
+        await WaitForComparison(screen);
+        Control At(string name) => (Control)screen.FindChild(name, true, false)!;
+        var icon = (TextureButton)At("HpTrend");
+        var firstAct = At("RouteAct0");
+        var lastRoom = At("Map0_0_16").GetGlobalRect();
+        Check(icon.GetParent() == firstAct && icon.GlobalPosition.X > lastRoom.End.X &&
+            Math.Abs(icon.GetGlobalRect().GetCenter().Y - firstAct.GetGlobalRect().GetCenter().Y) < 1 &&
+            icon.GetGlobalRect().End.X <= screen.GetGlobalRect().End.X, "heart floats beside Act 1 inside the viewport");
+        var scroll = At("ComparisonScroll");
+        var original = scroll.GetGlobalRect();
+        var boss = At("SharedMap_2_14");
+        var node = At("Map0_2_14");
+        var tint = node.Modulate;
+        bool Shown(string name) => screen.FindChild(name, true, false) is Control c && c.IsVisibleInTree();
+        Move(icon.GlobalPosition + Vector2.One);
+        await Delay(.2);
+        Check(!Shown("TrendHp0_0_0") && icon.TextureClickMask != null && icon.TextureHover != null,
+            "the outlined heart excludes the transparent corners from its hover area");
+        await Screenshot("hp-trend-rest");
+        Move(icon.GetGlobalRect().GetCenter());
+        await Screenshot("hp-trend");
+        Check(scroll.GetGlobalRect() == original && node.Modulate.A < tint.A, "hover dims route nodes without moving inventory");
+        Check(Shown("TrendHp0_0_0") && Shown("TrendHp1_0_0") && Shown("TrendHp0_0_2") && !Shown("TrendHp1_0_2") &&
+            !Shown("TrendHp0_0_3") && !Shown("TrendHp1_0_3"), "each run starts with one baseline and omits unchanged totals independently");
+        var death = At("TrendHp0_2_14");
+        var win = At("TrendHp1_2_14");
+        var gold = death.GetChild<TextureProgressBar>(0);
+        var blue = win.GetChild<TextureProgressBar>(0);
+        Check(boss.IsAncestorOf(death) && boss.IsAncestorOf(win) && gold.Material != null && blue.Material != null &&
+            gold.Material != blue.Material && gold.GetGlobalRect().End.Y <= blue.GlobalPosition.Y &&
+            Math.Abs(gold.GetGlobalRect().GetCenter().X - boss.GetGlobalRect().GetCenter().X) < 1,
+            "two changes at a shared boss use distinct colors and non-overlapping hearts");
+        Check(gold.Ratio == 0 && blue.Ratio > 0 && Shown("TrendHp1_2_15") && !Shown("TrendHp0_2_15"),
+            "defeat has an empty heart and only the winner reaches the next boss");
+        void Hold(bool down) => PointerViewport.PushInput(new InputEventMouseButton
+        {
+            Position = icon.GetGlobalRect().GetCenter(), GlobalPosition = icon.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = down
+        }, true);
+        Hold(true);
+        await Screenshot("hp-trend-chart");
+        var lines = Descendants(screen).OfType<Line2D>().Where(t => t.Name.ToString().StartsWith("HpLine")).ToArray();
+        var values = Descendants(screen).OfType<Label>().Where(t => t.Name.ToString().StartsWith("HpValue") && t.IsVisibleInTree()).ToArray();
+        Check(lines.Length == 6 && lines.Sum(l => l.Points.Length) == 97 && values.All(l => int.TryParse(l.Text, out _)) &&
+            ((Label)At("HpValue0_0_0")).Text == "64" && !Shown("HpValue1_0_0") &&
+            ((Label)At("HpValue0_0_2")).Text == "61" && !Shown("HpValue0_0_3") &&
+            ((Label)At("HpValue0_2_14")).Text == "0" && ((Label)At("HpValue1_2_15")).Text == "45",
+            "lines cover all visits, labeling only initial and changed HP through defeat and the extra boss");
+        var points = lines.Single(t => t.Name == "HpLine0_0").Points;
+        Check(points[1].Y < points[2].Y && points[2].Y == points[3].Y && points[2].Y > lines.Single(t => t.Name == "HpLine1_0").Points[2].Y &&
+            Math.Abs(points[^1].X + firstAct.GlobalPosition.X - lastRoom.GetCenter().X) < 5,
+            "both runs share a scale, preserve flat rooms and align to the route");
+        Check(!Shown("TrendHp0_2_14") && !node.Visible && scroll.GetGlobalRect() == original &&
+            At("Map0_0_16").GetGlobalRect() == lastRoom, "charts replace the route without moving nodes or inventory");
+        Hold(false);
+        await Delay(.2);
+        Check(Shown("TrendHp0_2_14") && !Shown("HpChart2"), "release over the heart restores the change preview");
+        Move(new(20, 20));
+        await Delay(.3);
+        Check(!Shown("TrendHp0_2_14") && node.Modulate == tint && scroll.GetGlobalRect() == original,
+            "clicking cannot latch the overlay and leaving restores the route");
+        Click(boss.GetGlobalRect().GetCenter(), MouseButton.Right);
+        await Delay(.4);
+        Move(icon.GetGlobalRect().GetCenter());
+        await Delay(.3);
+        Check(Shown("TrendHp0_2_14") && screen.HasNode("PinnedRooms/RoomPanel0") && screen.HasNode("PinnedRooms/RoomPanel1"),
+            "the normal node still pins both rooms and hover preserves them");
+        Click(At("SwapRuns").GetGlobalRect().GetCenter());
+        await WaitForComparison(screen);
+        icon = (TextureButton)At("HpTrend");
+        Move(icon.GetGlobalRect().GetCenter());
+        await Delay(.3);
+        Check(At("TrendHp1_2_14").GetChild<TextureProgressBar>(0).Ratio == 0 && Shown("TrendHp0_2_15"),
+            "swapping runs updates the preview");
+        Move(new(20, 20));
+        picks.Single(p => p.Name == "RightRun").Choose(-1);
+        await WaitForComparison(screen);
+        icon = (TextureButton)At("HpTrend");
+        Move(icon.GetGlobalRect().GetCenter());
+        await Screenshot("hp-trend-single");
+        Check(Shown("TrendHp0_2_15") && !Shown("TrendHp1_0_0") && !Shown("TrendHp0_0_2"),
+            "single-run inspection only previews its own changes");
+        Hold(true);
+        await Screenshot("hp-trend-chart-single");
+        Check(Shown("HpChart0") && !Shown("HpValue1_0_0") && ((Label)At("HpValue0_2_15")).Text == "45",
+            "solo chart uses the selected run only");
+        Hold(false);
+    }
+
     private static async Task DoubleBoss(Control screen, string[] files)
     {
         var records = files.Select(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject())
@@ -1882,6 +1978,20 @@ public static partial class Probe
             Check(RunComparisonData.GoldenCompassAct(r) == 1 && r["map_point_history"]![1]!.AsArray().Count == 18, $"run {side} took the Golden Path in act two");
         }
         await Screenshot("overview");
+        var trend = nodes.Single(t => t.Name == "HpTrend");
+        Move(trend.GetGlobalRect().GetCenter());
+        await Screenshot("hp-trend-max");
+        Check(((Control)screen.FindChild("TrendHp0_2_4", true, false)!).AccessibilityName.EndsWith("78/78") &&
+            screen.FindChild("TrendHp0_2_5", true, false) == null, "a max HP change appears once on a shared route");
+        float BaselineWidth(int act) => ((Control)screen.FindChild($"TrendHp0_{act}_0", true, false)!)
+            .GetChild<TextureProgressBar>(0).GetGlobalRect().Size.X;
+        Check(Math.Abs(BaselineWidth(0) - BaselineWidth(2)) < .01f,
+            "80 max HP has the same heart size in shared and split acts");
+        var reduced = ((Control)screen.FindChild("TrendHp0_2_4", true, false)!).GetChild<TextureProgressBar>(0);
+        Check(Math.Abs(Math.Pow(reduced.GetGlobalRect().Size.X / BaselineWidth(2), 2) - 78d / 80) < .001,
+            "trend heart area follows the max HP ratio");
+        Move(new(20, 20));
+        await Delay(.3);
         Check(!nodes.Any(c => c.Name == "WingedBootsUses") && nodes.Count(c => c.Name == "SharedBootsUse") == 3,
             "shared Boots edges have one badge each and neither selector repeats a use count");
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_3"), "tablet");
@@ -1991,6 +2101,27 @@ public static partial class Probe
             restEdge.Skip(1).Zip(restEdge.Skip(2)).All(p => p.First.Y >= p.Second.Y),
             "Cocoa stays on its lane across the Compass-only columns and curves up on the final approach");
         await Screenshot("alternate-a10");
+        trend = (Control)screen.FindChild("HpTrend", true, false)!;
+        Move(trend.GetGlobalRect().GetCenter());
+        await Screenshot("hp-trend-compass");
+        float HeartX(int side, int point) => ((Control)screen.FindChild($"TrendHp{side}_1_{point}", true, false)!).GetGlobalRect().GetCenter().X;
+        Check(Math.Abs(HeartX(1, 15) - HeartX(0, 17)) < 1 && HeartX(1, 15) - HeartX(1, 13) > 3 * (HeartX(1, 13) - HeartX(1, 12)),
+            "the shorter run leaves two empty HP columns and lines up at the boss");
+        var heartCenter = trend.GetGlobalRect().GetCenter();
+        void HoldHeart(bool down) => PointerViewport.PushInput(new InputEventMouseButton
+        {
+            Position = heartCenter, GlobalPosition = heartCenter, ButtonIndex = MouseButton.Left, Pressed = down
+        }, true);
+        HoldHeart(true);
+        await Screenshot("hp-chart-compass");
+        var upper = ((Line2D)route.FindChild("HpLine0_1", true, false)!).Points;
+        var lower = ((Line2D)route.FindChild("HpLine1_1", true, false)!).Points;
+        Check(upper.Length == 18 && lower.Length == 16 && lower[^1].X == upper[^1].X &&
+            lower[15].X - lower[13].X > 3 * (lower[13].X - lower[12].X),
+            "HP lines skip missing rooms and meet at the aligned boss");
+        HoldHeart(false);
+        Move(new(20, 20));
+        await Delay(.3);
         async Task<PanelContainer> CocoaRoom(int act, int index, string screenshot)
         {
             var column = RunComparisonData.RouteColumns(records[1], cocoa, act).Single(c => c.B == index);
@@ -2205,14 +2336,12 @@ public static partial class Probe
     private static void CheckHeart(TextureProgressBar heart, int hp, int maxHp)
     {
         var width = heart.Size.X;
+        var areaRatio = width * width / (28 * 28);
         var sized = maxHp switch
         {
-            < 62 => width < 18,
-            62 => Mathf.IsEqualApprox(width, 18),
-            80 => Mathf.RoundToInt(width) == 25,
-            89 => Mathf.IsEqualApprox(width, 28),
-            > 89 => width > 28,
-            _ => width is > 18 and < 28
+            < 62 => areaRatio < 62f / 89 && areaRatio > maxHp / 89f,
+            > 89 => areaRatio > 1 && areaRatio < maxHp / 89f,
+            _ => Mathf.IsEqualApprox(areaRatio, maxHp / 89f)
         };
         var slot = heart.GetParent<Control>();
         var background = heart.GetChild<TextureRect>(0);
@@ -2341,6 +2470,17 @@ public static partial class Probe
             stockCells.All(c => !c.AccessibilityName.Contains("failed")), "failed attempts neither mark stock nor hide a successful purchase");
         var strip = Descendants(panel).OfType<ScrollContainer>().Single(c => c.Name == "CourierStock");
         Check(strip.GetChild<HBoxContainer>(0).GetChildCount() == 2, "Courier replacements occupy one row apart from the initial shelves");
+        panel.QueueFree();
+
+        beforeShop.MaxHp = 62;
+        shopStats.MaxHp = 89;
+        shopStats.MaxHpLost = 0;
+        shopStats.MaxHpGained = 27;
+        panel = RunComparisonScreen.RoomPanel(run, 0, 0, shopIndex, 960);
+        screen.AddChild(panel);
+        panel.Position = new(24, 120);
+        await Screenshot("heart-area-ratio");
+        CheckCompactHp(panel, maxOnly: true);
         panel.QueueFree();
 
         beforeShop.MaxHp = shopStats.MaxHp = 80;
