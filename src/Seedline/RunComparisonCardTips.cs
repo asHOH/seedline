@@ -24,8 +24,21 @@ internal sealed partial class RunComparisonScreen
             // Keep the tip outside both panels where possible, even when the pair has been dragged.
             var rect = owner.GetGlobalRect();
             var rooms = owner.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect();
-            var fitsLeft = rooms.Position.X >= NHoverTipSet.hoverTipWidth;
-            var fitsRight = owner.GetViewportRect().Size.X - rooms.End.X >= NHoverTipSet.hoverTipWidth;
+            // Native alignment assumes a 360-unit flow, even when several names widen the tip.
+            var flow = set.GetNode<VFlowContainer>("textHoverTipContainer");
+            var panel = flow.GetChild<Control>(0);
+            var rightSpace = owner.GetViewportRect().Size.X - rooms.End.X;
+            var available = Math.Max(NHoverTipSet.hoverTipWidth, Math.Max(rooms.Position.X, rightSpace));
+            if (panel.Size.X > available)
+            {
+                panel.GetNode<Label>("%Title").AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                panel.GetNode<RichTextLabel>("%Description").AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                panel.ResetSize();
+            }
+            var width = Math.Max(NHoverTipSet.hoverTipWidth, panel.Size.X);
+            flow.Size = new(width, panel.Size.Y + 5);
+            var fitsLeft = rooms.Position.X >= width;
+            var fitsRight = rightSpace >= width;
             if (fitsLeft || fitsRight)
             {
                 var left = fitsLeft && (!fitsRight || rect.GetCenter().X < rooms.GetCenter().X);
@@ -41,6 +54,26 @@ internal sealed partial class RunComparisonScreen
 
     private static string Number(long index) => $"[gold]{(ulong)index + 1}[/gold]";
 
+    // Native HoverTip takes a LocString title. Keep the template constant and the names per tip.
+    private static LocString CardNames(IEnumerable<string> names)
+    {
+        const string key = "SEEDLINE_ROOM_CARDS.title";
+        var table = LocManager.Instance.GetTable("static_hover_tips");
+        if (!table.HasEntry(key)) table.MergeWith(new() { [key] = "{CardNames}" });
+        var title = table.GetLocString(key);
+        title.Add("CardNames", string.Join(Comparison(", "), names));
+        return title;
+    }
+
+    private static string SourceLine(string? name) =>
+        name == null ? Comparison("Source not recorded.") : Comparison("Source: {0}", name);
+
+    private static string RewardSource(JsonObject offer) => CardSource((string?)offer["source"]) ??
+        new LocString("static_hover_tips", "CARD_REWARD.title").GetFormattedText();
+
+    private static string PoolSequence(string sequence, string scope) =>
+        scope.Contains('/') ? Comparison("{0} (all characters)", sequence) : sequence;
+
     private static string? GroupDescription(RewardCorrespondence.Position position)
     {
         var sequence = position.Sequence.Category switch
@@ -54,9 +87,7 @@ internal sealed partial class RunComparisonScreen
             _ => null
         };
         if (sequence == null) return null;
-        var group = Comparison("{0} · Group {1}", sequence, Number(position.Index));
-        if (position.Sequence.Scope.Contains('/')) group = Comparison("Multi-character pool") + "\n" + group;
-        return group + "\n" + Comparison("The same group can appear on different floors.");
+        return Comparison("{0} · Group {1}", PoolSequence(sequence, position.Sequence.Scope), Number(position.Index));
     }
 
     // Keep one native hover owner across adjacent cards from the same group.
@@ -84,14 +115,18 @@ internal sealed partial class RunComparisonScreen
                 if (group == null || GroupDescription(group) is not { } description)
                     return RewardTip(offer, items[slot], draws[slot], first.GetMeta("outcome").AsString());
 
-                var replaced = Enumerable.Range(slot, count).Where(i => draws[i]!.Rug).ToArray();
+                var slots = Enumerable.Range(slot, count);
+                var names = slots.Select(i => CardModel.FromSerializable(SavedCard(items[i])).Title).ToArray();
+                var source = group.Sequence.Scope == "SCROLL_BOXES" ? ModelName("RELIC.SCROLL_BOXES") : RewardSource(offer);
+                var replaced = slots.Where(i => draws[i]!.Rug).Select(i => names[i - slot]).ToArray();
                 if (replaced.Length > 0)
                 {
-                    description += "\n" + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
-                    if (replaced.Length < count)
-                        description += " · " + string.Join(" / ", replaced.Select(i => CardModel.FromSerializable(SavedCard(items[i])).Title));
+                    source += " · " + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
+                    if (replaced.Length < count) source += " · " + string.Join(Comparison(", "), replaced);
                 }
-                return new HoverTip(new LocString("static_hover_tips", "CARD_REWARD.title"), description);
+                var note = Comparison("The same group can appear on different floors.");
+                return new HoverTip(CardNames(names), $"{SourceLine(source)}\n{description}\n[color=#{Muted.ToHtml(false)}]{note}[/color]")
+                { ShouldOverrideTextOverflow = true };
             });
             grid.AddChild(owner, false, Node.InternalMode.Back);
             grid.SortChildren += () =>
@@ -117,57 +152,50 @@ internal sealed partial class RunComparisonScreen
     private static HoverTip RewardTip(JsonObject offer, JsonNode item, RewardCorrespondence.CardDraw? draw, string state)
     {
         var card = CardModel.FromSerializable(SavedCard(item));
-        var outcome = Comparison(state);
         var source = CardSource((string?)offer["source"]);
+        var title = CardNames([card.Title]);
         if (RunComparisonOffer.IsReturnedCard(offer))
-            return new(card.TitleLocString, Comparison("Stolen card offered back") + " · " + outcome);
+            return new(title, SourceLine(Comparison("Stolen card offered back")) + "\n" + Comparison(state));
         if ((string?)offer["kind"] == "transform" && item["original"] is { } original)
         {
             var before = original.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
-            return new(card.TitleLocString, Comparison("Transformed from {0}", CardModel.FromSerializable(before).Title)
-                + (source == null ? "" : "\n" + source));
+            return new(title, SourceLine(source) + "\n" + Comparison("Transformed from {0}", CardModel.FromSerializable(before).Title));
         }
 
-        if (draw != null && DrawDescription(offer, item, card, draw, source) is { } description)
+        if (draw != null && DrawDescription(offer, card, draw) is { } description)
         {
-            if (draw.Rug) description += "\n" + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
-            return new(new LocString("static_hover_tips", "CARD_REWARD.title"), description);
+            source = draw.Source == "SCROLL_BOXES" ? ModelName("RELIC.SCROLL_BOXES") :
+                RunComparisonOffer.IsCandy(offer, item) ? ModelName("RELIC.LASTING_CANDY") : RewardSource(offer);
+            if (draw.Rug) source += " · " + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
+            return new(title, SourceLine(source) + "\n" + description);
         }
         if (card.Id.Entry == "LANTERN_KEY") source = Comparison("Quest card");
-        return new(card.TitleLocString, (source ?? Comparison("Source not recorded.")) + "\n" + outcome);
+        return new(title, SourceLine(source) + "\n" + Comparison(state));
     }
 
-    private static string? DrawDescription(JsonObject offer, JsonNode item, CardModel card,
-        RewardCorrespondence.CardDraw draw, string? source)
+    private static string? DrawDescription(JsonObject offer, CardModel card, RewardCorrespondence.CardDraw draw)
     {
         string Individual(string sequence) => Comparison("{0} · Card {1}", sequence, Number(draw.Index));
-        string FromSource(string detail) => source == null ? detail : source + "\n" + detail;
         if (draw.Kind == "card offer" && draw.Source == "SCROLL_BOXES")
-            return ModelName("RELIC.SCROLL_BOXES") + "\n" + Comparison("Bundle {0} · Card {1}",
-                Number(draw.Index / 3), Number(draw.Index % 3));
+            return Comparison("Bundle {0} · Card {1}", Number(draw.Index / 3), Number(draw.Index % 3));
         if (draw.Kind == "supplementary card" && draw.Index >= 3 && draw.Source == (string?)offer["address"])
-            return FromSource(Comparison("Extra card {0}", Number(draw.Index - 3)));
-        if (draw.Kind == "permanent card identity") return FromSource(Individual(Comparison("Permanent cards")));
+            return Comparison("Extra card {0}", Number(draw.Index - 3));
+        if (draw.Kind == "permanent card identity") return Individual(Comparison("Permanent cards"));
         if (draw.Kind is not ("card identity" or "event card")) return null;
 
         var rarity = card.Rarity.ToLocString().GetFormattedText();
         var type = card.Type.ToLocString().GetFormattedText();
         var category = Comparison("{0} {1}", rarity, type);
-        if (draw.Kind == "event card") return FromSource(Individual(category));
+        if (draw.Kind == "event card") return Individual(category);
         switch (draw.Source)
         {
-            case "extra Rare": return Individual(Comparison("Extra Rares"));
-            case "Rug Power":
-            case "Power":
-                if (draw.Source == "Rug Power") category = Comparison("Colorless {0}", category);
-                if (((string?)draw.Parts[2])?.Contains('/') == true) category = Comparison("Multi-character pool") + "\n" + category;
-                if (RunComparisonOffer.IsCandy(offer, item))
-                    return ModelName("RELIC.LASTING_CANDY") + "\n" + Individual(category);
-                return FromSource(Individual(category));
-            case "colorless": return FromSource(Individual(Comparison("Colorless {0}", rarity)));
+            case "extra Rare": return Individual(PoolSequence(Comparison("Extra Rares"), (string)draw.Parts[2]!));
+            case "Rug Power": return Individual(Comparison("Colorless {0}", category));
+            case "Power": return Individual(PoolSequence(category, (string)draw.Parts[2]!));
+            case "colorless": return Individual(Comparison("Colorless {0}", rarity));
             case "other character":
                 var character = ModelDb.AllCharacters.FirstOrDefault(c => c.CardPool.Id == card.Pool.Id);
-                return FromSource(Individual(character == null ? rarity : $"{character.Title.GetFormattedText()} · {rarity}"));
+                return Individual(character == null ? rarity : $"{character.Title.GetFormattedText()} · {rarity}");
             default: return null;
         }
     }

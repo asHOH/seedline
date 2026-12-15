@@ -814,8 +814,20 @@ public static partial class Probe
                     {
                         Move(grid.GetChild<Control>(slot).GetGlobalRect().GetCenter());
                         await Screenshot(name);
-                        return Descendants(CardTips().Single()).OfType<RichTextLabel>()
-                            .Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0).GetParsedText();
+                        var tip = CardTips().Single();
+                        var title = tip.GetNode("textHoverTipContainer").GetChild(0).GetNode<Label>("%Title");
+                        var names = Descendants(grid).OfType<NCard>().Select(c => c.Model!.Title).ToArray();
+                        var expectedTitle = slot == 3 || name.StartsWith("philosophers") ? names[slot] :
+                            string.Join(NoticeText.Comparison(", "), names.Take(3));
+                        Check(title.Text == expectedTitle, $"{name} shows the hovered card names in order ({title.Text})");
+                        var bodyText = Descendants(tip).OfType<RichTextLabel>()
+                            .Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0);
+                        if (name.EndsWith("-group"))
+                            Check(title.GetLineCount() == 1 && bodyText.GetLineCount() == 3 &&
+                                bodyText.Text.Contains("[color=#aeb7c4]", StringComparison.OrdinalIgnoreCase) &&
+                                !bodyText.GetGlobalRect().Intersects(grid.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()),
+                                $"{name} has a single-line title and three lines including a muted reminder outside the panels");
+                        return bodyText.GetParsedText();
                     }
                     await Hover(VisitNode(0, 1, 0), "orobas-choices");
                     foreach (var side in new[] { 0, 1 })
@@ -834,8 +846,14 @@ public static partial class Probe
                         await Delay(.1);
                         Check(CardTips().Count() == 1, "no empty gap between the shared group and the Candy draw");
                         var extra = await Inspect(grid, 3, name + "-candy");
-                        var pool = NoticeText.Comparison("Multi-character pool");
-                        Check(CardTips().Single() != owner && group.Contains(pool) == (side == 0) && extra.Contains(pool) == (side == 0) &&
+                        var pool = Local("(all characters)", "（全角色池）", "（全角色池）");
+                        var groupText = NoticeText.Comparison("Source: {0}", Local("Card Reward", "卡牌奖励", "卡牌獎勵"));
+                        Check(group.Split('\n') is [var from, var sequence, var note] && from == groupText &&
+                            sequence.Contains(pool) == (side == 0) && note == NoticeText.Comparison("The same group can appear on different floors.") &&
+                            extra.Split('\n') is [var candySource, var power] && power.Contains(pool) == (side == 0) &&
+                            candySource == NoticeText.Comparison("Source: {0}", Local("Lasting Candy", "吃不完的糖", "吃不完的糖")),
+                            $"source, sequence, pool and group note stay on their own lines ({group}, {extra})");
+                        Check(CardTips().Single() != owner &&
                             extra.Contains(Local(side == 0 ? "Card 1" : "Card 3", side == 0 ? "第1张" : "第3张", side == 0 ? "第1張" : "第3張")),
                             $"{name} distinguishes the extra Power and its pool ({extra})");
                     }
@@ -906,7 +924,8 @@ public static partial class Probe
                     var rewardCard = rewards[i].GetChild<Control>(1);
                     Move(rewardCard.GetGlobalRect().GetCenter());
                     await Screenshot($"card-reward-{i}");
-                    var expected = Local($"No Rares · Group {7 + i}", $"无稀有牌 第{7 + i}组", $"無稀有牌 第{7 + i}組")
+                    var expected = NoticeText.Comparison("Source: {0}", Local("Card Reward", "卡牌奖励", "卡牌獎勵")) + "\n"
+                        + Local($"No Rares · Group {7 + i}", $"无稀有牌 第{7 + i}组", $"無稀有牌 第{7 + i}組")
                         + "\n" + NoticeText.Comparison("The same group can appear on different floors.");
                     Check(rewardCard.TooltipText == "" && CardTips().Count() == 1 &&
                         Descendants(CardTips().Single()).OfType<RichTextLabel>().Any(l => l.GetParsedText() == expected),
@@ -1169,15 +1188,16 @@ public static partial class Probe
                     for (int slot = 0; slot < 4; slot++)
                     {
                         Move(candyOffer.GetChild<Control>(slot).GetGlobalRect().GetCenter());
-                        if (slot >= 2) await Screenshot($"mixed-card-reward-{slot}");
+                        if (slot != 1) await Screenshot($"mixed-card-reward-{slot}");
                         else await Delay(.2);
                         var tip = Descendants(NGame.Instance.HoverTipsContainer!).OfType<NHoverTipSet>()
                             .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
                         var detail = Descendants(tip).OfType<RichTextLabel>().Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0);
-                        var expected = slot == 3 ? "Lasting Candy\nRare Power · Card 1" : "Rare only · Group 1\nThe same group can appear on different floors.";
+                        var expected = slot == 3 ? "Source: Lasting Candy\nRare Power · Card 1" :
+                            "Source: Card Reward\nRare only · Group 1\nThe same group can appear on different floors.";
                         Check(detail.GetParsedText() == expected &&
                             !detail.GetGlobalRect().Intersects(candyOffer.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()),
-                            $"slot {slot} has its own draw position outside both panels ({detail.GetParsedText()})");
+                            $"slot {slot} has its own draw position outside both panels ({detail.GetParsedText()}, {detail.GetGlobalRect()}, {candyOffer.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()})");
                     }
                     Move(new(20, 20)); await Delay(.4);
                     foreach (var floor in new[] { 21, 22, 23 })

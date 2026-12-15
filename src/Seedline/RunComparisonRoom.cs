@@ -887,7 +887,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Control CardReward(SerializableCard card, Player player, string state, string hint) =>
         WithCardTip(RewardFrame(card, player, state, hint), () =>
-            new HoverTip(CardModel.FromSerializable(card).TitleLocString, Comparison(state) + "\n" + Comparison("Source not recorded.")));
+            new HoverTip(CardNames([CardModel.FromSerializable(card).Title]), SourceLine(null) + "\n" + Comparison(state)));
 
     private static Control RewardFrame(SerializableCard card, Player player, string state, string hint)
     {

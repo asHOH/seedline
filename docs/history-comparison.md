@@ -48,7 +48,7 @@ The header stays visible as you scroll. Back or Escape dismisses pinned rooms be
 
 ### Card reward tips
 
-Hover a card or the gap between cards in the same group. One tip stays open across the group and shows its number in gold. Cards drawn individually show their position in the relevant sequence. Both counts start at 1. A card's position in its sequence can differ from its place on screen.
+Hover a card or the gap between cards in the same group. One tip stays open across the group. It lists the card names in display order, then the source and the sequence with its number in gold. A muted reminder explains that the same group can appear on different floors. Individually drawn cards show their own names, sources and positions. Both counts start at 1. A card's position in its sequence can differ from its place on screen.
 
 These examples cover [card offers](../design/DESIGN.md#card-reward-offers) in standard single-player runs without custom modifiers. The numbers are examples. A sequence depends on how the game drew the cards. A normal fight that happens to offer three Commons still uses **No Rares**.
 
@@ -61,7 +61,7 @@ These examples cover [card offers](../design/DESIGN.md#card-reward-offers) in st
 | Rare only · Group **3** | A non-final boss reward, White Star's extra elite reward, a delivered boss reward from The Hunt, or a fixed Rare reward from Hefty Tablet, Glass Eye or Crystal Sphere. |
 | Scroll Boxes · Group **1** | The Defect gets three Claws in at least one bundle. Both bundles belong to one offer. |
 
-Normal and elite fights, Dream Catcher, Prayer Wheel, The Hunt in normal and elite fights, Orrery, Lost Coffer and Trial's guilty verdict for the nondescript woman use the first two sequences. Each offer counts separately, including each reroll. For example, Driftwood can replace **No Rares · Group 7** with **No Rares · Group 8** or draw from **One Rare** instead. Prismatic Gem starts separate counts where it expands the card pool. The tip labels these draws **Multi-character pool**, including Lasting Candy's extra Powers.
+Normal and elite fights, Dream Catcher, Prayer Wheel, The Hunt in normal and elite fights, Orrery, Lost Coffer and Trial's guilty verdict for the nondescript woman use the first two sequences. Each offer counts separately, including each reroll. For example, Driftwood can replace **No Rares · Group 7** with **No Rares · Group 8** or draw from **One Rare** instead. Prismatic Gem starts separate counts where it expands the card pool. The sequence includes **(all characters)** for these draws, including Lasting Candy's extra Powers.
 
 **Mixed rewards.** Cards in the same group share a tip. Moving to a separate draw shows its own number.
 
