@@ -413,7 +413,7 @@ internal sealed partial class RunComparisonScreen
         return (row + fraction) / (area.Length - 1);
     }
 
-    private static Control RoomHeart(int hp, int maxHp, ShaderMaterial? ink = null)
+    private static Control RoomHeart(int hp, int maxHp)
     {
         var (full, fill) = HeartTextures.Value;
         var slot = new Control
@@ -444,8 +444,7 @@ internal sealed partial class RunComparisonScreen
             MaxValue = 1,
             Step = 0,
             Value = HeartFillHeight(hp, maxHp),
-            Material = ink,
-            Modulate = ink == null ? ImageTint : Colors.White
+            Modulate = ImageTint
         };
         slot.AddChild(heart);
         heart.SetAnchorsPreset(Control.LayoutPreset.Center);
@@ -457,8 +456,7 @@ internal sealed partial class RunComparisonScreen
             Size = full.GetSize() * scale,
             Position = (full.Region.Position - fill.Region.Position) * scale,
             ShowBehindParent = true,
-            Material = ink,
-            SelfModulate = ink == null ? new Color(.48f, .68f, .8f) : new Color(.36f, .36f, .36f),
+            SelfModulate = new Color(.48f, .68f, .8f),
             MouseFilter = Control.MouseFilterEnum.Ignore
         });
         return slot;

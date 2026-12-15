@@ -20,7 +20,7 @@
 
 ## Route correspondence
 
-- Hover the heart beside Act 1 to see exit HP on the route. Hearts appear in the first room and whenever HP or max HP changes. Heart area represents max HP, with gentler scaling below 62 and above 89. The filled area shows the fraction remaining. Hold the left mouse button on the heart to trace HP through each act. Numbers mark the first room of each act and each change in HP. Gold follows the left run and blue the right. Move away to restore the route.
+- Hover the heart beside Act 1 to trace HP through each act. Miniature room icons mark visits. Numbers show exit HP for the first room of each act and whenever HP changes. Gold follows the left run and blue the right. A white number applies to both runs. Move away to restore the route.
 - **Act map previews:** Hover an act title to preview left/right/shared routes (side by side when layouts differ), with quest markers for Spoils chest and Fur Coat. Fall back to recorded visits if layout reconstruction fails; show unlocated visits in a separate column.
 - **Alignment:** Merge matching positions/types plus Ancient, pre-boss campfire, and boss anchors. Different `?` outcomes share a position, not a room. Keep non-anchors separate when only one run has Spoils Map; Golden Compass inserts two Act 2 positions before the campfire without shifting the other route; A10's second Act 3 boss gets its own column. Stop at each route's recorded end.
 - Hover an inventory card or relic to highlight acquisition and loss floors for matching items in both runs. Hover a room to highlight items gained or lost there and cards upgraded there. Changing a card alone never highlights the room where it was acquired.

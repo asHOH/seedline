@@ -428,7 +428,7 @@ internal sealed partial class RunComparisonScreen
         }
         maps.Clear();
         hpPreviews.Clear();
-        hpView = HpView.Off;
+        showingHp = false;
         items.Clear();
         activeMap = null;
         activeItem = null;
@@ -708,7 +708,6 @@ internal sealed partial class RunComparisonScreen
         var edges = new Node2D();
         canvas.AddChild(edges);
         var hpTrend = act == 0 && columns.Length != 0 ? ConfigureHpTrend(canvas) : null;
-        var resizeChart = BindHpChart(canvas, edges, a, b, act, columns);
         var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node)>();
         void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
         {
@@ -742,7 +741,6 @@ internal sealed partial class RunComparisonScreen
             };
             canvas.AddChild(hover);
             var visits = entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray();
-            BindHpPreview(hover, node, visits, singleRow);
             void SelectEntry()
             {
                 autoPair = false;
@@ -814,6 +812,20 @@ internal sealed partial class RunComparisonScreen
             selectionFrame.MoveTo(bounds, col.HasA ? LeftOutline : RightOutline, col.HasB ? RightOutline : LeftOutline);
         }
         float? arrangedGap = null;
+        Control? chart = null;
+        void ShowHp(bool show)
+        {
+            edges.Visible = !show;
+            foreach (var position in positions) position.Node.Visible = !show;
+            if (show && chart == null && arrangedGap is float gap)
+            {
+                var icons = positions.ToDictionary(p => (p.Side, p.Slot), p => p.Node.GetNode<TextureRect>("%Icon").Texture);
+                chart = BuildHpChart(a, b, act, columns, icons, gap, canvas.Size.Y);
+                canvas.AddChild(chart);
+            }
+            if (chart != null) chart.Visible = show;
+        }
+        hpPreviews.Add(ShowHp);
         void Arrange()
         {
             if (!GodotObject.IsInstanceValid(canvas) || !canvas.IsInsideTree()) return;
@@ -829,9 +841,15 @@ internal sealed partial class RunComparisonScreen
                 var space = (root.Size.X - routes.CustomMinimumSize.X) / 2 + canvas.Size.X - end;
                 hpTrend.Scale = Vector2.One * Math.Min(1, (space - 4) / hpTrend.Size.X);
                 var size = hpTrend.Size * hpTrend.Scale;
-                hpTrend.Position = new(end + Math.Min(20, (space - size.X) / 2), middleY - size.Y / 2);
+                hpTrend.Position = new(end + Math.Min(44, space - size.X - 2), middleY - size.Y / 2);
             }
-            resizeChart(gap);
+            if (chart != null)
+            {
+                canvas.RemoveChild(chart);
+                chart.QueueFree();
+                chart = null;
+            }
+            if (showingHp) ShowHp(true);
             bool SharedPath(int i) => columns[i].Shared || columns[i].DifferentResolution;
             Vector2 Center(int side, int i, bool path = false) => new(27 + i * gap,
                 middleY + (singleRow || columns[i].Shared || path && SharedPath(i) ? 0 :
