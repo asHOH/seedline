@@ -805,7 +805,12 @@ public static partial class Probe
                 {
                     var panel = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails/RoomPanel0");
                     var holder = Descendants(panel).OfType<PanelContainer>().First(c => c.HasMeta("outcome") && Descendants(c).OfType<NCard>().Any());
-                    Move(holder.GetGlobalRect().GetCenter());
+                    if (holder.GetMeta("outcome").AsString() == "trashed")
+                    {
+                        CheckRemovedCardPose(holder);
+                        CheckTrashCorner(holder);
+                    }
+                    Move(holder.GetGlobalTransform() * (holder.Size / 2));
                     await Screenshot(name);
                     Check(Descendants(CardTips().Single()).OfType<RichTextLabel>()
                         .Any(l => l.GetParsedText().StartsWith(expected, StringComparison.Ordinal)), name + " shows card details");
@@ -2443,16 +2448,21 @@ public static partial class Probe
     private static void CheckRemovedCardPose(PanelContainer frame)
     {
         var card = Descendants(frame).OfType<NCard>().Single();
-        var pose = frame.GetGlobalTransform().AffineInverse() * card.GetGlobalTransform();
+        var slot = frame.GetParent<Control>().GetGlobalTransform().AffineInverse();
+        var pose = slot * card.GetGlobalTransform();
+        var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
         Check(Mathf.IsEqualApprox(pose.X.Length() * NCard.defaultSize.X, 90) &&
-            Mathf.IsEqualApprox(Mathf.RadToDeg(pose.Rotation), 10), "removed card is 90 units wide and tilted ten degrees clockwise");
+            Mathf.IsEqualApprox(Mathf.RadToDeg(pose.Rotation), 10) &&
+            Mathf.IsEqualApprox((slot * frame.GetGlobalTransform()).Rotation, pose.Rotation) &&
+            Mathf.IsEqualApprox((slot * trash.GetGlobalTransform()).Rotation, pose.Rotation),
+            "the 90-unit removed card, border and trash icon tilt ten degrees clockwise together");
     }
 
     private static void CheckTrashCorner(PanelContainer frame)
     {
         var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
-        var corner = trash.GetParent<Control>().GetGlobalRect().End;
-        Check(trash.Size == new Vector2(18, 18) && trash.GetGlobalRect().GetCenter().DistanceTo(corner - new Vector2(9, 9)) <= 1,
+        var corner = trash.GetParent<Control>().Size;
+        Check(trash.Size == new Vector2(18, 18) && trash.GetRect().End.DistanceTo(corner) <= 1,
             "the trash icon has equal right and bottom margins inside the frame");
     }
 

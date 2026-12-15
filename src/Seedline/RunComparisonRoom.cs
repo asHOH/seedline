@@ -902,15 +902,15 @@ internal sealed partial class RunComparisonScreen
     {
         var face = MiniCard(card, player);
         var model = CardModel.FromSerializable(card);
-        return WithCardTip(Trashed(InsetCard(face, 10), model.Title), () =>
+        return WithCardTip(InsetCard(Trashed(face, model.Title), 10), () =>
             new HoverTip(model.TitleLocString, Comparison("Removed from deck")));
     }
 
     private static Control InsetCard(Control face, float rotationDegrees = 0)
     {
-        var slot = new Control { CustomMinimumSize = face.CustomMinimumSize, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var slot = new Control { CustomMinimumSize = face.GetCombinedMinimumSize(), MouseFilter = Control.MouseFilterEnum.Ignore };
         slot.AddChild(face);
-        face.Size = face.CustomMinimumSize;
+        face.Size = slot.CustomMinimumSize;
         face.PivotOffset = face.Size / 2;
         face.Scale = new(.9f, .9f);
         face.RotationDegrees = rotationDegrees;
