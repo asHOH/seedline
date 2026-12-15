@@ -52,7 +52,7 @@ The header stays visible as you scroll. Back or Escape dismisses pinned rooms be
 
 ## Room evidence
 
-- **HP & gold:** Show entry, signed changes, and changed exit values (preserving turn hit/heal order; starting monsters only; separate room-only healing on older histories).
+- **HP & gold:** Show entry, signed changes, and changed exit values (preserving turn hit/heal order; starting monsters only; separate room-only healing on older histories). Larger hearts mean higher max HP. The red portion shows the fraction of HP remaining.
 - **Potions:** Repeat entry/victory belts when capacity, contents, or slot order changed or combat use/grant occurred; show combat uses/grants between them without altering snapshots or rewards. Without phase records, move only net-loss-backed uses out of floor actions.
 - **Time & reloads:** Pick one timeline per run (ms → tenths → vanilla seconds; no per-floor fallback). Measure entry to next entry or run end, splitting combat at victory (display ≤ tenths; omit missing boundaries). Combine combat entry/victory reloads after turn count; show other nonzero counts at checkpoints; unlocated reloads count toward run total only.
 - **Choices & rewards:** Preserve native choices absent from offers; show event/campfire choices before rewards in menu order (chosen, skipped, unresolved, rerolled, alternatives); hide forced pages; without a recorded menu, reconstruct fixed initial choices only. Pair Relic Trader exchanges; treat Future of Potions as a trade; separate initial shop shelves and unused removal from Courier restocks; show successful purchases only.

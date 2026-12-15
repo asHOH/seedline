@@ -4,7 +4,7 @@ Version, mod, and save guidance for players. See [README](../README.md#supported
 
 ## Game builds
 
-- Requires StS2 v0.115.0 or later. Seedline was validated on `v0.115.0/5b7e59a8`. On other eligible builds it warns and tries to start. Invalid release metadata or incompatible game APIs can prevent startup. New runs summarize temporary content unlocks if profile content is missing.
+- Requires StS2 v0.115.0 or later. Seedline was validated on `v0.115.0/5b7e59a8`. On other eligible builds it warns and tries to start. Invalid release metadata or incompatible game APIs can prevent startup. If your profile has locked content, Seedline lists temporary unlocks before a run. Select **Don't show again** and proceed to hide this notice for future runs on that profile.
 - Saves transfer across patch versions (`v0.115.0` ↔ `v0.115.1`) if formats match and validation passes, but not across minor versions or differing prerelease labels (`-beta.1` ↔ `-beta.2`).
 
 ## RitsuLib and modded characters

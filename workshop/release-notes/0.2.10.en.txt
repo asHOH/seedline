@@ -1,0 +1,5 @@
+[b]v0.2.10[/b]
+
+The heart icon in room details now shows your current HP at a glance.
+The “Full content for this run” notice now has a “Don't show again” checkbox.
+Fixed a same-seed inconsistency when The Hermit exhausts a Curse.
