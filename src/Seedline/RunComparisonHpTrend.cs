@@ -14,7 +14,7 @@ internal sealed partial class RunComparisonScreen
     // Color by plotted HP so even a steep drop stays gold until it crosses 20.
     private static readonly Shader LowHpLine = new()
     {
-        Code = """
+        Code = $$"""
             shader_type canvas_item;
             uniform vec2 fade_y;
             uniform vec4 danger : source_color;
@@ -23,6 +23,7 @@ internal sealed partial class RunComparisonScreen
             void fragment() {
                 float fade = clamp((chart_y - fade_y.x) / (fade_y.y - fade_y.x), 0.0, 1.0);
                 COLOR.rgb = mix(COLOR.rgb, danger.rgb, fade);
+                {{StrokeCoverage}}
             }
             """
     };
@@ -187,8 +188,9 @@ internal sealed partial class RunComparisonScreen
             {
                 Name = $"HpLine{side}_{act}",
                 DefaultColor = new Color(HpColors[side], .8f),
-                Width = 2,
-                Antialiased = true,
+                Width = 4,
+                TextureMode = Line2D.LineTextureMode.Stretch,
+                Material = CurveCoverage,
                 Points = paths[side].ToArray()
             };
             if (b == null && paths[side].Any(p => p.Y > Y(LowHp)))

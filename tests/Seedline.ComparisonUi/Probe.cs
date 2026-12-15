@@ -1862,7 +1862,11 @@ public static partial class Probe
             ((Label)At("HpValue0_2_14")).Text == "0" && ((Label)At("HpValue1_2_15")).Text == "45",
             "lines cover all visits, labeling only initial and changed HP through defeat and the extra boss");
         var points = lines.Single(t => t.Name == "HpLine0_0").Points;
-        Check(lines.All(l => l.Material == null) && HpText("HpValue0_2_14") == new Color("ffcd59"),
+        var stroke = lines[0].Material;
+        bool Smoothed(Line2D line) => line.Width == 4 && line.TextureMode == Line2D.LineTextureMode.Stretch &&
+            line.Material is ShaderMaterial;
+        Check(lines.All(Smoothed), "both comparison lines use edge coverage across the stroke in every act");
+        Check(lines.All(l => l.Material == stroke) && HpText("HpValue0_2_14") == new Color("ffcd59"),
             "paired runs keep ownership colors even at zero HP");
         Check(points[1].Y < points[2].Y && points[2].Y == points[3].Y && points[2].Y > lines.Single(t => t.Name == "HpLine1_0").Points[2].Y &&
             Math.Abs(points[^1].X + firstAct.GlobalPosition.X - lastRoom.GetCenter().X) < 5,
@@ -1965,8 +1969,9 @@ public static partial class Probe
             HpText("HpValue0_0_8") == safe && HpText("HpValue0_2_14") == red,
             "solo HP text fades from gold at 22 to orange at 15, returns to gold at 39 and reaches red at zero");
         Line2D SoloLine(int act) => (Line2D)screen.FindChild($"HpLine0_{act}", true, false)!;
-        Check(SoloLine(0).Material is ShaderMaterial && SoloLine(1).Material == null &&
-            SoloLine(2).Material is ShaderMaterial, "only solo acts that drop below 20 HP use the line fade");
+        Check(Enumerable.Range(0, 3).All(act => Smoothed(SoloLine(act))) &&
+            SoloLine(0).Material != stroke && SoloLine(1).Material == stroke && SoloLine(2).Material != stroke,
+            "solo lines keep smoothed edges with and without the low HP fade");
         var finalDrop = SoloLine(2);
         var firstActPoints = SoloLine(0).Points;
         var roomGap = firstActPoints[1].X - firstActPoints[0].X;
