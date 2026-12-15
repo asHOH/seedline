@@ -1,6 +1,6 @@
 # Run comparison fixtures
 
-UI probes, manual inspection launcher, and recorded v0.114.0/a7b9a9c0 fixtures for [Run comparison behavior](../../docs/history-comparison.md).
+UI probes, manual inspection launcher, and recorded fixtures (v0.114.0/a7b9a9c0 unless noted) for [Run comparison behavior](../../docs/history-comparison.md).
 
 ## Manual inspection window
 
@@ -23,6 +23,7 @@ UI probes, manual inspection launcher, and recorded v0.114.0/a7b9a9c0 fixtures f
 | `millisecond-replay/histories/` | `BOOTSCOMPASS197` (A10 win pair) | Millisecond timing (shown as tenths), Relic Trader, act-map split |
 | `natural-drift/histories/` | `NATURALDRIFT201` (A10 win pair) | Native relic offers, rerolls, checkpoint reload (`SL 1`), `zhs` |
 | `entry-inventory/histories/` | Checkpoint entry pair | Entry-inventory transitions and post-trade relic loss |
+| `candy-gem/histories/` | `CANDYGEM2330` (A1 wins, v0.115.0/5b7e59a8) | SpireAdvisor Ironclad pair. Lasting Candy is the first ordinary relic. The two runs take Prismatic Gem and Alchemical Coffer respectively from Orobas. |
 | `counter-pair/histories/` | `BOOTSCOMPASS197` (A10 win pair) | Relic counters (Shuriken/Nunchaku/Lasting Candy), separate tips for three boss cards and the added Power, removals |
 | `observations/` | `SEEDLINEIRONCLADFAST3` (enhanced A7) | Potion belts, split timing, turn HP losses, reloads vs. legacy |
 
@@ -31,7 +32,8 @@ UI probes, manual inspection launcher, and recorded v0.114.0/a7b9a9c0 fixtures f
 Pass `-Scenario <name>` (and matching `-FixtureDir` when needed). [check-comparison-ui.ps1](../../scripts/check-comparison-ui.ps1) and [Probe.cs](../Seedline.ComparisonUi/Probe.cs) define all scenarios:
 
 - **HP trend** — `hp-trend -Language zhs -FixtureDir tests/comparison-fixtures/a9-a10/histories` checks the hover-only chart, miniature room icons, unchanged HP, shared nodes, defeat, the extra boss, swapping and the solo low-HP fade. Add `-KeepOpen` and hover the heart beside Act 1 to inspect the chart. Select single-run inspection on the right to see the A9 run drop to 15 HP, recover and later reach zero.
-- **Reward inspection:** `reward-inspection -Language zhs -FixtureDir tests/comparison-fixtures/natural-drift/histories` moves a skipped card reward from floor 15 to the floor 16 rest site on the disposable copy. Checks the matching reward separately from the floor 8 upgrade and floor 22 removal. Check the floor 4 shop and floor 22 removal tips. On floor 19, hover the original and rerolled cards to see groups 7 and 8. Also checks previews beside a pinned room, pinning both rooms, dragging and independent inventory selection.
+- **Mixed card rewards** — `candy-gem -Language zhs -FixtureDir tests/comparison-fixtures/candy-gem/histories` checks the separate group and Power counts with and without Prismatic Gem on floor 20. Also captures the Act 1 boss, a transformation and Colorful Philosophers.
+- **Reward inspection:** `reward-inspection -Language zhs -FixtureDir tests/comparison-fixtures/natural-drift/histories` moves a skipped card reward from floor 15 to the floor 16 rest site on the disposable copy. Checks the matching reward separately from the floor 8 upgrade and floor 22 removal. Check the floor 4 shop and floor 22 removal tips. On floor 19, move across the original and rerolled cards to see groups 7 and 8. Each group keeps one tip open through both gaps. Also checks previews beside a pinned room, pinning both rooms, dragging and independent inventory selection.
 
 - **History comparison & solo:** `standard`, `localized` (`natural-drift/histories`, `-Language zhs`), `boots-compass`, `double-boss`, `millisecond-replay`, `observations`, `wide-hp` (expand the elite’s HP history), `entry-inventory`, `counter-pair`, `solo-*`, `run-years`, `build-warning`.
 - **Act maps:** `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers`.

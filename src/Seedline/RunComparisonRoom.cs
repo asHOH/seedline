@@ -885,16 +885,18 @@ internal sealed partial class RunComparisonScreen
         return frame;
     }
 
-    private static Control CardReward(SerializableCard card, Player player, string state, string hint,
-        JsonObject? offer = null, JsonNode? item = null)
+    private static Control CardReward(SerializableCard card, Player player, string state, string hint) =>
+        WithCardTip(RewardFrame(card, player, state, hint), () =>
+            new HoverTip(CardModel.FromSerializable(card).TitleLocString, Comparison(state) + "\n" + Comparison("Source not recorded.")));
+
+    private static Control RewardFrame(SerializableCard card, Player player, string state, string hint)
     {
         var face = MiniCard(card, player);
         if (state == "skipped")
             CornerMark(face, OutcomeMark(false, 24, Muted), "SkippedReward");
         if (state is "skipped" or "rerolled")
             face = InsetCard(face);
-        var frame = Marked(face, state, hint);
-        return WithCardTip(frame, () => RewardTip(card, state, offer, item));
+        return Marked(face, state, hint);
     }
 
     private static Control RemovedCard(SerializableCard card, Player player)
@@ -990,7 +992,7 @@ internal sealed partial class RunComparisonScreen
             var card = value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
             title = CardModel.FromSerializable(card).Title;
             if (!price && type == "card")
-                return CardReward(card, player, outcome.State, $"{title} · {Comparison(outcome.State)}", offer, item);
+                return RewardFrame(card, player, outcome.State, $"{title} · {Comparison(outcome.State)}");
             visual = type == "removal" ? RemovedCard(card, player) : MiniCard(card, player);
         }
         else if (type == "relic" || type == "option" && value?["relic"] != null)
@@ -1043,6 +1045,7 @@ internal sealed partial class RunComparisonScreen
             var grid = new GridContainer { Columns = Math.Min(4, Math.Max(1, group.Length)) };
             grid.SetMeta("offer_items", true);
             foreach (var i in group) grid.AddChild(OfferItem(offer, i, player));
+            BindRewardTips(grid, offer, group);
             if ((string?)offer["state"] == "rerolled") StrikeRerolledRows(grid);
             body.AddChild(grid);
         }
