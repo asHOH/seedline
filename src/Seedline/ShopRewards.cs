@@ -113,12 +113,21 @@ internal static class ShopRewards
             CardGeneration.Upgrade(player, card, -999999999m);
             DecisionTrace.Record("shop-card", () => new
             {
-                source = initial == null ? "Courier" : "shop", type = type?.ToString() ?? "colorless",
-                address = counter?.Key ?? initial?.Key, before, after = counter == null ? (long?)null : state.Random.Position(counter),
-                requested = requested?.ToString(), roll = requested.HasValue ? (double?)null : roll, rareChance,
-                original = original.ToString(), modified = modified.ToString(), rarity = rarity.ToString(),
+                source = initial == null ? "Courier" : "shop",
+                type = type?.ToString() ?? "colorless",
+                address = counter?.Key ?? initial?.Key,
+                before,
+                after = counter == null ? (long?)null : state.Random.Position(counter),
+                requested = requested?.ToString(),
+                roll = requested.HasValue ? (double?)null : roll,
+                rareChance,
+                original = original.ToString(),
+                modified = modified.ToString(),
+                rarity = rarity.ToString(),
                 available = candidates.Where(c => type == null || c.Type == type).Select(c => c.Rarity.ToString()).Distinct(),
-                eligible = eligible.Select(c => c.Id.Entry), identity = card.Id.Entry, entry = CardOccurrences.Info(card).Address
+                eligible = eligible.Select(c => c.Id.Entry),
+                identity = card.Id.Entry,
+                entry = CardOccurrences.Info(card).Address
             });
             __result = new(card);
             return false;

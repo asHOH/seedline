@@ -80,7 +80,12 @@ internal static class RelicRewards
         var rarity = Rarity(roll);
         DecisionTrace.Record("relic-rarity", () => new
         {
-            source, address = address.Key, before, after = state.Random.Position(address), roll, rarity = rarity.ToString()
+            source,
+            address = address.Key,
+            before,
+            after = state.Random.Position(address),
+            roll,
+            rarity = rarity.ToString()
         });
         return rarity;
     }

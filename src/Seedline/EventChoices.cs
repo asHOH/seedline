@@ -179,8 +179,13 @@ internal static class EventChoices
                     accepted ? "accept" : "reject", dish.Id);
                 DecisionTrace.Record("dish-selection", () => new
                 {
-                    address = address.Key, before, after = state.Random.Position(address), roll,
-                    candidate = dish.Id, accepted, eligible
+                    address = address.Key,
+                    before,
+                    after = state.Random.Position(address),
+                    roll,
+                    candidate = dish.Id,
+                    accepted,
+                    eligible
                 });
                 if (accepted)
                     return dish.Id;

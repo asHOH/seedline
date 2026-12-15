@@ -52,6 +52,7 @@ Pair a log with a [compact history observation](history-recording.md#choosing-pe
 | Event selection | Ordinary `event-choice` attempts share one act-local ordinal. A failed condition spends an attempt without taking an ID. A rejected candidate advances the ID position. Fallback and Lantern Key identify their source. |
 | Two-Tailed Rat | `rat-summon-check` records the roll and chance when eligible. Both are null when blocked. |
 | Card rarity | `card-reward` already records rarity state before and after, including progress toward a Rare when none appears. |
+| Triple slots | `card-slot` records requested and effective rarity and the exact eligible cards after earlier picks. The broader `card-reward` pool alone cannot establish slot eligibility. |
 | Direct potion grants | Compare the preview in `potion-generation` with `potion-grant-result` and `potion-grant-commit`. Failed grants do not advance the live supply. |
 | Potion effects | `potion-effect` distinguishes use, discard or trade, skipped rewards and blocked claims. The counter stays fixed when an exemption is spent. `cauldron-exemption` shows grants and expiry. |
 | Endless Conveyor | Each `dish-selection` consumes a roll even if the candidate is rejected. |

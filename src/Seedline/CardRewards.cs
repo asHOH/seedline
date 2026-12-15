@@ -122,8 +122,17 @@ internal static class CardRewards
                     throw new InvalidOperationException("Triple has no distinct eligible card.");
                 if (rarity != requestedRarity)
                     Log.Warn($"Seedline: card reward rarity fallback {requestedRarity} -> {rarity}; entry={entryAddress.Key}; pool={poolIds}.");
-                Add(CardGeneration.Create(player, eligible[AddressRandom.IntInclusive(state.Seed,
-                    RandomAddress.For("card identity").With(entryAddress.Key), 0, eligible.Length - 1)], entryAddress.Key), false);
+                var chosen = eligible[AddressRandom.IntInclusive(state.Seed,
+                    RandomAddress.For("card identity").With(entryAddress.Key), 0, eligible.Length - 1)];
+                DecisionTrace.Record("card-slot", () => new
+                {
+                    entry = entryAddress.Key,
+                    requested = requestedRarity.ToString(),
+                    rarity = rarity.ToString(),
+                    eligible = eligible.Select(c => c.Id.Entry),
+                    identity = chosen.Id.Entry
+                });
+                Add(CardGeneration.Create(player, chosen, entryAddress.Key), false);
                 if (randomTriple && rareSlots.Count > 0 && slot == 0)
                     CardOffers.Info(cards[^1].Card).RareOrder = 0;
             }
@@ -172,9 +181,15 @@ internal static class CardRewards
                         rarity = rarity == CardRarity.Common ? CardRarity.Uncommon : rarity == CardRarity.Uncommon ? CardRarity.Rare : CardRarity.Common;
                     DecisionTrace.Record("individual-card-rarity", () => new
                     {
-                        source = options.Source.ToString(), slot, address = counter?.Key, before,
+                        source = options.Source.ToString(),
+                        slot,
+                        address = counter?.Key,
+                        before,
                         after = counter == null ? (long?)null : state.Random.Position(counter),
-                        roll, rareChance = rare, original = original.ToString(), rarity = rarity.ToString(),
+                        roll,
+                        rareChance = rare,
+                        original = original.ToString(),
+                        rarity = rarity.ToString(),
                         available = rarities.Select(r => r.ToString())
                     });
                 }
@@ -189,7 +204,13 @@ internal static class CardRewards
                     var colorless = roll < chance;
                     DecisionTrace.Record("rug-color", () => new
                     {
-                        address = color.Key, before, after = state.Random.Position(color), slot, roll, chance, colorless
+                        address = color.Key,
+                        before,
+                        after = state.Random.Position(color),
+                        slot,
+                        roll,
+                        chance,
+                        colorless
                     });
                     var full = options.CardPools.SelectMany(p => p.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint))
                         .Where(c => c.Rarity == rarity && c.Type == CardType.Power && c.IsAllowedInRun(player.RunState) && c.Pool.IsColorless == colorless);

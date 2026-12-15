@@ -105,8 +105,14 @@ internal static class PotionEffects
         state.Comparison.RecordStep(run.TotalFloor, counter, ordinal, random.Position(counter), action, reason);
         DecisionTrace.Record("potion-effect", () => new
         {
-            type, action, reason, address = counter.Key, before = ordinal, after = random.Position(counter),
-            exemptionsBefore = exemptions, exemptionsAfter = random.Position(granted) - random.Position(consumed)
+            type,
+            action,
+            reason,
+            address = counter.Key,
+            before = ordinal,
+            after = random.Position(counter),
+            exemptionsBefore = exemptions,
+            exemptionsAfter = random.Position(granted) - random.Position(consumed)
         });
         return ordinal;
     }
@@ -194,7 +200,11 @@ internal static class PotionEffects
                     state.Comparison.RecordStep(run.TotalFloor, granted, before, before + 1, "grant", type);
                     DecisionTrace.Record("cauldron-exemption", () => new
                     {
-                        type, action = "grant", address = granted.Key, before, after = before + 1,
+                        type,
+                        action = "grant",
+                        address = granted.Key,
+                        before,
+                        after = before + 1,
                         available = before + 1 - random.Position(RandomAddress.For("Cauldron exemption consumed", type))
                     });
                 }
@@ -222,7 +232,12 @@ internal static class PotionEffects
                     state.Comparison.RecordStep(run.TotalFloor, consumed, before, granted, "expire", id);
                     DecisionTrace.Record("cauldron-exemption", () => new
                     {
-                        type = id, action = "expire", address = consumed.Key, before, after = granted, available = 0
+                        type = id,
+                        action = "expire",
+                        address = consumed.Key,
+                        before,
+                        after = granted,
+                        available = 0
                     });
                 }
             }
