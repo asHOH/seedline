@@ -1835,6 +1835,8 @@ public static partial class Probe
         await WaitForComparison(screen);
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
         var icon = (TextureButton)At("HpTrend");
+        var defeated = picks.Single(p => p.Name == "LeftRun").Selected;
+        Color HpText(string name) => At(name).GetThemeColor("font_color");
         var firstAct = At("RouteAct0");
         var lastRoom = At("Map0_0_16").GetGlobalRect();
         Check(icon.GetParent() == firstAct && icon.GlobalPosition.X > lastRoom.End.X &&
@@ -1860,6 +1862,8 @@ public static partial class Probe
             ((Label)At("HpValue0_2_14")).Text == "0" && ((Label)At("HpValue1_2_15")).Text == "45",
             "lines cover all visits, labeling only initial and changed HP through defeat and the extra boss");
         var points = lines.Single(t => t.Name == "HpLine0_0").Points;
+        Check(lines.All(l => l.Material == null) && HpText("HpValue0_2_14") == new Color("ffcd59"),
+            "paired runs keep ownership colors even at zero HP");
         Check(points[1].Y < points[2].Y && points[2].Y == points[3].Y && points[2].Y > lines.Single(t => t.Name == "HpLine1_0").Points[2].Y &&
             Math.Abs(points[^1].X + firstAct.GlobalPosition.X - lastRoom.GetCenter().X) < 5,
             "both runs share a scale, preserve flat rooms and align to the route");
@@ -1870,6 +1874,23 @@ public static partial class Probe
             Shown("HpRoom1_2_14") && Shown("HpRoom1_2_15") && !Shown("HpRoom0_2_15") &&
             Shown("HpRoom0_0_0") && !Shown("HpRoom1_0_0") && Shown("HpRoom0_0_3"),
             "miniatures use route icons, merge matching points, show unchanged rooms and stop at defeat");
+        var gold = At("HpRoom0_0_1");
+        var blue = At("HpRoom1_0_1");
+        Check(gold.Material != null && gold.Material == blue.Material && gold.SelfModulate == new Color("ffcd59") &&
+            blue.SelfModulate == new Color("6bd5ff") && gold.GlobalPosition.X == blue.GlobalPosition.X &&
+            gold.GetGlobalRect().End.Y <= blue.GlobalPosition.Y &&
+            Math.Abs(At("HpValue0_0_1").GetGlobalRect().GetCenter().Y - blue.GlobalPosition.Y) < 1,
+            "independent fights stack gold above blue at equal HP with their common value centered");
+        var goldElite = At("HpRoom0_0_6");
+        var blueElite = At("HpRoom1_0_11");
+        Check(goldElite.Material is ShaderMaterial eliteInk && eliteInk.GetShaderParameter("elite").AsBool() &&
+            blueElite.Material == eliteInk && goldElite.SelfModulate == gold.SelfModulate &&
+            blueElite.SelfModulate == blue.SelfModulate && eliteInk != gold.Material,
+            "both independent elite colors use the high-contrast face shading");
+        Check(At("HpRoom1_0_2").GetGlobalRect().End.Y <= At("HpRoom0_0_2").GlobalPosition.Y &&
+            At("HpRoom1_0_2").GlobalPosition.X == At("HpRoom0_0_2").GlobalPosition.X &&
+            At("HpRoom1_0_2").SelfModulate == blue.SelfModulate && At("HpRoom0_2_14").Material == null &&
+            At("HpRoom1_2_14").Material == null, "higher HP goes above lower HP and the shared boss keeps its native colors on both lines");
         foreach (var down in new[] { true, false })
         {
             var center = icon.GetGlobalRect().GetCenter();
@@ -1903,6 +1924,28 @@ public static partial class Probe
         await Screenshot("hp-trend-chart-single");
         Check(Shown("HpChart0") && !Shown("HpValue1_0_0") && ((Label)At("HpValue0_2_15")).Text == "45",
             "solo chart uses the selected run only");
+        var soloIcons = Descendants(screen).OfType<TextureRect>().Where(t => t.Name.ToString().StartsWith("HpRoom")).ToArray();
+        Check(soloIcons.Length == 49 && soloIcons.All(t => t.Material == null && t.SelfModulate.R == 1 &&
+            t.SelfModulate.G == 1 && t.SelfModulate.B == 1), "solo inspection preserves the original colors of every room icon");
+        Move(new(20, 20));
+        picks.Single(p => p.Name == "LeftRun").Choose(defeated);
+        await WaitForComparison(screen);
+        Move(At("HpTrend").GetGlobalRect().GetCenter());
+        await Screenshot("hp-trend-low");
+        var red = new Color("ff4545");
+        var safe = new Color("ffcd59");
+        Check(HpText("HpValue0_0_6") == safe && HpText("HpValue0_0_7").IsEqualApprox(red.Lerp(safe, .75f)) &&
+            HpText("HpValue0_0_8") == safe && HpText("HpValue0_2_14") == red,
+            "solo HP text fades from gold at 22 to orange at 15, returns to gold at 39 and reaches red at zero");
+        Line2D SoloLine(int act) => (Line2D)screen.FindChild($"HpLine0_{act}", true, false)!;
+        Check(SoloLine(0).Material is ShaderMaterial && SoloLine(1).Material == null &&
+            SoloLine(2).Material is ShaderMaterial, "only solo acts that drop below 20 HP use the line fade");
+        var finalDrop = SoloLine(2);
+        var fade = ((ShaderMaterial)finalDrop.Material).GetShaderParameter("fade_y").AsVector2();
+        var zeroY = finalDrop.Points[^1].Y;
+        var thresholdY = Mathf.Lerp(zeroY, finalDrop.Points[^2].Y, 20f / 63);
+        Check(fade.IsEqualApprox(new Vector2(thresholdY, zeroY)),
+            "the final 63-to-zero segment starts fading at 20 HP and reaches red at zero");
     }
 
     private static async Task DoubleBoss(Control screen, string[] files)
@@ -1966,6 +2009,10 @@ public static partial class Probe
         var trend = nodes.Single(t => t.Name == "HpTrend");
         Move(trend.GetGlobalRect().GetCenter());
         await Screenshot("hp-chart-shared");
+        Control RoomMarker(int slot) => (Control)screen.FindChild($"HpRoom0_0_{slot}", true, false)!;
+        Check(new[] { 3, 7, 9 }.All(i => RoomMarker(i).Material != null && RoomMarker(i).SelfModulate == Colors.White) &&
+            RoomMarker(1).Material == null && RoomMarker(5).Material == null,
+            "shared question marks, resolved unknown fights and chests use white while monsters and campfires retain their artwork");
         var sharedPath = ((Line2D)screen.FindChild("HpLine0_0", true, false)!).Points;
         var sharedIcon = (TextureRect)screen.FindChild("HpRoom0_0_3", true, false)!;
         Check(sharedPath[^1].Y - sharedPath[3].Y > sharedIcon.Size.Y &&
