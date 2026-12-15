@@ -264,6 +264,30 @@ public static partial class Checks
             root => root["modifiers"] = null,
             root => root["modifiers"] = new JsonArray((JsonNode?)null),
             root => root["modifiers"] = new JsonArray(new JsonObject { ["id"] = null }),
+            root => root["num_reloads"] = int.MaxValue,
+            root => root["num_reloads"] = -1,
+            root => root["visited_map_coords"] = null,
+            root => root["events_seen"] = null,
+            root => root["map_point_history"] = null,
+            root => root["map_point_history"] = new JsonArray((JsonNode?)null),
+            root => root["map_point_history"] = new JsonArray(new JsonArray((JsonNode?)null)),
+            root => root["rng"]!["rngs"] = null,
+            root => root["acts"]![0]!["rooms"] = null,
+            root => root["acts"]![0]!["rooms"]!["event_ids"] = null,
+            root => root["shared_relic_grab_bag"]!["relic_id_lists"]!["common"] = null,
+            root => root["players"]![0]!["relic_grab_bag"]!["relic_id_lists"]!["common"] = null,
+            root => root["players"]![0]!["unlock_state"]!["encounters_seen"] = null,
+            root => root["players"]![0]!["unlock_state"]!["unlocked_epochs"] = null,
+            root => root["players"]![0]!["character_id"] = null,
+            root => root["players"]![0]!["rng"] = null,
+            root => root["players"]![0]!["odds"] = null,
+            root => root["players"]![0]!["discovered_cards"] = null,
+            root => root["players"]![0]!["deck"] = null,
+            root => root["players"]![0]!["deck"]![0] = null,
+            root => root["players"]![0]!["deck"]![0]!["id"] = null,
+            root => root["players"]![0]!["relics"] = null,
+            root => root["players"]![0]!["relics"]![0] = null,
+            root => root["players"]![0]!["potions"] = new JsonArray((JsonNode?)null),
             root => root["rng"] = null,
             root => root["players"] = new JsonArray((JsonNode?)null),
             root => root["acts"] = null,
@@ -285,6 +309,11 @@ public static partial class Checks
             Assert(result.Status == ReadSaveStatus.ValidationFailed && store.ReadFile(path) == invalid && store.ReadFile(path + ".backup") == json,
                 $"reject incompatible/missing state without fallback or modification ({passed.Count})");
         }
+        var unlocked = JsonNode.Parse(json)!;
+        unlocked["players"]![0]!["unlock_state"] = null;
+        var all = RunState.FromSerializable(RunCheckpoints.Decode(unlocked.ToJsonString(), schema));
+        Assert(all.Players[0].UnlockState == UnlockState.all, "absent unlock state retains the fully unlocked default");
+
         foreach (var compatibleBuild in new[] { gameVersion + "/another-commit", patchBuild,
             new SemanticVersion(gameVersion.Major, gameVersion.Minor, Math.Max(0, gameVersion.Patch - 1),
                 prerelease: gameVersion.Prerelease) + "/older-patch" })

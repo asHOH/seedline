@@ -252,9 +252,12 @@ internal static class CardOccurrences
         foreach (var player in save.Players)
         {
             var stored = player.Relics.Where(r => r.Id?.Entry == "PAELS_TOOTH")
-                .SelectMany(r => r.Props?.cardArrays?.SelectMany(p => p.value) ?? []);
+                .SelectMany(r => r.Props?.cardArrays?.SelectMany(p => p.value ??
+                    throw new InvalidDataException("Missing stored cards.")) ?? []);
             foreach (var card in player.Deck.Concat(stored))
             {
+                if (card?.Id == null)
+                    throw new InvalidDataException("Missing permanent card or card ID.");
                 var properties = card.Props?.strings?.Where(p => p.name == SavedName).ToArray();
                 if (properties == null || properties.Length != 1 || !addresses.Add(Read(properties[0].value).Address))
                     throw new InvalidDataException("Missing or duplicate permanent card occurrence. Save preserved.");

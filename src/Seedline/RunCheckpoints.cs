@@ -281,17 +281,40 @@ internal static class RunCheckpoints
             throw new InvalidDataException("Checkpoint players is missing or contains null entries.");
         if (save.Modifiers == null || save.Modifiers.Any(modifier => modifier?.Id == null))
             throw new InvalidDataException("Checkpoint modifiers is missing or contains entries without an ID.");
-        if (save.Acts == null || save.Acts.Any(act => act == null))
-            throw new InvalidDataException("Checkpoint acts is missing or contains null entries.");
+        if (save.Acts == null || save.Acts.Any(act => act?.Id == null ||
+            act.SerializableRooms is not { EventIds: not null, NormalEncounterIds: not null, EliteEncounterIds: not null }))
+            throw new InvalidDataException("Checkpoint acts or room lists are incomplete.");
         if (save.SerializableOdds == null)
             throw new InvalidDataException("Checkpoint odds is missing.");
-        if (save.SerializableSharedRelicGrabBag == null)
-            throw new InvalidDataException("Checkpoint shared_relic_grab_bag is missing.");
+        if (save.SerializableSharedRelicGrabBag?.RelicIdLists == null || save.SerializableSharedRelicGrabBag.RelicIdLists.ContainsValue(null!))
+            throw new InvalidDataException("Incomplete shared relic grab bag.");
         if (save.ExtraFields == null)
             throw new InvalidDataException("Checkpoint extra_fields is missing.");
         if (save.CurrentActIndex < 0 || save.CurrentActIndex >= save.Acts.Count)
             throw new InvalidDataException($"Checkpoint current_act_index out of range: actual={save.CurrentActIndex}, act_count={save.Acts.Count}.");
         CheckScope(save.GameMode, save.Players.Count);
+        // RunState.FromSerializable consumes these before SetUpSavedSingleplayer can reject a bad save.
+        if (save.NumReloads is < 0 or int.MaxValue)
+            throw new InvalidDataException("Checkpoint reload count cannot be incremented.");
+        if (save.VisitedMapCoords == null || save.EventsSeen == null || save.MapPointHistory == null ||
+            save.MapPointHistory.Any(act => act == null || act.Any(point => point == null)))
+            throw new InvalidDataException("Incomplete checkpoint route.");
+        if (save.SerializableRng.Rngs == null || save.SerializableRng.Rngs.ContainsValue(null!))
+            throw new InvalidDataException("Incomplete checkpoint RNG state.");
+        var player = save.Players[0];
+        if (player.CharacterId == null || player.Rng?.Rngs == null || player.Rng.Rngs.ContainsValue(null!) ||
+            player.Odds == null || player.ExtraFields == null ||
+            player.RelicGrabBag?.RelicIdLists == null || player.RelicGrabBag.RelicIdLists.ContainsValue(null!))
+            throw new InvalidDataException("Incomplete checkpoint player state.");
+        // A missing unlock state means fully unlocked. Only a present state requires both lists.
+        if (player.UnlockState is { EncountersSeen: null } or { UnlockedEpochs: null })
+            throw new InvalidDataException("Incomplete checkpoint unlock state.");
+        if (player.DiscoveredCards == null || player.DiscoveredEnemies == null || player.DiscoveredEpochs == null ||
+            player.DiscoveredPotions == null || player.DiscoveredRelics == null)
+            throw new InvalidDataException("Incomplete checkpoint player discoveries.");
+        if (player.Deck == null || player.Relics == null || player.Relics.Any(r => r?.Id == null) ||
+            player.Potions == null || player.Potions.Any(p => p?.Id == null))
+            throw new InvalidDataException("Incomplete checkpoint inventory.");
         CardOccurrences.Validate(save);
     }
 
