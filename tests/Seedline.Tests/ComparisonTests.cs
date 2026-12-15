@@ -155,9 +155,9 @@ public sealed class ComparisonTests
         snapshot.RecordTraceCutoff(first, 42);
         Assert.Null(run.Records["trace_path"]);
         var resumed = Read(snapshot.ToJson());
-        resumed.RecordTraceCutoff(second, 3);
+        resumed.RecordTraceCutoff(second, 3, 2);
         var history = Read(resumed.ToJson()).ToHistory(Guid.NewGuid(), 1);
-        Assert.Equal($"[[\"{first}\",42],[\"{second}\",3]]", history["trace_path"]!.ToJsonString());
+        Assert.Equal($"[[\"{first}\",42],[\"{second}\",3,2]]", history["trace_path"]!.ToJsonString());
         Assert.Single(snapshot.Records["trace_path"]!.AsArray());
     }
 
@@ -244,6 +244,7 @@ public sealed class ComparisonTests
     [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[[[["MONSTER.A"],1]]]]}]""")]
     [InlineData("potion_drops", "null")]
     [InlineData("trace_path", "[]")]
+    [InlineData("trace_path", "[[\"00000000-0000-0000-0000-000000000001\",4,5]]")]
     [InlineData("sequence_steps", "[]")]
     [InlineData("sequence_steps", """[[1,"invalid",0,1,"reject","CLAM_ROLL"]]""")]
     [InlineData("sequence_steps", """[[1,"[\"dish selection\"]",2,1,"accept","CAVIAR"]]""")]

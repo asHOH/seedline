@@ -10,7 +10,16 @@ using MegaCrit.Sts2.Core.Saves;
 
 namespace Seedline;
 
-internal sealed record TraceAttempt(Guid Id, int Reload, int? Floor, string? Checkpoint);
+internal sealed record TraceAttempt(Guid Id, int Reload, int? Floor, string? Checkpoint)
+{
+    // Projected once per record under the recorder lock, including delayed checkpoint writes.
+    internal long Count { get; private set; }
+    internal TraceAttempt ForRecord()
+    {
+        Count++;
+        return this;
+    }
+}
 
 internal sealed record CheckpointState(Guid RunId, string Seed, RandomState Random, JsonObject? Ritsu = null)
 {
@@ -68,7 +77,7 @@ internal static class RunCheckpoints
                 CheckLiveScope(run);
                 var snapshot = state.Copy(copyRitsu: false) with { Ritsu = RitsuBridge.Capture(run) };
                 if (state.Attempt is { } attempt)
-                    snapshot.Comparison.RecordTraceCutoff(attempt.Id, DecisionTrace.Sequence);
+                    DecisionTrace.Capture(snapshot.Comparison, attempt);
                 snapshot.Comparison.CheckpointMilliseconds = milliseconds;
                 snapshots.Add(save, snapshot);
                 DecisionTrace.Record("checkpoint-capture", () => new { run = state.RunId, seed = state.Seed, floor = run.TotalFloor, reloads = save.NumReloads, boundary = TraceBoundary(save) },

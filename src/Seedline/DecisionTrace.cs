@@ -18,7 +18,12 @@ internal static class DecisionTrace
         recorder = new(directory, failed);
     }
 
-    internal static long Sequence => Interlocked.Read(ref sequence);
+    internal static void Capture(ComparisonState snapshot, TraceAttempt attempt)
+    {
+        if (recorder is not { } writer) return;
+        lock (writer.Gate)
+            snapshot.RecordTraceCutoff(attempt.Id, sequence, writer.Stopped ? null : attempt.Count);
+    }
 
     internal static void Record(string kind, Func<object> data, Func<object>? owner = null) => recorder?.Write(() => new
     {
@@ -37,13 +42,14 @@ internal sealed class DecisionRecorder(Func<string> directory, Action<Exception>
 {
     private static readonly JsonSerializerOptions options = new() { NumberHandling = JsonNumberHandling.WriteAsString };
     private static readonly Regex steamLikeNumber = new(@"\b76561\d{12}\b", RegexOptions.CultureInvariant);
-    private readonly object gate = new();
+    internal object Gate { get; } = new();
+    internal bool Stopped => stopped;
     private FileStream? stream;
     private bool stopped;
 
     internal void Write(Func<object> record)
     {
-        lock (gate)
+        lock (Gate)
         {
             if (stopped)
                 return;
@@ -94,7 +100,7 @@ internal sealed class DecisionRecorder(Func<string> directory, Action<Exception>
 
     public void Dispose()
     {
-        lock (gate)
+        lock (Gate)
         {
             stopped = true;
             stream?.Dispose();

@@ -34,6 +34,7 @@ internal static class Analysis
         yield return $"Seed {a.Seed} · {a.Character}";
         yield return Summary("Left", a);
         yield return Summary("Right", b);
+        foreach (var line in a.Coverage("Left").Concat(b.Coverage("Right"))) yield return line;
         foreach (var warning in report.Warnings) yield return warning;
         if (Incompatibility(a, b) is string conflict)
         {

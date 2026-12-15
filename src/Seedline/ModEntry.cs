@@ -32,7 +32,7 @@ public static class ModEntry
             build = GameBuild,
             version = TraceVersion,
             run = state?.RunId,
-            attempt = state?.Attempt,
+            attempt = state?.Attempt?.ForRecord(),
             seed = run?.Rng.StringSeed,
             act = run?.CurrentActIndex + 1,
             floor = run?.TotalFloor,

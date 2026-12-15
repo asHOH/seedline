@@ -350,7 +350,8 @@ public static partial class Checks
                 var next = SaveManager.Instance.LoadRunSave().SaveData!;
                 var boundary = LastDecisionRecord("checkpoint-written")["data"]!["boundary"]!;
                 Assert((string?)boundary["checkpoint"] == "entry" && (string?)boundary["floor"] == "2" &&
-                    (string?)boundary["cutoff"]![0] == (string?)attempt["Id"],
+                    (string?)boundary["cutoff"]![0] == (string?)attempt["Id"] &&
+                    long.Parse(boundary["cutoff"]![2]!.ToString()) > 0,
                     "an entry write identifies the upcoming floor and saved attempt, not the previous victory");
                 var nextBelts = RunCheckpoints.Require(next).Comparison.ToJson()["potion_belts"]!.AsArray();
                 Assert(nextBelts.Count == 2 && nextBelts[1]!.ToJsonString() == """[2,"entry"]""",

@@ -181,8 +181,12 @@ internal sealed class ComparisonState
         losses.Add(new JsonArray(cause, (long)amount));
     }
 
-    internal void RecordTraceCutoff(Guid attempt, long sequence) =>
-        (data["trace_path"] ??= new JsonArray()).AsArray().Add(new JsonArray(attempt.ToString(), sequence));
+    internal void RecordTraceCutoff(Guid attempt, long sequence, long? count = null)
+    {
+        var row = new JsonArray(attempt.ToString(), sequence);
+        if (count.HasValue) row.Add(count.Value);
+        (data["trace_path"] ??= new JsonArray()).AsArray().Add(row);
+    }
 
     internal void RecordReload(int floor, string checkpoint)
     {
@@ -356,8 +360,9 @@ internal sealed class ComparisonState
                 if (path is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected trace cutoffs.");
                 var ids = new HashSet<Guid>();
                 foreach (var row in rows)
-                    if (row is not JsonArray { Count: 2 } || !Guid.TryParse(row[0]!.GetValue<string>(), out var id) ||
-                        !ids.Add(id) || row[1]!.GetValue<long>() < 0)
+                    if (row is not JsonArray { Count: 2 or 3 } cutoff || !Guid.TryParse(row[0]!.GetValue<string>(), out var id) ||
+                        !ids.Add(id) || row[1]!.GetValue<long>() < 0 ||
+                        cutoff.Count == 3 && (row[2]!.GetValue<long>() < 0 || row[2]!.GetValue<long>() > row[1]!.GetValue<long>()))
                         throw new InvalidDataException("Invalid trace cutoff.");
             }
             if (root.TryGetPropertyValue("reload_locations", out var reloads))

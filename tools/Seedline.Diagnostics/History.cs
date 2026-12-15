@@ -31,7 +31,32 @@ internal sealed class History(JsonObject root)
     internal List<JsonArray> Steps { get; } = [];
     internal List<JsonArray> Rejections { get; } = [];
     internal Dictionary<int, List<JsonObject>> Evidence { get; } = [];
-    private readonly Dictionary<Guid, long> cutoffs = [];
+    private sealed record Cutoff(long Last, long? Expected)
+    {
+        internal Dictionary<long, JsonObject?> Seen { get; } = [];
+        internal bool Duplicate { get; set; }
+        internal bool HasStart { get; set; }
+    }
+
+    private readonly Dictionary<Guid, Cutoff> cutoffs = [];
+    private readonly HashSet<JsonObject> conflicts = [];
+    internal IEnumerable<string> Coverage(string side)
+    {
+        var unknown = cutoffs.Count == 0 || Reloads != cutoffs.Count - 1;
+        foreach (var (id, cutoff) in cutoffs)
+        {
+            if (cutoff.Expected is not > 0) unknown = true;
+            if (cutoff.Expected is long expected && cutoff.Seen.Count != expected)
+                yield return $"{side} incomplete trace — attempt {id} retained {cutoff.Seen.Count} of {expected} expected records.";
+            else if (!cutoff.HasStart)
+                yield return $"{side} trace — no start or restore record retained for attempt {id}.";
+            if (cutoff.Duplicate)
+                yield return $"{side} trace — duplicate sequence in attempt {id}.";
+        }
+        if (unknown) yield return $"{side} trace coverage unknown — no reliable count for every attempt.";
+        else if (cutoffs.Values.All(x => x.HasStart && !x.Duplicate && x.Seen.Count == x.Expected))
+            yield return $"{side} trace — all {Retained} expected records retained.";
+    }
     internal int OutsidePath { get; private set; }
     internal int Unknown { get; private set; }
     internal int Retained { get; private set; }
@@ -60,9 +85,13 @@ internal sealed class History(JsonObject root)
             at is JsonArray { Count: 3 } pos && locations.TryGetValue(((int?)pos[0] ?? -1, (int?)pos[1] ?? -1, (int?)pos[2] ?? -1), out var location)
                 ? location : throw new InvalidDataException("Invalid room location.");
 
-        foreach (var row in Rows("trace_path", 2))
-            if (GuidOf(row[0]) is not Guid id || Number(row[1]) is not long n || n < 0 || !cutoffs.TryAdd(id, n))
+        foreach (var row in Rows("trace_path", 2, 3))
+        {
+            var expected = row.Count == 3 ? Number(row[2]) : null;
+            if (GuidOf(row[0]) is not Guid id || Number(row[1]) is not long n || n < 0 ||
+                row.Count == 3 && (expected == null || expected < 0 || expected > n) || !cutoffs.TryAdd(id, new(n, expected)))
                 throw new InvalidDataException("Invalid trace cutoff.");
+        }
         foreach (var row in Rows("potion_drops", 3))
         {
             var location = Locate(row[0]);
@@ -86,11 +115,11 @@ internal sealed class History(JsonObject root)
         }
     }
 
-    private IEnumerable<JsonArray> Rows(string key, int size)
+    private IEnumerable<JsonArray> Rows(string key, int size, int? alternate = null)
     {
         if (Records?[key] == null) yield break;
         foreach (var node in Records[key]!.AsArray())
-            yield return node is JsonArray row && row.Count == size ? row : throw new InvalidDataException($"Invalid {key}.");
+            yield return node is JsonArray row && (row.Count == size || row.Count == alternate) ? row : throw new InvalidDataException($"Invalid {key}.");
     }
 
     private static bool KnownEntry(string key)
@@ -115,10 +144,19 @@ internal sealed class History(JsonObject root)
 
     internal void Observe(JsonObject record, JsonObject context, JsonObject data, bool shared)
     {
+        var relevant = record["kind"]?.ToString() is "potion-drop" or "identity-draw" or "potion-generation" or "card-reward" or "card-slot" or "shop-card";
         if (context["attempt"] is JsonObject attempt && GuidOf(attempt["Id"]) is Guid id &&
-            Number(record["sequence"]) is long sequence && cutoffs.TryGetValue(id, out var last))
+            Number(record["sequence"]) is long sequence && sequence > 0 && cutoffs.TryGetValue(id, out var cutoff))
         {
-            if (sequence > last) { OutsidePath++; return; }
+            if (sequence > cutoff.Last) { OutsidePath++; return; }
+            if (!cutoff.Seen.TryAdd(sequence, relevant ? record : null))
+            {
+                cutoff.Duplicate = true;
+                if (cutoff.Seen[sequence] is { } prior && !JsonNode.DeepEquals(prior, record))
+                    conflicts.Add(prior);
+                return;
+            }
+            if (record["kind"]?.ToString() is "run-start" or "checkpoint-restore") cutoff.HasStart = true;
         }
         else if (shared || context["attempt"] != null || Reloads != 0 || cutoffs.Count != 0)
         {
@@ -127,13 +165,13 @@ internal sealed class History(JsonObject root)
         }
         Retained++;
         if (Number(context["floor"] ?? data["floor"]) is not long floor || floor < 1 || floor > Rooms.Count) return;
-        if (record["kind"]?.ToString() is not ("potion-drop" or "identity-draw" or "potion-generation" or "card-reward" or "card-slot" or "shop-card")) return;
+        if (!relevant) return;
         if (!Evidence.TryGetValue((int)floor, out var list)) Evidence[(int)floor] = list = [];
         list.Add(record);
     }
 
     internal IEnumerable<JsonObject> At(int floor, string kind) =>
-        (Evidence.GetValueOrDefault(floor) ?? []).Where(r => r["kind"]?.ToString() == kind)
+        (Evidence.GetValueOrDefault(floor) ?? []).Where(r => !conflicts.Contains(r) && r["kind"]?.ToString() == kind)
             .Select(r => r["data"]!.AsObject()).Where(d => (bool?)d["preview"] != true);
 
     internal string Room(int floor) => string.Join(" / ", Rooms[floor - 1]);

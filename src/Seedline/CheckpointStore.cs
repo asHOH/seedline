@@ -32,7 +32,7 @@ internal static class CheckpointStore
             else
                 await store.WriteFileAsync(path, bytes);
             DecisionTrace.Record("checkpoint-written", () => new { reloads, boundary },
-                () => new { run = state.RunId, seed = state.Seed, attempt, floor, build = ModEntry.GameBuild, version = ModEntry.TraceVersion });
+                () => new { run = state.RunId, seed = state.Seed, attempt = attempt?.ForRecord(), floor, build = ModEntry.GameBuild, version = ModEntry.TraceVersion });
             stage = "saved callback (write completed)";
             saved?.Invoke();
         }

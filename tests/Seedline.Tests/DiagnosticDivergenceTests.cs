@@ -198,6 +198,32 @@ public sealed class DiagnosticDivergenceTests : IDisposable
     }
 
     [Fact]
+    public void CoverageCountsOnlyDistinctRecordsOnEachAttemptThroughTheCutoff()
+    {
+        var first = Guid.NewGuid();
+        var retry = Guid.NewGuid();
+        Records(a)["reloads"] = 1;
+        Records(a)["trace_path"] = JsonSerializer.SerializeToNode(new object[][] { [first, 100, 2], [retry, 4, 1] });
+        var start = Line(leftId, "run-start", new { }, first, 8);
+        var end = Line(leftId, "potion-drop", new { result = true }, first, 98);
+        var restored = Line(leftId, "checkpoint-restore", new { }, retry, 3);
+        var abandoned = Line(leftId, "room", new { }, first, 101);
+        var full = Describe(Pair(start, end, abandoned, restored));
+        Assert.Contains("Left trace — all 3 expected records retained", full);
+        Assert.Contains("Right trace coverage unknown", full);
+        var duplicate = Pair(end, end, abandoned, restored);
+        Assert.Equal(2, duplicate.Left.Retained);
+        Assert.Single(duplicate.Left.At(2, "potion-drop"));
+        var conflict = Line(leftId, "potion-drop", new { result = false }, first, 98);
+        Assert.Empty(Pair(end, conflict).Left.At(2, "potion-drop"));
+        var partial = Describe(duplicate);
+        Assert.Contains("retained 1 of 2 expected records", partial);
+        Assert.Contains("duplicate sequence", partial);
+        Assert.DoesNotContain("all 3 expected", partial);
+        Assert.Contains("retained 0 of 1 expected records", Describe(Pair(start, end)));
+    }
+
+    [Fact]
     public void SharedRunUsesOnlyTheSavedPrefixAndRetryForEachBranch()
     {
         var first = Guid.NewGuid();
