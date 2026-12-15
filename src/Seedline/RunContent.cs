@@ -6,6 +6,7 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
@@ -16,6 +17,7 @@ using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
 using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
 using MegaCrit.Sts2.addons.mega_text;
 
@@ -73,7 +75,7 @@ internal static class RunContent
         return string.Join("\n\n", groups);
     }
 
-    internal static NGenericPopup Notice(string missing)
+    internal static NVerticalPopup Notice(string missing, Action<bool> proceed)
     {
         var popup = NGenericPopup.Create() ?? throw new InvalidOperationException("Seedline notice could not be created.");
         NModalContainer.Instance!.Add(popup);
@@ -84,13 +86,25 @@ internal static class RunContent
         body.AutoSizeEnabled = false;
         body.ScrollActive = true;
         body.Call("SetFontSize", 24);
+        // Keep the opt-out visible above the buttons even when the list scrolls.
+        var hideNotice = new LabeledTickbox { Name = "DontShowAgain", AccessibilityName = NoticeText.Get("DontShowAgain") };
+        panel.AddChild(hideNotice);
+        hideNotice.IsTicked = false;
+        hideNotice.Size = hideNotice.GetCombinedMinimumSize();
+        var rowHeight = hideNotice.Size.Y + 32;
+        body.OffsetBottom -= rowHeight;
+        hideNotice.Position = new((panel.Size.X - hideNotice.Size.X) / 2, body.GetRect().End.Y + 16);
+
         body.FocusMode = Control.FocusModeEnum.All;
         panel.YesButton.FocusMode = Control.FocusModeEnum.All;
         panel.NoButton.FocusMode = Control.FocusModeEnum.All;
-        panel.YesButton.FocusNeighborTop = body.GetPath();
-        panel.NoButton.FocusNeighborTop = body.GetPath();
-        body.FocusNeighborBottom = panel.YesButton.GetPath();
-        return popup;
+        panel.YesButton.FocusNeighborTop = panel.NoButton.FocusNeighborTop = body.FocusNeighborBottom = hideNotice.GetPath();
+        hideNotice.FocusNeighborTop = body.GetPath();
+        hideNotice.FocusNeighborBottom = panel.YesButton.GetPath();
+        panel.InitYesButton(NProceedButton.ProceedLoc, _ => proceed(hideNotice.IsTicked));
+        panel.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { });
+        panel.YesButton.GrabFocus();
+        return panel;
     }
 }
 
@@ -136,13 +150,17 @@ internal static class ContentNoticePatch
             return false;
         if (accepted.TryGetValue(____lobby, out _))
             return true;
+        var storage = ModStorage.For(ModEntry.Id);
+        var preference = $"{UserDataPathProvider.GetProfileDir(SaveManager.Instance.CurrentProfileId)}/hide-content-notice.json";
+        if (storage.ReadText(preference) == "true")
+            return true;
         var missing = RunContent.Missing(UnlockState.FromSerializable(____lobby.LocalPlayer.unlockState));
         if (missing.Length == 0)
             return true;
-        var notice = RunContent.Notice(missing);
-        var buttons = notice.GetNode<NVerticalPopup>("VerticalPopup");
-        buttons.InitYesButton(NProceedButton.ProceedLoc, _ =>
+        RunContent.Notice(missing, hideNotice =>
         {
+            if (hideNotice)
+                storage.WriteText(preference, "true");
             accepted.AddOrUpdate(____lobby, new object());
             // Let the popup close before the game's tutorial prompt or transition opens.
             Callable.From(() =>
@@ -151,8 +169,6 @@ internal static class ContentNoticePatch
                     __originalMethod.Invoke(__instance, [null]);
             }).CallDeferred();
         });
-        buttons.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { });
-        buttons.YesButton.GrabFocus();
         return false;
     }
 }

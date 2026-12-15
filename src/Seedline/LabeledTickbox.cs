@@ -1,10 +1,11 @@
 using Godot;
 using Godot.NativeInterop;
+using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 
 namespace Seedline;
 
-internal sealed partial class RouteTickbox : NTickbox
+internal sealed partial class LabeledTickbox : NTickbox
 {
     private static readonly StringName notificationCallback = nameof(_Notification);
 
@@ -29,6 +30,14 @@ internal sealed partial class RouteTickbox : NTickbox
 
         ConnectSignals();
         Toggled += _ => QueueAccessibilityUpdate();
+    }
+
+    public override void _GuiInput(InputEvent inputEvent)
+    {
+        base._GuiInput(inputEvent);
+        // The popup also binds Select to Proceed through the unhandled-input hotkey manager.
+        if (inputEvent.IsAction(MegaInput.select))
+            AcceptEvent();
     }
 
     public override void _Notification(int what)

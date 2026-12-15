@@ -1,6 +1,7 @@
 {
   "Title": "Todo el contenido para esta partida",
   "Body": "Seedline usa todo el contenido desbloqueado para que las partidas con la misma semilla sean comparables.\n\nLos desbloqueos de tu perfil permanecen intactos.\n\nContenido adicional disponible:\n\n{0}",
+  "DontShowAgain": "No volver a mostrar",
   "Group": "{0}: {1}{2}",
   "More": " (+{0} más)",
   "ListSeparator": ", ",

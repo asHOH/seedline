@@ -13,6 +13,13 @@ public static partial class Probe
 {
     private static async Task OpenManualInspection(string? scenario)
     {
+        if (scenario == "content-notice")
+        {
+            // Open on a fresh profile before the comparison fixtures unlock everything.
+            await Delay(2.1);
+            await CheckContentNotice();
+            return;
+        }
         var saves = SaveManager.Instance;
         var fixtureNames = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',');
         var runs = scenario == "discovery-sparse"

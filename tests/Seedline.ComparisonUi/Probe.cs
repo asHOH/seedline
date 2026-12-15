@@ -218,6 +218,7 @@ public static partial class Probe
                 await CheckPortraitRetry(RunComparisonScreen.LoadInspectable(HistoryFile.Personal(Path.GetFileName(files[0])))!);
                 Write("passed"); Tree.Quit(); return;
             }
+            if (scenario == "content-notice") { await CheckContentNotice(); return; }
             if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
             if (scenario == "blocked-replay") { await CheckBlockedReplay(false); return; }
             if (scenario == "active-replay") { await CheckActiveReplay(false); return; }

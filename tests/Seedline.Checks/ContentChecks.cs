@@ -129,6 +129,11 @@ public static partial class Checks
         Assert(!ContentNoticePatch.Prefix(screen, lobby, method) &&
             ((Node)NModalContainer.Instance.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup") == panel,
             "repeated Start clicks keep one pending notice");
+        var hideNotice = panel.GetNode<NTickbox>("DontShowAgain");
+        Assert(!hideNotice.IsTicked && panel.YesButton.FocusNeighborTop == hideNotice.GetPath() &&
+            panel.NoButton.FocusNeighborTop == hideNotice.GetPath() && hideNotice.FocusNeighborBottom == panel.YesButton.GetPath(),
+            "the unchecked notice preference is reachable from both buttons");
+        hideNotice.ForceToggleTick();
         panel.NoButton.EmitSignal(NClickableControl.SignalName.Released, panel.NoButton);
         Assert(NModalContainer.Instance.OpenModal == null && contentProceedCount == 0 && !lobby.LocalPlayer.isReady,
             "Cancel closes the notice without starting or changing readiness");
@@ -138,6 +143,7 @@ public static partial class Checks
         Assert(!ContentNoticePatch.Prefix(screen, lobby, method), "Start after Cancel asks again");
         panel = ((Node)NModalContainer.Instance.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
         await NGame.Instance.ToSignal(NGame.Instance.GetTree(), SceneTree.SignalName.ProcessFrame);
+        Assert(!panel.GetNode<NTickbox>("DontShowAgain").IsTicked, "Cancel discards the checked preference");
         var description = panel.GetNode<MegaRichTextLabel>("Description");
         Assert(ModelDb.AllCharacters.All(character => description.Text.Contains(character.Title.GetFormattedText() + ":")) &&
             description.Text.Contains("Ancients:") &&
@@ -156,8 +162,21 @@ public static partial class Checks
         tutorialButtons.YesButton.EmitSignal(NClickableControl.SignalName.Released, tutorialButtons.YesButton);
         Assert(tutorialResumed && NModalContainer.Instance.OpenModal == null,
             "first-run tutorial callback can resume Start before its own modal closes");
-        screen.QueueFree();
+        var afterTutorial = JsonSerializationUtility.ToJson(SaveManager.Instance.Progress.ToSerializable());
         custom.Players.Add(lobby.LocalPlayer);
+        Assert(!ContentNoticePatch.Prefix(screen, custom, method), "unchecked Proceed keeps the notice for a new lobby");
+        panel = ((Node)NModalContainer.Instance.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
+        panel.GetNode<NTickbox>("DontShowAgain").ForceToggleTick();
+        panel.YesButton.EmitSignal(NClickableControl.SignalName.Released, panel.YesButton);
+        await NGame.Instance.ToSignal(NGame.Instance.GetTree(), SceneTree.SignalName.ProcessFrame);
+        var next = new StartRunLobby(GameMode.Dread, false, new NetSingleplayerGameService(), null!, 1);
+        next.Players.Add(lobby.LocalPlayer);
+        Assert(contentProceedCount == 2 && ContentNoticePatch.Prefix(screen, next, method) && NModalContainer.Instance.OpenModal == null,
+            "checked Proceed resumes once and skips the notice in a new lobby");
+        Assert((UnlockState)getUnlocks.Invoke(next, null)! == UnlockState.all &&
+            JsonSerializationUtility.ToJson(SaveManager.Instance.Progress.ToSerializable()) == afterTutorial,
+            "hiding the notice preserves full run unlocks and profile progress");
+        screen.QueueFree();
         custom.SetSeed("ACT1");
         custom.SetReady(true);
         Assert(launch.Starts.Single().Acts[0] is Overgrowth && !SaveManager.Instance.Progress.DiscoveredActs.Contains(ModelDb.GetId<Underdocks>()),
@@ -337,14 +356,14 @@ public static partial class Checks
                     continue;
                 locale.SetLanguage(language);
                 var missing = RunContent.Missing(UnlockState.none);
-                var popup = RunContent.Notice(missing);
-                var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
+                var panel = RunContent.Notice(missing, _ => { });
                 await NGame.Instance!.ToSignal(NGame.Instance.GetTree(), SceneTree.SignalName.ProcessFrame);
                 Assert(panel.GetNode<MegaLabel>("Header").Text == translation["Title"] &&
                     panel.GetNode<MegaRichTextLabel>("Description").Text == string.Format(locale.CultureInfo, translation["Body"], missing) &&
+                    panel.GetNode<Label>("DontShowAgain/Caption").Text == translation["DontShowAgain"] &&
                     missing.Contains(translation["Ancients"]) &&
                     new[] { 1, 2, 5, 12 }.All(count => NoticeText.Get("More", count) == string.Format(locale.CultureInfo, translation["More"], count)),
-                    $"{language}: notice title, body, headings and counts follow the selected locale");
+                    $"{language}: notice title, body, checkbox, headings and counts follow the selected locale");
                 Assert(RunContent.Missing(partial).Contains(ModelDb.Relic<WhittlingKnife>().Title.GetFormattedText()) &&
                     RunContent.Missing(UnlockState.all) == "",
                     $"{language}: content names use game translations and full unlocks still skip the notice");

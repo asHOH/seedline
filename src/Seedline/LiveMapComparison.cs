@@ -129,10 +129,10 @@ internal sealed partial class LiveMapComparison : Control
         var row = RunComparisonScreen.Row(4);
         row.Name = "PartnerRow";
         settings.AddChild(row);
-        var compare = new RouteTickbox { Name = "Compare", AccessibilityName = Comparison("Compare") };
+        var compare = new LabeledTickbox { Name = "Compare", AccessibilityName = Comparison("Compare") };
         row.AddChild(compare);
         compare.IsTicked = comparisonEnabled;
-        var ahead = new RouteTickbox { Name = "ShowAhead", AccessibilityName = Comparison("Full route") };
+        var ahead = new LabeledTickbox { Name = "ShowAhead", AccessibilityName = Comparison("Full route") };
         row.AddChild(ahead);
         ahead.IsTicked = showAhead;
         var picker = new RunPicker { Name = "PartnerPicker" };

@@ -35,7 +35,7 @@ Pass `-Scenario <name>` (and matching `-FixtureDir` when needed). [check-compari
 - **History comparison & solo:** `standard`, `localized` (`natural-drift/histories`, `-Language zhs`), `boots-compass`, `double-boss`, `millisecond-replay`, `observations`, `wide-hp` (expand the elite’s HP history), `entry-inventory`, `counter-pair`, `solo-*`, `run-years`, `build-warning`.
 - **Act maps:** `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers`.
 - **Live map & replay:** `replay-entry`, `live-map`, `live-landmarks`, `live-map-act2`, `live-route-colors`, `live-grant`, `live-shop`, `live-partner-*`, `blocked-replay`, `run-end-*`.
-- **Perf & other:** `discovery-*`, `large-profile`, `sweep`, `seeded-opt-out`.
+- **Perf & other:** `discovery-*`, `large-profile`, `sweep`, `seeded-opt-out`, `content-notice`.
 
 ### Comparison timing
 
