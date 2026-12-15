@@ -885,7 +885,46 @@ public static partial class Probe
                         .Any(l => l.GetParsedText().StartsWith(expected, StringComparison.Ordinal)), name + " shows card details");
                 }
                 await Hover(VisitNode(0, 0, 3), "shop-cards");
-                await CheckPanelCard("shop-card-tip", Local("Shop 1 · Slot 1", "第1家商店 第1位", "第1家商店 第1位"));
+                var shopPanel = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails/RoomPanel0");
+                var shelves = shopPanel.FindChild("ShopShelves", true, false);
+                var stockCards = Descendants(shelves).OfType<PanelContainer>()
+                    .Where(c => c.HasMeta("outcome") && Descendants(c).OfType<NCard>().Any()).ToArray();
+                Check(stockCards.Length == 7, "five character cards and two colorless cards on display");
+                NHoverTipSet? previousRow = null;
+                foreach (var (start, count) in new[] { (0, 5), (5, 2) })
+                {
+                    var row = stockCards.Skip(start).Take(count).ToArray();
+                    Move(row[0].GetGlobalRect().GetCenter());
+                    await Screenshot(start == 0 ? "shop-card-tip" : "shop-colorless-tip");
+                    var sharedTip = CardTips().Single();
+                    var tipPanel = sharedTip.GetNode("textHoverTipContainer").GetChild<Control>(0);
+                    var heading = string.Join(NoticeText.Comparison(", "), row.Select(c => Descendants(c).OfType<NCard>().Single().Model!.Title));
+                    var details = tipPanel.GetNode<RichTextLabel>("%Description").GetParsedText().Split('\n');
+                    Check(previousRow != sharedTip && tipPanel.GetNode<Label>("%Title").Text == heading &&
+                        details.Length == count + 1 && details[0] == NoticeText.Comparison("Source: {0}", NoticeText.Comparison("Shop {0}", 1)),
+                        $"shop row starting at {start + 1} has one named tip ({heading})");
+                    previousRow = sharedTip;
+                    for (int j = 0; j < count; j++)
+                    {
+                        int slot = start + j;
+                        var cardRect = row[j].GetGlobalRect();
+                        if (j > 0)
+                        {
+                            Move(new((row[j - 1].GetGlobalRect().End.X + cardRect.Position.X) / 2, cardRect.GetCenter().Y));
+                            await Delay(.1);
+                            Check(CardTips().SingleOrDefault() == sharedTip, $"shop gap before slot {slot + 1} keeps the tip");
+                        }
+                        Move(cardRect.GetCenter());
+                        await Delay(.1);
+                        int price = new[] { 148, 49, 37, 151, 76, 85, 166 }[slot];
+                        Check(CardTips().SingleOrDefault() == sharedTip && details[j + 1] ==
+                            NoticeText.Comparison("Slot {0}", slot + 1) + " · " + NoticeText.Comparison(slot == 1 ? "bought" : "Not bought") +
+                            " · " + NoticeText.Comparison("{0} gold", price), $"slot {slot + 1} keeps the tip, price and purchase state");
+                    }
+                }
+                Move(shelves.GetChild<Control>(4).GetGlobalRect().GetCenter());
+                await Delay(.2);
+                Check(!CardTips().Any(), "the colorless card tip stops before the accessories");
                 await Hover(VisitNode(0, 0, 7), "upgrade-only");
                 CheckMapHighlights(route, "Map0_0_7", "ffffff");
                 CheckRoundedHighlight(route.OfType<ComparisonCardRow>().Single(c =>
@@ -995,6 +1034,33 @@ public static partial class Probe
                 Check(PinnedFloor(0) == "2" && PinnedFloor(1) == "8", "a different shared node fills only the open side");
                 Move(new(20, 20)); await Screenshot("shared-pins");
                 screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
+
+                // Exercise the separate restock strip using an in-memory copy of the same shop.
+                var copy = JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(pair[0].ToJsonString()).SaveData!;
+                var restocked = new RunComparisonScreen.SavedRun(copy);
+                AddCourierCards(restocked.Records!["offers"]!.AsArray());
+                var box = new RoomDetailsBox { Position = new(30, 30) };
+                screen.AddChild(box);
+                box.AddPanel(RunComparisonScreen.RoomPanel(restocked, 0, 0, 3, 960));
+                await Delay(.4);
+                var replacements = Descendants(box.FindChild("CourierStock", true, false)).OfType<NCard>().ToArray();
+                Check(replacements.Length == 2, "two synthetic Courier draws appear on a separate strip");
+                NHoverTipSet? lastRestock = null;
+                for (var i = 0; i < replacements.Length; i++)
+                {
+                    Move(replacements[i].GlobalPosition);
+                    await Screenshot($"courier-card-{i}");
+                    var tip = CardTips().Single();
+                    var display = tip.GetNode("textHoverTipContainer").GetChild(0);
+                    var description = display.GetNode<RichTextLabel>("%Description").GetParsedText().Split('\n');
+                    var courier = new MegaCrit.Sts2.Core.Localization.LocString("relics", "THE_COURIER.title").GetFormattedText();
+                    Check(lastRestock != tip && display.GetNode<Label>("%Title").Text == replacements[i].Model!.Title &&
+                        description[0] == NoticeText.Comparison("Source: {0}", courier) &&
+                        description[1] == NoticeText.Comparison("Restock · Card {0}", i + 1),
+                        $"Courier card {i + 1} has an individual title, source and position");
+                    lastRestock = tip;
+                }
+                box.QueueFree();
                 await Finish(history); return;
             }
             if (scenario == "natural-drift")
@@ -2662,6 +2728,26 @@ public static partial class Probe
         finally { slot.Free(); }
     }
 
+    private static JsonObject AddCourierCards(JsonArray offers)
+    {
+        var shop = offers.OfType<JsonObject>().First(o => (string?)o["kind"] == "shop");
+        for (var i = 0; i < 2; i++)
+        {
+            var restock = shop.DeepClone().AsObject();
+            restock["source"] = "MerchantEntry.RestockAfterPurchase";
+            restock["parent"] = new JsonObject { ["offer"] = offers.IndexOf(shop), ["item"] = i };
+            var item = shop["items"]![i]!.DeepClone();
+            item["value"] = new JsonObject { ["id"] = i == 0 ? "CARD.CLEAVE" : "CARD.POMMEL_STRIKE" };
+            var address = new JsonArray("Courier card identity", "Attack", "Common", i).ToJsonString();
+            restock["address"] = address;
+            item["entry"] = address;
+            restock["items"] = new JsonArray(item);
+            restock["actions"] = new JsonArray();
+            offers.Add(restock);
+        }
+        return shop;
+    }
+
     private static async Task CheckRareRoomContents(Control screen, JsonObject record)
     {
         // Synthetic outcomes on copies of actual offers. Never rewrite the saved history.
@@ -2691,15 +2777,7 @@ public static partial class Probe
             "four card faces fit on one row and the sacrifice shows Pael's Wing");
         await Screenshot("synthetic-reroll");
         panel.QueueFree();
-        var shop = offers.OfType<JsonObject>().First(o => (string?)o["kind"] == "shop");
-        for (var i = 0; i < 2; i++)
-        {
-            var restock = shop.DeepClone().AsObject();
-            restock["parent"] = new JsonObject { ["offer"] = offers.IndexOf(shop), ["item"] = i };
-            restock["items"] = new JsonArray(shop["items"]![i]!.DeepClone());
-            restock["actions"] = new JsonArray();
-            offers.Add(restock);
-        }
+        var shop = AddCourierCards(offers);
         var purchases = shop["actions"]!.AsArray();
         var bought = purchases.Count(a => (string?)a!["result"] == "bought");
         foreach (var slot in Enumerable.Range(0, shop["items"]!.AsArray().Count))

@@ -200,20 +200,48 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private static HoverTip ShopCardTip(JsonNode item, RunComparisonOffer.ItemOutcome outcome)
+    private sealed record ShopCard(JsonNode Item, RunComparisonOffer.ItemOutcome Outcome, string Title);
+
+    private static string PurchaseLine(ShopCard card)
     {
-        var card = CardModel.FromSerializable(SavedCard(item));
-        var draw = RewardCorrespondence.ReadCardDraw(item);
-        var location = draw?.Kind switch
+        var status = card.Outcome.State == "stock" ? Comparison("Not bought") : Comparison(card.Outcome.State);
+        var price = card.Outcome.Paid ?? (int?)card.Item["initial_price"];
+        return price == null ? status : status + " · " + Comparison("{0} gold", price);
+    }
+
+    // The top row is split into three containers to line up with the accessories below.
+    // Span their grid cells, including the gaps, without covering the rest of the lower shelf.
+    private static void BindShopRow(GridContainer shelves, List<ShopCard> cards, params Control[] bands)
+    {
+        if (cards.Count == 0) return;
+        var occupied = bands.Where(b => b.GetChildCount() > 0).ToArray();
+        var owner = WithCardTip(new Control(), () =>
         {
-            "shop card" => Comparison("Shop {0} · Slot {1}", Number((long)draw.Parts[1]!), Number(draw.Index)),
-            "Courier card identity" => Comparison("Restock · Card {0}", Number(draw.Index)) + "\n" +
-                (draw.Source == "colorless" ? Comparison("Colorless {0}", card.Rarity.ToLocString().GetFormattedText()) :
-                    Comparison("{0} {1}", card.Rarity.ToLocString().GetFormattedText(), card.Type.ToLocString().GetFormattedText())),
-            _ => Comparison("Shop")
+            var first = RewardCorrespondence.ReadCardDraw(cards[0].Item);
+            var source = first?.Kind == "shop card" ? Comparison("Shop {0}", Number((long)first.Parts[1]!)) : Comparison("Shop");
+            string Detail(ShopCard card)
+            {
+                var slot = (int?)card.Item["slot"];
+                return (slot == null ? card.Title : Comparison("Slot {0}", Number(slot.Value))) + " · " + PurchaseLine(card);
+            }
+            return new HoverTip(CardNames(cards.Select(c => c.Title)),
+                SourceLine(source) + "\n" + string.Join("\n", cards.Select(Detail)));
+        });
+        shelves.AddChild(owner, false, Node.InternalMode.Back);
+        shelves.SortChildren += () =>
+        {
+            owner.Position = occupied[0].Position;
+            owner.Size = occupied[^1].GetRect().End - owner.Position;
         };
-        var status = outcome.State == "stock" ? Comparison("Not bought") : Comparison(outcome.State);
-        var price = outcome.Paid ?? (int?)item["initial_price"];
-        return new(card.TitleLocString, location + "\n" + status + (price == null ? "" : " · " + Comparison("{0} gold", price)));
+    }
+
+    private static HoverTip RestockTip(ShopCard stock)
+    {
+        var card = CardModel.FromSerializable(SavedCard(stock.Item));
+        var draw = RewardCorrespondence.ReadCardDraw(stock.Item);
+        var detail = draw?.Kind == "Courier card identity" ? Comparison("Restock · Card {0}", Number(draw.Index)) + "\n" +
+            (draw.Source == "colorless" ? Comparison("Colorless {0}", card.Rarity.ToLocString().GetFormattedText()) :
+                Comparison("{0} {1}", card.Rarity.ToLocString().GetFormattedText(), card.Type.ToLocString().GetFormattedText())) + "\n" : "";
+        return new(CardNames([stock.Title]), SourceLine(ModelName("RELIC.THE_COURIER")) + "\n" + detail + PurchaseLine(stock));
     }
 }

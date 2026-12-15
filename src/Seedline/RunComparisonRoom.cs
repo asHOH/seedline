@@ -979,7 +979,7 @@ internal sealed partial class RunComparisonScreen
         return holder;
     }
 
-    private static Control OfferItem(JsonObject offer, int index, Player player, bool price = false)
+    private static Control OfferItem(JsonObject offer, int index, Player player, bool price = false, List<ShopCard>? shelf = null)
     {
         var item = offer["items"]![index]!;
         var value = item["value"];
@@ -1016,7 +1016,11 @@ internal sealed partial class RunComparisonScreen
         var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
             reward: reward);
         if (price && type == "card")
-            WithCardTip(marked, () => ShopCardTip(item, outcome));
+        {
+            var stockCard = new ShopCard(item, outcome, title);
+            if (shelf != null) shelf.Add(stockCard);
+            else WithCardTip(marked, () => RestockTip(stockCard));
+        }
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);
         column.AddChild(marked);
@@ -1102,6 +1106,8 @@ internal sealed partial class RunComparisonScreen
         var accessories = Column(2);
         var colorless = Row(gap); var relics = Row(2); var potions = Row(2);
         var removal = Column(0); var courier = Row(3);
+        var characterCards = new List<ShopCard>();
+        var colorlessCards = new List<ShopCard>();
         foreach (var offer in stock)
         {
             var items = offer["items"]!.AsArray();
@@ -1115,7 +1121,8 @@ internal sealed partial class RunComparisonScreen
                     "potion" => potions,
                     _ => removal
                 };
-                var cell = OfferItem(offer, i, player, price: true);
+                var cell = OfferItem(offer, i, player, price: true,
+                    shelf: row == courier ? null : row == colorless ? colorlessCards : characterCards);
                 if (row == relics || row == potions)
                 {
                     var center = new CenterContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -1133,6 +1140,8 @@ internal sealed partial class RunComparisonScreen
         accessories.AddChild(potions);
         shelves.AddChild(accessories);
         shelves.AddChild(removal);
+        BindShopRow(shelves, characterCards, firstPair, secondPair, fifth);
+        BindShopRow(shelves, colorlessCards, colorless);
         body.AddChild(shelves);
         if (courier.GetChildCount() == 0) { courier.Free(); return; }
         var strip = new ScrollContainer
