@@ -130,6 +130,22 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void PotionDropEvidenceFollowsTheCheckpointAndDoesNotInferOlderChecks()
+    {
+        var live = Read(Started().ToJson());
+        Assert.False(live.ToJson().ContainsKey("potion_drops"));
+        live.RecordPotionDrop(new JsonArray(0, 13, 1), 7, false);
+        var saved = live.Copy();
+        live.RecordPotionDrop(new JsonArray(0, 14, 0), 8, false);
+        var resumed = Read(saved.ToJson());
+        resumed.RecordPotionDrop(new JsonArray(0, 14, 0), 8, true);
+        resumed.RecordPotionDrop(new JsonArray(0, 16, 0), null, true);
+        var history = Read(resumed.ToJson()).ToHistory(Guid.NewGuid(), 1);
+        Assert.Equal("[[[0,13,1],7,false],[[0,14,0],8,true],[[0,16,0],null,true]]",
+            history["potion_drops"]!.ToJsonString());
+    }
+
+    [Fact]
     public void PotionBeltsPreserveSlotsAndCarryForwardOnlyAtRecordedCheckpoints()
     {
         var live = Started();
@@ -194,6 +210,12 @@ public sealed class ComparisonTests
     [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[],"potion_uses":[1]}]""")]
     [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[[[null,0]]]]}]""")]
     [InlineData("combat_hp_loss", """[{"at":[0,0,0],"turns":[[[[["MONSTER.A"],1]]]]}]""")]
+    [InlineData("potion_drops", "null")]
+    [InlineData("potion_drops", "[]")]
+    [InlineData("potion_drops", "[[[0,1],1,true]]")]
+    [InlineData("potion_drops", "[[[0,1,0],-1,true]]")]
+    [InlineData("potion_drops", "[[[0,1,0],null,false]]")]
+    [InlineData("potion_drops", "[[[0,1,0],0,1]]")]
     [InlineData("potion_belts", "null")]
     [InlineData("potion_belts", "[]")]
     [InlineData("potion_belts", """[[0,"entry",[]]]""")]

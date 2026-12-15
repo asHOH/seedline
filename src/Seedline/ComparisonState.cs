@@ -125,6 +125,9 @@ internal sealed class ComparisonState
         (fight?["potion_uses"] as JsonArray)?.Add(id);
     }
 
+    internal void RecordPotionDrop(JsonArray at, long? ordinal, bool dropped) =>
+        (data["potion_drops"] ??= new JsonArray()).AsArray().Add(new JsonArray(at, ordinal, dropped));
+
     internal void RecordPotionBelt(int floor, string checkpoint, string?[] slots)
     {
         var rows = (data["potion_belts"] ??= new JsonArray()).AsArray();
@@ -265,6 +268,15 @@ internal sealed class ComparisonState
                         (page.ContainsKey("history_key") && !IsName(page["history_key"])) ||
                         (page.TryGetPropertyValue("chosen", out var chosen) && (uint)chosen!.GetValue<int>() >= options.Count))
                         throw new InvalidDataException("Invalid event menu.");
+            }
+            if (root.TryGetPropertyValue("potion_drops", out var drops))
+            {
+                if (drops is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected potion checks.");
+                foreach (var row in rows)
+                    if (row is not JsonArray { Count: 3 } check || check[0] is not JsonArray { Count: 3 } at ||
+                        at.Any(v => v!.GetValue<int>() < 0) || check[2] is not JsonValue result ||
+                        !result.TryGetValue<bool>(out var dropped) || (check[1] == null ? !dropped : check[1]!.GetValue<long>() < 0))
+                        throw new InvalidDataException("Invalid potion drop check.");
             }
             if (root.TryGetPropertyValue("potion_belts", out var belts))
             {

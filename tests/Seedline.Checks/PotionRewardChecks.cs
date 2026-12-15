@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Characters;
@@ -215,6 +216,13 @@ public static partial class Checks
                 var state = RunCheckpoints.Require(run);
                 var address = RandomAddress.For("potion drop");
                 EncounterModel encounter = room == RoomType.Elite ? ModelDb.Encounter<BygoneEffigyElite>() : ModelDb.Encounter<DenseVegetationEventEncounter>();
+                if (room == RoomType.Elite)
+                    run.AppendToMapPointHistory(MapPointType.Elite, room, encounter.Id);
+                else
+                {
+                    run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, null);
+                    run.CurrentMapPointHistoryEntry!.Rooms.Add(new() { RoomType = room, ModelId = encounter.Id });
+                }
                 run.PushRoom(new CombatRoom(encounter.ToMutable(), run));
                 var roll = (float)AddressRandom.Unit(AddressRandom.UInt64(state.Seed, address.At(0)));
                 var initial = roll - gap;
@@ -234,6 +242,14 @@ public static partial class Checks
                     Number("baseChance") == initial && Number("bonus") == (room == RoomType.Elite ? 0.125f : 0f) &&
                     Number("nextChance") == player.PlayerOdds.PotionReward.CurrentValue,
                     "potion drop diagnostics distinguish misses and hits with the applied odds");
+                var check = state.Comparison.Records["potion_drops"]![0]!;
+                Assert(check[0]!.ToJsonString() == (room == RoomType.Elite ? "[0,0,0]" : "[0,0,1]") &&
+                    (long)check[1]! == 0 && (bool)check[2]! == shouldDrop,
+                    "drop history identifies the combat subroom for both hits and misses");
+                player.AddRelicInternal(ModelDb.Relic<WhiteBeastStatue>().ToMutable());
+                player.PlayerOdds.PotionReward.Roll(player, room);
+                var forced = state.Comparison.Records["potion_drops"]![1]!;
+                Assert(forced[1] == null && (bool)forced[2]!, "forced drops have no consumed ordinal in history");
                 RunManager.Instance.CleanUp();
             }
     }

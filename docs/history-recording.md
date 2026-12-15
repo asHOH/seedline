@@ -14,6 +14,7 @@ Comparison = {
   floor_times_ms?: (int|[int,int]|null)[],
   elapsed_ms?: int,
   potion_belts?: ([floor: uint, checkpoint: Checkpoint]|[floor: uint, checkpoint: Checkpoint, slots: (string|null)[]])[],
+  potion_drops?: [at: [uint,uint,uint], ordinal: uint|null, dropped: boolean][],
   inventories?: {states: (Card|Relic)[], rows: InventoryRow[]},
   combat_hp_loss?: {at: [uint,uint,uint], initial_count?: uint, turns: Turn[], hp_changes?: int[][], potion_uses?: string[]}[],
   event_menus?: {at: [uint,uint,uint], options: (string|[string,string])[], chosen?: uint, history_key?: string, locked?: uint[]}[],
@@ -57,6 +58,8 @@ Omit absent `?` fields; preserve empty arrays; `null` only where shown; 0-based 
 ## Recording invariants
 
 ### Provenance and checkpoints
+
+Omit `potion_drops` when no checks are recorded. Each combat potion check appends a `potion_drops` row in check order. The location identifies the act, map point and room, including event subrooms. A rolled check stores its zero-based run-wide ordinal even on a miss. A forced drop stores `null` and `true`. The result describes the check, regardless of collection. Potion identities remain in offer items. Missing evidence is unknown, including in older saves resumed mid-run.
 
 - **Coverage:** `complete` requires recording and played-build provenance from creation (never backfilled). Histories carry `run_id`/`reloads`; checkpoints already own both. Record initial environment and adjacent changes (`A→B→A`), with `reload` = load count, `from` = next offer index, and `mods` sorted by ID excluding Seedline.
 - **Route & Boots:** Record `CurrentMapCoord` (`[col,row]` or `null`) at `AppendToMapPointHistory`. Record Winged Boots destination floors once, ascending, only when charges are spent traveling.

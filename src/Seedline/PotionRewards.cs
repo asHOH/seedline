@@ -216,6 +216,9 @@ internal static class PotionRewards
                 __instance.OverrideCurrentValue(baseChance + (result ? -0.1f : 0.1f));
             }
             __result = result;
+            if (player.RunState is RunState { CurrentRoom: CombatRoom room } run &&
+                RunCheckpoints.Find(run) is { } state && ComparisonLifecycle.Location(run, room) is { } at)
+                state.Comparison.RecordPotionDrop(at, ordinal, result);
             DecisionTrace.Record("potion-drop", () => new
             {
                 encounter = (player.RunState.CurrentRoom as CombatRoom)?.ModelId.Entry,
