@@ -49,5 +49,18 @@ public static partial class Probe
             Comparison("{0} · Potion {1}", Comparison("Common"), 3));
         await Inspect(Stock(await Room(2, 2, "potion-shop"), 1, 1), "potion-shop", Comparison("Shop pool"),
             Comparison("{0} · Potion {1}", Comparison("Common"), 8));
+
+        static Control Gain(Control room) => Descendants(room.FindChild("RoomVitals", true, false))
+            .OfType<Control>().Single(c => c.AccessibilityName == Comparison("Gained"));
+
+        await Inspect(Gain(await Room(0, 1, "gold-normal")), "gold-normal",
+            Comparison("{0} · Reward {1} · {2} gold", Comparison("Normal fight"), 1, 10));
+        await Inspect(Gain(await Room(0, 10, "gold-elite")), "gold-elite",
+            Comparison("{0} · Reward {1} · {2} gold", Comparison("Elite"), 1, 38));
+        await Inspect(Gain(await Room(1, 1, "gold-next-act")), "gold-next-act",
+            Comparison("{0} · Reward {1} · {2} gold", Comparison("Normal fight"), 6, 20));
+        var blocked = (await Room(0, 6, "gold-blocked", 1)).FindChild("RoomVitals", true, false);
+        await Inspect(blocked.GetChild<Control>(1), "gold-blocked",
+            Comparison("{0} · Reward {1} · {2} gold", Comparison("Normal fight"), 2, 10));
     }
 }

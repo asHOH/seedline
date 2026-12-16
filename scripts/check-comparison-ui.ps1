@@ -134,6 +134,15 @@ if ($Scenario -eq 'discovery-sparse') {
     Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -eq 'reward-ordinals') {
+    # Model a blocked gold gain on the disposable right-hand copy only.
+    $path = Join-Path $historyDir '1797358582.run'
+    $history = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+    $stats = $history.map_point_history[0][6].player_stats[0]
+    $stats.current_gold -= $stats.gold_gained
+    $stats.gold_gained = 0
+    $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
+}
 if ($Scenario -eq 'reward-inspection') {
     # Both runs heal on floor 16. Move a skipped reward there to isolate it from floor 8's Smith.
     $file = Join-Path $historyDir '1796629169.run'

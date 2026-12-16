@@ -239,7 +239,7 @@ internal sealed partial class RunComparisonScreen
             ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
         var checkpoints = CheckpointRows(snapshots, player, FloorTimes(run, floor, finalBoss), potionChanges != null, showReloads: combatRoom == null)
             .ToLookup(row => row.Kind is "entry" or "floor", row => row.Line);
-        var hpCell = RoomVitals(body, stats, previous, run.Ascension, point, checkpoints, potionChanges);
+        var hpCell = RoomVitals(body, stats, previous, run.Ascension, point, checkpoints, potionChanges, offers);
         if (hpCell != null && fights.Length > 0) HpHistory(body, hpCell, fights, stats.HpHealed);
         if (lastFloor) UnvisitedCheckpoint(body, records, floor + 1, player);
         var eventOffers = offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
@@ -483,7 +483,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static MarginContainer? RoomVitals(VBoxContainer body, PlayerMapPointHistoryEntry stats,
-        PlayerMapPointHistoryEntry? previous, int ascension, MapPointHistoryEntry point, ILookup<bool, Control> checkpoints, HBoxContainer? potionChanges)
+        PlayerMapPointHistoryEntry? previous, int ascension, MapPointHistoryEntry point, ILookup<bool, Control> checkpoints, HBoxContainer? potionChanges, JsonObject[] offers)
     {
         var maxHp = previous?.MaxHp ?? stats.MaxHp - stats.MaxHpGained + stats.MaxHpLost;
         var healed = stats.HpHealed;
@@ -506,6 +506,9 @@ internal sealed partial class RunComparisonScreen
             var number = metric.GetChild<Label>(1);
             number.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             number.HorizontalAlignment = HorizontalAlignment.Right;
+            // Ectoplasm can leave a collected reward without a positive gain row.
+            if (stats.GoldGained == 0 && grid.GetChildCount() == 1)
+                BindGoldTip(metric, offers.Where(IsCollectedGold));
             grid.AddChild(metric);
         }
         var hpRows = new List<Control[]>();
@@ -616,6 +619,7 @@ internal sealed partial class RunComparisonScreen
                     var pair = Row(0);
                     pair.AddChild(Text(sign, 17, color));
                     pair.AddChild(Text(digits, 17, Gold));
+                    if (amount > 0) BindGoldTip(pair, offers.Where(IsCollectedGold));
                     change = pair;
                 }
                 else change = Text(sign + digits, 17, color);
@@ -1062,6 +1066,7 @@ internal sealed partial class RunComparisonScreen
         var reward = !price && (type is "relic" or "potion" || type == "option" && value?["relic"] != null);
         var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
             reward: reward);
+        if (type == "gold") BindGoldTip(marked, [offer]);
         if (reward || type is "relic" or "potion")
             BindItemTip(marked, item, title, outcome.Taken);
         if (card is { } restock && offer["parent"]?["item"] != null)
@@ -1094,7 +1099,7 @@ internal sealed partial class RunComparisonScreen
     private static void DrawOffer(Container body, JsonObject offer, Player player)
     {
         var items = offer["items"]!.AsArray();
-        if (items.Count == 0 || items.All(i => (string?)i?["type"] == "gold") && offer["actions"]!.AsArray().Count > 0) return;
+        if (items.Count == 0 || IsCollectedGold(offer)) return;
         var groups = offer["bundles"] is JsonArray bundles
             ? bundles.Select(b => b!.AsArray().Select(i => (int)i!).ToArray())
             : [Enumerable.Range(0, items.Count).ToArray()];
