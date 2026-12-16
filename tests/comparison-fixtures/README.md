@@ -35,6 +35,12 @@ UI probes, manual inspection launcher, and recorded fixtures (v0.114.0/a7b9a9c0 
 
 ## Scenarios
 
+For shared comparison changes, add `-WithStandard` to the focused command. It first checks the English standard pair, including room headers, inventory, selectors and legacy replay visibility. The focused check keeps its own fixtures and language. Only the focused scenario opens a window with `-KeepOpen`.
+
+```powershell
+./scripts/check-comparison-ui.ps1 -GameDir '<game directory>' -Scenario fight-ordinals -Language zhs -WithStandard
+```
+
 The `reward-inspection` probe also exports the selected pair with floor 8 selected and floors 19 and 23 pinned. It checks both histories, the floor metadata, the screenshot and the limited file set without opening a file manager.
 
 Pass `-Scenario <name>`. The [fixture selector](../../scripts/comparison-fixtures.ps1) supplies defaults. Automated checks validate the recorded game build before rendering and expect replay only for a matching build. The sparse discovery benchmark accepts mixed builds. Use `-InspectionOnly -FixtureDir <path>` with the default scenario to browse custom histories without these checks.

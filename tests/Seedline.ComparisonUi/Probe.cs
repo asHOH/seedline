@@ -1091,8 +1091,7 @@ public static partial class Probe
                 var origin = VisitNode(0, 1, 1);
                 var other = VisitNode(1, 1, 5);
                 Control Pinned(int side) => screen.GetNode<Control>($"PinnedRooms/RoomPanel{side}");
-                string PanelFloor(Control panel) => Descendants(panel.FindChild("RoomHeader", true, false).GetChild(0))
-                    .OfType<Label>().First().Text;
+                string PanelFloor(Control panel) => RoomFloorLabel(panel).Text;
                 string PinnedFloor(int side) => PanelFloor(Pinned(side));
                 Control Preview() => screen.GetNode<Control>("PinnedRooms/RoomPreview");
                 var pin = Descendants(Tree.Root).OfType<Button>().Single(b => b.Name == "PinRoom0");
@@ -2463,8 +2462,7 @@ public static partial class Probe
         await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_2_14"), "first-boss-hover");
         var panels = Descendants(Tree.Root).OfType<PanelContainer>().Where(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel"))
             .OrderBy(c => c.Name.ToString()).ToArray();
-        var floorColors = panels.Select(p => Descendants(p).OfType<HBoxContainer>().Single(c => c.Name == "RoomHeader")
-            .GetChild(0).GetChild<Label>(1).GetThemeColor("font_color"));
+        var floorColors = panels.Select(p => RoomFloorLabel(p).GetThemeColor("font_color"));
         Check(floorColors.SequenceEqual(new[] { loss, new Color("aeb7c4") }), "only the run defeated at Test Subject shows floor 48 in red");
         var vitals = Descendants(panels[0]).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
         string[] HpRow(int row) => Descendants(vitals.GetChild(row * vitals.Columns)).OfType<Label>().Select(l => l.Text).Where(s => s != "").ToArray();
@@ -2710,6 +2708,10 @@ public static partial class Probe
         Check(Mathf.IsEqualApprox(gap, 12), $"paired room panels have a 12-unit gap (actual {gap})");
     }
 
+    private static Label RoomFloorLabel(Node room) =>
+        Descendants(room.FindChild("RoomHeader", true, false)).OfType<Label>()
+            .Single(l => l.IsVisibleInTree() && int.TryParse(l.Text, out _));
+
     private static void CheckRoomDetails(params (System.Text.Json.Nodes.JsonObject Run, int Side, int Act, int Index)[] expected)
     {
         var rooms = Descendants(Tree.Root).OfType<PanelContainer>().Where(c => c.IsVisibleInTree() && c.Name.ToString().StartsWith("RoomPanel")).OrderBy(c => c.GlobalPosition.X).ToArray();
@@ -2720,17 +2722,20 @@ public static partial class Probe
             var acts = entry.Run["map_point_history"]!.AsArray();
             var floor = acts.Take(entry.Act).Sum(a => a!.AsArray().Count) + entry.Index + 1;
             var stats = acts[entry.Act]![entry.Index]!["player_stats"]![0]!;
-            var header = Descendants(room).OfType<HBoxContainer>().Single(c => c.Name == "RoomHeader");
-            var heading = header.GetChild<HBoxContainer>(1);
-            var nodeIcon = heading.GetChild<TextureRect>(0);
-            Check(Descendants(header.GetChild(0)).OfType<Label>().Single().Text == floor.ToString() &&
+            var header = room.FindChild("RoomHeader", true, false);
+            var floorLabel = RoomFloorLabel(room);
+            var icons = Descendants(header).OfType<TextureRect>().Where(i => i.IsVisibleInTree()).OrderBy(i => i.GlobalPosition.X).ToArray();
+            var floorIcon = icons[0];
+            var nodeIcon = icons[1];
+            Check(floorIcon.AccessibilityName == NoticeText.Comparison("Floor") && floorLabel.Text == floor.ToString() &&
+                floorIcon.GetGlobalRect().End.X <= floorLabel.GlobalPosition.X && floorLabel.GetGlobalRect().End.X <= nodeIcon.GlobalPosition.X &&
                 nodeIcon.Texture != null && nodeIcon.SelfModulate.A == .85f,
                 $"floor {floor} and translucent resolved node icon lead run {entry.Side} history");
-            Check(nodeIcon.CustomMinimumSize == Descendants(header.GetChild(0)).OfType<TextureRect>().Single().CustomMinimumSize + new Vector2(3, 3),
+            Check(nodeIcon.CustomMinimumSize == floorIcon.CustomMinimumSize + new Vector2(3, 3),
                 $"floor {floor} room icon is slightly larger than the floor icon");
             if (Descendants(header).OfType<Label>().FirstOrDefault(l => l.Text.EndsWith(" turns")) is { } turns)
             {
-                var title = heading.GetChildren().OfType<Label>().Single();
+                var title = Descendants(header).OfType<Label>().Single(l => l.IsVisibleInTree() && l.Text == nodeIcon.AccessibilityName);
                 float Baseline(Label label)
                 {
                     var font = label.GetThemeFont("font");

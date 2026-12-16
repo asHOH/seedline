@@ -1,9 +1,13 @@
-param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir, [string]$Scenario = 'standard', [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng')
+param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir, [string]$Scenario = 'standard', [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng', [switch]$WithStandard)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
 $fixture = Get-ComparisonFixture $Scenario
 if (!$FixtureDir) { $FixtureDir = $fixture.Directory }
 if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
+if ($WithStandard -and $InspectionOnly) { throw '-WithStandard runs checks and cannot be combined with -InspectionOnly.' }
+if ($WithStandard -and $Scenario -ne 'standard') {
+    & $PSCommandPath -GameDir $GameDir -HostDir $HostDir -Scenario standard
+}
 if (!$InspectionOnly -and $Scenario -eq 'standard' -and $Language -ne 'eng') {
     throw "The standard rendered checks expect English. Use -Scenario localized -Language $Language -FixtureDir tests/comparison-fixtures/natural-drift/histories for Chinese checks."
 }
@@ -360,7 +364,7 @@ function Invoke-RenderProbe {
     $p = $null
     try {
         $p = $desktop.Start($start)
-        Write-Output "Rendering comparison on a private desktop in $runDir"
+        Write-Output "Rendering $Scenario on a private desktop in $runDir"
         $deadline = [DateTime]::UtcNow.AddMinutes(3)
         while (!$p.WaitForExit(1000)) {
             if ([DateTime]::UtcNow -gt $deadline) { throw "UI checks timed out. Inspect $log" }
