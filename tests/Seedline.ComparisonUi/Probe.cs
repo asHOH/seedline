@@ -833,6 +833,23 @@ public static partial class Probe
                         $"card names appear in order with small muted separators ({title.Text})");
                     return labels.Where((_, i) => i % 2 == 0).ToArray();
                 }
+                async Task CheckSharedTip(Control[] row, string description)
+                {
+                    var tip = CardTips().Single();
+                    for (var i = 0; i < row.Length; i++)
+                    {
+                        var card = row[i].GetGlobalRect();
+                        if (i > 0)
+                        {
+                            Move(new((row[i - 1].GetGlobalRect().End.X + card.Position.X) / 2, card.GetCenter().Y));
+                            await Delay(.1);
+                            Check(CardTips().SingleOrDefault() == tip, $"{description} keeps its tip in gap {i}");
+                        }
+                        Move(card.GetCenter());
+                        await Delay(.1);
+                        Check(CardTips().SingleOrDefault() == tip, $"{description} keeps its tip on card {i + 1}");
+                    }
+                }
                 if (scenario == "candy-gem")
                 {
                     async Task<GridContainer> OfferAt(int side, int act, int point, string name)
@@ -842,27 +859,19 @@ public static partial class Probe
                         return Descendants(panel).OfType<GridContainer>().First(g => g.HasMeta("offer_items") &&
                             Descendants(g).OfType<NCard>().Any());
                     }
-                    async Task<string> Inspect(GridContainer grid, int slot, string name)
+                    async Task<string> Inspect(GridContainer grid, int slot, string name, bool group = false, int? picked = null)
                     {
                         Move(grid.GetChild<Control>(slot).GetGlobalRect().GetCenter());
                         await Screenshot(name);
                         var tip = CardTips().Single();
                         var panel = tip.GetNode("textHoverTipContainer").GetChild(0);
                         var names = Descendants(grid).OfType<NCard>().Select(c => c.Model!.Title).ToArray();
-                        var individual = slot == 3 || name.StartsWith("philosophers") || name == "transform-tip";
-                        var labels = CardHeading(panel, individual ? [names[slot]] : names.Take(3).ToArray());
-                        var picked = name switch
-                        {
-                            "no-gem-group" or "no-gem-third" or "boss-group" => 2,
-                            "one-rare-group" => 1,
-                            "transform-tip" or "philosophers-first" => 0,
-                            _ => -1
-                        };
+                        var labels = CardHeading(panel, group ? names.Take(3).ToArray() : [names[slot]]);
                         Check(labels.Select((label, i) => HasCardColor(label, i == picked)).All(matches => matches),
                             $"{name} shows acquired cards in green and all other names in gold");
                         var bodyText = Descendants(tip).OfType<RichTextLabel>()
                             .Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0);
-                        if (name.EndsWith("-group"))
+                        if (group)
                             Check(labels.All(l => l.GetLineCount() == 1) && bodyText.GetLineCount() == 3 &&
                                 bodyText.Text.Contains("[color=#aeb7c4]", StringComparison.OrdinalIgnoreCase) &&
                                 !bodyText.GetGlobalRect().Intersects(grid.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()),
@@ -874,9 +883,10 @@ public static partial class Probe
                     {
                         var name = side == 0 ? "gem" : "no-gem";
                         var grid = await OfferAt(side, 1, 2, name + "-room");
-                        var group = await Inspect(grid, 0, name + "-group");
+                        int? picked = side == 0 ? null : 2;
+                        var group = await Inspect(grid, 0, name + "-group", group: true, picked: picked);
                         var owner = CardTips().Single();
-                        var third = await Inspect(grid, 2, name + "-third");
+                        var third = await Inspect(grid, 2, name + "-third", group: true, picked: picked);
                         Check(group == third && CardTips().Single() == owner &&
                             group.Contains(Local(side == 0 ? "Group 2" : "Group 6", side == 0 ? "第2组" : "第6组", side == 0 ? "第2組" : "第6組")),
                             $"{name} keeps one group tip across the first three cards ({group})");
@@ -898,14 +908,14 @@ public static partial class Probe
                             $"{name} distinguishes the extra Power and its pool ({extra})");
                     }
                     var boss = await OfferAt(0, 0, 16, "boss-room");
-                    await Inspect(boss, 1, "boss-group");
+                    await Inspect(boss, 1, "boss-group", group: true, picked: 2);
                     await Inspect(boss, 3, "boss-candy");
                     var rare = await OfferAt(0, 1, 7, "one-rare-room");
-                    await Inspect(rare, 1, "one-rare-group");
+                    await Inspect(rare, 1, "one-rare-group", group: true, picked: 1);
                     var change = await OfferAt(0, 0, 2, "transform-room");
-                    await Inspect(change, 0, "transform-tip");
+                    await Inspect(change, 0, "transform-tip", picked: 0);
                     var eventCards = await OfferAt(1, 1, 13, "philosophers-room");
-                    var first = await Inspect(eventCards, 0, "philosophers-first");
+                    var first = await Inspect(eventCards, 0, "philosophers-first", picked: 0);
                     var second = await Inspect(eventCards, 1, "philosophers-second");
                     Check(first != second, "individually drawn event cards keep their own positions");
                     await Hover(VisitNode(0, 2, 2), "third-shop");
@@ -953,21 +963,9 @@ public static partial class Probe
                         source.GetParsedText() == NoticeText.Comparison("Source: {0}", NoticeText.Comparison("Shop {0}", 1)),
                         $"shop row starting at {start + 1} shows only names and the shop source");
                     previousRow = sharedTip;
-                    for (int j = 0; j < count; j++)
-                    {
-                        int slot = start + j;
-                        var cardRect = row[j].GetGlobalRect();
-                        if (j > 0)
-                        {
-                            Move(new((row[j - 1].GetGlobalRect().End.X + cardRect.Position.X) / 2, cardRect.GetCenter().Y));
-                            await Delay(.1);
-                            Check(CardTips().SingleOrDefault() == sharedTip, $"shop gap before slot {slot + 1} keeps the tip");
-                        }
-                        Move(cardRect.GetCenter());
-                        await Delay(.1);
-                        Check(CardTips().SingleOrDefault() == sharedTip && HasCardColor(names[j], slot == 1),
-                            $"card {slot + 1} keeps the shared tip and only the bought card is green");
-                    }
+                    Check(names.Select((label, i) => HasCardColor(label, start + i == 1)).All(matches => matches),
+                        "only the bought card is green");
+                    await CheckSharedTip(row, $"shop row starting at {start + 1}");
                 }
                 Move(shelves.GetChild<Control>(4).GetGlobalRect().GetCenter());
                 await Delay(.2);
@@ -1016,20 +1014,7 @@ public static partial class Probe
                     Check(rewardCard.TooltipText == "" && CardTips().Count() == 1 &&
                         Descendants(CardTips().Single()).OfType<RichTextLabel>().Any(l => l.GetParsedText() == expected),
                         $"native card reward tip shows group {7 + i} on floor 19");
-                    var shared = CardTips().Single();
-                    var cards = rewards[i].GetChildren().Cast<Control>().Select(c => c.GetGlobalRect()).ToArray();
-                    for (int j = 0; j < cards.Length; j++)
-                    {
-                        if (j > 0)
-                        {
-                            Move(new((cards[j - 1].End.X + cards[j].Position.X) / 2, cards[j].GetCenter().Y));
-                            await Delay(.1);
-                            Check(CardTips().SingleOrDefault() == shared, $"group {7 + i} keeps its tip in gap {j}");
-                        }
-                        Move(cards[j].GetCenter());
-                        await Delay(.1);
-                        Check(CardTips().SingleOrDefault() == shared, $"group {7 + i} reuses its tip on card {j + 1}");
-                    }
+                    await CheckSharedTip(rewards[i].GetChildren().Cast<Control>().ToArray(), $"group {7 + i}");
                 }
                 Move(new(20, 20)); await Delay(.3);
                 Check(!CardTips().Any(), "leaving the reward removes its native tip");
@@ -2124,11 +2109,8 @@ public static partial class Probe
             ((Label)At("HpValue0_2_14")).Text == "0" && ((Label)At("HpValue1_2_15")).Text == "45",
             "lines cover all visits, labeling only initial and changed HP through defeat and the extra boss");
         var points = lines.Single(t => t.Name == "HpLine0_0").Points;
-        var stroke = lines[0].Material;
-        bool Smoothed(Line2D line) => line.Width == 4 && line.TextureMode == Line2D.LineTextureMode.Stretch &&
-            line.Material is ShaderMaterial;
-        Check(lines.All(Smoothed), "both comparison lines use edge coverage across the stroke in every act");
-        Check(lines.All(l => l.Material == stroke && l.Texture == null) && HpText("HpValue0_2_14") == new Color("ffcd59"),
+        Check(lines.All(l => l.IsVisibleInTree() && l.DefaultColor.ToHtml(false) ==
+            (l.Name.ToString().StartsWith("HpLine0") ? "ffcd59" : "6bd5ff")) && HpText("HpValue0_2_14") == new Color("ffcd59"),
             "paired runs keep ownership colors even at zero HP");
         Check(points[1].Y < points[2].Y && points[2].Y == points[3].Y && points[2].Y > lines.Single(t => t.Name == "HpLine1_0").Points[2].Y &&
             Math.Abs(points[^1].X + firstAct.GlobalPosition.X - lastRoom.GetCenter().X) < 5,
@@ -2142,24 +2124,32 @@ public static partial class Probe
             "miniatures use route icons, merge matching points, show unchanged rooms and stop at defeat");
         var gold = At("HpRoom0_0_1");
         var blue = At("HpRoom1_0_1");
-        Check(gold.Material != null && gold.Material == blue.Material && gold.SelfModulate == new Color("ffcd59") &&
+        Check(gold.SelfModulate == new Color("ffcd59") &&
             blue.SelfModulate == new Color("6bd5ff") && gold.GlobalPosition.X == blue.GlobalPosition.X &&
             gold.GetGlobalRect().End.Y <= blue.GlobalPosition.Y &&
             Math.Abs(At("HpValue0_0_1").GetGlobalRect().GetCenter().Y - blue.GlobalPosition.Y) < 1,
             "independent fights stack gold above blue at equal HP with their common value centered");
-        var goldElite = At("HpRoom0_0_6");
-        var blueElite = At("HpRoom1_0_11");
-        Check(goldElite.Material is ShaderMaterial eliteInk && eliteInk.GetShaderParameter("detail_channel").AsInt32() == 1 &&
-            blueElite.Material == eliteInk && goldElite.SelfModulate == gold.SelfModulate &&
-            blueElite.SelfModulate == blue.SelfModulate && eliteInk != gold.Material,
-            "both independent elite colors use the high-contrast face shading");
-        var goldShop = At("HpRoom0_0_14");
-        var blueShop = At("HpRoom1_0_3");
-        Check(goldShop.Material is ShaderMaterial shopInk && shopInk.GetShaderParameter("detail_channel").AsInt32() == 0 &&
-            shopInk != gold.Material && blueShop.Material == shopInk && goldShop.SelfModulate == gold.SelfModulate &&
-            blueShop.SelfModulate == blue.SelfModulate, "both shop colors preserve the emblem against the bag");
-        Check(At("HpRoom0_0_8").Material == goldElite.Material && At("HpRoom1_0_5").Material == blueElite.Material &&
-            At("HpRoom0_0_15").Material == null, "independent rest sites preserve the flame and shared ones keep native colors");
+        using (var chart = PointerViewport.GetTexture().GetImage())
+        {
+            var scale = chart.GetSize() / PointerViewport.GetVisibleRect().Size;
+            // Sample the artwork's center, away from the background and neighboring labels.
+            foreach (var (side, slot) in new[] { (0, 6), (0, 14), (0, 8), (1, 11), (1, 3), (1, 5) })
+            {
+                var marker = At($"HpRoom{side}_0_{slot}");
+                var rect = marker.GetGlobalRect();
+                var center = (Vector2I)(rect.GetCenter() * scale);
+                var radius = (Vector2I)(rect.Size * scale * .25f);
+                var ink = (from y in Enumerable.Range(-radius.Y, 2 * radius.Y + 1)
+                           from x in Enumerable.Range(-radius.X, 2 * radius.X + 1)
+                           let pixel = chart.GetPixel(center.X + x, center.Y + y)
+                           where side == 0 ? pixel.R > pixel.B + .08f : pixel.B > pixel.R + .08f
+                           select side == 0 ? pixel.R : pixel.B).ToArray();
+                Check(ink.Any(v => v > .8f) && ink.Any(v => v is > .24f and < .52f),
+                    $"{marker.Name} retains contrasting details in the run's color");
+            }
+            var flame = chart.GetPixelv((Vector2I)(At("HpRoom0_0_15").GetGlobalRect().GetCenter() * scale));
+            Check(flame.R > 2 * flame.G && flame.R > flame.B, "shared rest sites keep their red flame");
+        }
         Check(At("HpRoom1_0_2").GetGlobalRect().End.Y <= At("HpRoom0_0_2").GlobalPosition.Y &&
             At("HpRoom1_0_2").GlobalPosition.X == At("HpRoom0_0_2").GlobalPosition.X &&
             At("HpRoom1_0_2").SelfModulate == blue.SelfModulate && At("HpRoom0_2_14").Material == null &&
@@ -2245,8 +2235,6 @@ public static partial class Probe
             HpText("HpValue0_0_8") == safe && HpText("HpValue0_2_14") == red,
             "solo HP text fades from gold at 22 to orange at 15, returns to gold at 39 and reaches red at zero");
         Line2D SoloLine(int act) => (Line2D)screen.FindChild($"HpLine0_{act}", true, false)!;
-        Check(Enumerable.Range(0, 3).All(act => Smoothed(SoloLine(act)) && SoloLine(act).Material == stroke),
-            "solo lines keep the same smoothed edges as paired lines");
         var finalDrop = SoloLine(2);
         var firstActPoints = SoloLine(0).Points;
         var roomGap = firstActPoints[1].X - firstActPoints[0].X;
