@@ -142,12 +142,13 @@ internal sealed class ComparisonState
     }
 
     // A single use can generate its cards in several calls. Exempt uses can share an ordinal.
-    internal void RecordPotionCards(int step, IEnumerable<string> ids)
+    internal JsonArray RecordPotionCards(int step, IEnumerable<string> ids)
     {
         var batches = data["potion_cards"] ??= new JsonObject();
         var cards = (batches[step.ToString(System.Globalization.CultureInfo.InvariantCulture)] ??= new JsonArray()).AsArray();
         foreach (var id in ids)
             cards.Add(InventoryProjection.Clean(new JsonObject { ["id"] = id }));
+        return cards;
     }
 
     internal void RecordPotionBelt(int floor, string checkpoint, string?[] slots)
@@ -326,7 +327,9 @@ internal sealed class ComparisonState
                 foreach (var (key, batch) in cards)
                     if (!int.TryParse(key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var index) ||
                         index >= log.Count || (string?)log[index]![4] != "use" ||
-                        batch is not JsonArray { Count: > 0 and <= 3 } items || items.Any(c => !IsModel(c, "CARD.")))
+                        batch is not JsonArray { Count: > 0 and <= 3 } items || items.Any(c => !IsModel(c, "CARD.")) ||
+                        items.Any(c => c!["chosen"] is { } chosen && !chosen.GetValue<bool>()) ||
+                        items.Count(c => c!["chosen"] != null) > 1)
                         throw new InvalidDataException("Invalid potion card batch.");
             }
             if (root.TryGetPropertyValue("potion_drops", out var drops))

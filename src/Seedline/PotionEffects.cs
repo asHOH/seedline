@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -18,7 +19,10 @@ namespace Seedline;
 internal static class PotionEffects
 {
     private sealed record Opportunity(long Ordinal, int? Step);
-    private sealed record Generation(PotionModel Potion, RewardState Supply);
+    private sealed record Generation(PotionModel Potion, RewardState Supply)
+    {
+        internal (List<CardModel> Cards, JsonArray Records)? Offer;
+    }
     private static readonly AsyncLocal<Generation?> generating = new();
     private static readonly string[] generators =
     ["Potions.AttackPotion", "Potions.SkillPotion", "Potions.PowerPotion",
@@ -35,8 +39,9 @@ internal static class PotionEffects
         ? opportunity : throw new InvalidOperationException("Potion effect has not committed.");
     internal static long EffectOrdinal(PotionModel potion) => Effect(potion).Ordinal;
 
-    internal static List<CardModel> Generate(Player player, PotionModel potion, IEnumerable<CardModel> cards, int count, RewardState supply)
+    private static List<CardModel> Generate(Player player, Generation generation, IEnumerable<CardModel> cards, int count)
     {
+        var potion = generation.Potion;
         var options = CardFactory.FilterForCombat(cards).Where(c => c.IsAllowedInRun(player.RunState)).ToArray();
         var pool = potion.Id.Entry switch
         {
@@ -52,15 +57,31 @@ internal static class PotionEffects
         var result = new List<CardModel>();
         for (var i = 0; i < Math.Min(count, options.Length); i++)
         {
-            var entry = supply.Draw(state.Seed, address, identities.Select(c => c.Id.Entry),
+            var entry = generation.Supply.Draw(state.Seed, address, identities.Select(c => c.Id.Entry),
                 options.Where(c => result.All(r => r.Id != c.Id)).Select(c => c.Id.Entry));
             var card = player.Creature.CombatState!.CreateCard(identities.First(c => c.Id.Entry == entry.Identity), player);
             CardOccurrences.Create(card, entry.Address);
             result.Add(card);
         }
         if (effect.Step is int step && result.Count > 0)
-            state.Comparison.RecordPotionCards(step, result.Select(c => c.Id.ToString()));
+        {
+            var records = state.Comparison.RecordPotionCards(step, result.Select(c => c.Id.ToString()));
+            if (result.Count == 3) generation.Offer = (result, records);
+        }
         return result;
+    }
+
+    internal static Task<CardModel?> ObserveChoice(Task<CardModel?> task, IReadOnlyList<CardModel> cards)
+    {
+        if (generating.Value?.Offer is not { } offer || !offer.Cards.SequenceEqual(cards)) return task;
+        return RecordChoice(task, offer.Cards, offer.Records);
+    }
+
+    private static async Task<CardModel?> RecordChoice(Task<CardModel?> task, List<CardModel> cards, JsonArray records)
+    {
+        var selected = await task;
+        if (selected != null) records[cards.IndexOf(selected)]!["chosen"] = true;
+        return selected;
     }
 
     [HarmonyPatch]
@@ -87,7 +108,7 @@ internal static class PotionEffects
             if (CharacterCompatibility.UseVanillaCards(player))
                 return CardFactory.GetDistinctForCombat(player, cards, count, rng);
             var generation = generating.Value ?? throw new InvalidOperationException("Missing potion generation source.");
-            return Generate(player, generation.Potion, cards, count, generation.Supply);
+            return Generate(player, generation, cards, count);
         }
     }
 

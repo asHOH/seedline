@@ -247,6 +247,7 @@ public static partial class Checks
             {
                 var run = StartGoldRun();
                 var player = run.Players[0];
+                run.AppendToMapPointHistory(MapPointType.Monster, RoomType.Monster, ModelDb.Encounter<AxebotsNormal>().Id);
                 CombatFixture.CreateActiveCombat(run);
                 var potion = canonical.ToMutable();
                 player.AddPotionInternal(potion);
@@ -259,8 +260,12 @@ public static partial class Checks
                     [new ThrowingPlayerChoiceContext(), player.Creature])!;
                 var observed = observedPotionChoice;
                 var sawPending = observed is { IsCompleted: false } && !action.IsCompleted;
-                choice.Pending.SetResult(choice.Options.Take(1));
+                var offer = RoomSequenceStep.AtFloor(RunCheckpoints.Require(run).Comparison.Records, run.TotalFloor).Single().Cards!;
+                Assert(offer.All(c => c!["chosen"] == null), $"{potion.Id.Entry} has no choice while the picker is open");
+                choice.Pending.SetResult(choice.Options.Skip(1).Take(1));
                 await action.WaitAsync(TimeSpan.FromSeconds(10));
+                Assert(offer.Single(c => (bool?)c!["chosen"] == true) == offer[1] && observed!.Result == choice.Options[1],
+                    $"{potion.Id.Entry} records and returns the card chosen after the prompt opens");
                 Assert(sawPending && observedPotionChoiceCalls == 1 && observed!.IsCompletedSuccessfully,
                     $"late choice hook observes {potion.Id.Entry} exactly once from prompt to completion");
                 RunManager.Instance.CleanUp();
@@ -322,6 +327,9 @@ public static partial class Checks
                         s.Address == PotionEffects.Counter(potion.Id.Entry).Key && s.Action == "use");
                     Assert(use.Cards != null && use.Cards.Select(c => (string)c!["id"]!).SequenceEqual(batch.Select(c => c.Id.ToString())),
                         $"{potion.Id.Entry} records the three cards in offer or grant order on the committed use");
+                    Assert(use.Cards!.Where(c => (bool?)c!["chosen"] == true).Select(c => (string)c!["id"]!)
+                        .SequenceEqual(choice.Options.Take(1).Select(c => c.Id.ToString())),
+                        $"{potion.Id.Entry} marks only a selected option and never an automatic grant");
                     var address = RandomAddress.For("potion card generation", potion.Id.Entry).At(0);
                     Assert(batch.Length == 3 && batch.All(c => CardOccurrences.Info(c).Address.StartsWith(address.Key[..^1] + ",", StringComparison.Ordinal)) &&
                         batch.Select(c => CardOccurrences.Info(c).Address).Distinct().Count() == 3,
@@ -379,8 +387,9 @@ public static partial class Checks
                 await (Task)AccessTools.Method(typeof(AttackPotion), "OnUse").Invoke(skipped,
                     [new ThrowingPlayerChoiceContext(), player.Creature])!;
             var declined = RoomSequenceStep.AtFloor(RunCheckpoints.Require(run).Comparison.Records, run.TotalFloor).Last();
-            Assert(declined.Cards != null && declined.Cards.Select(c => (string)c!["id"]!).SequenceEqual(choice.Options.Select(c => c.Id.ToString())),
-                "declining the choice keeps all three offered cards on the second use");
+            Assert(declined.Cards != null && declined.Cards.All(c => c!["chosen"] == null) &&
+                declined.Cards.Select(c => (string)c!["id"]!).SequenceEqual(choice.Options.Select(c => c.Id.ToString())),
+                "declining the choice keeps all three offered cards unmarked on the second use");
             Assert(PotionEffects.EffectOrdinal(skipped) == 1 && choice.Options.Length == 3 &&
                 choice.Options.All(c => c.Pile == null) && RunCheckpoints.Require(run).Random.Position(PotionEffects.Counter(skipped.Id.Entry)) == 2,
                 "declining a generated-card offer retains its consumed potion ordinal and leaves all options unclaimed");

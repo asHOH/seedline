@@ -32,13 +32,15 @@ public static partial class Probe
             return NGame.Instance!.HoverTipsContainer!.GetNode<Control>($"RoomDetails/RoomPanel{side}");
         }
 
+        static Control TipPanel() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+            .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion())
+            .GetNode("textHoverTipContainer").GetChild<Control>(0);
+
         static async Task<string> Inspect(Control owner, string name, params string[] expected)
         {
             Move(owner.GetGlobalRect().GetCenter());
             await Screenshot(name, .3);
-            var tip = Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
-                .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
-            var panel = tip.GetNode("textHoverTipContainer").GetChild<Control>(0);
+            var panel = TipPanel();
             var body = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
             Check(expected.All(body.Contains), $"{name} shows {string.Join(", ", expected)} in {body}");
             Check(owner.GetViewportRect().Encloses(panel.GetGlobalRect()) && !panel.GetGlobalRect().Intersects(owner.GetGlobalRect()),
@@ -99,22 +101,28 @@ public static partial class Probe
         }
         if (scenario is "potion-cards" or "potion-grants" or "potion-effects" or "potion-discard")
         {
-            async Task Effect(int act, int point, string name, string label, int side = 0, int number = 1, params string[] cards)
+            async Task Effect(int act, int point, string name, string label, int side = 0, int number = 1, string? chosen = null, params string[] cards)
             {
                 var room = await Room(act, point, name, side);
                 var owner = Descendants(room).OfType<Control>().Single(c => c.Name == "PotionEffect");
                 var expected = Comparison(label, number);
-                if (cards.Length > 0)
-                    expected += "\n" + string.Join(" / ", cards.Select(id => ModelDb.GetById<CardModel>(new("CARD", id)).Title));
+                var titles = cards.Select(id => ModelDb.GetById<CardModel>(new("CARD", id)).Title).ToArray();
+                if (titles.Length > 0) expected += "\n" + string.Join(" / ", titles);
                 Check(await Inspect(owner, name) == expected, $"{name} shows only the recorded effect and card names in order");
+                if (titles.Length == 0) return;
+                var markup = TipPanel().GetNode<RichTextLabel>("%Description").Text;
+                var line = string.Join(" / ", titles.Select((title, i) =>
+                    cards[i] == chosen ? $"[color=#99df9e]{title}[/color]" : title));
+                Check(markup.EndsWith(line, StringComparison.OrdinalIgnoreCase), $"{name} colors only {chosen ?? "no card"} green in {markup}");
             }
             if (scenario == "potion-cards")
             {
-                await Effect(0, 2, "effect-cards", "Used · Effect {0}", 0, 1, "HEADBUTT", "ANGER", "WHIRLWIND");
-                await Effect(0, 2, "effect-cards-second", "Used · Effect {0}", 1, 2, "DISMANTLE", "THUNDERCLAP", "UPPERCUT");
+                await Effect(0, 2, "effect-cards", "Used · Effect {0}", 0, 1, null, "HEADBUTT", "ANGER", "WHIRLWIND");
+                await Effect(0, 1, "effect-cards-first", "Used · Effect {0}", 1, 1, "ANGER", "HEADBUTT", "ANGER", "WHIRLWIND");
+                await Effect(0, 2, "effect-cards-second", "Used · Effect {0}", 1, 2, "UPPERCUT", "DISMANTLE", "THUNDERCLAP", "UPPERCUT");
             }
             else if (scenario == "potion-grants")
-                await Effect(0, 2, "effect-grants", "Used · Effect {0}", 1, 1, "POMMEL_STRIKE", "DRUM_OF_BATTLE", "INFLAME");
+                await Effect(0, 2, "effect-grants", "Used · Effect {0}", 1, 1, null, "POMMEL_STRIKE", "DRUM_OF_BATTLE", "INFLAME");
             else if (scenario == "potion-discard")
                 await Effect(2, 12, "effect-discard", "Discarded or traded · Effect {0}");
             else

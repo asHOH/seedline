@@ -128,7 +128,8 @@ internal static class CombatRouting
     private static class GeneratedChoice
     {
         // Keep rewritten callers observable by mods that patch this entry point later.
-        private static void Prefix() { }
+        private static void Postfix(IReadOnlyList<CardModel> cards, ref Task<CardModel?> __result) =>
+            __result = PotionEffects.ObserveChoice(__result, cards);
     }
 
     [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromHand))]

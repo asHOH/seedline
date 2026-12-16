@@ -51,7 +51,8 @@ internal sealed partial class RunComparisonScreen
                 text += "\n" + string.Join(TipNameSeparator, cards.Select(card =>
                 {
                     using var scope = HistoryCards.Enter(null, card);
-                    return ModelName((string)card!["id"]!);
+                    var name = ModelName((string)card!["id"]!);
+                    return (bool?)card["chosen"] == true ? $"[color=#{Gain.ToHtml(false)}]{name}[/color]" : name;
                 }));
             return new HoverTip(TipTitle([title]), text);
         });

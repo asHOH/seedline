@@ -167,6 +167,21 @@ public sealed class ComparisonTests
         Assert.All(RoomSequenceStep.AtFloor(restored, 2), step => Assert.Null(step.Cards));
     }
 
+    [Fact]
+    public void PotionChoiceSurvivesReloadAndCannotMarkTwoCards()
+    {
+        var state = Started();
+        var step = state.RecordStep(1, RandomAddress.For("potion effect", "ATTACK_POTION"), 0, 1, "use", "advanced")!.Value;
+        var cards = state.RecordPotionCards(step, ["CARD.A", "CARD.B", "CARD.C"]);
+        var pending = state.Copy();
+        cards[2]!["chosen"] = true;
+        var saved = Read(state.ToJson()).ToHistory(Guid.NewGuid(), 0);
+        Assert.True((bool)RoomSequenceStep.AtFloor(saved, 1).Single().Cards![2]!["chosen"]!);
+        Assert.Null(RoomSequenceStep.AtFloor(pending.Records, 1).Single().Cards![2]!["chosen"]);
+        cards[0]!["chosen"] = true;
+        Assert.Throws<InvalidDataException>(() => Read(state.ToJson()));
+    }
+
     [Theory]
     [InlineData("1", "CARD.STRIKE", "use")]
     [InlineData("0", "POTION.ATTACK_POTION", "use")]
