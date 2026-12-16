@@ -1,0 +1,46 @@
+using System.Text.Json.Nodes;
+using Godot;
+using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.HoverTips;
+using Seedline;
+using static Seedline.NoticeText;
+
+public static partial class Probe
+{
+    private static async Task CheckRewardOrdinals(Control screen, JsonObject[] pair)
+    {
+        async Task<Control> Room(int act, int point, string name, int side = 0)
+        {
+            var column = RunComparisonData.RouteColumns(pair[0], pair[1], act).Single(c => (side == 0 ? c.A : c.B) == point);
+            var node = column.Shared ? $"SharedMap_{act}_{column.Index}" : $"MapHover{side}_{act}_{point}";
+            await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == node), name + "-room");
+            return NGame.Instance!.HoverTipsContainer!.GetNode<Control>($"RoomDetails/RoomPanel{side}");
+        }
+
+        static async Task Inspect(Control owner, string name, params string[] expected)
+        {
+            Move(owner.GetGlobalRect().GetCenter());
+            await Screenshot(name, .3);
+            var tip = Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+                .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
+            var panel = tip.GetNode("textHoverTipContainer").GetChild<Control>(0);
+            var body = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
+            Check(expected.All(body.Contains), $"{name} shows {string.Join(", ", expected)} in {body}");
+            Check(owner.GetViewportRect().Encloses(panel.GetGlobalRect()) && !panel.GetGlobalRect().Intersects(owner.GetGlobalRect()),
+                $"{name} is on screen beside its owner");
+        }
+
+        static Control Reward(Control room, int index) =>
+            room.FindChild("RoomRewards", true, false).GetChild<Control>(index);
+
+        static Control Stock(Control room, int row, int index) =>
+            room.FindChild("ShopShelves", true, false).GetChild(4).GetChild(row).GetChild(index).GetChild<Control>(0);
+
+        await Inspect(Reward(await Room(0, 10, "relic-elite"), 0), "relic-elite", Comparison("Reward pool"),
+            Comparison("{0} · Relic {1}", Comparison("Uncommon"), 2));
+        await Inspect(Stock(await Room(0, 3, "relic-shop"), 0, 0), "relic-shop", Comparison("Shop pool"),
+            Comparison("{0} · Relic {1}", Comparison("Rare"), 1));
+        await Inspect(Stock(await Room(1, 3, "relic-exclusive"), 0, 2), "relic-exclusive", Comparison("Shop pool"),
+            Comparison("{0} · Relic {1}", Comparison("Shop only"), 2));
+    }
+}

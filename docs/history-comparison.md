@@ -51,6 +51,10 @@ Drag the panels to move them. Left-click still selects or clears the entry inven
 
 The header stays visible as you scroll. Back or Escape dismisses pinned rooms before closing comparison.
 
+### Reward positions
+
+Hover a relic to see its original pool and position within its rarity. Rewards, shops and Courier restocks have separate pools. A relic can come from another pool when its own pool has no eligible relic of that rarity. The number starts at 1 and can differ from the order you saw the relics in. Missing positions stay unnumbered.
+
 ### Card reward tips
 
 Hover a group of cards to see their names in display order, separated by muted slashes. The same tip stays open across the gaps. It shows the source, the sequence with its number in gold, and a reminder that the same group can appear on different floors. Individually drawn cards have their own tips. Group and card numbers start at 1 and show the draw position, which can differ from the display order.

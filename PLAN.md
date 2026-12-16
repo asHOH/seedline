@@ -4,7 +4,12 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 ## Next
 
-- [ ] Explain same-room reward differences that existing histories can establish, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
+- [ ] Complete reward ordinal display in room details, following the [card reward tips](docs/history-comparison.md#card-reward-tips). Show the sequence and position only when existing histories establish them.
+  - Relic and potion draws by source and rarity, including shop stock and Courier restocks.
+  - Combat potion drop checks, including misses. Mark forced drops separately without numbering them.
+  - Nonempty chest numbers for both gold and relics. Count random gold rewards separately for normal fights and elites.
+  - Show the draw number for random card transformations and name the pool in both transformation and direct addition tips. Both draw from the same sequence per pool.
+- [ ] Review which same-room reward differences still need explanation once ordinals are visible. Explain causes supported by existing histories, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
 - [ ] Jump to the first or next difference in routes, decisions or rewards.
 - [ ] Export individual runs and import them as read-only histories, separate from personal history and statistics. Support comparison and replay with the imported route on the live map.
 

@@ -330,7 +330,7 @@ internal sealed partial class RunComparisonScreen
                 name = chosenTitle;
             var row = AddChoice(list, name, menu["chosen"] == null ? null : chosen);
             if (options[i] is JsonArray option && (string?)option[1] is { } id && id.StartsWith("CARD.", StringComparison.Ordinal))
-                WithCardTip(row, () => new HoverTip(
+                WithRoomTip(row, () => new HoverTip(
                     SaveUtil.CardOrDeprecated(ModelId.Deserialize(id)).TitleLocString, name));
         }
         AddChoiceGroup(groups, list, separate: pages == ChoicePages.Separate);

@@ -750,7 +750,7 @@ internal sealed partial class RunComparisonScreen
             Removed(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", Comparison("removed")));
         }
         void CardAction(CardModel card, string text, Color color, string detail) =>
-            actions.AddChild(WithCardTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail)));
+            actions.AddChild(WithRoomTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail)));
         foreach (var card in stats.UpgradedCards.Select(cards.Model))
             CardAction(card, "↑ " + card.Title, Gain, Comparison("Upgraded"));
         foreach (var card in stats.DowngradedCards.Select(cards.Model))
@@ -775,7 +775,7 @@ internal sealed partial class RunComparisonScreen
                     label.CustomMinimumSize = new(maxWidth, 0);
                     label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 }
-                changes.AddChild(WithCardTip(label, () => new HoverTip(after.TitleLocString,
+                changes.AddChild(WithRoomTip(label, () => new HoverTip(after.TitleLocString,
                     Comparison("Transformed from {0}", before)), acquired: true));
             }
         }
@@ -786,7 +786,7 @@ internal sealed partial class RunComparisonScreen
             CardAction(card, $"{card.Title} · {enchantment}", Blue, Comparison("Enchanted with {0}", enchantment));
         }
         foreach (var quest in stats.CompletedQuests.Select(SaveUtil.CardOrDeprecated))
-            AddAction(OutcomeMark(true, 20, Gain), WithCardTip(Text(quest.Title, 20, Gain),
+            AddAction(OutcomeMark(true, 20, Gain), WithRoomTip(Text(quest.Title, 20, Gain),
                 () => new HoverTip(quest.TitleLocString, Comparison("Quest completed"))));
         if (stats.IsAffectedByFurCoat && GameModels.StaticProperty<LocString>("Relics.FurCoat", "HistoryEntry") is { } coat)
             actions.AddChild(Text(coat.GetFormattedText(), 20, Muted));
@@ -878,7 +878,9 @@ internal sealed partial class RunComparisonScreen
             row.AddChild(outcome.Taken ? Trashed(original, original.AccessibilityName) : Marked(original, "offered", original.AccessibilityName));
             row.AddChild(Text("→", 20, Muted));
             var reward = RelicIcon(item["value"]!);
-            row.AddChild(Marked(reward, outcome.State, reward.AccessibilityName));
+            var replacement = Marked(reward, outcome.State, reward.AccessibilityName);
+            BindRelicTip(replacement, item, reward.AccessibilityName, outcome.Taken);
+            row.AddChild(replacement);
             body.AddChild(row);
         }
     }
@@ -925,8 +927,8 @@ internal sealed partial class RunComparisonScreen
 
     private static Control CardReward(CardModel card, Player player, string state, string hint)
     {
-        return WithCardTip(RewardFrame(card, player, state, hint), () =>
-            new HoverTip(CardNames([card.Title]), SourceLine(null) + "\n" + Comparison(state)), RunComparisonOffer.Acquired(state));
+        return WithRoomTip(RewardFrame(card, player, state, hint), () =>
+            new HoverTip(TipTitle([card.Title]), SourceLine(null) + "\n" + Comparison(state)), RunComparisonOffer.Acquired(state));
     }
 
     private static Control RewardFrame(CardModel card, Player player, string state, string hint)
@@ -942,7 +944,7 @@ internal sealed partial class RunComparisonScreen
     private static Control RemovedCard(CardModel model, Player player)
     {
         var face = MiniCard(model, player);
-        return WithCardTip(InsetCard(Trashed(face, model.Title), 10), () =>
+        return WithRoomTip(InsetCard(Trashed(face, model.Title), 10), () =>
             new HoverTip(model.TitleLocString, Comparison("Removed from deck")));
     }
 
@@ -1058,8 +1060,10 @@ internal sealed partial class RunComparisonScreen
         var reward = !price && (type is "relic" or "potion" || type == "option" && value?["relic"] != null);
         var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
             reward: reward);
+        if (type == "relic" || type == "option" && value?["relic"] != null)
+            BindRelicTip(marked, item, title, outcome.Taken);
         if (card is { } restock && offer["parent"]?["item"] != null)
-            WithCardTip(marked, () => RestockTip(restock), restock.Name.Acquired);
+            WithRoomTip(marked, () => RestockTip(restock), restock.Name.Acquired);
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);
         column.AddChild(marked);

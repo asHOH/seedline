@@ -15,14 +15,14 @@ internal sealed partial class RunComparisonScreen
     private const string CardSeparator = " / ";
     private readonly record struct TipName(string Title, bool Acquired);
 
-    private static Control WithCardTip(Control owner, Func<HoverTip> tip, bool acquired = false) =>
-        WithCardTip(owner, () =>
+    private static Control WithRoomTip(Control owner, Func<HoverTip> tip, bool acquired = false) =>
+        WithRoomTip(owner, () =>
         {
             var single = tip();
             return (single, [new TipName(single.Title!, acquired)]);
         });
 
-    private static Control WithCardTip(Control owner, Func<(HoverTip Tip, TipName[] Names)> content)
+    private static Control WithRoomTip(Control owner, Func<(HoverTip Tip, TipName[] Names)> content)
     {
         // Room contents are fixed for this owner. Recompute placement on each hover.
         (HoverTip Tip, TipName[] Names)? cached = null;
@@ -113,7 +113,7 @@ internal sealed partial class RunComparisonScreen
     private static string Number(long index) => $"[gold]{(ulong)index + 1}[/gold]";
 
     // Native HoverTip takes a LocString title. Keep the template constant and the names per tip.
-    private static LocString CardNames(IEnumerable<string> names)
+    private static LocString TipTitle(IEnumerable<string> names)
     {
         const string key = "SEEDLINE_ROOM_CARDS.title";
         var table = LocManager.Instance.GetTable("static_hover_tips");
@@ -169,7 +169,7 @@ internal sealed partial class RunComparisonScreen
             var next = end == cards.Length || end % grid.Columns == 0 ? null : grid.GetChild<Control>(end);
             var draw = draws[start];
             var slots = Enumerable.Range(start, end - start);
-            var owner = WithCardTip(new Control(), () =>
+            var owner = WithRoomTip(new Control(), () =>
             {
                 if (group == null || GroupDescription(group) is not { } description)
                     return (RewardTip(offer, card, draw), [card.Name]);
@@ -183,7 +183,7 @@ internal sealed partial class RunComparisonScreen
                     if (replaced.Length < names.Length) source += " · " + string.Join($"[color=#{Muted.ToHtml(false)}]{CardSeparator}[/color]", replaced);
                 }
                 var note = Comparison("The same group can appear on different floors.");
-                return (new HoverTip(CardNames(names.Select(n => n.Title)), $"{SourceLine(source)}\n{description}\n[color=#{Muted.ToHtml(false)}]{note}[/color]")
+                return (new HoverTip(TipTitle(names.Select(n => n.Title)), $"{SourceLine(source)}\n{description}\n[color=#{Muted.ToHtml(false)}]{note}[/color]")
                 { ShouldOverrideTextOverflow = true }, names);
             });
             grid.AddChild(owner, false, Node.InternalMode.Back);
@@ -208,7 +208,7 @@ internal sealed partial class RunComparisonScreen
     {
         var (item, card, state, name) = reward;
         var source = CardSource((string?)offer["source"]);
-        var title = CardNames([name.Title]);
+        var title = TipTitle([name.Title]);
         if (RunComparisonOffer.IsReturnedCard(offer))
             return new(title, SourceLine(Comparison("Stolen card offered back")) + "\n" + Comparison(state));
         if ((string?)offer["kind"] == "transform" && item["original"] is { } original)
@@ -260,12 +260,12 @@ internal sealed partial class RunComparisonScreen
     {
         if (cards.Count == 0) return;
         var occupied = bands.Where(b => b.GetChildCount() > 0).ToArray();
-        var owner = WithCardTip(new Control(), () =>
+        var owner = WithRoomTip(new Control(), () =>
         {
             var first = RewardCorrespondence.ReadCardDraw(cards[0].Item);
             var source = first?.Kind == "shop card" ? Comparison("Shop {0}", Number((long)first.Parts[1]!)) : Comparison("Shop");
             var names = cards.Select(c => c.Name).ToArray();
-            return (new HoverTip(CardNames(names.Select(n => n.Title)), SourceLine(source)), names);
+            return (new HoverTip(TipTitle(names.Select(n => n.Title)), SourceLine(source)), names);
         });
         shelves.AddChild(owner, false, Node.InternalMode.Back);
         shelves.SortChildren += () =>
@@ -282,6 +282,6 @@ internal sealed partial class RunComparisonScreen
         var detail = draw?.Kind == "Courier card identity" ? "\n" + Comparison("Restock · Card {0}", Number(draw.Index)) + "\n" +
             (draw.Source == "colorless" ? Comparison("Colorless {0}", card.Rarity.ToLocString().GetFormattedText()) :
                 Comparison("{0} {1}", card.Rarity.ToLocString().GetFormattedText(), card.Type.ToLocString().GetFormattedText())) : "";
-        return new(CardNames([stock.Name.Title]), SourceLine(ModelName("RELIC.THE_COURIER")) + detail);
+        return new(TipTitle([stock.Name.Title]), SourceLine(ModelName("RELIC.THE_COURIER")) + detail);
     }
 }
