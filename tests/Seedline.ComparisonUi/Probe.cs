@@ -361,6 +361,64 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario == "ancient-cards")
+            {
+                await WaitForComparison(screen);
+                var primary = picks.Single(p => p.Name == "LeftRun");
+                foreach (var (index, act, name) in new[] { (0, 1, "relax"), (1, 2, "maul") })
+                {
+                    primary.EmitSignal(Button.SignalName.Pressed);
+                    await WaitForComparison(screen);
+                    primary.Rows.GetChild<Button>(index).EmitSignal(Button.SignalName.Pressed);
+                    await WaitForComparison(screen);
+                    await Hover((Control)screen.FindChild($"MapHover0_{act}_0", true, false), name);
+                    var panel = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails/RoomPanel0");
+                    var cards = Descendants(panel).OfType<NCard>().ToArray();
+                    Check(cards.Length == (name == "relax" ? 2 : 6) && cards.All(c => c.Model!.Id.Entry == name.ToUpperInvariant()),
+                        $"{name} shows each recorded copy");
+                    if (name == "relax") Check(RowSizes(cards) is [2], "both Relax cards share one row");
+                    else CheckTransformRows(panel, 3, 3);
+                    NHoverTipSet? previousTip = null;
+                    foreach (var face in cards)
+                    {
+                        Move(face.GlobalPosition);
+                        await Delay(.15);
+                        var tip = Descendants(NGame.Instance.HoverTipsContainer!).OfType<NHoverTipSet>()
+                            .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
+                        var text = tip.GetNode("textHoverTipContainer").GetChild(0);
+                        var detail = name == "relax" ? NoticeText.Comparison("success") :
+                            NoticeText.Comparison("Transformed from {0}", SaveUtil.CardOrDeprecated(new("CARD",
+                                face == cards[^1] ? "DEFEND_IRONCLAD" : "STRIKE_IRONCLAD")).Title);
+                        Check(tip != previousTip && text.GetNode<Label>("%Title").Text == face.Model!.Title &&
+                            text.GetNode<RichTextLabel>("%Description").GetParsedText().EndsWith(detail),
+                            $"{name} has an independent tip with the recorded outcome ({detail})");
+                        previousTip = tip;
+                    }
+                    Move(new(20, 20));
+                    await Delay(.3);
+                }
+                // A different source interrupts the row even when every result is Maul.
+                var sample = new RunComparisonScreen.SavedRun(SaveManager.Instance.LoadRunHistory("1797358573.run").SaveData!);
+                var changes = RunComparisonOffer.AtPoint(sample.Records, 2, 0).Where(o => (string?)o["kind"] == "transform").ToArray();
+                changes[2]["source"] = "RELIC.ASTROLABE";
+                var mixed = RunComparisonScreen.RoomPanel(sample, 0, 2, 0, 960);
+                screen.AddChild(mixed);
+                await Delay(.3);
+                Check(RowSizes(Descendants(mixed).OfType<NCard>()) is [2, 1, 3], "only consecutive cards from the same source share rows");
+                mixed.QueueFree();
+                changes[2]["source"] = "RELIC.CLAWS";
+                foreach (var count in new[] { 5, 4 })
+                {
+                    sample.Records!["offers"]!.AsArray().Remove(changes[count]);
+                    sample.History.MapPointHistory[2][0].GetEntry(sample.History.Players[0].Id).CardsTransformed.RemoveAt(count);
+                    var reduced = RunComparisonScreen.RoomPanel(sample, 0, 2, 0, 960);
+                    screen.AddChild(reduced);
+                    await Delay(.3);
+                    CheckTransformRows(reduced, count == 4 ? [4] : [3, 2]);
+                    reduced.QueueFree();
+                }
+                await Finish(history); return;
+            }
             if (scenario == "hp-trend")
             {
                 await CheckHpTrend(screen, picks);
@@ -888,6 +946,9 @@ public static partial class Probe
                                 $"{name} has a single-line title and three lines including a muted reminder outside the panels");
                         return bodyText.GetParsedText();
                     }
+                    await Hover(VisitNode(0, 2, 0), "maul-pair");
+                    foreach (var side in new[] { 0, 1 })
+                        CheckTransformRows(NGame.Instance!.HoverTipsContainer!.GetNode<Control>($"RoomDetails/RoomPanel{side}"), 3, 3);
                     await Hover(VisitNode(0, 1, 0), "orobas-choices");
                     foreach (var side in new[] { 0, 1 })
                     {
@@ -2087,6 +2148,20 @@ public static partial class Probe
         Check(marker.GetChildCount() == 1 && marker.GetChild<Control>(0).Name == "BootsUse1" &&
             marker.GetChild<Control>(0).GetRect().GetCenter().IsEqualApprox(new(50, 10)), "only the used edge carries a Boots marker at its midpoint");
         row.QueueFree();
+    }
+
+    private static int[] RowSizes(IEnumerable<Control> cells) => cells.GroupBy(c => c.GlobalPosition.Y)
+        .OrderBy(row => row.Key).Select(row => row.Select(c => c.GlobalPosition.X).Distinct().Count()).ToArray();
+
+    private static void CheckTransformRows(Control panel, params int[] expected)
+    {
+        var labels = Descendants(panel).OfType<Label>().Where(l => l.Text.Contains(" → ")).ToArray();
+        Check(RowSizes(Descendants(panel).OfType<NCard>()).SequenceEqual(expected) && RowSizes(labels).SequenceEqual(expected),
+            $"Maul cards and descriptions use matching rows ({string.Join(", ", expected)})");
+        Check(labels.All(l => panel.GetGlobalRect().Encloses(l.GetGlobalRect())) &&
+            labels.GroupBy(l => l.GlobalPosition.Y).All(row => row.Zip(row.Skip(1)).All(pair =>
+                pair.Second.GlobalPosition.X - pair.First.GetGlobalRect().End.X >= 16)),
+            "transformation labels fit the panel with clear gaps between them");
     }
 
     private static async Task CheckHpTrend(Control screen, RunPicker[] picks)

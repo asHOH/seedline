@@ -76,6 +76,8 @@ internal sealed partial class RunComparisonScreen
 {
     private const int RewardIconSize = 46;
     private const int CardFaceWidth = 100;
+    private const int RoomContentWidth = 614;
+    private static int CardColumns(int count) => count == 4 ? 4 : Math.Clamp(count, 1, 3);
     private const int PotionChangeSize = 21;
     private static readonly Color Gain = new("99df9e");
     private static readonly Color Loss = new("ff8a84");
@@ -264,12 +266,26 @@ internal sealed partial class RunComparisonScreen
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
         RoomRewards(rewards, offers, stats, player);
-        foreach (var offer in offers.Except(eventOffers).Where(o => !RunComparisonOffer.IsStock(o) && !IsItemReward(o)))
-            DrawOffer(body, offer, player);
+        for (var i = 0; i < offers.Length;)
+        {
+            var start = i;
+            var offer = offers[i++];
+            if (eventOffers.Contains(offer) || RunComparisonOffer.IsStock(offer) || IsItemReward(offer)) continue;
+            if (DirectCardSource(offer) is { } source)
+                while (i < offers.Length && DirectCardSource(offers[i]) == source) i++;
+            if (i - start > 1)
+            {
+                // Share layout only. Each card keeps its own recorded outcome and hover tip.
+                var grid = new GridContainer { Columns = CardColumns(i - start) };
+                body.AddChild(grid);
+                for (var slot = start; slot < i; slot++) DrawOffer(grid, offers[slot], player);
+            }
+            else DrawOffer(body, offer, player);
+        }
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
         RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss);
 
-        void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X + 16, 630)),
+        void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X, RoomContentWidth) + 16),
             Math.Min(body.GetCombinedMinimumSize().Y + headerGap, maxHeight - (fixedHeader != null ? firstHeader.GetCombinedMinimumSize().Y : 0)));
         body.MinimumSizeChanged += Fit;
         Fit();
@@ -674,7 +690,7 @@ internal sealed partial class RunComparisonScreen
         // Do not manufacture offer groups for choices known only from native history.
         var representedSkips = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && !RunComparisonOffer.ForItem(o, i).Taken).Select(item => item!["value"]!)).ToList();
-        var skipped = new GridContainer { Columns = 4 };
+        var skipped = new GridContainer();
         foreach (var choice in stats.CardChoices.Where(c => !c.wasPicked))
         {
             var match = representedSkips.FindIndex(c => (string?)c["id"] == choice.Card.Id?.ToString() &&
@@ -682,7 +698,11 @@ internal sealed partial class RunComparisonScreen
             if (match >= 0) representedSkips.RemoveAt(match);
             else skipped.AddChild(CardReward(choice.Card, player, "skipped", Comparison("Skipped")));
         }
-        if (skipped.GetChildCount() > 0) body.AddChild(skipped);
+        if (skipped.GetChildCount() > 0)
+        {
+            skipped.Columns = CardColumns(skipped.GetChildCount());
+            body.AddChild(skipped);
+        }
         else skipped.Free();
         var actions = new HFlowContainer();
         body.AddChild(actions);
@@ -726,8 +746,8 @@ internal sealed partial class RunComparisonScreen
             var relic = SaveUtil.RelicOrDeprecated(id);
             Removed(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", Comparison("removed")));
         }
-        void CardAction(CardModel card, string text, Color color, string detail, bool acquired = false) =>
-            actions.AddChild(WithCardTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail), acquired));
+        void CardAction(CardModel card, string text, Color color, string detail) =>
+            actions.AddChild(WithCardTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail)));
         foreach (var card in stats.UpgradedCards.Select(SaveUtil.CardOrDeprecated))
             CardAction(card, "↑ " + card.Title, Gain, Comparison("Upgraded"));
         foreach (var card in stats.DowngradedCards.Select(SaveUtil.CardOrDeprecated))
@@ -735,11 +755,26 @@ internal sealed partial class RunComparisonScreen
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
                 actions.AddChild(RemovedCard(CardModel.FromSerializable(card), player));
-        foreach (var change in stats.CardsTransformed)
+        if (stats.CardsTransformed.Count > 0)
         {
-            var before = CardModel.FromSerializable(change.OriginalCard);
-            var after = CardModel.FromSerializable(change.FinalCard);
-            CardAction(after, $"{before.Title} → {after.Title}", Muted, Comparison("Transformed from {0}", before.Title), acquired: true);
+            const int gap = 20;
+            var changes = new GridContainer { Columns = CardColumns(stats.CardsTransformed.Count) };
+            changes.AddThemeConstantOverride("h_separation", gap);
+            actions.AddChild(changes);
+            var maxWidth = (RoomContentWidth - gap * (changes.Columns - 1)) / changes.Columns;
+            foreach (var change in stats.CardsTransformed)
+            {
+                var before = CardModel.FromSerializable(change.OriginalCard).Title;
+                var after = CardModel.FromSerializable(change.FinalCard);
+                var label = Text($"{before} → {after.Title}", 20, Muted);
+                if (label.GetCombinedMinimumSize().X > maxWidth)
+                {
+                    label.CustomMinimumSize = new(maxWidth, 0);
+                    label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                }
+                changes.AddChild(WithCardTip(label, () => new HoverTip(after.TitleLocString,
+                    Comparison("Transformed from {0}", before)), acquired: true));
+            }
         }
         foreach (var change in stats.CardsEnchanted)
         {
@@ -1039,7 +1074,16 @@ internal sealed partial class RunComparisonScreen
             Comparison("Discard / remove"), 18);
     }
 
-    private static void DrawOffer(VBoxContainer body, JsonObject offer, Player player)
+    private static (string Kind, string Source, int Room)? DirectCardSource(JsonObject offer)
+    {
+        var kind = (string?)offer["kind"];
+        if (kind is not ("grant" or "transform") || (string?)offer["state"] != "closed" ||
+            offer["items"] is not JsonArray { Count: 1 } items || (string?)items[0]?["type"] != "card" ||
+            (string?)offer["source"] is not { } source) return null;
+        return (kind, source, (int)offer["at"]![2]!);
+    }
+
+    private static void DrawOffer(Container body, JsonObject offer, Player player)
     {
         var items = offer["items"]!.AsArray();
         if (items.Count == 0 || items.All(i => (string?)i?["type"] == "gold") && offer["actions"]!.AsArray().Count > 0) return;
@@ -1048,7 +1092,8 @@ internal sealed partial class RunComparisonScreen
             : [Enumerable.Range(0, items.Count).ToArray()];
         foreach (var group in groups)
         {
-            var grid = new GridContainer { Columns = Math.Min(4, Math.Max(1, group.Length)) };
+            var grid = new GridContainer { Columns = group.Any(i => (string?)items[i]?["type"] == "card")
+                ? CardColumns(group.Length) : Math.Clamp(group.Length, 1, 4) };
             grid.SetMeta("offer_items", true);
             var cards = new OfferCard?[group.Length];
             for (var slot = 0; slot < group.Length; slot++)

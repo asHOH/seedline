@@ -67,6 +67,8 @@ if ($Scenario -eq 'discovery-sparse') {
         $n++
     }
     Write-Output "Sparse library: $originalCount recorded histories, $(1000 - $originalCount) distinct-seed fixture copies."
+} elseif ($Scenario -eq 'ancient-cards') {
+    Copy-Item -LiteralPath (Join-Path $repo 'tests/inspection-histories/1797362837.run'), (Join-Path $repo 'tests/comparison-fixtures/candy-gem/histories/1797358573.run') -Destination $historyDir
 } elseif ($Scenario -in 'solo-only', 'solo-unmatched') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/counter-pair/histories/1796623212.run') -Destination $historyDir
     if ($Scenario -eq 'solo-unmatched') {
