@@ -1,36 +1,19 @@
-param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-fixtures/histories', [string]$Scenario = 'standard', [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng')
+param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir, [string]$Scenario = 'standard', [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng')
 $ErrorActionPreference = 'Stop'
-if ($Scenario -in 'replay-entry', 'blocked-replay', 'active-replay' -and !$PSBoundParameters.ContainsKey('FixtureDir')) {
-    $FixtureDir = 'tests/inspection-histories'
-}
+. "$PSScriptRoot/comparison-fixtures.ps1"
+$fixture = Get-ComparisonFixture $Scenario
+if (!$FixtureDir) { $FixtureDir = $fixture.Directory }
 if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
 if (!$InspectionOnly -and $Scenario -eq 'standard' -and $Language -ne 'eng') {
     throw "The standard rendered checks expect English. Use -Scenario localized -Language $Language -FixtureDir tests/comparison-fixtures/natural-drift/histories for Chinese checks."
 }
 Add-Type -Path (Join-Path $PSScriptRoot 'ComparisonDesktop.cs')
 $repo = Split-Path -Parent $PSScriptRoot
+$FixtureDir = [IO.Path]::GetFullPath($FixtureDir, $repo)
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $runtime = Join-Path $repo $HostDir
 $runDir = Join-Path $repo ('.cache/comparison-ui-checks/' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
-$project = Join-Path $repo 'tests/Seedline.ComparisonUi'
-& dotnet build (Join-Path $project 'Seedline.ComparisonUi.csproj') -c Release --nologo -m:1 "-p:STS2_GAME_DIR=$game"
-if ($LASTEXITCODE -ne 0) { throw 'Comparison UI build failed' }
-& (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $runtime
-# An open inspection window locks its mod DLLs. Share the cached game files, not the mods.
-$hostDir = Join-Path $runDir 'host'
-New-Item -ItemType Directory -Path $hostDir -Force | Out-Null
-foreach ($file in Get-ChildItem -LiteralPath $runtime -File | Where-Object { $_.Extension -in '.dll', '.pck' -or $_.Name -in 'SlayTheSpire2.exe', 'release_info.json' }) {
-    New-Item -ItemType HardLink -Path (Join-Path $hostDir $file.Name) -Target $file.FullName | Out-Null
-}
-$managed = 'data_sts2_windows_x86_64'
-New-Item -ItemType Junction -Path (Join-Path $hostDir $managed) -Target (Join-Path $runtime $managed) | Out-Null
-foreach ($name in 'Seedline', 'Seedline.Checks') {
-    $modDir = Join-Path $hostDir "mods/$name"
-    New-Item -ItemType Directory -Path $modDir -Force | Out-Null
-    $source = if ($name -eq 'Seedline') { Join-Path $repo 'src/Seedline' } else { $project }
-    Copy-Item -LiteralPath (Join-Path $source "bin/Release/net9.0/$name.dll"), (Join-Path $source "$name.json") -Destination $modDir -Force
-}
 $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 $historyDir = Join-Path $settingsDir 'modded/profile1/saves/history'
 New-Item -ItemType Directory -Path $historyDir -Force | Out-Null
@@ -44,8 +27,7 @@ if ($Scenario -eq 'discovery-sparse') {
         $null = $seeds.Add((Get-Content -Raw -LiteralPath $file | ConvertFrom-Json).seed)
     }
     $n = $anchors.Count
-    $sourceLibrary = if ([IO.Path]::IsPathRooted($FixtureDir)) { $FixtureDir } else { Join-Path $repo $FixtureDir }
-    foreach ($file in Get-ChildItem -LiteralPath $sourceLibrary -Recurse -Filter '*.run' -File | Sort-Object Name -Descending) {
+    foreach ($file in Get-ChildItem -LiteralPath $FixtureDir -Recurse -Filter '*.run' -File | Sort-Object Name -Descending) {
         # Keep the newest recorded pair as the natural entry into comparison.
         if ($file.Name -cge '1796580546.run' -or (Test-Path -LiteralPath (Join-Path $historyDir $file.Name))) { continue }
         $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
@@ -137,9 +119,15 @@ if ($Scenario -eq 'discovery-sparse') {
         $older | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
     }
 } else {
-    Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' | Copy-Item -Destination $historyDir
+    Get-ChildItem -LiteralPath $FixtureDir -File -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -in 'boots-compass', 'back-layout') {
+    $inspectionFixtures += Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/boots-compass/alternate/1796563355.run') -Destination $historyDir -PassThru
+}
+if (!$InspectionOnly -and $Scenario -ne 'discovery-sparse') {
+    Assert-ComparisonFixtureBuild $Scenario $fixture.Build $inspectionFixtures
+}
 if ($Scenario -eq 'reward-ordinals') {
     # Model a blocked gold gain on the disposable right-hand copy only.
     $path = Join-Path $historyDir '1797358582.run'
@@ -275,7 +263,7 @@ if ($Scenario -eq 'long-duration') {
 }
 if (!$InspectionOnly -and $Scenario -in 'discovery-early', 'discovery-late', 'discovery-none', 'discovery-interrupt') {
     # The scan probes replace a seed pair below; manual inspection uses the original pair.
-    $inspectionFixtures = @(Get-ChildItem -LiteralPath (Join-Path $repo $FixtureDir) -Filter '*.run' -File)
+    $inspectionFixtures = @(Get-ChildItem -LiteralPath $FixtureDir -Filter '*.run' -File)
     $source = Join-Path $historyDir '1796503033.run'
     $sample = Get-Content -Raw -LiteralPath $source | ConvertFrom-Json -AsHashtable
     if ($Scenario -ne 'discovery-early') {
@@ -315,8 +303,36 @@ if (!$InspectionOnly -and $Scenario -in 'large-profile', 'live-no-match', 'live-
         $sample | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir "$stamp.run")
     }
 }
-if ($Scenario -in 'boots-compass', 'back-layout') {
-    $inspectionFixtures += Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/boots-compass/alternate/1796563355.run') -Destination $historyDir -PassThru
+$templates = @{}
+if (!$InspectionOnly -and $Scenario -like 'act-map*' -and $Scenario -ne 'act-map-legacy') {
+    # Full-layout probes use synthetic current-build routes. Never relabel the inspection library.
+    $release = Get-Content -Raw -LiteralPath (Join-Path $game 'release_info.json') | ConvertFrom-Json
+    $fixture.Build = "$($release.version)/$($release.commit)"
+    foreach ($file in $inspectionFixtures) {
+        if ($KeepOpen) { $templates[$file.FullName] = [IO.File]::ReadAllBytes($file.FullName) }
+        $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
+        $history.build_id = $release.version
+        foreach ($environment in $history.seedline_comparison.environments) { $environment.game_build = $fixture.Build }
+        $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $file.FullName
+    }
+}
+$project = Join-Path $repo 'tests/Seedline.ComparisonUi'
+& dotnet build (Join-Path $project 'Seedline.ComparisonUi.csproj') -c Release --nologo -m:1 "-p:STS2_GAME_DIR=$game"
+if ($LASTEXITCODE -ne 0) { throw 'Comparison UI build failed' }
+& (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $runtime
+# An open inspection window locks its mod DLLs. Share the cached game files, not the mods.
+$hostDir = Join-Path $runDir 'host'
+New-Item -ItemType Directory -Path $hostDir -Force | Out-Null
+foreach ($file in Get-ChildItem -LiteralPath $runtime -File | Where-Object { $_.Extension -in '.dll', '.pck' -or $_.Name -in 'SlayTheSpire2.exe', 'release_info.json' }) {
+    New-Item -ItemType HardLink -Path (Join-Path $hostDir $file.Name) -Target $file.FullName | Out-Null
+}
+$managed = 'data_sts2_windows_x86_64'
+New-Item -ItemType Junction -Path (Join-Path $hostDir $managed) -Target (Join-Path $runtime $managed) | Out-Null
+foreach ($name in 'Seedline', 'Seedline.Checks') {
+    $modDir = Join-Path $hostDir "mods/$name"
+    New-Item -ItemType Directory -Path $modDir -Force | Out-Null
+    $source = if ($name -eq 'Seedline') { Join-Path $repo 'src/Seedline' } else { $project }
+    Copy-Item -LiteralPath (Join-Path $source "bin/Release/net9.0/$name.dll"), (Join-Path $source "$name.json") -Destination $modDir -Force
 }
 @{
     schema_version = 8; volume_master = 0; fullscreen = $false; window_size = @{ X = 2560; Y = 1440 }
@@ -332,6 +348,7 @@ $start.Environment['APPDATA'] = $runDir
 $start.Environment['LOCALAPPDATA'] = $runDir
 $start.Environment['COMPAT_ROOT'] = $runDir
 $start.Environment['COMPARISON_SCENARIO'] = $Scenario
+$start.Environment['COMPARISON_FIXTURE_BUILD'] = $fixture.Build
 $start.Environment['COMPARISON_KEEP_OPEN'] = if ($KeepOpen) { '1' } else { '0' }
 $start.Environment['COMPARISON_INSPECT'] = '0'
 $log = Join-Path $runDir 'game.log'
@@ -373,6 +390,7 @@ if (!$InspectionOnly -and $Scenario -eq 'live-partner-resume') {
 }
 
 if ($KeepOpen -or $InspectionOnly) {
+    foreach ($path in $templates.Keys) { [IO.File]::WriteAllBytes($path, $templates[$path]) }
     # Start a clean, playable profile. Negative tests and replay checks can leave synthetic histories or a run save.
     $manualRoot = Join-Path $runDir 'inspection'
     $manualSettings = Join-Path $manualRoot 'SlayTheSpire2/default/1'

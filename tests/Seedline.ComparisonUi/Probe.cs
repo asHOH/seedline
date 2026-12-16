@@ -269,9 +269,8 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            var olderFixture = scenario is "standard" or "millisecond-replay" or "solo-unmatched" or "solo-switch" or "history-picker-modes" or "large-profile" or "back-layout" or "localized" or "natural-drift" or "build-warning" &&
-                ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
-            if (olderFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "compass-ordinals" or "hp-trend")
+            var fixtureBuild = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURE_BUILD");
+            if (fixtureBuild != ModEntry.GameBuild)
             {
                 Check(!replay.Visible, "older histories remain inspectable without enabling cross-build replay");
             }
@@ -494,6 +493,14 @@ public static partial class Probe
                 Check(primary.Selected == first && secondary.Selected == second, "swap exchanged the runs");
                 await CheckTransition("floor", () => Click(((Control)screen.FindChild("SharedMap_0_0", true, false)).GetGlobalRect().GetCenter()));
                 Check(screen.FindChild("InventoryFloor", true, false) != null, "floor selection reached the inventory");
+                await Finish(history); return;
+            }
+            if (scenario == "act-map-legacy")
+            {
+                await Hover((Control)screen.FindChild("ActTitle0", true, false), "act-map-legacy");
+                var preview = screen.GetNode<Control>("ActMapPreview");
+                Check(preview.IsVisibleInTree() && preview.Size.X == 2 * 308,
+                    "legacy routes stay on separate sheets without a verified layout");
                 await Finish(history); return;
             }
             if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks" or "act-map-extra-boss" or "act-map-modifiers" or "act-map-fur-coat" or "act-map-shared-coat")
