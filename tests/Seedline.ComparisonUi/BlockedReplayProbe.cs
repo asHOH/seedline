@@ -74,7 +74,8 @@ public static partial class Probe
     {
         // Use a resumable run in the disposable profile, including in the manual window.
         var game = NGame.Instance!;
-        await HistoryReplay.Start(RunComparisonScreen.LocalHistories().First(r => HistoryReplay.CanReplay(r.History)));
+        var source = RunComparisonScreen.LocalHistories().First(r => HistoryReplay.CanReplay(r.History));
+        await HistoryReplay.Start(source);
         await SaveManager.Instance.SaveRun(null);
         await game.ReturnToMainMenu();
         while (game.Transition.InTransition) await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
@@ -119,6 +120,7 @@ public static partial class Probe
             Check(HasTip(), "focused replay shows the lock reason");
             Check(AtRest(), $"focused replay stays at rest (scale={replay.Scale}, outline={replay.GetNode<Control>("Outline").Modulate}, image={replay.GetNode<Control>("Image").Modulate})");
         }
+        using var audio = new ReplayAudioProbe(SaveUtil.CharacterOrDeprecated(source.History.Players[0].Character));
         foreach (var down in new[] { true, false })
             Tree.Root.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
         inspect.GrabFocus();
@@ -140,6 +142,7 @@ public static partial class Probe
         await Delay(1.2);
         Check(history.IsVisibleInTree() && NRun.Instance == null && SaveManager.Instance.HasRunSave && HasTip(),
             "mouse hover shows the same reason and neither Select nor click starts a replay");
+        audio.CheckBlocked();
         await Screenshot("blocked-replay");
         Write("passed");
         Tree.Quit();

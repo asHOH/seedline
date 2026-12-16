@@ -40,7 +40,8 @@ Pass `-Scenario <name>` (and matching `-FixtureDir` when needed). [check-compari
 
 - **History comparison & solo:** `standard`, `localized` (`natural-drift/histories`, `-Language zhs`), `boots-compass`, `double-boss`, `millisecond-replay`, `observations`, `wide-hp` (expand the elite’s HP history), `entry-inventory`, `counter-pair`, `solo-*`, `run-years`, `build-warning`.
 - **Act maps:** `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers`.
-- **Live map & replay:** `replay-entry`, `live-map`, `live-landmarks`, `live-map-act2`, `live-route-colors`, `live-grant`, `live-shop`, `live-partner-*`, `blocked-replay`, `run-end-*`.
+- **Play again** — `replay-entry`, `blocked-replay` and `active-replay` default to the [v0.115.0 A10 pair](../inspection-histories/). The first checks that menu music stops, the character transition sound plays once before fade-out and the opening act track is selected. The second checks that a resumable save blocks those transition calls. The third covers an active run without a save. The launcher uses dummy audio, so these checks cannot verify audible playback.
+- **Live map & run end:** `live-map`, `live-landmarks`, `live-map-act2`, `live-route-colors`, `live-grant`, `live-shop`, `live-partner-*`, `run-end-*`.
 - **Partner discovery:** `discovery-early`, `discovery-late`, `discovery-none` and `discovery-sparse` measure first open and cached reopen with 1,000 histories. The late and sparse checks also time the first left page and right menu respectively. `discovery-dense` checks the newest eligible partner among 24 histories, 23 with the same seed. `discovery-backup` and `discovery-legacy` exercise native recovery and migration.
 - **Perf & other:** `discovery-interrupt`, `discovery-same-start`, `discovery-small`, `large-profile`, `sweep`, `seeded-opt-out`, `content-notice`.
 

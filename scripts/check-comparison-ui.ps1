@@ -1,5 +1,8 @@
 param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir = 'tests/comparison-fixtures/histories', [string]$Scenario = 'standard', [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng')
 $ErrorActionPreference = 'Stop'
+if ($Scenario -in 'replay-entry', 'blocked-replay', 'active-replay' -and !$PSBoundParameters.ContainsKey('FixtureDir')) {
+    $FixtureDir = 'tests/inspection-histories'
+}
 if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
 if (!$InspectionOnly -and $Scenario -eq 'standard' -and $Language -ne 'eng') {
     throw "The standard rendered checks expect English. Use -Scenario localized -Language $Language -FixtureDir tests/comparison-fixtures/natural-drift/histories for Chinese checks."

@@ -315,7 +315,7 @@ public static partial class Probe
             }
             if (scenario == "replay-entry")
             {
-                var older = before.Keys.Single(f => Path.GetFileName(f) == "1796503033.run");
+                var older = files.Min()!;
                 File.Move(older, older + ".hidden");
                 try
                 {

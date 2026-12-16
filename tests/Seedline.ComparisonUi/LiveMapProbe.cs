@@ -188,17 +188,18 @@ public static partial class Probe
 
     private static async Task CheckReplayEntry(MegaCrit.Sts2.Core.Nodes.CommonUi.NConfirmButton button, Dictionary<string, string> originals)
     {
-        var history = SaveManager.Instance.LoadRunHistory("1796503236.run").SaveData!;
+        var source = originals.Keys.Max()!;
+        var name = Path.GetFileName(source);
+        var history = SaveManager.Instance.LoadRunHistory(name).SaveData!;
         // Put the already-displayed source just outside the live lookup window.
-        var source = originals.Single(p => Path.GetFileName(p.Key) == "1796503236.run");
-        var vanilla = System.Text.Json.Nodes.JsonNode.Parse(source.Value)!.AsObject();
+        var vanilla = JsonNode.Parse(originals[source])!.AsObject();
         vanilla.Remove("seedline");
         vanilla.Remove("seedline_comparison");
         for (int i = 1; i <= LiveMapComparison.RecentHistoryLimit; i++)
         {
             var stamp = history.StartTime + i;
             vanilla["start_time"] = stamp;
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(source.Key)!, $"{stamp}.run"), vanilla.ToJsonString());
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(source)!, $"{stamp}.run"), vanilla.ToJsonString());
         }
         var art = button.GetNode<TextureRect>("Image/RebootArt");
         var render = art.GetNode<SubViewport>("CardRender");
@@ -213,10 +214,14 @@ public static partial class Probe
                 .Select(dy => pixels.GetPixel(center.X + dx, center.Y + dy))).Count(c => c.R < .55f && c.G > .6f && c.B > .8f);
             Check(cyan > 8, "Reboot's cyan power glyph is visible in the final banner");
         }
-        Click(artPoint);
-        var deadline = System.Diagnostics.Stopwatch.StartNew();
-        while (NMapScreen.Instance?.HasNode("LiveMapComparison") != true && deadline.Elapsed.TotalSeconds < 45)
-            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        using (var audio = new ReplayAudioProbe(ModelDb.GetById<CharacterModel>(history.Players[0].Character)))
+        {
+            Click(artPoint);
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            while (NMapScreen.Instance?.HasNode("LiveMapComparison") != true && deadline.Elapsed.TotalSeconds < 45)
+                await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+            audio.CheckStarted();
+        }
         var run = RunManager.Instance.DebugOnlyGetState()!;
         Check(RunCheckpoints.Require(run).ExplicitSeed && run.Rng.StringSeed == history.Seed &&
             run.GameMode == history.GameMode && run.AscensionLevel == history.Ascension &&
@@ -243,9 +248,9 @@ public static partial class Probe
         NGame.Instance.MainMenu.AbandonRun();
         Check(stats.CurrentWinStreak == 3 && stats.TotalLosses == losses, "abandoning the replay preserves the streak and loss count");
         var replay = RunComparisonScreen.LoadInspectable(HistoryFile.Personal($"{replayStart}.run"));
-        var original = RunComparisonScreen.LoadInspectable(HistoryFile.Personal("1796503236.run"))!;
+        var original = RunComparisonScreen.LoadInspectable(HistoryFile.Personal(name))!;
         Check(replay?.History.IsCustomGame == true && RunComparisonData.Problems(replay.Setup, original.Setup).Length == 0,
-            "the saved custom replay compares with its pre-fix non-custom source in run history");
+            "the saved custom replay compares with its non-custom source in run history");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "replay leaves source histories unchanged");
         Write("passed");
         Tree.Quit();
