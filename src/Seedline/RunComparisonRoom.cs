@@ -190,8 +190,18 @@ internal sealed partial class RunComparisonScreen
                 header = Row(7);
                 body.AddChild(header);
             }
-            if (path != null) header.AddChild(RoomIcon(GD.Load<Texture2D>(path), name, 31));
-            if (room.ModelId != null) header.AddChild(Text(name, 22, new Color("c4cbd4")));
+            if (path != null || room.ModelId != null)
+            {
+                var heading = Row(7);
+                if (path != null) heading.AddChild(RoomIcon(GD.Load<Texture2D>(path), name, 31));
+                if (room.ModelId != null) heading.AddChild(Text(name, 22, new Color("c4cbd4")));
+                header.AddChild(heading);
+                if (subroom == 0 && RoomPosition(run.MapPointHistory[act], index, act) is { } position)
+                {
+                    heading.Name = "RoomPosition";
+                    WithRoomTip(heading, () => new HoverTip(TipTitle([name]), position));
+                }
+            }
             if (room.RoomType.IsCombatRoom())
             {
                 var turns = Text(Comparison("{0} turns", room.TurnsTaken), 17, Muted);
@@ -303,6 +313,15 @@ internal sealed partial class RunComparisonScreen
         var metric = Metric("top_bar_" + icon, value, hint, color);
         metric.GetChild<TextureRect>(0).SelfModulate = ImageTint;
         return metric;
+    }
+
+    private static string? RoomPosition(IReadOnlyList<MapPointHistoryEntry> points, int index, int act)
+    {
+        // Only the first room consumes an ordinary encounter. Event battles are subrooms.
+        var type = points[index].Rooms[0].RoomType;
+        if (type is not (RoomType.Monster or RoomType.Elite)) return null;
+        var prior = points.Take(index).Count(p => p.Rooms.FirstOrDefault()?.RoomType == type);
+        return Comparison(type == RoomType.Monster ? "Act {0} · Normal fight {1}" : "Act {0} · Elite {1}", act + 1, Number(prior));
     }
 
     private static TextureRect RoomIcon(Texture2D texture, string name, float size)

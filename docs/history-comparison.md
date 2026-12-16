@@ -54,6 +54,10 @@ Drag the panels to move them. Left-click still selects or clears the entry inven
 
 The header stays visible as you scroll. Back or Escape dismisses pinned rooms before closing comparison.
 
+### Room positions
+
+Hover the room icon or name to see the fight number within the act. Normal fights, including those behind `?` nodes, and elites count separately. Bosses and battles started by events do not count.
+
 ### Reward positions
 
 Hover the three initial shop potions for one tip with their names and the shop number. The shop-exclusive relic also uses the shop number. Other shop relics can shift independently, for example when Wongos offers a Rare.

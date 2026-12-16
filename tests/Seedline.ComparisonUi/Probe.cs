@@ -872,7 +872,7 @@ public static partial class Probe
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
             picks[0].Choose(leftIndex); await WaitForComparison(screen);
-            if (scenario is "reward-ordinals" or "permanent-ordinals" or "potion-checks" or "transform-ordinals")
+            if (scenario is "fight-ordinals" or "reward-ordinals" or "permanent-ordinals" or "potion-checks" or "transform-ordinals")
             {
                 await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
                 await Finish(history); return;
@@ -2693,15 +2693,16 @@ public static partial class Probe
             var floor = acts.Take(entry.Act).Sum(a => a!.AsArray().Count) + entry.Index + 1;
             var stats = acts[entry.Act]![entry.Index]!["player_stats"]![0]!;
             var header = Descendants(room).OfType<HBoxContainer>().Single(c => c.Name == "RoomHeader");
+            var heading = header.GetChild<HBoxContainer>(1);
+            var nodeIcon = heading.GetChild<TextureRect>(0);
             Check(Descendants(header.GetChild(0)).OfType<Label>().Single().Text == floor.ToString() &&
-                header.GetChild<TextureRect>(1).Texture != null && header.GetChild<TextureRect>(1).SelfModulate.A == .85f,
+                nodeIcon.Texture != null && nodeIcon.SelfModulate.A == .85f,
                 $"floor {floor} and translucent resolved node icon lead run {entry.Side} history");
-            var nodeIcon = header.GetChild<TextureRect>(1);
             Check(nodeIcon.CustomMinimumSize == Descendants(header.GetChild(0)).OfType<TextureRect>().Single().CustomMinimumSize + new Vector2(3, 3),
                 $"floor {floor} room icon is slightly larger than the floor icon");
             if (Descendants(header).OfType<Label>().FirstOrDefault(l => l.Text.EndsWith(" turns")) is { } turns)
             {
-                var title = header.GetChildren().OfType<Label>().Single();
+                var title = heading.GetChildren().OfType<Label>().Single();
                 float Baseline(Label label)
                 {
                     var font = label.GetThemeFont("font");

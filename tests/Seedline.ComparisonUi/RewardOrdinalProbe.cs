@@ -62,11 +62,25 @@ public static partial class Probe
         var expectedSeed = scenario switch
         {
             "permanent-ordinals" => "ORDINAL52976",
-            "potion-checks" => "SEEDLINEIRONCLADFAST3",
+            "fight-ordinals" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
             "transform-ordinals" => "LEAFDRAW31",
             _ => "CANDYGEM2330"
         };
         Check(pair.Length == 2 && pair.All(run => (string?)run["seed"] == expectedSeed), $"{scenario} uses {expectedSeed}");
+        if (scenario == "fight-ordinals")
+        {
+            async Task Fight(int act, int point, string name, string expected)
+            {
+                var room = await Room(act, point, name);
+                await Inspect((Control)room.FindChild("RoomPosition", true, false), name, expected);
+            }
+            await Fight(0, 4, "fight-unknown", Comparison("Act {0} · Normal fight {1}", 1, 2));
+            await Fight(0, 6, "fight-normal", Comparison("Act {0} · Normal fight {1}", 1, 3));
+            await Fight(1, 1, "fight-reset", Comparison("Act {0} · Normal fight {1}", 2, 1));
+            await Fight(1, 7, "fight-elite", Comparison("Act {0} · Elite {1}", 2, 1));
+            Check((await Room(0, 16, "fight-boss")).FindChild("RoomPosition", true, false) == null, "boss has no position");
+            return;
+        }
         if (scenario == "potion-checks")
         {
             var miss = await Room(0, 1, "drop-miss");
