@@ -1,0 +1,3 @@
+[b]v0.2.13[/b]
+
+Fixed an issue where background music and character sound effects didn't play correctly when using “Play again” in Run History.
