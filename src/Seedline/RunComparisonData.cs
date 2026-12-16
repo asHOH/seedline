@@ -152,6 +152,7 @@ internal static class RunComparisonData
         new(0, 2, 5),  // Relic and potion draw attribution
         new(0, 2, 8),  // Combat selection and card ordering
         new(0, 2, 10), // The Hermit routing for Curses
+        new(0, 2, 14), // Pandora's Box transformations with Auto-Anthonyology
     ];
 
     internal static string? MismatchedRecordVersions(JsonNode? left, JsonNode? right)
