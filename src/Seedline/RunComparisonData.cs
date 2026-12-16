@@ -144,11 +144,37 @@ internal static class RunComparisonData
     internal static string? MismatchedVersions(JsonObject left, JsonObject right) =>
         MismatchedRecordVersions(left["seedline_comparison"], right["seedline_comparison"]);
 
+    // First release with changed same-seed outcomes or reward correspondence.
+    private static readonly Version[] comparisonBoundaries =
+    [
+        new(0, 2, 2),  // Act 1 selection
+        new(0, 2, 3),  // Overgrowth event selection
+        new(0, 2, 5),  // Relic and potion draw attribution
+        new(0, 2, 8),  // Combat selection and card ordering
+        new(0, 2, 10), // The Hermit routing for Curses
+    ];
+
     internal static string? MismatchedRecordVersions(JsonNode? left, JsonNode? right)
     {
         var versions = new[] { left, right }.SelectMany(h => h?["environments"] as JsonArray ?? [])
-            .OfType<JsonObject>().Select(env => ReadString(env["seedline_version"])).Where(v => v != null).Distinct().ToArray();
-        return versions.Length > 1 ? string.Join(", ", versions) : null;
+            .OfType<JsonObject>().Select(env => ReadString(env["seedline_version"])).OfType<string>().Distinct().ToArray();
+        return versions.Length > 1 && !CompatibleVersions(versions) ? string.Join(", ", versions) : null;
+    }
+
+    private static bool CompatibleVersions(string[] versions)
+    {
+        var first = new Version(0, 2, 0);
+        var current = typeof(RunComparisonData).Assembly.GetName().Version!;
+        int? group = null;
+        foreach (var text in versions)
+        {
+            if (!Version.TryParse(text, out var version) || version.Build < 0 || version.Revision >= 0 ||
+                version.ToString() != text || version < first || version > current) return false;
+            var index = comparisonBoundaries.Count(boundary => version >= boundary);
+            if (group != null && group != index) return false;
+            group = index;
+        }
+        return true;
     }
 
     internal static int AscensionGroup(int value) => value switch { 0 => 0, >= 1 and <= 6 => 1, >= 7 and <= 10 => 2, _ => -1 };

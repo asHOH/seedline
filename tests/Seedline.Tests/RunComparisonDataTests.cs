@@ -60,6 +60,48 @@ public class RunComparisonDataTests
         Assert.Equal("0.1.10, 0.2.0", RunComparisonData.MismatchedVersions(a, b));
     }
 
+    private static JsonObject RecordsWithVersions(params string[] versions)
+    {
+        var environments = new JsonArray();
+        foreach (var version in versions)
+            environments.Add(new JsonObject { ["seedline_version"] = version });
+        return new JsonObject { ["environments"] = environments };
+    }
+
+    [Theory]
+    [InlineData("0.2.0", "0.2.1", false)]
+    [InlineData("0.2.1", "0.2.2", true)]
+    [InlineData("0.2.2", "0.2.3", true)]
+    [InlineData("0.2.3", "0.2.4", false)]
+    [InlineData("0.2.4", "0.2.5", true)]
+    [InlineData("0.2.5", "0.2.7", false)]
+    [InlineData("0.2.7", "0.2.8", true)]
+    [InlineData("0.2.8", "0.2.9", false)]
+    [InlineData("0.2.9", "0.2.10", true)]
+    [InlineData("0.2.10", "0.2.13", false)]
+    [InlineData("0.1.12", "0.1.10", true)]
+    [InlineData("0.2.13", "99.0.0", true)]
+    [InlineData("0.2.13", "0.2.13-beta", true)]
+    [InlineData("0.2.13", "0.2.13.0", true)]
+    [InlineData("0.2.13", "unknown", true)]
+    [InlineData("unknown", "unknown", false)]
+    public void VersionWarningsRespectComparisonBoundaries(string left, string right, bool warn)
+    {
+        var a = RecordsWithVersions(left);
+        var b = RecordsWithVersions(right);
+        Assert.Equal(warn ? $"{left}, {right}" : null, RunComparisonData.MismatchedRecordVersions(a, b));
+        Assert.Equal(warn ? $"{right}, {left}" : null, RunComparisonData.MismatchedRecordVersions(b, a));
+    }
+
+    [Fact]
+    public void VersionWarningsIncludeEveryPlayedEnvironmentInFirstSeenOrder()
+    {
+        var left = RecordsWithVersions("0.2.13", "0.2.10");
+        Assert.Null(RunComparisonData.MismatchedRecordVersions(left, RecordsWithVersions("0.2.11")));
+        var right = RecordsWithVersions("0.2.10", "0.2.9", "0.2.13");
+        Assert.Equal("0.2.13, 0.2.10, 0.2.9", RunComparisonData.MismatchedRecordVersions(left, right));
+    }
+
     [Theory]
     [InlineData("0.1.14", false)]
     [InlineData("0.1.15", true)]
