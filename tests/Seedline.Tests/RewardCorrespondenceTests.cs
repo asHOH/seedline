@@ -53,8 +53,9 @@ public class RewardCorrespondenceTests
         var offer = Offer(Triple, 1, Card(Rug(Entry)), Card(replaceAll ? Rug(other) : other));
         var draw = RewardCorrespondence.ReadCardDraw(offer["items"]![0])!;
         Assert.True(draw.Rug);
-        Assert.Equal(6, draw.Group(offer)!.Index);
-        Assert.Equal(draw.Group(offer), RewardCorrespondence.SequencePosition(offer));
+        var group = draw.Group(RewardCorrespondence.ReadCardGroup(offer));
+        Assert.Equal(6, group!.Index);
+        Assert.Equal(group, RewardCorrespondence.SequencePosition(offer));
         Assert.Equal(Rug(Entry), (string?)offer["items"]![0]!["entry"]);
         var pair = new RewardCorrespondence(Records(offer), Records(Offer(Triple, 1, Card(Entry))));
         Assert.Null(pair.Item(offer["items"]![0]!.AsObject()));
@@ -68,10 +69,13 @@ public class RewardCorrespondenceTests
         offer["kind"] = "grant";
         offer["source"] = "RELIC.HEFTY_TABLET";
         var draw = RewardCorrespondence.ReadCardDraw(offer["items"]![0])!;
-        Assert.Equal(2, draw.Group(offer)!.Index);
+        Assert.Equal(2, draw.Group(RewardCorrespondence.ReadCardGroup(offer))!.Index);
         Assert.Null(RewardCorrespondence.SequencePosition(offer));
+        offer["address"] = """["card triple","IRONCLAD","Rare",2,0]""";
+        Assert.Null(draw.Group(RewardCorrespondence.ReadCardGroup(offer)));
+        offer["address"] = entry;
         offer["source"] = "POWER.SWIPE_POWER";
-        Assert.Null(draw.Group(offer));
+        Assert.Null(draw.Group(RewardCorrespondence.ReadCardGroup(offer)));
     }
 
     [Fact]
@@ -79,14 +83,39 @@ public class RewardCorrespondenceTests
     {
         var offer = Offer(Triple, 1, Card(Entry), Card(Candy), Card(Rug("""["card identity","extra Rare","IRONCLAD","Rare",3]""")));
         var draws = offer["items"]!.AsArray().Select(i => RewardCorrespondence.ReadCardDraw(i)!).ToArray();
-        Assert.Equal(6, draws[0].Group(offer)!.Index);
-        Assert.Null(draws[1].Group(offer));
+        var group = RewardCorrespondence.ReadCardGroup(offer);
+        Assert.Equal(6, draws[0].Group(group)!.Index);
+        Assert.Null(draws[1].Group(group));
         Assert.Equal("Power", draws[1].Source);
         Assert.Equal(0, draws[1].Index);
         Assert.True(draws[2].Rug);
         Assert.Equal("extra Rare", draws[2].Source);
         Assert.Equal(3, draws[2].Index);
         Assert.Null(RewardCorrespondence.SequencePosition(offer));
+    }
+
+    [Theory]
+    [InlineData("""["card triple","IRONCLAD","Rare",0]""")]
+    [InlineData("""["card triple","","Rare",0,1]""")]
+    [InlineData("""["card triple",null,"Rare",0,1]""")]
+    [InlineData("""["card triple",{},"Rare",0,1]""")]
+    [InlineData("""["card triple","IRONCLAD","Rare","0",1]""")]
+    [InlineData("""["card triple","IRONCLAD","Rare",-1,1]""")]
+    [InlineData("""["card triple","IRONCLAD","Rare",1.5,1]""")]
+    [InlineData("""["card triple","IRONCLAD","Rare",0,9223372036854775808]""")]
+    public void InvalidDrawPartsDoNotEstablishAPosition(string address)
+    {
+        Assert.Null(RewardCorrespondence.ReadCardAddress(address));
+        Assert.Null(RewardCorrespondence.ReadCardAddress(Rug(address)));
+    }
+
+    [Fact]
+    public void OfferAndDrawOrdinalsPreserveTheFullRecordedRange()
+    {
+        const string offer = """["card triple","IRONCLAD","Rare",9223372036854775807]""";
+        const string draw = """["card triple","IRONCLAD","Rare",9223372036854775807,0]""";
+        Assert.Equal(long.MaxValue, RewardCorrespondence.SequencePosition(Offer(offer, 1, Card(draw)))!.Index);
+        Assert.Null(RewardCorrespondence.SequencePosition(Offer(draw, 1, Card(draw))));
     }
 
     [Theory]
@@ -99,7 +128,7 @@ public class RewardCorrespondenceTests
         item["entry"] = extra;
         var offer = Offer(Triple, 1, item, Card(Entry));
         Assert.Null(RewardCorrespondence.SequencePosition(offer));
-        Assert.Null(RewardCorrespondence.ReadCardDraw(item)?.Group(offer));
+        Assert.Null(RewardCorrespondence.ReadCardDraw(item)?.Group(RewardCorrespondence.ReadCardGroup(offer)));
         Assert.Null(RewardCorrespondence.ReadCardDraw(Card(Rug(Rug(Entry)))));
         Assert.Null(RewardCorrespondence.ReadCardDraw(Card(Rug("unreadable"))));
     }

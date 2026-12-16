@@ -121,7 +121,7 @@ internal sealed class History(JsonObject root)
             yield return node is JsonArray row && (row.Count == size || row.Count == alternate) ? row : throw new InvalidDataException($"Invalid {key}.");
     }
 
-    private static bool KnownEntry(string key) => RewardAddress.Purpose(key, draw: true) is
+    private static bool KnownEntry(string key) => RewardAddress.ReadPurpose(key, draw: true) is
         "card triple" or "card identity" or "shop card" or "Courier card identity" or "potion identity" or "relic identity";
 
     internal void Observe(JsonObject record, JsonObject context, JsonObject data, bool shared)

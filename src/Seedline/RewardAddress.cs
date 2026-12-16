@@ -1,12 +1,21 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Seedline;
 
-internal static class RewardAddress
+internal sealed record RewardAddress(string Purpose, JsonArray Parts)
 {
+    // Indexing and diagnostics only need the purpose. Retain parts only for readers that use them.
+    internal static string? ReadPurpose(string key, bool draw) =>
+        Read(key, draw, static (purpose, _) => purpose);
+
+    internal static RewardAddress? Parse(string? key, bool draw) =>
+        Read(key, draw, static (purpose, parts) => new RewardAddress(purpose, JsonArray.Create(parts.Clone())!));
+
     // History validation only requires a nonempty offer address. Treat unrecognized data as absent.
-    internal static string? Purpose(string key, bool draw)
+    private static T? Read<T>(string? key, bool draw, Func<string, JsonElement, T> select) where T : class
     {
+        if (key == null) return null;
         try
         {
             using var json = JsonDocument.Parse(key);
@@ -40,7 +49,7 @@ internal static class RewardAddress
                 "relic identity" or "potion identity" or "Courier card identity" => Shape(2, 1),
                 _ => false
             };
-            return known ? purpose : null;
+            return known ? select(purpose!, parts) : null;
         }
         catch (JsonException) { return null; }
     }

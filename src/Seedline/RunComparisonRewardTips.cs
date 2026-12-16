@@ -40,12 +40,11 @@ internal sealed partial class RunComparisonScreen
         var lines = new List<string>();
         foreach (var offer in offers)
         {
-            var key = (string)offer["address"]!;
-            var purpose = RewardAddress.Purpose(key, draw: false);
-            if (purpose is not ("gold reward" or "chest gold")) continue;
-            var parts = JsonNode.Parse(key)!;
+            if (RewardAddress.Parse((string?)offer["address"], draw: false) is not
+                { Purpose: "gold reward" or "chest gold" } address) continue;
+            var parts = address.Parts;
             var amount = offer["items"]![0]!["value"]!;
-            if (purpose == "chest gold")
+            if (address.Purpose == "chest gold")
             {
                 lines.Add(Comparison("{0} · {1} gold", ChestNumber(parts), amount));
                 continue;
@@ -66,29 +65,27 @@ internal sealed partial class RunComparisonScreen
     private static string ChestNumber(JsonNode parts) => Comparison("Chest {0}", Number((long)parts[1]!));
 
     private static void BindItemTip(Control owner, JsonNode item, string title, bool taken, string? offerAddress = null,
-        string? drop = null)
+        string? drop = null, long? shopVisit = null)
     {
-        var chest = offerAddress != null && RewardAddress.Purpose(offerAddress, draw: false) == "chest"
-            ? ChestNumber(JsonNode.Parse(offerAddress)!) : null;
-        var draw = ItemDraw(item, offerAddress);
+        var offer = RewardAddress.Parse(offerAddress, draw: false);
+        var chest = offer is { Purpose: "chest" } source ? ChestNumber(source.Parts) : null;
+        // Single-item rewards often use the same identity address for the offer and its draw.
+        var entry = item["entry"] is JsonValue value && value.TryGetValue<string>(out var key) ? key : null;
+        var identity = entry == offerAddress ? offer : RewardAddress.Parse(entry, draw: true);
+        var draw = ItemDraw(identity, (string?)item["type"] == "potion", shopVisit);
         var detail = chest == null ? draw : draw == null ? chest : chest + " · " + draw;
         if (drop != null) detail = detail == null ? drop : drop + "\n" + detail;
         if (detail == null) return;
         WithRoomTip(owner, () => new HoverTip(TipTitle([title]), detail), taken);
     }
 
-    private static long? ShopVisit(string? address) =>
-        address != null && RewardAddress.Purpose(address, draw: false) == "shop" ? (long)JsonNode.Parse(address)![1]! : null;
-
-    private static string? ItemDraw(JsonNode item, string? offerAddress)
+    private static string? ItemDraw(RewardAddress? identity, bool potion, long? shopVisit)
     {
-        var potion = (string?)item["type"] == "potion";
-        if (item["entry"] is not JsonValue entry || !entry.TryGetValue<string>(out var address) ||
-            RewardAddress.Purpose(address, draw: true) != (potion ? "potion identity" : "relic identity")) return null;
-        var parts = JsonNode.Parse(address)!;
+        if (identity is not { } draw || draw.Purpose != (potion ? "potion identity" : "relic identity")) return null;
+        var parts = draw.Parts;
         // Only the exclusive slot draws once per visit. Wongos can also draw from ordinary shop stock.
         if (!potion && (string?)parts[1] == "shop" && (string?)parts[2] == "Shop" &&
-            ShopVisit(offerAddress) is long visit && visit == (long)parts[3]!)
+            shopVisit is long visit && visit == (long)parts[3]!)
             return Comparison("Shop {0} · Exclusive relic", Number(visit));
         var pool = (string?)parts[1] switch
         {

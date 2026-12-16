@@ -42,7 +42,8 @@ internal sealed partial class RunComparisonScreen
     private static void BindRewardTips(GridContainer grid, JsonObject offer, OfferCard?[] cards)
     {
         var draws = cards.Select(c => RewardCorrespondence.ReadCardDraw(c?.Item)).ToArray();
-        var positions = draws.Select(d => d?.Group(offer)).ToArray();
+        var address = draws.Any(d => d?.Kind is "card triple" or "card offer") ? RewardCorrespondence.ReadCardGroup(offer) : null;
+        var positions = draws.Select(d => d?.Group(address)).ToArray();
         for (int start = 0, end; start < cards.Length; start = end)
         {
             end = start + 1;
