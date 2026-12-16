@@ -269,7 +269,7 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            var olderFixture = scenario is "solo-unmatched" or "large-profile" or "back-layout" or "localized" &&
+            var olderFixture = scenario is "standard" or "solo-unmatched" or "large-profile" or "back-layout" or "localized" &&
                 ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
             if (olderFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "hp-trend")
             {
