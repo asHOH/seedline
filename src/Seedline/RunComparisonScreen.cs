@@ -731,7 +731,7 @@ internal sealed partial class RunComparisonScreen
         var edges = new Node2D();
         canvas.AddChild(edges);
         var hpTrend = act == 0 && columns.Length != 0 ? ConfigureHpTrend(canvas) : null;
-        var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node)>();
+        var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node, bool WideHover)>();
         void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
         {
             var (run, side, index) = entries[0];
@@ -745,7 +745,8 @@ internal sealed partial class RunComparisonScreen
             node.SetPlayer(run.History.Players[0]);
             node.PivotOffset = Vector2.Zero;
             node.Scale = Vector2.One * .9f;
-            if (point.MapPointType == MapPointType.Unknown && point.Rooms[0].RoomType == RoomType.Monster)
+            RoomType? unknownRoom = point.MapPointType == MapPointType.Unknown ? point.Rooms[0].RoomType : null;
+            if (unknownRoom is RoomType.Monster or RoomType.Treasure)
             {
                 var outline = node.GetNode<TextureRect>("%Outline");
                 var center = outline.GetTransform() * (outline.Size / 2);
@@ -794,7 +795,8 @@ internal sealed partial class RunComparisonScreen
                     SelectEntry();
                 }
             };
-            positions.Add((side, slot, hover, node));
+            var pairedUpper = side == 0 && entries.Length == 1 && columns[slot].HasB;
+            positions.Add((side, slot, hover, node, pairedUpper && unknownRoom == RoomType.Treasure));
             void Focus()
             {
                 if (roomDetails?.IsGrabbed == true || pinnedBox?.IsGrabbed == true) return;
@@ -802,7 +804,6 @@ internal sealed partial class RunComparisonScreen
                 if (roomOwner == hover || pins[0] != null && pins[1] != null) return;
                 ClearRoomDetails();
                 roomOwner = hover;
-                var pairedUpper = side == 0 && entries.Length == 1 && columns[slot].HasB;
                 pendingRoom = pinnedBox != null ? () => PreviewBesidePin(visits) :
                     () => ShowRoomDetails(hover, visits, pairedUpper);
                 hoverDelay.Start();
@@ -892,10 +893,13 @@ internal sealed partial class RunComparisonScreen
             Vector2 Center(int side, int i, bool path = false) => new(27 + i * gap,
                 middleY + (singleRow || columns[i].Shared || path && SharedPath(i) ? 0 :
                     (side == 0 ? -1 : 1) * (columns[i].DifferentResolution ? 18 : 23)));
-            foreach (var (side, slot, hover, node) in positions)
+            foreach (var (side, slot, hover, node, wideHover) in positions)
             {
-                hover.Position = Center(side, slot) - new Vector2(27, 29);
-                node.Position = hover.Position;
+                var center = Center(side, slot);
+                node.Position = center - new Vector2(27, 29);
+                // Keep the side panel clear of the chest outline without a gap in pointer travel.
+                if (wideHover) hover.Size = new(gap, 54);
+                hover.Position = center - new Vector2(hover.Size.X / 2, 29);
             }
             PlaceFrame();
             for (var side = 0; side < 2; side++)

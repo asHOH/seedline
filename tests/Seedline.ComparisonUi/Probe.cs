@@ -269,7 +269,7 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            var olderFixture = scenario is "standard" or "millisecond-replay" or "solo-unmatched" or "solo-switch" or "history-picker-modes" or "large-profile" or "back-layout" or "localized" or "build-warning" &&
+            var olderFixture = scenario is "standard" or "millisecond-replay" or "solo-unmatched" or "solo-switch" or "history-picker-modes" or "large-profile" or "back-layout" or "localized" or "natural-drift" or "build-warning" &&
                 ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
             if (olderFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "compass-ordinals" or "hp-trend")
             {
@@ -1215,24 +1215,36 @@ public static partial class Probe
                     return Descendants(Tree.Root).OfType<Control>().Single(c => c.Name == $"RoomPanel{side}" && c.IsVisibleInTree());
                 }
                 await Screenshot("overview");
-                var split = RunComparisonData.RouteColumns(runs[0], runs[1], 0).First(c => !c.Shared && c.HasA && c.HasB);
-                var upperNode = Descendants(screen).OfType<Control>().Single(c => c.Name == $"MapHover0_0_{split.A}");
-                var lowerNode = Descendants(screen).OfType<Control>().Single(c => c.Name == $"MapHover1_0_{split.B}");
-                Move(upperNode.GetGlobalRect().GetCenter()); await Delay(.5);
-                var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
-                var bounds = box.GetGlobalRect();
-                Check(!bounds.HasPoint(lowerNode.GetGlobalRect().GetCenter()), "upper room leaves its paired lower node accessible");
-                var from = upperNode.GetGlobalRect().GetCenter();
-                var to = from.Clamp(bounds.Position + Vector2.One * 8, bounds.End - Vector2.One * 8);
-                for (int step = 1; step <= 8; step++)
+                var route = Descendants(screen).ToArray();
+                async Task CheckPanelAccess(int point)
                 {
-                    Move(from.Lerp(to, step / 8f)); await Delay(.12);
+                    var upperNode = route.OfType<Control>().Single(c => c.Name == $"MapHover0_0_{point}");
+                    var lowerNode = route.OfType<Control>().Single(c => c.Name == $"MapHover1_0_{point}");
+                    var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
+                    var bounds = box.GetGlobalRect();
+                    Check(!bounds.HasPoint(lowerNode.GetGlobalRect().GetCenter()), "upper room leaves its paired lower node accessible");
+                    var from = upperNode.GetGlobalRect().GetCenter();
+                    var to = from.Clamp(bounds.Position + Vector2.One * 8, bounds.End - Vector2.One * 8);
+                    for (int step = 1; step <= 8; step++)
+                    {
+                        Move(from.Lerp(to, step / 8f)); await Delay(.12);
+                    }
+                    Check(GodotObject.IsInstanceValid(box) && box.IsAncestorOf(PointerViewport.GuiGetHoveredControl()),
+                        "a slow pointer crossing reaches the original upper panel without switching rooms");
+                    Move(lowerNode.GetGlobalRect().GetCenter()); await Delay(.5);
+                    Check(Descendants(Tree.Root).OfType<PanelContainer>().Any(c => c.IsVisibleInTree() && c.Name == "RoomPanel1"),
+                        "moving directly to the lower node still opens its own room");
                 }
-                Check(GodotObject.IsInstanceValid(box) && box.IsAncestorOf(PointerViewport.GuiGetHoveredControl()),
-                    "a slow pointer crossing reaches the original upper panel without switching rooms");
-                Move(lowerNode.GetGlobalRect().GetCenter()); await Delay(.5);
-                Check(Descendants(Tree.Root).OfType<PanelContainer>().Any(c => c.IsVisibleInTree() && c.Name == "RoomPanel1"),
-                    "moving directly to the lower node still opens its own room");
+                await Visit(0, 0, 3, "upper-shop");
+                await CheckPanelAccess(3);
+                var chestPanel = await Visit(0, 0, 13, "independent-unknown-chest");
+                CheckMapHighlights(route, "Map0_0_13", "dfb35c", ("Map1_1_8", "67c7d8"));
+                var chest = route.OfType<NMapPointHistoryEntry>().Single(n => n.Name == "Map0_0_13");
+                CheckUnknownOutline(chest);
+                var iconBounds = chest.GetNode<TextureRect>("%Icon").GetGlobalRect();
+                Check(!chestPanel.GetGlobalRect().Intersects(iconBounds),
+                    $"the upper chest panel {chestPanel.GetGlobalRect()} clears the enlarged icon {iconBounds}");
+                await CheckPanelAccess(13);
                 await Visit(0, 1, 0, "orobas");
                 var reroll = records[0]["offers"]!.AsArray().First(o => (string?)o!["state"] == "rerolled")!;
                 var at = reroll["at"]!;
@@ -1268,6 +1280,8 @@ public static partial class Probe
                         .Select(c => $"{c.CardId.Entry}+{c.Upgrade}").Order(StringComparer.Ordinal).ToArray();
                 }
                 await Visit(0, 2, 11, "war-paint-chest");
+                CheckMapHighlights(route, "Map0_2_11", "ffffff", ("Map0_2_7", "dfb35c"));
+                CheckUnknownOutline(route.OfType<NMapPointHistoryEntry>().Single(n => n.Name == "Map0_2_11"));
                 Check(HighlightedCards(0).SequenceEqual(["DEFEND_IRONCLAD+1", "PANIC_BUTTON+1"]) && HighlightedCards(1).Length == 0,
                     "floor 45 highlights only the two skills upgraded by the left run's War Paint");
                 await Visit(1, 2, 12, "war-paint-elite");
@@ -1716,10 +1730,7 @@ public static partial class Probe
             await Delay(.2);
             Check(!selector.Menu.Visible && pickerArrow.Texture == closedArrow, "choosing a row closes the menu and restores the right triangle");
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_1_5"), "different-resolution-hover");
-            var fightIcon = upper.GetNode<TextureRect>("%Icon").GetGlobalRect();
-            var fightOutline = upper.GetNode<TextureRect>("%Outline").GetGlobalRect();
-            Check(fightOutline.Size.X > fightIcon.Size.X * 1.15f && fightOutline.GetCenter().DistanceTo(fightIcon.GetCenter()) < 2,
-                "the highlighted unknown fight has a larger centered outline");
+            CheckUnknownOutline(upper);
             await Hover(all.OfType<Control>().Single(c => c.Name == "MapHover0_0_6"), "map-hover");
             CheckRoomDetails((recorded[0], 0, 0, 6));
             CheckMapHighlights(all, "Map0_0_6", "dfb35c", ("Map1_0_4", "67c7d8"));
@@ -1971,6 +1982,16 @@ public static partial class Probe
         Check(rows.All(row => new[] { "normal", "disabled", "hover", "pressed", "focus" }.All(state =>
             row.GetThemeStylebox(state) is StyleBoxEmpty or StyleBoxFlat { BorderWidthTop: 0, BorderWidthBottom: 0, BorderWidthLeft: 0, BorderWidthRight: 0 })),
             "dropdown rows have no nested borders, including on hover and keyboard focus");
+    }
+
+    private static void CheckUnknownOutline(NMapPointHistoryEntry node)
+    {
+        var icon = node.GetNode<TextureRect>("%Icon").GetGlobalRect();
+        var border = node.GetNode<TextureRect>("%Outline");
+        var outline = border.GetGlobalRect();
+        Check(border.IsVisibleInTree() && border.Texture != null &&
+            outline.Size.X > icon.Size.X * 1.15f && outline.GetCenter().DistanceTo(icon.GetCenter()) < 2,
+            $"{node.Name} has a larger centered outline on hover (icon {icon}, outline {outline})");
     }
 
     private static void CheckMapHighlights(Node[] all, string hovered, string hoveredColor, params (string Name, string Color)[] matches)
