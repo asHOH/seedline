@@ -79,7 +79,7 @@ public static partial class Checks
                 "checkpoint records the loaded game build");
             Assert(provenance.Seed == "CHECKPOINTCHECK" && provenance.RunId != Guid.Empty, "new run receives provenance before initialization");
 
-            await SaveManager.Instance.SaveRun(null, saveProgress: false);
+            await CheckFirstSaveWithSpirebird();
             await CheckDiagnosticExport(snapshot);
             var regeneratedRoll = live.NextUInt64(address);
             Assert(RunCheckpoints.Encode(snapshot).SequenceEqual(original), "capture freezes random state before later generation");
@@ -190,6 +190,31 @@ public static partial class Checks
         Assert(!JsonSerializationUtility.FromJson<SerializableRun>(legacy.ToJsonString()).Success,
             "game JSON cannot silently discard an unsupported Seedline checkpoint");
     }
+
+    private static bool spirebirdReceivedSnapshot;
+
+    private static async Task CheckFirstSaveWithSpirebird()
+    {
+        // Mirror Spirebird's patch owner and stateful prefix without requiring the mod.
+        var probe = new Harmony("com.cardstats.mod");
+        var save = AccessTools.Method(typeof(RunSaveManager), nameof(RunSaveManager.SaveRun), [typeof(SerializableRun), typeof(bool)]);
+        var prefix = AccessTools.Method(typeof(Checks), nameof(CaptureSpirebirdSave));
+        var postfix = AccessTools.Method(typeof(Checks), nameof(CheckSpirebirdSave));
+        spirebirdReceivedSnapshot = false;
+        probe.Patch(save, prefix: new HarmonyMethod(prefix), postfix: new HarmonyMethod(postfix));
+        try { await SaveManager.Instance.SaveRun(null, saveProgress: false); }
+        finally
+        {
+            probe.Unpatch(save, postfix);
+            probe.Unpatch(save, prefix);
+        }
+        Assert(spirebirdReceivedSnapshot, "Spirebird receives its reset-tracking snapshot on the first Seedline save");
+    }
+
+    private static void CaptureSpirebirdSave(SerializableRun save, out SerializableRun __state) => __state = save;
+
+    private static void CheckSpirebirdSave(SerializableRun save, SerializableRun? __state) =>
+        spirebirdReceivedSnapshot = ReferenceEquals(save, __state);
 
     private static async Task CheckStores(SerializableRun snapshot, int schema, byte[] original, CheckpointState provenance)
     {

@@ -9,8 +9,8 @@ namespace Seedline;
 [HarmonyPatch(typeof(RunSaveManager), nameof(RunSaveManager.SaveRun), [typeof(SerializableRun), typeof(bool)])]
 internal static class SavePatch
 {
-    // Own the complete bytes before RitsuLib starts its store-injection context.
-    [HarmonyPriority(Priority.First), HarmonyBefore(RitsuBridge.PatchId)]
+    // Let Spirebird capture reset-tracking state before we replace the write and skip RitsuLib's store injection.
+    [HarmonyPriority(Priority.First), HarmonyAfter("com.cardstats.mod"), HarmonyBefore(RitsuBridge.PatchId)]
     private static bool Prefix(SerializableRun save, bool isMultiplayer, ISaveStore ____saveStore,
         IProfileIdProvider ____profileIdProvider, bool ____forceSynchronous, Action? ___Saved, ref Task __result)
     {
