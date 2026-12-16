@@ -2,21 +2,22 @@ using System.Text.Json.Nodes;
 
 namespace Seedline;
 
-internal sealed record RoomSequenceStep(string Address, long Before, long After, string Action, string Detail)
+internal sealed record RoomSequenceStep(string Address, long Before, long After, string Action, string Detail, JsonArray? Cards = null)
 {
     internal static RoomSequenceStep[] AtFloor(JsonObject? records, int floor)
     {
         if (records?["sequence_steps"] is not JsonArray rows) return [];
         var steps = new List<RoomSequenceStep>();
-        foreach (var row in rows.OfType<JsonArray>())
+        var batches = records["potion_cards"] as JsonObject;
+        for (int i = 0; i < rows.Count; i++)
         {
-            if (row.Count == 6 && row[0] is JsonValue at && at.TryGetValue<int>(out var n) && n == floor &&
+            if (rows[i] is JsonArray { Count: 6 } row && row[0] is JsonValue at && at.TryGetValue<int>(out var n) && n == floor &&
                 row[1] is JsonValue key && key.TryGetValue<string>(out var address) &&
                 row[2] is JsonValue from && from.TryGetValue<long>(out var before) && before >= 0 &&
                 row[3] is JsonValue to && to.TryGetValue<long>(out var after) && after >= before &&
                 row[4] is JsonValue verb && verb.TryGetValue<string>(out var action) &&
                 row[5] is JsonValue info && info.TryGetValue<string>(out var detail))
-                steps.Add(new(address, before, after, action, detail));
+                steps.Add(new(address, before, after, action, detail, batches?[i.ToString(System.Globalization.CultureInfo.InvariantCulture)] as JsonArray));
         }
         return steps.ToArray();
     }

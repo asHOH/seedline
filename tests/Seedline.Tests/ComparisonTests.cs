@@ -146,6 +146,41 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void PotionCardsFollowTheirUseEvenWhenTheEffectOrdinalRepeats()
+    {
+        var state = Started();
+        var counter = RandomAddress.For("potion effect", "BOTTLED_SONG");
+        state.RecordStep(1, counter, 0, 1, "skip", "advanced");
+        var first = state.RecordStep(2, counter, 1, 1, "use", "exempt")!.Value;
+        state.RecordPotionCards(first, ["CARD.A"]);
+        var checkpoint = state.Copy();
+        state.RecordPotionCards(first, ["CARD.B", "CARD.A"]);
+        var next = state.RecordStep(2, counter, 1, 2, "use", "advanced")!.Value;
+        state.RecordPotionCards(next, ["CARD.D", "CARD.E", "CARD.F"]);
+        var restored = Read(state.ToJson()).ToHistory(Guid.NewGuid(), 0);
+        var uses = RoomSequenceStep.AtFloor(restored, 2);
+        Assert.Equal(["CARD.A", "CARD.B", "CARD.A"], uses[0].Cards!.Select(c => (string)c!["id"]!));
+        Assert.Equal(["CARD.D", "CARD.E", "CARD.F"], uses[1].Cards!.Select(c => (string)c!["id"]!));
+        Assert.Single(RoomSequenceStep.AtFloor(checkpoint.Records, 2).Single().Cards!);
+        Assert.Null(RoomSequenceStep.AtFloor(restored, 1).Single().Cards);
+        restored.Remove("potion_cards");
+        Assert.All(RoomSequenceStep.AtFloor(restored, 2), step => Assert.Null(step.Cards));
+    }
+
+    [Theory]
+    [InlineData("1", "CARD.STRIKE", "use")]
+    [InlineData("0", "POTION.ATTACK_POTION", "use")]
+    [InlineData("0", "CARD.STRIKE", "skip")]
+    public void RejectInvalidPotionCardLinks(string key, string id, string action)
+    {
+        var state = Started();
+        state.RecordStep(1, RandomAddress.For("potion effect", "ATTACK_POTION"), 0, 1, action, "advanced");
+        var json = state.ToJson();
+        json["potion_cards"] = new JsonObject { [key] = new JsonArray(new JsonObject { ["id"] = id }) };
+        Assert.Throws<InvalidDataException>(() => Read(json));
+    }
+
+    [Fact]
     public void TraceCutoffsAreFrozenPerAttempt()
     {
         var first = Guid.NewGuid();

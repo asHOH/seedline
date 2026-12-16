@@ -281,6 +281,7 @@ public static partial class Checks
         {
             var run = StartGoldRun();
             var player = run.Players[0];
+            run.AppendToMapPointHistory(MapPointType.Monster, RoomType.Monster, ModelDb.Encounter<AxebotsNormal>().Id);
             var combat = new CombatState(ModelDb.Encounter<AxebotsNormal>().ToMutable(), run);
             if (branch == 1)
                 RunCheckpoints.Require(run).Random.Advance(RandomAddress.For("combat", combat.Encounter!.RoomType.ToString()).At(run.CurrentActIndex));
@@ -316,6 +317,11 @@ public static partial class Checks
                         [new ThrowingPlayerChoiceContext(), player.Creature])!;
                     var added = player.PlayerCombatState.AllCards.Except(before).Where(c => c.Pile != null).ToArray();
                     var batch = choice.Options.Length > 0 ? choice.Options : added;
+                    var records = RunCheckpoints.Require(run).Comparison.Records;
+                    var use = RoomSequenceStep.AtFloor(records, run.TotalFloor).Single(s =>
+                        s.Address == PotionEffects.Counter(potion.Id.Entry).Key && s.Action == "use");
+                    Assert(use.Cards != null && use.Cards.Select(c => (string)c!["id"]!).SequenceEqual(batch.Select(c => c.Id.ToString())),
+                        $"{potion.Id.Entry} records the three cards in offer or grant order on the committed use");
                     var address = RandomAddress.For("potion card generation", potion.Id.Entry).At(0);
                     Assert(batch.Length == 3 && batch.All(c => CardOccurrences.Info(c).Address.StartsWith(address.Key[..^1] + ",", StringComparison.Ordinal)) &&
                         batch.Select(c => CardOccurrences.Info(c).Address).Distinct().Count() == 3,
@@ -372,6 +378,9 @@ public static partial class Checks
             using (CardSelectorStack.SetTestSelector(choice))
                 await (Task)AccessTools.Method(typeof(AttackPotion), "OnUse").Invoke(skipped,
                     [new ThrowingPlayerChoiceContext(), player.Creature])!;
+            var declined = RoomSequenceStep.AtFloor(RunCheckpoints.Require(run).Comparison.Records, run.TotalFloor).Last();
+            Assert(declined.Cards != null && declined.Cards.Select(c => (string)c!["id"]!).SequenceEqual(choice.Options.Select(c => c.Id.ToString())),
+                "declining the choice keeps all three offered cards on the second use");
             Assert(PotionEffects.EffectOrdinal(skipped) == 1 && choice.Options.Length == 3 &&
                 choice.Options.All(c => c.Pile == null) && RunCheckpoints.Require(run).Random.Position(PotionEffects.Counter(skipped.Id.Entry)) == 2,
                 "declining a generated-card offer retains its consumed potion ordinal and leaves all options unclaimed");

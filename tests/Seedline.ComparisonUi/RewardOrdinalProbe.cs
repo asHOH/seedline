@@ -62,6 +62,8 @@ public static partial class Probe
         var expectedSeed = scenario switch
         {
             "potion-discard" or "permanent-ordinals" => "ORDINAL52976",
+            "potion-cards" => "FLASK378",
+            "potion-grants" => "FLASK586",
             "dish-ordinals" => "BELT357",
             "compass-ordinals" => "BOOTSCOMPASS197",
             "unknown-ordinals" or "event-ordinals" or "fight-ordinals" or "potion-effects" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
@@ -95,15 +97,25 @@ public static partial class Probe
             await Inspect(declined.Single(), "dish-declined", Comparison("Dish {0}", 1));
             return;
         }
-        if (scenario is "potion-effects" or "potion-discard")
+        if (scenario is "potion-cards" or "potion-grants" or "potion-effects" or "potion-discard")
         {
-            async Task Effect(int act, int point, string name, string label)
+            async Task Effect(int act, int point, string name, string label, int side = 0, int number = 1, params string[] cards)
             {
-                var room = await Room(act, point, name);
+                var room = await Room(act, point, name, side);
                 var owner = Descendants(room).OfType<Control>().Single(c => c.Name == "PotionEffect");
-                await Inspect(owner, name, Comparison(label, 1));
+                var expected = Comparison(label, number);
+                if (cards.Length > 0)
+                    expected += "\n" + string.Join(" / ", cards.Select(id => ModelDb.GetById<CardModel>(new("CARD", id)).Title));
+                Check(await Inspect(owner, name) == expected, $"{name} shows only the recorded effect and card names in order");
             }
-            if (scenario == "potion-discard")
+            if (scenario == "potion-cards")
+            {
+                await Effect(0, 2, "effect-cards", "Used · Effect {0}", 0, 1, "HEADBUTT", "ANGER", "WHIRLWIND");
+                await Effect(0, 2, "effect-cards-second", "Used · Effect {0}", 1, 2, "DISMANTLE", "THUNDERCLAP", "UPPERCUT");
+            }
+            else if (scenario == "potion-grants")
+                await Effect(0, 2, "effect-grants", "Used · Effect {0}", 1, 1, "POMMEL_STRIKE", "DRUM_OF_BATTLE", "INFLAME");
+            else if (scenario == "potion-discard")
                 await Effect(2, 12, "effect-discard", "Discarded or traded · Effect {0}");
             else
             {

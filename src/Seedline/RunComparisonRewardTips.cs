@@ -44,7 +44,17 @@ internal sealed partial class RunComparisonScreen
     {
         if (EffectDetail(step) is not { } detail) return;
         owner.Name = "PotionEffect";
-        WithRoomTip(owner, () => new HoverTip(TipTitle([title]), detail));
+        WithRoomTip(owner, () =>
+        {
+            var text = detail;
+            if (step is { Action: "use", Cards: { Count: 3 } cards })
+                text += "\n" + string.Join(TipNameSeparator, cards.Select(card =>
+                {
+                    using var scope = HistoryCards.Enter(null, card);
+                    return ModelName((string)card!["id"]!);
+                }));
+            return new HoverTip(TipTitle([title]), text);
+        });
     }
 
     private static Control MissedPotion(JsonArray check)

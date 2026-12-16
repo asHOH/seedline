@@ -133,11 +133,21 @@ internal sealed class ComparisonState
             new JsonArray(act, ordinal, condition, passed, candidate, nextPosition));
 
     // Store only committed, run-wide steps that cannot be recovered from visible offers.
-    internal void RecordStep(int floor, RandomAddress address, long before, long after, string action, string detail)
+    internal int? RecordStep(int floor, RandomAddress address, long before, long after, string action, string detail)
     {
-        if (floor < 1) return;
-        (data["sequence_steps"] ??= new JsonArray()).AsArray().Add(
-            new JsonArray(floor, address.Key, before, after, action, detail));
+        if (floor < 1) return null;
+        var steps = (data["sequence_steps"] ??= new JsonArray()).AsArray();
+        steps.Add(new JsonArray(floor, address.Key, before, after, action, detail));
+        return steps.Count - 1;
+    }
+
+    // A single use can generate its cards in several calls. Exempt uses can share an ordinal.
+    internal void RecordPotionCards(int step, IEnumerable<string> ids)
+    {
+        var batches = data["potion_cards"] ??= new JsonObject();
+        var cards = (batches[step.ToString(System.Globalization.CultureInfo.InvariantCulture)] ??= new JsonArray()).AsArray();
+        foreach (var id in ids)
+            cards.Add(InventoryProjection.Clean(new JsonObject { ["id"] = id }));
     }
 
     internal void RecordPotionBelt(int floor, string checkpoint, string?[] slots)
@@ -308,6 +318,16 @@ internal sealed class ComparisonState
                         throw new InvalidDataException("Invalid sequence step.");
                     RandomAddress.Parse(row[1]!.GetValue<string>());
                 }
+            }
+            if (root.TryGetPropertyValue("potion_cards", out var batches))
+            {
+                if (batches is not JsonObject { Count: > 0 } cards || steps is not JsonArray log)
+                    throw new InvalidDataException("Expected potion card batches.");
+                foreach (var (key, batch) in cards)
+                    if (!int.TryParse(key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var index) ||
+                        index >= log.Count || (string?)log[index]![4] != "use" ||
+                        batch is not JsonArray { Count: > 0 and <= 3 } items || items.Any(c => !IsModel(c, "CARD.")))
+                        throw new InvalidDataException("Invalid potion card batch.");
             }
             if (root.TryGetPropertyValue("potion_drops", out var drops))
             {

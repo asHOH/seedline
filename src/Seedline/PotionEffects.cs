@@ -17,7 +17,7 @@ namespace Seedline;
 
 internal static class PotionEffects
 {
-    private sealed record Opportunity(long Ordinal);
+    private sealed record Opportunity(long Ordinal, int? Step);
     private sealed record Generation(PotionModel Potion, RewardState Supply);
     private static readonly AsyncLocal<Generation?> generating = new();
     private static readonly string[] generators =
@@ -31,8 +31,9 @@ internal static class PotionEffects
     private static readonly ConditionalWeakTable<PotionReward, object> skippedRewards = new();
 
     internal static RandomAddress Counter(string type) => RandomAddress.For("potion effect", type);
-    internal static long EffectOrdinal(PotionModel potion) => committed.TryGetValue(potion, out var opportunity)
-        ? opportunity.Ordinal : throw new InvalidOperationException("Potion effect has not committed.");
+    private static Opportunity Effect(PotionModel potion) => committed.TryGetValue(potion, out var opportunity)
+        ? opportunity : throw new InvalidOperationException("Potion effect has not committed.");
+    internal static long EffectOrdinal(PotionModel potion) => Effect(potion).Ordinal;
 
     internal static List<CardModel> Generate(Player player, PotionModel potion, IEnumerable<CardModel> cards, int count, RewardState supply)
     {
@@ -45,17 +46,20 @@ internal static class PotionEffects
             _ => options
         };
         var identities = pool.ToArray();
-        var address = RandomAddress.For("potion card generation", potion.Id.Entry).At(EffectOrdinal(potion));
-        var seed = RunCheckpoints.Require((RunState)player.RunState).Seed;
+        var effect = Effect(potion);
+        var address = RandomAddress.For("potion card generation", potion.Id.Entry).At(effect.Ordinal);
+        var state = RunCheckpoints.Require((RunState)player.RunState);
         var result = new List<CardModel>();
         for (var i = 0; i < Math.Min(count, options.Length); i++)
         {
-            var entry = supply.Draw(seed, address, identities.Select(c => c.Id.Entry),
+            var entry = supply.Draw(state.Seed, address, identities.Select(c => c.Id.Entry),
                 options.Where(c => result.All(r => r.Id != c.Id)).Select(c => c.Id.Entry));
             var card = player.Creature.CombatState!.CreateCard(identities.First(c => c.Id.Entry == entry.Identity), player);
             CardOccurrences.Create(card, entry.Address);
             result.Add(card);
         }
+        if (effect.Step is int step && result.Count > 0)
+            state.Comparison.RecordPotionCards(step, result.Select(c => c.Id.ToString()));
         return result;
     }
 
@@ -87,7 +91,7 @@ internal static class PotionEffects
         }
     }
 
-    private static long Consume(Player player, string type, string action)
+    private static Opportunity Consume(Player player, string type, string action)
     {
         var run = (RunState)player.RunState;
         var state = RunCheckpoints.Require(run);
@@ -102,7 +106,7 @@ internal static class PotionEffects
         else
             random.Advance(counter);
         var reason = exemptions > 0 ? "exempt" : "advanced";
-        state.Comparison.RecordStep(run.TotalFloor, counter, ordinal, random.Position(counter), action, reason);
+        var step = state.Comparison.RecordStep(run.TotalFloor, counter, ordinal, random.Position(counter), action, reason);
         DecisionTrace.Record("potion-effect", () => new
         {
             type,
@@ -114,7 +118,7 @@ internal static class PotionEffects
             exemptionsBefore = exemptions,
             exemptionsAfter = random.Position(granted) - random.Position(consumed)
         });
-        return ordinal;
+        return new(ordinal, step);
     }
 
     [HarmonyPatch(typeof(PotionModel), nameof(PotionModel.RemoveBeforeUse))]
@@ -135,8 +139,8 @@ internal static class PotionEffects
         private static void Postfix(Player __instance, PotionModel potion)
         {
             if (!CharacterCompatibility.UseVanillaCards(__instance) && trackedIds.Contains(potion.Id.Entry))
-                committed.AddOrUpdate(potion, new(Consume(__instance, potion.Id.Entry,
-                    UsingPotion.Current == potion ? "use" : "discard-or-trade")));
+                committed.AddOrUpdate(potion, Consume(__instance, potion.Id.Entry,
+                    UsingPotion.Current == potion ? "use" : "discard-or-trade"));
         }
     }
 
