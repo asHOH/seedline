@@ -29,6 +29,16 @@ internal static class RunComparisonOffer
 
     internal static bool IsReturnedCard(JsonObject offer) => (string?)offer["source"] == "POWER.SWIPE_POWER";
 
+    internal static JsonObject? PotionDropReward(JsonObject[] offers, JsonArray check)
+    {
+        if (!(bool)check[2]!) return null;
+        // After a victory reload, Punch Off's extra potion can lose its event source.
+        // The order of equal-priority rewards does not identify the combat drop.
+        var candidates = offers.Where(o => (string?)o["kind"] == "reward" &&
+            (string?)o["source"] == "PotionReward.OnSelect" && JsonNode.DeepEquals(o["at"], check[0])).ToArray();
+        return candidates is [var reward] ? reward : null;
+    }
+
     internal static bool IsCandy(JsonObject offer, JsonNode item)
     {
         if ((bool?)item["lasting_candy"] == true) return true;

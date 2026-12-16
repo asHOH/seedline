@@ -39,7 +39,16 @@ public static partial class Probe
         static Control Stock(Control room, int row, int index) =>
             room.FindChild("ShopShelves", true, false).GetChild(4).GetChild(row).GetChild(index).GetChild<Control>(0);
 
-        static Control Flask(Control room) => (Control)room.FindChild("PotionDrop", true, false);
+        static Node? Flask(Control room) => room.FindChild("PotionDrop", true, false);
+        static string PotionDraw(string rarity, int number) => Comparison("Reward pool") + "\n" +
+            Comparison("{0} · Potion {1}", Comparison(rarity), number);
+        static async Task CheckDrop(Control room, string name, string check, string draw)
+        {
+            Check(Flask(room) == null, $"{name} has no separate flask");
+            var reward = Reward(room, 0);
+            var tip = await Inspect(reward, name);
+            Check(tip == check + "\n" + draw, $"{name} combines the check and the draw on the potion");
+        }
         var expectedSeed = scenario switch
         {
             "permanent-ordinals" => "ORDINAL52976",
@@ -50,10 +59,16 @@ public static partial class Probe
         Check(pair.Length == 2 && pair.All(run => (string?)run["seed"] == expectedSeed), $"{scenario} uses {expectedSeed}");
         if (scenario == "potion-checks")
         {
-            await Inspect(Flask(await Room(0, 1, "drop-miss")), "drop-miss",
-                Comparison("Check {0} · {1}", 1, Comparison("No drop")));
-            await Inspect(Flask(await Room(0, 6, "drop-hit")), "drop-hit",
-                Comparison("Check {0} · {1}", 3, Comparison("Dropped")));
+            var miss = await Room(0, 1, "drop-miss");
+            var slot = Reward(miss, 0);
+            Check(Flask(miss) == slot, "a missed check occupies the potion reward slot");
+            await Inspect(slot, "drop-miss", Comparison("Check {0} · {1}", 1, Comparison("No drop")));
+            await CheckDrop(await Room(0, 6, "drop-hit"), "drop-hit",
+                Comparison("Check {0} · {1}", 3, Comparison("Dropped")), PotionDraw("Uncommon", 1));
+            var skipped = await Room(1, 3, "drop-skipped");
+            Check(Reward(skipped, 0).GetMeta("outcome").AsString() == "skipped", "a dropped potion can be skipped");
+            await CheckDrop(skipped, "drop-skipped",
+                Comparison("Check {0} · {1}", 10, Comparison("Dropped")), PotionDraw("Uncommon", 3));
             return;
         }
         if (scenario is "permanent-ordinals" or "transform-ordinals")
@@ -76,8 +91,8 @@ public static partial class Probe
                 Check(!fixedTip.Contains(pool), "fixed transformations stay unnumbered");
                 return;
             }
-            var forced = await Inspect(Flask(await Room(0, 8, "drop-forced")), "drop-forced");
-            Check(forced == Comparison("Guaranteed drop"), "guaranteed drops are unnumbered");
+            await CheckDrop(await Room(0, 8, "drop-forced"), "drop-forced",
+                Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1));
             await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",
                 Comparison("{0} · Card {1}", pool, 4));
             await Inspect(Card(await Room(0, 0, "addition-bones", 1), "FEED"), "addition-bones",
@@ -95,8 +110,8 @@ public static partial class Probe
         var exclusive = await Inspect(Stock(await Room(1, 3, "relic-exclusive"), 0, 2), "relic-exclusive");
         Check(exclusive == Comparison("Shop {0} · Exclusive relic", 2), "the exclusive relic uses just the shop number");
 
-        await Inspect(Reward(await Room(0, 1, "potion-first"), 0), "potion-first", Comparison("Reward pool"),
-            Comparison("{0} · Potion {1}", Comparison("Common"), 1));
+        var unknown = await Inspect(Reward(await Room(0, 1, "potion-first"), 0), "potion-first");
+        Check(unknown == PotionDraw("Common", 1), "a missing check leaves only the draw");
         await Inspect(Reward(await Room(0, 10, "potion-elite"), 1), "potion-elite", Comparison("Reward pool"),
             Comparison("{0} · Potion {1}", Comparison("Common"), 3));
         foreach (var (act, point, visit) in new[] { (0, 3, 1), (2, 2, 3) })

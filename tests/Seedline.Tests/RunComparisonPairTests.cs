@@ -15,6 +15,27 @@ public sealed class RunComparisonPairTests
         .Where(o => (string?)o["source"] == "CardReward.OnSelect").ToArray();
 
     [Fact]
+    public void ACombatDropNeedsOneIdentifiablePotionInTheSameSubroom()
+    {
+        static JsonObject Potion(string source, int room) => new()
+        {
+            ["kind"] = "reward",
+            ["source"] = source,
+            ["at"] = new JsonArray(0, 6, room)
+        };
+        var check = new JsonArray(new JsonArray(0, 6, 1), 2, true);
+        var combat = Potion("PotionReward.OnSelect", 1);
+        var extra = Potion("EVENT.PUNCH_OFF", 1);
+        var earlier = Potion("PotionReward.OnSelect", 0);
+        Assert.Same(combat, RunComparisonOffer.PotionDropReward([earlier, extra, combat], check));
+        extra["source"] = "PotionReward.OnSelect";
+        Assert.Null(RunComparisonOffer.PotionDropReward([earlier, extra, combat], check));
+        Assert.Null(RunComparisonOffer.PotionDropReward([combat, extra], check));
+        check[2] = false;
+        Assert.Null(RunComparisonOffer.PotionDropReward([combat], check));
+    }
+
+    [Fact]
     public void RecordedRerollAndLaterOfferHaveIndependentRoomAndRewardEvidence()
     {
         var a = History("1796629169");

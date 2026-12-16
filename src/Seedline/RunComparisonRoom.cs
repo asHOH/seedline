@@ -171,6 +171,7 @@ internal sealed partial class RunComparisonScreen
         header.AddChild(RoomMetric("floor", floor.ToString(), "Floor", lastFloor && run.Defeated ? Loss : Muted));
         var snapshots = Checkpoints(records, floor).ToArray();
         var combatRoom = point.Rooms.FirstOrDefault(r => r.RoomType.IsCombatRoom());
+        var potionChecks = new List<JsonArray>();
         var floorReloads = snapshots.Sum(s => s.Reloads);
         for (int subroom = 0; subroom < point.Rooms.Count; subroom++)
         {
@@ -205,7 +206,7 @@ internal sealed partial class RunComparisonScreen
                 // Reload locations identify the floor and checkpoint, not individual subrooms.
                 if (room == combatRoom && floorReloads > 0)
                     combatStats.AddChild(Text(ReloadLabel(floorReloads), 17, Muted));
-                AddPotionChecks(header, records, act, index, subroom);
+                potionChecks.AddRange(PotionChecks(records, act, index, subroom));
                 if (room.MonsterIds.Count > 0)
                 {
                     var monsters = Row(3);
@@ -269,7 +270,7 @@ internal sealed partial class RunComparisonScreen
         if (shop) Shop(body, offers, player);
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
-        RoomRewards(rewards, offers, stats, player);
+        RoomRewards(rewards, offers, stats, player, potionChecks);
         for (var i = 0; i < offers.Length;)
         {
             var start = i;
@@ -658,10 +659,14 @@ internal sealed partial class RunComparisonScreen
     private static bool IsItemReward(JsonObject offer) => (string?)offer["kind"] is "reward" or "grant" &&
         offer["items"]!.AsArray().All(i => (string?)i?["type"] is "relic" or "potion");
 
-    private static void RoomRewards(GridContainer row, JsonObject[] offers, PlayerMapPointHistoryEntry stats, Player player)
+    private static void RoomRewards(GridContainer row, JsonObject[] offers, PlayerMapPointHistoryEntry stats, Player player,
+        List<JsonArray> potionChecks)
     {
         foreach (var type in new[] { "relic", "potion" })
         {
+            if (type == "potion")
+                foreach (var miss in potionChecks.Where(check => !(bool)check[2]!))
+                    row.AddChild(MissedPotion(miss));
             var represented = new List<(string Id, bool Taken)>();
             foreach (var offer in offers)
             {
@@ -673,7 +678,10 @@ internal sealed partial class RunComparisonScreen
                         type == "relic" && (string?)item["type"] == "option" ? item["value"]?["relic"] : null;
                     if (value?["id"] == null) continue;
                     represented.Add(((string)value["id"]!, RunComparisonOffer.ForItem(offer, i).Taken));
-                    if (IsItemReward(offer) && (bool?)item["in_combat"] != true) row.AddChild(OfferItem(offer, i, player, out _));
+                    if (!IsItemReward(offer) || (bool?)item["in_combat"] == true) continue;
+                    var drop = type == "potion"
+                        ? potionChecks.FirstOrDefault(c => RunComparisonOffer.PotionDropReward(offers, c) == offer) : null;
+                    row.AddChild(OfferItem(offer, i, player, out _, drop: drop == null ? null : PotionCheckDetail(drop)));
                 }
             }
             foreach (var choice in type == "relic" ? stats.RelicChoices : stats.PotionChoices)
@@ -1027,7 +1035,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static Control OfferItem(JsonObject offer, int index, Player player, out OfferCard? card, bool price = false,
-        List<TipName>? potionRow = null)
+        List<TipName>? potionRow = null, string? drop = null)
     {
         card = null;
         var item = offer["items"]![index]!;
@@ -1071,7 +1079,7 @@ internal sealed partial class RunComparisonScreen
         if (type == "gold") BindGoldTip(marked, [offer]);
         if (potionRow != null) potionRow.Add(new(title, outcome.Taken));
         else if (reward || type is "relic" or "potion")
-            BindItemTip(marked, item, title, outcome.Taken, (string?)offer["address"]);
+            BindItemTip(marked, item, title, outcome.Taken, (string?)offer["address"], drop);
         if (card is { } restock && offer["parent"]?["item"] != null)
             WithRoomTip(marked, () => RestockTip(restock), restock.Name.Acquired);
         if (!price || item["initial_price"] == null) return marked;
