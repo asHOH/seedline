@@ -70,8 +70,8 @@ public sealed class DiagnosticDivergenceTests : IDisposable
             data
         });
 
-    private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("seedline-divergence-");
-    public void Dispose() => directory.Delete(recursive: true);
+    private readonly TestDirectory directory = new();
+    public void Dispose() => directory.Dispose();
 
     private Report Pair(params string[] lines)
     {

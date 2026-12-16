@@ -43,7 +43,9 @@ $desktop = [ComparisonDesktop]::new()
 $report = $null
 $child = $null
 try {
-    $report = [IO.Path]::GetTempFileName()
+    $temp = Join-Path (Split-Path -Parent $PSScriptRoot) '.cache/test-temp'
+    New-Item -ItemType Directory -Path $temp -Force | Out-Null
+    $report = (New-Item -ItemType File -Path (Join-Path $temp "$([guid]::NewGuid()).txt")).FullName
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName = $pwsh
     $start.WorkingDirectory = $PSScriptRoot
