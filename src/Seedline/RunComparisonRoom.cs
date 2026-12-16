@@ -234,7 +234,7 @@ internal sealed partial class RunComparisonScreen
         }
         var combatGrants = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (bool?)item?["in_combat"] == true && (string?)item["type"] == "potion" && RunComparisonOffer.ForItem(o, i).Taken)
-            .Select(item => (string)item!["value"]!["id"]!)).ToArray();
+            .Select(item => item!)).ToArray();
         var potionChanges = entry != null && victory != null && (combatUses.Count > 0 || combatGrants.Length > 0)
             ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
         var checkpoints = CheckpointRows(snapshots, player, FloorTimes(run, floor, finalBoss), potionChanges != null, showReloads: combatRoom == null)
@@ -683,7 +683,7 @@ internal sealed partial class RunComparisonScreen
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, string[] combatGrants, bool finalBoss, HistoryCards.Floor cards)
+    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, JsonNode[] combatGrants, bool finalBoss, HistoryCards.Floor cards)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
@@ -729,10 +729,12 @@ internal sealed partial class RunComparisonScreen
             var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), folded ? PotionChangeSize : RewardIconSize);
             AddAction(Text("−", 20, Loss), icon, folded ? potionChanges : actions);
         }
-        foreach (var id in combatGrants)
+        foreach (var item in combatGrants)
         {
-            var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize(id));
-            AddAction(Text("+", 20, Gain), RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : PotionChangeSize), potionChanges);
+            var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)item["value"]!["id"]!));
+            var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : PotionChangeSize);
+            BindItemTip(icon, item, icon.AccessibilityName, taken: true);
+            AddAction(Text("+", 20, Gain), icon, potionChanges);
         }
         foreach (var id in stats.PotionDiscarded)
         {
@@ -879,7 +881,7 @@ internal sealed partial class RunComparisonScreen
             row.AddChild(Text("→", 20, Muted));
             var reward = RelicIcon(item["value"]!);
             var replacement = Marked(reward, outcome.State, reward.AccessibilityName);
-            BindRelicTip(replacement, item, reward.AccessibilityName, outcome.Taken);
+            BindItemTip(replacement, item, reward.AccessibilityName, outcome.Taken);
             row.AddChild(replacement);
             body.AddChild(row);
         }
@@ -1060,8 +1062,8 @@ internal sealed partial class RunComparisonScreen
         var reward = !price && (type is "relic" or "potion" || type == "option" && value?["relic"] != null);
         var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
             reward: reward);
-        if (type == "relic" || type == "option" && value?["relic"] != null)
-            BindRelicTip(marked, item, title, outcome.Taken);
+        if (reward || type is "relic" or "potion")
+            BindItemTip(marked, item, title, outcome.Taken);
         if (card is { } restock && offer["parent"]?["item"] != null)
             WithRoomTip(marked, () => RestockTip(restock), restock.Name.Acquired);
         if (!price || item["initial_price"] == null) return marked;

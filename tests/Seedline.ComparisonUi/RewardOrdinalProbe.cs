@@ -42,5 +42,12 @@ public static partial class Probe
             Comparison("{0} · Relic {1}", Comparison("Rare"), 1));
         await Inspect(Stock(await Room(1, 3, "relic-exclusive"), 0, 2), "relic-exclusive", Comparison("Shop pool"),
             Comparison("{0} · Relic {1}", Comparison("Shop only"), 2));
+
+        await Inspect(Reward(await Room(0, 1, "potion-first"), 0), "potion-first", Comparison("Reward pool"),
+            Comparison("{0} · Potion {1}", Comparison("Common"), 1));
+        await Inspect(Reward(await Room(0, 10, "potion-elite"), 1), "potion-elite", Comparison("Reward pool"),
+            Comparison("{0} · Potion {1}", Comparison("Common"), 3));
+        await Inspect(Stock(await Room(2, 2, "potion-shop"), 1, 1), "potion-shop", Comparison("Shop pool"),
+            Comparison("{0} · Potion {1}", Comparison("Common"), 8));
     }
 }

@@ -53,7 +53,7 @@ The header stays visible as you scroll. Back or Escape dismisses pinned rooms be
 
 ### Reward positions
 
-Hover a relic to see its original pool and position within its rarity. Rewards, shops and Courier restocks have separate pools. A relic can come from another pool when its own pool has no eligible relic of that rarity. The number starts at 1 and can differ from the order you saw the relics in. Missing positions stay unnumbered.
+Hover a relic or potion to see its original pool and position within its rarity. Rewards, shops and Courier restocks have separate pools. Potions created by Alchemize, Entropic Brew and Delicate Frond share another pool. A relic can come from another pool when its own pool has no eligible relic of that rarity. The number starts at 1 and can differ from the order you saw the items in. Missing positions stay unnumbered.
 
 ### Card reward tips
 
