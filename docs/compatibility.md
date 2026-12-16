@@ -13,6 +13,7 @@ With [modded characters](implementation.md#modded-characters), rewards, shops, c
 ### StS2 v0.115.0
 
 - [Rewind (皮皮倒带)](https://steamcommunity.com/sharedfiles/filedetails/?id=3747557762) 0.26.21
+- [Spirebird Stats](https://spirebird.com/archive.html#mod) 1.3.0
 
 ### StS2 v0.114.0
 
@@ -43,6 +44,6 @@ With [modded characters](implementation.md#modded-characters), rewards, shops, c
 ## Saves
 
 - **Keep the game version, Seedline and RitsuLib unchanged mid-run.** Disabling Seedline can cause lost progress or a black screen on **Save and Quit**.
-- **Back up before updating.** Copy `modded/profileN/saves/current_run.save` and its `.backup` file outside the save folder. Steam Cloud can overwrite local saves.
+- **Back up before updating.** Copy `modded/profileN/saves/current_run.save` and its `.backup` file outside the save folder. If Spirebird Stats unifies save profiles, omit `modded/`. Steam Cloud can overwrite local saves.
 - **Version changes.** Saves can carry over between compatible patches. Start a new run if the minor version or prerelease label changes.
 - **Rewind.** Use only Rewind 0.26.21 and new checkpoints. Rewinding a defeat may leave the loss in run history or profile statistics.
