@@ -34,6 +34,7 @@ internal static class RewardAddress
                 "card copy" => Shape(1, 2) || Shape(2, 2),
                 "permanent card identity" or "supplementary card" => Shape(1, 1),
                 "Rug colorless identity" => Shape(1, 0),
+                "chest" or "chest gold" => !draw && Shape(0, 1),
                 "gold reward" => !draw && Shape(1, 1),
                 "shop card" => Shape(0, 2),
                 "relic identity" or "potion identity" or "Courier card identity" => Shape(2, 1),

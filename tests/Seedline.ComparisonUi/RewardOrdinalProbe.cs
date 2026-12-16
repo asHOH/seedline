@@ -62,5 +62,12 @@ public static partial class Probe
         var blocked = (await Room(0, 6, "gold-blocked", 1)).FindChild("RoomVitals", true, false);
         await Inspect(blocked.GetChild<Control>(1), "gold-blocked",
             Comparison("{0} · Reward {1} · {2} gold", Comparison("Normal fight"), 2, 10));
+
+        await Inspect(Reward(await Room(0, 9, "chest-relic"), 0), "chest-relic", Comparison("Chest {0}", 1),
+            Comparison("{0} · Relic {1}", Comparison("Uncommon"), 1));
+        await Inspect(Gain(await Room(0, 9, "chest-gold")), "chest-gold",
+            Comparison("{0} · {1} gold", Comparison("Chest {0}", 1), 46));
+        await Inspect(Reward(await Room(1, 8, "chest-second"), 0), "chest-second", Comparison("Chest {0}", 2),
+            Comparison("{0} · Relic {1}", Comparison("Common"), 1));
     }
 }

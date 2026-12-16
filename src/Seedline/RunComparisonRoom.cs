@@ -1068,7 +1068,7 @@ internal sealed partial class RunComparisonScreen
             reward: reward);
         if (type == "gold") BindGoldTip(marked, [offer]);
         if (reward || type is "relic" or "potion")
-            BindItemTip(marked, item, title, outcome.Taken);
+            BindItemTip(marked, item, title, outcome.Taken, (string?)offer["address"]);
         if (card is { } restock && offer["parent"]?["item"] != null)
             WithRoomTip(marked, () => RestockTip(restock), restock.Name.Acquired);
         if (!price || item["initial_price"] == null) return marked;

@@ -83,6 +83,8 @@
   "Normal fight": "普通战斗",
   "Base gold": "基础金币",
   "{0} · Reward {1} · {2} gold": "{0} 第{1}次奖励 · {2}金币",
+  "Chest {0}": "第{0}个宝箱",
+  "{0} · {1} gold": "{0} · {1}金币",
   "Source not recorded.": "未记录来源。",
   "Removed from deck": "已从牌组移除",
   "Stolen card offered back": "找回被偷的牌",

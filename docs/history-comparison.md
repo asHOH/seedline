@@ -57,6 +57,8 @@ Hover a relic or potion to see its original pool and position within its rarity.
 
 Hover gold gained or an unclaimed gold reward to see the base amount and reward number. Normal fights and elites count random gold rewards separately across acts. Fixed amounts have no number. Other gains and bonuses can change the floor total. If you collected a reward but gained no gold, hover the starting gold total.
 
+A chest’s gold and relic show the same chest number. Empty chests do not count. The relic also keeps its own position in the relic pool.
+
 ### Card reward tips
 
 Hover a group of cards to see their names in display order, separated by muted slashes. The same tip stays open across the gaps. It shows the source, the sequence with its number in gold, and a reminder that the same group can appear on different floors. Individually drawn cards have their own tips. Group and card numbers start at 1 and show the draw position, which can differ from the display order.
