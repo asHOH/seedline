@@ -28,6 +28,7 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
 
     protected ComparisonInventorySlot()
     {
+        MouseDefaultCursorShape = CursorShape.Help;
         FocusMode = FocusModeEnum.All;
         Ready += ConnectSignals;
     }

@@ -1760,6 +1760,8 @@ public static partial class Probe
             var relic = all.OfType<NClickableControl>().Single(c => c.Name == "Relic0_BOOK_OF_FIVE_RINGS");
             scroll.EnsureControlVisible(relic); await Delay(.5);
             await Hover(relic, "relic-hover");
+            Check(PointerViewport.GuiGetHoveredControl() == relic && relic.MouseDefaultCursorShape == Control.CursorShape.Help,
+                "inventory relic uses the native inspect cursor");
             Check(!Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(), "inventory relic hover shows no tooltip");
             CheckRoundedHighlight(relic);
             CheckRunOutlines(all, "Map0_0_9", "Map1_0_6", "Book of Five Rings");
@@ -1779,6 +1781,8 @@ public static partial class Probe
             var card = all.OfType<ComparisonCardRow>().Single(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("UNRELENTING"));
             scroll.EnsureControlVisible(card); await Delay(.5);
             await Hover(card, "card-hover");
+            Check(PointerViewport.GuiGetHoveredControl() == card && card.MouseDefaultCursorShape == Control.CursorShape.Help,
+                "deck card uses the native inspect cursor");
             Check(!Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(), "deck card hover shows no tooltip");
             CheckRoundedHighlight(card);
             CheckRunOutlines(all, "Map0_1_11", "Map0_1_7", "Unrelenting on two shared nodes");
