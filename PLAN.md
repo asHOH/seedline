@@ -13,7 +13,6 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 - [ ] Expand automated same-seed checks across routes that vary the number and order of fights, shops and events. Compare corresponding reward opportunities across floors.
 - [ ] Extend route highlighting to relics and potions when recorded draws identify a unique match across floors.
 - [ ] Explain more reward differences by extending [history recording](docs/history-recording.md) where needed. Keep older histories readable and mark missing evidence as unknown.
-- [x] Verify [RitsuLib](docs/compatibility.md#ritsulib-and-modded-characters) 0.6.23 on StS2 v0.115.0 in both load orders.
 
 ## Awaiting external verification
 

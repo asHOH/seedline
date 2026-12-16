@@ -1092,8 +1092,11 @@ internal sealed partial class RunComparisonScreen
             : [Enumerable.Range(0, items.Count).ToArray()];
         foreach (var group in groups)
         {
-            var grid = new GridContainer { Columns = group.Any(i => (string?)items[i]?["type"] == "card")
-                ? CardColumns(group.Length) : Math.Clamp(group.Length, 1, 4) };
+            var grid = new GridContainer
+            {
+                Columns = group.Any(i => (string?)items[i]?["type"] == "card")
+                ? CardColumns(group.Length) : Math.Clamp(group.Length, 1, 4)
+            };
             grid.SetMeta("offer_items", true);
             var cards = new OfferCard?[group.Length];
             for (var slot = 0; slot < group.Length; slot++)

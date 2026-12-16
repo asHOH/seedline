@@ -1,0 +1,8 @@
+[b]v0.2.12[/b]
+
+Added support for Rewind and Spirebird Stats.
+Room details now group cards from the same source instead of putting each card on a separate line.
+Run selectors stay in place when you switch to Single run.
+Verified compatibility with RitsuLib 0.6.23.
+Seedline detects missing data when loading a run and leaves the original save intact.
+Inspect / compare now finds runs with the same seed faster.
