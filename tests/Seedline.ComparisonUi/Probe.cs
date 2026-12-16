@@ -2125,8 +2125,8 @@ public static partial class Probe
         panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
         screen.AddChild(panel);
         var beltChoices = Descendants(panel).OfType<Label>().Select(l => l.Text).ToArray();
-        Check(beltChoices.Count(l => l == "✓") == 2 && beltChoices.Count(l => l == "×") == 2 && !beltChoices.Contains("Leave") &&
-            !Descendants(panel).Any(c => c.Name == "ChoiceDivider"), "Endless Conveyor retains dishes and the initial alternative without repeated Leave rows or dividers");
+        Check(beltChoices.Count(l => l == "✓") == 2 && beltChoices.Count(l => l == "×") == 1 && !beltChoices.Contains("Leave") &&
+            !Descendants(panel).Any(c => c.Name == "ChoiceDivider"), "Endless Conveyor keeps the declined dish but hides unchosen Observe Chef, Leave and dividers");
         panel.QueueFree();
         var fight = obs["combat_hp_loss"]!.AsArray().Single(f => (int)f!["at"]![0]! == 0 && (int)f["at"]![1]! == 7)!;
         record["map_point_history"]![0]![7]!["player_stats"]![0]!["hp_healed"] = 8;

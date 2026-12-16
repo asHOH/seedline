@@ -79,12 +79,19 @@ public static partial class Probe
         {
             static Control[] Dishes(Control room) =>
                 Descendants(room).OfType<Control>().Where(c => c.Name == "DishPosition").ToArray();
-            var dishes = Dishes(await Room(0, 3, "conveyor"));
+            var room = await Room(0, 3, "conveyor");
+            var chef = new MegaCrit.Sts2.Core.Localization.LocString("events", "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF.title").GetFormattedText();
+            Check(!Descendants(room).OfType<Label>().Any(l => l.Text == chef) && !Descendants(room).Any(c => c.Name == "ChoiceDivider"),
+                "buying dishes hides Observe Chef and leaves no divider");
+            var dishes = Dishes(room);
             Check(dishes.Length == 5, "five random dishes, no tip on the fixed Salad or the locked final offer");
             int[] numbers = [1, 3, 5, 6, 7];
             for (int i = 0; i < numbers.Length; i++)
                 await Inspect(dishes[i], $"dish-{numbers[i]}", Comparison("Dish {0}", numbers[i]));
-            var declined = Dishes(await Room(0, 3, "conveyor-declined", 1));
+            var other = await Room(0, 3, "conveyor-declined", 1);
+            Check(Descendants(other).OfType<Label>().Count(l => l.Text == chef) == 1 && !Descendants(other).Any(c => c.Name == "ChoiceDivider"),
+                "choosing Observe Chef keeps it beside the declined dish without a divider");
+            var declined = Dishes(other);
             await Inspect(declined.Single(), "dish-declined", Comparison("Dish {0}", 1));
             return;
         }

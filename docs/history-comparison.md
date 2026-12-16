@@ -63,7 +63,7 @@ On a `?` node, the same tip shows which room-type roll in the act led to this ro
 
 Ordinary events have a separate count within each act. Golden Compass still draws an ordinary event. Ancients and Lantern Key’s War Historian Repy do not count.
 
-Hover a dish in Endless Conveyor to see its position in the random sequence. Ineligible dishes still count, so the number can jump. The fixed Seapunk Salad has no number and does not advance the sequence.
+Endless Conveyor lists dishes without dividers and shows Observe Chef only when chosen. Hover a dish to see its position in the random sequence. Ineligible dishes still count, so the number can jump. The fixed Seapunk Salad has no number and does not advance the sequence.
 
 ### Reward positions
 

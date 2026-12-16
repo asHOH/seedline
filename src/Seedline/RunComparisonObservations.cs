@@ -324,7 +324,8 @@ internal sealed partial class RunComparisonScreen
         foreach (var i in selectable)
         {
             var chosen = (int?)menu["chosen"] == i;
-            if (pages == ChoicePages.ChosenOnly && !chosen) continue;
+            if (!chosen && (pages == ChoicePages.ChosenOnly ||
+                options[i] is JsonValue key && key.GetValue<string>() == "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF")) continue;
             var name = options[i] is JsonArray pair ? $"{EventOptionTitle((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : EventOptionTitle((string)options[i]!);
             if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))
                 name = chosenTitle;
