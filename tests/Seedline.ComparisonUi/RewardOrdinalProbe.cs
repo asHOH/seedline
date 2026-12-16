@@ -1,13 +1,15 @@
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using Seedline;
 using static Seedline.NoticeText;
 
 public static partial class Probe
 {
-    private static async Task CheckRewardOrdinals(Control screen, JsonObject[] pair)
+    private static async Task CheckRewardOrdinals(Control screen, string scenario, JsonObject[] pair)
     {
         async Task<Control> Room(int act, int point, string name, int side = 0)
         {
@@ -35,6 +37,23 @@ public static partial class Probe
 
         static Control Stock(Control room, int row, int index) =>
             room.FindChild("ShopShelves", true, false).GetChild(4).GetChild(row).GetChild(index).GetChild<Control>(0);
+
+        var expectedSeed = scenario == "permanent-ordinals" ? "ORDINAL52976" : "CANDYGEM2330";
+        Check(pair.Length == 2 && pair.All(run => (string?)run["seed"] == expectedSeed), $"{scenario} uses {expectedSeed}");
+        if (scenario == "permanent-ordinals")
+        {
+            static Control Card(Control room, string id) =>
+                Descendants(room).OfType<NCard>().Single(c => c.Model!.Id.Entry == id).GetParent<Control>();
+            var ironclad = ModelDb.AllCharacters.Single(c => c.Id.Entry == "IRONCLAD");
+            var pool = Comparison("{0} pool", ironclad.Title.GetFormattedText());
+            await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",
+                Comparison("{0} · Card {1}", pool, 4));
+            await Inspect(Card(await Room(0, 0, "addition-bones", 1), "FEED"), "addition-bones",
+                Comparison("{0} · Card {1}", pool, 4));
+            await Inspect(Card(await Room(0, 0, "addition-curse", 1), "DOUBT"), "addition-curse",
+                Comparison("{0} · Card {1}", Comparison("Curse pool"), 3));
+            return;
+        }
 
         await Inspect(Reward(await Room(0, 10, "relic-elite"), 0), "relic-elite", Comparison("Reward pool"),
             Comparison("{0} · Relic {1}", Comparison("Uncommon"), 2));

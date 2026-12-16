@@ -72,6 +72,8 @@ Hover a group of cards to see their names in display order, separated by muted s
 - At A0–6, a **One Rare** group can appear alongside additional Rares. Each has its own **Extra Rares** number, even after a Dingy Rug replacement.
 - Supplementary cards show their number within the offer. For [Scroll Boxes](../design/DESIGN.md#scroll-boxes), cards outside the Common group show bundle and card numbers. If either bundle contains three Claws, both show the same **Scroll Boxes** group number.
 
+**Direct additions.** Random cards added without a choice show their character, colorless or curse pool and position. Random transformations draw from those same pools. A filtered draw can skip ahead, so the first card you see need not be Card 1.
+
 **Other room cards.** Each shop row shares one tip across its cards and gaps. It lists names in shelf order and the shop number when known. Prices stay on the shelf. Courier restocks have individual tips with their recorded positions.
 
 Across room tips, green names mark cards that entered the deck, including purchases, picks, grants and transformation results. Other names stay gold. Tips describe removals, transformations, upgrades and enchantments, and show the known context or outcome for returned cards, quest cards and grants. Missing sources are marked as unrecorded. Missing choices are never reconstructed from nearby cards.

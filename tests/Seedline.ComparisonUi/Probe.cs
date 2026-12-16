@@ -856,9 +856,9 @@ public static partial class Probe
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
             picks[0].Choose(leftIndex); await WaitForComparison(screen);
-            if (scenario == "reward-ordinals")
+            if (scenario is "reward-ordinals" or "permanent-ordinals")
             {
-                await CheckRewardOrdinals(screen, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
+                await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
                 await Finish(history); return;
             }
             if (scenario is "reward-inspection" or "candy-gem")

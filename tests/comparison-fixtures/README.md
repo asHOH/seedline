@@ -24,6 +24,7 @@ UI probes, manual inspection launcher, and recorded fixtures (v0.114.0/a7b9a9c0 
 | `natural-drift/histories/` | `NATURALDRIFT201` (A10 win pair) | Native relic offers, rerolls, checkpoint reload (`SL 1`), `zhs` |
 | `entry-inventory/histories/` | Checkpoint entry pair | Entry-inventory transitions and post-trade relic loss |
 | `candy-gem/histories/` | `CANDYGEM2330` (A1 wins, v0.115.0/5b7e59a8) | SpireAdvisor Ironclad pair. Lasting Candy is the first ordinary relic. The two runs take Prismatic Gem and Alchemical Coffer respectively from Orobas. |
+| `ordinals/histories/` | `ORDINAL52976` (A1 wins, v0.115.0/5b7e59a8) | SpireAdvisor Ironclad runs choosing Arcane Scroll or Neow’s Bones, which also granted Arcane Scroll. White Beast Statue is the first ordinary relic. |
 | `counter-pair/histories/` | `BOOTSCOMPASS197` (A10 win pair) | Relic counters (Shuriken/Nunchaku/Lasting Candy), separate tips for three boss cards and the added Power, removals |
 | `observations/` | `SEEDLINEIRONCLADFAST3` (enhanced A7) | Potion belts, split timing, turn HP losses, reloads vs. legacy |
 
@@ -35,6 +36,7 @@ Pass `-Scenario <name>` (and matching `-FixtureDir` when needed). [check-compari
 
 - **HP trend** — `hp-trend -Language zhs -FixtureDir tests/comparison-fixtures/a9-a10/histories` checks the hover-only chart, miniature room icons, unchanged HP, shared nodes, defeat, the extra boss, swapping and the solo low-HP fade. Add `-KeepOpen` and hover the heart beside Act 1 to inspect the chart. Select single-run inspection on the right to see the A9 run drop to 15 HP, recover and later reach zero.
 - **Ancient cards** — `ancient-cards -Language zhs` captures Pael’s two Relax grants and the six Maul transformations from Claws. Checks matching rows of cards and transformation labels, spacing, individual tips and row breaks between sources. Exactly four cards share a row. Larger groups wrap after three.
+- **Direct additions** — `permanent-ordinals -Language zhs -FixtureDir tests/comparison-fixtures/ordinals/histories` checks the same Feed in both runs and the separate curse pool.
 - **Reward positions** — `reward-ordinals -Language zhs -FixtureDir tests/comparison-fixtures/candy-gem/histories` checks relic and potion positions in reward and shop tips, plus combat gold and chest numbers across acts.
 - **Mixed card rewards** — `candy-gem -Language zhs -FixtureDir tests/comparison-fixtures/candy-gem/histories` checks the separate group and Power counts with and without Prismatic Gem on floor 20. Also captures the Act 1 boss, a transformation and Colorful Philosophers.
 - **Reward inspection:** `reward-inspection -Language zhs -FixtureDir tests/comparison-fixtures/natural-drift/histories` moves a skipped card reward from floor 15 to the floor 16 rest site on the disposable copy. Checks the matching reward separately from the floor 8 upgrade and floor 22 removal. Check the floor 4 shop and floor 22 removal tips. On floor 19, move across the original and rerolled cards to see groups 7 and 8. Each group keeps one tip open through both gaps. Also checks previews beside a pinned room, pinning both rooms, dragging and independent inventory selection.

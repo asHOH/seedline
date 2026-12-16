@@ -234,7 +234,17 @@ internal sealed partial class RunComparisonScreen
             return Comparison("Bundle {0} · Card {1}", Number(draw.Index / 3), Number(draw.Index % 3));
         if (draw.Kind == "supplementary card" && draw.Index >= 3 && draw.Source == (string?)offer["address"])
             return Comparison("Extra card {0}", Number(draw.Index - 3));
-        if (draw.Kind == "permanent card identity") return Individual(Comparison("Permanent cards"));
+        if (draw.Kind == "permanent card identity")
+        {
+            var pool = draw.Source switch
+            {
+                "CURSE_CARD_POOL" => Comparison("Curse pool"),
+                "COLORLESS_CARD_POOL" => Comparison("Colorless pool"),
+                _ => ModelDb.AllCharacters.FirstOrDefault(c => c.CardPool.Id.Entry == draw.Source) is { } character
+                    ? Comparison("{0} pool", character.Title.GetFormattedText()) : null
+            };
+            return pool == null ? null : Individual(pool);
+        }
         if (draw.Kind is not ("card identity" or "event card")) return null;
 
         var rarity = card.Rarity.ToLocString().GetFormattedText();
