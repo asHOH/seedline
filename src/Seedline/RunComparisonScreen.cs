@@ -243,7 +243,10 @@ internal sealed partial class RunComparisonScreen
                 Callable.From(swap.ReleaseFocus).CallDeferred();
         };
         swap.Pressed += () => { autoPair = false; var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
-        pickers.AddChild(swap);
+        // Keep both selectors in place when single-run inspection hides Swap.
+        var swapSlot = new MarginContainer { CustomMinimumSize = swap.GetCombinedMinimumSize() };
+        pickers.AddChild(swapSlot);
+        swapSlot.AddChild(swap);
         ConfigurePicker(right, rightSummary, pickers);
         var routeCenter = new CenterContainer { Name = "FrozenRoutes" };
         root.AddChild(selectionFrame);

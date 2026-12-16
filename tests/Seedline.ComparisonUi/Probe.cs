@@ -269,8 +269,8 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            var olderDiscoveryFixture = scenario is "solo-unmatched" or "large-profile" && ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
-            if (olderDiscoveryFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "hp-trend")
+            var olderFixture = scenario is "solo-unmatched" or "large-profile" or "back-layout" && ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
+            if (olderFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "hp-trend")
             {
                 Check(!replay.Visible, "older histories remain inspectable without enabling cross-build replay");
             }
@@ -401,13 +401,22 @@ public static partial class Probe
                     return crop.GetData();
                 }
                 var restingArrow = ArrowPixels();
+                var primaryBounds = primary.GetGlobalRect();
+                var secondaryBounds = secondary.GetGlobalRect();
                 async Task CheckTransition(string label, Action change)
                 {
                     var stable = true;
+                    var selectorsStable = true;
                     change();
-                    await WaitForComparison(screen, () => stable &= back.IsVisibleInTree() &&
-                        back.GetGlobalRect().IsEqualApprox(bounds) && restingArrow.AsSpan().SequenceEqual(ArrowPixels()));
+                    await WaitForComparison(screen, () =>
+                    {
+                        stable &= back.IsVisibleInTree() && back.GetGlobalRect().IsEqualApprox(bounds) &&
+                            restingArrow.AsSpan().SequenceEqual(ArrowPixels());
+                        selectorsStable &= primary.GetGlobalRect().IsEqualApprox(primaryBounds) &&
+                            secondary.GetGlobalRect().IsEqualApprox(secondaryBounds);
+                    });
                     Check(stable, $"{label}: Back stayed fixed on every rendered frame");
+                    Check(selectorsStable, $"{label}: both run selectors stayed fixed on every rendered frame");
                 }
                 async Task Pick(RunPicker picker, int row, int expected)
                 {
