@@ -1,4 +1,5 @@
 using Godot;
+using HarmonyLib;
 using MegaCrit.Sts2.Core.DevConsole.ConsoleCommands;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
@@ -73,6 +74,7 @@ public static partial class Probe
         var screen = history.GetNode<Control>("SeedlineComparison");
         await WaitForComparison(screen);
         var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+        var ready = $"{pairs} comparison seeds.";
         if (scenario == "discovery-sparse")
         {
             Check(saves.GetAllRunHistoryNames().Count == 1000 && picks.Single(p => p.Name == "RightRun").Selected >= 0,
@@ -82,6 +84,17 @@ public static partial class Probe
         {
             var initial = fixtureNames
                 .Select(name => Array.FindIndex(runs, r => r.HistoryId.File.Name == name)).Where(i => i >= 0).ToArray();
+            int Floors(int i) => runs[i].History.MapPointHistory.Sum(act => act.Count);
+            if (scenario is "inspection" or "standard" or "potion-checks")
+            {
+                // Prefer two substantial routes even when the newest fixtures are short losses.
+                var candidates = from seed in initial.GroupBy(i => runs[i].History.Seed)
+                                 from a in seed
+                                 from b in seed
+                                 where a < b && RunComparisonData.Problems(runs[a].Setup, runs[b].Setup).Length == 0
+                                 select new[] { a, b };
+                initial = candidates.MaxBy(pair => Math.Min(Floors(pair[0]), Floors(pair[1]))) ?? initial;
+            }
             var left = scenario switch
             {
                 "hp-trend" or "double-boss" or "defeat-floor" or "room-spacing" => initial.First(i => runs[i].History.Ascension == 9),
@@ -100,9 +113,20 @@ public static partial class Probe
                 await WaitForComparison(screen);
             }
             selector.Menu.Hide();
-            picks.Single(p => p.Name == "RightRun").Select(right);
-            picks.Single(p => p.Name == "LeftRun").Choose(left);
+            // Rows follow filename order, but automatic discovery can assign IDs out of order.
+            var options = Traverse.Create(selector).Field("retained").GetValue<Dictionary<int, (Button Row, TextureRect Dot)>>();
+            int IdAt(int row) => options.Single(option => option.Value.Row.GetIndex() == row).Key;
+            var partner = picks.Single(p => p.Name == "RightRun");
+            partner.Select(right < 0 ? -1 : IdAt(right));
+            selector.Choose(IdAt(left));
             await WaitForComparison(screen);
+            Check(options[selector.Selected].Row.GetIndex() == left &&
+                (right < 0 ? partner.Selected == -1 : options[partner.Selected].Row.GetIndex() == right),
+                "both selectors show the requested inspection histories");
+            if (right >= 0)
+            {
+                ready += $" Opened {runs[left].History.Seed} at floors {Floors(left)} and {Floors(right)}.";
+            }
         }
         if (scenario == "wide-hp")
         {
@@ -116,7 +140,7 @@ public static partial class Probe
         if (scenario == "room-spacing")
             Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover1_1_7").GetGlobalRect().GetCenter());
         Check(screen.IsVisibleInTree() && picks.All(p => !p.Menu.Visible), "manual inspection visible with both selectors closed");
-        File.WriteAllText(Path.Combine(root, "inspection.ready"), $"{pairs} comparison seeds.");
+        File.WriteAllText(Path.Combine(root, "inspection.ready"), ready);
     }
 
     private static async Task<(Control Node, float Width)> PositionWideHpRoom(Control screen)
