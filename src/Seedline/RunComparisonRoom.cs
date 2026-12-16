@@ -262,7 +262,8 @@ internal sealed partial class RunComparisonScreen
         var tradedPotions = menus.Where(m => point.Rooms[(int)m["at"]![2]!].ModelId?.Entry == "THE_FUTURE_OF_POTIONS" &&
                 m["chosen"] != null && m["options"]![(int)m["chosen"]!] is JsonArray)
             .Select(m => (string)m["options"]![(int)m["chosen"]!]![0]!).ToList();
-        EventChoices(body, point, stats, eventOffers, player, menus);
+        var steps = RoomSequenceStep.AtFloor(records, floor);
+        EventChoices(body, point, stats, eventOffers, player, menus, steps);
         foreach (var rest in stats.RestSiteChoices)
         {
             // Show the native button face without attaching its live rest-site action.
@@ -281,7 +282,6 @@ internal sealed partial class RunComparisonScreen
         if (shop) Shop(body, offers, player);
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
-        var steps = RoomSequenceStep.AtFloor(records, floor);
         RoomRewards(rewards, offers, stats, player, potionChecks, steps);
         for (var i = 0; i < offers.Length;)
         {
@@ -862,7 +862,7 @@ internal sealed partial class RunComparisonScreen
         actions.Visible = actions.GetChildCount() > 0;
     }
 
-    private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<JsonObject> menus)
+    private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<JsonObject> menus, RoomSequenceStep[] steps)
     {
         var eventKey = point.FirstRoomOfType(RoomType.Event)?.ModelId?.Entry;
         var pages = eventKey switch
@@ -873,6 +873,10 @@ internal sealed partial class RunComparisonScreen
         };
         var groups = Column(3);
         body.AddChild(groups);
+        var dishes = eventKey == "ENDLESS_CONVEYOR" ? RoomSequenceStep.DishPositions(steps, menus) : null;
+        void ShowMenu(JsonObject menu, string? title = null) =>
+            RecordedMenu(groups, menu, pages, title, dishes != null && dishes.TryGetValue(menu, out var position) ? position : null);
+
         if (point.MapPointType == MapPointType.Ancient)
         {
             var represented = offers.Where(o => (string?)o["kind"] == "ancient").SelectMany(o => o["items"]!.AsArray())
@@ -894,8 +898,8 @@ internal sealed partial class RunComparisonScreen
                 var match = menus.FindIndex(menu => ChosenTitleKey(menu) == choice.Title.LocEntryKey);
                 if (match >= 0)
                 {
-                    foreach (var prior in menus.Take(match)) RecordedMenu(groups, prior, pages);
-                    RecordedMenu(groups, menus[match], pages, title);
+                    foreach (var prior in menus.Take(match)) ShowMenu(prior);
+                    ShowMenu(menus[match], title);
                     menus.RemoveRange(0, match + 1);
                     continue;
                 }
@@ -917,7 +921,7 @@ internal sealed partial class RunComparisonScreen
                 else AddChoice(page, title, true);
                 AddChoiceGroup(groups, page, separate: pages == ChoicePages.Separate);
             }
-        foreach (var menu in menus) RecordedMenu(groups, menu, pages);
+        foreach (var menu in menus) ShowMenu(menu);
         groups.Visible = groups.GetChildCount() > 0;
         foreach (var offer in offers)
         {

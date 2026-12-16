@@ -21,6 +21,27 @@ internal sealed record RoomSequenceStep(string Address, long Before, long After,
         return steps.ToArray();
     }
 
+    internal static Dictionary<JsonObject, long> DishPositions(RoomSequenceStep[] steps, List<JsonObject> menus)
+    {
+        const string prefix = "ENDLESS_CONVEYOR.pages.ALL.options.";
+        var key = RandomAddress.For("dish selection").Key;
+        var accepted = steps.Where(s => s.Address == key && s.Action == "accept").ToArray();
+        var positions = new Dictionary<JsonObject, long>();
+        var next = 0;
+        foreach (var menu in menus)
+        {
+            // The first option is the dish. A final unaffordable offer hides its identity.
+            if (menu["options"]?[0] is not JsonValue option || !option.TryGetValue<string>(out var text) ||
+                !text.StartsWith(prefix, StringComparison.Ordinal)) return [];
+            var dish = text[prefix.Length..];
+            if (dish == "LOCKED") break;
+            if (dish == "SEAPUNK_SALAD") continue;
+            if (next == accepted.Length || accepted[next].Detail != dish) return [];
+            positions.Add(menu, accepted[next++].Before);
+        }
+        return positions;
+    }
+
     // Native use and discard lists preserve order within each action, not across actions.
     internal static RoomSequenceStep?[] PotionActions(RoomSequenceStep[] steps, IEnumerable<string> types, string action)
     {

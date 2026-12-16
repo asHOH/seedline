@@ -62,6 +62,7 @@ public static partial class Probe
         var expectedSeed = scenario switch
         {
             "potion-discard" or "permanent-ordinals" => "ORDINAL52976",
+            "dish-ordinals" => "BELT357",
             "compass-ordinals" => "BOOTSCOMPASS197",
             "unknown-ordinals" or "event-ordinals" or "fight-ordinals" or "potion-effects" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
             "transform-ordinals" => "LEAFDRAW31",
@@ -73,6 +74,19 @@ public static partial class Probe
             var room = await Room(act, point, name);
             var text = Comparison("Act {0} · {1}", act + 1, string.Join("\n", expected));
             await Inspect((Control)room.FindChild("RoomPosition", true, false), name, text);
+        }
+        if (scenario == "dish-ordinals")
+        {
+            static Control[] Dishes(Control room) =>
+                Descendants(room).OfType<Control>().Where(c => c.Name == "DishPosition").ToArray();
+            var dishes = Dishes(await Room(0, 3, "conveyor"));
+            Check(dishes.Length == 5, "five random dishes, no tip on the fixed Salad or the locked final offer");
+            int[] numbers = [1, 3, 5, 6, 7];
+            for (int i = 0; i < numbers.Length; i++)
+                await Inspect(dishes[i], $"dish-{numbers[i]}", Comparison("Dish {0}", numbers[i]));
+            var declined = Dishes(await Room(0, 3, "conveyor-declined", 1));
+            await Inspect(declined.Single(), "dish-declined", Comparison("Dish {0}", 1));
+            return;
         }
         if (scenario is "potion-effects" or "potion-discard")
         {

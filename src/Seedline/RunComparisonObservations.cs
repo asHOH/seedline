@@ -309,7 +309,7 @@ internal sealed partial class RunComparisonScreen
 
     private enum ChoicePages { Separate, Continuous, ChosenOnly }
 
-    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, ChoicePages pages, string? chosenTitle = null)
+    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, ChoicePages pages, string? chosenTitle, long? dishPosition)
     {
         var options = menu["options"]!.AsArray();
         var locked = menu["locked"]?.AsArray().Select(v => (int)v!).ToHashSet() ?? [];
@@ -329,7 +329,12 @@ internal sealed partial class RunComparisonScreen
             if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))
                 name = chosenTitle;
             var row = AddChoice(list, name, menu["chosen"] == null ? null : chosen);
-            if (options[i] is JsonArray option && (string?)option[1] is { } id && id.StartsWith("CARD.", StringComparison.Ordinal))
+            if (i == 0 && dishPosition is long draw)
+            {
+                row.Name = "DishPosition";
+                WithRoomTip(row, () => new HoverTip(TipTitle([name]), Comparison("Dish {0}", Number(draw))));
+            }
+            else if (options[i] is JsonArray option && (string?)option[1] is { } id && id.StartsWith("CARD.", StringComparison.Ordinal))
                 WithRoomTip(row, () => new HoverTip(
                     SaveUtil.CardOrDeprecated(ModelId.Deserialize(id)).TitleLocString, name));
         }

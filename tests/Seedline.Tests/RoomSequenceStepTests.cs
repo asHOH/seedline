@@ -25,6 +25,23 @@ public class RoomSequenceStepTests
         Assert.Empty(RoomSequenceStep.AtFloor(null, 5));
     }
 
+    [Fact]
+    public void DishesKeepTheirDrawPositionsAcrossRejectionsAndFixedMenus()
+    {
+        static JsonObject Dish(string name) => new() { ["options"] = new JsonArray("ENDLESS_CONVEYOR.pages.ALL.options." + name) };
+        var key = RandomAddress.For("dish selection").Key;
+        RoomSequenceStep[] steps = [new(key, 3, 4, "accept", "CAVIAR"), new(key, 4, 5, "reject", "CLAM_ROLL"),
+            new(key, 5, 6, "accept", "FRIED_EEL"), new(key, 6, 7, "accept", "CAVIAR")];
+        var first = Dish("CAVIAR");
+        var second = Dish("FRIED_EEL");
+        var positions = RoomSequenceStep.DishPositions(steps, [first, Dish("SEAPUNK_SALAD"), second, Dish("LOCKED")]);
+        Assert.Equal(2, positions.Count);
+        Assert.Equal(3, positions[first]);
+        Assert.Equal(5, positions[second]);
+        Assert.Empty(RoomSequenceStep.DishPositions(steps, [first, Dish("JELLY_LIVER")]));
+        Assert.Empty(RoomSequenceStep.DishPositions([], [first]));
+    }
+
     [Theory]
     [InlineData("skip")]
     [InlineData("blocked")]

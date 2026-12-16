@@ -27,6 +27,7 @@ UI probes, manual inspection launcher, and recorded fixtures (v0.114.0/a7b9a9c0 
 | `candy-gem/histories/` | `CANDYGEM2330` (A1 wins, v0.115.0/5b7e59a8) | SpireAdvisor Ironclad pair. Lasting Candy is the first ordinary relic. The two runs take Prismatic Gem and Alchemical Coffer respectively from Orobas. |
 | `leaf-draw/histories/` | `LEAFDRAW31` (A1, v0.115.0/5b7e59a8) | SpireAdvisor Ironclad runs stopped on floor 4 after choosing Leafy Poultice or Arcane Scroll. Both also show a fixed Wood Carvings transformation. |
 | `ordinals/histories/` | `ORDINAL52976` (A1 wins, v0.115.0/5b7e59a8) | SpireAdvisor Ironclad runs choosing Arcane Scroll or Neow’s Bones, which also granted Arcane Scroll. White Beast Statue is the first ordinary relic. |
+| `conveyor/histories/` | `BELT357` (A1, v0.115.0/5b7e59a8) | SpireAdvisor Ironclad pair routed to Endless Conveyor on floor 4. One buys six dishes, the other observes the chef. Both stop on floor 7. |
 | `counter-pair/histories/` | `BOOTSCOMPASS197` (A10 win pair) | Relic counters (Shuriken/Nunchaku/Lasting Candy), separate tips for three boss cards and the added Power, removals |
 | `observations/` | `SEEDLINEIRONCLADFAST3` (enhanced A7) | Potion belts, split timing, turn HP losses, reloads vs. legacy |
 
@@ -38,6 +39,7 @@ Pass `-Scenario <name>` (and matching `-FixtureDir` when needed). [check-compari
 
 - **HP trend** — `hp-trend -Language zhs -FixtureDir tests/comparison-fixtures/a9-a10/histories` checks the hover-only chart, miniature room icons, unchanged HP, shared nodes, defeat, the extra boss, swapping and the solo low-HP fade. Add `-KeepOpen` and hover the heart beside Act 1 to inspect the chart. Select single-run inspection on the right to see the A9 run drop to 15 HP, recover and later reach zero.
 - **Ancient cards** — `ancient-cards -Language zhs` captures Pael’s two Relax grants and the six Maul transformations from Claws. Checks matching rows of cards and transformation labels, spacing, individual tips and row breaks between sources. Exactly four cards share a row. Larger groups wrap after three.
+- **Endless Conveyor** — `dish-ordinals -Language zhs -FixtureDir tests/comparison-fixtures/conveyor/histories` checks skipped candidates, the fixed fifth dish, a locked offer and a declined dish.
 - **Events** — `event-ordinals -Language zhs -FixtureDir tests/inspection-histories` checks separate event and room positions across three acts and excludes Ancients.
 - **Unknown rooms** — `unknown-ordinals -Language zhs -FixtureDir tests/inspection-histories` covers events, fights and treasure across acts. `compass-ordinals -Language zhs -FixtureDir tests/comparison-fixtures/boots-compass/histories` checks a forced event.
 - **Fights** — `fight-ordinals -Language zhs -FixtureDir tests/inspection-histories` checks ordinary fights including a `?`, the act reset, separate elites and an unnumbered boss.
