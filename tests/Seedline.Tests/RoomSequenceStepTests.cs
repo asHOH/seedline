@@ -1,0 +1,44 @@
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace Seedline.Tests;
+
+public class RoomSequenceStepTests
+{
+    [Fact]
+    public void EffectsMatchWithinFloorTypeAndActionWithoutCountingAcquisitions()
+    {
+        var records = JsonNode.Parse("""
+            {"sequence_steps":[
+              [4,"[\"potion effect\",\"ATTACK_POTION\"]",0,1,"use","advanced"],
+              [5,"[\"potion effect\",\"ATTACK_POTION\"]",1,1,"use","exempt"],
+              [5,"[\"potion effect\",\"ATTACK_POTION\"]",1,2,"discard-or-trade","advanced"],
+              [5,"[\"potion effect\",\"ATTACK_POTION\"]",2,3,"use","advanced"]]}
+            """)!.AsObject();
+        var steps = RoomSequenceStep.AtFloor(records, 5);
+        var uses = RoomSequenceStep.PotionActions(steps, ["ATTACK_POTION", "POWER_POTION", "ATTACK_POTION"], "use");
+        Assert.Equal("exempt", uses[0]!.Detail);
+        Assert.Equal(1, uses[0]!.Before);
+        Assert.Null(uses[1]);
+        Assert.Equal(2, uses[2]!.Before);
+        Assert.Null(RoomSequenceStep.PotionActions(steps, ["ATTACK_POTION"], "use")[0]);
+        Assert.Empty(RoomSequenceStep.AtFloor(null, 5));
+    }
+
+    [Theory]
+    [InlineData("skip")]
+    [InlineData("blocked")]
+    public void OnlyUniqueUnclaimedRewardsCanShowAnEffect(string action)
+    {
+        var offer = JsonNode.Parse("""
+            {"kind":"reward","state":"closed","items":[{"type":"potion","value":{"id":"POTION.ATTACK_POTION"}}],"actions":[]}
+            """)!.AsObject();
+        var step = new RoomSequenceStep("""["potion effect","ATTACK_POTION"]""", 3, 4, action, "advanced");
+        var other = offer.DeepClone().AsObject();
+        Assert.Null(RoomSequenceStep.UnclaimedPotion([step], [offer, other], offer));
+        other["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"success"}]""");
+        Assert.Equal(step, RoomSequenceStep.UnclaimedPotion([step], [offer, other], offer));
+        Assert.Null(RoomSequenceStep.UnclaimedPotion([step], [offer, other], other));
+        Assert.Null(RoomSequenceStep.UnclaimedPotion([step, step], [offer], offer));
+    }
+}

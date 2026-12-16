@@ -61,9 +61,9 @@ public static partial class Probe
         }
         var expectedSeed = scenario switch
         {
-            "permanent-ordinals" => "ORDINAL52976",
+            "potion-discard" or "permanent-ordinals" => "ORDINAL52976",
             "compass-ordinals" => "BOOTSCOMPASS197",
-            "unknown-ordinals" or "event-ordinals" or "fight-ordinals" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
+            "unknown-ordinals" or "event-ordinals" or "fight-ordinals" or "potion-effects" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
             "transform-ordinals" => "LEAFDRAW31",
             _ => "CANDYGEM2330"
         };
@@ -73,6 +73,23 @@ public static partial class Probe
             var room = await Room(act, point, name);
             var text = Comparison("Act {0} · {1}", act + 1, string.Join("\n", expected));
             await Inspect((Control)room.FindChild("RoomPosition", true, false), name, text);
+        }
+        if (scenario is "potion-effects" or "potion-discard")
+        {
+            async Task Effect(int act, int point, string name, string label)
+            {
+                var room = await Room(act, point, name);
+                var owner = Descendants(room).OfType<Control>().Single(c => c.Name == "PotionEffect");
+                await Inspect(owner, name, Comparison(label, 1));
+            }
+            if (scenario == "potion-discard")
+                await Effect(2, 12, "effect-discard", "Discarded or traded · Effect {0}");
+            else
+            {
+                await Effect(1, 11, "effect-attack", "Used · Effect {0}");
+                await Effect(2, 14, "effect-power", "Used · Effect {0}");
+            }
+            return;
         }
         if (scenario == "compass-ordinals")
         {

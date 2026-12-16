@@ -21,6 +21,32 @@ internal sealed partial class RunComparisonScreen
         ? Comparison("Check {0} · {1}", Number((long)ordinal), Comparison((bool)check[2]! ? "Dropped" : "No drop"))
         : Comparison("Guaranteed drop");
 
+    private static string? EffectDetail(RoomSequenceStep? step)
+    {
+        if (step == null) return null;
+        var action = step.Action switch
+        {
+            "use" => "Used · Effect {0}",
+            "skip" => "Skipped · Effect {0}",
+            "blocked" => "Blocked · Effect {0}",
+            _ => "Discarded or traded · Effect {0}"
+        };
+        var position = Comparison(action, Number(step.Before));
+        return step.Detail switch
+        {
+            "advanced" when step.After - step.Before == 1 => position,
+            "exempt" when step.After == step.Before => position + "\n" + Comparison("{0} kept this position.", ModelName("RELIC.CAULDRON")),
+            _ => null
+        };
+    }
+
+    private static void BindEffectTip(Control owner, string title, RoomSequenceStep? step)
+    {
+        if (EffectDetail(step) is not { } detail) return;
+        owner.Name = "PotionEffect";
+        WithRoomTip(owner, () => new HoverTip(TipTitle([title]), detail));
+    }
+
     private static Control MissedPotion(JsonArray check)
     {
         var title = Comparison("Potion drop");
@@ -65,7 +91,7 @@ internal sealed partial class RunComparisonScreen
     private static string ChestNumber(JsonNode parts) => Comparison("Chest {0}", Number((long)parts[1]!));
 
     private static void BindItemTip(Control owner, JsonNode item, string title, bool taken, string? offerAddress = null,
-        string? drop = null, long? shopVisit = null)
+        string? potionDetail = null, long? shopVisit = null)
     {
         var offer = RewardAddress.Parse(offerAddress, draw: false);
         var chest = offer is { Purpose: "chest" } source ? ChestNumber(source.Parts) : null;
@@ -74,7 +100,7 @@ internal sealed partial class RunComparisonScreen
         var identity = entry == offerAddress ? offer : RewardAddress.Parse(entry, draw: true);
         var draw = ItemDraw(identity, (string?)item["type"] == "potion", shopVisit);
         var detail = chest == null ? draw : draw == null ? chest : chest + " · " + draw;
-        if (drop != null) detail = detail == null ? drop : drop + "\n" + detail;
+        if (potionDetail != null) detail = detail == null ? potionDetail : potionDetail + "\n" + detail;
         if (detail == null) return;
         WithRoomTip(owner, () => new HoverTip(TipTitle([title]), detail), taken);
     }
