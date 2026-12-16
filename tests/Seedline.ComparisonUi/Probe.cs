@@ -271,7 +271,7 @@ public static partial class Probe
             var viewport = history.GetViewportRect();
             var olderFixture = scenario is "standard" or "millisecond-replay" or "solo-unmatched" or "solo-switch" or "history-picker-modes" or "large-profile" or "back-layout" or "localized" &&
                 ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
-            if (olderFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "hp-trend")
+            if (olderFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "compass-ordinals" or "hp-trend")
             {
                 Check(!replay.Visible, "older histories remain inspectable without enabling cross-build replay");
             }
@@ -872,7 +872,7 @@ public static partial class Probe
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
             picks[0].Choose(leftIndex); await WaitForComparison(screen);
-            if (scenario is "fight-ordinals" or "reward-ordinals" or "permanent-ordinals" or "potion-checks" or "transform-ordinals")
+            if (scenario is "fight-ordinals" or "unknown-ordinals" or "compass-ordinals" or "reward-ordinals" or "permanent-ordinals" or "potion-checks" or "transform-ordinals")
             {
                 await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
                 await Finish(history); return;

@@ -196,7 +196,7 @@ internal sealed partial class RunComparisonScreen
                 if (path != null) heading.AddChild(RoomIcon(GD.Load<Texture2D>(path), name, 31));
                 if (room.ModelId != null) heading.AddChild(Text(name, 22, new Color("c4cbd4")));
                 header.AddChild(heading);
-                if (subroom == 0 && RoomPosition(run.MapPointHistory[act], index, act) is { } position)
+                if (subroom == 0 && RoomPosition(run, act, index) is { } position)
                 {
                     heading.Name = "RoomPosition";
                     WithRoomTip(heading, () => new HoverTip(TipTitle([name]), position));
@@ -315,13 +315,26 @@ internal sealed partial class RunComparisonScreen
         return metric;
     }
 
-    private static string? RoomPosition(IReadOnlyList<MapPointHistoryEntry> points, int index, int act)
+    private static string? RoomPosition(RoomRun run, int act, int index)
     {
+        var points = run.MapPointHistory[act];
+        var point = points[index];
+        var prior = points.Take(index);
+        var lines = new List<string>();
+        // Golden Compass forces the whole act. Lantern Key forces just War Historian Repy.
+        static bool Rolled(MapPointHistoryEntry p) => p.MapPointType == MapPointType.Unknown &&
+            p.Rooms.FirstOrDefault() is { } room && room.ModelId?.Entry != "WAR_HISTORIAN_REPY";
+        if (Rolled(point) && !points[0].GetEntry(run.PlayerId).RelicChoices.Any(c => c.wasPicked && c.choice.Entry == "GOLDEN_COMPASS"))
+            lines.Add(Comparison("? roll {0}", Number(prior.Count(Rolled))));
+
         // Only the first room consumes an ordinary encounter. Event battles are subrooms.
-        var type = points[index].Rooms[0].RoomType;
-        if (type is not (RoomType.Monster or RoomType.Elite)) return null;
-        var prior = points.Take(index).Count(p => p.Rooms.FirstOrDefault()?.RoomType == type);
-        return Comparison(type == RoomType.Monster ? "Act {0} · Normal fight {1}" : "Act {0} · Elite {1}", act + 1, Number(prior));
+        var type = point.Rooms[0].RoomType;
+        if (type is RoomType.Monster or RoomType.Elite)
+        {
+            var count = prior.Count(p => p.Rooms.FirstOrDefault()?.RoomType == type);
+            lines.Add(Comparison(type == RoomType.Monster ? "Normal fight {0}" : "Elite {0}", Number(count)));
+        }
+        return lines.Count == 0 ? null : Comparison("Act {0} · {1}", act + 1, string.Join("\n", lines));
     }
 
     private static TextureRect RoomIcon(Texture2D texture, string name, float size)

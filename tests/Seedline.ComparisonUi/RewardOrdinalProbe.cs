@@ -62,22 +62,40 @@ public static partial class Probe
         var expectedSeed = scenario switch
         {
             "permanent-ordinals" => "ORDINAL52976",
-            "fight-ordinals" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
+            "compass-ordinals" => "BOOTSCOMPASS197",
+            "unknown-ordinals" or "fight-ordinals" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
             "transform-ordinals" => "LEAFDRAW31",
             _ => "CANDYGEM2330"
         };
         Check(pair.Length == 2 && pair.All(run => (string?)run["seed"] == expectedSeed), $"{scenario} uses {expectedSeed}");
+        async Task Position(int act, int point, string name, params string[] expected)
+        {
+            var room = await Room(act, point, name);
+            var text = Comparison("Act {0} · {1}", act + 1, string.Join("\n", expected));
+            await Inspect((Control)room.FindChild("RoomPosition", true, false), name, text);
+        }
+        if (scenario == "compass-ordinals")
+        {
+            Check((await Room(1, 2, "compass-event")).FindChild("RoomPosition", true, false) == null, "Golden Compass skips the room roll");
+            return;
+        }
+        if (scenario == "unknown-ordinals")
+        {
+            await Position(0, 2, "unknown-event", Comparison("? roll {0}", 1));
+            await Position(0, 4, "unknown-fight", Comparison("? roll {0}", 2), Comparison("Normal fight {0}", 2));
+            await Position(1, 4, "unknown-reset", Comparison("? roll {0}", 1));
+            await Position(2, 11, "unknown-chest", Comparison("? roll {0}", 5));
+            return;
+        }
         if (scenario == "fight-ordinals")
         {
-            async Task Fight(int act, int point, string name, string expected)
-            {
-                var room = await Room(act, point, name);
-                await Inspect((Control)room.FindChild("RoomPosition", true, false), name, expected);
-            }
-            await Fight(0, 4, "fight-unknown", Comparison("Act {0} · Normal fight {1}", 1, 2));
-            await Fight(0, 6, "fight-normal", Comparison("Act {0} · Normal fight {1}", 1, 3));
-            await Fight(1, 1, "fight-reset", Comparison("Act {0} · Normal fight {1}", 2, 1));
-            await Fight(1, 7, "fight-elite", Comparison("Act {0} · Elite {1}", 2, 1));
+            await Position(0, 4, "fight-unknown", Comparison("? roll {0}", 2), Comparison("Normal fight {0}", 2));
+            await Position(0, 6, "fight-normal", Comparison("Normal fight {0}", 3));
+            await Position(1, 1, "fight-reset", Comparison("Normal fight {0}", 1));
+            await Position(0, 7, "fight-fourth", Comparison("Normal fight {0}", 4));
+            await Position(0, 13, "fight-second-elite", Comparison("Elite {0}", 2));
+            await Position(1, 7, "fight-elite", Comparison("Elite {0}", 1));
+            await Position(1, 13, "fight-fourth-elite", Comparison("Elite {0}", 4));
             Check((await Room(0, 16, "fight-boss")).FindChild("RoomPosition", true, false) == null, "boss has no position");
             return;
         }

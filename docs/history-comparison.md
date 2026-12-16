@@ -58,6 +58,8 @@ The header stays visible as you scroll. Back or Escape dismisses pinned rooms be
 
 Hover the room icon or name to see the fight number within the act. Normal fights, including those behind `?` nodes, and elites count separately. Bosses and battles started by events do not count.
 
+On a `?` node, the same tip shows which room-type roll in the act led to this room. Events forced by Golden Compass or Lantern Key use no roll.
+
 ### Reward positions
 
 Hover the three initial shop potions for one tip with their names and the shop number. The shop-exclusive relic also uses the shop number. Other shop relics can shift independently, for example when Wongos offers a Rare.
