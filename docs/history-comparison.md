@@ -52,33 +52,20 @@ The header stays visible as you scroll. Back or Escape dismisses pinned rooms be
 
 ### Card reward tips
 
-Hover a card or the gap between cards in the same group. One tip stays open across the group. It lists the card names in display order, separated by muted slashes, then the source and the sequence with its number in gold. A muted reminder explains that the same group can appear on different floors. Individually drawn cards show their own names, sources and positions. Both counts start at 1. A card's position in its sequence can differ from its place on screen.
+Hover a group of cards to see their names in display order, separated by muted slashes. The same tip stays open across the gaps. It shows the source, the sequence with its number in gold, and a reminder that the same group can appear on different floors. Individually drawn cards have their own tips. Group and card numbers start at 1 and show the draw position, which can differ from the display order.
 
-These examples cover [card offers](../design/DESIGN.md#card-reward-offers) in standard single-player runs without custom modifiers. The numbers are examples. A sequence depends on how the game drew the cards. A normal fight that happens to offer three Commons still uses **No Rares**.
+**Reading the sequence.** See [card offer groups](../design/DESIGN.md#offer-groups) for which sources share a count. A regular reward of three Commons still uses **No Rares**. **Common only**, **Uncommon only** and **Rare only** identify fixed-rarity groups. A reroll of **No Rares · Group 7** can show **No Rares · Group 8** or switch to **One Rare**. **(all characters)** marks a separate count for an expanded pool.
 
-| Example tip | When it appears |
-|---|---|
-| No Rares · Group **8** | A regular reward with no Rare. The cards can be Common, Uncommon or both. |
-| One Rare · Group **2** | A regular reward with one Rare and two Common or Uncommon cards. |
-| Common only · Group **1** | A fixed Common reward from Glass Eye or Crystal Sphere. |
-| Uncommon only · Group **2** | A fixed Uncommon reward from Glass Eye or Crystal Sphere. |
-| Rare only · Group **3** | A non-final boss reward, White Star's extra elite reward, a delivered boss reward from The Hunt, or a fixed Rare reward from Hefty Tablet, Glass Eye or Crystal Sphere. |
-| Scroll Boxes · Group **1** | The Defect gets three Claws in at least one bundle. Both bundles belong to one offer. |
+**Mixed rewards.** Move to a separately drawn card to see its position.
 
-Normal and elite fights, Dream Catcher, Prayer Wheel, The Hunt in normal and elite fights, Orrery, Lost Coffer and Trial's guilty verdict for the nondescript woman use the first two sequences. Each offer counts separately, including each reroll. For example, Driftwood can replace **No Rares · Group 7** with **No Rares · Group 8** or draw from **One Rare** instead. Prismatic Gem starts separate counts where it expands the card pool. The sequence includes **(all characters)** for these draws, including Lasting Candy's extra Powers.
+- Lasting Candy's extra Power has its own tip, such as **Rare Power · Card 1**.
+- Dingy Rug replacements keep the original positions. When only part of a group changes, the tip names the replaced cards.
+- At A0–6, a **One Rare** group can appear alongside additional Rares. Each has its own **Extra Rares** number, even after a Dingy Rug replacement.
+- Supplementary cards show their number within the offer. For [Scroll Boxes](../design/DESIGN.md#scroll-boxes), cards outside the Common group show bundle and card numbers. If either bundle contains three Claws, both show the same **Scroll Boxes** group number.
 
-**Mixed rewards.** Cards in the same group share a tip. Moving to a separate draw shows its own number.
+**Other room cards.** Each shop row shares one tip across its cards and gaps. It lists names in shelf order and the shop number when known. Prices stay on the shelf. Courier restocks have individual tips with their recorded positions.
 
-| Example | What the tip shows |
-|---|---|
-| Dingy Rug replaces one or all three cards | Replacements keep their original group or individual position. If only part of a group changed, the shared tip names the replaced cards. |
-| Lasting Candy adds a fourth card | The first three retain their group. The extra card shows Lasting Candy and its Power sequence, for example **Rare Power · Card 1**. A colorless Power uses its own count. |
-| A0–6 reward with multiple Rares | The original cards keep their group. Replacements show **Extra Rares** and their individual positions, even after a Dingy Rug replacement. |
-| Brain Leech's Share Knowledge or Room Full of Cheese's Gorge | The three base cards show their group. The others show their extra-card numbers within that offer. |
-| Ordinary Scroll Boxes | The three cards drawn together keep their Common group. The others show bundle and card numbers. |
-| Lead Paperweight, Brain Leech's Rip, Kaleidoscope, Colorful Philosophers, Sea Glass or The Future of Potions | The card's individual position, with its pool, rarity or type where applicable. |
-
-**Other room cards.** Each shop row shares one tip across its cards and gaps. It shows the card names in shelf order and the shop number when known. Prices stay on the shelf. Across room tips, names are green for cards that entered the deck, including purchases, picks, direct grants and transformation results. Other names stay gold. Courier restocks have individual tips with their positions when recorded. Removed, transformed, upgraded and enchanted cards describe the change. Returned cards, quest cards and direct grants show the known context or outcome. If an older history lacks the source, the tip says so. Missing choices are never reconstructed from nearby cards.
+Across room tips, green names mark cards that entered the deck, including purchases, picks, grants and transformation results. Other names stay gold. Tips describe removals, transformations, upgrades and enchantments, and show the known context or outcome for returned cards, quest cards and grants. Missing sources are marked as unrecorded. Missing choices are never reconstructed from nearby cards.
 
 ## Inventories
 
