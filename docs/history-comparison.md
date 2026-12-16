@@ -8,7 +8,8 @@ Select a floor or pin the rooms you want to compare, then choose **Export diagno
 
 ## Partner selection
 
-- **Loading:** Open the selected run immediately, search newest first for the first eligible partner (or stay in single-run inspection), and preserve the player's view once they inspect, scroll, or open a selector. Selectors load remaining runs on demand; **Single run** keeps the left run.
+- **Pairing** — Opening a run selects the newest eligible partner. Changing the left run keeps the current partner if eligible, otherwise Seedline repeats the search. If no partner qualifies, the left run appears alone. You can also choose **Single run** on the right.
+- **Loading** — The selected run opens immediately. Inspecting a room or item, scrolling, or opening a selector stops automatic pairing. Selectors load remaining runs on demand.
 - **Floor-1 runs:** Excluded from **Inspect / compare** and partner selection; **Play again** follows usual rules.
 - **Eligibility:** Two single-player Seedline runs matching seed, character, custom modifier settings, and Ascension group (`A0`, `A1–6`, `A7–10`). Standard and Dread pair (Dread labeled); Daily and Blitz are excluded.
 - **Builds & versions:** Compare played game builds by version **and commit**; any known conflict rejects the pair even with missing data. Main-menu abandonment adds no build. Incomplete build evidence and differing Seedline versions warn rather than reject. Report differing exact Ascension.

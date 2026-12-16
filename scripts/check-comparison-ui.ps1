@@ -91,6 +91,12 @@ if ($Scenario -eq 'discovery-sparse') {
         $dread.game_mode = 'standard'
         $dread.start_time = 1796500000
         $dread | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir '1796500000.run')
+        # A second pair to switch to while the first pair is still selected.
+        $dread.seed = 'ANOTHERPAIR'
+        foreach ($time in 1796500001, 1796500002) {
+            $dread.start_time = $time
+            $dread | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir "$time.run")
+        }
     }
 } elseif ($Scenario -in 'boots-branch', 'wide-hp', 'live-map', 'live-landmarks', 'live-shop', 'live-grant') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-fixtures/boots-branch/1796588684.run') -Destination $historyDir

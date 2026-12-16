@@ -245,7 +245,7 @@ internal sealed partial class RunComparisonScreen
             if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
                 Callable.From(swap.ReleaseFocus).CallDeferred();
         };
-        swap.Pressed += () => { autoPair = false; var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
+        swap.Pressed += () => { var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
         // Keep both selectors in place when single-run inspection hides Swap.
         var swapSlot = new MarginContainer { CustomMinimumSize = swap.GetCombinedMinimumSize() };
         pickers.AddChild(swapSlot);
@@ -285,7 +285,7 @@ internal sealed partial class RunComparisonScreen
         left.Select(initial);
         right.Select(partner);
         autoPair = partner == SingleRun;
-        left.ChoiceMade += Refresh;
+        left.ChoiceMade += ChooseLeft;
         right.ChoiceMade += Refresh;
         screenTitle.Text = Comparison(autoPair ? "Run inspection" : "Run comparison");
         loading.Name = "HistorySearch";
@@ -394,6 +394,7 @@ internal sealed partial class RunComparisonScreen
 
     private void Refresh()
     {
+        autoPair = false;
         long started = Stopwatch.GetTimestamp();
         RefreshView();
         ContinueRender(started);

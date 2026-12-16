@@ -201,6 +201,28 @@ internal sealed partial class RunComparisonScreen
             return;
         }
 
+        DiscoverPartner(search, started);
+    }
+
+    private void ChooseLeft()
+    {
+        var started = Stopwatch.GetTimestamp();
+        var search = catalog.SearchFor(left.Selected);
+        if (search.IsPartner(catalog, left.Selected, right.Selected))
+        {
+            Refresh();
+            return;
+        }
+
+        // Reset the old inventory before scroll changes can cancel the new search.
+        scroll.ScrollVertical = 0;
+        autoPair = true;
+        rendered = false;
+        DiscoverPartner(search, started);
+    }
+
+    private void DiscoverPartner(PartnerSearch search, long started)
+    {
         if (autoPair) search.Advance(catalog, left.Selected, started);
         if (!rendered || (autoPair && search.Result is >= 0 && right.Selected != search.Result))
         {

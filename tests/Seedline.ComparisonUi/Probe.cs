@@ -212,7 +212,7 @@ public static partial class Probe
                 return;
             }
             var before = files.ToDictionary(f => f, File.ReadAllText);
-            var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario is "boots-compass" or "back-layout" or "run-years" or "history-picker-modes" ? 3 : 2;
+            var fixtureCount = scenario is "large-profile" or "live-no-match" or "live-unseeded" ? 100 : scenario == "solo-only" ? 1 : scenario == "history-picker-modes" ? 5 : scenario is "boots-compass" or "back-layout" or "run-years" ? 3 : 2;
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
             if (scenario == "portrait-retry")
             {
@@ -269,7 +269,7 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            var olderFixture = scenario is "standard" or "millisecond-replay" or "solo-unmatched" or "large-profile" or "back-layout" or "localized" &&
+            var olderFixture = scenario is "standard" or "millisecond-replay" or "solo-unmatched" or "solo-switch" or "history-picker-modes" or "large-profile" or "back-layout" or "localized" &&
                 ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
             if (olderFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "hp-trend")
             {
@@ -487,6 +487,7 @@ public static partial class Probe
                 }
                 await Pick(secondary, 2, 2);
                 await Pick(primary, 1, second);
+                Check(secondary.Selected == 2, "changing the left run keeps a compatible right-hand choice");
                 await Pick(secondary, 0, -1);
                 await Pick(secondary, 1, first);
                 await CheckTransition("swap", () => Click(((Control)screen.FindChild("SwapRuns", true, false)).GetGlobalRect().GetCenter()));
@@ -615,12 +616,27 @@ public static partial class Probe
                 await Screenshot("history-picker-modes");
                 secondary.Menu.Hide();
                 var primary = picks.Single(p => p.Name == "LeftRun");
-                primary.EmitSignal(Button.SignalName.Pressed);
-                await Delay(.5);
-                primary.Rows.GetChild<Button>(-1).EmitSignal(Button.SignalName.Pressed);
-                Check(ShowsLabel(screen, NoticeText.Comparison("These runs cannot be compared")) &&
-                    ShowsLabel(secondary, dread) && secondary.AccessibilityName.Contains(dread),
-                    "an incompatible pair retains the Dread run's visible and accessible mode");
+                async Task ChooseRow(RunPicker picker, int row)
+                {
+                    picker.EmitSignal(Button.SignalName.Pressed);
+                    await WaitForComparison(screen);
+                    var choice = picker.Rows.GetChild<Button>(row);
+                    Check(!choice.Disabled, "the requested run is selectable");
+                    choice.EmitSignal(Button.SignalName.Pressed);
+                    await WaitForComparison(screen);
+                }
+                await ChooseRow(primary, 2);
+                Check(primary.Selected == 2 && secondary.Selected == 3 && ShowsLabel(screen, "ANOTHERPAIR") &&
+                    screen.FindChild("CardSlots1", true, false) != null, "a different seed replaces the incompatible partner");
+                await Screenshot("auto-paired");
+                await ChooseRow(secondary, 0);
+                Check(secondary.Selected == -1, "explicit single-run inspection stays single");
+                await ChooseRow(primary, 0);
+                Check(secondary.Selected == 1 && ShowsLabel(secondary, dread) && secondary.AccessibilityName.Contains(dread),
+                    "changing the left run from single inspection restores the eligible Dread partner");
+                await ChooseRow(primary, -1);
+                Check(secondary.Selected == -1 && screen.FindChild("CardSlots1", true, false) == null &&
+                    !ShowsLabel(secondary, dread), "no eligible partner clears the previous run and its mode");
                 secondary.EmitSignal(Button.SignalName.Pressed);
                 await Delay(.5);
                 Check(secondary.Rows.GetChildCount() == 1 && secondary.Rows.GetChild<Button>(0).AccessibilityName == NoticeText.Comparison("Single run"),
@@ -2320,6 +2336,8 @@ public static partial class Probe
             t.SelfModulate.G == 1 && t.SelfModulate.B == 1), "solo inspection preserves the original colors of every room icon");
         Move(new(20, 20));
         picks.Single(p => p.Name == "LeftRun").Choose(defeated);
+        await WaitForComparison(screen);
+        picks.Single(p => p.Name == "RightRun").Choose(-1);
         await WaitForComparison(screen);
         var soloHeart = At("HpTrend").GetGlobalRect();
         var soloScroll = scroll.GetGlobalRect();

@@ -117,8 +117,8 @@ public static partial class Probe
             var options = Traverse.Create(selector).Field("retained").GetValue<Dictionary<int, (Button Row, TextureRect Dot)>>();
             int IdAt(int row) => options.Single(option => option.Value.Row.GetIndex() == row).Key;
             var partner = picks.Single(p => p.Name == "RightRun");
-            partner.Select(right < 0 ? -1 : IdAt(right));
-            selector.Choose(IdAt(left));
+            selector.Select(IdAt(left));
+            partner.Choose(right < 0 ? -1 : IdAt(right));
             await WaitForComparison(screen);
             Check(options[selector.Selected].Row.GetIndex() == left &&
                 (right < 0 ? partner.Selected == -1 : options[partner.Selected].Row.GetIndex() == right),
