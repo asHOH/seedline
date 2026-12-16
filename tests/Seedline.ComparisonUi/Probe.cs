@@ -906,6 +906,8 @@ public static partial class Probe
                         Check(CardTips().Single() != owner &&
                             extra.Contains(Local(side == 0 ? "Card 1" : "Card 3", side == 0 ? "第1张" : "第3张", side == 0 ? "第1張" : "第3張")),
                             $"{name} distinguishes the extra Power and its pool ({extra})");
+                        var reopened = await Inspect(grid, 0, name + "-reopened", group: true, picked: picked);
+                        Check(reopened == group, $"{name} restores the group tip after leaving the extra Power");
                     }
                     var boss = await OfferAt(0, 0, 16, "boss-room");
                     await Inspect(boss, 1, "boss-group", group: true, picked: 2);

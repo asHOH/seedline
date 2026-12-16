@@ -649,7 +649,7 @@ internal sealed partial class RunComparisonScreen
                         type == "relic" && (string?)item["type"] == "option" ? item["value"]?["relic"] : null;
                     if (value?["id"] == null) continue;
                     represented.Add(((string)value["id"]!, RunComparisonOffer.ForItem(offer, i).Taken));
-                    if (IsItemReward(offer) && (bool?)item["in_combat"] != true) row.AddChild(OfferItem(offer, i, player));
+                    if (IsItemReward(offer) && (bool?)item["in_combat"] != true) row.AddChild(OfferItem(offer, i, player, out _));
                 }
             }
             foreach (var choice in type == "relic" ? stats.RelicChoices : stats.PotionChoices)
@@ -734,7 +734,7 @@ internal sealed partial class RunComparisonScreen
             CardAction(card, "↓ " + card.Title, Loss, Comparison("Downgraded"));
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
-                actions.AddChild(RemovedCard(card, player));
+                actions.AddChild(RemovedCard(CardModel.FromSerializable(card), player));
         foreach (var change in stats.CardsTransformed)
         {
             var before = CardModel.FromSerializable(change.OriginalCard);
@@ -885,11 +885,14 @@ internal sealed partial class RunComparisonScreen
         return frame;
     }
 
-    private static Control CardReward(SerializableCard card, Player player, string state, string hint) =>
-        WithCardTip(RewardFrame(card, player, state, hint), () =>
-            new HoverTip(CardNames([CardModel.FromSerializable(card).Title]), SourceLine(null) + "\n" + Comparison(state)), RunComparisonOffer.Acquired(state));
+    private static Control CardReward(SerializableCard saved, Player player, string state, string hint)
+    {
+        var card = CardModel.FromSerializable(saved);
+        return WithCardTip(RewardFrame(card, player, state, hint), () =>
+            new HoverTip(CardNames([card.Title]), SourceLine(null) + "\n" + Comparison(state)), RunComparisonOffer.Acquired(state));
+    }
 
-    private static Control RewardFrame(SerializableCard card, Player player, string state, string hint)
+    private static Control RewardFrame(CardModel card, Player player, string state, string hint)
     {
         var face = MiniCard(card, player);
         if (state == "skipped")
@@ -899,10 +902,9 @@ internal sealed partial class RunComparisonScreen
         return Marked(face, state, hint);
     }
 
-    private static Control RemovedCard(SerializableCard card, Player player)
+    private static Control RemovedCard(CardModel model, Player player)
     {
-        var face = MiniCard(card, player);
-        var model = CardModel.FromSerializable(card);
+        var face = MiniCard(model, player);
         return WithCardTip(InsetCard(Trashed(face, model.Title), 10), () =>
             new HoverTip(model.TitleLocString, Comparison("Removed from deck")));
     }
@@ -943,9 +945,8 @@ internal sealed partial class RunComparisonScreen
         mark.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize);
     }
 
-    private static Control MiniCard(SerializableCard saved, Player player)
+    private static Control MiniCard(CardModel model, Player player)
     {
-        var model = CardModel.FromSerializable(saved);
         model.Owner = player;
         var face = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
         face.Model = model;
@@ -979,8 +980,9 @@ internal sealed partial class RunComparisonScreen
         return holder;
     }
 
-    private static Control OfferItem(JsonObject offer, int index, Player player, bool price = false, List<ShopCard>? shelf = null)
+    private static Control OfferItem(JsonObject offer, int index, Player player, out OfferCard? card, bool price = false)
     {
+        card = null;
         var item = offer["items"]![index]!;
         var value = item["value"];
         var type = (string)item["type"]!;
@@ -989,11 +991,15 @@ internal sealed partial class RunComparisonScreen
         string title;
         if (type == "card" || type == "removal" && value != null)
         {
-            var card = value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
-            title = CardModel.FromSerializable(card).Title;
-            if (!price && type == "card")
-                return RewardFrame(card, player, outcome.State, $"{title} · {Comparison(outcome.State)}");
-            visual = type == "removal" ? RemovedCard(card, player) : MiniCard(card, player);
+            var model = CardModel.FromSerializable(value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!);
+            title = model.Title;
+            if (type == "card")
+            {
+                card = new(item, model, outcome.State, new(title, outcome.Taken));
+                if (!price) return RewardFrame(model, player, outcome.State, $"{title} · {Comparison(outcome.State)}");
+                visual = MiniCard(model, player);
+            }
+            else visual = RemovedCard(model, player);
         }
         else if (type == "relic" || type == "option" && value?["relic"] != null)
         {
@@ -1012,15 +1018,11 @@ internal sealed partial class RunComparisonScreen
             title = type switch { "option" => EventOptionTitle((string)value!["option_id"]!), "gold" => value!.ToString(), _ => Comparison("Removal") };
             visual = type == "removal" ? RoomIcon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), title, CardFaceWidth) : Text(title, 18, Muted);
         }
-        var reward = !price && (type is "card" or "relic" or "potion" || type == "option" && value?["relic"] != null);
+        var reward = !price && (type is "relic" or "potion" || type == "option" && value?["relic"] != null);
         var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
             reward: reward);
-        if (price && type == "card")
-        {
-            var stockCard = new ShopCard(item, new TipName(title, outcome.Taken));
-            if (shelf != null) shelf.Add(stockCard);
-            else WithCardTip(marked, () => RestockTip(stockCard), outcome.Taken);
-        }
+        if (card is { } restock && offer["parent"]?["item"] != null)
+            WithCardTip(marked, () => RestockTip(restock), restock.Name.Acquired);
         if (!price || item["initial_price"] == null) return marked;
         var column = Column(0);
         column.AddChild(marked);
@@ -1048,8 +1050,10 @@ internal sealed partial class RunComparisonScreen
         {
             var grid = new GridContainer { Columns = Math.Min(4, Math.Max(1, group.Length)) };
             grid.SetMeta("offer_items", true);
-            foreach (var i in group) grid.AddChild(OfferItem(offer, i, player));
-            BindRewardTips(grid, offer, group);
+            var cards = new OfferCard?[group.Length];
+            for (var slot = 0; slot < group.Length; slot++)
+                grid.AddChild(OfferItem(offer, group[slot], player, out cards[slot]));
+            BindRewardTips(grid, offer, cards);
             if ((string?)offer["state"] == "rerolled") StrikeRerolledRows(grid);
             body.AddChild(grid);
         }
@@ -1106,8 +1110,8 @@ internal sealed partial class RunComparisonScreen
         var accessories = Column(2);
         var colorless = Row(gap); var relics = Row(2); var potions = Row(2);
         var removal = Column(0); var courier = Row(3);
-        var characterCards = new List<ShopCard>();
-        var colorlessCards = new List<ShopCard>();
+        var characterCards = new List<OfferCard>();
+        var colorlessCards = new List<OfferCard>();
         foreach (var offer in stock)
         {
             var items = offer["items"]!.AsArray();
@@ -1121,8 +1125,9 @@ internal sealed partial class RunComparisonScreen
                     "potion" => potions,
                     _ => removal
                 };
-                var cell = OfferItem(offer, i, player, price: true,
-                    shelf: row == courier ? null : row == colorless ? colorlessCards : characterCards);
+                var cell = OfferItem(offer, i, player, out var card, price: true);
+                if (card != null && row != courier)
+                    (row == colorless ? colorlessCards : characterCards).Add(card);
                 if (row == relics || row == potions)
                 {
                     var center = new CenterContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };

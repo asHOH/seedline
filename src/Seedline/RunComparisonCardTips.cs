@@ -27,10 +27,12 @@ internal sealed partial class RunComparisonScreen
 
     private static Control WithCardTip(Control owner, Func<(HoverTip Tip, TipName[] Names)> content)
     {
+        // Room contents are fixed for this owner. Recompute placement on each hover.
+        (HoverTip Tip, TipName[] Names)? cached = null;
         owner.MouseFilter = Control.MouseFilterEnum.Pass;
         owner.MouseEntered += () =>
         {
-            var (tip, names) = content();
+            var (tip, names) = cached ??= content();
             if (NHoverTipSet.CreateAndShow(owner, tip) is not { } set) return;
             // Keep the tip outside both panels where possible, even when the pair has been dragged.
             var rect = owner.GetGlobalRect();
@@ -149,45 +151,39 @@ internal sealed partial class RunComparisonScreen
         return Comparison("{0} · Group {1}", PoolSequence(sequence, position.Sequence.Scope), Number(position.Index));
     }
 
+    private sealed record OfferCard(JsonNode Item, CardModel Model, string State, TipName Name);
+
     // Keep one native hover owner across adjacent cards from the same group.
     // Split the space between different draws at the midpoint, including Candy's extra card.
-    private static void BindRewardTips(GridContainer grid, JsonObject offer, int[] indices)
+    private static void BindRewardTips(GridContainer grid, JsonObject offer, OfferCard?[] cards)
     {
-        var items = indices.Select(i => offer["items"]![i]!).ToArray();
-        var draws = items.Select(RewardCorrespondence.ReadCardDraw).ToArray();
+        var draws = cards.Select(c => RewardCorrespondence.ReadCardDraw(c?.Item)).ToArray();
         var positions = draws.Select(d => d?.Group(offer)).ToArray();
-        for (int start = 0, end; start < items.Length; start = end)
+        for (int start = 0, end; start < cards.Length; start = end)
         {
             end = start + 1;
-            if ((string?)items[start]["type"] != "card") continue;
+            if (cards[start] is not { } card) continue;
             var group = positions[start];
-            while (group != null && end < items.Length && end % grid.Columns != 0 && positions[end] == group) end++;
+            while (group != null && end < cards.Length && end % grid.Columns != 0 && positions[end] == group) end++;
 
             var first = grid.GetChild<Control>(start);
             var last = grid.GetChild<Control>(end - 1);
             var previous = start % grid.Columns == 0 ? null : grid.GetChild<Control>(start - 1);
-            var next = end == items.Length || end % grid.Columns == 0 ? null : grid.GetChild<Control>(end);
-            var slot = start;
-            var count = end - start;
+            var next = end == cards.Length || end % grid.Columns == 0 ? null : grid.GetChild<Control>(end);
+            var draw = draws[start];
+            var slots = Enumerable.Range(start, end - start);
             var owner = WithCardTip(new Control(), () =>
             {
-                string State(int i) => grid.GetChild<Control>(i).GetMeta("outcome").AsString();
                 if (group == null || GroupDescription(group) is not { } description)
-                {
-                    var state = State(slot);
-                    var tip = RewardTip(offer, items[slot], draws[slot], state);
-                    return (tip, [new TipName(tip.Title!, RunComparisonOffer.Acquired(state))]);
-                }
+                    return (RewardTip(offer, card, draw), [card.Name]);
 
-                var slots = Enumerable.Range(slot, count);
-                var names = slots.Select(i => new TipName(CardModel.FromSerializable(SavedCard(items[i])).Title,
-                    RunComparisonOffer.Acquired(State(i)))).ToArray();
+                var names = slots.Select(i => cards[i]!.Name).ToArray();
                 var source = group.Sequence.Scope == "SCROLL_BOXES" ? ModelName("RELIC.SCROLL_BOXES") : RewardSource(offer);
-                var replaced = slots.Where(i => draws[i]!.Rug).Select(i => names[i - slot].Title).ToArray();
+                var replaced = slots.Where(i => draws[i]!.Rug).Select(i => cards[i]!.Name.Title).ToArray();
                 if (replaced.Length > 0)
                 {
                     source += " · " + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
-                    if (replaced.Length < count) source += " · " + string.Join($"[color=#{Muted.ToHtml(false)}]{CardSeparator}[/color]", replaced);
+                    if (replaced.Length < names.Length) source += " · " + string.Join($"[color=#{Muted.ToHtml(false)}]{CardSeparator}[/color]", replaced);
                 }
                 var note = Comparison("The same group can appear on different floors.");
                 return (new HoverTip(CardNames(names.Select(n => n.Title)), $"{SourceLine(source)}\n{description}\n[color=#{Muted.ToHtml(false)}]{note}[/color]")
@@ -204,9 +200,6 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private static SerializableCard SavedCard(JsonNode item) =>
-        item["value"].Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
-
     private static string? CardSource(string? source)
     {
         if (source?.Split('.') is not [var type, var id]) return null;
@@ -214,11 +207,11 @@ internal sealed partial class RunComparisonScreen
         return table == null ? null : LocString.GetIfExists(table, id + ".title")?.GetFormattedText();
     }
 
-    private static HoverTip RewardTip(JsonObject offer, JsonNode item, RewardCorrespondence.CardDraw? draw, string state)
+    private static HoverTip RewardTip(JsonObject offer, OfferCard reward, RewardCorrespondence.CardDraw? draw)
     {
-        var card = CardModel.FromSerializable(SavedCard(item));
+        var (item, card, state, name) = reward;
         var source = CardSource((string?)offer["source"]);
-        var title = CardNames([card.Title]);
+        var title = CardNames([name.Title]);
         if (RunComparisonOffer.IsReturnedCard(offer))
             return new(title, SourceLine(Comparison("Stolen card offered back")) + "\n" + Comparison(state));
         if ((string?)offer["kind"] == "transform" && item["original"] is { } original)
@@ -265,11 +258,9 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private sealed record ShopCard(JsonNode Item, TipName Name);
-
     // The top row is split into three containers to line up with the accessories below.
     // Span their grid cells, including the gaps, without covering the rest of the lower shelf.
-    private static void BindShopRow(GridContainer shelves, List<ShopCard> cards, params Control[] bands)
+    private static void BindShopRow(GridContainer shelves, List<OfferCard> cards, params Control[] bands)
     {
         if (cards.Count == 0) return;
         var occupied = bands.Where(b => b.GetChildCount() > 0).ToArray();
@@ -288,9 +279,9 @@ internal sealed partial class RunComparisonScreen
         };
     }
 
-    private static HoverTip RestockTip(ShopCard stock)
+    private static HoverTip RestockTip(OfferCard stock)
     {
-        var card = CardModel.FromSerializable(SavedCard(stock.Item));
+        var card = stock.Model;
         var draw = RewardCorrespondence.ReadCardDraw(stock.Item);
         var detail = draw?.Kind == "Courier card identity" ? "\n" + Comparison("Restock · Card {0}", Number(draw.Index)) + "\n" +
             (draw.Source == "colorless" ? Comparison("Colorless {0}", card.Rarity.ToLocString().GetFormattedText()) :
