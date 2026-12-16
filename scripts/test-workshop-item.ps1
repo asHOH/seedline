@@ -27,6 +27,11 @@ try {
         foreach ($load in ($loads | Sort-Object { $_.Extent.StartOffset } -Descending)) {
             $script = $script.Remove($load.Extent.StartOffset, $load.Extent.EndOffset - $load.Extent.StartOffset)
         }
+        # The page fetch runs in a separate runspace, so inject its fake there.
+        $script = $script.Replace('$page = Invoke-WebRequest', @'
+function Invoke-WebRequest { @{ Content = '<div class="changelog headline"><p id="456"><b>v0.9.9</b><br>A &amp; B<br>中文</p>' } }
+            $page = Invoke-WebRequest
+'@)
         $script | Set-Content -LiteralPath "$fixture/scripts/$Name"
     }
 
@@ -112,11 +117,14 @@ namespace Steamworks {
     }
     public static class SteamAPI {
         public static readonly List<string> Calls = new List<string>();
+        public static System.Collections.Hashtable PublicItem, Polls;
+        public static bool StallDownload;
         public static Action PendingCallback;
         public static ESteamAPIInitResult InitEx(ref string error) {
             Calls.Add("init"); return ESteamAPIInitResult.k_ESteamAPIInitResult_OK;
         }
         public static void RunCallbacks() {
+            if (StallDownload) return;
             var cb = PendingCallback;
             PendingCallback = null;
             if (cb == null) throw new Exception("No pending mock callback.");
@@ -177,6 +185,7 @@ namespace Steamworks {
         public static uint GetItemState(PublishedFileId_t item) => 4;
         public static bool DownloadItem(PublishedFileId_t item, bool highPriority) {
             SteamAPI.Calls.Add($"download:{item.m_PublishedFileId}:{highPriority}");
+            if (SteamAPI.StallDownload) System.IO.File.WriteAllText(System.IO.Path.Combine(InstalledFolder, "pending"), "");
             var cb = Callback<DownloadItemResult_t>.Last;
             SteamAPI.PendingCallback = () => cb.Invoke(new DownloadItemResult_t {
                 m_unAppID = new AppId_t(2868840),
@@ -260,33 +269,128 @@ namespace Steamworks {
         throw "Unexpected download call sequence: $([Steamworks.SteamAPI]::Calls -join ', ')"
     }
 
-    # A timeout can follow a successful commit. Simulate the uploader and both public endpoints.
-    (Get-Content -Raw "$PSScriptRoot/upload-workshop-update.ps1").Replace(
+    # Use the real background process and log. Only the uploader and Steam endpoints are fake.
+    Copy-Item "$PSScriptRoot/upload-workshop-update.ps1" "$fixture/scripts/"
+    (Get-Content -Raw "$PSScriptRoot/run-workshop-uploader.ps1").Replace(
         '$repo/.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe', '$repo/uploader.ps1'
-    ) | Set-Content "$fixture/scripts/upload-workshop-update.ps1"
-    'Add-Content "$PSScriptRoot/attempts" "upload"; Write-Output $mockResult; exit 1' | Set-Content "$fixture/uploader.ps1"
+    ) | Set-Content "$fixture/scripts/run-workshop-uploader.ps1"
+    @'
+Add-Content "$PSScriptRoot/attempts" "upload"
+$mode = (Get-Content "$PSScriptRoot/mode" -Raw).Trim()
+if ($mode -eq 'late-publication') {
+    Write-Output 'Status: k_EItemUpdateStatusCommittingChanges'
+    $end = (Get-Date).AddSeconds(8)
+    while (!(Test-Path "$PSScriptRoot/request") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 50 }
+}
+if ($mode -eq 'slow-download') {
+    Write-Output 'Status: k_EItemUpdateStatusCommittingChanges'
+    $end = (Get-Date).AddSeconds(8)
+    while (!(Test-Path "$PSScriptRoot/installed/pending") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 50 }
+    exit 0
+}
+if ($mode -eq 'early') {
+    Write-Output 'Status: k_EItemUpdateStatusCommittingChanges'
+    $end = (Get-Date).AddSeconds(12)
+    while (!(Test-Path "$PSScriptRoot/release") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
+    Write-Output 'Late warning from uploader'
+}
+if ($mode -eq 'success') { exit 0 }
+if ($mode -eq 'fail') { Write-Output 'k_EResultFail'; exit 1 }
+Write-Output 'k_EResultTimeout'
+exit 1
+'@ | Set-Content "$fixture/uploader.ps1"
     Copy-Item "$fixture/workshop/mod_id.txt" "$fixture/stage/"
     Copy-Item $stage "$fixture/stage/content" -Recurse
     @{ changeNote = "[b]v0.9.9[/b]`nA & B`n中文" } | ConvertTo-Json | Set-Content "$fixture/stage/workshop.json"
-    $update = @{ GameDir = "$fixture/game"; Workspace = "$fixture/stage"; Archive = "$fixture/custom.zip" }
+    $update = @{ GameDir = "$fixture/game"; Workspace = "$fixture/stage\"; Archive = "$fixture/custom.zip" }
     Copy-Item $archivePath $update.Archive
-    $mockResult = 'k_EResultTimeout'
-    $remote = @{ result = 1; publishedfileid = '1234567890'; visibility = 0; hcontent_file = '99'; time_updated = 456; file_size = 123 }
-    function Invoke-RestMethod { @{ response = @{ publishedfiledetails = @($remote) } } }
-    function Invoke-WebRequest { @{ Content = '<div class="changelog headline"><p id="456"><b>v0.9.9</b><br>A &amp; B<br>中文</p>' } }
-    Invoke-Checked 'upload-workshop-update.ps1' $update
-    if ($LASTEXITCODE -or ![Steamworks.SteamAPI]::Calls.Contains('download:1234567890:True')) { throw 'Timeout recovery failed.' }
+    $publicItem = @{ result = 1; publishedfileid = '1234567890'; visibility = 0; hcontent_file = '99'; time_updated = 456; file_size = 123 }
+    [Steamworks.SteamAPI]::PublicItem = $publicItem
+    (Get-Content -Raw "$PSScriptRoot/get-workshop-manifest.ps1").Replace('$response = Invoke-RestMethod', @'
+    function Invoke-RestMethod {
+        $polls = [Steamworks.SteamAPI]::Polls
+        $polls.count++
+        $item = [Steamworks.SteamAPI]::PublicItem.Clone()
+        if ($polls.count -eq 2 -and $polls.late) {
+            # Return this stale response only after the mock uploader has reported a timeout.
+            New-Item -ItemType File "$PSScriptRoot/../request" | Out-Null
+            $end = (Get-Date).AddSeconds(5)
+            while (!(Select-String -Path "$PSScriptRoot/../stage/upload-*.log" -Pattern 'Uploader exited') -and (Get-Date) -lt $end) {
+                Start-Sleep -Milliseconds 50
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        if ($polls.count -le $polls.stale) { $item.time_updated = 450 }
+        if ($polls.count -eq 1 -and $polls.offline) { throw 'Mock baseline unavailable.' }
+        @{ response = @{ publishedfiledetails = @($item) } }
+    }
+    $response = Invoke-RestMethod
+'@) | Set-Content "$fixture/scripts/get-workshop-manifest.ps1"
+    function Test-Upload([string]$Mode, [string]$ExpectedError, [int]$Stale = 1, [switch]$Offline) {
+        $Mode | Set-Content "$fixture/mode"
+        $polls = @{ count = 0; stale = $Stale; offline = $Offline; late = $Mode -eq 'late-publication' }
+        [Steamworks.SteamAPI]::Polls = $polls
+        $attempts = @(Get-Content "$fixture/attempts").Count
+        $global:LASTEXITCODE = 42
+        Invoke-Checked 'upload-workshop-update.ps1' $update $ExpectedError
+        if (!$ExpectedError -and $LASTEXITCODE) { throw "Stale success exit code: $LASTEXITCODE" }
+        if (@(Get-Content "$fixture/attempts").Count -ne $attempts + 1) { throw 'Expected exactly one submission.' }
+        $polls.count
+    }
+    New-Item -ItemType File "$fixture/attempts" | Out-Null
+    # First probe sees the previous release. The next succeeds while the uploader is still blocked.
+    try {
+        $probes = Test-Upload early -Stale 2
+        $log = (Get-ChildItem "$fixture/stage/upload-*.log").FullName
+        if ($probes -ne 3 -or (Select-String -LiteralPath $log -Pattern 'Uploader exited') -or
+            ([Steamworks.SteamAPI]::Calls -join ',') -cne ($expectedDownload -join ',')) {
+            throw 'Expected verified early return with one download after publication.'
+        }
+    } finally {
+        New-Item -ItemType File "$fixture/release" | Out-Null
+    }
+    $deadline = (Get-Date).AddSeconds(5)
+    while (!(Select-String -LiteralPath $log -Pattern 'Uploader exited') -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if (!(Select-String -LiteralPath $log -Pattern 'Late warning from uploader')) { throw 'Lost late uploader output.' }
+    Rename-Item -LiteralPath $log -NewName 'early.log'
+    if ((Test-Upload late-publication -Stale 2) -ne 3 -or
+        ([Steamworks.SteamAPI]::Calls -join ',') -cne ($expectedDownload -join ',')) {
+        throw 'Expected a fresh lookup after a stale in-flight request, with only one download.'
+    }
+    # Conversely, the uploader can finish first. It must not wait for a 60-second download callback.
+    [Steamworks.SteamAPI]::StallDownload = $true
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    Test-Upload slow-download | Out-Null
+    [Steamworks.SteamAPI]::StallDownload = $false
+    if ($timer.Elapsed.TotalSeconds -gt 12 -or !(Test-Path "$fixture/installed/pending") -or
+        [Steamworks.SteamAPI]::Calls[-1] -ne 'shutdown') { throw 'Slow verification blocked uploader success or leaked Steam.' }
+    # Only the overlap tests need another pwsh. Exercise the same worker synchronously for terminal results.
+    function Start-Process {
+        & "$fixture/scripts/run-workshop-uploader.ps1" -Workspace $update.Workspace -Log $log
+        $completed = [pscustomobject]@{ HasExited = $true; ExitCode = $LASTEXITCODE }
+        $completed | Add-Member -MemberType ScriptMethod -Name Dispose -Value {}
+        $completed
+    }
+    Test-Upload timeout -Offline | Out-Null
+    if (![Steamworks.SteamAPI]::Calls.Contains('download:1234567890:True')) { throw 'Timeout recovery failed.' }
+    Test-Upload timeout '*previous public Workshop revision*' -Stale 2 | Out-Null
+    if ([Steamworks.SteamAPI]::Calls.Count) { throw 'Downloaded a stale revision.' }
+    $publicItem.visibility = 2
+    Test-Upload timeout '*manifest unavailable*' | Out-Null
+    $publicItem.visibility = 0
     [IO.File]::WriteAllText($update.Archive, 'broken')
-    Invoke-Checked 'upload-workshop-update.ps1' $update '*Check publication*'
+    Test-Upload timeout '*Check publication*' | Out-Null
     $update.Remove('Archive')
-    $remote.time_updated = 455
-    Invoke-Checked 'upload-workshop-update.ps1' $update '*manifest does not match*'
-    $remote.time_updated = 456
+    $publicItem.time_updated = 455
+    Test-Upload timeout '*manifest does not match*' | Out-Null
+    $publicItem.time_updated = 456
     '{"changeNote":"wrong"}' | Set-Content "$fixture/stage/workshop.json"
-    Invoke-Checked 'upload-workshop-update.ps1' $update '*change note differs*'
-    $mockResult = 'k_EResultFail'
-    Invoke-Checked 'upload-workshop-update.ps1' $update 'Workshop upload failed*'
-    if ([Steamworks.SteamAPI]::Calls.Count -or (Get-Content "$fixture/attempts").Count -ne 5) { throw 'Unexpected verification or retry.' }
+    Test-Upload timeout '*change note differs*' | Out-Null
+    Test-Upload fail 'Workshop upload failed*' | Out-Null
+    if ([Steamworks.SteamAPI]::Calls.Count) { throw 'Unexpected verification on upload failure.' }
+    Test-Upload success | Out-Null
 
     # 6. Mismatched downloaded file fails cleanly and shuts down Steam.
     [IO.File]::WriteAllBytes("$fixture/installed/Seedline.dll", [byte[]]@(1, 1, 1))

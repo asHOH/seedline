@@ -9,13 +9,20 @@ param(
     [Parameter(Mandatory = $true)][string]$GameDir,
     [string]$Archive,
     [string]$ChangeNote,
-    [string]$StagedContent
+    [string]$StagedContent,
+    [long]$PublishedAfter = 0
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $itemId = [ulong]0
 if (![ulong]::TryParse(([IO.File]::ReadAllText("$repo/workshop/mod_id.txt").Trim()), [ref]$itemId) -or $itemId -eq 0) {
     throw 'workshop/mod_id.txt must contain the existing Workshop item ID.'
+}
+
+if ($ChangeNote) {
+    $remote = & "$PSScriptRoot/get-workshop-manifest.ps1" -ItemId $itemId
+    if ([long]$remote.time_updated -le $PublishedAfter) { throw 'Still seeing the previous public Workshop revision.' }
+    Write-Output "[$(Get-Date -Format o)] Public Workshop manifest $($remote.hcontent_file) available."
 }
 
 $manifest = Get-Content -Raw -LiteralPath "$repo/src/Seedline/Seedline.json" | ConvertFrom-Json
@@ -49,7 +56,17 @@ $managed = Join-Path (Resolve-Path -LiteralPath $GameDir).Path 'data_sts2_window
 $previousAppId = $env:SteamAppId
 $initialized = $false
 $callback = $null
+$notesJob = $null
 try {
+    if ($ChangeNote) {
+        $notesJob = Start-ThreadJob -ArgumentList $itemId -ScriptBlock {
+            param($id)
+            $timeouts = @{ TimeoutSec = 10 }
+            if ($PSVersionTable.PSVersion -ge '7.4') { $timeouts.OperationTimeoutSeconds = 10 }
+            $page = Invoke-WebRequest @timeouts -ErrorAction Stop -Uri "https://steamcommunity.com/sharedfiles/filedetails/changelog/${id}?l=english"
+            $page.Content
+        }
+    }
     $env:SteamAppId = '2868840'
     $errorText = ''
     if ([Steamworks.SteamAPI]::InitEx([ref]$errorText) -ne [Steamworks.ESteamAPIInitResult]::k_ESteamAPIInitResult_OK) {
@@ -72,7 +89,7 @@ try {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     while (!$completion.Done) {
         [Steamworks.SteamAPI]::RunCallbacks()
-        if ($timer.Elapsed.TotalSeconds -ge 60) { throw 'Workshop download callback timed out.' }
+        if ($timer.Elapsed.TotalSeconds -ge 60) { throw [TimeoutException]::new('Workshop download callback timed out.') }
         Start-Sleep -Milliseconds 100
     }
     if ($completion.Result -ne [Steamworks.EResult]::k_EResultOK) {
@@ -98,17 +115,12 @@ try {
         }
     }
     if ($ChangeNote) {
-        $response = Invoke-RestMethod -TimeoutSec 20 -Method Post -Uri 'https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/' -Body @{
-            itemcount = 1
-            'publishedfileids[0]' = $itemId
-        }
-        $remote = $response.response.publishedfiledetails[0]
-        if ($remote.result -ne 1 -or $remote.publishedfileid -ne $itemId -or $remote.visibility -ne 0 -or
-            $remote.banned -or [uint64]$remote.hcontent_file -eq 0 -or $remote.time_updated -ne $timestamp -or $remote.file_size -ne $size) {
+        Write-Output "[$(Get-Date -Format o)] Workshop download hashes verified."
+        if ($remote.time_updated -ne $timestamp -or $remote.file_size -ne $size) {
             throw 'Public Workshop manifest does not match the download.'
         }
-        $page = Invoke-WebRequest -TimeoutSec 20 -Uri "https://steamcommunity.com/sharedfiles/filedetails/changelog/${itemId}?l=english"
-        $latest = ($page.Content -split '<div class="changelog headline">', 3)[1]
+        $content = Receive-Job -Job $notesJob -Wait -ErrorAction Stop
+        $latest = ($content -split '<div class="changelog headline">', 3)[1]
         if ($latest -notmatch "(?s)<p id=`"$timestamp`">(.*?)</p>") { throw 'Latest public change note unavailable.' }
         $actualNote = [Net.WebUtility]::HtmlDecode(($Matches[1] -replace '<br\s*/?>', "`n" -replace '</?b>', ''))
         if ($actualNote.Trim().ReplaceLineEndings() -cne ($ChangeNote -replace '\[/?b\]', '').Trim().ReplaceLineEndings()) {
@@ -121,4 +133,5 @@ finally {
     if ($callback) { $callback.Dispose() }
     if ($initialized) { [Steamworks.SteamAPI]::Shutdown() }
     $env:SteamAppId = $previousAppId
+    if ($notesJob) { Remove-Job -Job $notesJob -Force }
 }
