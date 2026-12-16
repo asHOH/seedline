@@ -50,99 +50,127 @@ $settings = @{
 }
 $settings | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $settingsDir 'settings.save') -Encoding utf8
 
-# Keep the installed game and its saves outside the test host.
-if ($game -ne $hostDir) {
-    & (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $hostDir
-}
-if ($IntelMacGameAssembly) {
-    Copy-Item -LiteralPath $IntelMacGameAssembly -Destination (Join-Path $hostDir 'data_sts2_windows_x86_64/sts2.dll') -Force
-}
-# Rebuild the isolated host's mod set so previous installations cannot load alongside this build.
-$hostMods = Join-Path $hostDir 'mods'
-if (Test-Path -LiteralPath $hostMods) { Remove-Item -LiteralPath $hostMods -Recurse -Force }
-$testMods = @('Seedline', 'Seedline.Checks')
-if ($Prewarm) { $testMods += 'Seedline.Prewarm' }
-foreach ($name in $testMods) {
-    $modDir = Join-Path $hostDir "mods/$name"
-    New-Item -ItemType Directory -Path $modDir -Force | Out-Null
-    $sourceDir = if ($name -eq 'Seedline') { 'src/Seedline' } else { "tests/$name" }
-    Copy-Item -LiteralPath (Join-Path $repo "$sourceDir/bin/Release/net9.0/$name.dll"), (Join-Path $repo "$sourceDir/$name.json") -Destination $modDir -Force
-}
-
-if ($RewindDir) {
-    Copy-Item -LiteralPath $RewindDir -Destination (Join-Path $hostMods 'Rewind') -Recurse -Force
-}
-if ($AutoAnthonyDir) {
-    Copy-Item -LiteralPath $AutoAnthonyDir -Destination (Join-Path $hostMods 'AutoAnthony') -Recurse -Force
-}
-foreach ($dependency in $DependencyDirs) {
-    Copy-Item -LiteralPath $dependency -Destination $hostMods -Recurse -Force
-}
-if ($DeactivationOrder) {
-    $modTarget = Join-Path $hostMods $DeactivationMod
-    New-Item -ItemType Directory -Path $modTarget -Force | Out-Null
-    if ($DeactivationModDir) {
-        Get-ChildItem -LiteralPath $DeactivationModDir | Copy-Item -Destination $modTarget -Recurse -Force
-    }
-    else {
-        # Exercise the real loader without depending on the incompatible mod's gameplay or settings.
-        @{ id = $DeactivationMod; name = "$DeactivationMod loader fixture"; version = '1.0.0'; has_dll = $false; has_pck = $false } |
-            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $modTarget "$DeactivationMod.json") -Encoding utf8
+# Only one process may refresh or use a given suite's cached runtime and mods.
+# Keep the lock file in place. Closing its handle releases ownership, even after a crash.
+$deadline = [DateTime]::UtcNow.AddMinutes(4)
+$lease = $null
+$waiting = $false
+while (!$lease) {
+    try {
+        $lease = [IO.File]::Open("$hostDir.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+    } catch [IO.IOException] {
+        if (($_.Exception.HResult -band 0xffff) -ne 32) { throw } # Windows sharing violation
+        if ([DateTime]::UtcNow -ge $deadline) { throw "Timed out waiting for $hostDir." }
+        if (!$waiting) {
+            Write-Output "Waiting for $hostDir."
+            $waiting = $true
+        }
+        Start-Sleep -Milliseconds 200
     }
 }
-
-if ($RitsuLibDir) {
-    $ritsuPackage = (Resolve-Path -LiteralPath $RitsuLibDir).Path
-    $manifest = Get-Content -LiteralPath (Join-Path $ritsuPackage 'mod_manifest.json') -Raw | ConvertFrom-Json
-    if ($manifest.id -ne 'STS2-RitsuLib' -or
-        !(Test-Path -LiteralPath (Join-Path $ritsuPackage 'STS2-RitsuLib.dll') -PathType Leaf)) {
-        throw 'Checks require the RitsuLib package root containing mod_manifest.json and STS2-RitsuLib.dll.'
-    }
-    $ritsuTarget = Join-Path $hostDir 'mods/STS2-RitsuLib'
-    New-Item -ItemType Directory -Path $ritsuTarget -Force | Out-Null
-    Get-ChildItem -LiteralPath $ritsuPackage | Copy-Item -Destination $ritsuTarget -Recurse -Force
-}
-
-$start = [System.Diagnostics.ProcessStartInfo]::new()
-$start.FileName = Join-Path $hostDir 'SlayTheSpire2.exe'
-$start.WorkingDirectory = $hostDir
-$start.UseShellExecute = $false
-$start.CreateNoWindow = $true
-$start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
-$start.Environment['APPDATA'] = $runDir
-$start.Environment['LOCALAPPDATA'] = $runDir
-$start.Environment['SEEDLINE_CHECK_ROOT'] = $runDir
-if ($Prewarm) { $start.Environment['DOTNET_TieredCompilation'] = '0' }
-$start.Environment['SEEDLINE_REWIND_CHECKS'] = if ($RewindDir) { if ($RewindFirst) { 'first' } else { 'last' } } else { '' }
-$start.Environment['SEEDLINE_ANTHONY_CHECKS'] = if ($AutoAnthonyDir) { if ($AutoAnthonyFirst) { 'first' } else { 'last' } } else { '' }
-$start.Environment['SEEDLINE_RITSU_CHECKS'] = if ($RitsuLibDir) { '1' } else { '0' }
-$start.Environment['SEEDLINE_RITSU_VERSION'] = if ($RitsuLibDir) { $manifest.version } else { '' }
-$start.Environment['SEEDLINE_RITSU_FIRST'] = if ($RitsuFirst) { '1' } else { '0' }
-$start.Environment['SEEDLINE_DEACTIVATION_ORDER'] = $DeactivationOrder
-$start.Environment['SEEDLINE_DEACTIVATION_MOD'] = $DeactivationMod
-foreach ($argument in '--headless', '--audio-driver', 'Dummy', '--force-steam=off', '--log-file', (Join-Path $runDir 'game.log')) {
-    $start.ArgumentList.Add($argument)
-}
-$start.RedirectStandardOutput = $true
-$start.RedirectStandardError = $true
-$timer = [Diagnostics.Stopwatch]::StartNew()
-$process = $stdout = $stderr = $null
 try {
-    $stdout = [IO.File]::Create("$runDir/stdout.log")
-    $stderr = [IO.File]::Create("$runDir/stderr.log")
-    $process = [System.Diagnostics.Process]::Start($start)
-    # Drain both pipes concurrently so a full pipe cannot block the game.
-    $outTask = $process.StandardOutput.BaseStream.CopyToAsync($stdout)
-    $errTask = $process.StandardError.BaseStream.CopyToAsync($stderr)
-    $timedOut = !$process.WaitForExit(180000)
-    if ($timedOut) { $process.Kill($true) } else { $exitCode = $process.ExitCode }
-    if (![Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($outTask, $errTask), 10000)) {
-        throw "Game log capture timed out. Inspect $runDir"
+    # Keep the installed game and its saves outside the test host.
+    if ($game -ne $hostDir) {
+        & (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $hostDir
+    }
+    if ($IntelMacGameAssembly) {
+        Copy-Item -LiteralPath $IntelMacGameAssembly -Destination (Join-Path $hostDir 'data_sts2_windows_x86_64/sts2.dll') -Force
+    }
+    # Rebuild the isolated host's mod set so previous installations cannot load alongside this build.
+    $hostMods = Join-Path $hostDir 'mods'
+    if (Test-Path -LiteralPath $hostMods) { Remove-Item -LiteralPath $hostMods -Recurse -Force }
+    $testMods = @('Seedline', 'Seedline.Checks')
+    if ($Prewarm) { $testMods += 'Seedline.Prewarm' }
+    foreach ($name in $testMods) {
+        $modDir = Join-Path $hostDir "mods/$name"
+        New-Item -ItemType Directory -Path $modDir -Force | Out-Null
+        $sourceDir = if ($name -eq 'Seedline') { 'src/Seedline' } else { "tests/$name" }
+        Copy-Item -LiteralPath (Join-Path $repo "$sourceDir/bin/Release/net9.0/$name.dll"), (Join-Path $repo "$sourceDir/$name.json") -Destination $modDir -Force
+    }
+
+    if ($RewindDir) {
+        Copy-Item -LiteralPath $RewindDir -Destination (Join-Path $hostMods 'Rewind') -Recurse -Force
+    }
+    if ($AutoAnthonyDir) {
+        Copy-Item -LiteralPath $AutoAnthonyDir -Destination (Join-Path $hostMods 'AutoAnthony') -Recurse -Force
+    }
+    foreach ($dependency in $DependencyDirs) {
+        Copy-Item -LiteralPath $dependency -Destination $hostMods -Recurse -Force
+    }
+    if ($DeactivationOrder) {
+        $modTarget = Join-Path $hostMods $DeactivationMod
+        New-Item -ItemType Directory -Path $modTarget -Force | Out-Null
+        if ($DeactivationModDir) {
+            Get-ChildItem -LiteralPath $DeactivationModDir | Copy-Item -Destination $modTarget -Recurse -Force
+        }
+        else {
+            # Exercise the real loader without depending on the incompatible mod's gameplay or settings.
+            @{ id = $DeactivationMod; name = "$DeactivationMod loader fixture"; version = '1.0.0'; has_dll = $false; has_pck = $false } |
+                ConvertTo-Json | Set-Content -LiteralPath (Join-Path $modTarget "$DeactivationMod.json") -Encoding utf8
+        }
+    }
+
+    if ($RitsuLibDir) {
+        $ritsuPackage = (Resolve-Path -LiteralPath $RitsuLibDir).Path
+        $manifest = Get-Content -LiteralPath (Join-Path $ritsuPackage 'mod_manifest.json') -Raw | ConvertFrom-Json
+        if ($manifest.id -ne 'STS2-RitsuLib' -or
+            !(Test-Path -LiteralPath (Join-Path $ritsuPackage 'STS2-RitsuLib.dll') -PathType Leaf)) {
+            throw 'Checks require the RitsuLib package root containing mod_manifest.json and STS2-RitsuLib.dll.'
+        }
+        $ritsuTarget = Join-Path $hostDir 'mods/STS2-RitsuLib'
+        New-Item -ItemType Directory -Path $ritsuTarget -Force | Out-Null
+        Get-ChildItem -LiteralPath $ritsuPackage | Copy-Item -Destination $ritsuTarget -Recurse -Force
+    }
+
+    $start = [System.Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = Join-Path $hostDir 'SlayTheSpire2.exe'
+    $start.WorkingDirectory = $hostDir
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+    $start.Environment['APPDATA'] = $runDir
+    $start.Environment['LOCALAPPDATA'] = $runDir
+    $start.Environment['SEEDLINE_CHECK_ROOT'] = $runDir
+    if ($Prewarm) { $start.Environment['DOTNET_TieredCompilation'] = '0' }
+    $start.Environment['SEEDLINE_REWIND_CHECKS'] = if ($RewindDir) { if ($RewindFirst) { 'first' } else { 'last' } } else { '' }
+    $start.Environment['SEEDLINE_ANTHONY_CHECKS'] = if ($AutoAnthonyDir) { if ($AutoAnthonyFirst) { 'first' } else { 'last' } } else { '' }
+    $start.Environment['SEEDLINE_RITSU_CHECKS'] = if ($RitsuLibDir) { '1' } else { '0' }
+    $start.Environment['SEEDLINE_RITSU_VERSION'] = if ($RitsuLibDir) { $manifest.version } else { '' }
+    $start.Environment['SEEDLINE_RITSU_FIRST'] = if ($RitsuFirst) { '1' } else { '0' }
+    $start.Environment['SEEDLINE_DEACTIVATION_ORDER'] = $DeactivationOrder
+    $start.Environment['SEEDLINE_DEACTIVATION_MOD'] = $DeactivationMod
+    foreach ($argument in '--headless', '--audio-driver', 'Dummy', '--force-steam=off', '--log-file', (Join-Path $runDir 'game.log')) {
+        $start.ArgumentList.Add($argument)
+    }
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $process = $stdout = $stderr = $null
+    try {
+        $stdout = [IO.File]::Create("$runDir/stdout.log")
+        $stderr = [IO.File]::Create("$runDir/stderr.log")
+        $process = [System.Diagnostics.Process]::Start($start)
+        # Drain both pipes concurrently so a full pipe cannot block the game.
+        $outTask = $process.StandardOutput.BaseStream.CopyToAsync($stdout)
+        $errTask = $process.StandardError.BaseStream.CopyToAsync($stderr)
+        $timedOut = !$process.WaitForExit(180000)
+        if ($timedOut) { $process.Kill($true) } else { $exitCode = $process.ExitCode }
+        if (![Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($outTask, $errTask), 10000)) {
+            throw "Game log capture timed out. Inspect $runDir"
+        }
+    } finally {
+        if ($process) {
+            if (!$process.HasExited) {
+                $process.Kill($true)
+                $process.WaitForExit()
+            }
+            $process.Dispose()
+        }
+        if ($stdout) { $stdout.Dispose() }
+        if ($stderr) { $stderr.Dispose() }
     }
 } finally {
-    if ($process) { $process.Dispose() }
-    if ($stdout) { $stdout.Dispose() }
-    if ($stderr) { $stderr.Dispose() }
+    $lease.Dispose()
 }
 
 $label = if ($DeactivationOrder) { "$DeactivationMod $DeactivationOrder" } elseif ($RitsuFirst) { 'RitsuLib first' } else { $suite }
