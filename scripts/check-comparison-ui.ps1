@@ -365,19 +365,28 @@ if ($KeepOpen -or $InspectionOnly) {
         foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
         $anchorNames = $anchors | ForEach-Object { Split-Path -Leaf $_ }
         $fixtures = @($fixtures | Where-Object Name -In $anchorNames)
-    }
-    $start.Environment['COMPARISON_FIXTURES'] = $fixtures.Name -join ','
-    if ($Scenario -ne 'discovery-sparse') {
-        foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
-        $seeds = @($fixtures | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed })
-        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-fixtures') -Recurse -Filter '*.run' -File) {
-            if (Test-Path -LiteralPath (Join-Path $library $file.Name)) { continue }
-            $referencePair = $file.Directory.Name -eq 'histories' -and $file.Directory.Parent.Name -in 'a9-a10', 'boots-compass'
-            if ($referencePair -or (Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).seed -cin $seeds) {
-                Copy-Item -LiteralPath $file.FullName -Destination $library
+    } else {
+        # The default window uses replayable runs, independent of the automated probe's older fixtures.
+        $referenceDirs = (Join-Path $repo 'tests/inspection-histories'), (Join-Path $repo 'tests/comparison-fixtures/candy-gem/histories')
+        $references = @(Get-ChildItem -LiteralPath $referenceDirs -Filter '*.run' -File | Sort-Object Name -Descending)
+        if ($Scenario -eq 'standard' -and !$PSBoundParameters.ContainsKey('FixtureDir')) {
+            $fixtures = $references
+            $start.Environment['COMPARISON_SCENARIO'] = 'inspection'
+        } else {
+            foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
+            $seeds = @($fixtures | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed })
+            foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-fixtures') -Recurse -Filter '*.run' -File) {
+                if (Test-Path -LiteralPath (Join-Path $library $file.Name)) { continue }
+                if ((Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).seed -cin $seeds) {
+                    Copy-Item -LiteralPath $file.FullName -Destination $library
+                }
             }
         }
+        foreach ($file in $references) {
+            if (!(Test-Path -LiteralPath (Join-Path $library $file.Name))) { Copy-Item -LiteralPath $file.FullName -Destination $library }
+        }
     }
+    $start.Environment['COMPARISON_FIXTURES'] = $fixtures.Name -join ','
     $manual = Get-Content -Raw -LiteralPath (Join-Path $settingsDir 'settings.save') | ConvertFrom-Json -AsHashtable
     $manual.language = if ($PSBoundParameters.ContainsKey('Language')) { $Language } else { 'zhs' }
     $manual.target_display = -1

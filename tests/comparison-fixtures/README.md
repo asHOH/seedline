@@ -10,7 +10,7 @@ UI probes, manual inspection launcher, and recorded fixtures (v0.114.0/a7b9a9c0 
 
 - **Modes:** Default runs checks on a private Windows desktop without touching installed mods or saves. `-KeepOpen` opens a minimized inspection window after checks pass. `-InspectionOnly` skips checks. Both use Vulkan for the manual window only. Automated checks and the installed game keep their usual renderer.
 - **Window lifecycle:** Starts minimized without stealing focus and closes older inspection windows (across worktrees) without closing your regular game. Verify non-foreground startup with `./scripts/test-comparison-window.ps1 -GameDir '<game directory>'`.
-- **Disposable profile:** Defaults to `zhs` for the inspection window (`-Language eng` for English), Fast mode, full unlocks, tutorials off, selectors closed, and compatible pairs on `SEEDLINEIRONCLADFAST3` and `BOOTSCOMPASS197` plus `-FixtureDir`.
+- **Disposable profile:** Defaults to `zhs` for the inspection window (`-Language eng` for English), Fast mode, full unlocks, tutorials off and selectors closed. Use `-InspectionOnly` without a scenario or fixture directory for two replayable v0.115.0 pairs on [SEEDLINEIRONCLADFAST3](../inspection-histories/) and [CANDYGEM2330](candy-gem/histories/). Specific scenarios and explicit `-FixtureDir` selections can also load older test histories.
 
 ## Fixture sets
 

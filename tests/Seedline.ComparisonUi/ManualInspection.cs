@@ -63,6 +63,12 @@ public static partial class Probe
 
         var history = NGame.Instance!.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);
+        if (scenario == "inspection")
+        {
+            Check(runs.All(r => HistoryReplay.CanReplay(r.History)), "all default inspection runs support Play again");
+            var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
+            Check(replay.IsVisibleInTree() && replay.IsEnabled, "Play again is available in the default inspection window");
+        }
         history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
         var screen = history.GetNode<Control>("SeedlineComparison");
         await WaitForComparison(screen);
