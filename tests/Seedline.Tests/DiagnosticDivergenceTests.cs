@@ -89,6 +89,17 @@ public sealed class DiagnosticDivergenceTests : IDisposable
     private static string Describe(Report pair) => string.Join(Environment.NewLine, Analysis.Describe(pair));
 
     [Fact]
+    public void AnalyzerOnlyMatchesSupportedDrawsWithValidAddresses()
+    {
+        const string shop = """["shop card",1,0]""";
+        Offer(a, 2, shop, "CARD.A");
+        Offer(a, 2, """["shop card",1,-1]""", "CARD.B");
+        Offer(a, 2, """["card triple","IRONCLAD","Rare",1]""", "CARD.C");
+        Offer(a, 2, """["event card","source","Attack","Rare",0]""", "CARD.D");
+        Assert.Equal(shop, Assert.Single(Pair().Left.Draws).Address);
+    }
+
+    [Fact]
     public void ExtraEventCombatSpendsCheckAndSamePotionAppearsLater()
     {
         Records(a)["potion_drops"] = JsonNode.Parse("[[[0,0,1],7,false],[[0,1,0],8,true],[[0,2,0],9,false]]");

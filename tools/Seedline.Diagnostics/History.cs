@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Seedline.Diagnostics;
@@ -122,25 +121,8 @@ internal sealed class History(JsonObject root)
             yield return node is JsonArray row && (row.Count == size || row.Count == alternate) ? row : throw new InvalidDataException($"Invalid {key}.");
     }
 
-    private static bool KnownEntry(string key)
-    {
-        try
-        {
-            if (JsonNode.Parse(key) is not JsonArray { Count: >= 3 } parts) return false;
-            var (names, numbers) = parts[0]?.ToString() switch
-            {
-                "card triple" => (2, 2),
-                "potion identity" or "relic identity" or "Courier card identity" => (2, 1),
-                "card identity" => (parts.Count == 5 ? 3 : 2, 1),
-                "shop card" => (0, 2),
-                _ => (-1, -1)
-            };
-            return parts.Count == names + numbers + 1 &&
-                parts.Skip(1).Take(names).All(n => n is JsonValue v && v.TryGetValue<string>(out var name) && name.Length > 0) &&
-                parts.Skip(names + 1).All(n => n is JsonValue v && v.TryGetValue<long>(out var i) && i >= 0);
-        }
-        catch (JsonException) { return false; }
-    }
+    private static bool KnownEntry(string key) => RewardAddress.Purpose(key, draw: true) is
+        "card triple" or "card identity" or "shop card" or "Courier card identity" or "potion identity" or "relic identity";
 
     internal void Observe(JsonObject record, JsonObject context, JsonObject data, bool shared)
     {

@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/Seedline/RewardAddress.cs" Link="RewardAddress.cs" />
     <InternalsVisibleTo Include="Seedline.Tests" />
   </ItemGroup>
 </Project>
