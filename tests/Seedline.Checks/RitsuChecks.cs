@@ -37,7 +37,7 @@ public static partial class Checks
         }
     }
 
-    private static async Task CheckRitsu()
+    private static string? CheckRitsuSetup()
     {
         var mod = ModManager.GetLoadedMods().Single(m => m.manifest?.id == "STS2-RitsuLib");
         var expectedVersion = System.Environment.GetEnvironmentVariable("SEEDLINE_RITSU_VERSION");
@@ -48,7 +48,12 @@ public static partial class Checks
         var order = ModManager.GetLoadedMods().Select(m => m.manifest?.id).ToList();
         Assert((order.IndexOf("STS2-RitsuLib") < order.IndexOf(ModEntry.Id)) ==
             (System.Environment.GetEnvironmentVariable("SEEDLINE_RITSU_FIRST") == "1"), "requested initializer order exercised");
+        return expectedVersion;
+    }
 
+    private static async Task CheckRitsu()
+    {
+        var expectedVersion = CheckRitsuSetup();
         var versionWarnings = 0;
         void ObserveVersionWarning(LogLevel level, string message, int skipFrames)
         {

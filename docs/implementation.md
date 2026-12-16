@@ -81,6 +81,22 @@ Support current-schema run/player `RunSavedData` slots only (no model-attached d
 - Envelope presence must match activation (including empty envelopes); validate live slot values before setup since retained JSON can hide failed imports.
 - Write captured bytes before RitsuLib's injection context, and reattach the selected payload after its primary reread.
 
+### Rewind
+
+[RewindBridge](../src/Seedline/Compatibility/RewindBridge.cs) installs only when Seedline is active and Rewind 0.26.21 has loaded. Keep version-specific reflection and patch registration here. No extra DLL, save fields or packet changes are required.
+
+- Rewind copies its combat replay for turn selection, branching and defeat recovery. Keep the latest complete packet and a frozen JSON copy of its entry in memory. Read a fresh entry only during Rewind playback after matching the exact packet and, when available, the live run ID. Run both hooks after RitsuLib’s replay payload handling.
+- Rewind writes a room directly over the primary save before reconstructing the run. Check the bound run ID or opt-out marker during room and redo deserialization, before that write. Recheck the loading flag and replay behavior before supporting another Rewind build.
+- Leave Fair Mode and undo accounting to Rewind. Follow the existing [reload rule](history-recording.md) when the game resumes a checkpoint.
+
+Build `tests/Seedline.Checks` in Release first. Run the [isolated checks](../tests/Seedline.Checks/RewindChecks.cs) with local mod directories containing the corresponding manifests. Repeat with `-RewindFirst` and optionally `-RitsuLibDir` and `-RitsuFirst`.
+
+```powershell
+./scripts/check-game.ps1 -GameDir $game -RewindDir $rewind -DependencyDirs $modConfig
+```
+
+The checks invoke the mod's handlers in-engine. They do not simulate keyboard input or write Rewind's lifetime counters.
+
 ### Modded characters
 
 - Align rewards (including modded card pools), shops, chests, vanilla rooms/events, and vanilla enemy setup, HP, and AI.

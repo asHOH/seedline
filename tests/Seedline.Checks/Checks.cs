@@ -48,6 +48,13 @@ public static partial class Checks
                 return;
             }
 
+            if (System.Environment.GetEnvironmentVariable("SEEDLINE_REWIND_CHECKS") is { Length: > 0 } rewindOrder)
+            {
+                await CheckRewind(root, rewindOrder == "first");
+                await FinishChecks(root);
+                return;
+            }
+
             CheckGameCompatibility();
             CheckEnvironmentDiagnostics();
             await CheckExportMenu();

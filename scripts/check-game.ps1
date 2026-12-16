@@ -2,6 +2,8 @@ param(
     [Parameter(Mandatory = $true)][string]$GameDir,
     [string]$RitsuLibDir,
     [switch]$RitsuFirst,
+    [string]$RewindDir,
+    [switch]$RewindFirst,
     [switch]$Prewarm,
     [ValidateSet('Before', 'After', 'Disabled')][string]$DeactivationOrder,
     [ValidateSet('HextechRunes', 'CardAscension')][string]$DeactivationMod = 'HextechRunes',
@@ -12,7 +14,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
-$suite = if ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } elseif ($Prewarm) { 'prewarm' } else { 'standalone' }
+$suite = if ($RewindDir) { 'rewind' } elseif ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } elseif ($Prewarm) { 'prewarm' } else { 'standalone' }
 $hostDir = Join-Path $repo ".cache/$suite-host"
 $runDir = Join-Path $repo (".cache/$suite-checks/" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
@@ -21,6 +23,13 @@ New-Item -ItemType Directory -Path $settingsDir -Force | Out-Null
 $modOrder = if ($RitsuFirst) { @('STS2-RitsuLib', 'Seedline', 'Seedline.Checks') } else { @('Seedline', 'STS2-RitsuLib', 'Seedline.Checks') }
 if ($DeactivationOrder) {
     $modOrder = if ($DeactivationOrder -eq 'Before') { @($DeactivationMod, 'Seedline', 'Seedline.Checks') } else { @('Seedline', $DeactivationMod, 'Seedline.Checks') }
+}
+if ($RewindDir) {
+    $modOrder = @($modOrder | ForEach-Object {
+        if ($_ -eq 'Seedline' -and $RewindFirst) { 'Rewind' }
+        $_
+        if ($_ -eq 'Seedline' -and !$RewindFirst) { 'Rewind' }
+    })
 }
 $modOrder = @($DependencyDirs | ForEach-Object {
     Get-ChildItem -LiteralPath $_ -Filter '*.json' | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).id } | Where-Object { $_ }
@@ -55,6 +64,9 @@ foreach ($name in $testMods) {
     Copy-Item -LiteralPath (Join-Path $repo "$sourceDir/bin/Release/net9.0/$name.dll"), (Join-Path $repo "$sourceDir/$name.json") -Destination $modDir -Force
 }
 
+if ($RewindDir) {
+    Copy-Item -LiteralPath $RewindDir -Destination (Join-Path $hostMods 'Rewind') -Recurse -Force
+}
 foreach ($dependency in $DependencyDirs) {
     Copy-Item -LiteralPath $dependency -Destination $hostMods -Recurse -Force
 }
@@ -93,6 +105,7 @@ $start.Environment['APPDATA'] = $runDir
 $start.Environment['LOCALAPPDATA'] = $runDir
 $start.Environment['SEEDLINE_CHECK_ROOT'] = $runDir
 if ($Prewarm) { $start.Environment['DOTNET_TieredCompilation'] = '0' }
+$start.Environment['SEEDLINE_REWIND_CHECKS'] = if ($RewindDir) { if ($RewindFirst) { 'first' } else { 'last' } } else { '' }
 $start.Environment['SEEDLINE_RITSU_CHECKS'] = if ($RitsuLibDir) { '1' } else { '0' }
 $start.Environment['SEEDLINE_RITSU_VERSION'] = if ($RitsuLibDir) { $manifest.version } else { '' }
 $start.Environment['SEEDLINE_RITSU_FIRST'] = if ($RitsuFirst) { '1' } else { '0' }
