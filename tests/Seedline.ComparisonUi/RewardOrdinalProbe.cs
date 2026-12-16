@@ -92,15 +92,37 @@ public static partial class Probe
             Comparison("{0} · Relic {1}", Comparison("Uncommon"), 2));
         await Inspect(Stock(await Room(0, 3, "relic-shop"), 0, 0), "relic-shop", Comparison("Shop pool"),
             Comparison("{0} · Relic {1}", Comparison("Rare"), 1));
-        await Inspect(Stock(await Room(1, 3, "relic-exclusive"), 0, 2), "relic-exclusive", Comparison("Shop pool"),
-            Comparison("{0} · Relic {1}", Comparison("Shop only"), 2));
+        var exclusive = await Inspect(Stock(await Room(1, 3, "relic-exclusive"), 0, 2), "relic-exclusive");
+        Check(exclusive == Comparison("Shop {0} · Exclusive relic", 2), "the exclusive relic uses just the shop number");
 
         await Inspect(Reward(await Room(0, 1, "potion-first"), 0), "potion-first", Comparison("Reward pool"),
             Comparison("{0} · Potion {1}", Comparison("Common"), 1));
         await Inspect(Reward(await Room(0, 10, "potion-elite"), 1), "potion-elite", Comparison("Reward pool"),
             Comparison("{0} · Potion {1}", Comparison("Common"), 3));
-        await Inspect(Stock(await Room(2, 2, "potion-shop"), 1, 1), "potion-shop", Comparison("Shop pool"),
-            Comparison("{0} · Potion {1}", Comparison("Common"), 8));
+        foreach (var (act, point, visit) in new[] { (0, 3, 1), (2, 2, 3) })
+        {
+            var name = $"potion-shop-{visit}";
+            var room = await Room(act, point, name);
+            var cells = Enumerable.Range(0, 3).Select(i => Stock(room, 1, i)).ToArray();
+            var content = await Inspect(cells[0], name);
+            Check(content == Comparison("Shop {0} · Potions", visit), "the potion row uses just the shop number");
+            static NHoverTipSet VisibleTip() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+                .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
+            var shared = VisibleTip();
+            var title = shared.GetNode("textHoverTipContainer").GetChild(0).GetNode<Label>("%Title");
+            Check(title.Text == string.Join(" / ", cells.Select(c => Descendants(c).OfType<TextureRect>().First().AccessibilityName)),
+                "the shared tip lists all three potions in shelf order");
+            for (var i = 1; i < cells.Length; i++)
+            {
+                var rect = cells[i].GetGlobalRect();
+                Move(new((cells[i - 1].GetGlobalRect().End.X + rect.Position.X) / 2, rect.GetCenter().Y));
+                await Delay(.1);
+                Check(VisibleTip() == shared, "the potion tip stays open between cells");
+                Move(rect.GetCenter());
+                await Delay(.1);
+                Check(VisibleTip() == shared, "the potion tip stays open across cells");
+            }
+        }
 
         static Control Gain(Control room) => Descendants(room.FindChild("RoomVitals", true, false))
             .OfType<Control>().Single(c => c.AccessibilityName == Comparison("Gained"));

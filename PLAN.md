@@ -5,7 +5,7 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 ## Next
 
 - [ ] Complete reward ordinal display in room details, following the [card reward tips](docs/history-comparison.md#card-reward-tips). Show the sequence and position only when existing histories establish them.
-  - Relic and potion draws by source and rarity, including shop stock and Courier restocks.
+  - Use the shop number for the initial potion row and shop-exclusive relic. Show independent relic and potion draws by source and rarity, including Courier restocks.
   - Combat potion drop checks, including misses. Mark forced drops separately without numbering them.
   - Nonempty chest numbers for both gold and relics. Count random gold rewards separately for normal fights and elites.
   - Show the draw number for random card transformations and name the pool in both transformation and direct addition tips. Both draw from the same sequence per pool.

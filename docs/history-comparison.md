@@ -53,7 +53,9 @@ The header stays visible as you scroll. Back or Escape dismisses pinned rooms be
 
 ### Reward positions
 
-Hover a relic or potion to see its original pool and position within its rarity. Rewards, shops and Courier restocks have separate pools. Potions created by Alchemize, Entropic Brew and Delicate Frond share another pool. A relic can come from another pool when its own pool has no eligible relic of that rarity. The number starts at 1 and can differ from the order you saw the items in. Missing positions stay unnumbered.
+Hover the three initial shop potions for one tip with their names and the shop number. The shop-exclusive relic also uses the shop number. Other shop relics can shift independently, for example when Wongos offers a Rare.
+
+Other relics and potions show their original pool and position within their rarity. Rewards, shops and Courier restocks have separate pools. Potions created by Alchemize, Entropic Brew and Delicate Frond share another pool. A relic can come from another pool when its own pool has no eligible relic of that rarity. The number starts at 1 and can differ from the order you saw the items in. Missing positions stay unnumbered.
 
 Hover the flask beside the combat turn count for the potion drop check. A check mark means a drop, a cross means a miss, and a plus means a guaranteed drop. Misses count toward the next check. Guaranteed drops do not. The potion itself has a separate draw number. No flask means no check was recorded.
 

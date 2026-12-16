@@ -66,18 +66,25 @@ internal sealed partial class RunComparisonScreen
     {
         var chest = offerAddress != null && RewardAddress.Purpose(offerAddress, draw: false) == "chest"
             ? ChestNumber(JsonNode.Parse(offerAddress)!) : null;
-        var draw = ItemDraw(item);
+        var draw = ItemDraw(item, offerAddress);
         if (draw == null && chest == null) return;
         var detail = chest == null ? draw! : draw == null ? chest : chest + " · " + draw;
         WithRoomTip(owner, () => new HoverTip(TipTitle([title]), detail), taken);
     }
 
-    private static string? ItemDraw(JsonNode item)
+    private static long? ShopVisit(string? address) =>
+        address != null && RewardAddress.Purpose(address, draw: false) == "shop" ? (long)JsonNode.Parse(address)![1]! : null;
+
+    private static string? ItemDraw(JsonNode item, string? offerAddress)
     {
         var potion = (string?)item["type"] == "potion";
         if (item["entry"] is not JsonValue entry || !entry.TryGetValue<string>(out var address) ||
             RewardAddress.Purpose(address, draw: true) != (potion ? "potion identity" : "relic identity")) return null;
         var parts = JsonNode.Parse(address)!;
+        // Only the exclusive slot draws once per visit. Wongos can also draw from ordinary shop stock.
+        if (!potion && (string?)parts[1] == "shop" && (string?)parts[2] == "Shop" &&
+            ShopVisit(offerAddress) is long visit && visit == (long)parts[3]!)
+            return Comparison("Shop {0} · Exclusive relic", Number(visit));
         var pool = (string?)parts[1] switch
         {
             "generic" => Comparison("Reward pool"),
