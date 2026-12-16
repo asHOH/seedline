@@ -205,6 +205,7 @@ internal sealed partial class RunComparisonScreen
                 // Reload locations identify the floor and checkpoint, not individual subrooms.
                 if (room == combatRoom && floorReloads > 0)
                     combatStats.AddChild(Text(ReloadLabel(floorReloads), 17, Muted));
+                AddPotionChecks(header, records, act, index, subroom);
                 if (room.MonsterIds.Count > 0)
                 {
                     var monsters = Row(3);

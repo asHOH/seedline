@@ -19,7 +19,7 @@ public static partial class Probe
             return NGame.Instance!.HoverTipsContainer!.GetNode<Control>($"RoomDetails/RoomPanel{side}");
         }
 
-        static async Task Inspect(Control owner, string name, params string[] expected)
+        static async Task<string> Inspect(Control owner, string name, params string[] expected)
         {
             Move(owner.GetGlobalRect().GetCenter());
             await Screenshot(name, .3);
@@ -30,6 +30,7 @@ public static partial class Probe
             Check(expected.All(body.Contains), $"{name} shows {string.Join(", ", expected)} in {body}");
             Check(owner.GetViewportRect().Encloses(panel.GetGlobalRect()) && !panel.GetGlobalRect().Intersects(owner.GetGlobalRect()),
                 $"{name} is on screen beside its owner");
+            return body;
         }
 
         static Control Reward(Control room, int index) =>
@@ -38,10 +39,26 @@ public static partial class Probe
         static Control Stock(Control room, int row, int index) =>
             room.FindChild("ShopShelves", true, false).GetChild(4).GetChild(row).GetChild(index).GetChild<Control>(0);
 
-        var expectedSeed = scenario == "permanent-ordinals" ? "ORDINAL52976" : "CANDYGEM2330";
+        static Control Flask(Control room) => (Control)room.FindChild("PotionDrop", true, false);
+        var expectedSeed = scenario switch
+        {
+            "permanent-ordinals" => "ORDINAL52976",
+            "potion-checks" => "SEEDLINEIRONCLADFAST3",
+            _ => "CANDYGEM2330"
+        };
         Check(pair.Length == 2 && pair.All(run => (string?)run["seed"] == expectedSeed), $"{scenario} uses {expectedSeed}");
+        if (scenario == "potion-checks")
+        {
+            await Inspect(Flask(await Room(0, 1, "drop-miss")), "drop-miss",
+                Comparison("Check {0} · {1}", 1, Comparison("No drop")));
+            await Inspect(Flask(await Room(0, 6, "drop-hit")), "drop-hit",
+                Comparison("Check {0} · {1}", 3, Comparison("Dropped")));
+            return;
+        }
         if (scenario == "permanent-ordinals")
         {
+            var forced = await Inspect(Flask(await Room(0, 8, "drop-forced")), "drop-forced");
+            Check(forced == Comparison("Guaranteed drop"), "guaranteed drops are unnumbered");
             static Control Card(Control room, string id) =>
                 Descendants(room).OfType<NCard>().Single(c => c.Model!.Id.Entry == id).GetParent<Control>();
             var ironclad = ModelDb.AllCharacters.Single(c => c.Id.Entry == "IRONCLAD");
@@ -55,6 +72,7 @@ public static partial class Probe
             return;
         }
 
+        Check(Flask(await Room(0, 1, "drop-unknown")) == null, "no drop evidence shows no flask");
         await Inspect(Reward(await Room(0, 10, "relic-elite"), 0), "relic-elite", Comparison("Reward pool"),
             Comparison("{0} · Relic {1}", Comparison("Uncommon"), 2));
         await Inspect(Stock(await Room(0, 3, "relic-shop"), 0, 0), "relic-shop", Comparison("Shop pool"),

@@ -7,6 +7,26 @@ namespace Seedline;
 
 internal sealed partial class RunComparisonScreen
 {
+    private static void AddPotionChecks(Container header, JsonObject? records, int act, int point, int room)
+    {
+        if (records?["potion_drops"] is not JsonArray checks) return;
+        foreach (var check in checks.OfType<JsonArray>())
+        {
+            var at = check[0]!;
+            if ((int)at[0]! != act || (int)at[1]! != point || (int)at[2]! != room) continue;
+            var dropped = (bool)check[2]!;
+            var ordinal = (long?)check[1];
+            var title = Comparison("Potion drop");
+            var outcome = Comparison(ordinal == null ? "Guaranteed drop" : dropped ? "Dropped" : "No drop");
+            var mark = ordinal == null ? "M12 20h8m-4-4v8" : dropped ? "M11 20l3 3 7-7" : "M13 17l6 6m0-6-6 6";
+            var flask = RoomIcon(SvgIcon($"<path d='M10 4h12m-10 0v7a10 10 0 1 0 8 0V4 {mark}'/>",
+                ordinal == null ? Gold : dropped ? Gain : Muted), $"{title} · {outcome}", 24);
+            flask.Name = "PotionDrop";
+            header.AddChild(WithRoomTip(flask, () => new HoverTip(TipTitle([title]),
+                ordinal is long n ? Comparison("Check {0} · {1}", Number(n), outcome) : outcome)));
+        }
+    }
+
     private static bool IsCollectedGold(JsonObject offer) =>
         offer["items"] is JsonArray { Count: 1 } items && (string?)items[0]?["type"] == "gold" &&
         RunComparisonOffer.ForItem(offer, 0).Taken;

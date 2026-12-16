@@ -55,6 +55,8 @@ The header stays visible as you scroll. Back or Escape dismisses pinned rooms be
 
 Hover a relic or potion to see its original pool and position within its rarity. Rewards, shops and Courier restocks have separate pools. Potions created by Alchemize, Entropic Brew and Delicate Frond share another pool. A relic can come from another pool when its own pool has no eligible relic of that rarity. The number starts at 1 and can differ from the order you saw the items in. Missing positions stay unnumbered.
 
+Hover the flask beside the combat turn count for the potion drop check. A check mark means a drop, a cross means a miss, and a plus means a guaranteed drop. Misses count toward the next check. Guaranteed drops do not. The potion itself has a separate draw number. No flask means no check was recorded.
+
 Hover gold gained or an unclaimed gold reward to see the base amount and reward number. Normal fights and elites count random gold rewards separately across acts. Fixed amounts have no number. Other gains and bonuses can change the floor total. If you collected a reward but gained no gold, hover the starting gold total.
 
 A chest’s gold and relic show the same chest number. Empty chests do not count. The relic also keeps its own position in the relic pool.
