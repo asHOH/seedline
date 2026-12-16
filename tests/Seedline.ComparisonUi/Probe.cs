@@ -269,7 +269,8 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            var olderFixture = scenario is "solo-unmatched" or "large-profile" or "back-layout" && ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
+            var olderFixture = scenario is "solo-unmatched" or "large-profile" or "back-layout" or "localized" &&
+                ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
             if (olderFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "hp-trend")
             {
                 Check(!replay.Visible, "older histories remain inspectable without enabling cross-build replay");
@@ -622,7 +623,7 @@ public static partial class Probe
                 Check(Has("NoSL") && Has("SL 1"), "Chinese selectors preserve SL notation");
                 var partner = picks.Single(p => p.Name == "RightRun");
                 bool Has(string value) => Descendants(screen).OfType<Label>().Any(l => l.Text == value && l.IsVisibleInTree());
-                Check(Has(Local("", "同种对比", "同種對比")) && Has(Local("", "遗物", "遺物")) &&
+                Check(Has(Local("", "对比", "對比")) && Has(Local("", "遗物", "遺物")) &&
                     Has(Local("", "牌组", "牌組")) && Has(Local("", "胜利", "勝利")), "Chinese comparison and inventory headings");
                 var relicLabel = Descendants(screen).OfType<Label>().First(l => l.Text == Local("", "遗物", "遺物"));
                 var chineseFont = relicLabel.GetThemeFont("font");
@@ -633,7 +634,7 @@ public static partial class Probe
                 Check(single.AccessibilityName == Local("", "单局查看", "單局查看"), "localized single-run entry");
                 await Screenshot("chinese-selector");
                 single.EmitSignal(Button.SignalName.Pressed); await WaitForComparison(screen);
-                Check(partner.Selected == -1 && Has(Local("", "对局详情", "對局詳情")), "Chinese single-run inspection");
+                Check(partner.Selected == -1 && Has(Local("", "细看", "細看")), "Chinese single-run inspection");
                 var combat = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_1_1");
                 Move(combat.GetGlobalRect().GetCenter()); await Delay(.5);
                 Check(Descendants(Tree.Root).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text.EndsWith(" 回合")), "Chinese combat turn count");
