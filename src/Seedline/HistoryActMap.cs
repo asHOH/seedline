@@ -278,7 +278,7 @@ internal sealed partial class RunComparisonScreen
         {
             var h = run.History;
             if (string.IsNullOrEmpty(h.Seed) ||
-                h.BuildId != ModEntry.GameBuild.Split('/')[0] || h.Modifiers.Any(m => !RunScope.Supports(m.Id)) ||
+                h.BuildId != ModEntry.GameBuild.Split('/')[0] || !h.Modifiers.All(RunModifiers.SupportsHistory) ||
                 RunComparisonData.BuildFromRecords(run.Records).ConflictsWith(new(ModEntry.GameBuild, true, false))) return null;
             if (RunComparisonData.GoldenCompassAct(run.Json) == act) return new GoldenPathActMap(NullRunState.Instance);
             var spoils = RunComparisonData.UsesSpoilsMap(run.Json, act);

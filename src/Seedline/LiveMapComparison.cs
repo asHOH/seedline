@@ -269,7 +269,7 @@ internal sealed partial class LiveMapComparison : Control
     {
         var live = RunCheckpoints.Require(run);
         var records = live.Comparison.Records;
-        var mods = run.Modifiers.Select(m => m.ToSerializable()).ToList();
+        var mods = RunModifiers.Settings(run.Modifiers.Select(m => m.ToSerializable()).ToList());
         return new RunComparisonData.Setup(true, 1, run.Players[0].Character.Id.ToString(), run.Rng.StringSeed, true,
             run.AscensionLevel, RunComparisonData.BuildFromRecords(records),
             JsonSerializer.SerializeToNode(mods, JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());

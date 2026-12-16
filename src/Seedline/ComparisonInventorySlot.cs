@@ -129,7 +129,7 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
     {
         var state = copy.Value;
         var model = SaveUtil.CardOrDeprecated(ModelId.Deserialize((string)state["id"]!));
-        if (model.Id.Entry is "DINGY_DAGGER" or "MAD_SCIENCE")
+        if (model.Id.Entry is "DINGY_DAGGER" or "MAD_SCIENCE" || HistoryCards.NeedsBinding(model))
         {
             model = run.Card(copy);
             return new(model, model.Title, model.CurrentUpgradeLevel, model.Enchantment?.Icon);

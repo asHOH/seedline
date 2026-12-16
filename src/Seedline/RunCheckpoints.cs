@@ -313,7 +313,7 @@ internal static class RunCheckpoints
     {
         CheckScope(run.GameMode, run.Players.Count);
         // Mods may carry save-only data in serialized modifiers and consume it during reconstruction.
-        if (run.Modifiers.Any(m => !RunScope.Supports(m.Id)))
+        if (run.Modifiers.Any(m => !RunModifiers.SupportsLive(m)))
             throw new InvalidDataException("Unsupported modifiers were added to an active Seedline run.");
     }
 

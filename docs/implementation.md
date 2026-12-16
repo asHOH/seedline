@@ -81,6 +81,17 @@ Support current-schema run/player `RunSavedData` slots only (no model-attached d
 - Envelope presence must match activation (including empty envelopes); validate live slot values before setup since retained JSON can hide failed imports.
 - Write captured bytes before RitsuLib's injection context, and reattach the selected payload after its primary reread.
 
+### Auto-Anthonyology
+
+[AutoAnthonyBridge](../src/Seedline/Compatibility/AutoAnthonyBridge.cs) targets 0.3.190. [RunModifiers](../src/Seedline/Compatibility/RunModifiers.cs) distinguishes a live modifier instance from the settings used by history. Keep the normal save eligibility rules unchanged.
+
+- Admit balance adjustments on new single-player runs and restores with a Seedline checkpoint. Earlier inactive runs remain inactive.
+- Keep Auto-Anthonyology's adjustment planning and reward replacement rolls intact. Transfer the original occurrence and offer to successful replacements. For Pandora's Box, defer the mod's targets to the same batch as vanilla, excluding temporary Deprecated Cards with no legal replacement.
+- Ignore the pool snapshot and compare only the presence of balance adjustments. Preserve both payloads in the original save and history. Play again restores the switch without copying changes from the previous deck or modifying the user's settings.
+- Use the mod's native history reader for the final deck. Its snapshot omits skipped and removed cards, so capture individual definitions in comparison records and bind them only while reconstructing that card.
+
+Build `tests/Seedline.Checks` in Release, then run `./scripts/check-game.ps1 -GameDir $game -AutoAnthonyDir $anthony` with the packaged mod directory. Repeat with `-AutoAnthonyFirst`.
+
 ### Rewind
 
 [RewindBridge](../src/Seedline/Compatibility/RewindBridge.cs) installs only when Seedline is active and Rewind 0.26.21 has loaded. Keep version-specific reflection and patch registration here. No extra DLL, save fields or packet changes are required.

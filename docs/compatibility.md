@@ -12,6 +12,7 @@ With [modded characters](implementation.md#modded-characters), rewards, shops, c
 
 ### StS2 v0.115.0
 
+- [Auto-Anthonyology (东尼算法)](https://steamcommunity.com/sharedfiles/filedetails/?id=3786611028) 0.3.190 — fully compatible in either load order, including **Replace Starting Cards** and **Biweekly (?) Balance Adjustments**. Auto-Anthonyology controls its own randomness, so its adjustments and reward replacements can differ between runs. Pandora's Box leaves temporary Deprecated Cards alone. Keep Auto-Anthonyology on the same version throughout a run. Older balance runs that started without Seedline remain inactive.
 - [Rewind (皮皮倒带)](https://steamcommunity.com/sharedfiles/filedetails/?id=3747557762) 0.26.21
 - [Spirebird Stats](https://spirebird.com/archive.html#mod) 1.3.0
 
@@ -22,7 +23,6 @@ With [modded characters](implementation.md#modded-characters), rewards, shops, c
 
 ### StS2 v0.113.1
 
-- [Auto-Anthonyology (东尼算法)](https://steamcommunity.com/sharedfiles/filedetails/?id=3786611028) — **Biweekly (?) Balance Adjustments** disables Seedline. **Replace Starting Cards** breaks alignment for Pandora's Box.
 - [BaseLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3737335127)
 - [DanmakuSpire (弹幕尖塔)](https://steamcommunity.com/sharedfiles/filedetails/?id=3779807977)
 - [Intent Graph (意图状态机)](https://steamcommunity.com/sharedfiles/filedetails/?id=3747528152)

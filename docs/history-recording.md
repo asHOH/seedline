@@ -58,6 +58,8 @@ Action = {
 
 Omit absent `?` fields; preserve empty arrays; `null` only where shown; 0-based indices (`uint` ≥ 0); vanilla IDs and saved properties. Offer cards omit `floor_added_to_deck`. Offer snapshots omit occurrence metadata, including on cards held by relics (`entry` holds the address).
 
+For generated cards whose IDs can refer to different definitions, a compatibility bridge can add an optional `definition` string to a comparison card snapshot. It preserves the card as seen at that offer or inventory checkpoint. It never changes the playable card or the game's own history fields.
+
 ## Recording invariants
 
 ### Choosing persistent evidence

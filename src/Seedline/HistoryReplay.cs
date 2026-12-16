@@ -14,7 +14,7 @@ namespace Seedline;
 internal static class HistoryReplay
 {
     private static readonly ConditionalWeakTable<Player, object> seeded = new();
-    private static bool launching;
+    internal static bool Launching { get; private set; }
     internal static void MarkSeeded(Player player) => seeded.GetOrCreateValue(player);
     internal static bool HasExplicitSeed(Player player) => seeded.TryGetValue(player, out _);
 
@@ -35,7 +35,7 @@ internal static class HistoryReplay
         !string.IsNullOrWhiteSpace(h.Seed) && RunComparisonData.AscensionGroup(h.Ascension) >= 0 &&
         h.Acts.Count > 0 && h.Acts.All(id => ModelDb.GetByIdOrNull<ActModel>(id) != null) &&
         ModelDb.GetByIdOrNull<CharacterModel>(h.Players[0].Character) != null &&
-        h.Modifiers.All(m => RunScope.Supports(m.Id)) &&
+        h.Modifiers.All(RunModifiers.CanReplay) &&
         !RunComparisonData.BuildFromRecords(RunHistoryLabels.ComparisonRecords(h))
             .ConflictsWith(new(ModEntry.GameBuild, true, false));
 
@@ -43,16 +43,16 @@ internal static class HistoryReplay
 
     internal static async Task Start(RunComparisonScreen.SavedRun source)
     {
-        if (launching || HasCurrentRun) return;
+        if (Launching || HasCurrentRun) return;
         var h = source.History;
-        launching = true;
+        Launching = true;
         var game = NGame.Instance!;
         try
         {
             var player = Player.CreateForNewRun(ModelDb.GetById<CharacterModel>(h.Players[0].Character), SaveManager.Instance.GenerateUnlockStateFromProgress(), 1);
             MarkSeeded(player);
             var acts = h.Acts.Select(ModelDb.GetById<ActModel>).ToList();
-            var modifiers = h.Modifiers.Select(ModifierModel.FromSerializable).ToList();
+            var modifiers = RunModifiers.Settings(h.Modifiers).Select(ModifierModel.FromSerializable).ToList();
             NAudioManager.Instance?.StopMusic();
             SfxCmd.Play(player.Character.CharacterTransitionSfx);
             await game.Transition.FadeOut(.8f, player.Character.CharacterSelectTransitionPath);
@@ -63,6 +63,6 @@ internal static class HistoryReplay
         {
             await game.ReturnToMainMenuWithInternalError(error);
         }
-        finally { launching = false; }
+        finally { Launching = false; }
     }
 }

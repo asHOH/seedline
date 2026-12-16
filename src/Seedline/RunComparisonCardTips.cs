@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -7,8 +6,6 @@ using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
-using MegaCrit.Sts2.Core.Saves;
-using MegaCrit.Sts2.Core.Saves.Runs;
 using static Seedline.NoticeText;
 
 namespace Seedline;
@@ -216,8 +213,7 @@ internal sealed partial class RunComparisonScreen
             return new(title, SourceLine(Comparison("Stolen card offered back")) + "\n" + Comparison(state));
         if ((string?)offer["kind"] == "transform" && item["original"] is { } original)
         {
-            var before = original.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
-            return new(title, SourceLine(source) + "\n" + Comparison("Transformed from {0}", CardModel.FromSerializable(before).Title));
+            return new(title, SourceLine(source) + "\n" + Comparison("Transformed from {0}", HistoryCards.Read(original).Title));
         }
 
         if (draw != null && DrawDescription(offer, card, draw) is { } description)

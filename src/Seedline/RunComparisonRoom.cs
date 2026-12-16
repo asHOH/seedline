@@ -21,6 +21,7 @@ namespace Seedline;
 
 internal sealed class RoomRun
 {
+    internal RunHistory? History { get; private init; }
     internal IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> MapPointHistory { get; }
     internal ulong PlayerId { get; }
     internal int Ascension { get; }
@@ -59,7 +60,8 @@ internal sealed class RoomRun
         isFinished: true,
         win: history.Win,
         defeated: !history.Win && !history.WasAbandoned,
-        finalRunTimeSeconds: (long)history.RunTime);
+        finalRunTimeSeconds: (long)history.RunTime)
+    { History = history };
 
     internal static RoomRun FromLive(RunState run, JsonObject? records) => new(
         run.MapPointHistory,
@@ -137,6 +139,7 @@ internal sealed partial class RunComparisonScreen
     internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight,
         string? sideTitle = null, Control? pinButton = null, bool persistent = false)
     {
+        using var cards = HistoryCards.Enter(run.History);
         var point = run.MapPointHistory[act][index];
         var stats = point.GetEntry(run.PlayerId);
         var floor = run.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1;
@@ -283,7 +286,7 @@ internal sealed partial class RunComparisonScreen
             else DrawOffer(body, offer, player);
         }
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
-        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss);
+        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor));
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X, RoomContentWidth) + 16),
             Math.Min(body.GetCombinedMinimumSize().Y + headerGap, maxHeight - (fixedHeader != null ? firstHeader.GetCombinedMinimumSize().Y : 0)));
@@ -680,13 +683,13 @@ internal sealed partial class RunComparisonScreen
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, string[] combatGrants, bool finalBoss)
+    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, string[] combatGrants, bool finalBoss, HistoryCards.Floor cards)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && RunComparisonOffer.ForItem(o, i).Taken).Select(item => (string?)item!["value"]!["id"])).ToList();
         foreach (var card in stats.CardsGained)
-            if (!taken.Remove(card.Id?.ToString())) body.AddChild(CardReward(card, player, "success", Comparison("Added to deck")));
+            if (!taken.Remove(card.Id?.ToString())) body.AddChild(CardReward(cards.Read(card), player, "success", Comparison("Added to deck")));
         // Do not manufacture offer groups for choices known only from native history.
         var representedSkips = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && !RunComparisonOffer.ForItem(o, i).Taken).Select(item => item!["value"]!)).ToList();
@@ -696,7 +699,7 @@ internal sealed partial class RunComparisonScreen
             var match = representedSkips.FindIndex(c => (string?)c["id"] == choice.Card.Id?.ToString() &&
                 ((int?)c["current_upgrade_level"] ?? 0) == choice.Card.CurrentUpgradeLevel);
             if (match >= 0) representedSkips.RemoveAt(match);
-            else skipped.AddChild(CardReward(choice.Card, player, "skipped", Comparison("Skipped")));
+            else skipped.AddChild(CardReward(cards.Read(choice.Card), player, "skipped", Comparison("Skipped")));
         }
         if (skipped.GetChildCount() > 0)
         {
@@ -748,13 +751,13 @@ internal sealed partial class RunComparisonScreen
         }
         void CardAction(CardModel card, string text, Color color, string detail) =>
             actions.AddChild(WithCardTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail)));
-        foreach (var card in stats.UpgradedCards.Select(SaveUtil.CardOrDeprecated))
+        foreach (var card in stats.UpgradedCards.Select(cards.Model))
             CardAction(card, "↑ " + card.Title, Gain, Comparison("Upgraded"));
-        foreach (var card in stats.DowngradedCards.Select(SaveUtil.CardOrDeprecated))
+        foreach (var card in stats.DowngradedCards.Select(cards.Model))
             CardAction(card, "↓ " + card.Title, Loss, Comparison("Downgraded"));
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
-                actions.AddChild(RemovedCard(CardModel.FromSerializable(card), player));
+                actions.AddChild(RemovedCard(cards.Read(card), player));
         if (stats.CardsTransformed.Count > 0)
         {
             const int gap = 20;
@@ -764,8 +767,8 @@ internal sealed partial class RunComparisonScreen
             var maxWidth = (RoomContentWidth - gap * (changes.Columns - 1)) / changes.Columns;
             foreach (var change in stats.CardsTransformed)
             {
-                var before = CardModel.FromSerializable(change.OriginalCard).Title;
-                var after = CardModel.FromSerializable(change.FinalCard);
+                var before = cards.Read(change.OriginalCard).Title;
+                var after = cards.Read(change.FinalCard);
                 var label = Text($"{before} → {after.Title}", 20, Muted);
                 if (label.GetCombinedMinimumSize().X > maxWidth)
                 {
@@ -778,7 +781,7 @@ internal sealed partial class RunComparisonScreen
         }
         foreach (var change in stats.CardsEnchanted)
         {
-            var card = CardModel.FromSerializable(change.Card);
+            var card = cards.Read(change.Card);
             var enchantment = SaveUtil.EnchantmentOrDeprecated(change.Enchantment).Title.GetFormattedText();
             CardAction(card, $"{card.Title} · {enchantment}", Blue, Comparison("Enchanted with {0}", enchantment));
         }
@@ -920,9 +923,8 @@ internal sealed partial class RunComparisonScreen
         return frame;
     }
 
-    private static Control CardReward(SerializableCard saved, Player player, string state, string hint)
+    private static Control CardReward(CardModel card, Player player, string state, string hint)
     {
-        var card = CardModel.FromSerializable(saved);
         return WithCardTip(RewardFrame(card, player, state, hint), () =>
             new HoverTip(CardNames([card.Title]), SourceLine(null) + "\n" + Comparison(state)), RunComparisonOffer.Acquired(state));
     }
@@ -1026,7 +1028,7 @@ internal sealed partial class RunComparisonScreen
         string title;
         if (type == "card" || type == "removal" && value != null)
         {
-            var model = CardModel.FromSerializable(value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!);
+            var model = HistoryCards.Read(value!);
             title = model.Title;
             if (type == "card")
             {

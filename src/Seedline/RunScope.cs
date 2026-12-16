@@ -19,7 +19,7 @@ internal static class RunScope
     internal static bool Bypasses(GameMode mode) => mode is GameMode.Blitz or GameMode.Daily;
     internal static bool Bypasses(IRunState? run) => run != null &&
         (Bypasses(run.GameMode) || multiplayer.TryGetValue(run, out _) ||
-         run.Players.Count == 1 && SeededRunOptOut.IsMarked(run.Players[0]) || run.Modifiers.Any(m => !Supports(m.Id)));
+         run.Players.Count == 1 && SeededRunOptOut.IsMarked(run.Players[0]) || run.Modifiers.Any(m => !RunModifiers.SupportsLive(m)));
     // Captured checkpoints may contain save-only carriers consumed before live run setup.
     internal static bool Bypasses(SerializableRun save) => Bypasses(save.GameMode) || SeededRunOptOut.IsMarked(save) ||
         RunCheckpoints.Find(save) == null && save.Modifiers.Any(m => !Supports(m.Id));

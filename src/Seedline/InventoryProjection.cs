@@ -4,9 +4,12 @@ namespace Seedline;
 
 internal static class InventoryProjection
 {
+    internal static Action<JsonObject>? CaptureCard { private get; set; }
+
     // Only call on detached serialized inventory items. Cards held by relics have occurrence metadata too.
     internal static JsonObject Clean(JsonObject item)
     {
+        CaptureCard?.Invoke(item);
         if (item["enchantment"] is JsonObject enchantment) Clean(enchantment);
         if (item["props"] is not JsonObject props) return item;
         if (props["cards"] is JsonArray cards)

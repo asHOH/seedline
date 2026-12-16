@@ -79,7 +79,9 @@ internal sealed partial class RunComparisonScreen
             if (cardModels.TryGetValue(copy.Value, out var model)) return model;
             var saved = copy.FinalIndex is int i ? (finalDeck ??= history.Players[0].Deck.ToArray())[i]
                 : copy.Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
-            model = CardModel.FromSerializable(saved);
+            var state = copy.Lost is int floor ? HistoryCards.Find(Room, floor, saved.Id) : copy.Value;
+            using (HistoryCards.Enter(history, state))
+                model = CardModel.FromSerializable(saved);
             model.Owner = InventoryOwner;
             return cardModels[copy.Value] = model;
         }
@@ -114,7 +116,7 @@ internal sealed partial class RunComparisonScreen
         }
         internal RunComparisonData.Setup Setup => new(RunHistoryLabels.IsSeedline(history), history.Players.Count,
             history.Players[0].Character.ToString(), history.Seed, SupportsMode(history.GameMode), history.Ascension, RunComparisonData.BuildFromRecords(Records),
-            JsonSerializer.SerializeToNode(history.Modifiers, JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
+            JsonSerializer.SerializeToNode(RunModifiers.Settings(history.Modifiers), JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
 
         private Dictionary<int, CheckpointInventory>? entries;
         internal CheckpointInventory? Entry(int? floor)
@@ -485,7 +487,8 @@ internal sealed partial class RunComparisonScreen
         if (b == null || a.History.GameMode == b.History.GameMode) shared.AddChild(Text(Comparison(a.History.GameMode.ToString()), 21, Muted));
         if (b != null && RunComparisonData.MismatchedRecordVersions(a.Records, b.Records) is { } versions) shared.AddChild(Text(Comparison("Seedline version mismatch ({0})", versions), 21, Gold));
         if (unverifiedBuild) shared.AddChild(Text(Comparison("Game build unverified"), 21, Gold));
-        if (a.History.Modifiers.Count > 0) shared.AddChild(Text(string.Join(", ", a.History.Modifiers.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : Comparison("Unknown modifier"))), 21, Muted));
+        var settings = RunModifiers.Settings(a.History.Modifiers);
+        if (settings.Count > 0) shared.AddChild(Text(string.Join(", ", settings.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : Comparison("Unknown modifier"))), 21, Muted));
         yield return null;
         var leftJson = a.Json;
         yield return null;

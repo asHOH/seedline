@@ -4,6 +4,8 @@ param(
     [switch]$RitsuFirst,
     [string]$RewindDir,
     [switch]$RewindFirst,
+    [string]$AutoAnthonyDir,
+    [switch]$AutoAnthonyFirst,
     [switch]$Prewarm,
     [ValidateSet('Before', 'After', 'Disabled')][string]$DeactivationOrder,
     [ValidateSet('HextechRunes', 'CardAscension')][string]$DeactivationMod = 'HextechRunes',
@@ -14,7 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
-$suite = if ($RewindDir) { 'rewind' } elseif ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } elseif ($Prewarm) { 'prewarm' } else { 'standalone' }
+$suite = if ($AutoAnthonyDir) { 'autoanthony' } elseif ($RewindDir) { 'rewind' } elseif ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } elseif ($Prewarm) { 'prewarm' } else { 'standalone' }
 $hostDir = Join-Path $repo ".cache/$suite-host"
 $runDir = Join-Path $repo (".cache/$suite-checks/" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
@@ -23,6 +25,9 @@ New-Item -ItemType Directory -Path $settingsDir -Force | Out-Null
 $modOrder = if ($RitsuFirst) { @('STS2-RitsuLib', 'Seedline', 'Seedline.Checks') } else { @('Seedline', 'STS2-RitsuLib', 'Seedline.Checks') }
 if ($DeactivationOrder) {
     $modOrder = if ($DeactivationOrder -eq 'Before') { @($DeactivationMod, 'Seedline', 'Seedline.Checks') } else { @('Seedline', $DeactivationMod, 'Seedline.Checks') }
+}
+if ($AutoAnthonyDir) {
+    $modOrder = if ($AutoAnthonyFirst) { @('AutoAnthony', 'Seedline', 'Seedline.Checks') } else { @('Seedline', 'AutoAnthony', 'Seedline.Checks') }
 }
 if ($RewindDir) {
     $modOrder = @($modOrder | ForEach-Object {
@@ -67,6 +72,9 @@ foreach ($name in $testMods) {
 if ($RewindDir) {
     Copy-Item -LiteralPath $RewindDir -Destination (Join-Path $hostMods 'Rewind') -Recurse -Force
 }
+if ($AutoAnthonyDir) {
+    Copy-Item -LiteralPath $AutoAnthonyDir -Destination (Join-Path $hostMods 'AutoAnthony') -Recurse -Force
+}
 foreach ($dependency in $DependencyDirs) {
     Copy-Item -LiteralPath $dependency -Destination $hostMods -Recurse -Force
 }
@@ -106,6 +114,7 @@ $start.Environment['LOCALAPPDATA'] = $runDir
 $start.Environment['SEEDLINE_CHECK_ROOT'] = $runDir
 if ($Prewarm) { $start.Environment['DOTNET_TieredCompilation'] = '0' }
 $start.Environment['SEEDLINE_REWIND_CHECKS'] = if ($RewindDir) { if ($RewindFirst) { 'first' } else { 'last' } } else { '' }
+$start.Environment['SEEDLINE_ANTHONY_CHECKS'] = if ($AutoAnthonyDir) { if ($AutoAnthonyFirst) { 'first' } else { 'last' } } else { '' }
 $start.Environment['SEEDLINE_RITSU_CHECKS'] = if ($RitsuLibDir) { '1' } else { '0' }
 $start.Environment['SEEDLINE_RITSU_VERSION'] = if ($RitsuLibDir) { $manifest.version } else { '' }
 $start.Environment['SEEDLINE_RITSU_FIRST'] = if ($RitsuFirst) { '1' } else { '0' }
