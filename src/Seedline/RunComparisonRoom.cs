@@ -322,10 +322,15 @@ internal sealed partial class RunComparisonScreen
         var prior = points.Take(index);
         var lines = new List<string>();
         // Golden Compass forces the whole act. Lantern Key forces just War Historian Repy.
-        static bool Rolled(MapPointHistoryEntry p) => p.MapPointType == MapPointType.Unknown &&
-            p.Rooms.FirstOrDefault() is { } room && room.ModelId?.Entry != "WAR_HISTORIAN_REPY";
+        static bool IsRepy(MapPointHistoryEntry p) => p.Rooms[0].ModelId?.Entry == "WAR_HISTORIAN_REPY";
+        static bool Rolled(MapPointHistoryEntry p) => p.MapPointType == MapPointType.Unknown && p.Rooms.Count > 0 && !IsRepy(p);
+        static bool OrdinaryEvent(MapPointHistoryEntry p) => p.MapPointType != MapPointType.Ancient &&
+            p.Rooms.FirstOrDefault()?.RoomType == RoomType.Event && !IsRepy(p);
         if (Rolled(point) && !points[0].GetEntry(run.PlayerId).RelicChoices.Any(c => c.wasPicked && c.choice.Entry == "GOLDEN_COMPASS"))
             lines.Add(Comparison("? roll {0}", Number(prior.Count(Rolled))));
+
+        if (OrdinaryEvent(point))
+            lines.Add(Comparison("Ordinary event {0}", Number(prior.Count(OrdinaryEvent))));
 
         // Only the first room consumes an ordinary encounter. Event battles are subrooms.
         var type = point.Rooms[0].RoomType;

@@ -60,6 +60,8 @@ Hover the room icon or name to see the fight number within the act. Normal fight
 
 On a `?` node, the same tip shows which room-type roll in the act led to this room. Events forced by Golden Compass or Lantern Key use no roll.
 
+Ordinary events have a separate count within each act. Golden Compass still draws an ordinary event. Ancients and Lantern Key’s War Historian Repy do not count.
+
 ### Reward positions
 
 Hover the three initial shop potions for one tip with their names and the shop number. The shop-exclusive relic also uses the shop number. Other shop relics can shift independently, for example when Wongos offers a Rare.

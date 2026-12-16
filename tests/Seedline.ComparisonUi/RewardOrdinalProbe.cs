@@ -63,7 +63,7 @@ public static partial class Probe
         {
             "permanent-ordinals" => "ORDINAL52976",
             "compass-ordinals" => "BOOTSCOMPASS197",
-            "unknown-ordinals" or "fight-ordinals" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
+            "unknown-ordinals" or "event-ordinals" or "fight-ordinals" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
             "transform-ordinals" => "LEAFDRAW31",
             _ => "CANDYGEM2330"
         };
@@ -76,7 +76,15 @@ public static partial class Probe
         }
         if (scenario == "compass-ordinals")
         {
-            Check((await Room(1, 2, "compass-event")).FindChild("RoomPosition", true, false) == null, "Golden Compass skips the room roll");
+            await Position(1, 2, "compass-event", Comparison("Ordinary event {0}", 1));
+            return;
+        }
+        if (scenario == "event-ordinals")
+        {
+            Check((await Room(0, 0, "event-ancient")).FindChild("RoomPosition", true, false) == null, "Ancients have no event number");
+            await Position(0, 2, "event-first", Comparison("? roll {0}", 1), Comparison("Ordinary event {0}", 1));
+            await Position(1, 12, "event-second", Comparison("? roll {0}", 3), Comparison("Ordinary event {0}", 2));
+            await Position(2, 8, "event-third", Comparison("? roll {0}", 4), Comparison("Ordinary event {0}", 3));
             return;
         }
         if (scenario == "unknown-ordinals")
