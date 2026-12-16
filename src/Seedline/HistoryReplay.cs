@@ -1,9 +1,11 @@
 using System.Runtime.CompilerServices;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Audio;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 
@@ -51,6 +53,8 @@ internal static class HistoryReplay
             MarkSeeded(player);
             var acts = h.Acts.Select(ModelDb.GetById<ActModel>).ToList();
             var modifiers = h.Modifiers.Select(ModifierModel.FromSerializable).ToList();
+            NAudioManager.Instance?.StopMusic();
+            SfxCmd.Play(player.Character.CharacterTransitionSfx);
             await game.Transition.FadeOut(.8f, player.Character.CharacterSelectTransitionPath);
             var run = await game.StartNewSingleplayerRun(player, true, acts, modifiers, h.Seed, h.GameMode, isCustomGame: true, h.Ascension);
             if (RunComparisonScreen.CanCompare(h)) LiveMapComparison.SelectReplay(run, source);
