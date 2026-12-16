@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.GameActions;
@@ -7,6 +8,7 @@ using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Multiplayer.Replay;
 using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 
@@ -28,6 +30,9 @@ public static partial class Checks
             prefix: new HarmonyMethod(typeof(Checks), nameof(SkipRewindStatsWrite)));
 
         var run = StartGoldRun(seed: "REWINDPROBE");
+        object prefs = JsonSerializationUtility.FromJson<PrefsSave>(JsonSerializationUtility.ToJson(new PrefsSave()));
+        Assert(prefs is ReadSaveResult<PrefsSave> { Success: true, SaveData: not null },
+            "the shared JSON reader still restores unrelated save types");
         var manager = RunManager.Instance;
         await manager.GenerateMap();
         run.AddVisitedMapCoord(run.Map.StartingMapPoint.coord);
@@ -36,14 +41,37 @@ public static partial class Checks
         var state = RunCheckpoints.Require(run);
         state.Random.Advance(address);
         await SaveManager.Instance.SaveRun(null, saveProgress: false);
+        run.AppendToMapPointHistory(MapPointType.Monster, RoomType.Monster, null);
+        run.AddVisitedMapCoord(run.Map.GetPointsInRow(2).First(p => p.PointType == MapPointType.Monster).coord);
         state.Random.Advance(address);
         await SaveManager.Instance.SaveRun(null, saveProgress: false);
 
         var maps = AccessTools.TypeByName("Rewind.Threading.StatelessTask");
-        var entries = ((IEnumerable)AccessTools.Method(maps, "ExecuteStaticPublisher").Invoke(null, null)!).Cast<object>().ToArray();
+        var first = ((IEnumerable)AccessTools.Method(maps, "ExecuteStaticPublisher").Invoke(null, null)!).Cast<object>()
+            .Single(e => GameModels.Property<int>(e, "Sequence") == 1);
         var load = AccessTools.Method(maps, "ParseTask");
         var mode = AccessTools.Field(load.GetParameters()[1].ParameterType, "_FunctionCreator").GetValue(null);
-        await ((Task)load.Invoke(null, [entries.Last(), mode])!).WaitAsync(TimeSpan.FromSeconds(30));
+        Task LoadFirst() => ((Task)load.Invoke(null, [first, mode])!).WaitAsync(TimeSpan.FromSeconds(30));
+        var path = Directory.GetFiles(root, "checkpoint_0001.save", SearchOption.AllDirectories).Single();
+        var original = File.ReadAllText(path);
+        var primary = Directory.GetFiles(root, "current_run.save", SearchOption.AllDirectories).Single();
+        var before = File.ReadAllBytes(primary);
+        var legacy = JsonNode.Parse(original)!.AsObject();
+        legacy.Remove("seedline");
+        var foreign = JsonNode.Parse(original)!.AsObject();
+        foreign["seedline"]!["run_id"] = Guid.NewGuid();
+        foreach (var invalid in new[] { legacy, foreign })
+        {
+            var json = invalid.ToJsonString();
+            Assert(JsonSerializationUtility.FromJson<SerializableRun>(json).Success,
+                "unrelated JSON reads still accept the fixture outside Rewind");
+            File.WriteAllText(path, json);
+            await LoadFirst();
+            Assert(manager.DebugOnlyGetState() == run && before.SequenceEqual(File.ReadAllBytes(primary)),
+                "F9 rejects a missing or foreign Seedline checkpoint before overwriting the active save");
+        }
+        File.WriteAllText(path, original);
+        await LoadFirst();
 
         var turns = AccessTools.TypeByName("Rewind.Scripts.TurnRewindManager");
         T Status<T>(string name) => (T)AccessTools.Property(turns, name).GetValue(null)!;
@@ -63,6 +91,25 @@ public static partial class Checks
 
         await WaitFor(() => Status<bool>("CanRewind"), "first turn");
         Assert(Matches(RunCheckpoints.Require(Active())) && DiskMatches(), "F9 restores the earlier checkpoint in memory and on disk");
+
+        var redo = AccessTools.Method(maps, "DecodeTask");
+        Task Redo() => ((Task)redo.Invoke(null, [mode])!).WaitAsync(TimeSpan.FromSeconds(30));
+        var later = Directory.GetFiles(root, "checkpoint_0002.save", SearchOption.AllDirectories).Single();
+        var laterJson = File.ReadAllText(later);
+        var firstRoom = Active();
+        before = File.ReadAllBytes(primary);
+        File.WriteAllText(later, legacy.ToJsonString());
+        await Redo();
+        Assert(Active() == firstRoom && before.SequenceEqual(File.ReadAllBytes(primary)),
+            "redo rejects a missing checkpoint before changing the session or primary");
+        File.WriteAllText(later, laterJson);
+        await Redo();
+        Assert(RunCheckpoints.Require(Active()).Random.Position(address) == 2 &&
+            RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Random.Position(address) == 2,
+            "room redo recovers the later checkpoint");
+        await LoadFirst();
+        await WaitFor(() => Status<bool>("CanRewind"), "combat after redo");
+        Assert(Matches(RunCheckpoints.Require(Active())) && DiskMatches(), "F9 remains usable after redo");
 
         var stats = AccessTools.TypeByName("Rewind.Scripts.RunStatsTracker");
         int Undos() => (int)AccessTools.Property(stats, "UndoCountThisRun").GetValue(null)!;
@@ -133,5 +180,18 @@ public static partial class Checks
         await WaitFor(() => !Status<bool>("IsReplaying"), "death rewind");
         Assert(Active() != lost && EnemyHp() == branchEnemyHp && Hand() == branchHand && !Active().Players[0].Creature.IsDead &&
             Matches(RunCheckpoints.Require(Active())) && DiskMatches(), "death-screen rewind restores the surviving branch");
+
+        JsonNode History() => JsonNode.Parse(File.ReadAllText(Directory.GetFiles(root, "*.run", SearchOption.AllDirectories).Single()))!;
+        bool HasTurns(JsonNode history, int count) =>
+            history["map_point_history"]![0]![0]!["rooms"]![0]!["turns_taken"]!.GetValue<int>() == count &&
+            history["seedline_comparison"]!["combat_hp_loss"]!.AsArray().Single()!["turns"]!.AsArray().Count == count;
+        Assert(HasTurns(History(), 2), "the game and Seedline recorded the original defeat on turn two");
+        AccessTools.Method(turns, "ExecuteRewindToTurn").Invoke(null, [1]);
+        await WaitFor(() => !Status<bool>("IsReplaying"), "earlier turn after recovery");
+        await CreatureCmd.Kill(Active().Players[0].Creature, force: true);
+        await WaitFor(() => NOverlayStack.Instance?.Peek() is NGameOverScreen, "second defeat");
+        var final = History();
+        Assert(HasTurns(final, 1) && final["seedline_comparison"]!["run_id"]!.GetValue<Guid>() == state.RunId,
+            "ending the recovered run replaces the earlier defeat in the same Seedline history");
     }
 }
