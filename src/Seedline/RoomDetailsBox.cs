@@ -11,6 +11,7 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
     private bool moved;
     private bool? onRight;
     internal bool IsGrabbed => grabOffset.HasValue;
+    internal const string InventoryRelic = "inventory_relic";
 
     public RoomDetailsBox() => AddThemeConstantOverride("separation", 12);
 
@@ -35,17 +36,19 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
         GlobalPosition = position.Clamp(margin, (GetViewportRect().Size - Size - margin).Max(margin));
     }
 
-    internal void AddPanel(Control panel)
+    internal void AddPanel(Control panel, Action<Control, string>? bindRelic = null)
     {
         AddChild(panel);
-        ConnectSurface(panel);
+        ConnectSurface(panel, bindRelic);
     }
 
-    private void ConnectSurface(Control surface)
+    private void ConnectSurface(Control surface, Action<Control, string>? bindRelic)
     {
         if (surface is BaseButton or ScrollBar or NClickableControl) return;
+        if (bindRelic != null && surface is PanelContainer && surface.HasMeta(InventoryRelic))
+            bindRelic(surface, surface.GetMeta(InventoryRelic).AsString());
         surface.GuiInput += input => HandleDrag(surface, input);
-        foreach (var child in surface.GetChildren().OfType<Control>()) ConnectSurface(child);
+        foreach (var child in surface.GetChildren().OfType<Control>()) ConnectSurface(child, bindRelic);
     }
 
     private void HandleDrag(Control surface, InputEvent input)

@@ -43,7 +43,9 @@ Select a floor or pin the rooms you want to compare, then choose **Export diagno
 
 ## Room inspection
 
-Hover a route node for a preview. Right-click to pin or unpin its details below the route. A shared node pins both rooms together unless one side is already pinned, in which case it fills the empty side. Use the pin or close button on either panel to change just that side. Pinning another room on the same side replaces it.
+Hover a route node for a preview. Hover a relic gained or lost in the room to highlight it in that run’s displayed inventory. Skipped relics and unbought stock do not highlight anything.
+
+Right-click to pin or unpin room details below the route. A shared node pins both rooms together unless one side is already pinned, in which case it fills the empty side. Use the pin or close button on either panel to change just that side. Pinning another room on the same side replaces it.
 
 With one room pinned, hover or click another node to preview it beside the pin. A shared node shows the other run's room. The preview stays available for inspection until you choose another room or change the pins. With both rooms pinned, hovering only highlights matches.
 

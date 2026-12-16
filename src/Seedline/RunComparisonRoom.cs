@@ -31,6 +31,7 @@ internal sealed class RoomRun
     internal bool Defeated { get; }
     internal long? FinalRunTimeSeconds { get; }
     internal int TotalFloors => MapPointHistory.Sum(a => a.Count);
+    internal int Floor(int act, int point) => MapPointHistory.Take(act).Sum(a => a.Count) + point + 1;
 
     private RoomRun(
         IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> mapPointHistory,
@@ -142,7 +143,7 @@ internal sealed partial class RunComparisonScreen
         using var cards = HistoryCards.Enter(run.History);
         var point = run.MapPointHistory[act][index];
         var stats = point.GetEntry(run.PlayerId);
-        var floor = run.MapPointHistory.Take(act).Sum(p => p.Count) + index + 1;
+        var floor = run.Floor(act, index);
         var records = run.Records;
         var offers = RunComparisonOffer.AtPoint(records, act, index);
         var shop = offers.Any(RunComparisonOffer.IsStock);
@@ -690,7 +691,9 @@ internal sealed partial class RunComparisonScreen
                 var texture = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Icon : SaveUtil.PotionOrDeprecated(choice.choice).Image;
                 var title = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Title : SaveUtil.PotionOrDeprecated(choice.choice).Title;
                 var outcome = choice.wasPicked ? "success" : "skipped";
-                row.AddChild(Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {Comparison(outcome)}", reward: true));
+                var frame = Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {Comparison(outcome)}", reward: true);
+                if (type == "relic" && choice.wasPicked) frame.SetMeta(RoomDetailsBox.InventoryRelic, choice.choice.ToString());
+                row.AddChild(frame);
             }
         }
         row.Visible = row.GetChildCount() != 0;
@@ -762,7 +765,9 @@ internal sealed partial class RunComparisonScreen
         {
             if (exchanged.Remove(id.ToString())) continue;
             var relic = SaveUtil.RelicOrDeprecated(id);
-            Removed(Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", Comparison("removed")));
+            var frame = Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", Comparison("removed"));
+            frame.SetMeta(RoomDetailsBox.InventoryRelic, id.ToString());
+            Removed(frame);
         }
         void CardAction(CardModel card, string text, Color color, string detail) =>
             actions.AddChild(WithRoomTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail)));
@@ -890,10 +895,16 @@ internal sealed partial class RunComparisonScreen
             row.Name = $"RelicExchange{i}";
             row.AddChild(ChoiceMark(outcome.State == "unresolved" ? null : outcome.Taken));
             var original = RelicIcon(item["original"]!);
-            row.AddChild(outcome.Taken ? Trashed(original, original.AccessibilityName) : Marked(original, "offered", original.AccessibilityName));
+            var payment = outcome.Taken ? Trashed(original, original.AccessibilityName) : Marked(original, "offered", original.AccessibilityName);
+            row.AddChild(payment);
             row.AddChild(Text("→", 20, Muted));
             var reward = RelicIcon(item["value"]!);
             var replacement = Marked(reward, outcome.State, reward.AccessibilityName);
+            if (outcome.Taken)
+            {
+                payment.SetMeta(RoomDetailsBox.InventoryRelic, (string)item["original"]!["id"]!);
+                replacement.SetMeta(RoomDetailsBox.InventoryRelic, (string)item["value"]!["id"]!);
+            }
             BindItemTip(replacement, item, reward.AccessibilityName, outcome.Taken);
             row.AddChild(replacement);
             body.AddChild(row);
@@ -1044,6 +1055,7 @@ internal sealed partial class RunComparisonScreen
         var outcome = RunComparisonOffer.ForItem(offer, index);
         Control visual;
         string title;
+        ModelId? relicId = null;
         if (type == "card" || type == "removal" && value != null)
         {
             var model = HistoryCards.Read(value!);
@@ -1060,6 +1072,7 @@ internal sealed partial class RunComparisonScreen
         {
             var relic = RelicModel.FromSerializable((type == "option" ? value!["relic"] : value).Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
             title = relic.Title.GetFormattedText();
+            relicId = relic.Id;
             visual = RoomIcon(relic.Icon, title, RewardIconSize);
         }
         else if (type == "potion")
@@ -1077,6 +1090,7 @@ internal sealed partial class RunComparisonScreen
         var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
             reward: reward);
         if (type == "gold") BindGoldTip(marked, [offer]);
+        if (relicId != null && outcome.Taken) marked.SetMeta(RoomDetailsBox.InventoryRelic, relicId.ToString());
         if (potionRow != null) potionRow.Add(new(title, outcome.Taken));
         else if (reward || type is "relic" or "potion")
             BindItemTip(marked, item, title, outcome.Taken, (string?)offer["address"], drop);

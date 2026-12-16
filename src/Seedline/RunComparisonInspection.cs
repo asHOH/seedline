@@ -39,10 +39,9 @@ internal sealed partial class RunComparisonScreen
         var visit = visits.Length == 1 ? visits[0] : visits[1 - reference.Side];
         if (visit == reference || visit == preview?.Visit) return;
         ClearPreview();
-        var panel = InspectionPanel(visit, InspectionHeight, false);
+        var panel = AddInspectionPanel(pinnedBox, visit, InspectionHeight, false);
         panel.Name = "RoomPreview";
         preview = new(visit, panel);
-        pinnedBox.AddPanel(panel);
         if (reference.Side == 1) pinnedBox.MoveChild(panel, 0);
         PlacePins();
     }
@@ -83,9 +82,8 @@ internal sealed partial class RunComparisonScreen
                 root.MoveChild(pinnedBox, menuBackdrop.GetIndex());
                 pinnedBox.Resized += PlacePins;
             }
-            var panel = InspectionPanel(visit, InspectionHeight, true);
+            var panel = AddInspectionPanel(pinnedBox, visit, InspectionHeight, true);
             pins[side] = new(visit, panel);
-            pinnedBox.AddPanel(panel);
             if (side == 0) pinnedBox.MoveChild(panel, 0);
         }
         if (pins[0] == null && pins[1] == null) ClearPins();
@@ -102,7 +100,7 @@ internal sealed partial class RunComparisonScreen
         pinnedBox.PlacePinned(new(x, scroll.GlobalPosition.Y + 4));
     }
 
-    private Control InspectionPanel(Visit visit, float maxHeight, bool pinned)
+    private Control AddInspectionPanel(RoomDetailsBox box, Visit visit, float maxHeight, bool pinned)
     {
         // Both panels in the pinned box sit over inventory text and need the same opaque backdrop.
         var persistent = pinnedBox != null;
@@ -122,7 +120,19 @@ internal sealed partial class RunComparisonScreen
             ? "<path d='M8 8L24 24M8 24L24 8'/>"
             : "<path d='M14 5L27 18M16 7L9 15L5 16L16 27L17 23L25 16M10 22L4 28'/>", accent);
         button.Pressed += () => TogglePins(visit);
-        return RoomPanel(visit.Run.Room, visit.Run.InventoryOwner, visit.Side, visit.Act, visit.Point,
+        var panel = RoomPanel(visit.Run.Room, visit.Run.InventoryOwner, visit.Side, visit.Act, visit.Point,
             maxHeight, pinButton: button, persistent: persistent);
+        var floor = visit.Run.Room.Floor(visit.Act, visit.Point);
+        box.AddPanel(panel, (owner, id) =>
+        {
+            void Leave()
+            {
+                if (activeRoomRelic?.Owner == owner) ResetHighlights();
+            }
+            owner.MouseEntered += () => HighlightRoomRelic(owner, visit.Side, floor, id);
+            owner.MouseExited += Leave;
+            owner.TreeExiting += Leave;
+        });
+        return panel;
     }
 }

@@ -448,6 +448,7 @@ internal sealed partial class RunComparisonScreen
         items.Clear();
         activeMap = null;
         activeItem = null;
+        activeRoomRelic = null;
         litNodes.Clear();
         litItems.Clear();
         var a = runs[left.Selected];
@@ -515,9 +516,10 @@ internal sealed partial class RunComparisonScreen
     private void RenderInventory(SavedRun a, SavedRun? b)
     {
         long started = Stopwatch.GetTimestamp();
-        var hovered = activeMap;
+        // Controller selection can rebuild the inventory while the pointer stays on a pinned relic.
+        var hovered = (activeMap, activeRoomRelic);
         ResetHighlights();
-        activeMap = hovered;
+        (activeMap, activeRoomRelic) = hovered;
         items.Clear();
         ResetInventoryBody();
         work.Inventory = BuildInventory(a, b);
@@ -641,6 +643,7 @@ internal sealed partial class RunComparisonScreen
         // Focus may have arrived before the matching controls were attached.
         if (activeMap != null) HighlightMap(activeMap);
         else if (activeItem != null) HighlightItem(activeItem);
+        else if (activeRoomRelic is { } relic) HighlightRoomRelic(relic.Owner, relic.Side, relic.Floor, relic.Id);
     }
 
     private static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
@@ -730,7 +733,7 @@ internal sealed partial class RunComparisonScreen
         void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
         {
             var (run, side, index) = entries[0];
-            int Floor(SavedRun r, int i) => r.History.MapPointHistory.Take(act).Sum(p => p.Count) + i + 1;
+            int Floor(SavedRun r, int i) => r.Room.Floor(act, i);
             var point = run.History.MapPointHistory[act][index];
             var node = NMapPointHistoryEntry.Create(run.History, point, Floor(run, index));
             node.Name = $"Map{side}_{act}_{index}";
@@ -977,7 +980,7 @@ internal sealed partial class RunComparisonScreen
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         foreach (var visit in visits)
-            tip.AddPanel(InspectionPanel(visit, root.GetViewportRect().Size.Y * RoomHeightFraction, false));
+            AddInspectionPanel(tip, visit, root.GetViewportRect().Size.Y * RoomHeightFraction, false);
         void Place() => tip.Place(owner.GetGlobalRect(), besideOwner);
         tip.Resized += Place;
         Place();
@@ -1145,10 +1148,18 @@ internal sealed partial class RunComparisonScreen
         HighlightNodes(acquisitions);
     }
 
+    private void HighlightRoomRelic(Control owner, int side, int floor, string id)
+    {
+        ResetHighlights();
+        activeRoomRelic = (owner, side, floor, id);
+        foreach (var item in items.Where(i => i.Side == side && i.Id == id && i.Floors.Contains(floor))) Highlight(item);
+    }
+
     private readonly HashSet<NMapPointHistoryEntry> litNodes = [];
     private readonly List<ItemNode> litItems = [];
     private NMapPointHistoryEntry? activeMap;
     private ItemNode? activeItem;
+    private (Control Owner, int Side, int Floor, string Id)? activeRoomRelic;
     private void HighlightNodes(IEnumerable<MapNode> nodes)
     {
         foreach (var group in nodes.GroupBy(m => m.Node))
@@ -1170,6 +1181,7 @@ internal sealed partial class RunComparisonScreen
     {
         activeMap = null;
         activeItem = null;
+        activeRoomRelic = null;
         foreach (var node in litNodes)
         {
             node.Unhighlight();

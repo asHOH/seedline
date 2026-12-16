@@ -269,7 +269,7 @@ public static partial class Probe
             var entryRect = button.GetGlobalRect();
             var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
-            var olderFixture = scenario is "standard" or "solo-unmatched" or "large-profile" or "back-layout" or "localized" &&
+            var olderFixture = scenario is "standard" or "millisecond-replay" or "solo-unmatched" or "large-profile" or "back-layout" or "localized" &&
                 ModEntry.GameBuild != "v0.114.0/a7b9a9c0";
             if (olderFixture || scenario is "reward-inspection" or "counter-pair" or "boots-compass" or "hp-trend")
             {
@@ -1045,9 +1045,14 @@ public static partial class Probe
                         "only the bought card is green");
                     await CheckSharedTip(row, $"shop row starting at {start + 1}");
                 }
-                Move(shelves.GetChild<Control>(4).GetGlobalRect().GetCenter());
+                var shopRelic = ShopStock(shopPanel, 0, 0);
+                Move(shopRelic.GetGlobalRect().GetCenter());
                 await Delay(.2);
-                Check(!CardTips().Any(), "the colorless card tip stops before the accessories");
+                var accessoryTip = CardTips().Single();
+                Check(accessoryTip != previousRow && Descendants(accessoryTip).OfType<RichTextLabel>()
+                    .Any(l => l.GetParsedText().Contains(NoticeText.Comparison("Shop pool"))),
+                    "the colorless card tip gives way to the shop relic tip");
+                CheckRelicHighlight(screen, null);
                 await Hover(VisitNode(0, 0, 7), "upgrade-only");
                 CheckMapHighlights(route, "Map0_0_7", "ffffff");
                 CheckRoundedHighlight(route.OfType<ComparisonCardRow>().Single(c =>
@@ -1504,6 +1509,12 @@ public static partial class Probe
                 var hat = mapNodes.OfType<ComparisonRelicSlot>().Single(c => c.Name == "Relic1_BOWLER_HAT");
                 Check(Mathf.IsEqualApprox(hat.Modulate.A, .2f) && ((StyleBoxFlat)hat.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0,
                     "the traded Bowler Hat is 80% transparent and highlighted by its loss floor");
+                Move(costs[0].GetGlobalRect().GetCenter());
+                await Screenshot("trader-payment", .3);
+                CheckRelicHighlight(screen, "Relic1_BOWLER_HAT");
+                Move(exchanges[0].GetChild<Control>(3).GetGlobalRect().GetCenter());
+                await Screenshot("trader-replacement", .3);
+                CheckRelicHighlight(screen, "Relic1_STONE_CALENDAR");
                 await Hover(hat, "lost-relic-hover");
                 bool RightFloorLit(int act, int index)
                 {

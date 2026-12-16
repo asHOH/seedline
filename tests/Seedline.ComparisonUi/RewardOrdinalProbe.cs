@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards;
@@ -9,6 +10,18 @@ using static Seedline.NoticeText;
 
 public static partial class Probe
 {
+    private static Control ShopStock(Node room, int row, int index) =>
+        room.FindChild("ShopShelves", true, false).GetChild(4).GetChild(row).GetChild(index).GetChild<Control>(0);
+
+    private static void CheckRelicHighlight(Control screen, string? expected)
+    {
+        var lit = Descendants(screen).OfType<ComparisonRelicSlot>()
+            .Where(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0)
+            .Select(c => c.Name.ToString()).ToArray();
+        Check(expected == null ? lit.Length == 0 : lit is [var name] && name == expected,
+            $"room hover highlights {expected ?? "no relic"} only, found {string.Join(", ", lit)}");
+    }
+
     private static async Task CheckRewardOrdinals(Control screen, string scenario, JsonObject[] pair)
     {
         async Task<Control> Room(int act, int point, string name, int side = 0)
@@ -35,9 +48,6 @@ public static partial class Probe
 
         static Control Reward(Control room, int index) =>
             room.FindChild("RoomRewards", true, false).GetChild<Control>(index);
-
-        static Control Stock(Control room, int row, int index) =>
-            room.FindChild("ShopShelves", true, false).GetChild(4).GetChild(row).GetChild(index).GetChild<Control>(0);
 
         static Node? Flask(Control room) => room.FindChild("PotionDrop", true, false);
         static string PotionDraw(string rarity, int number) => Comparison("Reward pool") + "\n" +
@@ -105,9 +115,13 @@ public static partial class Probe
         Check(Flask(await Room(0, 1, "drop-unknown")) == null, "no drop evidence shows no flask");
         await Inspect(Reward(await Room(0, 10, "relic-elite"), 0), "relic-elite", Comparison("Reward pool"),
             Comparison("{0} · Relic {1}", Comparison("Uncommon"), 2));
-        await Inspect(Stock(await Room(0, 3, "relic-shop"), 0, 0), "relic-shop", Comparison("Shop pool"),
+        CheckRelicHighlight(screen, "Relic0_HORN_CLEAT");
+        await Inspect(ShopStock(await Room(0, 3, "relic-shop"), 0, 0), "relic-shop", Comparison("Shop pool"),
             Comparison("{0} · Relic {1}", Comparison("Rare"), 1));
-        var exclusive = await Inspect(Stock(await Room(1, 3, "relic-exclusive"), 0, 2), "relic-exclusive");
+        CheckRelicHighlight(screen, null);
+        await Inspect(ShopStock(await Room(1, 3, "relic-bought", 1), 0, 1), "relic-bought", Comparison("Shop pool"));
+        CheckRelicHighlight(screen, "Relic1_PARRYING_SHIELD");
+        var exclusive = await Inspect(ShopStock(await Room(1, 3, "relic-exclusive"), 0, 2), "relic-exclusive");
         Check(exclusive == Comparison("Shop {0} · Exclusive relic", 2), "the exclusive relic uses just the shop number");
 
         var unknown = await Inspect(Reward(await Room(0, 1, "potion-first"), 0), "potion-first");
@@ -118,7 +132,7 @@ public static partial class Probe
         {
             var name = $"potion-shop-{visit}";
             var room = await Room(act, point, name);
-            var cells = Enumerable.Range(0, 3).Select(i => Stock(room, 1, i)).ToArray();
+            var cells = Enumerable.Range(0, 3).Select(i => ShopStock(room, 1, i)).ToArray();
             var content = await Inspect(cells[0], name);
             Check(content == Comparison("Shop {0} · Potions", visit), "the potion row uses just the shop number");
             static NHoverTipSet VisibleTip() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
@@ -154,9 +168,33 @@ public static partial class Probe
 
         await Inspect(Reward(await Room(0, 9, "chest-relic"), 0), "chest-relic", Comparison("Chest {0}", 1),
             Comparison("{0} · Relic {1}", Comparison("Uncommon"), 1));
+        CheckRelicHighlight(screen, "Relic0_LASTING_CANDY");
         await Inspect(Gain(await Room(0, 9, "chest-gold")), "chest-gold",
             Comparison("{0} · {1} gold", Comparison("Chest {0}", 1), 46));
         await Inspect(Reward(await Room(1, 8, "chest-second"), 0), "chest-second", Comparison("Chest {0}", 2),
             Comparison("{0} · Relic {1}", Comparison("Common"), 1));
+
+        var ancient = await Room(1, 0, "ancient-pin");
+        Click(((Control)ancient.FindChild("PinRoom0", true, false)).GetGlobalRect().GetCenter());
+        await Delay(.3);
+        var pinned = screen.GetNode<Control>("PinnedRooms/RoomPanel0");
+        var route = (Control)screen.FindChild("SharedMap_1_0", true, false);
+        route.GrabFocus();
+        await Delay(.3);
+        var choices = Descendants(pinned).OfType<GridContainer>().First(g => g.HasMeta("offer_items"));
+        Move(choices.GetChild<Control>(0).GetGlobalRect().GetCenter());
+        await Screenshot("relic-ancient-pinned", .3);
+        CheckRelicHighlight(screen, "Relic0_PRISMATIC_GEM");
+        foreach (var entry in new[] { true, false })
+        {
+            foreach (var pressed in new[] { true, false })
+                PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = pressed }, true);
+            await WaitForComparison(screen);
+            Check((screen.FindChild("InventoryFloor", true, false) != null) == entry, "controller toggles the displayed inventory");
+            CheckRelicHighlight(screen, entry ? null : "Relic0_PRISMATIC_GEM");
+        }
+        Move(choices.GetChild<Control>(1).GetGlobalRect().GetCenter());
+        await Delay(.2);
+        CheckRelicHighlight(screen, null);
     }
 }
