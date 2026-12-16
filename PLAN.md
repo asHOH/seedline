@@ -13,7 +13,7 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 - [ ] Expand automated same-seed checks across routes that vary the number and order of fights, shops and events. Compare corresponding reward opportunities across floors.
 - [ ] Extend route highlighting to relics and potions when recorded draws identify a unique match across floors.
 - [ ] Explain more reward differences by extending [history recording](docs/history-recording.md) where needed. Keep older histories readable and mark missing evidence as unknown.
-- [ ] Verify [RitsuLib compatibility](docs/compatibility.md#ritsulib-and-modded-characters) on StS2 v0.115.0 in both load orders.
+- [x] Verify [RitsuLib](docs/compatibility.md#ritsulib-and-modded-characters) 0.6.23 on StS2 v0.115.0 in both load orders.
 
 ## Awaiting external verification
 
@@ -26,12 +26,13 @@ These checks require hardware or environments unavailable to the maintainer. Com
 
 - [ ] Explore counts and percentages for route overlap, reward agreement and decision agreement. Compare rewards at corresponding opportunities and decisions only when choices were equivalent. Define how to count rerolls and unequal routes or run lengths. Exclude unknowns and report unexplained differences separately.
 - [ ] Try filters for rewards, decisions, shops, combat or unexplained differences if jumping between differences proves insufficient.
-- [ ] Summarize combat, potion use, card choices, spending and time for one or both runs.
-- [ ] Trace how resources and outcomes differ after a decision.
-- [ ] Compare more than two runs of a seed.
+- [ ] Attach notes to rooms or decisions and optionally include them in exported runs.
+- [ ] Summarize combat, potion use, card choices, spending and time for one or both runs. Highlight the rooms behind each total.
+- [ ] Select a decision and compare how HP, gold and potions change in both runs up to a chosen floor.
 
 ## Deferred
 
+- [ ] Compare more than two runs of a seed.
 - [ ] Support controller navigation in run comparison.
 - [ ] Support non-standard aspect ratios in run comparison.
 - [ ] Add a [vanilla-style save/load mode](design/DESIGN.md#deferred-plans).
