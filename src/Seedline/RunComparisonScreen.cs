@@ -131,6 +131,7 @@ internal sealed partial class RunComparisonScreen
     private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null, int[]? UpgradeFloors = null);
     private static readonly Color Gold = new("dfbb72");
     private static readonly Color Blue = new("82cbd8");
+    private static readonly Color Neutral = new("d4d7db");
     private static readonly Color LeftOutline = new("dfb35c");
     private static readonly Color RightOutline = new("67c7d8");
     private static readonly Color Ink = new("121b26");
@@ -142,7 +143,7 @@ internal sealed partial class RunComparisonScreen
     private const int SingleRun = -1;
     private static string SingleRunLabel => Comparison("Single run");
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
-    private readonly Godot.Button swap = Button("", "SwapRuns");
+    private readonly Godot.Button swap = Button("", "SwapRuns", Neutral);
     private readonly Godot.Button export = Button(NoticeText.Get("ExportDiagnostics"), "ExportComparison");
     private readonly List<MapNode> maps = [];
     private readonly List<ItemNode> items = [];
@@ -553,7 +554,7 @@ internal sealed partial class RunComparisonScreen
                 SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
                 MouseDefaultCursorShape = Control.CursorShape.PointingHand
             };
-            StyleButton(heading, new Color("d4d7db"));
+            StyleButton(heading, Neutral);
             heading.AddThemeConstantOverride("icon_max_width", 34);
             heading.AddThemeFontSizeOverride("font_size", 34);
             heading.AddThemeColorOverride("font_color", Colors.White);
@@ -1367,15 +1368,15 @@ internal sealed partial class RunComparisonScreen
         ContentMarginBottom = 5
     };
 
-    private static void StyleButton(Godot.Button button, Color? accent = null)
+    private static void StyleButton(Godot.Button button, Color accent)
     {
         SetComparisonFont(button);
         button.AddThemeFontSizeOverride("font_size", 22);
         button.AddThemeColorOverride("font_color", new Color("ede7d9"));
         button.AddThemeStyleboxOverride("normal", button is RunPicker ? Panel(Ink, new Color("526170")) : ItemStyle());
-        button.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), accent ?? Gold, 2));
-        button.AddThemeStyleboxOverride("pressed", Panel(new Color("344c5d"), accent ?? Gold));
-        button.AddThemeStyleboxOverride("focus", Panel(new Color(0, 0, 0, 0), accent ?? Gold, 2));
+        button.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), accent, 2));
+        button.AddThemeStyleboxOverride("pressed", Panel(new Color("344c5d"), accent));
+        button.AddThemeStyleboxOverride("focus", Panel(new Color(0, 0, 0, 0), accent, 2));
         if (button is not RunPicker)
             foreach (var state in new[] { "normal", "hover", "pressed", "focus" })
             {
@@ -1385,10 +1386,10 @@ internal sealed partial class RunComparisonScreen
             }
     }
 
-    internal static Godot.Button Button(string text, string name)
+    internal static Godot.Button Button(string text, string name, Color? accent = null)
     {
         var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
-        StyleButton(button);
+        StyleButton(button, accent ?? Gold);
         return button;
     }
 

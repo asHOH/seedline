@@ -1601,6 +1601,9 @@ public static partial class Probe
             Check(swap.TooltipText == "" && swap.IconAlignment == HorizontalAlignment.Center, "swap arrows centered without a tooltip");
             var swapBounds = swap.GetGlobalRect();
             await Hover(swap, "swap-hover");
+            Check(new[] { "hover", "pressed", "focus" }.All(state =>
+                swap.GetThemeStylebox(state) is StyleBoxFlat style && style.BorderColor == new Color("d4d7db")),
+                "swap uses a neutral outline for hover, press and focus");
             Check(swap.GetGlobalRect() == swapBounds && !swap.ExpandIcon && new[] { "normal", "hover", "pressed", "focus" }.All(s =>
                 swap.GetThemeStylebox(s).ContentMarginLeft == 4 && swap.GetThemeStylebox(s).ContentMarginTop == 4), "swap icon keeps its size and padding on hover");
             foreach (var pressed in new[] { true, false })
