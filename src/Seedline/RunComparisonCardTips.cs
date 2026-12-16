@@ -213,7 +213,7 @@ internal sealed partial class RunComparisonScreen
             return new(title, SourceLine(Comparison("Stolen card offered back")) + "\n" + Comparison(state));
         if ((string?)offer["kind"] == "transform" && item["original"] is { } original)
         {
-            return new(title, SourceLine(source) + "\n" + Comparison("Transformed from {0}", HistoryCards.Read(original).Title));
+            return new(title, SourceLine(source) + "\n" + TransformationDetail(HistoryCards.Read(original).Title, draw));
         }
 
         if (draw != null && DrawDescription(offer, card, draw) is { } description)
@@ -227,6 +227,25 @@ internal sealed partial class RunComparisonScreen
         return new(title, SourceLine(source) + "\n" + Comparison(state));
     }
 
+    private static string TransformationDetail(string original, RewardCorrespondence.CardDraw? draw)
+    {
+        var detail = Comparison("Transformed from {0}", original);
+        return draw?.Kind == "permanent card identity" && PermanentPosition(draw) is { } position
+            ? detail + "\n" + position : detail;
+    }
+
+    private static string? PermanentPosition(RewardCorrespondence.CardDraw draw)
+    {
+        var pool = draw.Source switch
+        {
+            "CURSE_CARD_POOL" => Comparison("Curse pool"),
+            "COLORLESS_CARD_POOL" => Comparison("Colorless pool"),
+            _ => ModelDb.AllCharacters.FirstOrDefault(c => c.CardPool.Id.Entry == draw.Source) is { } character
+                ? Comparison("{0} pool", character.Title.GetFormattedText()) : null
+        };
+        return pool == null ? null : Comparison("{0} · Card {1}", pool, Number(draw.Index));
+    }
+
     private static string? DrawDescription(JsonObject offer, CardModel card, RewardCorrespondence.CardDraw draw)
     {
         string Individual(string sequence) => Comparison("{0} · Card {1}", sequence, Number(draw.Index));
@@ -234,17 +253,7 @@ internal sealed partial class RunComparisonScreen
             return Comparison("Bundle {0} · Card {1}", Number(draw.Index / 3), Number(draw.Index % 3));
         if (draw.Kind == "supplementary card" && draw.Index >= 3 && draw.Source == (string?)offer["address"])
             return Comparison("Extra card {0}", Number(draw.Index - 3));
-        if (draw.Kind == "permanent card identity")
-        {
-            var pool = draw.Source switch
-            {
-                "CURSE_CARD_POOL" => Comparison("Curse pool"),
-                "COLORLESS_CARD_POOL" => Comparison("Colorless pool"),
-                _ => ModelDb.AllCharacters.FirstOrDefault(c => c.CardPool.Id.Entry == draw.Source) is { } character
-                    ? Comparison("{0} pool", character.Title.GetFormattedText()) : null
-            };
-            return pool == null ? null : Individual(pool);
-        }
+        if (draw.Kind == "permanent card identity") return PermanentPosition(draw);
         if (draw.Kind is not ("card identity" or "event card")) return null;
 
         var rarity = card.Rarity.ToLocString().GetFormattedText();

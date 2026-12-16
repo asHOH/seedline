@@ -44,6 +44,7 @@ public static partial class Probe
         {
             "permanent-ordinals" => "ORDINAL52976",
             "potion-checks" => "SEEDLINEIRONCLADFAST3",
+            "transform-ordinals" => "LEAFDRAW31",
             _ => "CANDYGEM2330"
         };
         Check(pair.Length == 2 && pair.All(run => (string?)run["seed"] == expectedSeed), $"{scenario} uses {expectedSeed}");
@@ -55,14 +56,28 @@ public static partial class Probe
                 Comparison("Check {0} · {1}", 3, Comparison("Dropped")));
             return;
         }
-        if (scenario == "permanent-ordinals")
+        if (scenario is "permanent-ordinals" or "transform-ordinals")
         {
-            var forced = await Inspect(Flask(await Room(0, 8, "drop-forced")), "drop-forced");
-            Check(forced == Comparison("Guaranteed drop"), "guaranteed drops are unnumbered");
             static Control Card(Control room, string id) =>
                 Descendants(room).OfType<NCard>().Single(c => c.Model!.Id.Entry == id).GetParent<Control>();
             var ironclad = ModelDb.AllCharacters.Single(c => c.Id.Entry == "IRONCLAD");
             var pool = Comparison("{0} pool", ironclad.Title.GetFormattedText());
+            if (scenario == "transform-ordinals")
+            {
+                static Label Change(Control room, string id) => Descendants(room).OfType<Label>()
+                    .Single(l => l.Text.EndsWith(" → " + ModelDb.GetById<CardModel>(new("CARD", id)).Title));
+                var first = Comparison("{0} · Card {1}", pool, 1);
+                var second = Comparison("{0} · Card {1}", pool, 2);
+                await Inspect(Card(await Room(0, 0, "transform-pyre"), "PYRE"), "transform-pyre", first);
+                await Inspect(Card(await Room(0, 0, "transform-shared", 1), "PYRE"), "transform-shared", first);
+                await Inspect(Card(await Room(0, 0, "transform-anger"), "ANGER"), "transform-anger", second);
+                await Inspect(Change(await Room(0, 0, "transform-label"), "ANGER"), "transform-label", second);
+                var fixedTip = await Inspect(Change(await Room(0, 2, "transform-fixed"), "TORIC_TOUGHNESS"), "transform-fixed");
+                Check(!fixedTip.Contains(pool), "fixed transformations stay unnumbered");
+                return;
+            }
+            var forced = await Inspect(Flask(await Room(0, 8, "drop-forced")), "drop-forced");
+            Check(forced == Comparison("Guaranteed drop"), "guaranteed drops are unnumbered");
             await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",
                 Comparison("{0} · Card {1}", pool, 4));
             await Inspect(Card(await Room(0, 0, "addition-bones", 1), "FEED"), "addition-bones",

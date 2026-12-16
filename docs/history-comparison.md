@@ -74,7 +74,7 @@ Hover a group of cards to see their names in display order, separated by muted s
 - At A0–6, a **One Rare** group can appear alongside additional Rares. Each has its own **Extra Rares** number, even after a Dingy Rug replacement.
 - Supplementary cards show their number within the offer. For [Scroll Boxes](../design/DESIGN.md#scroll-boxes), cards outside the Common group show bundle and card numbers. If either bundle contains three Claws, both show the same **Scroll Boxes** group number.
 
-**Direct additions.** Random cards added without a choice show their character, colorless or curse pool and position. Random transformations draw from those same pools. A filtered draw can skip ahead, so the first card you see need not be Card 1.
+**Transformations and direct additions.** Random transformations and random direct additions share one sequence per pool. Each character has a pool, as do colorless cards and curses. Hover the result or the transformation label for its pool and position. Fixed transformations have no number. A filtered draw can skip ahead, so the first card you see need not be Card 1.
 
 **Other room cards.** Each shop row shares one tip across its cards and gaps. It lists names in shelf order and the shop number when known. Prices stay on the shelf. Courier restocks have individual tips with their recorded positions.
 

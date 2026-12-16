@@ -105,6 +105,12 @@ internal sealed class RewardCorrespondence
     {
         if ((string?)item?["type"] != "card" || item["entry"] is not JsonValue entry ||
             !entry.TryGetValue<string>(out var address)) return null;
+        return ReadCardAddress(address);
+    }
+
+    internal static CardDraw? ReadCardAddress(string? address)
+    {
+        if (address == null) return null;
         var kind = RewardAddress.Purpose(address, draw: true);
         var rug = kind == "Rug colorless identity";
         if (rug)

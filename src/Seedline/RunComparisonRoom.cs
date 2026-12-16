@@ -783,7 +783,7 @@ internal sealed partial class RunComparisonScreen
                     label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 }
                 changes.AddChild(WithRoomTip(label, () => new HoverTip(after.TitleLocString,
-                    Comparison("Transformed from {0}", before)), acquired: true));
+                    TransformationDetail(before, RewardCorrespondence.ReadCardAddress(CardOccurrences.Find(after)?.Address))), acquired: true));
             }
         }
         foreach (var change in stats.CardsEnchanted)
