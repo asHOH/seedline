@@ -1,0 +1,39 @@
+Crystal Sphere card rewards  |  Slay the Spire 2  |  Vanilla v0.115.0
+
+The maps describe a fresh board, before any player actions. Each board contains one Common, one Uncommon and one Rare card reward. Each reward fills a 2×2 block. The results are about finding rewards, not the identities of the cards offered.
+
+How to read the four maps
+
+1. Cells
+Each percentage is the probability that a reward of that rarity covers the indicated cell. Each reward covers four cells, so each map adds up to 400% before rounding.
+
+These numbers also give the chance of fully uncovering the reward with a first 3×3 divination centered on that cell. A 2×2 block fits entirely inside a centered 3×3 area exactly when it covers the center. Two different 2×2 blocks cannot both cover the center. Adding the three probabilities therefore gives the chance of fully uncovering any card reward.
+
+E2, G2, E10 and G10 tie for the best opening chance at 19.82% for any card reward and 6.63% for Rare. At the center (F6), the chances are 8.84% and 2.98%.
+
+2. Rarity by cell
+Assume only that the specified cell is part of a card reward. Divide each rarity's coverage probability by the sum of the three coverage probabilities at that cell. The three answers add to 100% before rounding. Real clues can tell you more, such as which part of a card you uncovered.
+
+Rare ranges from 31.55% at F3 and F9 to 35.34% at A4, K4, A8 and K8. Uncommon stays between 33.25% and 33.38%.
+
+3. Positions
+Each coordinate marks the top-left cell of a full 2×2 block. The 76 possible blocks in each map total 100% before rounding. The last possible top-left column is J and the last possible top-left row is 10.
+
+D1, G1, D10 and G10 are the most likely positions for all three rarities. The Rare reward has a 2.16% chance to occupy the block starting at D1 (D1, E1, D2 and E2).
+
+4. Rarity by position
+Assume only that a card reward occupies a particular 2×2 block. Divide each rarity's placement probability by the sum for that block. This uses more information than knowing one cell. Knowing the locations of other items can change the odds again.
+
+For a card reward starting at E2, the chances are 35.48% Common, 33.41% Uncommon and 31.11% Rare.
+
+The CSVs give percentages, with columns A–K read from left to right and rows 1–11 from top to bottom. The additional banner columns give the chance that a cell falls in the upper row of a reward, where its rarity banner is visible.
+
+How the numbers were calculated
+
+The reference was the unmodified game assembly for v0.115.0, commit 5b7e59a8. The relevant rules are in CrystalSphereMinigame.PopulateItems, CrystalSphereItem.PlaceItem and CanPlaceHere, the item sizes, and Rng.NextItem.
+
+The 11×11 board has 97 covered cells after excluding six cells at each corner. The game places a 4×4 relic, two upright 1×3 potions, a 2×2 Rare potion and then the 2×2 Common, Uncommon and Rare card rewards. Each placement is uniform over its own set of legal positions. The later curse and gold placements do not change any card position.
+
+The calculation enumerates legal placements through the Rare card. At each step a branch with probability p and n legal choices contributes p/n to each choice. It combines mirror images and equivalent placement orders while keeping their individual weights. It does not assume that every completed board is equally likely. The results describe uniform draws, not a count of distinct run seeds.
+
+For a check, an independent simulation sampled 3,000,000 boards by rejecting overlapping and out-of-bounds placements. Across the 291 coverage probabilities, the largest absolute difference from enumeration was 0.0366 percentage points. The maps use the enumeration results.

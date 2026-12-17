@@ -5,6 +5,7 @@
 | Study | Finding | Evidence |
 |---|---|---|
 | [Card rarity](../design/DESIGN.md#rarity-calibration) | v0.111.0 calibration matches vanilla Uncommon and shop Rare averages. | [A7+](reward-calibration/act3-results.json), [A0–6](reward-calibration/a6-results.json), [sensitivity](reward-calibration/results.json) |
+| [Crystal Sphere](../design/DESIGN.md#crystal-sphere-minigame) | Uniform discovery order changes the Rare recovery chance on an opening big divination by **less than 0.25 percentage points**. | [Maps and method](crystal-sphere/README.md), [Cell probabilities](crystal-sphere/crystal-sphere-cells.csv) |
 | [Event selection](#event-selection) | Retained vs. refreshed priorities trade relative order against mismatch timing. | [Alternatives](../design/DESIGN.md#event-selection-alternatives) |
 | [Multi-Rare offers](#multi-rare-offers) | v0.111.0: **65 / 33,022 runs (0.1968%)** confirmed (**0.1968–0.2150%** with 6 unresolved). | [Results](run-history/results.json), [cases](run-history/findings.json), [rejections](run-history/rejected.json) |
 | [Relic Trader](../design/DESIGN.md#outgoing-relic-assignment) | Maximizes expected outgoing overlap under one inventory substitution among symmetric rules. | [Results](relic-trader/results.json), [checks](relic-trader/validate.cjs) |

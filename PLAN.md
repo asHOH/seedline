@@ -4,8 +4,7 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 ## Next
 
-- [ ] Keep the [Crystal Sphere](design/DESIGN.md#crystal-sphere-minigame) board fixed across reloads. Even if the player changes the order of divinations, each cell must reveal the same content, including card rarity banners.
-- [ ] Review whether Crystal Sphere can reveal its Common, Uncommon and Rare card rewards in a seed-specific order regardless of which banner the player uncovers first. Keep the board fixed even if that means players can reveal the rarities in different orders.
+- [ ] Assign [Crystal Sphere](design/DESIGN.md#crystal-sphere-minigame) card rarities in a seed-specific order as banners first appear.
 - [ ] Review which same-room reward differences still need explanation once ordinals are visible. Explain causes supported by existing histories, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
 - [ ] Jump to the first or next difference in routes, decisions or rewards.
 - [ ] Export individual runs and import them as read-only histories, separate from personal history and statistics. Support comparison and replay with the imported route on the live map.
@@ -35,6 +34,7 @@ These checks require hardware or environments unavailable to the maintainer. Com
 
 ## Deferred
 
+- [ ] Resolve how to keep the Crystal Sphere board and its rarity banners fixed across reloads when players uncover the banners in a different order.
 - [ ] Compare more than two runs of a seed.
 - [ ] Support controller navigation in run comparison.
 - [ ] Support non-standard aspect ratios in run comparison.

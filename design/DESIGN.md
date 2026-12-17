@@ -1099,7 +1099,7 @@ Baseline: [dish selection](#endless-conveyor-dishes).
 
 ### Crystal Sphere minigame
 
-**Intent:** align discoveries from symmetry-equivalent clicks.
+**Intent:** align what symmetry-equivalent clicks reveal and the order in which card rarities appear.
 
 Keep item artwork upright. Before each click, consider each reflection of the current board (`none`, `horizontal`, `vertical`, `both`) that preserves cleared cells and every cleared cell's player-visible content (item kind, cell offset, and rarity only where visible).
 
@@ -1108,6 +1108,12 @@ Apply the candidate whose combined reflection from the initial board maps the le
 Vertical reflection can therefore change whether a partially revealed card exposes its rarity banner.
 
 **Vanilla deviation — SL 4(↑):** fewer reward alternatives; reflections complicate probing and planning.
+
+**Card rarity:** use one uniform permutation of Common, Uncommon and Rare addressed by `purpose = card rarity discovery` + event ID. Assign the next rarity permanently when any part of a card's banner first appears. A lower-half clue consumes nothing.
+
+Among banners first revealed by the same divination, prioritize cards with all four cells clear by its end. Break ties by each card's top-left cell on the original board before any reflection, leftmost then uppermost.
+
+**Vanilla deviation — NoSL 2:** when opening with a big divination, removing [position-dependent rarity odds](#crystal-sphere-rarity-alternative) changes the chance of recovering a Rare by [less than 0.25 percentage points](../research/crystal-sphere/README.md#effect-of-uniform-discovery-order). The difference can be larger after a clue.
 
 Baseline: [Crystal Sphere minigame](#crystal-sphere-minigame-1).
 
@@ -1495,6 +1501,10 @@ For one eligible relic removed/substituted and three distinct replacements match
 - **Independent candidate priorities** give equal expected outgoing overlap but fewer matching outgoing/replacement pairs on average.
 - **Direct pairing over all eligible relics** gives more matching pairs on average, but one inventory substitution can change two outgoing relics.
 
+#### Crystal Sphere rarity alternative
+
+Vanilla's [sequential placement](#crystal-sphere-minigame-1) can give the six rarity assignments on a [Crystal Sphere](#crystal-sphere-minigame) board unequal probabilities. Maximal coupling would use the overlap across banner orders to align full rarity sequences, then use the remaining overlap to align first discoveries. This preserves vanilla odds but adds complexity and cannot guarantee matching sequences.
+
 #### Rat-sampling alternatives
 
 Alternatives to [non-Summon selection](#rat-sampling)
@@ -1647,6 +1657,10 @@ Jelly Liver's transformation and Spicy Snappy's and Observe Chef's random upgrad
 Entry grants 3 divinations (51–99 gold) or 6 (Debt) on the same event-RNG `11×11` board, with 6 cells pre-cleared at each corner (`L1 ≤ 2`). Big divination clears `3×3`; small clears `1×1`.
 
 Items are placed sequentially at uniform valid positions with upright artwork: Relic (`4×4`), 2 Common Potions (`1×3`), Rare Potion (`2×2`), Common/Uncommon/Rare card rewards (`2×2`, rarity banner in top half only), Curse (`2×2`), 5 small gold (`1×1`) and 2 big gold (`2×1`).
+
+**Why rarity depends on position.** Some placements block more positions than others. Suppose two non-overlapping positions A and B are equally likely for Uncommon. Placing it at A leaves 20 choices for Rare, giving B a 1/20 chance. Placing it at B leaves 25 choices, giving A only a 1/25 chance.
+
+Given only a card reward's top-left cell, its [chance of being Rare](../research/crystal-sphere/README.md#vanilla-maps) ranges from 31.11% to 35.34%.
 
 #### Combat setup and shuffles
 
