@@ -24,6 +24,12 @@ function Get-ComparisonFixture([string]$Scenario) {
     @{ Directory = $directory; Build = $build }
 }
 
+# Keep the two original A10 recordings together for automated replay and ordinal checks.
+function Get-ManualComparisonHistories {
+    $tests = Join-Path $PSScriptRoot '../tests'
+    Get-ChildItem -LiteralPath "$tests/inspection-histories/branch", "$tests/comparison-fixtures/candy-gem/histories" -Filter '*.run' -File
+}
+
 function Assert-ComparisonFixtureBuild([string]$Scenario, [string]$Build, [IO.FileInfo[]]$Files) {
     if (!$Files) { throw "No histories for $Scenario." }
     foreach ($file in $Files) {

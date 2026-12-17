@@ -10,8 +10,8 @@ UI probes, manual inspection and [SpireAdvisor run generation](generation.md) fo
 
 - **Modes:** Default runs checks on a private Windows desktop without touching installed mods or saves. `-KeepOpen` opens a minimized inspection window after checks pass. `-InspectionOnly` skips checks. Both use Vulkan for the manual window only. Automated checks and the installed game keep their usual renderer.
 - **Window lifecycle:** Starts minimized without stealing focus and closes older inspection windows (across worktrees) without closing your regular game. Verify non-foreground startup with `./scripts/test-comparison-window.ps1 -GameDir '<game directory>'`.
-- **Disposable profile:** Defaults to `zhs` for the inspection window (`-Language eng` for English), Fast mode, full unlocks, tutorials off and selectors closed. Use `-InspectionOnly` without a scenario or fixture directory for two replayable v0.115.0 pairs on [SEEDLINEIRONCLADFAST3](../inspection-histories/) and [CANDYGEM2330](candy-gem/histories/). Specific scenarios and explicit `-FixtureDir` selections can also load older test histories.
-- **Opening pair** — The default window opens the two 49-floor runs on SEEDLINEIRONCLADFAST3. Use `-InspectionOnly` for a custom directory with multiple pairs. The `standard` and `potion-checks` scenarios prefer the compatible pair whose shorter run reached the highest floor. Other pairs remain selectable.
+- **Disposable profile** — Defaults to `zhs` (`-Language eng` for English), Fast mode, full unlocks, tutorials off and selectors closed.
+- **Opening pair** — `-InspectionOnly` defaults to [divergent A10 wins](../inspection-histories/branch/) on SEEDLINEIRONCLADFAST3, with [CANDYGEM2330](candy-gem/histories/) also available. Both pairs use v0.115.0. Automated checks retain the [original A10 repeats](../inspection-histories/). For custom histories, `standard` and `potion-checks` prefer the compatible pair whose shorter run reached the highest floor.
 
 ## Fixture sets
 

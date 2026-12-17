@@ -409,8 +409,7 @@ if ($KeepOpen -or $InspectionOnly) {
         $fixtures = @($fixtures | Where-Object Name -In $anchorNames)
     } else {
         # The default window uses replayable runs, independent of the automated probe's older fixtures.
-        $referenceDirs = (Join-Path $repo 'tests/inspection-histories'), (Join-Path $repo 'tests/comparison-fixtures/candy-gem/histories')
-        $references = @(Get-ChildItem -LiteralPath $referenceDirs -Filter '*.run' -File | Sort-Object Name -Descending)
+        $references = @(Get-ManualComparisonHistories | Sort-Object Name -Descending)
         if ($Scenario -eq 'standard' -and !$PSBoundParameters.ContainsKey('FixtureDir')) {
             $fixtures = $references
             $start.Environment['COMPARISON_SCENARIO'] = 'inspection'
