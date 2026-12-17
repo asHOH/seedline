@@ -440,6 +440,15 @@ public static partial class Checks
                 again.Items.OfType<CrystalSphereCardReward>().Select(c => c.ToSerializable().cardRarity).SequenceEqual(rarities)
                 && RunCheckpoints.Require(saves.LoadRunSave().SaveData!).CrystalSphere == second,
                 "Crystal Sphere: the third banner is implied when recovered first on a later attempt");
+            var reward = (CardReward)again.Items[4].ToReward(again.Owner, again.Rng)!;
+            reward.Populate();
+            var triple = RandomAddress.For("card triple", again.Owner.Character.CardPool.Id.Entry, rarities[0].ToString());
+            Assert(RunCheckpoints.Require(run).Random.Position(triple) == 1 && reward.Cards.All(c => c.Rarity == rarities[0]),
+                "Crystal Sphere: recovering the implied card consumes its matching reward supply");
+            await Reload(3, second);
+            var replay = await Pay(1);
+            Assert(RunCheckpoints.Require(run).Random.Position(triple) == 0 && Revealed(replay).Count == 0,
+                "Crystal Sphere: reloading after a reward keeps its rarity but rolls back the offer and recovered items");
 
             run.AddVisitedMapCoord(new(4, 2));
             await saves.SaveRun(null, saveProgress: false);

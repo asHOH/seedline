@@ -1,7 +1,12 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent;
+using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Events;
+using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
@@ -76,5 +81,124 @@ public static partial class Checks
             }
         }
         finally { manager.CleanUp(); }
+        await CheckRetryFailures();
+        await CheckRetryDisk();
+    }
+
+    private static async Task CheckRetryFailures()
+    {
+        var manager = RunManager.Instance;
+        var run = StartGoldRun();
+        var local = new MockGodotFileIo("retry-local") { getCurrentTime = () => DateTimeOffset.UtcNow };
+        var remote = new MockCloudGodotFileIo("retry-remote") { getCurrentTime = () => DateTimeOffset.UtcNow };
+        var saves = new SaveManager(new CloudSaveStore(local, remote));
+        var path = RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName);
+        saves.InitProfileId(1);
+        SaveManager.MockInstanceForTesting(saves);
+        try
+        {
+            run.AddVisitedMapCoord(new(3, 0));
+            await saves.SaveRun(null, saveProgress: false);
+            var frozen = local.ReadFile(path)!;
+            run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, ModelDb.Event<CrystalSphere>().Id);
+            var game = new CrystalSphereMinigame(run.Players[0], new Rng(0), 6);
+            game.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+            local.ShouldFailWrites = true;
+            await game.CellClicked(game.cells[0, 3]);
+            var entry = RunCheckpoints.CurrentEntry(run)!;
+            Assert(local.ReadFile(path) == frozen && entry.CrystalSphere == CrystalSphereObservations.Empty &&
+                CrystalSphereSymmetry.For(game).Observations == new CrystalSphereObservations(7),
+                "Retry: failed observation write leaves the entry intact and the clue in memory");
+            local.ShouldFailWrites = false;
+            var pending = new TaskCompletionSource();
+            var saveTask = AccessTools.Property(typeof(SaveManager), nameof(SaveManager.CurrentRunSaveTask));
+            saveTask.SetValue(saves, pending.Task);
+            try
+            {
+                // Both this blank and the next are new cells that leave the mask unchanged.
+                await game.CellClicked(game.cells[0, 5]);
+                Assert(local.ReadFile(path) == frozen && entry.CrystalSphere == CrystalSphereObservations.Empty &&
+                    CrystalSphereSymmetry.For(game).Observations == new CrystalSphereObservations(7),
+                    "Retry: observation updates skip an in-flight ordinary save");
+            }
+            finally
+            {
+                pending.SetResult();
+                saveTask.SetValue(saves, null);
+            }
+            await game.CellClicked(game.cells[1, 8]);
+            var first = local.ReadFile(path)!;
+            Assert(first != frozen && first == remote.ReadFile(path) && entry.CrystalSphere == new CrystalSphereObservations(7),
+                "Retry: even a new blank with no additional constraints retries pending observations through the cloud store");
+            remote.ShouldFailWrites = true;
+            await game.CellClicked(game.cells[0, 4]);
+            var second = local.ReadFile(path)!;
+            remote.ShouldFailWrites = false;
+            Assert(first != second && remote.ReadFile(path) == first && entry.CrystalSphere == new CrystalSphereObservations(3),
+                "Retry: a remote write failure does not undo the local update");
+            local.SetFileContent(path, "{torn");
+            Assert(RunCheckpoints.Require(saves.LoadRunSave().SaveData!).CrystalSphere == new CrystalSphereObservations(7),
+                "Retry: backup recovery uses its own observations without merging the latest attempt");
+            local.SetFileContent(path, first);
+            await game.CellClicked(game.cells[0, 7]);
+            Assert(local.ReadFile(path) == first && local.ReadFile(path + ".backup") == first,
+                "Retry: a replacement from the same run and floor cannot be overwritten");
+            local.DeleteFile(path);
+            await game.CellClicked(game.cells[2, 8]);
+            Assert(!local.FileExists(path) && local.ReadFile(path + ".backup") == first,
+                "Retry: clicks cannot recreate a deleted primary");
+
+            local.WriteFile(path, second);
+            run.AddVisitedMapCoord(new(4, 1));
+            local.ShouldFailWrites = true;
+            await saves.SaveRun(null, saveProgress: false); // Vanilla logs the failure and continues.
+            local.ShouldFailWrites = false;
+            run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, ModelDb.Event<CrystalSphere>().Id);
+            var unbound = new CrystalSphereMinigame(run.Players[0], new Rng(43), 3);
+            await unbound.CellClicked(unbound.cells[7, 7]);
+            Assert(RunCheckpoints.CurrentEntry(run) == null && local.ReadFile(path) == second &&
+                CrystalSphereSymmetry.For(unbound).Observations == new CrystalSphereObservations(8, 0),
+                "Retry: entering after a failed checkpoint cannot inherit or overwrite the previous room's clues");
+        }
+        finally
+        {
+            SaveManager.ClearInstanceForTesting();
+            manager.CleanUp();
+        }
+    }
+
+    private static async Task CheckRetryDisk()
+    {
+        var run = StartGoldRun();
+        try
+        {
+            // Exercise real atomic writes and backup rotation with a large frozen RNG payload.
+            var random = RunCheckpoints.Require(run).Random;
+            for (var i = 0; i < 4096; i++) random.Advance(RandomAddress.For("retry disk sample", "card selection").At(i));
+            run.AddVisitedMapCoord(new(4, 1));
+            var store = new GodotFileIo("user://retry-disk");
+            const string path = "current_run.save";
+            var snapshot = RunManager.Instance.ToSave(null);
+            await CheckpointStore.Write(store, path, snapshot, false, null);
+            run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, ModelDb.Event<CrystalSphere>().Id);
+            var game = new CrystalSphereMinigame(run.Players[0], new Rng(2), 6);
+            var initial = store.ReadFile(path)!;
+            // Vanilla decrements before clearing anything. Interrupt at that point.
+            game.DivinationCountChanged += () => throw new OperationCanceledException();
+            var started = Stopwatch.GetTimestamp();
+            try
+            {
+                await game.CellClicked(game.cells[5, 2]);
+                throw new InvalidOperationException("Divination was not interrupted");
+            }
+            catch (OperationCanceledException) { }
+            var elapsed = Stopwatch.GetElapsedTime(started);
+            Log.Info($"Seedline retry update: {store.GetFileSize(path)} bytes in {elapsed.TotalMilliseconds:F2} ms.");
+            var saved = CheckpointStore.Read(store, path, snapshot.SchemaVersion).SaveData!;
+            Assert(game.cells[5, 2].IsHidden && store.ReadFile(path + ".backup") == initial &&
+                RunCheckpoints.Require(saved).CrystalSphere == new CrystalSphereObservations(1, 0, 1),
+                "Retry: interruption before the first clear retains both off-center banners on disk and the original backup");
+        }
+        finally { RunManager.Instance.CleanUp(); }
     }
 }

@@ -112,10 +112,18 @@ public static partial class Checks
                 Assert(manager.DebugOnlyGetState() == run && before.SequenceEqual(File.ReadAllBytes(primary)),
                     "F9 rejects a missing or foreign Seedline checkpoint before overwriting the active save");
             }
-            File.WriteAllText(path, original);
+            // Give the selected entry distinct retry data to exercise Rewind's real
+            // room deserialization and direct primary replacement, independent of combat.
+            var earlier = JsonNode.Parse(original)!;
+            var clues = new CrystalSphereObservations(4, 1);
+            earlier["seedline"]![RetryObservations.Field] = RetryObservations.Encode(clues);
+            File.WriteAllText(path, earlier.ToJsonString());
             await Load(first);
             await WaitFor(() => Status<bool>("CanRewind"), "first turn");
             Assert(Matches(RunCheckpoints.Require(Active())) && DiskMatches(), "F9 restores the earlier checkpoint in memory and on disk");
+            Assert(RunCheckpoints.Require(Active()).CrystalSphere == clues &&
+                RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).CrystalSphere == clues,
+                "F9 restores the selected entry's own retry observations");
 
             var redo = AccessTools.Method(maps, "DecodeTask");
             Task Redo() => ((Task)redo.Invoke(null, [mode])!).WaitAsync(TimeSpan.FromSeconds(30));
@@ -134,6 +142,9 @@ public static partial class Checks
             Assert(RunCheckpoints.Require(Active()).Random.Position(address) == 2 &&
                 RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Random.Position(address) == 2,
                 "room redo recovers the later checkpoint");
+            Assert(RunCheckpoints.Require(Active()).CrystalSphere == CrystalSphereObservations.Empty &&
+                RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).CrystalSphere == CrystalSphereObservations.Empty,
+                "room redo does not merge retry observations across branches");
             await WaitFor(() => Status<bool>("CanRewind"), "redo combat");
             await CheckReplayChoices();
             // Continue from the save written by turn replay, then use room rewind again.

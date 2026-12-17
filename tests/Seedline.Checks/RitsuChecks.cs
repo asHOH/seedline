@@ -2,9 +2,12 @@ using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Events;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
@@ -240,8 +243,17 @@ public static partial class Checks
         finally { RitsuProbeData.FailCapture = false; }
         Assert(failed && disk.ReadFile(path) == before && disk.ReadFile(path + ".backup") == backup,
             "capture failure aborts before changing either checkpoint");
+        goodRun.AddVisitedMapCoord(new(3, 1));
         await SaveManager.Instance.SaveRun(null, saveProgress: false);
         Assert(SaveManager.Instance.LoadRunSave().Success, "combined saving resumes after capture failure without leaked injection context");
+        var committed = JsonNode.Parse(disk.ReadFile(path)!)!["_ritsulib"];
+        goodRun.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, ModelDb.Event<CrystalSphere>().Id);
+        setRun.Invoke(data, [goodRun, new RitsuProbeData { Marker = 404 }]);
+        var clue = new CrystalSphereObservations(2, 0);
+        RunCheckpoints.CurrentEntry(goodRun)!.Record(clue);
+        var retry = SaveManager.Instance.LoadRunSave().SaveData!;
+        Assert(RunCheckpoints.Require(retry).CrystalSphere == clue && JsonNode.DeepEquals(committed, RitsuDocument(retry)),
+            "retry observations preserve the frozen run and player slots despite later live RitsuLib changes");
         manager.CleanUp();
         Assert(observedWrites > 0, "real store hooks observe complete bytes without a RitsuLib injection context");
         Log.LogCallback -= ObserveVersionWarning;
