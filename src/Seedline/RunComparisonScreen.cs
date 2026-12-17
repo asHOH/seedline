@@ -506,11 +506,12 @@ internal sealed partial class RunComparisonScreen
             b == null ? null : RunComparisonData.HoverMatches(b.Json, rewardMatches, b.Records) };
         yield return null;
         routes.CustomMinimumSize = new(Math.Min(root.GetViewportRect().Size.X - 80, 182 + 54 + 68 * Math.Max(0, slots - 1)), 0);
+        var peakHp = Math.Max(1, Math.Max(PeakHp(a.Room), b == null ? 0 : PeakHp(b.Room)));
         for (var act = 0; act < routeColumns.Length; act++)
         {
             var title = act < a.History.Acts.Count ? SaveUtil.ActOrDeprecated(a.History.Acts[act]).Title.GetFormattedText() :
                 SaveUtil.ActOrDeprecated(b!.History.Acts[act]).Title.GetFormattedText();
-            Route(a, b, act, title, slots, routeColumns[act], matches);
+            Route(a, b, act, title, slots, routeColumns[act], matches, peakHp);
             yield return null;
         }
     }
@@ -710,9 +711,10 @@ internal sealed partial class RunComparisonScreen
     }
 
     private void Route(SavedRun a, SavedRun? b, int act, string title, int slots, RunComparisonData.RouteColumn[] columns,
-        ILookup<(int Act, int Point), string>?[] matches)
+        ILookup<(int Act, int Point), string>?[] matches, int peakHp)
     {
         var singleRow = b == null || columns.All(c => c.Shared);
+        var layout = LayoutHpChart(b == null ? a.Room : null, act, singleRow, peakHp);
         var row = Row(12);
         routes.AddChild(row);
         var label = Text(title, 22, Muted);
@@ -722,7 +724,7 @@ internal sealed partial class RunComparisonScreen
         var canvas = new Control
         {
             Name = $"RouteAct{act}",
-            CustomMinimumSize = new(0, singleRow ? 58 : 104),
+            CustomMinimumSize = new(0, layout.Height),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
@@ -837,28 +839,14 @@ internal sealed partial class RunComparisonScreen
         }
         float? arrangedGap = null;
         Control? chart = null;
-        var routeHeight = canvas.CustomMinimumSize.Y;
-        // Leave a full room spacing and a half for solo HP after the icon and number.
-        var chartHeight = b == null ? 152 : routeHeight;
         void ShowHp(bool show)
         {
-            if (b == null)
-            {
-                // Short routes are centered next to Back. Keep the heart under the pointer
-                // when expanding the first row consumes that centering space.
-                if (hpTrend != null)
-                {
-                    var inset = show ? routes.Position.Y : 0;
-                    hpTrend.Position = new(hpTrend.Position.X, inset + (routeHeight - hpTrend.Size.Y * hpTrend.Scale.Y) / 2);
-                }
-                canvas.CustomMinimumSize = new(0, show ? chartHeight : routeHeight);
-            }
             edges.Visible = !show;
             foreach (var position in positions) position.Node.Visible = !show;
             if (show && chart == null && arrangedGap is float gap)
             {
                 var icons = positions.ToDictionary(p => (p.Side, p.Slot), p => p.Node.GetNode<TextureRect>("%Icon").Texture);
-                chart = BuildHpChart(a, b, act, columns, icons, gap, chartHeight);
+                chart = BuildHpChart(a, b, act, columns, icons, gap, layout);
                 canvas.AddChild(chart);
             }
             if (chart != null) chart.Visible = show;
@@ -868,11 +856,10 @@ internal sealed partial class RunComparisonScreen
         {
             if (!GodotObject.IsInstanceValid(canvas) || !canvas.IsInsideTree()) return;
             var gap = Math.Min(68, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
-            // A preview-only height change must not animate the selection to a temporary row.
             if (arrangedGap == gap) return;
             arrangedGap = gap;
             foreach (var child in edges.GetChildren()) { edges.RemoveChild(child); child.QueueFree(); }
-            var middleY = singleRow ? 29 : 52;
+            var middleY = layout.Height / 2f;
             if (hpTrend != null)
             {
                 // The button floats in the right margin and never enters the route layout.

@@ -109,20 +109,49 @@ internal sealed partial class RunComparisonScreen
         return hpTrend;
     }
 
+    private static int PeakHp(RoomRun run) => run.MapPointHistory.SelectMany(points => points)
+        .Select(point => point.GetEntry(run.PlayerId).CurrentHp).DefaultIfEmpty().Max();
+
+    private const int HpLabelSize = 17;
+    internal readonly record struct HpChartLayout(int Height, int IconSize, float ZeroY, float FullRange, int Peak)
+    {
+        // Dividing first can round touching markers into an overlap.
+        internal float Y(int hp) => ZeroY - FullRange * hp / Peak;
+        internal bool Overlaps(int left, int right) => Math.Abs(Y(left) - Y(right)) < IconSize;
+    }
+
+    internal static HpChartLayout LayoutHpChart(RoomRun? solo, int act, bool singleRow, int peak)
+    {
+        const int rowHeight = 58;
+        if (solo == null)
+        {
+            var height = singleRow ? rowHeight : 104;
+            var size = singleRow ? 16 : 20;
+            var inset = size / 2 + (singleRow ? 1 : HpLabelSize);
+            return new(height, size, height - inset, height - 2 * inset, peak);
+        }
+
+        // Reserve the plotted range before hover. Trim unused space above and below
+        // each act without changing the run-wide scale or the room icon size.
+        const int icon = 30;
+        const float fullRange = 105; // About one and a half room spacings from zero to peak HP.
+        var values = solo.MapPointHistory[act].Select(p => p.GetEntry(solo.PlayerId).CurrentHp).DefaultIfEmpty().ToArray();
+        var low = values.Min();
+        var high = values.Max();
+        var span = fullRange * (high - low) / peak;
+        var row = Math.Max(rowHeight, Mathf.CeilToInt(icon + HpLabelSize + span));
+        // Center the line in the remaining space below the labels, including flat acts.
+        var topY = (row + HpLabelSize - span) / 2;
+        return new(row, icon, topY + fullRange * high / peak, fullRange, peak);
+    }
+
     private static Control BuildHpChart(SavedRun a, SavedRun? b, int act, RunComparisonData.RouteColumn[] columns,
-        Dictionary<(int Side, int Slot), Texture2D> icons, float gap, float height)
+        Dictionary<(int Side, int Slot), Texture2D> icons, float gap, HpChartLayout layout)
     {
         var layer = new Control { Name = $"HpChart{act}", MouseFilter = Control.MouseFilterEnum.Ignore };
-        static int Peak(RoomRun run) => run.MapPointHistory.SelectMany(points => points)
-            .Select(point => point.GetEntry(run.PlayerId).CurrentHp).DefaultIfEmpty(1).Max();
-        var peak = Math.Max(1, Math.Max(Peak(a.Room), b == null ? 0 : Peak(b.Room)));
-        var compactPair = b != null && height < 80;
-        var size = b == null ? 30 : compactPair ? 16 : 20;
+        var size = layout.IconSize;
+        var compactPair = b != null && layout.Height < 80;
         var offset = size / 2 + 9;
-        // Solo values always sit above their icons, so only the top needs label space.
-        var top = compactPair ? size / 2 + 1 : offset + 8;
-        var bottom = height - (b == null ? size / 2 : top);
-        float Y(int hp) => bottom - (bottom - top) * hp / peak;
         var paths = new List<Vector2>[] { [], [] };
         var soloHealth = new List<Vector2>();
         int?[] previous = [null, null];
@@ -137,7 +166,7 @@ internal sealed partial class RunComparisonScreen
             if (b == null && leftStats != null) soloHealth.Add(new(leftStats.CurrentHp, leftStats.MaxHp));
             var rightHp = rightPoint?.GetEntry(b!.Room.PlayerId).CurrentHp;
             var sharedChange = leftHp == rightHp && leftHp != previous[0] && rightHp != previous[1];
-            var close = leftHp is int l && rightHp is int r && Math.Abs(Y(l) - Y(r)) < size;
+            var close = leftHp is int l && rightHp is int r && layout.Overlaps(l, r);
             var merge = close && column.Shared;
             var stack = close && !column.Shared;
             var neutral = column.Shared && leftPoint?.MapPointType is MapPointType.Unknown or MapPointType.Treasure;
@@ -145,11 +174,11 @@ internal sealed partial class RunComparisonScreen
             void Plot(int side, int? hp, int? other)
             {
                 if (hp is not int value) return;
-                var y = Y(value);
+                var y = layout.Y(value);
                 paths[side].Add(new(x, y));
                 var above = other == null || value > other || value == other && side == 0;
                 // Leave the lines at the recorded HP. Only move overlapping markers.
-                var markerY = close && other is int partnerHp ? (y + Y(partnerHp)) / 2 : y;
+                var markerY = close && other is int partnerHp ? (y + layout.Y(partnerHp)) / 2 : y;
                 if (stack) markerY += above ? -size / 2 : size / 2;
                 if (!merge || side == 0)
                 {
@@ -175,7 +204,7 @@ internal sealed partial class RunComparisonScreen
                 previous[side] = value;
                 if (sharedChange && side == 1) return;
                 var color = b == null ? SoloHpColor(value, leftStats!.MaxHp) : sharedChange ? Colors.White : HpColors[side];
-                var label = Text(value.ToString(), 17, color, false);
+                var label = Text(value.ToString(), HpLabelSize, color, false);
                 label.Name = $"HpValue{side}_{act}_{column.Index}";
                 label.AddThemeConstantOverride("outline_size", 5);
                 label.AddThemeColorOverride("font_outline_color", new Color("0b111b"));
@@ -190,9 +219,9 @@ internal sealed partial class RunComparisonScreen
                 {
                     // Keep labels beside stacked markers and compact shared routes.
                     if (stack && !sharedChange) y = markerY;
-                    else if (!sharedChange && other is int partner && Math.Abs(y - Y(partner)) < 20)
+                    else if (!sharedChange && other is int partner && Math.Abs(y - layout.Y(partner)) < 20)
                     {
-                        var middle = Math.Clamp((y + Y(partner)) / 2, 19, height - 19);
+                        var middle = Math.Clamp((y + layout.Y(partner)) / 2, 19, layout.Height - 19);
                         y = middle + (above ? -10 : 10);
                     }
                     label.Position = new(x + size / 2 + 3, y - label.Size.Y / 2);

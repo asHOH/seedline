@@ -835,6 +835,11 @@ public static partial class Probe
                 Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 1,
                     "hover shows only the inspected room");
                 Check(InventoryX().IsEqualApprox(finalX), "floor 7 keeps the Final inventory positions");
+                var floorInventory = SoloInventoryBounds(screen);
+                Move(((Control)screen.FindChild("HpTrend", true, false)!).GetGlobalRect().GetCenter());
+                await Delay(.3);
+                Check(screen.FindChild("HpChart0", true, false) is Control { Visible: true } &&
+                    SoloInventoryBounds(screen) == floorInventory, "HP hover keeps the recorded floor 7 relics and cards in place");
                 foreach (var (index, floor) in new[] { (3, 21), (5, 23) })
                 {
                     Move(new(20, 20)); await Delay(.2);
@@ -2231,6 +2236,12 @@ public static partial class Probe
             "transformation labels fit the panel with clear gaps between them");
     }
 
+    private static (Rect2 Scroll, Rect2 Relics, Rect2 Cards) SoloInventoryBounds(Control screen)
+    {
+        Rect2 Bounds(string name) => ((Control)screen.FindChild(name, true, false)!).GetGlobalRect();
+        return (Bounds("ComparisonScroll"), Bounds("RelicSlots0"), Bounds("CardSlots0"));
+    }
+
     private static async Task CheckHpTrend(Control screen, RunPicker[] picks)
     {
         await WaitForComparison(screen);
@@ -2243,7 +2254,7 @@ public static partial class Probe
         Check(icon.GetParent() == firstAct && icon.GlobalPosition.X > lastRoom.End.X &&
             Math.Abs(icon.GetGlobalRect().GetCenter().Y - firstAct.GetGlobalRect().GetCenter().Y) < 1 &&
             icon.GetGlobalRect().End.X <= screen.GetGlobalRect().End.X, "heart floats beside Act 1 inside the viewport");
-        var scroll = At("ComparisonScroll");
+        var scroll = (ScrollContainer)At("ComparisonScroll");
         var original = scroll.GetGlobalRect();
         var boss = At("SharedMap_2_14");
         var node = At("Map0_2_14");
@@ -2255,6 +2266,11 @@ public static partial class Probe
         await Screenshot("hp-trend-rest");
         Move(icon.GetGlobalRect().GetCenter());
         await Screenshot("hp-trend-chart");
+        var paired = RunComparisonScreen.LayoutHpChart(null, act: 0, singleRow: false, peak: 70);
+        var compact = RunComparisonScreen.LayoutHpChart(null, act: 0, singleRow: true, peak: 100);
+        Check(!paired.Overlaps(38, 66) && paired.Overlaps(38, 65) &&
+            !compact.Overlaps(42, 82) && compact.Overlaps(42, 81),
+            "touching paired HP icons stay separate on both row heights, one HP closer they overlap");
         var lines = Descendants(screen).OfType<Line2D>().Where(t => t.Name.ToString().StartsWith("HpLine")).ToArray();
         var values = Descendants(screen).OfType<Label>().Where(t => t.Name.ToString().StartsWith("HpValue") && t.IsVisibleInTree()).ToArray();
         Check(lines.Length == 6 && lines.Sum(l => l.Points.Length) == 97 && values.All(l => int.TryParse(l.Text, out _)) &&
@@ -2337,8 +2353,12 @@ public static partial class Probe
         Move(new(20, 20));
         picks.Single(p => p.Name == "RightRun").Choose(-1);
         await WaitForComparison(screen);
+        await Screenshot("hp-trend-route-single");
+        var finalInventory = SoloInventoryBounds(screen);
         Move(At("HpTrend").GetGlobalRect().GetCenter());
         await Screenshot("hp-trend-chart-single");
+        Check(SoloInventoryBounds(screen) == finalInventory,
+            "hovering the heart keeps the final relic and card grids and their viewport in place");
         void CheckSoloLabels()
         {
             var labels = Descendants(screen).OfType<Label>().Where(t => t.Name.ToString().StartsWith("HpValue") && t.IsVisibleInTree()).ToArray();
@@ -2363,15 +2383,18 @@ public static partial class Probe
         Check(soloIcons.Length == 49 && soloIcons.All(t => t.Material == null && t.SelfModulate.R == 1 &&
             t.SelfModulate.G == 1 && t.SelfModulate.B == 1), "solo inspection preserves the original colors of every room icon");
         Move(new(20, 20));
+        await Delay(.15);
+        Check(!Shown("HpChart0") && SoloInventoryBounds(screen) == finalInventory,
+            "leaving the heart keeps the final inventory in place");
         picks.Single(p => p.Name == "LeftRun").Choose(defeated);
         await WaitForComparison(screen);
         picks.Single(p => p.Name == "RightRun").Choose(-1);
         await WaitForComparison(screen);
         var soloHeart = At("HpTrend").GetGlobalRect();
-        var soloScroll = scroll.GetGlobalRect();
         var selected = At("MapHover0_2_8");
         Click(selected.GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
+        var entryInventory = SoloInventoryBounds(screen);
         var frame = At("RouteSelection");
         var selectionBounds = frame.GetGlobalRect();
         Check(frame.Visible && frame.Modulate.A == 1, "Act 3 selection is visible before preview");
@@ -2399,8 +2422,8 @@ public static partial class Probe
         Check(drop >= roomGap && Mathf.IsEqualApprox(drop, actOneSwing),
             "the 63 HP changes in Acts 1 and 3 span at least one column vertically at the same scale");
         Check(frame.Modulate.A == 0 && frame.GetGlobalRect() == selectionBounds && At("HpTrend").GetGlobalRect() == soloHeart &&
-            At("HpRoom0_2_14").GetGlobalRect().End.Y < scroll.GlobalPosition.Y,
-            "the solo chart hides the selection, keeps the heart stationary and clears the inventory");
+            SoloInventoryBounds(screen) == entryInventory && At("HpRoom0_2_14").GetGlobalRect().End.Y < scroll.GlobalPosition.Y,
+            "the solo chart hides the selection without moving the heart or overlapping the fixed entry inventory");
         using var rendered = PointerViewport.GetTexture().GetImage();
         var pixels = rendered.GetSize() / PointerViewport.GetVisibleRect().Size;
         Color StrokeAt(Line2D line, int start, float t)
@@ -2416,24 +2439,38 @@ public static partial class Probe
             $"the 78/80 plateau is green and the final drop stays gold until low HP ({high}, {middle}, {low})");
         Move(new(20, 20));
         await Delay(.15);
-        Check(scroll.GetGlobalRect() == soloScroll && At("HpTrend").GetGlobalRect() == soloHeart &&
-            !Shown("HpChart0") && Shown("Map0_2_14"), "leaving the heart restores the compact solo layout");
+        Check(SoloInventoryBounds(screen) == entryInventory && At("HpTrend").GetGlobalRect() == soloHeart &&
+            !Shown("HpChart0") && Shown("Map0_2_14"), "leaving the heart restores the route without moving the entry inventory");
         Check(frame.Visible && frame.Modulate.A == 1 && frame.GetGlobalRect() == selectionBounds &&
             frame.GetGlobalRect().GetCenter().DistanceTo(selected.GetGlobalRect().GetCenter()) < 1,
-            $"selection {frame.GetGlobalRect()} returns to room {selected.GetGlobalRect()} after the chart collapses");
+            $"selection {frame.GetGlobalRect()} returns to room {selected.GetGlobalRect()} after the chart closes");
         Click(selected.GetGlobalRect().GetCenter());
         Move(new(20, 20));
         await WaitForComparison(screen);
+
+        scroll.ScrollVertical = 40;
+        await Delay(.2);
+        var scrolled = SoloInventoryBounds(screen);
+        Move(soloHeart.GetCenter());
+        await Delay(.3);
+        Check(scroll.ScrollVertical > 0 && Shown("HpChart0") && SoloInventoryBounds(screen) == scrolled,
+            "HP hover preserves a partially scrolled solo deck");
+        Move(new(20, 20));
+        await Delay(.2);
+        Check(!Shown("HpChart0") && SoloInventoryBounds(screen) == scrolled,
+            "leaving the heart preserves the same scroll position");
+        scroll.ScrollVertical = 0;
 
         // Reproduce the centered single-act layout without changing the saved history.
         var laterActs = new[] { At("RouteAct1").GetParent<Control>(), At("RouteAct2").GetParent<Control>() };
         foreach (var row in laterActs) row.Hide();
         await Delay(.3);
         var shortHeart = At("HpTrend").GetGlobalRect();
+        var shortInventory = SoloInventoryBounds(screen);
         Move(shortHeart.GetCenter());
         await Delay(.4);
-        Check(shortHeart.Position.Y > soloHeart.Position.Y && Shown("HpChart0") &&
-            At("HpTrend").GetGlobalRect() == shortHeart, "the heart stays under the pointer when one centered act expands");
+        Check(Shown("HpChart0") && SoloInventoryBounds(screen) == shortInventory &&
+            At("HpTrend").GetGlobalRect() == shortHeart, "a single act keeps the heart and inventory in place during hover");
         Move(new(20, 20));
         await Delay(.3);
         Check(!Shown("HpChart0") && At("HpTrend").GetGlobalRect() == shortHeart, "the centered heart returns after hover");

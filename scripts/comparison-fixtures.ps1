@@ -15,7 +15,7 @@ function Get-ComparisonFixture([string]$Scenario) {
         { $_ -in 'natural-drift','localized','reward-inspection','act-map-overlap','act-map-underdocks' } { $legacy, 'natural-drift'; break }
         { $_ -in 'timing-entry','entry-inventory' } { $legacy, 'entry-inventory'; break }
         { $_ -in 'millisecond-replay','act-map','act-map-fur-coat','act-map-shared-coat' } { $legacy, 'millisecond-replay'; break }
-        'counter-pair' { $legacy, 'counter-pair'; break }
+        { $_ -in 'counter-pair','solo-switch' } { $legacy, 'counter-pair'; break }
         default { $legacy, '' }
     }
     $directory = if ($set -eq 'inspection') { 'tests/inspection-histories' }
