@@ -23,6 +23,12 @@ Store vanilla, Seedline, and required RitsuLib state in one checkpoint at the [m
 - **Failure handling:** Reject missing/incompatible state, invalid run data, or incompatible version/setup while preserving files. Capture/write/restore failures abort without overwriting prior checkpoints. Emit `Saved` only after a successful write.
 - **Save & cloud ops:** Delegate discovery, deletion, cleanup, and cloud ops to game facilities. Ordinary cloud writes exclude `.backup`; `CloudSaveStore.OverwriteCloudWithLocal` bypasses backup/repair filtering. Cloud handling is covered by simulated tests; live Steam Cloud sync is unverified.
 
+### Retry observations
+
+The optional `seedline.retry_observations` field stores [retained observations](../design/SL.md#retained-observations) for one entry checkpoint. Crystal Sphere stores a four-bit mask of compatible original-board orientations and the first two banner IDs, ranked by original column then row. A reload-count rewrite retains this field. A fresh capture omits it.
+
+Before vanilla reveals cells, write changed observations through the game's save store without raising `Saved`. Update only the frozen primary for the active attempt and destination, never a live run or a replay capture. If a write fails, keep the accumulated clues in memory and retry on the next click. Reload can only recover observations from the selected file's last successful write.
+
 ### Run history and diagnostics
 
 - Mark Seedline histories with optional `seedline: true` based on captured checkpoint state. See [recording](history-recording.md) and [comparison](history-comparison.md).

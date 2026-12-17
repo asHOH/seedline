@@ -1,20 +1,25 @@
 using Godot;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent;
 using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent.CrystalSphereItems;
 using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Modifiers;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Events.Custom.CrystalSphere;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rewards;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.TestSupport;
 using MegaCrit.Sts2.Core.Unlocks;
 
@@ -56,8 +61,6 @@ public static partial class Checks
         {
             foreach (var cell in cells) game.cells[cell.X, cell.Y].IsHidden = false;
         }
-        static List<CrystalSphereItem> Revealed(CrystalSphereMinigame game) =>
-            (List<CrystalSphereItem>)AccessTools.Field(typeof(CrystalSphereMinigame), "_revealed").GetValue(game)!;
         static CardRarity Rarity(CrystalSphereItem item) => item.ToSerializable().cardRarity;
         CrystalSphereCardReward Card(CardRarity rarity) => new(rarity, player);
 
@@ -356,5 +359,126 @@ public static partial class Checks
                 $"Crystal Sphere: {bypass} retains vanilla layout, rarity and click handling");
         }
         RunManager.Instance.CleanUp();
+        await CheckCrystalSphereReload();
+    }
+
+    private static List<CrystalSphereItem> Revealed(CrystalSphereMinigame game) =>
+        (List<CrystalSphereItem>)AccessTools.Field(typeof(CrystalSphereMinigame), "_revealed").GetValue(game)!;
+
+    private static CrystalSphereMinigame? paymentBoard;
+    private static bool CapturePaymentBoard(CrystalSphereMinigame __instance, ref Task __result)
+    {
+        paymentBoard = __instance;
+        __result = Task.CompletedTask;
+        return false;
+    }
+
+    private static async Task CheckCrystalSphereReload()
+    {
+        var manager = RunManager.Instance;
+        var run = StartGoldRun(seed: "SPHERE44");
+        run.CurrentActIndex = 1;
+        run.Players[0].Gold = 200;
+        run.AddVisitedMapCoord(new(3, 1));
+        var saves = SaveManager.Instance;
+        var probe = new Harmony("Seedline.Checks.SpherePayment");
+        var testMode = TestMode.IsOn;
+        try
+        {
+            // Let vanilla pay and generate the board, replacing only its wait for the overlay.
+            probe.Patch(AccessTools.Method(typeof(CrystalSphereMinigame), nameof(CrystalSphereMinigame.PlayMinigame)),
+                prefix: new HarmonyMethod(typeof(Checks), nameof(CapturePaymentBoard)));
+            await saves.SaveRun(null, saveProgress: false);
+            var initial = saves.LoadRunSave().SaveData!;
+            var gold = await Pay(0);
+            var rng = gold.Rng.ToSerializable();
+            gold.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+            await gold.CellClicked(gold.cells[9, 6]);
+            var first = new CrystalSphereObservations(8, 0);
+            Assert(gold.DivinationCount == 2 && gold.Owner.Gold < 200 &&
+                gold.cells[9, 6].Item!.ToSerializable().cardRarity == CardRarity.Rare &&
+                RunCheckpoints.Require(saves.LoadRunSave().SaveData!).CrystalSphere == first,
+                "Crystal Sphere: paying gold and revealing the reflected Rare banner persists its original card rank immediately");
+
+            await Reload(1, first);
+            var debt = await Pay(1);
+            Assert(debt.Owner.Gold == 200 && debt.Owner.Deck.Cards.OfType<Debt>().Count() == 1 &&
+                debt.DivinationCount == 6 && debt.cells[9, 6].IsHidden && rng.Equals(debt.Rng.ToSerializable()),
+                "Crystal Sphere: changing payment restores gold, regenerates the same board and resets fog and divinations");
+            NCrystalSphereScreen? screen = null;
+            try
+            {
+                TestMode.IsOn = false;
+                screen = SceneHelper.Instantiate<NCrystalSphereScreen>("events/custom/crystal_sphere/crystal_sphere_screen");
+                AccessTools.Field(typeof(NCrystalSphereScreen), "_entity").SetValue(screen, debt);
+                NGame.Instance!.AddChild(screen);
+                await ExportFrame();
+                var nodes = screen.GetNode<Control>("%Items").GetChildren().OfType<NCrystalSphereItem>().ToArray();
+                var banner = nodes[5].GetNode<TextureRect>("%CardBanner");
+                var rare = new CrystalSphereCardReward(CardRarity.Rare, debt.Owner);
+                Assert(debt.cells[9, 6].Item == debt.Items[5] && banner.Material == rare.BannerMaterial &&
+                    nodes[5].Position - nodes[0].Position == (debt.Items[5].Position - debt.Items[0].Position) * 57,
+                    "Crystal Sphere: retry item positions and banner materials are restored before the first click");
+                debt.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+                await debt.CellClicked(debt.cells[6, 9]);
+            }
+            finally
+            {
+                screen?.Free();
+                TestMode.IsOn = testMode;
+            }
+
+            var second = new CrystalSphereObservations(8, 0, 1);
+            var rarities = debt.Items.OfType<CrystalSphereCardReward>().Select(c => c.ToSerializable().cardRarity).ToArray();
+            Assert(rarities[1] == CardRarity.Rare && rarities.Distinct().Count() == 3 && debt.cells[9, 6].IsHidden &&
+                RunCheckpoints.Require(saves.LoadRunSave().SaveData!).CrystalSphere == second,
+                "Crystal Sphere: discovering a different banner first after reload keeps the earlier Rare");
+            await Reload(2, second);
+            var again = await Pay(0);
+            await again.CellClicked(again.cells[3, 9]);
+            Assert(Revealed(again).OfType<CrystalSphereCardReward>().Single() == again.Items[4] &&
+                again.Items.OfType<CrystalSphereCardReward>().Select(c => c.ToSerializable().cardRarity).SequenceEqual(rarities)
+                && RunCheckpoints.Require(saves.LoadRunSave().SaveData!).CrystalSphere == second,
+                "Crystal Sphere: the third banner is implied when recovered first on a later attempt");
+
+            run.AddVisitedMapCoord(new(4, 2));
+            await saves.SaveRun(null, saveProgress: false);
+            Assert(RunCheckpoints.Require(saves.LoadRunSave().SaveData!).CrystalSphere == CrystalSphereObservations.Empty,
+                "Crystal Sphere: the next entry drops the prior checkpoint's observations");
+
+            async Task Reload(int reloads, CrystalSphereObservations observations)
+            {
+                var save = saves.LoadRunSave().SaveData!;
+                manager.CleanUp();
+                run = RunState.FromSerializable(save);
+                // Test mode normally skips the reload-count rewrite.
+                TestMode.IsOn = false;
+                try { await manager.SetUpSavedSingleplayer(run, save); }
+                finally { TestMode.IsOn = testMode; }
+                LocalContext.NetId = manager.NetService.NetId;
+                var rewritten = saves.LoadRunSave().SaveData!;
+                Assert(rewritten.NumReloads == reloads && RunCheckpoints.Require(rewritten).CrystalSphere == observations &&
+                    run.TotalFloor == initial.FloorReached && run.Players[0].Gold == 200 && !run.Players[0].Deck.Cards.OfType<Debt>().Any() &&
+                    RandomJson(RunCheckpoints.Require(run).Random) == RandomJson(RunCheckpoints.Require(initial).Random),
+                    $"Crystal Sphere: reload {reloads} preserves observations while rolling back payment, deck, history and RNG");
+            }
+
+            async Task<CrystalSphereMinigame> Pay(int option)
+            {
+                paymentBoard = null;
+                var sphere = ModelDb.Event<CrystalSphere>().ToMutable();
+                run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, sphere.Id);
+                await sphere.BeginEvent(run.Players[0], null, false);
+                await sphere.CurrentOptions[option].Chosen();
+                return paymentBoard ?? throw new InvalidOperationException("No board generated");
+            }
+        }
+        finally
+        {
+            paymentBoard = null;
+            probe.UnpatchAll(probe.Id);
+            manager.CleanUp();
+            TestMode.IsOn = testMode;
+        }
     }
 }

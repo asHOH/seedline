@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent;
 using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent.CrystalSphereItems;
 using MegaCrit.Sts2.Core.Nodes.Events.Custom.CrystalSphere;
+using MegaCrit.Sts2.Core.Runs;
 
 namespace Seedline;
 
@@ -37,8 +38,11 @@ internal sealed class CrystalSphereSymmetry
     }
 
     private static readonly ConditionalWeakTable<CrystalSphereMinigame, CrystalSphereSymmetry> states = new();
+    private static CheckpointStore.Entry? Entry(CrystalSphereMinigame game) =>
+        game.Owner.RunState is RunState run ? RunCheckpoints.CurrentEntry(run) : null;
+
     internal static CrystalSphereSymmetry For(CrystalSphereMinigame game) =>
-        states.GetValue(game, g => new(g, CrystalSphereObservations.Empty));
+        states.GetValue(game, g => new(g, Entry(g)?.CrystalSphere ?? CrystalSphereObservations.Empty));
 
     private static readonly AccessTools.FieldRef<CrystalSphereCardReward, CardRarity> rarity =
         AccessTools.FieldRefAccess<CrystalSphereCardReward, CardRarity>("_rarity");
@@ -202,18 +206,24 @@ internal sealed class CrystalSphereSymmetry
     {
         private static void Prefix(CrystalSphereMinigame __instance, CrystalSphereCell clickedCell)
         {
-            if (!RunScope.Bypasses(__instance.Owner.RunState))
-                For(__instance).BeforeClick(clickedCell);
+            if (RunScope.Bypasses(__instance.Owner.RunState)) return;
+            var board = For(__instance);
+            board.BeforeClick(clickedCell);
+            Entry(__instance)?.Record(board.Observations);
         }
     }
 
     [HarmonyPatch(typeof(NCrystalSphereScreen), nameof(NCrystalSphereScreen._Ready))]
     private static class Screen
     {
-        private static void Postfix(CrystalSphereMinigame ____entity, Control ____itemsContainer)
+        // Vanilla creates item nodes from the model's current positions and banner materials.
+        private static void Prefix(CrystalSphereMinigame ____entity, out CrystalSphereSymmetry? __state) =>
+            __state = RunScope.Bypasses(____entity.Owner.RunState) ? null : For(____entity);
+
+        private static void Postfix(CrystalSphereSymmetry? __state, Control ____itemsContainer)
         {
-            if (!RunScope.Bypasses(____entity.Owner.RunState))
-                For(____entity).nodes = ____itemsContainer.GetChildren().OfType<NCrystalSphereItem>().ToDictionary(node => nodeItem(node));
+            if (__state != null)
+                __state.nodes = ____itemsContainer.GetChildren().OfType<NCrystalSphereItem>().ToDictionary(node => nodeItem(node));
         }
     }
 }
