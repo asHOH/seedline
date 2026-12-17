@@ -1,52 +1,48 @@
-[h1]Same-seed consistency, replays and run comparison[/h1]
-An amazing seed you share with a friend can turn into a nightmare for them. A seed that ended your win streak can feel easy on replay. In the base game, one extra shuffle can change your opening hand in the next fight, and one more or one fewer fight can change every boss Rare-card reward.
+[h1]Same-seed consistency & replays[/h1]
+[b]Seedline[/b] reworks randomness inside and outside combat so the same seed plays consistently across different routes and decisions — making [b]seed sharing more relatable and tough-seed reviews more meaningful[/b].
 
-With over 200 hours of design and refinement, [b]Seedline[/b] reworks randomness inside and outside combat so [b]seed sharing is more relatable, win-streak reviews are more useful, and same-seed competition is fairer[/b].
+[quote]Unnoticeable during normal play — just install it and forget it's there.[/quote]
+No required mods, safe for multiplayer (your partners do not need it)
 
-[quote]Unnoticeable during play: just install it and forget it's there.[/quote]
-
-[h1]Features[/h1]
+[h2]Features[/h2]
 [list]
-[*][b]Same-seed consistency[/b]: Unrelated actions no longer change later luck. Seedline preserves vanilla probabilities closely enough for everyday play and win streaks.
-[*][b]Compare runs[/b]: In Run History, compare rewards, shops, events, decks, relics, and combat floor by floor.
-[*][b]Replay a seed[/b]: Start a replay directly from Run History. The map shows the original route and room details.
-[*][b]Consistency across profiles[/b]: Runs use fully unlocked content without changing your profile's unlock progress.
+[*][b]Same-seed consistency[/b]: Card rewards, events, and draw order are no longer affected by unrelated actions.
+[*][b]Seed replays & comparison[/b]: Compare decisions floor by floor in Run History, or start a replay in one click with the original route and room details shown on the map.
 [/list]
 
-[h1]Usage[/h1]
+[hr][/hr]
+
+[h2]Before you play[/h2]
 [list]
-[*][b]Requirements[/b]: Supports [b]StS2 v0.115.0 on Windows[/b], with [b]no required mods[/b]. Mac support is experimental.
-[*][b]Modes[/b]: Active in single-player Standard, Dread and selected Custom runs. Inactive in Multiplayer, Blitz and Daily runs. [b]Your multiplayer partners do not need Seedline.[/b]
-[*][b]Replay eligibility[/b]: The original run must also have used Seedline. Vanilla runs are not compatible.
-[*][b]Vanilla seeds[/b]: Enter a seed, then [b]right-click[/b] Start to turn off Seedline for that run only.
-[*][b]Saves[/b]: Do not enable or disable the mod [b]mid-run[/b].
+[*][b]Saves[/b]: Do not enable or disable Seedline mid-run.
+[*][b]Active modes[/b]: Single-player Standard, Dread, and selected Custom runs (automatically disabled in Multiplayer, Blitz, and other unsupported modes).
+[*][b]Replay scope[/b]: Only works with seeds played using Seedline; vanilla seeds are not supported.
+[*][b]Disable for one run[/b]: Enter a vanilla seed, then [b]right-click[/b] Start to disable Seedline for that run only.
+[*][b]Requirements[/b]: StS2 v0.115.0 on Windows; experimental macOS support.
 [/list]
 
-[h1]Mod compatibility[/h1]
+[h2]Mod compatibility[/h2]
 [list]
-[*][b]Supported[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3845124339]SpireAdvisor[/url], [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3747557762]Rewind 0.26.21[/url], and modded characters (most in-combat randomness for modded characters follows vanilla rules).
-[*][b]Fully compatible[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3786611028]Auto-Anthonyology 0.3.190[/url], including Replace Starting Cards, Pandora's Box and Biweekly (?) Balance Adjustments. Auto-Anthonyology controls its own random outcomes, which can differ even on the same seed.
-[*][b]Currently incompatible[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3790899961]Combat Solver[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3747531952]Random Foreseer[/url].
+[*][b]Compatible mods[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3845124339]SpireAdvisor[/url], [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3747557762]Rewind[/url], and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3786611028]Auto-Anthonyology[/url].
+[*][b]Modded characters[/b]: Deck and in-combat card randomness keeps vanilla RNG behavior.
+[*][b]Incompatible[/b]: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3790899961]Combat Solver[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3747531952]Random Foreseer[/url].
 [/list]
 
-[h1]Q&A[/h1]
+[h2]Q&A[/h2]
+[b]Why do vanilla seeds diverge?[/b]
+Base-game randomness bleeds across unrelated actions: one extra shuffle can change your opening hand in the next fight, and taking one extra or one fewer fight can change every boss Rare-card reward. As a result, a great seed shared with a friend can feel awful, and a tough streak-ending seed can feel easy on replay.
+
 [b]Does this guarantee identical outcomes?[/b]
-[b]Yes[/b], unless major decisions differ (such as taking or skipping Prismatic Gem). Please report unexpected divergence.
-
-[b]Does it change vanilla probabilities?[/b]
-[b]Almost not at all[/b] — the difference is unnoticeable during normal play.
+Yes, unless major decisions differ (such as taking Prismatic Gem).
 
 [b]How does this compare to Catfood?[/b]
-Catfood pioneered same-seed consistency. Seedline offers [b]broader coverage[/b] and focuses on [b]preserving the vanilla experience[/b] for everyday play and win streaks.
+Catfood pioneered same-seed consistency. Seedline covers more of the game while staying closer to vanilla probabilities and feel.
 
 [b]Does it support save/load?[/b]
-[b]Yes[/b], though reloading gives you much less room to manipulate luck. Support for vanilla-style save/load is planned.
+Yes, though save/load gives you much less room to manipulate luck.
 
-[b]How can I replay a vanilla run?[/b]
-Use another mod such as [url=https://github.com/938936/Sts2-SeedReview]SeedReview[/url].
-
-[h1]Feedback & open source[/h1]
+[h2]Feedback & open source[/h2]
 [list]
-[*][b]Feedback[/b]: Leave a comment on this page or join QQ group [b]609823795[/b]. Describe the problem and send the diagnostic report exported from Settings.
-[*][b]Source & design[/b]: See [url=https://github.com/asHOH/seedline]GitHub[/url]. The maintainer offers [b]CNY 100 for each design suggestion adopted[/b] (excluding card ordering).
+[*][b]Feedback[/b]: Post minor issues on this page; for complex issues, join QQ group [b]609823795[/b] (Chinese). Briefly describe the issue and provide the diagnostic report exported from Settings.
+[*][b]Source & design[/b]: Visit [url=https://github.com/asHOH/seedline]GitHub[/url]. Design suggestions are welcome — CNY 100 is offered for each adopted suggestion (see GitHub or the QQ group for details).
 [/list]

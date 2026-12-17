@@ -4,7 +4,6 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 ## Next
 
-- [ ] Assign [Crystal Sphere](design/DESIGN.md#crystal-sphere-minigame) card rarities in a seed-specific order as banners first appear.
 - [ ] Review which same-room reward differences still need explanation once ordinals are visible. Explain causes supported by existing histories, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
 - [ ] Jump to the first or next difference in routes, decisions or rewards.
 - [ ] Export individual runs and import them as read-only histories, separate from personal history and statistics. Support comparison and replay with the imported route on the live map.
@@ -34,7 +33,6 @@ These checks require hardware or environments unavailable to the maintainer. Com
 
 ## Deferred
 
-- [ ] Implement [Crystal Sphere SL compatibility](design/SL.md#crystal-sphere) so revealed clues and banner rarities stay consistent across retries.
 - [ ] Compare more than two runs of a seed.
 - [ ] Support controller navigation in run comparison.
 - [ ] Support non-standard aspect ratios in run comparison.

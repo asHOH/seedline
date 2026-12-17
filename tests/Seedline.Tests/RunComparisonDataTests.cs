@@ -80,6 +80,8 @@ public class RunComparisonDataTests
     [InlineData("0.2.9", "0.2.10", true)]
     [InlineData("0.2.10", "0.2.13", false)]
     [InlineData("0.2.13", "0.2.14", true)]
+    [InlineData("0.2.14", "0.2.15", true)]
+    [InlineData("0.2.15", "0.2.15", false)]
     [InlineData("0.1.12", "0.1.10", true)]
     [InlineData("0.2.13", "99.0.0", true)]
     [InlineData("0.2.13", "0.2.13-beta", true)]
