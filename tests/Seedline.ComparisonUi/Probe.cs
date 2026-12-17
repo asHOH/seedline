@@ -2401,18 +2401,28 @@ public static partial class Probe
         Move(soloHeart.GetCenter());
         await Screenshot("hp-trend-low");
         CheckSoloLabels();
-        var red = new Color("ff4545");
-        var safe = new Color("ffcd59");
-        var green = new Color("65ed89");
-        Check(HpText("HpValue0_0_0") == safe && HpText("HpValue0_1_2").IsEqualApprox(safe.Lerp(green, .625f)) &&
-            HpText("HpValue0_1_0").IsEqualApprox(green),
-            "solo HP text fades from gold at 64/80 through 74/80 to green at full HP");
-        Check(RunComparisonScreen.SoloHpColor(64, 64).IsEqualApprox(green) &&
-            RunComparisonScreen.SoloHpColor(15, 15).IsEqualApprox(red.Lerp(safe, .75f)),
-            "the same 64 HP is green at 64 max HP, but even full HP below 20 uses the warning color");
-        Check(HpText("HpValue0_0_6") == safe && HpText("HpValue0_0_7").IsEqualApprox(red.Lerp(safe, .75f)) &&
-            HpText("HpValue0_0_8") == safe && HpText("HpValue0_2_14") == red,
-            "solo HP text fades from gold at 22 to orange at 15, returns to gold at 39 and reaches red at zero");
+        var healthy = HpText("HpValue0_1_0");
+        var highHp = HpText("HpValue0_1_2");
+        var upperMiddle = HpText("HpValue0_0_0");
+        var recovered = HpText("HpValue0_0_8");
+        var lowHp = HpText("HpValue0_0_7");
+        Check(healthy.ToHtml(false) == "65ed89" && healthy.R < highHp.R && highHp.R < upperMiddle.R &&
+            upperMiddle.R < upperMiddle.G && upperMiddle.G > recovered.G && recovered.R > recovered.G,
+            "solo HP text goes from amber at 39 through yellow-green at 64 to green at 74 and 80");
+        var warning = RunComparisonScreen.SoloHpColor(20, 20);
+        Check(RunComparisonScreen.SoloHpColor(64, 64).IsEqualApprox(healthy) &&
+            RunComparisonScreen.SoloHpColor(15, 15).IsEqualApprox(lowHp) &&
+            warning.IsEqualApprox(RunComparisonScreen.SoloHpColor(20, 64)) &&
+            warning.IsEqualApprox(RunComparisonScreen.SoloHpColor(20, 100)),
+            "the gradient reaches green at full HP but keeps the warning through 20 HP regardless of max HP");
+        var lime = RunComparisonScreen.SoloHpColor(60, 80);
+        Check(Math.Abs(lime.R8 - 197) <= 1 && Math.Abs(lime.G8 - 209) <= 1 && Math.Abs(lime.B8 - 106) <= 1 &&
+            lime.IsEqualApprox(RunComparisonScreen.SoloHpColor(80, 110)),
+            "the Oklab midpoint between amber and green tracks max HP above the warning range");
+        Check(HpText("HpValue0_2_14").ToHtml(false) == "ff4545" && lowHp.R > 2 * lowHp.G &&
+            lowHp.G < HpText("HpValue0_0_6").G && HpText("HpValue0_0_6").G < recovered.G &&
+            RunComparisonScreen.SoloHpColor(40, 80).ToHtml(false) == "ffb045",
+            "the solo gradient distinguishes zero, 15, 22 and 39 HP on the way to amber at 40/80");
         Line2D SoloLine(int act) => (Line2D)screen.FindChild($"HpLine0_{act}", true, false)!;
         var finalDrop = SoloLine(2);
         var firstActPoints = SoloLine(0).Points;
@@ -2435,8 +2445,9 @@ public static partial class Probe
         var high = StrokeAt(SoloLine(0), 14, .5f);
         var middle = StrokeAt(finalDrop, 13, .5f);
         var low = StrokeAt(finalDrop, 13, .78f);
-        Check(high.G > high.R && middle.R > middle.G && middle.G > .75f * middle.R && low.G < .72f * low.R,
-            $"the 78/80 plateau is green and the final drop stays gold until low HP ({high}, {middle}, {low})");
+        Check(high.G > high.R && middle.R > middle.G && middle.G > .55f * middle.R &&
+            middle.G < .7f * middle.R && low.G < .5f * low.R,
+            $"the green plateau and final drop pass through orange at 31 HP and red-orange at 14 HP ({high}, {middle}, {low})");
         Move(new(20, 20));
         await Delay(.15);
         Check(SoloInventoryBounds(screen) == entryInventory && At("HpTrend").GetGlobalRect() == soloHeart &&

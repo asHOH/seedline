@@ -9,14 +9,19 @@ internal sealed partial class RunComparisonScreen
 {
     private static readonly Color[] HpColors = [new("ffcd59"), new("6bd5ff")];
     private const int LowHp = 20;
-    private static readonly Color Danger = new("ff4545");
-    private static readonly Color Healthy = new("65ed89");
+    private static readonly Gradient SoloHpGradient = new()
+    {
+        InterpolationColorSpace = Gradient.ColorSpace.Oklab,
+        Offsets = [0, .5f, 1],
+        Colors = [new("ff4545"), new("ffb045"), new("65ed89")]
+    };
 
     internal static Color SoloHpColor(float hp, float maxHp)
     {
-        if (hp < LowHp) return Danger.Lerp(HpColors[0], Math.Max(0, hp) / LowHp);
-        if (maxHp <= 0 || hp <= .8f * maxHp) return HpColors[0];
-        return HpColors[0].Lerp(Healthy, Mathf.InverseLerp(.8f * maxHp, maxHp, Math.Min(hp, maxHp)));
+        // Reserve the red-to-orange quarter for the same absolute danger range in every run.
+        if (hp <= LowHp) return SoloHpGradient.Sample(.25f * hp / LowHp);
+        if (maxHp <= LowHp) return HpColors[0];
+        return SoloHpGradient.Sample(.25f + .75f * Mathf.InverseLerp(LowHp, maxHp, hp));
     }
 
     // Stretch maps the texture by distance along the line. Interpolate HP before
