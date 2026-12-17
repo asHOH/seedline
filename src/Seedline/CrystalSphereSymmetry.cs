@@ -1,21 +1,31 @@
 using System.Runtime.CompilerServices;
 using Godot;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent;
+using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent.CrystalSphereItems;
 using MegaCrit.Sts2.Core.Nodes.Events.Custom.CrystalSphere;
 
 namespace Seedline;
 
 internal static class CrystalSphereSymmetry
 {
-    // Bits also define the policy's tie order: none, horizontal, vertical, both.
     private sealed class State
     {
+        // Bits also define the policy's tie order: none, horizontal, vertical, both.
         internal int Reflection;
         internal Dictionary<CrystalSphereItem, NCrystalSphereItem> Nodes = [];
+        internal readonly HashSet<CrystalSphereCardReward> Discovered = [];
+        internal readonly CardRarity[] Rarities = [CardRarity.Common, CardRarity.Uncommon, CardRarity.Rare];
+
+        internal State(CrystalSphereMinigame game) =>
+            RelicRewards.Shuffle(Rarities, game.Owner.RunState.Rng.StringSeed, RandomAddress.For("card rarity discovery", "CRYSTAL_SPHERE"));
     }
 
     private static readonly ConditionalWeakTable<CrystalSphereMinigame, State> states = new();
+    private static State For(CrystalSphereMinigame game) => states.GetValue(game, g => new(g));
+    private static readonly AccessTools.FieldRef<CrystalSphereCardReward, CardRarity> rarity =
+        AccessTools.FieldRefAccess<CrystalSphereCardReward, CardRarity>("_rarity");
     private static readonly AccessTools.FieldRef<CrystalSphereItem, Vector2I> position =
         AccessTools.FieldRefAccess<CrystalSphereItem, Vector2I>("<Position>k__BackingField");
     private static readonly AccessTools.FieldRef<CrystalSphereCell, CrystalSphereItem?> cellItem =
@@ -64,8 +74,14 @@ internal static class CrystalSphereSymmetry
     internal static void BeforeClick(CrystalSphereMinigame game, CrystalSphereCell clicked)
     {
         if (RunScope.Bypasses(game.Owner.RunState)) return;
-        var state = states.GetOrCreateValue(game);
+        var state = For(game);
         var click = new Vector2I(clicked.X, clicked.Y);
+        ApplyReflection(game, state, click);
+        AssignRarities(game, state, click);
+    }
+
+    private static void ApplyReflection(CrystalSphereMinigame game, State state, Vector2I click)
+    {
         var size = game.GridSize;
         var selected = 0;
         var selectedTotal = state.Reflection;
@@ -107,8 +123,38 @@ internal static class CrystalSphereSymmetry
         state.Reflection ^= selected;
     }
 
-    private static void Bind(CrystalSphereMinigame game, IEnumerable<NCrystalSphereItem> nodes) =>
-        states.GetOrCreateValue(game).Nodes = nodes.ToDictionary(node => nodeItem(node));
+    private static void AssignRarities(CrystalSphereMinigame game, State state, Vector2I click)
+    {
+        // Vanilla clears cells sequentially. Rank new banners by the whole divination instead.
+        var radius = game.CrystalSphereTool == CrystalSphereMinigame.CrystalSphereToolType.Big ? 1 : 0;
+        bool Covers(Vector2I p) => Math.Abs(p.X - click.X) <= radius && Math.Abs(p.Y - click.Y) <= radius;
+        bool Clear(Vector2I p) => Covers(p) || !game.cells[p.X, p.Y].IsHidden;
+        bool Complete(Vector2I p) => Clear(p) && Clear(p + Vector2I.Right) && Clear(p + Vector2I.Down) && Clear(p + Vector2I.One);
+
+        var cards = game.Items.OfType<CrystalSphereCardReward>().ToArray();
+        var banners = cards.Where(c => !state.Discovered.Contains(c) && (Covers(c.Position) || Covers(c.Position + Vector2I.Right)))
+            .OrderByDescending(c => Complete(c.Position))
+            .ThenBy(c => ReflectedPosition(c, game.GridSize, state.Reflection).X)
+            .ThenBy(c => ReflectedPosition(c, game.GridSize, state.Reflection).Y);
+        foreach (var card in banners)
+        {
+            var next = state.Rarities[state.Discovered.Count];
+            state.Discovered.Add(card);
+            if (rarity(card) == next) continue;
+
+            // Swap with the still-hidden holder so every rarity stays unique for reflection checks.
+            var other = cards.Single(c => rarity(c) == next);
+            SetRarity(other, rarity(card));
+            SetRarity(card, next);
+        }
+
+        void SetRarity(CrystalSphereCardReward card, CardRarity value)
+        {
+            rarity(card) = value;
+            if (state.Nodes.TryGetValue(card, out var node))
+                node.GetNode<TextureRect>("%CardBanner").Material = card.BannerMaterial;
+        }
+    }
 
     [HarmonyPatch(typeof(CrystalSphereMinigame), nameof(CrystalSphereMinigame.CellClicked))]
     private static class Click
@@ -122,7 +168,7 @@ internal static class CrystalSphereSymmetry
         private static void Postfix(CrystalSphereMinigame ____entity, Control ____itemsContainer)
         {
             if (!RunScope.Bypasses(____entity.Owner.RunState))
-                Bind(____entity, ____itemsContainer.GetChildren().OfType<NCrystalSphereItem>());
+                For(____entity).Nodes = ____itemsContainer.GetChildren().OfType<NCrystalSphereItem>().ToDictionary(node => nodeItem(node));
         }
     }
 }

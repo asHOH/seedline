@@ -13,6 +13,7 @@ using MegaCrit.Sts2.Core.Models.Modifiers;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Events.Custom.CrystalSphere;
 using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.TestSupport;
 using MegaCrit.Sts2.Core.Unlocks;
@@ -57,6 +58,8 @@ public static partial class Checks
         }
         static List<CrystalSphereItem> Revealed(CrystalSphereMinigame game) =>
             (List<CrystalSphereItem>)AccessTools.Field(typeof(CrystalSphereMinigame), "_revealed").GetValue(game)!;
+        static CardRarity Rarity(CrystalSphereItem item) => item.ToSerializable().cardRarity;
+        CrystalSphereCardReward Card(CardRarity rarity) => new(rarity, player);
 
         var original = Generated();
         for (var x = 0; x < 11; x++)
@@ -187,7 +190,73 @@ public static partial class Checks
         Assert(player.Deck.Cards.Count(c => c is Doubt) == deckBefore + 1 && Revealed(grant).Count == 2,
             "Crystal Sphere: clicking an already-cleared item consumes one divination without granting it again");
 
-        var uiGame = Generated();
+        // GOLDCHECK's discovery order is Uncommon, Common, Rare, regardless of board or click order.
+        CrystalSphereMinigame ThreeCards() => Fixture((Card(CardRarity.Common), 2, 2),
+            (Card(CardRarity.Uncommon), 2, 4), (Card(CardRarity.Rare), 4, 2));
+        CardRarity[] expected = [CardRarity.Uncommon, CardRarity.Common, CardRarity.Rare];
+        foreach (var first in Enumerable.Range(0, 3))
+            foreach (var second in Enumerable.Range(0, 3).Where(i => i != first))
+            {
+                var game = ThreeCards();
+                var order = new[] { first, second, 3 - first - second }.Select(i => game.Items[i]).ToArray();
+                game.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+                foreach (var card in order)
+                    await game.CellClicked(game.cells[card.Position.X, card.Position.Y]);
+                Assert(order.Select(Rarity).SequenceEqual(expected) && Revealed(game).Count == 0,
+                    $"Crystal Sphere: banner order {first}, {second} gives the seeded rarities without recovering cards");
+            }
+
+        var partial = ThreeCards();
+        var random = RunCheckpoints.Require(run).Random;
+        RandomAddress Triple(CardRarity rarity) => RandomAddress.For("card triple", player.Character.CardPool.Id.Entry, rarity.ToString());
+        var rngBefore = partial.Rng.ToSerializable();
+        partial.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+        await partial.CellClicked(partial.cells[4, 3]); // Lower half of the last card.
+        await partial.CellClicked(partial.cells[2, 2]);
+        await partial.CellClicked(partial.cells[3, 2]); // Other half of the same banner.
+        Assert(Rarity(partial.Items[0]) == expected[0] && Revealed(partial).Count == 0,
+            "Crystal Sphere: a lower-half clue consumes nothing and a partial banner fixes the first rarity");
+        partial.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Big);
+        await partial.CellClicked(partial.cells[4, 2]);
+        await partial.CellClicked(partial.cells[2, 3]);
+        await partial.CellClicked(partial.cells[2, 5]);
+        Assert(Revealed(partial).Select(Rarity).SequenceEqual([expected[1], expected[0], expected[2]]) &&
+            rngBefore.Equals(partial.Rng.ToSerializable()) && expected.All(r => random.Position(Triple(r)) == 0),
+            "Crystal Sphere: finishing the second card first preserves both banners and consumes no event rolls or offers");
+        foreach (var item in Revealed(partial))
+        {
+            var reward = (CardReward)item.ToReward(player, partial.Rng)!;
+            reward.Populate();
+            Assert(reward.Cards.Count() == 3 && reward.Cards.All(c => c.Rarity == Rarity(item)) && random.Position(Triple(Rarity(item))) == 1,
+                $"Crystal Sphere: recovered {Rarity(item)} banner generates one matching fixed-rarity triple");
+        }
+
+        // Vanilla clears the left banner first. Only the right card will be complete.
+        foreach (var centerY in new[] { 3, 2 })
+        {
+            var simultaneous = Fixture((Card(CardRarity.Uncommon), 1, centerY), (Card(CardRarity.Rare), 3, 3), (Card(CardRarity.Common), 7, 5));
+            if (centerY == 2)
+            {
+                simultaneous.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+                await simultaneous.CellClicked(simultaneous.cells[3, 4]);
+                await simultaneous.CellClicked(simultaneous.cells[4, 4]);
+                simultaneous.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Big);
+            }
+            await simultaneous.CellClicked(simultaneous.cells[3, centerY]);
+            Assert(Revealed(simultaneous).Single() == simultaneous.Items[1] && Rarity(simultaneous.Items[1]) == expected[0] &&
+                Rarity(simultaneous.Items[0]) == expected[1],
+                $"Crystal Sphere: big divination at (3,{centerY}) prioritizes the completed card, including previously cleared cells");
+        }
+
+        var horizontalTie = Fixture((Card(CardRarity.Rare), 4, 2), (Card(CardRarity.Common), 2, 3), (Card(CardRarity.Uncommon), 7, 5));
+        await horizontalTie.CellClicked(horizontalTie.cells[7, 2]);
+        var verticalTie = Fixture((Card(CardRarity.Rare), 3, 4), (Card(CardRarity.Common), 3, 2), (Card(CardRarity.Uncommon), 7, 5));
+        await verticalTie.CellClicked(verticalTie.cells[2, 6]);
+        foreach (var game in new[] { horizontalTie, verticalTie })
+            Assert(Revealed(game).Count == 0 && Rarity(game.Items[1]) == expected[0] && Rarity(game.Items[0]) == expected[1],
+                "Crystal Sphere: partial banners tie by original column then row, independent of reflection and item order");
+
+        var uiGame = Generated(43); // Common card at (2, 2), reflected to (7, 7).
         var testMode = TestMode.IsOn;
         NCrystalSphereScreen? screen = null;
         try
@@ -198,6 +267,8 @@ public static partial class Checks
             NGame.Instance!.AddChild(screen);
             await ExportFrame();
             var nodes = screen.GetNode<Control>("%Items").GetChildren().OfType<NCrystalSphereItem>().ToArray();
+            var banner = nodes[4].GetNode<TextureRect>("%CardBanner");
+            var originalMaterial = banner.Material;
             var origin = nodes[0].Position - uiGame.Items[0].Position * 57;
             var clicked = screen.GetNode<Control>("%Cells").GetChildren().OfType<NCrystalSphereCell>()
                 .Single(c => c.Entity.X == 7 && c.Entity.Y == 7);
@@ -206,12 +277,22 @@ public static partial class Checks
             Assert(nodes.Length == uiGame.Items.Count && uiGame.DivinationCount == 5 && !clicked.Entity.IsHidden &&
                 nodes.Zip(uiGame.Items).All(p => p.First.Position == origin + p.Second.Position * 57 &&
                 p.First.Scale == Vector2.One && p.First.Rotation == 0), "Crystal Sphere: bound Godot item controls follow the layout without flipping or rotating artwork");
+            Assert(Rarity(clicked.Entity.Item!) == expected[0] && banner.Material != originalMaterial &&
+                banner.Material == Card(expected[0]).BannerMaterial,
+                "Crystal Sphere: the first visible banner shows its assigned rarity after reflection");
         }
         finally
         {
             screen?.Free();
             TestMode.IsOn = testMode;
         }
+
+        RunManager.Instance.CleanUp();
+        var otherRun = StartGoldRun(seed: "SPHERE44");
+        var otherGame = new CrystalSphereMinigame(otherRun.Players[0], new Rng(43), 3);
+        await otherGame.CellClicked(otherGame.cells[2, 2]);
+        Assert(Rarity(Revealed(otherGame).Single(i => i is CrystalSphereCardReward)) == CardRarity.Rare,
+            "Crystal Sphere: changing the run seed changes discovery order on the same board");
 
         foreach (var bypass in new[] { "Daily", "Blitz", "Multiplayer", "Unsupported modifier" })
         {
@@ -224,12 +305,14 @@ public static partial class Checks
                     mode: bypass == "Daily" ? GameMode.Daily : bypass == "Blitz" ? GameMode.Blitz : GameMode.Standard);
             if (bypass == "Unsupported modifier") RunManager.Instance.SetUpNewSingleplayer(bypassRun, true);
             if (bypass == "Multiplayer") RunScope.Multiplayer(bypassRun);
-            var game = new CrystalSphereMinigame(bypassRun.Players[0], new Rng(42), 6);
+            var game = new CrystalSphereMinigame(bypassRun.Players[0], new Rng(43), 6);
             game.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
             positions = game.Items.Select(i => i.Position).ToArray();
             await game.CellClicked(game.cells[7, 7]);
-            Assert(positions.SequenceEqual(game.Items.Select(i => i.Position)) && game.DivinationCount == 5 && !game.cells[7, 7].IsHidden,
-                $"Crystal Sphere: {bypass} retains vanilla layout and click handling");
+            await game.CellClicked(game.cells[2, 2]);
+            Assert(positions.SequenceEqual(game.Items.Select(i => i.Position)) && game.DivinationCount == 4 &&
+                !game.cells[7, 7].IsHidden && Rarity(game.cells[2, 2].Item!) == CardRarity.Common,
+                $"Crystal Sphere: {bypass} retains vanilla layout, rarity and click handling");
         }
         RunManager.Instance.CleanUp();
     }
