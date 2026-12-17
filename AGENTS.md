@@ -19,7 +19,8 @@ English is authoritative except Workshop pages (Chinese). Edit only authoritativ
 
 - Read [DESIGN.md](design/DESIGN.md) (goals, scope, global rules, affected policies) first; keep UI out of `design/`. Judge tradeoffs by design goals and deviations against [preservation](design/DESIGN.md#goals-and-principles). Report policy conflicts; for ambiguities or surprising consequences of verified mechanics, show the smallest distinguishing example and ask before editing.
 - Ground mechanics claims in code/references and check [mechanics clarifications](.agents/MECHANICS_CLARIFICATIONS.md).
-- Follow [Document hierarchy](design/DESIGN.md#document-hierarchy): define common behavior once, rely on preservation defaults, state exceptions explicitly, put requirements in policies (intent/scope first, baseline last, rationale beside rules) and explanations in notes.
+- Follow [Document hierarchy](design/DESIGN.md#document-hierarchy). Define common behavior once and state exceptions explicitly. Put requirements in policies (intent/scope first, baseline last, rationale beside rules) and explanations in notes.
+- Omit requirements implied by defaults, inherited policies or earlier rules. When trimming, ask what removing each sentence in the section would change or leave unclear.
 - Use brief gameplay wording (no untracked-file refs), established terms (define new names before use), edge cases/exceptional sources, and `purpose` before `sharing scope` in address expressions.
 
 ## Implementation
