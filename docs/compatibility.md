@@ -46,4 +46,4 @@ With [modded characters](implementation.md#modded-characters), rewards, shops, c
 - **Keep the game version, Seedline and RitsuLib unchanged mid-run.** Disabling Seedline can cause lost progress or a black screen on **Save and Quit**.
 - **Back up before updating.** Copy `modded/profileN/saves/current_run.save` and its `.backup` file outside the save folder. If Spirebird Stats unifies save profiles, omit `modded/`. Steam Cloud can overwrite local saves.
 - **Version changes.** Saves can carry over between compatible patches. Start a new run if the minor version or prerelease label changes.
-- **Rewind.** Use only Rewind 0.26.21 and new checkpoints. Rewinding a defeat may leave the loss in run history or profile statistics.
+- **Rewind.** Use only Rewind 0.26.21 and new checkpoints. Rewinding to the start of Crystal Sphere with F9 resets the clues and card rarities you discovered in that room. After **Save and Quit**, the board is hidden again, but those clues and rarities stay fixed. Rewinding a defeat may leave the loss in run history or profile statistics.

@@ -3,16 +3,20 @@ using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent;
 using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Multiplayer.Replay;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Combat;
+using MegaCrit.Sts2.Core.Nodes.Events.Custom.CrystalSphere;
 using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Rooms;
@@ -76,6 +80,64 @@ public static partial class Checks
         await CheckRooms();
         await CheckTurnBranches();
         await CheckOptOut();
+        await CheckSphereRewind();
+
+        async Task CheckSphereRewind()
+        {
+            await NGame.Instance!.ReturnToMainMenu();
+            var sphereRun = StartGoldRun(seed: "SPHERE44");
+            sphereRun.CurrentActIndex = 1;
+            sphereRun.Players[0].Gold = 200;
+            await NGame.Instance.LoadRun(sphereRun, null);
+            // Force only the encounter. Let room entry create both saves and the event generate its board.
+            var destination = sphereRun.Map.GetAllMapPoints().First(p => p.PointType == MapPointType.Unknown).coord;
+            var odds = sphereRun.Odds.UnknownMapPoint;
+            odds.MonsterOdds = odds.TreasureOdds = odds.ShopOdds = 0;
+            var pool = RunCheckpoints.Require(sphereRun).Events;
+            pool.Act = sphereRun.CurrentActIndex;
+            pool.Conditions.Clear();
+            pool.Conditions["gold 100"] = new EventCondition { Order = ["CRYSTAL_SPHERE"], Remaining = 1 };
+            await manager.EnterMapCoord(destination);
+
+            async Task<CrystalSphereMinigame> PayGold()
+            {
+                var sphere = (CrystalSphere)manager.EventSynchronizer.GetLocalEvent();
+                _ = sphere.CurrentOptions[0].Chosen();
+                await WaitFor(() => NOverlayStack.Instance?.Peek() is NCrystalSphereScreen, "Crystal Sphere board");
+                var game = (CrystalSphereMinigame)AccessTools.Field(typeof(NCrystalSphereScreen), "_entity")
+                    .GetValue(NOverlayStack.Instance!.Peek())!;
+                game.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+                return game;
+            }
+
+            CrystalSphereObservations SavedClues() => RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).CrystalSphere;
+            var before = await PayGold();
+            await before.CellClicked(before.cells[9, 6]);
+            Assert(before.cells[9, 6].Item!.ToSerializable().cardRarity == CardRarity.Rare &&
+                SavedClues() == new CrystalSphereObservations(8, 0), "Crystal Sphere saves the first Rare discovery before F9");
+
+            // Invoke F9 while the board is open and confirm the default room without editing either file.
+            AccessTools.Method(input, "HandleCheckpointLoad").Invoke(AccessTools.Property(input, "Instance").GetValue(null), null);
+            var dialog = AccessTools.Field(AccessTools.TypeByName("Rewind.Tagging.ValueTag"), "convertibleFunction");
+            await WaitFor(() => dialog.GetValue(null) != null, "F9 confirmation");
+            var popup = dialog.GetValue(null)!;
+            var actions = (IList)AccessTools.Field(popup.GetType(), "_actions").GetValue(popup)!;
+            var confirm = AccessTools.Method(actions[0]!.GetType(), "ParseVisualUser").Invoke(actions[0], null);
+            AccessTools.Method(popup.GetType(), "InvokeAndClose").Invoke(popup, [confirm]);
+            var loading = AccessTools.Method(maps, "SynchronizeSimpleDecorator");
+            await WaitFor(() => manager.DebugOnlyGetState() is { } live && live != sphereRun && !(bool)loading.Invoke(null, null)!,
+                "F9 Crystal Sphere reload");
+            Assert(RunCheckpoints.Require(Active()).RunId == RunCheckpoints.Require(sphereRun).RunId &&
+                Active().CurrentMapCoord == destination && SavedClues() == CrystalSphereObservations.Empty,
+                "F9 restores the same room's original checkpoint without later discoveries");
+            var after = await PayGold();
+            Assert(CrystalSphereSymmetry.For(after).Observations == CrystalSphereObservations.Empty,
+                "F9 clears both prior orientation constraints and banner order on the new board");
+            await after.CellClicked(after.cells[6, 9]);
+            Assert(after.cells[6, 9].Item!.ToSerializable().cardRarity == CardRarity.Rare &&
+                after.cells[9, 6].Item!.ToSerializable().cardRarity != CardRarity.Rare &&
+                SavedClues() == new CrystalSphereObservations(8, 1), "F9 lets a different first discovery receive Rare");
+        }
 
         async Task CheckRooms()
         {
