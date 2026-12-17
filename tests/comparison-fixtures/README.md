@@ -65,7 +65,7 @@ Pass `-Scenario <name>`. The [fixture selector](../../scripts/comparison-fixture
 - **Play again** — `replay-entry`, `blocked-replay` and `active-replay` default to the [v0.115.0 A10 pair](../inspection-histories/). The first checks that menu music stops, the character transition sound plays once before fade-out and the opening act track is selected. The second checks that a resumable save blocks those transition calls. The third covers an active run without a save. The launcher uses dummy audio, so these checks cannot verify audible playback.
 - **Live map & run end:** `live-map`, `live-landmarks`, `live-map-act2`, `live-route-colors`, `live-grant`, `live-shop`, `live-partner-*`, `run-end-*`.
 - **Partner discovery:** `discovery-early`, `discovery-late`, `discovery-none` and `discovery-sparse` measure first open and cached reopen with 1,000 histories. The late and sparse checks also time the first left page and right menu respectively. `discovery-dense` checks the newest eligible partner among 24 histories, 23 with the same seed. `discovery-backup` and `discovery-legacy` exercise native recovery and migration.
-- **Perf & other:** `discovery-interrupt`, `discovery-same-start`, `discovery-small`, `large-profile`, `sweep`, `seeded-opt-out`, `content-notice`.
+- **Perf & other:** `discovery-interrupt`, `discovery-same-start`, `discovery-small`, `large-profile`, `sweep`, `seeded-opt-out`, `vanilla-seed`, `content-notice`.
 
 ### Comparison timing
 

@@ -1,4 +1,8 @@
 {
+  "Cancel": "キャンセル",
+  "VanillaSeedTitle": "バニラのランを再現しますか？",
+  "VanillaSeedBody": "Seedline ではバニラのランを再現できません。同じシードでも、元のランとは大きく異なります。\n\n「[color=#FFD77A]{0}[/color]」を右クリックすると、今回のランのみ Seedline を無効にできます。同じシードでの結果を揃える機能とランの比較機能は使えなくなります。",
+  "PlayWithSeedline": "Seedline でプレイ",
   "Title": "このランでは全コンテンツを使用",
   "Body": "同じシードのランを比較できるよう、Seedline がすべてのコンテンツを解放します。\n\nプロフィールの解放状況は変わりません。",
   "ShowContent": "追加コンテンツを表示",

@@ -1,4 +1,8 @@
 {
+  "Cancel": "Cancel",
+  "VanillaSeedTitle": "Replaying a vanilla run?",
+  "VanillaSeedBody": "Seedline can’t reproduce vanilla runs. Even with the same seed, expect little resemblance to the original run.\n\nRight-click [color=#FFD77A]{0}[/color] to opt out for this run. You’ll lose same-seed consistency and run comparison.",
+  "PlayWithSeedline": "Play with Seedline",
   "Title": "Full content for this run",
   "Body": "Seedline unlocks all content for\nsame-seed comparisons.\n\nYour profile unlocks stay unchanged.",
   "ShowContent": "View additional content",

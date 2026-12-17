@@ -1,4 +1,8 @@
 {
+  "Cancel": "Batal",
+  "VanillaSeedTitle": "Mengulang permainan asli?",
+  "VanillaSeedBody": "Seedline tidak bisa mengulang permainan dari gim dasar. Meski seed sama, permainan ini akan sangat berbeda dari aslinya.\n\nKlik kanan pada “[color=#FFD77A]{0}[/color]” untuk bermain tanpa Seedline. Kali ini kamu akan kehilangan konsistensi antarpermainan dengan seed yang sama dan fitur perbandingan.",
+  "PlayWithSeedline": "Main dengan Seedline",
   "Title": "Semua konten untuk permainan ini",
   "Body": "Seedline membuka semua konten agar permainan dengan seed yang sama bisa dibandingkan.\n\nProgres profilmu tidak berubah.",
   "ShowContent": "Lihat konten tambahan",

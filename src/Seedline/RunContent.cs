@@ -6,14 +6,12 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Ftue;
-using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
 using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
@@ -78,17 +76,10 @@ internal static class RunContent
 
     internal static NVerticalPopup Notice(string missing, Action<bool> proceed)
     {
-        var popup = NGenericPopup.Create() ?? throw new InvalidOperationException("Seedline notice could not be created.");
-        NModalContainer.Instance!.Add(popup);
-        var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
-        panel.SetText(NoticeText.Get("Title"), NoticeText.Get("Body"));
-        var body = panel.GetNode<MegaRichTextLabel>("Description");
-        body.AutoSizeEnabled = false;
-        body.ScrollActive = false;
-        body.Call("SetFontSize", 24);
-        body.AnchorBottom = 0;
-        body.OffsetTop = 126;
-        body.OffsetBottom = body.OffsetTop + Math.Max(112, body.GetContentHeight());
+        var notice = new RunNotice(NoticeText.Get("Title"), NoticeText.Get("Body"), proceed);
+        var panel = notice.Panel;
+        var body = notice.Body;
+        var hideNotice = notice.HideNotice;
 
         var toggle = new ComparisonButton
         {
@@ -123,25 +114,9 @@ internal static class RunContent
             if (scroll.Value != before) list.AcceptEvent();
         };
 
-        var hideNotice = new LabeledTickbox
-        {
-            Name = "DontShowAgain",
-            AccessibilityName = NoticeText.Get("DontShowAgain"),
-            CaptionStyle = body
-        };
-        panel.AddChild(hideNotice);
-        hideNotice.IsTicked = false;
-        hideNotice.Size = hideNotice.GetCombinedMinimumSize();
-
-        panel.YesButton.FocusMode = panel.NoButton.FocusMode = Control.FocusModeEnum.All;
-        panel.YesButton.FocusNeighborTop = panel.NoButton.FocusNeighborTop = hideNotice.GetPath();
-        hideNotice.FocusNeighborBottom = panel.YesButton.GetPath();
         list.FocusNeighborTop = toggle.GetPath();
         list.FocusNeighborBottom = hideNotice.GetPath();
 
-        // The native panel is a TextureRect. Keep its width and center when the list opens.
-        panel.Set("stretch_mode", (int)TextureRect.StretchModeEnum.Scale);
-        var center = panel.GetRect().GetCenter();
         void SetExpanded(bool expanded)
         {
             toggle.AccessibilityName = NoticeText.Get(expanded ? "HideContent" : "ShowContent");
@@ -151,17 +126,12 @@ internal static class RunContent
             list.Visible = expanded;
             list.OffsetTop = toggle.GetRect().End.Y + 12;
             list.OffsetBottom = list.OffsetTop + (expanded ? Math.Min(180, list.GetContentHeight()) : 0);
-            hideNotice.Position = new((panel.Size.X - hideNotice.Size.X) / 2, list.OffsetBottom + 12);
-            panel.Size = new(panel.Size.X, hideNotice.GetRect().End.Y + 176);
-            panel.Position = center - panel.Size / 2;
+            notice.Layout(list.OffsetBottom);
             toggle.FocusNeighborBottom = expanded ? list.GetPath() : hideNotice.GetPath();
             hideNotice.FocusNeighborTop = expanded ? list.GetPath() : toggle.GetPath();
         }
         SetExpanded(false);
         toggle.Pressed += () => SetExpanded(!list.Visible);
-        panel.InitYesButton(NProceedButton.ProceedLoc, _ => proceed(hideNotice.IsTicked));
-        panel.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { });
-        panel.YesButton.GrabFocus();
         return panel;
     }
 }
@@ -208,25 +178,38 @@ internal static class ContentNoticePatch
             return false;
         if (accepted.TryGetValue(____lobby, out _))
             return true;
+        if (__instance is NCustomRunScreen setup && ____lobby.Seed is { } seed &&
+            SeededRunOptOut.CheckHistory(setup, ____lobby, seed, () =>
+            {
+                if (!PromptForContent(____lobby, Resume)) Resume();
+            }))
+            return false;
+        return !PromptForContent(____lobby, Resume);
+
+        void Resume()
+        {
+            if (!GodotObject.IsInstanceValid(__instance) || !__instance.IsInsideTree()) return;
+            accepted.AddOrUpdate(____lobby, new object());
+            __originalMethod.Invoke(__instance, [null]);
+        }
+    }
+
+    private static bool PromptForContent(StartRunLobby lobby, Action resume)
+    {
         var storage = ModStorage.For(ModEntry.Id);
         var preference = $"{UserDataPathProvider.GetProfileDir(SaveManager.Instance.CurrentProfileId)}/hide-content-notice.json";
         if (storage.ReadText(preference) == "true")
-            return true;
-        var missing = RunContent.Missing(UnlockState.FromSerializable(____lobby.LocalPlayer.unlockState));
+            return false;
+        var missing = RunContent.Missing(UnlockState.FromSerializable(lobby.LocalPlayer.unlockState));
         if (missing.Length == 0)
-            return true;
+            return false;
         RunContent.Notice(missing, hideNotice =>
         {
             if (hideNotice)
                 storage.WriteText(preference, "true");
-            accepted.AddOrUpdate(____lobby, new object());
             // Let the popup close before the game's tutorial prompt or transition opens.
-            Callable.From(() =>
-            {
-                if (GodotObject.IsInstanceValid(__instance) && __instance.IsInsideTree())
-                    __originalMethod.Invoke(__instance, [null]);
-            }).CallDeferred();
+            Callable.From(resume).CallDeferred();
         });
-        return false;
+        return true;
     }
 }

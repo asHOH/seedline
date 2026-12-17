@@ -1,4 +1,8 @@
 {
+  "Cancel": "Annuler",
+  "VanillaSeedTitle": "Rejouer une partie du jeu de base ?",
+  "VanillaSeedBody": "Seedline ne peut pas reproduire les parties du jeu de base. Même avec la même graine, cette partie ressemblera peu à l’originale.\n\nFaites un clic droit sur « [color=#FFD77A]{0}[/color] » pour jouer sans Seedline. Vous perdrez la cohérence entre parties de même graine et la comparaison des parties pour cette partie.",
+  "PlayWithSeedline": "Jouer avec Seedline",
   "Title": "Tout le contenu pour cette partie",
   "Body": "Seedline déverrouille tout pour comparer les parties avec la même graine.\n\nLes déblocages de votre profil restent inchangés.",
   "ShowContent": "Voir le contenu supplémentaire",

@@ -1,4 +1,8 @@
 {
+  "Cancel": "Cancelar",
+  "VanillaSeedTitle": "¿Repetir una partida original?",
+  "VanillaSeedBody": "Seedline no puede reproducir partidas del juego base. Incluso con la misma semilla, esta partida se parecerá poco a la original.\n\nHaz clic derecho en «[color=#FFD77A]{0}[/color]» para jugar sin Seedline. Esta partida no tendrá la consistencia entre partidas con la misma semilla ni la función de comparación.",
+  "PlayWithSeedline": "Jugar con Seedline",
   "Title": "Todo el contenido para esta partida",
   "Body": "Seedline desbloquea todo para comparar partidas con la misma semilla.\n\nLos desbloqueos de tu perfil no cambian.",
   "ShowContent": "Ver contenido adicional",

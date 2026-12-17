@@ -1,4 +1,8 @@
 {
+  "Cancel": "Anuluj",
+  "VanillaSeedTitle": "Powtórzyć rozgrywkę z gry podstawowej?",
+  "VanillaSeedBody": "Seedline nie odtworzy rozgrywki z podstawowej wersji gry. Nawet z tym samym ziarnem nowa rozgrywka będzie się znacznie różnić od poprzedniej.\n\nKliknij „[color=#FFD77A]{0}[/color]” prawym przyciskiem myszy, aby zagrać bez Seedline. Utracisz w tej rozgrywce spójność wyników dla tego samego ziarna i możliwość porównywania rozgrywek.",
+  "PlayWithSeedline": "Graj z Seedline",
   "Title": "Pełna zawartość w tej rozgrywce",
   "Body": "Seedline odblokowuje całą zawartość, by porównać rozgrywki z tym samym ziarnem.\n\nOdblokowania w profilu nie zmienią się.",
   "ShowContent": "Pokaż dodatkową zawartość",

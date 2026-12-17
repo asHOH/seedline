@@ -14,11 +14,12 @@ public static partial class Probe
 {
     private static async Task OpenManualInspection(string? scenario)
     {
-        if (scenario == "content-notice")
+        if (scenario is "content-notice" or "vanilla-seed")
         {
             // Open on a fresh profile before the comparison fixtures unlock everything.
             await Delay(2.1);
-            await CheckContentNotice();
+            if (scenario == "vanilla-seed") await CheckSeededOptOut(true, vanillaSeed: true);
+            else await CheckContentNotice();
             return;
         }
         var saves = SaveManager.Instance;

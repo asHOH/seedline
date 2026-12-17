@@ -1,4 +1,8 @@
 {
+  "Cancel": "取消",
+  "VanillaSeedTitle": "想複盤原版對局？",
+  "VanillaSeedBody": "不歪種神器與原版種子不相容。\n即使種子相同，對局也會大不相同。\n\n右擊「[color=#FFD77A]{0}[/color]」\n可在本局停用模組，但會失去\n同種不歪和對局比較功能。",
+  "PlayWithSeedline": "啟用不歪種神器",
   "Title": "本局開放全部內容",
   "Body": "不歪種神器讓同種對局的可用內容一致。\n\n存檔解鎖進度不變。",
   "ShowContent": "查看額外開放的內容",

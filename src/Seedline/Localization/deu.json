@@ -1,4 +1,8 @@
 {
+  "Cancel": "Abbrechen",
+  "VanillaSeedTitle": "Originalrunde nachspielen?",
+  "VanillaSeedBody": "Seedline kann Läufe aus dem Grundspiel nicht nachbilden. Selbst mit demselben Seed wird dieser Lauf dem Original kaum ähneln.\n\nRechtsklicke auf „[color=#FFD77A]{0}[/color]“, um ohne Seedline zu spielen. Dann entfallen für diesen Lauf die Angleichung bei gleichem Seed und der Laufvergleich.",
+  "PlayWithSeedline": "Mit Seedline spielen",
   "Title": "Alle Inhalte für diesen Durchlauf",
   "Body": "Seedline schaltet alle Inhalte frei, damit Läufe mit demselben Seed vergleichbar sind.\n\nDeine Profilfreischaltungen bleiben unverändert.",
   "ShowContent": "Zusätzliche Inhalte anzeigen",

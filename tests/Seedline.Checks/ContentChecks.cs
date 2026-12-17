@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Modifiers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
@@ -187,6 +188,7 @@ public static partial class Checks
         Assert(launch.Starts.Single().Acts[0] is Overgrowth && !SaveManager.Instance.Progress.DiscoveredActs.Contains(ModelDb.GetId<Underdocks>()),
             "ACT1 selects Overgrowth without discovering Underdocks on the profile");
         await CheckSeededStartOptOut(partial);
+        await CheckVanillaSeedStarts(partial);
         await CheckNoticeLocalization();
     }
 
@@ -206,7 +208,7 @@ public static partial class Checks
         public void LocalPlayerDisconnected(NetErrorInfo info) { }
     }
 
-    private static async Task CheckSeededStartOptOut(UnlockState partial)
+    private static (NCustomRunScreen Setup, LaunchProbe Probe, NConfirmButton Button) CustomSetup(UnlockState partial)
     {
         var game = NGame.Instance!;
         var setup = GD.Load<PackedScene>("res://scenes/screens/custom_run/custom_run_screen.tscn").Instantiate<NCustomRunScreen>();
@@ -219,6 +221,85 @@ public static partial class Checks
         setup.Show();
         button.Show();
         button.Enable();
+        return (setup, probe, button);
+    }
+
+    private static async Task CheckVanillaSeedStarts(UnlockState partial)
+    {
+        var account = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
+        string History(int profile, bool modded, string name)
+        {
+            var path = Path.Combine(account, RunHistorySaveManager.GetHistoryPath(profile, modded));
+            Directory.CreateDirectory(path);
+            return Path.Combine(path, name + ".run");
+        }
+
+        var current = History(SaveManager.Instance.CurrentProfileId, true, "70001");
+        var other = History(2, true, "70001");
+        var original = History(3, false, "70001");
+        File.WriteAllText(current, """{"seed":"ACT1","seedline":true}""");
+        File.WriteAllText(other, """{"seed":"ACT1","seedline":""");
+        File.WriteAllText(original, """{"seed":"OTHER"}""");
+        Assert(!await VanillaSeedHistory.Matches("ACTI") && await VanillaSeedHistory.Matches(" 0ther "),
+            "ignore Seedline-only and truncated matches, normalize case, whitespace and O in another unmodded profile");
+        File.WriteAllText(other, """{"seed":"act1","seedline":false}""");
+        Assert(await VanillaSeedHistory.Matches("ACTI"), "another modded profile's vanilla match wins over a same-name Seedline history");
+        File.Delete(other);
+        Assert(!await VanillaSeedHistory.Matches("ACT1"), "removed vanilla histories stop matching");
+        File.WriteAllText(current, """{"seed":"ACT1"}""");
+        Assert(await VanillaSeedHistory.Matches("ACTI"), "a replaced history in the active profile is checked again");
+
+        var modal = NModalContainer.Instance!;
+        async Task Start(string seed, bool expectWarning, Action<StartRunLobby>? editBeforeResume = null)
+        {
+            var (setup, probe, button) = CustomSetup(partial);
+            try
+            {
+                setup.Lobby.SetSeed(seed);
+                button.ForceClick();
+                var tree = setup.GetTree();
+                for (int i = 0; i < 120 && modal.OpenModal == null && probe.Starts.Count == 0; i++)
+                    await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                Assert((modal.OpenModal != null) == expectWarning, $"{seed}: expected vanilla warning = {expectWarning}");
+                if (expectWarning)
+                {
+                    var panel = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
+                    Assert(probe.Starts.Count == 0 && panel.GetNode<MegaLabel>("Header").Text == NoticeText.Get("VanillaSeedTitle"),
+                        "hiding full content does not hide the vanilla warning");
+                    panel.GetNode<NTickbox>("DontShowAgain").ForceToggleTick();
+                    panel.YesButton.ForceClick();
+                    editBeforeResume?.Invoke(setup.Lobby);
+                    await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                    if (editBeforeResume != null)
+                    {
+                        Assert(probe.Starts.Count == 0 && !setup.Lobby.LocalPlayer.isReady && modal.OpenModal == null,
+                            "an edited setup invalidates the pending Start and its dismissal");
+                        return;
+                    }
+                }
+                Assert(probe.Starts.Count == 1 && RunContent.Covers(setup.Lobby) && modal.OpenModal == null,
+                    $"{seed}: starts exactly once with Seedline enabled");
+            }
+            finally
+            {
+                modal.Clear();
+                setup.QueueFree();
+            }
+        }
+        await Start("UNSEEN", false);
+        await Start("ACTI", true, lobby => lobby.SetLocalCharacter(ModelDb.Character<Ironclad>()));
+        await Start("ACTI", true, lobby => lobby.SetModifiers([ModelDb.Modifier<Flight>().ToMutable()]));
+        await Start("ACTI", true);
+        await Start("OTHER", false);
+        File.Delete(current);
+        File.Delete(original);
+    }
+
+    private static async Task CheckSeededStartOptOut(UnlockState partial)
+    {
+        var game = NGame.Instance!;
+        var (setup, probe, button) = CustomSetup(partial);
+        var lobby = setup.Lobby;
         var seedInput = setup.GetNode<LineEdit>("%SeedInput");
         var viewport = setup.GetViewport();
         void MouseButtonAt(Vector2 point, MouseButton which, bool down)
@@ -355,6 +436,7 @@ public static partial class Checks
                 Assert(english.Keys.ToHashSet().SetEquals(translation.Keys) &&
                     translation.All(p => !string.IsNullOrEmpty(p.Value) && NoticeText.GetTemplate(language, p.Key) == p.Value) &&
                     !translation["Body"].Contains("{0}") &&
+                    string.Format(translation["VanillaSeedBody"], translation["PlayWithSeedline"]).Contains(translation["PlayWithSeedline"]) &&
                     new[] { 1, 2, 5, 12 }.All(count => !string.IsNullOrEmpty(string.Format(System.Globalization.CultureInfo.InvariantCulture, translation["More"], count))),
                     $"{language}: packaged translations cover every notice key and format cleanly");
                 if (!liveLocales.Contains(language))

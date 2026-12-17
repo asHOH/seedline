@@ -1,4 +1,8 @@
 {
+  "Cancel": "İptal",
+  "VanillaSeedTitle": "Temel oyundaki denemeyi tekrarla?",
+  "VanillaSeedBody": "Seedline, temel oyundaki denemeleri yeniden oluşturamaz. Aynı tohumu kullansan bile bu deneme öncekiyle çok az benzerlik gösterecek.\n\nSeedline olmadan oynamak için “[color=#FFD77A]{0}[/color]” düğmesine sağ tıkla. Bu denemede aynı tohumla tutarlı sonuçlar alma ve denemeleri karşılaştırma özelliklerini kaybedersin.",
+  "PlayWithSeedline": "Seedline ile oyna",
   "Title": "Bu denemede tüm içerik açık",
   "Body": "Seedline, aynı tohumla oynanan oyunları karşılaştırmak için tüm içeriği açar.\n\nProfilinde açtığın içerikler değişmez.",
   "ShowContent": "Ek içeriği göster",
