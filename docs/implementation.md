@@ -27,7 +27,7 @@ Store vanilla, Seedline, and required RitsuLib state in one checkpoint at the [m
 
 The optional `seedline.retry_observations` field stores [retained observations](../design/SL.md#retained-observations) for one entry checkpoint. Crystal Sphere stores a four-bit mask of compatible original-board orientations and the first two banner IDs, ranked by original column then row. A reload-count rewrite retains this field. A fresh capture omits it.
 
-Before vanilla reveals cells, write changed observations through the game's save store without raising `Saved`. Update only the frozen primary for the active attempt and destination, never a live run or a replay capture. If a write fails, keep the accumulated clues in memory and retry on the next click. Reload can only recover observations from the selected file's last successful write.
+Before vanilla reveals cells, write changed observations through the game's save store without raising `Saved`. Update only the frozen primary for the active attempt and destination, never a live run or a replay capture. If a write fails or the store is busy, retry accumulated clues on the next click and once more before run cleanup if still pending. Skip busy, missing or replaced saves even at cleanup. Reload can only recover observations from the selected file's last successful write.
 
 ### Run history and diagnostics
 

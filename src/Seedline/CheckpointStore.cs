@@ -18,6 +18,7 @@ internal static class CheckpointStore
         int floor, CrystalSphereObservations observations)
     {
         internal CrystalSphereObservations CrystalSphere { get; private set; } = observations;
+        private CrystalSphereObservations? pending;
 
         // Vanilla continues room entry even after an unsuccessful save. The previous
         // primary can still match byte-for-byte while belonging to a different room.
@@ -26,7 +27,13 @@ internal static class CheckpointStore
 
         internal void Record(CrystalSphereObservations next)
         {
-            if (next == CrystalSphere) return;
+            pending = next == CrystalSphere ? null : next;
+            FlushPending();
+        }
+
+        internal void FlushPending()
+        {
+            if (pending is not { } next) return;
             try
             {
                 var manager = SaveManager.Instance;
@@ -46,10 +53,11 @@ internal static class CheckpointStore
                 store.WriteFile(path, bytes);
                 frozen = bytes;
                 CrystalSphere = next;
+                pending = null;
             }
             catch (Exception error)
             {
-                // Keep the previous durable value. The next click retries all accumulated clues.
+                // Keep the last committed value and retry accumulated clues on the next click or cleanup.
                 Log.Error($"Seedline: retry observation write failed; path={path}; floor={floor}\n{error}");
             }
         }

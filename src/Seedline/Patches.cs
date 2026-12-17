@@ -78,6 +78,16 @@ internal static class CapturePatch
         RunCheckpoints.Capture(__instance.DebugOnlyGetState()!, __result);
 }
 
+[HarmonyPatch(typeof(RunManager), nameof(RunManager.CleanUp))]
+internal static class RetryCleanupPatch
+{
+    private static void Prefix(RunManager __instance)
+    {
+        if (!__instance.HasRunEnded && __instance.DebugOnlyGetState() is { } run)
+            RunCheckpoints.CurrentEntry(run)?.FlushPending();
+    }
+}
+
 [HarmonyPatch]
 internal static class MultiplayerPatch
 {

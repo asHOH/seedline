@@ -101,6 +101,7 @@ public static partial class Checks
         }
         finally { manager.CleanUp(); }
         await CheckRetryFailures();
+        await CheckRetryCleanup();
         await CheckRetryDisk();
     }
 
@@ -183,6 +184,67 @@ public static partial class Checks
         {
             SaveManager.ClearInstanceForTesting();
             manager.CleanUp();
+        }
+    }
+
+    private static async Task CheckRetryCleanup()
+    {
+        var manager = RunManager.Instance;
+        var path = RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName);
+        var saveTask = AccessTools.Property(typeof(SaveManager), nameof(SaveManager.CurrentRunSaveTask));
+        foreach (var scenario in new[] { "recovered", "busy click", "already saved", "still failing", "still busy", "replaced", "deleted", "moved" })
+        {
+            var run = StartGoldRun();
+            var store = new MockGodotFileIo("cleanup");
+            var saves = new SaveManager(store);
+            saves.InitProfileId(1);
+            SaveManager.MockInstanceForTesting(saves);
+            var busy = new TaskCompletionSource();
+            try
+            {
+                run.AddVisitedMapCoord(new(3, 0));
+                await saves.SaveRun(null, saveProgress: false);
+                var original = store.ReadFile(path)!;
+                run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, ModelDb.Event<CrystalSphere>().Id);
+                var game = new CrystalSphereMinigame(run.Players[0], new Rng(0), 6);
+                game.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+                await game.CellClicked(game.cells[0, 3]);
+                var first = store.ReadFile(path)!;
+                if (scenario == "busy click") saveTask.SetValue(saves, busy.Task);
+                else store.ShouldFailWrites = scenario != "already saved";
+                await game.CellClicked(game.cells[0, 4]);
+                var clues = CrystalSphereSymmetry.For(game).Observations;
+                Assert(clues == new CrystalSphereObservations(3) && first != original &&
+                    (store.ReadFile(path) == first) == (scenario != "already saved"),
+                    $"Retry: {scenario} starts cleanup with the expected last click on disk or pending");
+
+                store.ShouldFailWrites = scenario == "still failing";
+                if (scenario == "busy click") busy.SetResult();
+                if (scenario == "still busy") saveTask.SetValue(saves, busy.Task);
+                if (scenario == "replaced") store.SetFileContent(path, original);
+                if (scenario == "deleted") store.DeleteFile(path);
+                if (scenario == "moved") run.AddVisitedMapCoord(new(4, 1));
+                var before = store.ReadFile(path);
+                var backup = store.ReadFile(path + ".backup");
+                store.Calls.Clear();
+                manager.CleanUp();
+                var writes = store.Calls.Count(call => call.Method == "WriteFile");
+                if (scenario is "recovered" or "busy click")
+                    Assert(writes == 1 && store.ReadFile(path + ".backup") == first &&
+                        RunCheckpoints.Require(saves.LoadRunSave().SaveData!).CrystalSphere == clues,
+                        $"Retry: cleanup persists the last pending clue once after {scenario}");
+                else
+                    Assert(writes == (scenario == "still failing" ? 1 : 0) &&
+                        (scenario != "already saved" || store.Calls.Count == 0) &&
+                        store.ReadFile(path) == before && store.ReadFile(path + ".backup") == backup,
+                        $"Retry: cleanup leaves both files intact when {scenario}");
+            }
+            finally
+            {
+                busy.TrySetResult();
+                SaveManager.ClearInstanceForTesting();
+                manager.CleanUp();
+            }
         }
     }
 
