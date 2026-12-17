@@ -467,6 +467,7 @@ public static partial class Checks
                 LocalContext.NetId = manager.NetService.NetId;
                 var rewritten = saves.LoadRunSave().SaveData!;
                 Assert(rewritten.NumReloads == reloads && RunCheckpoints.Require(rewritten).CrystalSphere == observations &&
+                    RunCheckpoints.Require(run).CrystalSphere == CrystalSphereObservations.Empty &&
                     run.TotalFloor == initial.FloorReached && run.Players[0].Gold == 200 && !run.Players[0].Deck.Cards.OfType<Debt>().Any() &&
                     RandomJson(RunCheckpoints.Require(run).Random) == RandomJson(RunCheckpoints.Require(initial).Random),
                     $"Crystal Sphere: reload {reloads} preserves observations while rolling back payment, deck, history and RNG");

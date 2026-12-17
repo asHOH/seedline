@@ -69,15 +69,34 @@ public static partial class Checks
                 null, future, tooMany,
                 RetryObservations.Encode(new(0)), RetryObservations.Encode(new(16)), RetryObservations.Encode(new(3, 1)),
                 RetryObservations.Encode(new(1, -1)), RetryObservations.Encode(new(1, 3)), RetryObservations.Encode(new(1, 0, 0))
-            })
+            }) Reject(invalid);
+
+            var wrongVersion = RetryObservations.Encode(next);
+            wrongVersion["version"] = true;
+            Reject(wrongVersion, "version");
+            var wrongMask = RetryObservations.Encode(next);
+            wrongMask["crystal_sphere"]!["orientations"] = "8";
+            Reject(wrongMask, "crystal_sphere.orientations");
+            var wrongBanner = RetryObservations.Encode(next);
+            wrongBanner["crystal_sphere"]!["banners"]![0] = null;
+            Reject(wrongBanner, "crystal_sphere.banners[0]");
+            wrongBanner = RetryObservations.Encode(next);
+            wrongBanner["crystal_sphere"]!["banners"]![1] = 1.5;
+            Reject(wrongBanner, "crystal_sphere.banners[1]");
+
+            void Reject(JsonNode? invalid, string? field = null)
             {
                 var root = JsonNode.Parse(updated)!;
                 root["seedline"]![RetryObservations.Field] = invalid;
                 var malformed = root.ToJsonString();
                 store.WriteFile(path, updated);
                 store.WriteFile(path, malformed);
-                Assert(saves.LoadRunSave().Status == ReadSaveStatus.ValidationFailed && store.ReadFile(path) == malformed &&
+                var result = saves.LoadRunSave();
+                Assert(result.Status == ReadSaveStatus.ValidationFailed && store.ReadFile(path) == malformed &&
                     store.ReadFile(path + ".backup") == updated, "Retry: invalid observations reject the primary without replacing it from backup");
+                if (field != null)
+                    Assert(result.ErrorMessage!.Contains($"{RetryObservations.Field}.{field}"),
+                        $"Retry: invalid integer identifies {field}");
             }
         }
         finally { manager.CleanUp(); }

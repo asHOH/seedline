@@ -183,7 +183,7 @@ public static partial class Checks
             await Load(first);
             await WaitFor(() => Status<bool>("CanRewind"), "first turn");
             Assert(Matches(RunCheckpoints.Require(Active())) && DiskMatches(), "F9 restores the earlier checkpoint in memory and on disk");
-            Assert(RunCheckpoints.Require(Active()).CrystalSphere == clues &&
+            Assert(RunCheckpoints.CurrentEntry(Active())?.CrystalSphere == clues &&
                 RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).CrystalSphere == clues,
                 "F9 restores the selected entry's own retry observations");
 
@@ -204,7 +204,7 @@ public static partial class Checks
             Assert(RunCheckpoints.Require(Active()).Random.Position(address) == 2 &&
                 RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Random.Position(address) == 2,
                 "room redo recovers the later checkpoint");
-            Assert(RunCheckpoints.Require(Active()).CrystalSphere == CrystalSphereObservations.Empty &&
+            Assert(RunCheckpoints.CurrentEntry(Active())?.CrystalSphere == CrystalSphereObservations.Empty &&
                 RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).CrystalSphere == CrystalSphereObservations.Empty,
                 "room redo does not merge retry observations across branches");
             await WaitFor(() => Status<bool>("CanRewind"), "redo combat");

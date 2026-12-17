@@ -91,11 +91,7 @@ internal static class RunCheckpoints
             {
                 var milliseconds = state.Comparison.Clock?.Milliseconds;
                 CheckLiveScope(run);
-                var snapshot = state.Copy(copyRitsu: false) with
-                {
-                    Ritsu = RitsuBridge.Capture(run),
-                    CrystalSphere = CrystalSphereObservations.Empty
-                };
+                var snapshot = state.Copy(copyRitsu: false) with { Ritsu = RitsuBridge.Capture(run) };
                 if (state.Attempt is { } attempt)
                     DecisionTrace.Capture(snapshot.Comparison, attempt);
                 snapshot.Comparison.CheckpointMilliseconds = milliseconds;
@@ -132,7 +128,8 @@ internal static class RunCheckpoints
             ComparisonLifecycle.EnterEnvironment(state.Comparison, reload);
             if (origin is { } location)
                 state.Comparison.RecordReload(location.Floor, location.Kind);
-            runs.Add(run, state.Copy());
+            // Keep observations on the loaded snapshot for its rewrite. Live boards read the committed entry.
+            runs.Add(run, state.Copy() with { CrystalSphere = CrystalSphereObservations.Empty });
         }
         catch (Exception error)
         {
