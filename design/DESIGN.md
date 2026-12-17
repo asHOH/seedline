@@ -4,6 +4,8 @@
 
 Start with [Goals](#goals-and-principles), [Scope](#scope) and [Global rules](#global-rules), which apply across source policies. [Document hierarchy](#document-hierarchy) explains how the rule layers fit together.
 
+[Save/load (SL) compatibility](SL.md) specifies which rules change on reload.
+
 Find source policies in the [Architecture overview](#architecture-overview). Its [dependency paths](#dependency-paths) connect policies to their shared rules and mechanisms; [Generation sharing](#generation-sharing) compares rarity and identity sharing.
 
 See [Reference](#reference) for deviation grading, supporting analysis and rejected alternatives, [Research](../research/README.md) for methods, and [Appendix](#appendix-vanilla-mechanics) for vanilla mechanics.
@@ -262,6 +264,8 @@ Deferred rewards consume opportunities when they become available, not when the 
 ### Saved state
 
 Preserve [vanilla's run-save checkpoints](#run-save-checkpoints). At each checkpoint, save all mod state needed to reproduce subsequent outcomes; restore it before room regeneration.
+
+**Exception:** [Retained observations](SL.md#retained-observations) can constrain retries at the same checkpoint.
 
 ## Reusable mechanisms
 
@@ -1107,13 +1111,13 @@ Apply the candidate whose combined reflection from the initial board maps the le
 
 Vertical reflection can therefore change whether a partially revealed card exposes its rarity banner.
 
-**Vanilla deviation — SL 4(↑):** fewer reward alternatives; reflections complicate probing and planning.
-
 **Card rarity:** use one uniform permutation of Common, Uncommon and Rare addressed by `purpose = card rarity discovery` + event ID. Assign the next rarity permanently when any part of a card's banner first appears. A lower-half clue consumes nothing.
 
 Among banners first revealed by the same divination, prioritize cards with all four cells clear by its end. Break ties by each card's top-left cell on the original board before any reflection, leftmost then uppermost.
 
 **Vanilla deviation — NoSL 2:** when opening with a big divination, removing [position-dependent rarity odds](#crystal-sphere-rarity-alternative) changes the chance of recovering a Rare by [less than 0.25 percentage points](../research/crystal-sphere/README.md#effect-of-uniform-discovery-order). The difference can be larger after a clue.
+
+See [Crystal Sphere SL compatibility](SL.md#crystal-sphere) for observations across retries.
 
 Baseline: [Crystal Sphere minigame](#crystal-sphere-minigame-1).
 
@@ -1430,7 +1434,7 @@ Consistency fixes with no gameplay impact are ungraded.
 **Play modes:**
 
 - **NoSL:** no save/loading; assess within-room and upper-level strategy.
-- **SL:** explores every available action sequence from the current save before committing to the next saved state. Assess the best attainable room outcomes, upper-level decisions and within-room choices affecting later rooms, such as which potions to carry.
+- **SL:** explores action sequences from the current save before committing to the next saved state, subject to [retained observations](SL.md#retained-observations). Assess the best attainable room outcomes, upper-level decisions and within-room choices affecting later rooms, such as which potions to carry.
 
 Rare deviations include a **Frequency:** field.
 

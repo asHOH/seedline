@@ -34,7 +34,7 @@ These checks require hardware or environments unavailable to the maintainer. Com
 
 ## Deferred
 
-- [ ] Resolve how to keep the Crystal Sphere board and its rarity banners fixed across reloads when players uncover the banners in a different order.
+- [ ] Implement [Crystal Sphere SL compatibility](design/SL.md#crystal-sphere) so revealed clues and banner rarities stay consistent across retries.
 - [ ] Compare more than two runs of a seed.
 - [ ] Support controller navigation in run comparison.
 - [ ] Support non-standard aspect ratios in run comparison.
