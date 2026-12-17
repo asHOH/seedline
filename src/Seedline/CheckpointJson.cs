@@ -99,6 +99,11 @@ internal static class CheckpointJson
             state.Events.Write(writer);
             state.Cards.Write(writer);
             state.Comparison.Write(writer);
+            if (state.CrystalSphere != CrystalSphereObservations.Empty)
+            {
+                writer.WritePropertyName(RetryObservations.Field);
+                RetryObservations.Encode(state.CrystalSphere).WriteTo(writer);
+            }
             writer.WriteEndObject();
         }
     }

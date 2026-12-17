@@ -28,6 +28,7 @@ internal sealed record CheckpointState(Guid RunId, string Seed, RandomState Rand
     internal EventState Events { get; init; } = new();
     internal CardHistory Cards { get; init; } = new();
     internal ComparisonState Comparison { get; init; } = new();
+    internal CrystalSphereObservations CrystalSphere { get; init; } = CrystalSphereObservations.Empty;
     internal bool ExplicitSeed { get; init; }
     internal TraceAttempt? Attempt { get; set; }
     internal CheckpointState Copy(bool copyRitsu = true) => this with
@@ -47,6 +48,21 @@ internal static class RunCheckpoints
     internal const int SchemaVersion = 1;
     private static readonly ConditionalWeakTable<RunState, CheckpointState> runs = new();
     private static readonly ConditionalWeakTable<SerializableRun, CheckpointState> snapshots = new();
+    private static readonly ConditionalWeakTable<RunState, CheckpointStore.Entry> entries = new();
+
+    // A ToSave for a replay is not a checkpoint. Publish only after the store commits
+    // the entry (or its reload-count rewrite) for the still-active attempt.
+    internal static void Written(TraceAttempt? attempt, CheckpointStore.Entry? entry)
+    {
+        if (attempt == null || RunManager.Instance.DebugOnlyGetState() is not { } run ||
+            !ReferenceEquals(Find(run)?.Attempt, attempt)) return;
+        if (entry == null) entries.Remove(run);
+        else entries.AddOrUpdate(run, entry);
+    }
+
+    internal static CheckpointStore.Entry? CurrentEntry(RunState run) =>
+        ReferenceEquals(RunManager.Instance.DebugOnlyGetState(), run) && entries.TryGetValue(run, out var entry) &&
+        entry.Matches(run) ? entry : null;
 
     internal static void Start(RunState run)
     {
@@ -75,7 +91,11 @@ internal static class RunCheckpoints
             {
                 var milliseconds = state.Comparison.Clock?.Milliseconds;
                 CheckLiveScope(run);
-                var snapshot = state.Copy(copyRitsu: false) with { Ritsu = RitsuBridge.Capture(run) };
+                var snapshot = state.Copy(copyRitsu: false) with
+                {
+                    Ritsu = RitsuBridge.Capture(run),
+                    CrystalSphere = CrystalSphereObservations.Empty
+                };
                 if (state.Attempt is { } attempt)
                     DecisionTrace.Capture(snapshot.Comparison, attempt);
                 snapshot.Comparison.CheckpointMilliseconds = milliseconds;
@@ -252,6 +272,7 @@ internal static class RunCheckpoints
             Selection = SelectionState.Read(selection),
             Events = EventState.Read(events),
             Cards = CardHistory.Read(cards),
+            CrystalSphere = RetryObservations.Read(save, state),
             ExplicitSeed = state.TryGetProperty("explicit_seed", out var explicitSeed) && explicitSeed.GetBoolean(),
             Comparison = state.TryGetProperty("comparison", out var comparison) ? ComparisonState.Read(comparison) : new()
         };

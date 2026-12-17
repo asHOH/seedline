@@ -1,7 +1,10 @@
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Exceptions;
 using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
@@ -11,6 +14,47 @@ namespace Seedline;
 
 internal static class CheckpointStore
 {
+    internal sealed class Entry(ISaveStore store, string path, byte[] frozen, int act, MapCoord destination,
+        int floor, CrystalSphereObservations observations)
+    {
+        internal CrystalSphereObservations CrystalSphere { get; private set; } = observations;
+
+        // Vanilla continues room entry even after an unsuccessful save. The previous
+        // primary can still match byte-for-byte while belonging to a different room.
+        internal bool Matches(RunState run) =>
+            run.CurrentActIndex == act && run.CurrentMapCoord == destination && run.TotalFloor == floor;
+
+        internal void Record(CrystalSphereObservations next)
+        {
+            if (next == CrystalSphere) return;
+            try
+            {
+                var manager = SaveManager.Instance;
+                if (manager.CurrentRunSaveTask is { IsCompleted: false } || !store.FileExists(path) ||
+                    store.ReadFile(path) != Encoding.UTF8.GetString(frozen))
+                {
+                    Log.Warn($"Seedline: skipped retry observations for busy, missing or replaced checkpoint at {path}.");
+                    return;
+                }
+
+                // SerializableRun shares mutable room history with the live run.
+                // Patch the exact committed snapshot without invoking normal save callbacks.
+                var root = JsonNode.Parse(frozen)!;
+                root["seedline"]![RetryObservations.Field] = RetryObservations.Encode(next);
+                var bytes = JsonSerializer.SerializeToUtf8Bytes(root);
+                using var batch = manager.BeginSaveBatch();
+                store.WriteFile(path, bytes);
+                frozen = bytes;
+                CrystalSphere = next;
+            }
+            catch (Exception error)
+            {
+                // Keep the previous durable value. The next click retries all accumulated clues.
+                Log.Error($"Seedline: retry observation write failed; path={path}; floor={floor}\n{error}");
+            }
+        }
+    }
+
     private static readonly Func<MigrationManager, string, string?> repairJson =
         AccessTools.MethodDelegate<Func<MigrationManager, string, string?>>(AccessTools.Method(typeof(MigrationManager), "RepairCommonJsonErrors"));
 
@@ -26,11 +70,15 @@ internal static class CheckpointStore
             var floor = save.FloorReached;
             var reloads = save.NumReloads;
             var boundary = RunCheckpoints.TraceBoundary(save);
+            var entry = save.PreFinishedRoom == null && save.VisitedMapCoords.Count > 0
+                ? new Entry(store, path, bytes, save.CurrentActIndex, save.VisitedMapCoords[^1], floor + 1, state.CrystalSphere)
+                : null;
             stage = "write";
             if (synchronous)
                 store.WriteFile(path, bytes);
             else
                 await store.WriteFileAsync(path, bytes);
+            RunCheckpoints.Written(attempt, entry);
             DecisionTrace.Record("checkpoint-written", () => new { reloads, boundary },
                 () => new { run = state.RunId, seed = state.Seed, attempt = attempt?.ForRecord(), floor, build = ModEntry.GameBuild, version = ModEntry.TraceVersion });
             stage = "saved callback (write completed)";

@@ -142,6 +142,7 @@ public static partial class Checks
             manager.CleanUp();
             await CheckSpoilsMap();
             await CheckModifierCheckpoints();
+            await CheckRetryCheckpoint();
             await CheckGameplayRewards();
             CheckDecisionEvidence();
             CheckDecisionRecordingCost();
