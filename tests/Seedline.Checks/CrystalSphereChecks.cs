@@ -69,7 +69,7 @@ public static partial class Checks
                 var cells = game.cells.Cast<CrystalSphereCell>().ToArray();
                 var mask = cells.Select(c => c.IsHidden).ToArray();
                 var rng = game.Rng.ToSerializable();
-                CrystalSphereSymmetry.BeforeClick(game, game.cells[x, y]);
+                CrystalSphereSymmetry.For(game).BeforeClick(game.cells[x, y]);
                 if (Contents(game, x, y) != Contents(original, Math.Min(x, 10 - x), Math.Min(y, 10 - y)) ||
                     !Coherent(game) || !rng.Equals(game.Rng.ToSerializable()) || game.DivinationCount != 6 ||
                     !cells.SequenceEqual(game.cells.Cast<CrystalSphereCell>()) || !mask.SequenceEqual(cells.Select(c => c.IsHidden)))
@@ -79,10 +79,10 @@ public static partial class Checks
 
         var tie = Generated();
         var positions = tie.Items.Select(i => i.Position).ToArray();
-        CrystalSphereSymmetry.BeforeClick(tie, tie.cells[5, 5]);
+        CrystalSphereSymmetry.For(tie).BeforeClick(tie.cells[5, 5]);
         Assert(positions.SequenceEqual(tie.Items.Select(i => i.Position)), "Crystal Sphere: center ties keep the current orientation");
         var horizontal = Generated();
-        CrystalSphereSymmetry.BeforeClick(horizontal, horizontal.cells[7, 5]);
+        CrystalSphereSymmetry.For(horizontal).BeforeClick(horizontal.cells[7, 5]);
         Assert(horizontal.Items.Zip(positions).All(p => p.First.Position.Y == p.Second.Y), "Crystal Sphere: axis ties prefer horizontal over both");
 
         foreach (var tool in new[] { CrystalSphereMinigame.CrystalSphereToolType.Small, CrystalSphereMinigame.CrystalSphereToolType.Big })
@@ -102,8 +102,8 @@ public static partial class Checks
         }
 
         var retained = Fixture((new CrystalSphereGold(false), 2, 2));
-        CrystalSphereSymmetry.BeforeClick(retained, retained.cells[7, 7]);
-        CrystalSphereSymmetry.BeforeClick(retained, retained.cells[6, 6]);
+        CrystalSphereSymmetry.For(retained).BeforeClick(retained.cells[7, 7]);
+        CrystalSphereSymmetry.For(retained).BeforeClick(retained.cells[6, 6]);
         Assert(retained.Items[0].Position == new Vector2I(8, 8), "Crystal Sphere: later choices use cumulative initial-board orientation rather than flipping the current board again");
 
         var symmetric = Fixture((new CrystalSphereGold(false), 3, 7));
@@ -145,7 +145,7 @@ public static partial class Checks
         var broken = Fixture((new CrystalSphereGold(false), 4, 4), (new CrystalSphereGold(false), 3, 7));
         Clear(broken, new(4, 4), new(6, 6));
         Assert(!CrystalSphereSymmetry.PreservesInformation(broken, 3), "Crystal Sphere: asymmetric visible contents block reflection despite a symmetric cleared mask");
-        CrystalSphereSymmetry.BeforeClick(broken, broken.cells[7, 3]);
+        CrystalSphereSymmetry.For(broken).BeforeClick(broken.cells[7, 3]);
         Assert(broken.Items[1].Position == new Vector2I(3, 7), "Crystal Sphere: broken symmetry does not force third-click agreement");
 
         var rare = new CrystalSphereCardReward(CardRarity.Rare, player);
@@ -194,6 +194,47 @@ public static partial class Checks
         CrystalSphereMinigame ThreeCards() => Fixture((Card(CardRarity.Common), 2, 2),
             (Card(CardRarity.Uncommon), 2, 4), (Card(CardRarity.Rare), 4, 2));
         CardRarity[] expected = [CardRarity.Uncommon, CardRarity.Common, CardRarity.Rare];
+        var blanks = Generated(0);
+        blanks.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+        var observations = new List<CrystalSphereObservations>();
+        foreach (var (x, y) in new[] { (0, 3), (0, 4), (0, 7), (2, 8), (6, 9), (9, 6) })
+        {
+            await blanks.CellClicked(blanks.cells[x, y]);
+            observations.Add(CrystalSphereSymmetry.For(blanks).Observations);
+        }
+        Assert(observations.SequenceEqual([new(7), new(3), new(1), new(1, 0), new(1, 0, 1), new(1, 0, 1)]),
+            "Crystal Sphere: three blank clues can each eliminate one orientation, then only the first two banners change observations");
+        var corner = Fixture((new CrystalSphereGold(false), 2, 2));
+        var wholeClick = CrystalSphereSymmetry.For(corner);
+        wholeClick.BeforeClick(corner.cells[3, 3]);
+        Assert(wholeClick.Observations == new CrystalSphereObservations(1) && corner.cells[2, 2].IsHidden,
+            "Crystal Sphere: a big divination observes the corner gold even before vanilla clears the first cell");
+
+        CrystalSphereMinigame MatchingFrames() => Fixture((Card(CardRarity.Common), 2, 4),
+            (Card(CardRarity.Rare), 7, 4), (Card(CardRarity.Uncommon), 3, 8));
+        var frames = MatchingFrames();
+        frames.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+        await frames.CellClicked(frames.cells[2, 5]);
+        var clue = CrystalSphereSymmetry.For(frames).Observations;
+        await frames.CellClicked(frames.cells[7, 4]);
+        var retry = MatchingFrames();
+        retry.SetTool(CrystalSphereMinigame.CrystalSphereToolType.Small);
+        var retried = new CrystalSphereSymmetry(retry, clue);
+        retried.BeforeClick(retry.cells[7, 4]);
+        Assert(clue == new CrystalSphereObservations(3) && CrystalSphereSymmetry.For(frames).Observations == new CrystalSphereObservations(1, 2)
+            && retried.Observations == new CrystalSphereObservations(2, 0) && retry.cells[2, 5].IsHidden,
+            "Crystal Sphere: a matching lower half permits reflection only after the asymmetric fog resets");
+        var pinned = MatchingFrames();
+        var restored = new CrystalSphereSymmetry(pinned, retried.Observations);
+        restored.BeforeClick(pinned.cells[2, 4]);
+        Assert(pinned.cells[7, 4].Item == pinned.Items[0] && Rarity(pinned.Items[0]) == expected[0] &&
+            Rarity(pinned.Items[1]) == expected[1] && restored.Observations == new CrystalSphereObservations(2, 0, 2),
+            "Crystal Sphere: a retained banner excludes the original orientation even when the retry click prefers it");
+        var assigned = MatchingFrames();
+        _ = new CrystalSphereSymmetry(assigned, restored.Observations);
+        Assert(assigned.Items.Select(Rarity).SequenceEqual(expected),
+            "Crystal Sphere: restoring both discoveries determines all three rarities before the next click");
+
         foreach (var first in Enumerable.Range(0, 3))
             foreach (var second in Enumerable.Range(0, 3).Where(i => i != first))
             {
