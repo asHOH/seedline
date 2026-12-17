@@ -1,6 +1,6 @@
 # Run comparison fixtures
 
-UI probes, manual inspection launcher, and recorded fixtures (v0.114.0/a7b9a9c0 unless noted) for [Run comparison behavior](../../docs/history-comparison.md).
+UI probes, manual inspection and [SpireAdvisor run generation](generation.md) for [run comparison](../../docs/history-comparison.md). Fixtures use v0.114.0/a7b9a9c0 unless noted.
 
 ## Manual inspection window
 

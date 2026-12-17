@@ -3,6 +3,7 @@
 ## Workflow
 
 - For comparison UI changes, leave one manual inspection window running via the [inspection launcher](tests/comparison-fixtures/README.md#manual-inspection-window).
+- [Generating SpireAdvisor fixtures](tests/comparison-fixtures/generation.md)
 - **Releases** ([workflow](docs/releasing.md)): "Prepare a release commit" = update docs/versions without committing; "Publish" = commit, push, tag, GitHub release, and Workshop submission.
 
 ## Documentation
