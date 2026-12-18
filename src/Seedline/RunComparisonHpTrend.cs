@@ -135,13 +135,12 @@ internal sealed partial class RunComparisonScreen
 
     internal static HpChartLayout LayoutHpChart(RoomRun? solo, int act, bool singleRow, int peak)
     {
-        const int rowHeight = 58;
         if (solo == null)
         {
-            var height = singleRow ? rowHeight : 104;
+            var range = singleRow ? 40 : 50;
             var size = singleRow ? 16 : 20;
-            var inset = size / 2 + (singleRow ? 1 : HpLabelSize);
-            return new(height, size, height - inset, height - 2 * inset, peak);
+            var inset = size / 2 + HpLabelSize;
+            return new(range + 2 * inset, size, range + inset, range, peak);
         }
 
         // Reserve the plotted range before hover. Trim unused space above and below
@@ -152,7 +151,7 @@ internal sealed partial class RunComparisonScreen
         var low = values.Min();
         var high = values.Max();
         var span = fullRange * (high - low) / peak;
-        var row = Math.Max(rowHeight, Mathf.CeilToInt(icon + HpLabelSize + span));
+        var row = Math.Max(58, Mathf.CeilToInt(icon + HpLabelSize + span));
         // Center the line in the remaining space below the labels, including flat acts.
         var topY = (row + HpLabelSize - span) / 2;
         return new(row, icon, topY + fullRange * high / peak, fullRange, peak);
@@ -163,8 +162,7 @@ internal sealed partial class RunComparisonScreen
     {
         var layer = new Control { Name = $"HpChart{act}", MouseFilter = Control.MouseFilterEnum.Ignore };
         var size = layout.IconSize;
-        var compactPair = b != null && layout.Height < 80;
-        var offset = size / 2 + 9;
+        var offset = size / 2 + (HpLabelSize + 1) / 2;
         var paths = new List<Vector2>[] { [], [] };
         var health = new List<Vector2>[] { [], [] };
         int? ComparisonSide(int side) => b == null ? null : side;
@@ -196,7 +194,12 @@ internal sealed partial class RunComparisonScreen
                 var above = other == null || value > other || value == other && side == 0;
                 // Leave the lines at the recorded HP. Only move overlapping markers.
                 var markerY = close && other is int partnerHp ? (y + layout.Y(partnerHp)) / 2 : y;
-                if (stack) markerY += above ? -size / 2 : size / 2;
+                if (stack)
+                {
+                    // Fit both icons and their outside labels within this act, even at peak or zero HP.
+                    var inset = size + HpLabelSize;
+                    markerY = Math.Clamp(markerY, inset, layout.Height - inset) + (above ? -size / 2 : size / 2);
+                }
                 if (!merge || side == 0)
                 {
                     var texture = icons[(column.Shared ? 0 : side, column.Index)];
@@ -225,25 +228,10 @@ internal sealed partial class RunComparisonScreen
                 label.Name = $"HpValue{side}_{act}_{column.Index}";
                 label.AddThemeConstantOverride("outline_size", 5);
                 label.AddThemeColorOverride("font_outline_color", new Color("0b111b"));
-                label.Size = label.GetCombinedMinimumSize();
-                if (b == null)
-                {
-                    // Center in the room column even if font metrics change on entering the tree.
-                    label.Size = new(gap, label.Size.Y);
-                    label.HorizontalAlignment = HorizontalAlignment.Center;
-                }
-                if (compactPair || stack)
-                {
-                    // Keep labels beside stacked markers and compact shared routes.
-                    if (stack && !sharedChange) y = markerY;
-                    else if (!sharedChange && other is int partner && Math.Abs(y - layout.Y(partner)) < 20)
-                    {
-                        var middle = Math.Clamp((y + layout.Y(partner)) / 2, 19, layout.Height - 19);
-                        y = middle + (above ? -10 : 10);
-                    }
-                    label.Position = new(x + size / 2 + 3, y - label.Size.Y / 2);
-                }
-                else label.Position = new Vector2(x, y + (above ? -offset : offset)) - label.Size / 2;
+                // Center in the room column even if font metrics change on entering the tree.
+                label.Size = new(gap, label.GetCombinedMinimumSize().Y);
+                label.HorizontalAlignment = HorizontalAlignment.Center;
+                label.Position = new Vector2(x, markerY + (above ? -offset : offset)) - label.Size / 2;
                 markers.Add(label);
             }
             Plot(0, rightHp);

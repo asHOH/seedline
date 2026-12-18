@@ -2242,6 +2242,19 @@ public static partial class Probe
         return (Bounds("ComparisonScroll"), Bounds("RelicSlots0"), Bounds("CardSlots0"));
     }
 
+    private static void CheckHpLabel(Control screen, string valueName, string roomName, bool above)
+    {
+        var label = (Label)screen.FindChild(valueName, true, false)!;
+        var center = label.GetGlobalRect().GetCenter();
+        var room = ((Control)screen.FindChild(roomName, true, false)!).GetGlobalRect();
+        var row = label.GetParent().GetParent<Control>().GetGlobalRect();
+        var clearance = label.GetThemeFontSize("font_size") / 2;
+        var gap = above ? room.Position.Y - center.Y : center.Y - room.End.Y;
+        Check(label.HorizontalAlignment == HorizontalAlignment.Center && Math.Abs(center.X - room.GetCenter().X) < 1 &&
+            gap >= clearance && center.Y >= row.Position.Y + clearance && center.Y <= row.End.Y - clearance,
+            $"{valueName} is centered {(above ? "above" : "below")} {roomName} within its act");
+    }
+
     private static async Task CheckHpTrend(Control screen, RunPicker[] picks)
     {
         await WaitForComparison(screen);
@@ -2308,9 +2321,16 @@ public static partial class Probe
         var blue = At("HpRoom1_0_1");
         Check(gold.SelfModulate == new Color("ffcd59") &&
             blue.SelfModulate == new Color("6bd5ff") && gold.GlobalPosition.X == blue.GlobalPosition.X &&
-            gold.GetGlobalRect().End.Y <= blue.GlobalPosition.Y &&
-            Math.Abs(At("HpValue0_0_1").GetGlobalRect().GetCenter().Y - blue.GlobalPosition.Y) < 1,
-            "independent fights stack gold above blue at equal HP with their common value centered");
+            gold.GetGlobalRect().End.Y <= blue.GlobalPosition.Y && !Shown("HpValue1_0_1"),
+            "independent fights stack gold above blue at equal HP with one common value");
+        CheckHpLabel(screen, "HpValue0_0_1", "HpRoom0_0_1", above: true);
+        var actTwo = RunComparisonScreen.LayoutHpChart(null, act: 1, singleRow: false, peak: 80);
+        Check(HpLine(1, 1).Points[7].Y == actTwo.Y(80) && HpLine(0, 1).Points[7].Y == actTwo.Y(79),
+            "fitting the stack at peak HP leaves the lines at 80 and 79 HP");
+        CheckHpLabel(screen, "HpValue1_1_7", "HpRoom1_1_7", above: true);
+        CheckHpLabel(screen, "HpValue0_1_7", "HpRoom0_1_7", above: false);
+        CheckHpLabel(screen, "HpValue0_2_14", "HpRoom0_2_14", above: false);
+        CheckHpLabel(screen, "HpValue1_2_15", "HpRoom1_2_15", above: true);
         using (var chart = PointerViewport.GetTexture().GetImage())
         {
             var warmHigh = StrokeAt(chart, HpLine(0, 1), 13, .5f);
@@ -2559,6 +2579,8 @@ public static partial class Probe
         }
         await Screenshot("overview");
         var trend = nodes.Single(t => t.Name == "HpTrend");
+        var scroll = nodes.Single(t => t.Name == "ComparisonScroll");
+        var inventory = scroll.GetGlobalRect();
         Move(trend.GetGlobalRect().GetCenter());
         await Screenshot("hp-chart-shared");
         Control RoomMarker(int slot) => (Control)screen.FindChild($"HpRoom0_0_{slot}", true, false)!;
@@ -2568,8 +2590,11 @@ public static partial class Probe
         var sharedPath = ((Line2D)screen.FindChild("HpLine0_0", true, false)!).Points;
         var sharedIcon = (TextureRect)screen.FindChild("HpRoom0_0_3", true, false)!;
         Check(sharedIcon.Size.X == 16 && sharedPath[^1].Y - sharedPath[3].Y > sharedIcon.Size.Y &&
-            ((Label)screen.FindChild("HpValue0_0_3", true, false)!).GlobalPosition.X > sharedIcon.GetGlobalRect().End.X,
-            "the 80 to 44 HP drop spans more than one miniature on a shared row, with the label beside the icon");
+            scroll.GetGlobalRect() == inventory,
+            "the shared row keeps its HP range and reserves label space before hover without moving inventory");
+        CheckHpLabel(screen, "HpValue0_0_3", "HpRoom0_0_3", above: true);
+        CheckHpLabel(screen, "HpValue0_0_12", "HpRoom0_0_12", above: true);
+        CheckHpLabel(screen, "HpValue1_0_12", "HpRoom0_0_12", above: false);
         Check(screen.FindChild("HpRoom0_2_4", true, false) is TextureRect &&
             screen.FindChild("HpRoom0_2_5", true, false) is TextureRect &&
             screen.FindChild("HpValue0_2_5", true, false) == null, "flat sections keep their room icons without repeating HP");
