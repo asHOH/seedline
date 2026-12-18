@@ -2287,7 +2287,7 @@ public static partial class Probe
         await Screenshot("hp-trend-rest");
         Move(icon.GetGlobalRect().GetCenter());
         await Screenshot("hp-trend-chart");
-        var paired = RunComparisonScreen.LayoutHpChart(null, act: 0, singleRow: false, peak: 125);
+        var paired = RunComparisonScreen.LayoutHpChart(null, act: 0, peak: 125);
         Check(!paired.Overlaps(42, 102) && paired.Overlaps(42, 101),
             "touching icons for separate rooms stay apart, one HP closer they overlap");
         var lines = Descendants(screen).OfType<Line2D>().Where(t => t.Name.ToString().StartsWith("HpLine")).ToArray();
@@ -2330,7 +2330,7 @@ public static partial class Probe
             gold.GetGlobalRect().End.Y <= blue.GlobalPosition.Y && !Shown("HpValue1_0_1"),
             "independent fights stack gold above blue at equal HP with one common value");
         CheckHpLabel(screen, "HpValue0_0_1", "HpRoom0_0_1", above: true);
-        var actTwo = RunComparisonScreen.LayoutHpChart(null, act: 1, singleRow: false, peak: 80);
+        var actTwo = RunComparisonScreen.LayoutHpChart(null, act: 1, peak: 80);
         Check(HpLine(1, 1).Points[7].Y == actTwo.Y(80) && HpLine(0, 1).Points[7].Y == actTwo.Y(79),
             "fitting the stack at peak HP leaves the lines at 80 and 79 HP");
         CheckHpLabel(screen, "HpValue1_1_7", "HpRoom1_1_7", above: true);
@@ -2593,11 +2593,16 @@ public static partial class Probe
         Check(new[] { 3, 7, 9 }.All(i => RoomMarker(i).Material != null && RoomMarker(i).SelfModulate == Colors.White) &&
             RoomMarker(1).Material == null && RoomMarker(5).Material == null,
             "shared question marks, resolved unknown fights and chests use white while monsters and campfires retain their artwork");
+        // Only Act 3 has an unshared room (the extra boss). The pair peaks at 80 HP.
+        var splitIcon = (TextureRect)screen.FindChild("HpRoom0_2_3", true, false)!;
+        Check(RoomMarker(3).Size == new Vector2(24, 24) && RoomMarker(3).Size == splitIcon.Size,
+            "fully shared and split acts use the same 24px room icons");
         var sharedPath = ((Line2D)screen.FindChild("HpLine0_0", true, false)!).Points;
-        var sharedIcon = (TextureRect)screen.FindChild("HpRoom0_0_3", true, false)!;
-        Check(sharedIcon.Size.X == 18 && sharedPath[^1].Y - sharedPath[3].Y == 18 &&
-            scroll.GetGlobalRect() == inventory,
-            "the shared row keeps its HP range and reserves label space before hover without moving inventory");
+        var splitPath = ((Line2D)screen.FindChild("HpLine0_2", true, false)!).Points;
+        const float sevenHp = 7 * 50f / 80;
+        Check(sharedPath[13].Y - sharedPath[6].Y == sevenHp && splitPath[14].Y - splitPath[13].Y == sevenHp,
+            "the drop from 78 to 71 HP spans the same distance in Acts 1 and 3");
+        Check(scroll.GetGlobalRect() == inventory, "hovering the HP chart keeps the inventory in place on shared routes");
         CheckHpLabel(screen, "HpValue0_0_3", "HpRoom0_0_3", above: true);
         CheckHpLabel(screen, "HpValue0_0_12", "HpRoom0_0_12", above: true);
         CheckHpLabel(screen, "HpValue1_0_12", "HpRoom0_0_12", above: false);

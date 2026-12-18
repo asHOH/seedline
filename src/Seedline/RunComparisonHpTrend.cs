@@ -133,13 +133,13 @@ internal sealed partial class RunComparisonScreen
         internal bool Overlaps(int left, int right) => Math.Abs(Y(left) - Y(right)) < IconSize;
     }
 
-    internal static HpChartLayout LayoutHpChart(RoomRun? solo, int act, bool singleRow, int peak)
+    internal static HpChartLayout LayoutHpChart(RoomRun? solo, int act, int peak)
     {
         if (solo == null)
         {
-            var range = singleRow ? 40 : 50;
-            var size = singleRow ? 18 : 24;
-            var inset = size / 2 + HpLabelSize;
+            const int range = 50;
+            const int size = 24;
+            const int inset = size / 2 + HpLabelSize;
             return new(range + 2 * inset, size, range + inset, range, peak);
         }
 

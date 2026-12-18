@@ -28,8 +28,9 @@ Select a floor or pin the rooms you want to compare, then choose **Export diagno
 ## Route correspondence
 
 - Hover the heart beside Act 1 to trace HP through each act. Numbers show exit HP for the first room of each act and whenever HP changes. Move away to restore the route.
+  - Within a chart, room icons stay the same size across acts, and equal HP changes span the same vertical distance.
   - Each color scale is fixed from 0 to 20 HP, regardless of max HP. Above 20 HP, the line and numbers show how close each run is to its max HP in that room.
-  - In single-run inspection, the chart replaces the route without moving the relics or deck. Each act shows its recorded HP range at the same scale, so equal HP changes span the same distance. Room icons keep their original colors. The line and numbers fade from red at zero to orange at 20 HP, then through amber and yellow-green to green at full HP.
+  - In single-run inspection, the chart replaces the route without moving the relics or deck. Each act shows its recorded HP range. Room icons keep their original colors. The line and numbers fade from red at zero to orange at 20 HP, then through amber and yellow-green to green at full HP.
   - In comparison, the left run goes from red-orange through yellow to pale yellow, and the right from deep blue through sky blue to turquoise. The higher HP appears above the room icons and the lower HP below. A single white number above the icons applies to both runs.
     - Shared rooms have one icon midway between the two HP lines. They keep their original colors except for question marks and chests, which appear white. Separate rooms use gold icons for the left run and blue for the right. They stack vertically at the same floor when the lines are close.
 - **Act map previews:** Hover an act title to preview left/right/shared routes (side by side when layouts differ), with quest markers for Spoils chest and Fur Coat. Fall back to recorded visits if layout reconstruction fails; show unlocated visits in a separate column.

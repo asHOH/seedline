@@ -714,7 +714,7 @@ internal sealed partial class RunComparisonScreen
         ILookup<(int Act, int Point), string>?[] matches, int peakHp)
     {
         var singleRow = b == null || columns.All(c => c.Shared);
-        var layout = LayoutHpChart(b == null ? a.Room : null, act, singleRow, peakHp);
+        var layout = LayoutHpChart(b == null ? a.Room : null, act, peakHp);
         var row = Row(12);
         routes.AddChild(row);
         var label = Text(title, 22, Muted);
