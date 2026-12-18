@@ -138,7 +138,7 @@ internal sealed partial class RunComparisonScreen
         if (solo == null)
         {
             var range = singleRow ? 40 : 50;
-            var size = singleRow ? 16 : 20;
+            var size = singleRow ? 18 : 24;
             var inset = size / 2 + HpLabelSize;
             return new(range + 2 * inset, size, range + inset, range, peak);
         }
@@ -162,7 +162,7 @@ internal sealed partial class RunComparisonScreen
     {
         var layer = new Control { Name = $"HpChart{act}", MouseFilter = Control.MouseFilterEnum.Ignore };
         var size = layout.IconSize;
-        var offset = size / 2 + (HpLabelSize + 1) / 2;
+        const int strokeWidth = 4;
         var paths = new List<Vector2>[] { [], [] };
         var health = new List<Vector2>[] { [], [] };
         int? ComparisonSide(int side) => b == null ? null : side;
@@ -178,9 +178,7 @@ internal sealed partial class RunComparisonScreen
             var leftHp = leftStats?.CurrentHp;
             var rightHp = rightStats?.CurrentHp;
             var sharedChange = leftHp == rightHp && leftHp != previous[0] && rightHp != previous[1];
-            var close = leftHp is int l && rightHp is int r && layout.Overlaps(l, r);
-            var merge = close && column.Shared;
-            var stack = close && !column.Shared;
+            var stack = !column.Shared && leftHp is int l && rightHp is int r && layout.Overlaps(l, r);
             var neutral = column.Shared && leftPoint?.MapPointType is MapPointType.Unknown or MapPointType.Treasure;
 
             void Plot(int side, int? other)
@@ -192,17 +190,17 @@ internal sealed partial class RunComparisonScreen
                 paths[side].Add(new(x, y));
                 health[side].Add(new(value, stats.MaxHp));
                 var above = other == null || value > other || value == other && side == 0;
-                // Leave the lines at the recorded HP. Only move overlapping markers.
-                var markerY = close && other is int partnerHp ? (y + layout.Y(partnerHp)) / 2 : y;
+                // Shared rooms have one icon midway between the two recorded HP lines.
+                var markerY = (column.Shared || stack) && other is int partnerHp ? (y + layout.Y(partnerHp)) / 2 : y;
                 if (stack)
                 {
                     // Fit both icons and their outside labels within this act, even at peak or zero HP.
                     var inset = size + HpLabelSize;
                     markerY = Math.Clamp(markerY, inset, layout.Height - inset) + (above ? -size / 2 : size / 2);
                 }
-                if (!merge || side == 0)
+                if (!column.Shared || side == 0)
                 {
-                    var texture = icons[(column.Shared ? 0 : side, column.Index)];
+                    var texture = icons[(side, column.Index)];
                     var icon = RoomIcon(texture, "", size);
                     icon.Name = $"HpRoom{side}_{act}_{column.Index}";
                     icon.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -231,6 +229,9 @@ internal sealed partial class RunComparisonScreen
                 // Center in the room column even if font metrics change on entering the tree.
                 label.Size = new(gap, label.GetCombinedMinimumSize().Y);
                 label.HorizontalAlignment = HorizontalAlignment.Center;
+                // A shared room's lines can be farther apart than its icon is tall.
+                var extent = column.Shared ? Math.Max(size / 2, Math.Abs(y - markerY) + strokeWidth / 2) : size / 2;
+                var offset = extent + (HpLabelSize + 1) / 2;
                 label.Position = new Vector2(x, markerY + (above ? -offset : offset)) - label.Size / 2;
                 markers.Add(label);
             }
@@ -245,7 +246,7 @@ internal sealed partial class RunComparisonScreen
                 Name = $"HpLine{side}_{act}",
                 DefaultColor = new Color(Colors.White, .8f),
                 Texture = HpStroke(paths[side], health[side], ComparisonSide(side)),
-                Width = 4,
+                Width = strokeWidth,
                 TextureMode = Line2D.LineTextureMode.Stretch,
                 Material = CurveCoverage,
                 Points = paths[side].ToArray()

@@ -2287,11 +2287,9 @@ public static partial class Probe
         await Screenshot("hp-trend-rest");
         Move(icon.GetGlobalRect().GetCenter());
         await Screenshot("hp-trend-chart");
-        var paired = RunComparisonScreen.LayoutHpChart(null, act: 0, singleRow: false, peak: 70);
-        var compact = RunComparisonScreen.LayoutHpChart(null, act: 0, singleRow: true, peak: 100);
-        Check(!paired.Overlaps(38, 66) && paired.Overlaps(38, 65) &&
-            !compact.Overlaps(42, 82) && compact.Overlaps(42, 81),
-            "touching paired HP icons stay separate on both row heights, one HP closer they overlap");
+        var paired = RunComparisonScreen.LayoutHpChart(null, act: 0, singleRow: false, peak: 125);
+        Check(!paired.Overlaps(42, 102) && paired.Overlaps(42, 101),
+            "touching icons for separate rooms stay apart, one HP closer they overlap");
         var lines = Descendants(screen).OfType<Line2D>().Where(t => t.Name.ToString().StartsWith("HpLine")).ToArray();
         var values = Descendants(screen).OfType<Label>().Where(t => t.Name.ToString().StartsWith("HpValue") && t.IsVisibleInTree()).ToArray();
         Check(lines.Length == 6 && lines.Sum(l => l.Points.Length) == 97 && values.All(l => int.TryParse(l.Text, out _)) &&
@@ -2313,10 +2311,18 @@ public static partial class Probe
         Check(Shown("HpChart2") && !node.Visible && scroll.GetGlobalRect() == original &&
             At("Map0_0_16").GetGlobalRect() == lastRoom, "hover replaces the route without moving nodes or inventory");
         var miniature = (TextureRect)At("HpRoom0_2_14");
-        Check(miniature.Texture == node.GetNode<TextureRect>("%Icon").Texture && miniature.Size.X == 20 &&
-            Shown("HpRoom1_2_14") && Shown("HpRoom1_2_15") && !Shown("HpRoom0_2_15") &&
+        Check(miniature.Texture == node.GetNode<TextureRect>("%Icon").Texture && miniature.Size.X == 24 &&
+            Shown("HpRoom1_2_15") && !Shown("HpRoom0_2_15") &&
             Shown("HpRoom0_0_0") && !Shown("HpRoom1_0_0") && Shown("HpRoom0_0_3"),
-            "miniatures use route icons, merge matching points, show unchanged rooms and stop at defeat");
+            "miniatures use route icons, show unchanged rooms and stop at defeat");
+        var lower = HpLine(0, 2).Points[14].Y;
+        var upper = HpLine(1, 2).Points[14].Y;
+        Check(lower - upper > miniature.Size.Y && !Shown("HpRoom1_2_14") && miniature.Material == null &&
+            miniature.GetRect().GetCenter().Y == (lower + upper) / 2,
+            "one shared boss keeps its native colors midway between the 0 and 60 HP lines");
+        Check(At("HpValue0_2_14").GetRect().GetCenter().Y >= lower + 8 &&
+            At("HpValue1_2_14").GetRect().GetCenter().Y <= upper - 8,
+            "both HP numbers clear the lines when they are farther apart than the shared icon");
         var gold = At("HpRoom0_0_1");
         var blue = At("HpRoom1_0_1");
         Check(gold.SelfModulate == new Color("ffcd59") &&
@@ -2330,6 +2336,7 @@ public static partial class Probe
         CheckHpLabel(screen, "HpValue1_1_7", "HpRoom1_1_7", above: true);
         CheckHpLabel(screen, "HpValue0_1_7", "HpRoom0_1_7", above: false);
         CheckHpLabel(screen, "HpValue0_2_14", "HpRoom0_2_14", above: false);
+        CheckHpLabel(screen, "HpValue1_2_14", "HpRoom0_2_14", above: true);
         CheckHpLabel(screen, "HpValue1_2_15", "HpRoom1_2_15", above: true);
         using (var chart = PointerViewport.GetTexture().GetImage())
         {
@@ -2361,8 +2368,7 @@ public static partial class Probe
         }
         Check(At("HpRoom1_0_2").GetGlobalRect().End.Y <= At("HpRoom0_0_2").GlobalPosition.Y &&
             At("HpRoom1_0_2").GlobalPosition.X == At("HpRoom0_0_2").GlobalPosition.X &&
-            At("HpRoom1_0_2").SelfModulate == blue.SelfModulate && At("HpRoom0_2_14").Material == null &&
-            At("HpRoom1_2_14").Material == null, "higher HP goes above lower HP and the shared boss keeps its native colors on both lines");
+            At("HpRoom1_0_2").SelfModulate == blue.SelfModulate, "higher HP goes above lower HP for separate rooms");
         foreach (var down in new[] { true, false })
         {
             var center = icon.GetGlobalRect().GetCenter();
@@ -2589,7 +2595,7 @@ public static partial class Probe
             "shared question marks, resolved unknown fights and chests use white while monsters and campfires retain their artwork");
         var sharedPath = ((Line2D)screen.FindChild("HpLine0_0", true, false)!).Points;
         var sharedIcon = (TextureRect)screen.FindChild("HpRoom0_0_3", true, false)!;
-        Check(sharedIcon.Size.X == 16 && sharedPath[^1].Y - sharedPath[3].Y > sharedIcon.Size.Y &&
+        Check(sharedIcon.Size.X == 18 && sharedPath[^1].Y - sharedPath[3].Y == 18 &&
             scroll.GetGlobalRect() == inventory,
             "the shared row keeps its HP range and reserves label space before hover without moving inventory");
         CheckHpLabel(screen, "HpValue0_0_3", "HpRoom0_0_3", above: true);
