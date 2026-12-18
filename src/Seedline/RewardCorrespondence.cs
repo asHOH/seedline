@@ -17,6 +17,7 @@ internal sealed class RewardCorrespondence
     private readonly Dictionary<JsonObject, Match<Offer>> offers = [];
     private readonly Dictionary<JsonObject, Match<Draw>> draws = [];
     internal Match<Offer>? CardOffer(JsonObject offer) => offers.GetValueOrDefault(offer);
+    internal bool UniqueCardOffer(JsonObject offer) => a.Unique(offer) != null || b.Unique(offer) != null;
     internal Match<Draw>? Item(JsonObject item) => draws.GetValueOrDefault(item);
 
     internal RewardCorrespondence(JsonObject? left, JsonObject? right)
