@@ -7,26 +7,34 @@ namespace Seedline;
 
 internal sealed partial class RunComparisonScreen
 {
-    private static readonly Color[] HpColors = [new("ffcd59"), new("6bd5ff")];
+    private static readonly Color[] HpRunColors = [new("ffcd59"), new("6bd5ff")];
     private const int LowHp = 20;
-    private static readonly Gradient SoloHpGradient = new()
+    private static readonly Gradient SoloHpGradient = HpGradient("ff4545", "ffb045", "65ed89");
+    private static readonly Gradient[] PairedHpGradients =
+    [
+        HpGradient("ff542d", "ffd54c", "fff69a"),
+        HpGradient("4673fa", "6bd5ff", "57ffd2")
+    ];
+
+    private static Gradient HpGradient(string empty, string middle, string full) => new()
     {
         InterpolationColorSpace = Gradient.ColorSpace.Oklab,
         Offsets = [0, .5f, 1],
-        Colors = [new("ff4545"), new("ffb045"), new("65ed89")]
+        Colors = [new(empty), new(middle), new(full)]
     };
 
-    internal static Color SoloHpColor(float hp, float maxHp)
+    internal static Color HpColor(float hp, float maxHp, int? comparisonSide = null)
     {
-        // Reserve the red-to-orange quarter for the same absolute danger range in every run.
-        if (hp <= LowHp) return SoloHpGradient.Sample(.25f * hp / LowHp);
-        if (maxHp <= LowHp) return HpColors[0];
-        return SoloHpGradient.Sample(.25f + .75f * Mathf.InverseLerp(LowHp, maxHp, hp));
+        var gradient = comparisonSide is int side ? PairedHpGradients[side] : SoloHpGradient;
+        // Reserve the first quarter for the same absolute danger range in every run.
+        if (hp <= LowHp) return gradient.Sample(.25f * hp / LowHp);
+        if (maxHp <= LowHp) return HpRunColors[comparisonSide ?? 0];
+        return gradient.Sample(.25f + .75f * Mathf.InverseLerp(LowHp, maxHp, hp));
     }
 
     // Stretch maps the texture by distance along the line. Interpolate HP before
     // coloring so a steep drop crosses the same thresholds as a gradual one.
-    private static ImageTexture SoloHpStroke(List<Vector2> points, List<Vector2> health)
+    private static ImageTexture HpStroke(List<Vector2> points, List<Vector2> health, int? comparisonSide)
     {
         var distances = new float[points.Count];
         for (var i = 1; i < points.Count; i++)
@@ -40,7 +48,7 @@ internal sealed partial class RunComparisonScreen
             while (distance > distances[next]) next++;
             var t = Mathf.InverseLerp(distances[next - 1], distances[next], distance);
             var hp = health[next - 1].Lerp(health[next], t);
-            image.SetPixel(x, 0, SoloHpColor(hp.X, hp.Y));
+            image.SetPixel(x, 0, HpColor(hp.X, hp.Y, comparisonSide));
         }
         return ImageTexture.CreateFromImage(image);
     }
@@ -158,7 +166,8 @@ internal sealed partial class RunComparisonScreen
         var compactPair = b != null && layout.Height < 80;
         var offset = size / 2 + 9;
         var paths = new List<Vector2>[] { [], [] };
-        var soloHealth = new List<Vector2>();
+        var health = new List<Vector2>[] { [], [] };
+        int? ComparisonSide(int side) => b == null ? null : side;
         int?[] previous = [null, null];
         var markers = new List<Control>();
         foreach (var column in columns)
@@ -167,20 +176,23 @@ internal sealed partial class RunComparisonScreen
             var leftPoint = column.A is int ai ? a.Room.MapPointHistory[act][ai] : null;
             var rightPoint = column.B is int bi ? b!.Room.MapPointHistory[act][bi] : null;
             var leftStats = leftPoint?.GetEntry(a.Room.PlayerId);
+            var rightStats = rightPoint?.GetEntry(b!.Room.PlayerId);
             var leftHp = leftStats?.CurrentHp;
-            if (b == null && leftStats != null) soloHealth.Add(new(leftStats.CurrentHp, leftStats.MaxHp));
-            var rightHp = rightPoint?.GetEntry(b!.Room.PlayerId).CurrentHp;
+            var rightHp = rightStats?.CurrentHp;
             var sharedChange = leftHp == rightHp && leftHp != previous[0] && rightHp != previous[1];
             var close = leftHp is int l && rightHp is int r && layout.Overlaps(l, r);
             var merge = close && column.Shared;
             var stack = close && !column.Shared;
             var neutral = column.Shared && leftPoint?.MapPointType is MapPointType.Unknown or MapPointType.Treasure;
 
-            void Plot(int side, int? hp, int? other)
+            void Plot(int side, int? other)
             {
-                if (hp is not int value) return;
+                var stats = side == 0 ? leftStats : rightStats;
+                if (stats == null) return;
+                var value = stats.CurrentHp;
                 var y = layout.Y(value);
                 paths[side].Add(new(x, y));
+                health[side].Add(new(value, stats.MaxHp));
                 var above = other == null || value > other || value == other && side == 0;
                 // Leave the lines at the recorded HP. Only move overlapping markers.
                 var markerY = close && other is int partnerHp ? (y + layout.Y(partnerHp)) / 2 : y;
@@ -200,7 +212,7 @@ internal sealed partial class RunComparisonScreen
                             RoomType.Shop => ShopInk,
                             _ => HpRoomInk
                         };
-                        icon.SelfModulate = neutral ? Colors.White : HpColors[side];
+                        icon.SelfModulate = neutral ? Colors.White : HpRunColors[side];
                     }
                     icon.Position = new Vector2(x, markerY) - Vector2.One * size / 2;
                     markers.Add(icon);
@@ -208,7 +220,7 @@ internal sealed partial class RunComparisonScreen
                 if (previous[side] == value) return;
                 previous[side] = value;
                 if (sharedChange && side == 1) return;
-                var color = b == null ? SoloHpColor(value, leftStats!.MaxHp) : sharedChange ? Colors.White : HpColors[side];
+                var color = sharedChange ? Colors.White : HpColor(value, stats.MaxHp, ComparisonSide(side));
                 var label = Text(value.ToString(), HpLabelSize, color, false);
                 label.Name = $"HpValue{side}_{act}_{column.Index}";
                 label.AddThemeConstantOverride("outline_size", 5);
@@ -234,8 +246,8 @@ internal sealed partial class RunComparisonScreen
                 else label.Position = new Vector2(x, y + (above ? -offset : offset)) - label.Size / 2;
                 markers.Add(label);
             }
-            Plot(0, leftHp, rightHp);
-            Plot(1, rightHp, leftHp);
+            Plot(0, rightHp);
+            Plot(1, leftHp);
         }
         for (var side = 0; side < paths.Length; side++)
         {
@@ -243,8 +255,8 @@ internal sealed partial class RunComparisonScreen
             var line = new Line2D
             {
                 Name = $"HpLine{side}_{act}",
-                DefaultColor = new Color(b == null ? Colors.White : HpColors[side], .8f),
-                Texture = b == null ? SoloHpStroke(paths[side], soloHealth) : null,
+                DefaultColor = new Color(Colors.White, .8f),
+                Texture = HpStroke(paths[side], health[side], ComparisonSide(side)),
                 Width = 4,
                 TextureMode = Line2D.LineTextureMode.Stretch,
                 Material = CurveCoverage,

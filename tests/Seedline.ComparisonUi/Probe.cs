@@ -2249,6 +2249,14 @@ public static partial class Probe
         var icon = (TextureButton)At("HpTrend");
         var defeated = picks.Single(p => p.Name == "LeftRun").Selected;
         Color HpText(string name) => At(name).GetThemeColor("font_color");
+        Line2D HpLine(int side, int act) => (Line2D)screen.FindChild($"HpLine{side}_{act}", true, false)!;
+        Color StrokeAt(Image chart, Line2D line, int start, float t)
+        {
+            var pixels = chart.GetSize() / PointerViewport.GetVisibleRect().Size;
+            var sample = line.Points[start].Lerp(line.Points[start + 1], t);
+            var center = (Vector2I)((line.GetGlobalTransform() * sample) * pixels);
+            return Enumerable.Range(-2, 5).Select(y => chart.GetPixel(center.X, center.Y + y)).MaxBy(c => c.R + c.G + c.B);
+        }
         var firstAct = At("RouteAct0");
         var lastRoom = At("Map0_0_16").GetGlobalRect();
         Check(icon.GetParent() == firstAct && icon.GlobalPosition.X > lastRoom.End.X &&
@@ -2278,11 +2286,15 @@ public static partial class Probe
             ((Label)At("HpValue0_0_2")).Text == "61" && !Shown("HpValue0_0_3") &&
             ((Label)At("HpValue0_2_14")).Text == "0" && ((Label)At("HpValue1_2_15")).Text == "45",
             "lines cover all visits, labeling only initial and changed HP through defeat and the extra boss");
-        var points = lines.Single(t => t.Name == "HpLine0_0").Points;
-        Check(lines.All(l => l.IsVisibleInTree() && l.DefaultColor.ToHtml(false) ==
-            (l.Name.ToString().StartsWith("HpLine0") ? "ffcd59" : "6bd5ff")) && HpText("HpValue0_2_14") == new Color("ffcd59"),
-            "paired runs keep ownership colors even at zero HP");
-        Check(points[1].Y < points[2].Y && points[2].Y == points[3].Y && points[2].Y > lines.Single(t => t.Name == "HpLine1_0").Points[2].Y &&
+        var points = HpLine(0, 0).Points;
+        Check(lines.All(l => l.IsVisibleInTree()) && HpText("HpValue0_0_0") == Colors.White &&
+            HpText("HpValue0_0_1") == Colors.White && HpText("HpValue0_2_14").ToHtml(false) == "ff542d" &&
+            HpText("HpValue0_1_13").ToHtml(false) == "fff69a" && HpText("HpValue1_1_3").ToHtml(false) == "57ffd2",
+            "shared values stay white, the left run reaches red-orange at zero, and full HP is pale yellow or turquoise");
+        Check(HpText("HpValue0_0_7").G < HpText("HpValue0_0_8").G && HpText("HpValue0_0_8").G < HpText("HpValue0_0_2").G &&
+            HpText("HpValue1_1_13").G < HpText("HpValue1_1_12").G && HpText("HpValue1_1_12").G < HpText("HpValue1_1_14").G,
+            "paired labels brighten with HP on both the warm (15, 39, 61) and cool (26, 45, 65) scales");
+        Check(points[1].Y < points[2].Y && points[2].Y == points[3].Y && points[2].Y > HpLine(1, 0).Points[2].Y &&
             Math.Abs(points[^1].X + firstAct.GlobalPosition.X - lastRoom.GetCenter().X) < 5,
             "both runs share a scale, preserve flat rooms and align to the route");
         Check(Shown("HpChart2") && !node.Visible && scroll.GetGlobalRect() == original &&
@@ -2301,6 +2313,13 @@ public static partial class Probe
             "independent fights stack gold above blue at equal HP with their common value centered");
         using (var chart = PointerViewport.GetTexture().GetImage())
         {
+            var warmHigh = StrokeAt(chart, HpLine(0, 1), 13, .5f);
+            var warmLow = StrokeAt(chart, HpLine(0, 2), 13, .75f);
+            var coolHigh = StrokeAt(chart, HpLine(1, 2), 7, .5f);
+            var coolLow = StrokeAt(chart, HpLine(1, 1), 12, .75f);
+            Check(warmHigh.G > .9f * warmHigh.R && warmLow.G < .65f * warmLow.R &&
+                coolHigh.G > coolHigh.B && coolLow.G < .8f * coolLow.B,
+                $"paired lines fade from yellow to orange ({warmHigh}, {warmLow}) and turquoise to blue ({coolHigh}, {coolLow})");
             var scale = chart.GetSize() / PointerViewport.GetVisibleRect().Size;
             // Sample the artwork's center, away from the background and neighboring labels.
             foreach (var (side, slot) in new[] { (0, 6), (0, 14), (0, 8), (1, 11), (1, 3), (1, 5) })
@@ -2348,8 +2367,10 @@ public static partial class Probe
         Click(At("SwapRuns").GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         Move(At("HpTrend").GetGlobalRect().GetCenter());
-        await Delay(.3);
-        Check(((Label)At("HpValue1_2_14")).Text == "0" && Shown("HpRoom0_2_15"), "swapping runs updates the chart");
+        await Screenshot("hp-trend-swapped");
+        Check(((Label)At("HpValue1_2_14")).Text == "0" && HpText("HpValue1_2_14").ToHtml(false) == "4673fa" &&
+            HpText("HpValue0_1_3").ToHtml(false) == "fff69a" && Shown("HpRoom0_2_15"),
+            "swapping runs gives the defeat deep blue and the new left run pale yellow at full HP");
         Move(new(20, 20));
         picks.Single(p => p.Name == "RightRun").Choose(-1);
         await WaitForComparison(screen);
@@ -2409,23 +2430,22 @@ public static partial class Probe
         Check(healthy.ToHtml(false) == "65ed89" && healthy.R < highHp.R && highHp.R < upperMiddle.R &&
             upperMiddle.R < upperMiddle.G && upperMiddle.G > recovered.G && recovered.R > recovered.G,
             "solo HP text goes from amber at 39 through yellow-green at 64 to green at 74 and 80");
-        var warning = RunComparisonScreen.SoloHpColor(20, 20);
-        Check(RunComparisonScreen.SoloHpColor(64, 64).IsEqualApprox(healthy) &&
-            RunComparisonScreen.SoloHpColor(15, 15).IsEqualApprox(lowHp) &&
-            warning.IsEqualApprox(RunComparisonScreen.SoloHpColor(20, 64)) &&
-            warning.IsEqualApprox(RunComparisonScreen.SoloHpColor(20, 100)),
+        var warning = RunComparisonScreen.HpColor(20, 20);
+        Check(RunComparisonScreen.HpColor(64, 64).IsEqualApprox(healthy) &&
+            RunComparisonScreen.HpColor(15, 15).IsEqualApprox(lowHp) &&
+            warning.IsEqualApprox(RunComparisonScreen.HpColor(20, 64)) &&
+            warning.IsEqualApprox(RunComparisonScreen.HpColor(20, 100)),
             "the gradient reaches green at full HP but keeps the warning through 20 HP regardless of max HP");
-        var lime = RunComparisonScreen.SoloHpColor(60, 80);
+        var lime = RunComparisonScreen.HpColor(60, 80);
         Check(Math.Abs(lime.R8 - 197) <= 1 && Math.Abs(lime.G8 - 209) <= 1 && Math.Abs(lime.B8 - 106) <= 1 &&
-            lime.IsEqualApprox(RunComparisonScreen.SoloHpColor(80, 110)),
+            lime.IsEqualApprox(RunComparisonScreen.HpColor(80, 110)),
             "the Oklab midpoint between amber and green tracks max HP above the warning range");
         Check(HpText("HpValue0_2_14").ToHtml(false) == "ff4545" && lowHp.R > 2 * lowHp.G &&
             lowHp.G < HpText("HpValue0_0_6").G && HpText("HpValue0_0_6").G < recovered.G &&
-            RunComparisonScreen.SoloHpColor(40, 80).ToHtml(false) == "ffb045",
+            RunComparisonScreen.HpColor(40, 80).ToHtml(false) == "ffb045",
             "the solo gradient distinguishes zero, 15, 22 and 39 HP on the way to amber at 40/80");
-        Line2D SoloLine(int act) => (Line2D)screen.FindChild($"HpLine0_{act}", true, false)!;
-        var finalDrop = SoloLine(2);
-        var firstActPoints = SoloLine(0).Points;
+        var finalDrop = HpLine(0, 2);
+        var firstActPoints = HpLine(0, 0).Points;
         var roomGap = firstActPoints[1].X - firstActPoints[0].X;
         var drop = finalDrop.Points[^1].Y - finalDrop.Points[^2].Y;
         var actOneSwing = firstActPoints[7].Y - firstActPoints[15].Y;
@@ -2435,16 +2455,9 @@ public static partial class Probe
             SoloInventoryBounds(screen) == entryInventory && At("HpRoom0_2_14").GetGlobalRect().End.Y < scroll.GlobalPosition.Y,
             "the solo chart hides the selection without moving the heart or overlapping the fixed entry inventory");
         using var rendered = PointerViewport.GetTexture().GetImage();
-        var pixels = rendered.GetSize() / PointerViewport.GetVisibleRect().Size;
-        Color StrokeAt(Line2D line, int start, float t)
-        {
-            var sample = line.Points[start].Lerp(line.Points[start + 1], t);
-            var center = (Vector2I)((line.GetGlobalTransform() * sample) * pixels);
-            return Enumerable.Range(-2, 5).Select(y => rendered.GetPixel(center.X, center.Y + y)).MaxBy(c => c.R + c.G);
-        }
-        var high = StrokeAt(SoloLine(0), 14, .5f);
-        var middle = StrokeAt(finalDrop, 13, .5f);
-        var low = StrokeAt(finalDrop, 13, .78f);
+        var high = StrokeAt(rendered, HpLine(0, 0), 14, .5f);
+        var middle = StrokeAt(rendered, finalDrop, 13, .5f);
+        var low = StrokeAt(rendered, finalDrop, 13, .78f);
         Check(high.G > high.R && middle.R > middle.G && middle.G > .55f * middle.R &&
             middle.G < .7f * middle.R && low.G < .5f * low.R,
             $"the green plateau and final drop pass through orange at 31 HP and red-orange at 14 HP ({high}, {middle}, {low})");
@@ -2560,6 +2573,9 @@ public static partial class Probe
         Check(screen.FindChild("HpRoom0_2_4", true, false) is TextureRect &&
             screen.FindChild("HpRoom0_2_5", true, false) is TextureRect &&
             screen.FindChild("HpValue0_2_5", true, false) == null, "flat sections keep their room icons without repeating HP");
+        Check(screen.FindChild("HpValue0_2_11", true, false) is Label { Text: "78" } healed &&
+            healed.GetThemeColor("font_color").ToHtml(false) == "fff69a",
+            "healing to 78/78 reaches pale yellow after max HP falls from 80");
         Move(new(20, 20));
         await Delay(.3);
         Check(!nodes.Any(c => c.Name == "WingedBootsUses") && nodes.Count(c => c.Name == "SharedBootsUse") == 3,
