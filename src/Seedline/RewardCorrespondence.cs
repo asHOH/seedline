@@ -19,6 +19,7 @@ internal sealed class RewardCorrespondence
     internal Match<Offer>? CardOffer(JsonObject offer) => offers.GetValueOrDefault(offer);
     internal bool UniqueCardOffer(JsonObject offer) => a.Unique(offer) != null || b.Unique(offer) != null;
     internal Match<Draw>? Item(JsonObject item) => draws.GetValueOrDefault(item);
+    internal bool UniqueDraw(JsonObject item) => a.UniqueDraw(item) || b.UniqueDraw(item);
 
     internal RewardCorrespondence(JsonObject? left, JsonObject? right)
     {
@@ -152,6 +153,8 @@ internal sealed class RewardCorrespondence
 
         internal readonly Dictionary<string, Offer?> Offers = [];
         internal readonly Dictionary<(string Type, string Entry), Draw?> Draws = [];
+        internal bool UniqueDraw(JsonObject item) =>
+            ReferenceEquals(Draws.GetValueOrDefault(((string)item["type"]!, (string)item["entry"]!))?.Item, item);
     }
 
     private static Recorded Index(JsonObject? records)
@@ -170,6 +173,10 @@ internal sealed class RewardCorrespondence
                 // A second occurrence makes the whole key ambiguous in both directions.
                 if (!index.Offers.TryAdd(key, offer)) index.Offers[key] = null;
             }
+            // A failed direct potion grant only previewed the next draw. That position is
+            // still available to a subsequent reward, unlike an unclaimed offer.
+            if ((string?)row["kind"] == "grant" && (string?)items[0]?["type"] == "potion" &&
+                !RunComparisonOffer.ForItem(row, 0).Taken) continue;
             foreach (var item in items.OfType<JsonObject>())
             {
                 if ((string?)item["type"] is not ("card" or "relic" or "potion") ||

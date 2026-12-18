@@ -9,6 +9,7 @@
     <None Include="../comparison-fixtures/natural-drift/histories/*.run" Link="natural-drift/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../inspection-histories/branch/*.run" Link="branch/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../comparison-fixtures/conveyor/histories/*.run" Link="conveyor/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../comparison-fixtures/leaf-draw/histories/*.run" Link="leaf-draw/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Seedline/Seedline.csproj" />
     <ProjectReference Include="../../tools/Seedline.Diagnostics/Seedline.Diagnostics.csproj" />
     <Reference Include="System.IO.Hashing" HintPath="$(GameManagedDir)/System.IO.Hashing.dll" Private="true" />

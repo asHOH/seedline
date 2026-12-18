@@ -8,7 +8,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 {
     internal enum Section { Cards, Campfires, Events, Shops, Rewards, Potions, Coverage }
     internal enum Difference { Choice, Partial, Offer, Result, Extra, Unknown, End }
-    internal sealed record Line(Section Section, Difference Difference, int? LeftFloor, string Left, int? RightFloor, string Right);
+    internal readonly record struct Detail(int Room, string? Options = null);
+    internal sealed record Line(Section Section, Difference Difference, int? LeftFloor, string Left, int? RightFloor, string Right,
+        Detail LeftDetail = default, Detail RightDetail = default, string? Action = null);
 
     // Compare saved values, never localized strings. An identity can be shared by two different states.
     private sealed record Value(string Id, string Text, string State = "", int? Price = null)
@@ -17,7 +19,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
     private sealed record Observation(Section Section, string Address, int Floor, Value[] Picks,
         Value[]? Menu = null, Value[]? Results = null, bool Unknown = false, string? Subject = null,
-        bool PairedOnly = false, bool Forced = false);
+        bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0);
 
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
         JsonObject[] Offers, JsonObject[] Menus, bool PreBoss, JsonArray Rooms, JsonObject[] Fights);
@@ -98,7 +100,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                     if (side.PairedOnly || side.Floor > (onLeft ? endB : endA)) continue;
                     var text = Describe(side);
                     rows.Add(new(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
-                        onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text));
+                        onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
+                        onLeft ? new(side.Room) : default, onLeft ? default : new(side.Room)));
                 }
             }
             if (endA != endB)
@@ -135,8 +138,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 
     private void ComparePair(List<Line> rows, Observation a, Observation b)
     {
-        void Add(Difference kind, string left, string right) =>
-            rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right));
+        void Add(Difference kind, string left, string right, string? leftOptions = null, string? rightOptions = null,
+            string? action = null) =>
+            rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right, new(a.Room, leftOptions), new(b.Room, rightOptions), action));
         var (m, n) = Changes(a.Menu ?? [], b.Menu ?? []);
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
         if (a.Address.StartsWith("retain/", StringComparison.Ordinal) && m.Length + n.Length > 0) return;
@@ -148,14 +152,17 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         var (x, y) = Changes(a.Picks, b.Picks);
         if (m.Length + n.Length > 0)
         {
-            string WithMenu(Observation row, Value[] changes)
+            (string Text, string? Options) WithMenu(Observation row, Value[] changes)
             {
-                var summary = Describe(row);
-                if (row.Section == Section.Shops) return changes.Length == 0 ? "—" : Join(changes);
-                var other = changes.Where(c => !row.Picks.Any(p => p.Text == c.Text) && !row.Address.StartsWith("claim/", StringComparison.Ordinal)).ToArray();
-                return other.Length == 0 ? summary : $"{summary}  [{Join(other)}]";
+                if (row.Section == Section.Shops) return (changes.Length == 0 ? "—" : Join(changes), null);
+                // A claim already names the reward, whether collected or left behind.
+                if (row.Section == Section.Rewards) return (Describe(row), null);
+                var other = changes.Where(c => !row.Picks.Any(p => p.Key == c.Key)).ToArray();
+                return (Describe(row), other.Length == 0 ? null : Join(other));
             }
-            Add(Difference.Offer, WithMenu(a, m), WithMenu(b, n));
+            var left = WithMenu(a, m);
+            var right = WithMenu(b, n);
+            Add(Difference.Offer, left.Text, right.Text, left.Options, right.Options);
         }
         if (x.Length + y.Length > 0 && (m.Length + n.Length == 0 || a.Section == Section.Shops))
         {
@@ -164,7 +171,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 ? delta.Length == 0 ? "—" : Join(delta) : Describe(side);
             var costOnly = a.Section == Section.Shops &&
                 x.Select(v => v.State).Order().SequenceEqual(y.Select(v => v.State).Order());
-            Add(costOnly ? Difference.Result : shared ? Difference.Partial : Difference.Choice, Choice(a, x), Choice(b, y));
+            var resultOnly = costOnly || a.ResultOnly || b.ResultOnly;
+            var kind = resultOnly ? Difference.Result : shared ? Difference.Partial : Difference.Choice;
+            if (a.Section == Section.Potions && kind == Difference.Choice)
+                Add(kind, Describe(a with { Subject = null }), Describe(b with { Subject = null }), action: a.Subject);
+            else Add(kind, Choice(a, x), Choice(b, y));
             if (a.Section is Section.Campfires or Section.Potions) return;
         }
         var (u, v) = Changes(a.Results ?? [], b.Results ?? []);
@@ -203,7 +214,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 yield return Cards(offer, visit, links);
             }
         }
-        foreach (var row in Rewards(run, campfires, totalsOnly)) yield return row;
+        foreach (var row in Rewards(run, links, campfires, totalsOnly)) yield return row;
     }
 
     private static Dictionary<Visit, string> Campfires(History left, History right, RunComparisonData.RouteColumn[][] columns)
@@ -274,16 +285,16 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         var cards = offer["items"]!.AsArray().Select(i => Item(i!["value"]!)).ToArray();
         var selections = RunComparisonOffer.AcquiredItems(offer).Select(a => cards[a.Position]).ToArray();
         var state = (string?)offer["state"];
-        if (state == "rerolled") selections = [Label("Rerolled")];
+        if (state == "rerolled") selections = [new("alternative/REROLL", name("Rerolled"))];
         else if (state == "unresolved") selections = [Label("Unresolved")];
         else if (selections.Length == 0)
         {
             var last = offer["actions"]!.AsArray().MaxBy(a => (int)a!["order"]!);
             selections = [(string?)last?["alternative"] switch
             {
-                "Skip" => Label("Skipped"),
+                "Skip" => new("alternative/Skip", name("Skipped")),
                 { } id => Label("alternative/" + id),
-                _ => new("Skipped", name("Unclaimed"))
+                _ => new("alternative/Skip", name("Unclaimed"))
             }];
         }
         var menu = offer["bundles"] is JsonArray bundles
@@ -299,7 +310,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // Older relic pickers can be recorded as a lone grant. It cannot establish a choice.
         var unknown = state == "unresolved" || linked != null && (string?)linked.Other.Record["kind"] != "reward" ||
             linked == null && !links.UniqueCardOffer(offer);
-        return new(Section.Cards, key, visit.Floor, selections, menu.ToArray(), Unknown: unknown);
+        return new(Section.Cards, key, visit.Floor, selections, menu.ToArray(), Unknown: unknown, Room: (int)offer["at"]![2]!);
     }
 
     private Value Deal(JsonNode item)
