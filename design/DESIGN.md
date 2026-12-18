@@ -1344,22 +1344,19 @@ Baseline: [random enemy targeting](#random-enemy-targeting).
 
 ### Combat card generation and transformations
 
-**Scope:** random card generation by cards, powers, relics, and Entropy. Potions follow [potion-generated cards](#potion-generated-cards).
+**Scope:** random generation by cards, powers and relics, plus transformations by Entropy. [Potions](#potion-generated-cards) are separate.
 
-Address sequences by `purpose = card generation` + [combat address](#combat-addresses) + group + pool:
+Address each sequence by `purpose = card generation` + [combat address](#combat-addresses) + cost group + pool. Only the source's free effect determines the cost group.
 
-| Group | Pools and sources |
+| Cost group | Pools |
 |---|---|
-| Ordinary costs | One sequence per character pool, plus colorless, curse, status, Tarot (Mythic Form), combined other-character cards (The Lovers), and combined Wah/Cho/Ki cards (Ocarina); shared by ordinary-cost generation (including Jackpot and The Hierophant) and Entropy. |
-| Free this turn | One sequence per character pool; shared by generators making cards free this turn. |
-| Free this combat | Own-character Attacks; Metamorphosis. |
-| Splash | Combined other-character Attacks, uniform across identities. |
+| Ordinary costs | Own character (Ocarina filters for Wah, Cho or Ki), combined other characters (The Lovers), colorless, curse, status, Tarot (Mythic Form). |
+| Free this turn | Own character, combined other-character Attacks (Splash). Blot Out the Sky filters for Fool Shoot cards, using the player's own pool for the Fool and the combined Attack pool otherwise. |
+| Free this combat | Own-character Attacks (Metamorphosis). |
 
-Classify cost treatment by the generating source's free effect; natural costs, upgrades and later modifiers leave classification unchanged. Entropy uses the original card's [transformation pool](#permanent-transformations-and-direct-additions).
+Skip rarity rolls. Consume one entry per generated identity, including every offered alternative.
 
-Use [identity sequences](#rarity-and-identity-sequences) without rarity rolls. Consume one entry per generated identity, including every offered alternative.
-
-For Entropy, follow [transformation batch rules](#transformation-batches); apply replacements in vanilla execution order.
+Entropy draws from the matching ordinary-cost sequence, filtering for the original card's [eligible replacements](#permanent-transformations-and-direct-additions). Follow [transformation batch rules](#transformation-batches) and apply replacements in vanilla execution order.
 
 **[Reroll loss](#within-room-reroll-loss):** other pools, cost groups or unrelated sources.
 
