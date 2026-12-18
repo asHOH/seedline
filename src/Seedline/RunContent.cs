@@ -113,9 +113,6 @@ internal static class RunContent
             if (scroll.Value != before) list.AcceptEvent();
         };
 
-        list.FocusNeighborTop = toggle.GetPath();
-        list.FocusNeighborBottom = hideNotice.GetPath();
-
         void SetExpanded(bool expanded)
         {
             toggle.AccessibilityName = NoticeText.Get(expanded ? "HideContent" : "ShowContent");
@@ -126,8 +123,7 @@ internal static class RunContent
             list.OffsetTop = toggle.GetRect().End.Y + 12;
             list.OffsetBottom = list.OffsetTop + (expanded ? Math.Min(180, list.GetContentHeight()) : 0);
             notice.Layout(list.OffsetBottom);
-            toggle.FocusNeighborBottom = expanded ? list.GetPath() : hideNotice.GetPath();
-            hideNotice.FocusNeighborTop = expanded ? list.GetPath() : toggle.GetPath();
+            PopupNavigation.Link(panel, expanded ? [toggle, list, hideNotice] : [toggle, hideNotice]);
         }
         SetExpanded(false);
         toggle.Pressed += () => SetExpanded(!list.Visible);

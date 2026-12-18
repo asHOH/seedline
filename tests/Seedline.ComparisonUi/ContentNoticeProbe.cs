@@ -2,6 +2,7 @@ using Godot;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
+using MegaCrit.Sts2.Core.Saves;
 
 public static partial class Probe
 {
@@ -40,22 +41,25 @@ public static partial class Probe
         Check(list.Visible && list.Size.Y > 0 && tickbox.IsTicked, "additional content expands without changing the checkbox");
         Click(toggle.GetGlobalRect().GetCenter());
         Check(!list.Visible && tickbox.IsTicked, "additional content collapses without changing the checkbox");
-        async Task Pad(JoyButton button)
+        SaveManager.Instance.PrefsSave.KeyboardMode = true;
+        foreach (var down in new[] { true, false })
         {
-            foreach (var down in new[] { true, false })
-            {
-                Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = down });
-                await Delay(.15);
-            }
+            Input.ParseInputEvent(new InputEventKey { Keycode = Key.Down, PhysicalKeycode = Key.Down, Pressed = down });
+            await Delay(.15);
         }
+        Check(panel.YesButton.HasFocus(), "switching to keyboard navigation restores Proceed");
+        NControllerManager.Instance!.ForceMouseMode();
         await Pad(JoyButton.DpadRight);
-        panel.YesButton.GrabFocus();
+        Check(panel.YesButton.HasFocus(), "switching to controller restores Proceed");
         await Pad(JoyButton.DpadUp);
         Check(tickbox.HasFocus(), "D-pad Up reaches the checkbox from Proceed");
         await Pad(JoyButton.A);
         Check(ReferenceEquals(NModalContainer.Instance.OpenModal, modal) && !tickbox.IsTicked, "Select toggles the checkbox without proceeding");
         await Pad(JoyButton.DpadUp);
         Check(toggle.HasFocus(), "D-pad Up reaches the disclosure");
+        await Pad(JoyButton.DpadUp);
+        await Pad(JoyButton.DpadLeft);
+        Check(toggle.HasFocus(), "the disclosure keeps focus at the edges of the notice");
         await Pad(JoyButton.A);
         Check(ReferenceEquals(NModalContainer.Instance.OpenModal, modal) && list.Visible, "Select opens the list without proceeding");
         await Pad(JoyButton.DpadDown);
@@ -71,6 +75,19 @@ public static partial class Probe
         Check(tickbox.HasFocus(), "D-pad Down skips the collapsed list");
         await Pad(JoyButton.DpadDown);
         Check(panel.YesButton.HasFocus(), "D-pad Down returns to Proceed");
+        await Pad(JoyButton.DpadLeft);
+        Check(panel.NoButton.HasFocus(), "Left focuses Cancel");
+        var proceeded = false;
+        panel.YesButton.Released += _ => proceeded = true;
+        await Pad(JoyButton.A);
+        Check(NModalContainer.Instance.OpenModal == null && !proceeded && !setup.Lobby.LocalPlayer.isReady,
+            "Select on Cancel closes the notice without proceeding");
+        setup.GetNode<NConfirmButton>("ConfirmButton").ForceClick();
+        await Delay(.4);
+        Check(((Node)NModalContainer.Instance.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup").YesButton.HasFocus(),
+            "opening in controller mode focuses Proceed");
+        await Pad(JoyButton.B);
+        Check(NModalContainer.Instance.OpenModal == null, "Back closes the notice");
         Write("passed");
         Tree.Quit();
     }

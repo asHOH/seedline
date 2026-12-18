@@ -74,7 +74,19 @@ public static partial class Probe
                 Click(warning.YesButton.GetGlobalRect().GetCenter(), MouseButton.Right);
                 await Delay(.3);
             }
-            else await RightClickStart();
+            else
+            {
+                await RightClickStart();
+                await Pad(JoyButton.DpadDown);
+                await Pad(JoyButton.DpadLeft);
+                var panel = ((Node)NModalContainer.Instance!.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
+                Check(panel.NoButton.HasFocus(), "the controller can reach Cancel in opt-out confirmation");
+                await Pad(JoyButton.A);
+                Check(NModalContainer.Instance.OpenModal == null && !SeededRunOptOut.IsMarked(setup.Lobby) &&
+                    !setup.Lobby.LocalPlayer.isReady, "Select on Cancel neither marks nor starts the run");
+                NControllerManager.Instance!.ForceMouseMode();
+                await RightClickStart();
+            }
             foreach (var down in new[] { true, false })
             {
                 Tree.Root.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
@@ -140,6 +152,20 @@ public static partial class Probe
         await Delay(.3);
         Check(modal.OpenModal == null && setup.Lobby.Seed == "BASEGAME" && !setup.Lobby.LocalPlayer.isReady,
             "Cancel returns to setup without starting");
+        warning = await Open();
+        await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadUp);
+        await Pad(JoyButton.A);
+        Check(warning.GetNode<NTickbox>("DontShowAgain").IsTicked, "controller toggles the warning checkbox");
+        await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadLeft);
+        await Pad(JoyButton.DpadLeft);
+        Check(warning.NoButton.HasFocus(), "the controller stays on Cancel at the left edge");
+        await Pad(JoyButton.A);
+        Check(modal.OpenModal == null && !setup.Lobby.LocalPlayer.isReady &&
+            ModStorage.For(ModEntry.Id).ReadText(PromptPreferences.Current.VanillaSeed) == null,
+            "Select on Cancel does not start or hide the checked warning");
+        NControllerManager.Instance!.ForceMouseMode();
         warning = await Open();
         Click(warning.YesButton.GetGlobalRect().GetCenter());
         await Delay(.4);

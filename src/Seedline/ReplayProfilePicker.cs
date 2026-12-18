@@ -156,15 +156,15 @@ internal sealed partial class RunComparisonScreen
             Callable.From(() => launch(choice)).CallDeferred();
         });
         panel.YesButton.SetText(Comparison("Play again"));
-        panel.NoButton.FocusMode = Control.FocusModeEnum.All;
         var rows = new Dictionary<ReplayProfiles.Slot, Godot.Button>();
+        var navigation = new List<Control>();
         void Refresh()
         {
             panel.YesButton.SetEnabled(selected != null);
-            panel.YesButton.FocusMode = selected == null ? Control.FocusModeEnum.None : Control.FocusModeEnum.All;
             panel.YesButton.Modulate = selected == null ? new Color(.5f, .5f, .5f) : Colors.White;
-            // A controller's Select on a row must not also trigger the popup's global Yes shortcut.
-            Callable.From(panel.YesButton.DisconnectHotkeys).CallDeferred();
+            // Re-enabling the button also re-registers its global Select shortcut.
+            panel.YesButton.DisconnectHotkeys();
+            PopupNavigation.Link(panel, [.. navigation]);
             foreach (var (slot, row) in rows)
             {
                 row.AddThemeStyleboxOverride("normal", slot == selected ? Panel(new("344857"), Gold, 2) : Panel(Ink, new("526170")));
@@ -186,6 +186,7 @@ internal sealed partial class RunComparisonScreen
             row.Size = new(panel.Size.X - 136, 60);
             panel.AddChild(row);
             rows.Add(slot, row);
+            if (!row.Disabled) navigation.Add(row);
             var mark = Icon(Radio.Unselected, "");
             mark.Name = "Mark";
             mark.Position = new(14, 16);
@@ -208,31 +209,8 @@ internal sealed partial class RunComparisonScreen
             row.AddChild(detail);
             row.Pressed += () => { selected = slot; Refresh(); };
         }
+        if (remember != null) navigation.Add(remember);
         Refresh();
-        if (available)
-        {
-            Control last = rows.Values.Last(row => !row.Disabled);
-            if (remember != null)
-            {
-                last.FocusNeighborBottom = remember.GetPath();
-                remember.FocusNeighborTop = last.GetPath();
-                last = remember;
-            }
-            panel.YesButton.FocusNeighborTop = panel.NoButton.FocusNeighborTop = last.GetPath();
-            last.FocusNeighborBottom = panel.YesButton.GetPath();
-        }
-
-        // The native generic popup has no default focus. Restore it after the game's screen
-        // change callback and when switching from the mouse to directional navigation.
-        var controller = NControllerManager.Instance!;
-        void FocusChoice()
-        {
-            if (NModalContainer.Instance?.OpenModal != popup) return;
-            if (!available) panel.NoButton.GrabFocus();
-            else (selected == null ? rows.Values.First(row => !row.Disabled) : rows[selected]).GrabFocus();
-        }
-        controller.ControllerDetected += FocusChoice;
-        popup.TreeExiting += () => controller.ControllerDetected -= FocusChoice;
-        if (controller.IsUsingDirectionalNavigation) Callable.From(FocusChoice).CallDeferred();
+        PopupNavigation.Bind(popup, panel, () => selected != null ? rows[selected] : navigation.FirstOrDefault() ?? panel.NoButton);
     }
 }

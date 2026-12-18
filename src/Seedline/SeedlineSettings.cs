@@ -82,20 +82,11 @@ internal static class SeedlineSettings
             screen.ShowToast(toast);
         });
         panel.YesButton.SetText(NoticeText.Get("Restore"));
-        panel.YesButton.FocusMode = panel.NoButton.FocusMode = Control.FocusModeEnum.All;
-        // The generic popup clears focus and registers Select as a global Yes shortcut.
-        // Defer until both have run so Select activates only the focused button.
+        PopupNavigation.Link(panel);
+        PopupNavigation.Bind(popup, panel);
         var controller = NControllerManager.Instance!;
-        void FocusConfirm()
-        {
-            if (modal.OpenModal == popup) panel.YesButton.GrabFocus();
-        }
-        controller.ControllerDetected += FocusConfirm;
-        Callable.From(panel.YesButton.DisconnectHotkeys).CallDeferred();
-        Callable.From(FocusConfirm).CallDeferred();
         popup.TreeExiting += () =>
         {
-            controller.ControllerDetected -= FocusConfirm;
             if (controller.IsUsingDirectionalNavigation && button.IsVisibleInTree()) button.GrabFocus();
         };
     }

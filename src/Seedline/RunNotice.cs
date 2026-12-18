@@ -36,12 +36,10 @@ internal sealed class RunNotice
         Panel.AddChild(HideNotice);
         HideNotice.IsTicked = false;
         HideNotice.Size = HideNotice.GetCombinedMinimumSize();
-        Panel.YesButton.FocusMode = Panel.NoButton.FocusMode = Control.FocusModeEnum.All;
-        Panel.YesButton.FocusNeighborTop = Panel.NoButton.FocusNeighborTop = HideNotice.GetPath();
-        HideNotice.FocusNeighborBottom = Panel.YesButton.GetPath();
         Panel.InitYesButton(NProceedButton.ProceedLoc, _ => proceed(HideNotice.IsTicked));
         Panel.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { });
-        Panel.YesButton.GrabFocus();
+        PopupNavigation.Link(Panel, HideNotice);
+        PopupNavigation.Bind(popup, Panel);
 
         // Keep the native TextureRect's width and center when the content list opens.
         Panel.Set("stretch_mode", (int)TextureRect.StretchModeEnum.Scale);

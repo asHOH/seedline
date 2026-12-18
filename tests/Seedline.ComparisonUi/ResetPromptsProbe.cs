@@ -32,14 +32,6 @@ public static partial class Probe
         var content = screen.GetNode<NSettingsPanel>("%GeneralSettings").Content;
         var export = content.GetNode<NButton>("SeedlineDiagnostics/ExportButton");
         var reset = content.GetNode<NButton>("SeedlinePrompts/ResetButton");
-        async Task Pad(JoyButton button)
-        {
-            foreach (var down in new[] { true, false })
-            {
-                Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = down });
-                await Delay(.15);
-            }
-        }
         if (manual)
         {
             var scroll = screen.GetNode<NScrollableContainer>("%ScrollContainer");
@@ -67,6 +59,9 @@ public static partial class Probe
         await Pad(JoyButton.A);
         await Pad(JoyButton.DpadLeft);
         Check(((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup").NoButton.HasFocus(), "Left focuses Cancel");
+        await Pad(JoyButton.DpadUp);
+        await Pad(JoyButton.DpadLeft);
+        Check(((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup").NoButton.HasFocus(), "Cancel keeps focus at the edges of the reset dialog");
         await Pad(JoyButton.A);
         Check(modal.OpenModal == null && current.All(storage.Exists), "selecting Cancel does not also activate Yes");
         NControllerManager.Instance!.ForceMouseMode();

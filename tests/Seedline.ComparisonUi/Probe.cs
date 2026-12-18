@@ -80,6 +80,14 @@ public static partial class Probe
         await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         Check(Tree.Root.GetTexture().GetImage().SavePng(Path.Combine(root, name + ".png")) == Error.Ok, name + " screenshot");
     }
+    private static async Task Pad(JoyButton button)
+    {
+        foreach (var down in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = down });
+            await Delay(.15);
+        }
+    }
     private static void Move(Vector2 point)
     {
         PointerViewport.PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);

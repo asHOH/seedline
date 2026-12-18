@@ -163,6 +163,24 @@ public static partial class Probe
         }
         using (var audio = new ReplayAudioProbe(SaveUtil.CharacterOrDeprecated(source.History.Players[0].Character)))
         {
+            Tree.Root.GrabFocus();
+            await Pad(JoyButton.DpadDown);
+            await Pad(JoyButton.A);
+            Check(panel.YesButton.IsEnabled, "choosing an available profile enables Play again");
+            var confirmed = false;
+            panel.YesButton.Released += _ => confirmed = true;
+            await Pad(JoyButton.DpadDown);
+            await Pad(JoyButton.DpadDown);
+            await Pad(JoyButton.DpadDown);
+            await Pad(JoyButton.DpadLeft);
+            Check(panel.NoButton.HasFocus(), "Cancel is reachable after enabling Play again");
+            await Pad(JoyButton.A);
+            Check(NModalContainer.Instance!.OpenModal == null && !confirmed && SaveManager.Instance.CurrentProfileId == 1,
+                "Select on Cancel does not activate the re-enabled Play again shortcut");
+            NControllerManager.Instance!.ForceMouseMode();
+            replay.ForceClick();
+            await Delay(.5);
+            panel = ReplayChooser();
             Click(panel.GetNode<Button>("Profile2").GetGlobalRect().GetCenter());
             var backup = FillSlot(2, "current_run.save.backup");
             var occupied = FillSlot(3, "current_run.save");
@@ -173,10 +191,16 @@ public static partial class Probe
                 Enumerable.Range(1, 3).All(i => panel.GetNode<Button>($"Profile{i}").Disabled) &&
                 File.ReadAllText(backup) == saved, "confirmation rechecks all slots, including backup-only runs");
             await Screenshot("replay-all-busy");
-            panel.NoButton.ForceClick();
+            Tree.Root.GrabFocus();
+            await Pad(JoyButton.DpadDown);
+            await Pad(JoyButton.DpadUp);
+            await Pad(JoyButton.DpadRight);
+            Check(panel.NoButton.HasFocus(), "only Cancel receives focus when all slots are busy");
+            await Pad(JoyButton.A);
             await Delay(.5);
-            Check(new ReplayProfiles().Default == null && SaveManager.Instance.CurrentProfileId == 1,
+            Check(NModalContainer.Instance!.OpenModal == null && new ReplayProfiles().Default == null && SaveManager.Instance.CurrentProfileId == 1,
                 "canceling with no available slots changes nothing");
+            NControllerManager.Instance!.ForceMouseMode();
             audio.CheckBlocked();
             File.Delete(backup);
             File.Delete(occupied);

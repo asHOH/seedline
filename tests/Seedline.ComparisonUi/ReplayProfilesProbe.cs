@@ -61,14 +61,6 @@ public static partial class Probe
         }
 
         await Screenshot("replay-choose");
-        async Task Pad(JoyButton button)
-        {
-            foreach (var down in new[] { true, false })
-            {
-                Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = down });
-                await Delay(.15);
-            }
-        }
         Tree.Root.GrabFocus();
         await Pad(JoyButton.DpadDown);
         Check(panel.GetNode<Button>("Profile1").HasFocus(), "switching to controller focuses the selected profile");
@@ -148,15 +140,35 @@ public static partial class Probe
         await Screenshot("replay-change");
         Click(Remember().GetGlobalRect().GetCenter());
         Check(!Remember().IsTicked, "an existing preference can be unchecked");
-        panel.NoButton.ForceClick();
+        await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadDown);
+        Check(panel.GetNode<Button>("Profile3").HasFocus(), "Down skips the occupied middle slot");
+        await Pad(JoyButton.DpadDown);
+        Check(Remember().HasFocus(), "editing a busy default still reaches Remember");
+        await Pad(JoyButton.DpadDown);
+        Check(panel.NoButton.HasFocus(), "Down from Remember skips the disabled Play again button");
+        await Pad(JoyButton.A);
         await Delay(.5);
-        Check(new ReplayProfiles().Default?.Number == 2, "canceling an edit preserves the default");
+        Check(NModalContainer.Instance!.OpenModal == null && new ReplayProfiles().Default?.Number == 2,
+            "canceling an edit preserves the default");
+        NControllerManager.Instance!.ForceMouseMode();
         Click(replay.GetNode<Label>("Caption").GetGlobalRect().GetCenter());
         await Delay(.6);
         panel = ReplayChooser();
         Check(!panel.YesButton.IsEnabled && panel.GetNode<Button>("Profile2").Disabled && !panel.HasNode("RememberProfile"),
             "an unfinished default needs an explicit one-time alternative");
-        Click(panel.GetNode<Button>("Profile1").GetGlobalRect().GetCenter());
+        await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadDown);
+        Check(panel.NoButton.HasFocus(), "Down from the last one-time option goes to Cancel before selection");
+        await Pad(JoyButton.DpadUp);
+        await Pad(JoyButton.DpadUp);
+        await Pad(JoyButton.A);
+        Check(panel.GetNode<Button>("Profile1").HasFocus() && panel.YesButton.IsEnabled,
+            "selecting a one-time alternative enables Play again without activating it");
+        await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadDown);
+        Check(panel.YesButton.HasFocus(), "Down from the last option reaches the re-enabled Play again");
         Move(new(20, 20));
         await Screenshot("replay-once");
         panel.YesButton.ForceClick();

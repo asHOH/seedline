@@ -122,8 +122,8 @@ internal static class SeededRunOptOut
             marked.GetOrCreateValue(lobby);
             button.EmitSignal(NClickableControl.SignalName.Released, button);
         }).CallDeferred());
-        panel.YesButton.FocusMode = panel.NoButton.FocusMode = Control.FocusModeEnum.All;
-        panel.YesButton.GrabFocus();
+        PopupNavigation.Link(panel);
+        PopupNavigation.Bind(popup, panel);
     }
 
     internal static void SetMarker(object save, bool value)
