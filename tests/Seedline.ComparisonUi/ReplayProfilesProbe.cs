@@ -43,7 +43,16 @@ public static partial class Probe
         LabeledTickbox Remember() => panel.GetNode<LabeledTickbox>("RememberProfile");
         Check(panel.YesButton.IsEnabled && !replay.GetNode<Control>("ReplayProfile").Visible,
             "the first start offers the current profile without a saved destination");
-        Check(!Remember().IsTicked && Remember().AccessibilityName.Contains(RunPickerRows.ProfileName(1)),
+        var (description, caption) = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language switch
+        {
+            "zhs" => ("复盘局将归入该存档下", "为存档1记住此选择"),
+            "zht" => ("復盤局將歸入該存檔下", "為存檔1記住此選擇"),
+            _ => ("Replay saves, history and some stats go here.", "Remember for Profile 1")
+        };
+        Check(panel.GetNode<RichTextLabel>("Description").GetParsedText() == description,
+            "the replay chooser shows the localized description");
+        Check(!Remember().IsTicked && Remember().AccessibilityName == caption &&
+            Remember().GetNode<Label>("Caption").Text == caption,
             "remembering is opt-in and names the originating profile");
         if (manual)
         {

@@ -127,7 +127,7 @@ internal sealed partial class RunComparisonScreen
             remember = new LabeledTickbox
             {
                 Name = "RememberProfile",
-                AccessibilityName = Comparison("Remember for {0}", ProfileName(profiles.Origin.Number)),
+                AccessibilityName = Comparison("Remember for Profile {0}", profiles.Origin.Number),
                 CaptionStyle = body
             };
             panel.AddChild(remember);
