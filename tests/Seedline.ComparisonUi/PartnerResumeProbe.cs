@@ -20,8 +20,8 @@ public static partial class Probe
 
     private static async Task CheckPartnerResume(bool manual)
     {
-        const long source = 1796503236;
-        const long other = 1796503033;
+        const long source = 1797362837;
+        const long other = 1797361345;
         var saves = SaveManager.Instance;
         var game = NGame.Instance!;
         if (manual || !File.Exists(Path.Combine(root, "before-restart.json")))

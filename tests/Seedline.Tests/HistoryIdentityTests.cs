@@ -19,6 +19,21 @@ public sealed class HistoryIdentityTests
         Assert.Equal(HistoryFile.Personal("18.run"), preference.ReplaySource!.File);
         Assert.Equal(HistoryId.From(18), HistoryId.From(18, HistoryFile.Personal("18.run")));
         Assert.DoesNotContain("\"Source\"", JsonSerializer.Serialize(preference));
+        Assert.DoesNotContain("\"Profile\"", JsonSerializer.Serialize(preference));
+    }
+
+    [Theory]
+    [InlineData("17.run")]
+    [InlineData("renamed.run")]
+    public void PartnerKeepsItsProfileWhenFileAndStartMatchTheReplaySource(string name)
+    {
+        var local = HistoryId.From(17, HistoryFile.Personal(name));
+        var other = HistoryId.From(17, new HistoryFile(HistorySource.Personal, name, 2));
+        var preference = new LiveMapPreference(Guid.NewGuid(), other, local, true);
+        var restored = JsonSerializer.Deserialize<LiveMapPreference>(JsonSerializer.Serialize(preference))!;
+        Assert.Equal(preference, restored);
+        Assert.Equal(2, restored.Partner!.File.Profile);
+        Assert.NotEqual(restored.ReplaySource!.File, restored.Partner.File);
     }
 
     [Theory]

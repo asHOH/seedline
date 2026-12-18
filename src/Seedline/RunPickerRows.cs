@@ -1,5 +1,6 @@
 using System.Globalization;
 using Godot;
+using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Runs;
 using static Seedline.RunComparisonScreen;
 
@@ -18,8 +19,23 @@ internal sealed class RunPickerRows
 
     internal static string? ModeLabel(GameMode mode) => mode == GameMode.Dread ? NoticeText.ComparisonLabel("PickerDread", "Dread") : null;
 
-    internal static string AccessibleName(string name, GameMode mode) =>
-        ModeLabel(mode) is { } label ? $"{name} · {label}" : name;
+    private static string ProfileName(int profile) => NoticeText.Comparison("Profile {0}", profile);
+
+    internal static string AccessibleName(string name, SavedRun run)
+    {
+        if (ModeLabel(run.History.GameMode) is { } label) name += $" · {label}";
+        return run.HistoryId.Profile == 0 ? name : $"{name} · {ProfileName(run.HistoryId.Profile)}";
+    }
+
+    internal static void AddProfile(HBoxContainer row, SavedRun run)
+    {
+        var profile = run.HistoryId.Profile;
+        if (profile == 0) return;
+        var badge = Icon(GD.Load<Texture2D>(ImageHelper.GetImagePath($"ui/profile/profile_icon_{profile}.png")), ProfileName(profile));
+        badge.Name = "ProfileBadge";
+        badge.MouseFilter = Control.MouseFilterEnum.Ignore;
+        row.AddChild(badge);
+    }
 
     private void AddYear(Label prefix, DateTime start)
     {
@@ -51,7 +67,7 @@ internal sealed class RunPickerRows
     {
         var start = LocalStart(run.History);
         var date = start.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-        var name = AccessibleName($"{date} · {Result(run.History)}", run.History.GameMode);
+        var name = AccessibleName($"{date} · {Result(run.History)}", run);
         var details = picker.AddOption(index, name, disabled, accent, note);
         Control portrait = CharacterIcon(run.History) is { } character ? Icon(character, "") : new Control();
         portrait.Name = "Character";

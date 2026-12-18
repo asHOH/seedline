@@ -4,7 +4,7 @@ function Get-ComparisonFixture([string]$Scenario) {
     $current = 'v0.115.0/5b7e59a8'
     $build, $set = switch ($Scenario) {
         { $_ -in 'replay-entry','blocked-replay','active-replay','fight-ordinals','event-ordinals',
-            'unknown-ordinals','potion-effects','potion-checks' } { $current, 'inspection'; break }
+            'unknown-ordinals','potion-effects','potion-checks','cross-profile','live-partner-resume' } { $current, 'inspection'; break }
         { $_ -in 'candy-gem','reward-ordinals','ancient-cards' } { $current, 'candy-gem'; break }
         { $_ -in 'potion-grants','potion-cards' } { $current, $_; break }
         { $_ -in 'permanent-ordinals','potion-discard' } { $current, 'ordinals'; break }
@@ -22,6 +22,20 @@ function Get-ComparisonFixture([string]$Scenario) {
         elseif ($set) { "tests/comparison-fixtures/$set/histories" }
         else { 'tests/comparison-fixtures/histories' }
     @{ Directory = $directory; Build = $build }
+}
+
+function Initialize-ComparisonProfiles([string]$Account) {
+    $two = Join-Path $Account 'modded/profile2/saves/history'
+    $three = Join-Path $Account 'modded/profile3/saves/history'
+    New-Item -ItemType Directory -Path $two, $three -Force | Out-Null
+    $tests = Join-Path $PSScriptRoot '../tests'
+    Copy-Item -LiteralPath "$tests/inspection-histories/branch/1797513936.run" -Destination "$Account/modded/profile1/saves/history"
+    Copy-Item -LiteralPath "$tests/inspection-histories/branch/1797514382.run" -Destination $three
+    Copy-Item -Path "$tests/comparison-fixtures/candy-gem/histories/*.run" -Destination $three
+    # Same name and start as the active profile's newest run, but a different route.
+    $collision = Get-Content -Raw -LiteralPath "$tests/inspection-histories/1797361345.run" | ConvertFrom-Json -AsHashtable
+    $collision.start_time = 1797513936
+    $collision | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath "$two/1797513936.run"
 }
 
 # Keep the two original A10 recordings together for automated replay and ordinal checks.

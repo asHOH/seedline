@@ -26,7 +26,7 @@ Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails
 
 ## Run history
 
-- **Inspect / compare:** Open any completed Seedline run (past floor 1) in **Run History** to compare floor by floor, or use **Single run**.
+- **Inspect / compare** — Open a completed Seedline run past floor 1 in **Run History**. Seedline finds the newest matching run across all three profiles. Choose either run to change it, or select **Single run**.
 - **Room details:** Left-click a room to see your deck and relics on entry. Right-click a room to pin its details.
 - **Play again & live map:** Replays the seed with the original route marked on the map (**Full route** shows the rest of the act).
 - **Eligibility:** Same seed, character, modifiers, Ascension group (`A0`, `A1–6`, `A7–10`), and compatible build ([details](docs/history-comparison.md)). For vanilla runs, use mods like [SeedReview](https://github.com/938936/Sts2-SeedReview).

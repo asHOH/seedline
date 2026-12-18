@@ -670,18 +670,18 @@ internal sealed partial class RunComparisonScreen
     private void RefreshPickers()
     {
         left.UpdateRetainedChoices(right.Selected);
-        var first = runs[left.Selected].History;
-        var second = runs.ElementAtOrDefault(right.Selected)?.History;
+        var first = runs[left.Selected];
+        var second = runs.ElementAtOrDefault(right.Selected);
         var today = DateTime.Today;
-        var showYear = NeedsYear(LocalStart(first), today) || (second != null && NeedsYear(LocalStart(second), today));
+        var showYear = NeedsYear(LocalStart(first.History), today) || (second != null && NeedsYear(LocalStart(second.History), today));
         Set(left, first);
         Set(right, second);
 
-        void Set(RunPicker picker, RunHistory? history)
+        void Set(RunPicker picker, SavedRun? run)
         {
-            picker.Text = history == null ? SingleRunLabel : FormatDate(history, showYear);
-            picker.AccessibilityName = history == null ? picker.Text : RunPickerRows.AccessibleName(picker.Text, history.GameMode);
-            picker.Icon = history == null ? null : CharacterIcon(history);
+            picker.Text = run == null ? SingleRunLabel : FormatDate(run.History, showYear);
+            picker.AccessibilityName = run == null ? picker.Text : RunPickerRows.AccessibleName(picker.Text, run);
+            picker.Icon = run == null ? null : CharacterIcon(run.History);
         }
     }
 
@@ -702,6 +702,7 @@ internal sealed partial class RunComparisonScreen
             if (icon == "timer_icon") cell.Name = "Duration";
             (icon == "top_bar_floor" ? outcome : metrics).AddChild(cell);
         }
+        RunPickerRows.AddProfile(metrics, run);
         void IgnoreMouse(Control control)
         {
             control.MouseFilter = Control.MouseFilterEnum.Ignore;

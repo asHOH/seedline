@@ -8,7 +8,9 @@ Select a floor or pin the rooms you want to compare, then choose **Export diagno
 
 ## Partner selection
 
-- **Pairing** — Opening a run selects the newest eligible partner. Changing the left run keeps the current partner if eligible, otherwise Seedline repeats the search. If no partner qualifies, the left run appears alone. You can also choose **Single run** on the right.
+- **Profiles** — Run History lists the active profile’s runs. Both comparison selectors and the live map partner picker include runs from all three profiles. A profile icon marks runs from another profile. Selecting one leaves your active profile and the other profile’s history unchanged.
+- **Pairing** — Opening a run selects the newest eligible partner across all profiles. Changing the left run keeps the current partner if eligible, otherwise Seedline repeats the search. If no partner qualifies, the left run appears alone. You can also choose **Single run** on the right.
+- **Recency** — Seedline sorts histories by filename, so renaming a history can change its position.
 - **Loading** — The selected run opens immediately. Inspecting a room or item, scrolling, or opening a selector stops automatic pairing. Selectors load remaining runs on demand.
 - **Floor-1 runs:** Excluded from **Inspect / compare** and partner selection; **Play again** follows usual rules.
 - **Eligibility:** Two single-player Seedline runs matching seed, character, custom modifier settings, and Ascension group (`A0`, `A1–6`, `A7–10`). Standard and Dread pair (Dread labeled); Daily and Blitz are excluded.
@@ -20,7 +22,7 @@ Select a floor or pin the rooms you want to compare, then choose **Export diagno
 
 - **Play again:** Starts a fresh run with the history's seed, character, acts, mode, Ascension, and modifiers (vanilla Custom Run rules; requires no active run or single-player save) with that history as **Partner**, even if older than 10 runs. Floor-1 replays start with **Compare** off.
 - **Auto-Anthonyology 0.3.190:** Compare runs with the same balance adjustment setting, even if the adjusted cards differ. **Play again** uses the recorded balance switch and starts a fresh card pool. Enable Auto-Anthonyology to replay a run with balance adjustments. Match the other mod settings yourself.
-- **Compare toggle:** For manual seeds or floor-1 replays, pick a matching partner from the 10 most recent runs in personal history. The picker sorts by filename, so renaming a history can change which runs appear. Toggling off/on preserves partner and route settings across continues on the same device. At victory/defeat (past floor 1) with **Compare** on, offer **Compare** beside return.
+- **Compare toggle** — For manual seeds or floor-1 replays, pick a matching partner from the 10 most recent runs across all profiles combined. Toggling off/on and continuing on the same device preserve your chosen partner and route settings. At victory/defeat (past floor 1) with **Compare** on, offer **Compare** beside return.
 - **Node matching:** Partner visits show **green** when both runs finished the node with matching encounters, offers, decisions, and net changes to HP, max HP, gold, and potion belt (starting totals, timing, turn count, intermediate HP swings, and unchosen Lasting Candy need not match; potion use/discard counts; regular shops compare visit ordinal, purchases, prices paid, and removals, not unbought stock); otherwise **blue**.
 - **Visibility:** Show partner visits below the current row by default, or the whole act with **Full route**. Hover left rooms or visible partner visits for panels (both panels when both runs left the node, including differing `?` outcomes).
 - **Mismatched Act 2 layouts:** Draw remaining partner rooms in a hoverable right-edge column aligned at the boss without rejoining. Golden Compass shares only Ancient and opening fight; normal vs. Spoils shares up to five floors from Ancient until the first mismatch or missing incoming path.

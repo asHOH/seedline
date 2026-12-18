@@ -5,12 +5,14 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Migrations;
 
 namespace Seedline;
 
 internal enum HistorySource { Personal, Imported }
 
-internal readonly record struct HistoryFile(HistorySource Source, string Name)
+// Zero is relative to the active profile, including preferences saved before cross-profile comparison.
+internal readonly record struct HistoryFile(HistorySource Source, string Name, int Profile = 0)
 {
     internal static HistoryFile Personal(string name) => new(HistorySource.Personal, name);
 }
@@ -18,38 +20,78 @@ internal readonly record struct HistoryFile(HistorySource Source, string Name)
 // Keep StartTime and Alias readable from older live-map preferences. A renamed
 // personal file is still personal, even if its name looks like an import.
 internal sealed record HistoryId(long StartTime, string? Alias,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] HistorySource Source = HistorySource.Personal)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] HistorySource Source = HistorySource.Personal,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Profile = 0)
 {
     internal static HistoryId From(long stamp, HistoryFile? file = null) =>
-        new(stamp, file?.Name == $"{stamp}.run" ? null : file?.Name, file?.Source ?? HistorySource.Personal);
+        new(stamp, file?.Name == $"{stamp}.run" ? null : file?.Name, file?.Source ?? HistorySource.Personal, file?.Profile ?? 0);
 
-    internal HistoryFile File => new(Source, Alias ?? $"{StartTime}.run");
+    internal HistoryFile File => new(Source, Alias ?? $"{StartTime}.run", Profile);
 }
 
-// Only the personal reader touches the game's history manager. Neither the
-// catalog nor replay needs a write operation or a path to another library.
-internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibrary.Reader? imported = null)
+// Readers share a filename order, but only the owning reader may resolve a file.
+internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibrary.Reader? imported = null,
+    IReadOnlyDictionary<int, HistoryLibrary.Reader>? otherProfiles = null)
 {
     internal sealed record Reader(Func<IEnumerable<string>> Names, Func<string, RunHistory?> Read);
 
-    internal static readonly HistoryLibrary Current = new(new Reader(
-        () => SaveManager.Instance.GetAllRunHistoryNames(),
-        name => SaveManager.Instance.LoadRunHistory(name) is { Success: true } result ? result.SaveData : null));
+    private static (SaveManager Saves, int Profile, HistoryLibrary Library)? current;
 
-    private Reader? For(HistorySource source) => source switch
+    internal static HistoryLibrary Current
     {
-        HistorySource.Personal => personal,
-        HistorySource.Imported => imported,
+        get
+        {
+            var saves = SaveManager.Instance;
+            if (current is { } cached && cached.Saves == saves && cached.Profile == saves.CurrentProfileId)
+                return cached.Library;
+            var library = Open(saves);
+            current = (saves, saves.CurrentProfileId, library);
+            return library;
+        }
+    }
+
+    private static HistoryLibrary Open(SaveManager saves)
+    {
+        var active = new Reader(saves.GetAllRunHistoryNames,
+            name => saves.LoadRunHistory(name) is { Success: true } result ? result.SaveData : null);
+        if (AccessTools.Field(typeof(SaveManager), "_saveStore")?.GetValue(saves) is not ISaveStore store)
+            return new(active);
+
+        var readOnly = new HistoryReadStore(store);
+        var migrations = new MigrationManager(readOnly);
+        var others = new Dictionary<int, Reader>();
+        for (int profile = 1; profile <= ProfileSaveManager.maxProfileCount; profile++)
+        {
+            if (profile == saves.CurrentProfileId) continue;
+            var directory = RunHistorySaveManager.GetHistoryPath(profile);
+            var manager = new RunHistorySaveManager(profile, readOnly, migrations);
+            others.Add(profile, new Reader(
+                () => readOnly.DirectoryExists(directory) ? manager.LoadAllRunHistoryNames() : [],
+                name => manager.LoadHistory(name) is { Success: true } result ? result.SaveData : null));
+        }
+        return new(active, otherProfiles: others);
+    }
+
+    private Reader? For(HistorySource source, int profile) => source switch
+    {
+        HistorySource.Personal => profile == 0 ? personal : otherProfiles?.GetValueOrDefault(profile),
+        HistorySource.Imported when profile == 0 => imported,
         _ => null
     };
 
-    internal IEnumerable<HistoryFile> Files(HistorySource source) =>
-        (For(source)?.Names() ?? []).OrderDescending(StringComparer.Ordinal).Select(name => new HistoryFile(source, name));
+    internal IEnumerable<HistoryFile> Files(HistorySource source)
+    {
+        var files = (For(source, 0)?.Names() ?? []).Select(name => new HistoryFile(source, name));
+        if (source == HistorySource.Personal && otherProfiles != null)
+            files = files.Concat(otherProfiles.SelectMany(pair =>
+                pair.Value.Names().Select(name => new HistoryFile(source, name, pair.Key))));
+        return files.OrderByDescending(file => file.Name, StringComparer.Ordinal);
+    }
 
     internal readonly record struct SeedHint(bool Marked, string? Seed);
     private const int HintSchema = 12;
 
-    // Resolve the personal directory once per visit. Unknown stores and migrations need the native loader.
+    // Resolve each profile directory once per visit. Unknown stores and migrations need the native loader.
     internal static Func<HistoryFile, SeedHint?>? PersonalHints()
     {
         var saves = SaveManager.Instance;
@@ -57,8 +99,11 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
         var store = AccessTools.Field(typeof(SaveManager), "_saveStore")?.GetValue(saves);
         if (store?.GetType() == typeof(CloudSaveStore)) store = ((CloudSaveStore)store).LocalStore;
         if (store is not GodotFileIo local || local.GetType() != typeof(GodotFileIo)) return null;
-        var directory = ProjectSettings.GlobalizePath(local.GetFullPath(RunHistorySaveManager.GetHistoryPath(saves.CurrentProfileId)));
-        return file => file.Source == HistorySource.Personal ? ReadHint(Path.Combine(directory, file.Name)) : null;
+        var directories = Enumerable.Range(1, ProfileSaveManager.maxProfileCount).ToDictionary(
+            id => id == saves.CurrentProfileId ? 0 : id,
+            id => ProjectSettings.GlobalizePath(local.GetFullPath(RunHistorySaveManager.GetHistoryPath(id))));
+        return file => file.Source == HistorySource.Personal && directories.TryGetValue(file.Profile, out var directory)
+            ? ReadHint(Path.Combine(directory, file.Name)) : null;
     }
 
     private static SeedHint? ReadHint(string path)
@@ -86,7 +131,7 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
     // supplied by a preference outside the selected reader's own listing.
     internal RunHistory? Load(HistoryFile file, long? expectedStart = null)
     {
-        if (For(file.Source) is not { } reader) return null;
+        if (For(file.Source, file.Profile) is not { } reader) return null;
         if (expectedStart != null && !reader.Names().Contains(file.Name, StringComparer.Ordinal)) return null;
         var run = reader.Read(file.Name);
         return expectedStart == null || run?.StartTime == expectedStart ? run : null;

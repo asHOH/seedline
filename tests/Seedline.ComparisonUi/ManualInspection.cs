@@ -52,6 +52,7 @@ public static partial class Probe
             saves.SeenPopup(NAscensionSingleplayerFtue.id) && saves.SeenPopup(NAscensionMultiplayerFtue.id) &&
             EpochModel.AllEpochIds.All(saves.Progress.IsEpochRevealed), "manual inspection profile unlocked without tutorials");
         await Delay(2.1);
+        if (scenario == "cross-profile") { await CheckCrossProfile(true); return; }
         if (scenario == "seeded-opt-out") { await CheckSeededOptOut(true); return; }
         if (scenario == "blocked-replay") { await CheckBlockedReplay(true); return; }
         if (scenario == "active-replay") { await CheckActiveReplay(true); return; }

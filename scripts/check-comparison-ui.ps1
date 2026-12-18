@@ -126,11 +126,15 @@ if ($Scenario -eq 'discovery-sparse') {
     Get-ChildItem -LiteralPath $FixtureDir -File -Filter '*.run' | Copy-Item -Destination $historyDir
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
+if ($Scenario -eq 'cross-profile') { Initialize-ComparisonProfiles $settingsDir }
 if ($Scenario -in 'boots-compass', 'back-layout') {
     $inspectionFixtures += Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/boots-compass/alternate/1796563355.run') -Destination $historyDir -PassThru
 }
 if (!$InspectionOnly -and $Scenario -ne 'discovery-sparse') {
-    Assert-ComparisonFixtureBuild $Scenario $fixture.Build $inspectionFixtures
+    $checkFixtures = if ($Scenario -eq 'cross-profile') {
+        Get-ChildItem -LiteralPath $settingsDir -Recurse -File -Filter '*.run'
+    } else { $inspectionFixtures }
+    Assert-ComparisonFixtureBuild $Scenario $fixture.Build $checkFixtures
 }
 if ($Scenario -eq 'reward-ordinals') {
     # Model a blocked gold gain on the disposable right-hand copy only.
@@ -401,7 +405,10 @@ if ($KeepOpen -or $InspectionOnly) {
     $library = Join-Path $manualSettings 'modded/profile1/saves/history'
     New-Item -ItemType Directory -Path $library -Force | Out-Null
     $fixtures = @($inspectionFixtures | Sort-Object Name -Descending)
-    if ($Scenario -eq 'discovery-sparse') {
+    if ($Scenario -eq 'cross-profile') {
+        foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
+        Initialize-ComparisonProfiles $manualSettings
+    } elseif ($Scenario -eq 'discovery-sparse') {
         # Keep the exact test library. Only these four histories are needed to configure unlocks.
         if ($fixtures.Count -ne 1000) { throw 'The sparse inspection profile needs 1,000 histories.' }
         foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }

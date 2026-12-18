@@ -149,17 +149,6 @@ internal sealed partial class LiveMapComparison : Control
         var dateRow = RunComparisonScreen.Row(4);
         dateRow.MouseFilter = MouseFilterEnum.Ignore;
         details.AddChild(dateRow);
-        var portrait = new TextureRect
-        {
-            CustomMinimumSize = new(28, 28),
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        dateRow.AddChild(portrait);
-        var date = RunComparisonScreen.Text("", 22, Colors.White);
-        date.Name = "SelectedDate";
-        dateRow.AddChild(date);
         var summary = RunComparisonScreen.Row(8);
         summary.MouseFilter = MouseFilterEnum.Ignore;
         details.AddChild(summary);
@@ -228,19 +217,28 @@ internal sealed partial class LiveMapComparison : Control
                 return;
             }
             picker.Select(partners.FindIndex(p => p.Run == partner));
-            foreach (var child in summary.GetChildren()) { summary.RemoveChild(child); child.QueueFree(); }
+            foreach (var row in new[] { dateRow, summary })
+                foreach (var child in row.GetChildren()) { row.RemoveChild(child); child.QueueFree(); }
             var history = partner!.History;
-            portrait.Texture = RunComparisonScreen.CharacterIcon(history);
-            date.Text = RunComparisonScreen.FormatDate(history);
-            picker.AccessibilityName = date.Text;
+            if (RunComparisonScreen.CharacterIcon(history) is { } texture)
+            {
+                var portrait = RunComparisonScreen.Icon(texture, "");
+                portrait.MouseFilter = MouseFilterEnum.Ignore;
+                dateRow.AddChild(portrait);
+            }
+            // Leave room for the profile and disclosure icons even with a four-digit year.
+            var showYear = RunComparisonScreen.NeedsYear(RunComparisonScreen.LocalStart(history), DateTime.Today);
+            var compact = showYear && partner.HistoryId.Profile != 0;
+            var date = RunComparisonScreen.Text(RunComparisonScreen.FormatDate(history, showYear), compact ? 18 : 22, Colors.White);
+            date.Name = "SelectedDate";
+            dateRow.AddChild(date);
+            RunPickerRows.AddProfile(dateRow, partner);
             summary.AddChild(RunComparisonScreen.AscensionBadge(history.Ascension.ToString()));
             summary.AddChild(RunComparisonScreen.ResultLabel(history));
-            picker.AccessibilityName += $" · {Comparison("Ascension")} {history.Ascension} · {RunComparisonScreen.Result(history)}";
+            picker.AccessibilityName = RunPickerRows.AccessibleName(
+                $"{date.Text} · {Comparison("Ascension")} {history.Ascension} · {RunComparisonScreen.Result(history)}", partner);
             if (RunPickerRows.ModeLabel(history.GameMode) is { } dread)
-            {
                 summary.AddChild(RunComparisonScreen.Text(dread, 22, accent));
-                picker.AccessibilityName += $" · {dread}";
-            }
             picker.CustomMinimumSize = new(0, details.GetCombinedMinimumSize().Y + 8);
         }
     }
