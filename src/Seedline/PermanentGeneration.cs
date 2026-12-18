@@ -39,10 +39,9 @@ internal static class PermanentGeneration
                 : (CardModel[])AccessTools.Method(typeof(CardFactory), "GetFilteredTransformationOptions")
                     .Invoke(null, [original, item.ReplacementOptions, item.IsInCombat])!;
             var cards = eligible.ToArray();
-            var pool = cards[0].Pool;
             replacements.Add(original, item.IsInCombat
-                ? CombatGeneration.Draw(original.Owner, "ordinary costs", pool.Id.Entry, CombatGeneration.Pool(original.Owner, pool), cards)
-                : Draw(original.Owner, pool, cards));
+                ? CombatGeneration.DrawTransformation(original.Owner, cards)
+                : Draw(original.Owner, cards[0].Pool, cards));
         }
         return batch.Select(t => replacements.TryGetValue(t.Original, out var replacement)
             ? new CardTransformation(t.Original, replacement) : t).ToArray();

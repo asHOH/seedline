@@ -10,6 +10,7 @@ using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
@@ -21,9 +22,10 @@ public static partial class Checks
 {
     private static async Task CheckCombatGenerationPolicy()
     {
-        foreach (var seed in new[] { "GENERATION0", "GENERATION1" })
+        foreach (var (seed, character) in new (string, CharacterModel)[]
+            { ("GENERATION0", ModelDb.Character<Ironclad>()), ("GENERATION1", ModelDb.Character<Fool>()) })
         {
-            var run = StartGoldRun(seed: seed);
+            var run = StartNeowRelicRun(character, 7, seed);
             var player = run.Players[0];
             for (var battle = 0; battle < 2; battle++)
             {
@@ -38,6 +40,7 @@ public static partial class Checks
                 var own = Pool(player.Character.CardPool);
                 var colorless = Pool(ModelDb.CardPool<ColorlessCardPool>());
                 var other = player.UnlockState.CharacterCardPools.Where(p => p != player.Character.CardPool).SelectMany(Pool).ToArray();
+                var otherAttacks = other.Where(c => c.Type == CardType.Attack).ToArray();
                 var ownId = player.Character.CardPool.Id.Entry;
                 var colorlessId = ModelDb.CardPool<ColorlessCardPool>().Id.Entry;
 
@@ -101,14 +104,15 @@ public static partial class Checks
                     () => puzzlebox.AfterPlayerTurnStart(context, player), "Vexing Puzzlebox shares filtered free generation");
                 player.RemoveRelicInternal(puzzlebox);
 
+                await Offer<Splash>("free this turn", "other characters", otherAttacks, otherAttacks,
+                    skip: true, upgraded: true, upgradedResults: true);
                 var foolPool = ModelDb.CardPool<FoolCardPool>();
-                var foolCards = Pool(foolPool);
-                generated = await Generated("free this turn", foolPool.Id.Entry, foolCards,
-                    foolCards.Where(c => c.Tags.Contains(CardTag.Shoot)), 1, true,
-                    () => Play<BlotOutTheSky>(), "Blot Out the Sky on Ironclad");
-                Assert(generated.Single().Pool == foolPool && generated.Single().Tags.Contains(CardTag.Shoot) &&
+                generated = await Generated("free this turn", character is Fool ? ownId : "other characters",
+                    character is Fool ? own : otherAttacks, Pool(foolPool).Where(c => c.Tags.Contains(CardTag.Shoot)), 1, true,
+                    () => Play<BlotOutTheSky>(), $"Blot Out the Sky on {character.Id.Entry} after Splash");
+                Assert(hand.Cards.SequenceEqual(generated) && generated.Single().Pool == foolPool && generated.Single().Tags.Contains(CardTag.Shoot) &&
                     generated.Single().EnergyCost.GetWithModifiers(CostModifiers.All) == 0,
-                    "Blot Out the Sky generates a free Fool Shoot card for other characters");
+                    "Blot Out the Sky adds a free Fool Shoot card to hand");
 
                 // Printed zero costs do not select a free-cost group.
                 generated = await Generated("ordinary costs", ownId, own,
@@ -142,8 +146,6 @@ public static partial class Checks
                 await Generated("ordinary costs", colorlessId, colorless, colorless.Where(c => c is not JackOfAllTrades), 1, true,
                     () => Play<JackOfAllTrades>(), "Jack of All Trades excludes itself in the shared colorless sequence");
 
-                await Offer<Splash>("Splash", "other characters", other.Where(c => c.Type == CardType.Attack).ToArray(),
-                    other.Where(c => c.Type == CardType.Attack), skip: true, upgraded: true, upgradedResults: true);
                 await Generated("ordinary costs", "other characters", other, other, CardPile.MaxCardsInHand, false,
                     () => Play<TheLovers>(), "The Lovers samples the combined identity pool independently of Splash");
                 var fullHand = hand.Cards.ToArray();
@@ -157,13 +159,19 @@ public static partial class Checks
                     () => Play<Metamorphosis>(), "Metamorphosis");
                 Assert(generated.All(c => c.Pile?.Type == PileType.Draw && c.EnergyCost.GetWithModifiers(CostModifiers.All) == 0),
                     "Metamorphosis preserves free-combat attacks and draw-pile insertion");
-                var melodies = player.UnlockState.CharacterCardPools.SelectMany(Pool)
-                    .Where(c => c.Tags.Any(t => t is CardTag.Wah or CardTag.Cho or CardTag.Ki)).ToArray();
-                var ocarina = (Ocarina)ModelDb.Relic<Ocarina>().ToMutable();
-                player.AddRelicInternal(ocarina);
-                await Generated("ordinary costs", "melodies", melodies, melodies, 1, true,
-                    () => ocarina.BeforeHandDraw(player, context, combat), "Ocarina's combined melody identities");
-                player.RemoveRelicInternal(ocarina);
+                if (character is Fool)
+                {
+                    var melodies = own.Where(c => c.Tags.Any(t => t is CardTag.Wah or CardTag.Cho or CardTag.Ki));
+                    var ocarina = (Ocarina)ModelDb.Relic<Ocarina>().ToMutable();
+                    player.AddRelicInternal(ocarina);
+                    generated = await Generated("ordinary costs", ownId, own, melodies, 1, true,
+                        () => ocarina.BeforeHandDraw(player, context, combat), "Ocarina filters the Fool's ordinary sequence");
+                    Assert(hand.Cards.Count == 1 && hand.Cards.SequenceEqual(generated), "Ocarina adds its melody card to hand");
+                    player.PlayerCombatState.IncrementTurnNumber();
+                    await Generated("ordinary costs", ownId, own, melodies, 0, true,
+                        () => ocarina.BeforeHandDraw(player, context, combat), "Ocarina only triggers on turn one");
+                    player.RemoveRelicInternal(ocarina);
+                }
                 var mythic = (MythicFormPower)ModelDb.Power<MythicFormPower>().ToMutable();
                 AccessTools.Property(typeof(PowerModel), nameof(PowerModel.Owner)).SetValue(mythic, player.Creature);
                 mythic.SetAmount(2);
@@ -174,11 +182,11 @@ public static partial class Checks
                 Assert(generated.All(c => !c.IsUpgraded) && selectionRng.Equals(run.Rng.CombatCardSelection.ToSerializable()),
                     "Mythic Form generates unupgraded cards without advancing vanilla selection RNG");
 
-                // Entropy uses each original's transformation pool, not the player's character pool.
+                // Off-character replacements share The Lovers' sequence but retain each original's eligibility.
                 foreach (var card in hand.Cards.ToArray()) card.RemoveFromCurrentPile();
                 CardModel[] originals = [combat.CreateCard<Anger>(player), combat.CreateCard<Bash>(player),
                     combat.CreateCard<Shiv>(player), combat.CreateCard<Injury>(player), combat.CreateCard<Burn>(player),
-                    combat.CreateCard<TheLovers>(player)];
+                    combat.CreateCard<TheLovers>(player), combat.CreateCard<QuickShot>(player), combat.CreateCard<DeadlyPoison>(player)];
                 foreach (var card in originals) hand.AddInternal(card);
                 var replacements = new Dictionary<CardModel, SupplyEntry>();
                 foreach (var original in originals.OrderBy(c => c, CardOrder.Identity))
@@ -186,7 +194,9 @@ public static partial class Checks
                     var pool = original is Shiv or TheLovers ? ModelDb.CardPool<ColorlessCardPool>() : original.Pool;
                     var eligible = Pool(pool).Where(c => c.Id != original.Id && (original is Injury or Burn ||
                         c.Rarity is CardRarity.Common or CardRarity.Uncommon or CardRarity.Rare));
-                    replacements.Add(original, oracle.Draw("ordinary costs", pool.Id.Entry, Pool(pool), eligible, 1, false).Single());
+                    var offCharacter = other.Any(c => c.Pool == pool);
+                    replacements.Add(original, oracle.Draw("ordinary costs", offCharacter ? "other characters" : pool.Id.Entry,
+                        offCharacter ? other : Pool(pool), eligible, 1, false).Single());
                 }
                 var entropy = (EntropyPower)ModelDb.Power<EntropyPower>().ToMutable();
                 AccessTools.Property(typeof(PowerModel), nameof(PowerModel.Owner)).SetValue(entropy, player.Creature);
@@ -200,8 +210,10 @@ public static partial class Checks
                 await Offer<Discovery>("free this turn", ownId, own, own, skip: false, upgraded: true);
                 Assert(vanilla.Equals(run.Rng.CombatCardGeneration.ToSerializable()), "all covered source hooks leave vanilla generation RNG untouched");
 
-                // A factory call outside a covered source must not inherit its AsyncLocal context.
                 var supplyCount = scope.Cards.Supplies.Count;
+                Assert(supplyCount == 9, "combat generation and Entropy use exactly nine sequences across all covered pools");
+
+                // A factory call outside a covered source must not inherit its AsyncLocal context.
                 var fallback = CardFactory.GetForCombat(player, own, 1, run.Rng.CombatCardGeneration).Single();
                 Assert(!vanilla.Equals(run.Rng.CombatCardGeneration.ToSerializable()) && scope.Cards.Supplies.Count == supplyCount &&
                     fallback.Owner == player, "completed source hooks restore vanilla factory behavior outside their context");

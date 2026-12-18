@@ -9,7 +9,6 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Powers;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.TestSupport;
 
@@ -71,7 +70,6 @@ public static partial class Checks
             foreach (var (monster, slot) in combat.Encounter.MonstersWithSlots)
                 combat.AddCreature(combat.CreateCreature(monster, CombatSide.Enemy, slot));
             CombatManager.Instance.SetUpCombat(combat);
-            var scope = CombatStateScope.Require(combat);
             var pool = CombatGeneration.Pool(player, player.Character.CardPool).ToArray();
             var vanilla = run.Rng.CombatCardGeneration.ToSerializable();
             var initial = CombatGeneration.Generate(player, pool, 1, false, typeof(Stoke));
@@ -106,24 +104,11 @@ public static partial class Checks
             Assert(prepared.All(t => t.Replacement!.Pile?.Type == PileType.Hand && t.Original.Pile == null),
                 "prepared combat transformations use the game's replacement and pile-movement path");
 
-            var ocarina = (Ocarina)ModelDb.Relic<Ocarina>().ToMutable();
-            player.AddRelicInternal(ocarina);
-            var melody = scope.For("card generation", "ordinary costs", "melodies");
-            var before = player.PlayerCombatState.Hand.Cards.ToArray();
-            await ocarina.BeforeHandDraw(player, new ThrowingPlayerChoiceContext(), combat);
-            var added = player.PlayerCombatState.Hand.Cards.Except(before).Single();
-            Assert(added.Tags.Any(t => t is CardTag.Wah or CardTag.Cho or CardTag.Ki) &&
-                scope.Cards.Supplies[melody.Key].Generated == 1 && CardOccurrences.Info(added).Address == melody.At(0).Key,
-                "Ocarina's actual first-turn hook uses its dedicated combined melody supply");
-            player.PlayerCombatState.IncrementTurnNumber();
-            await ocarina.BeforeHandDraw(player, new ThrowingPlayerChoiceContext(), combat);
-            Assert(scope.Cards.Supplies[melody.Key].Generated == 1, "later turns preserve Ocarina's first-turn timing");
-
             var mythic = (MythicFormPower)ModelDb.Power<MythicFormPower>().ToMutable();
             AccessTools.Property(typeof(PowerModel), nameof(PowerModel.Owner)).SetValue(mythic, player.Creature);
             player.Creature.ApplyPowerInternal(mythic);
             mythic.SetAmount(2);
-            before = player.PlayerCombatState.Hand.Cards.ToArray();
+            var before = player.PlayerCombatState.Hand.Cards.ToArray();
             var selection = run.Rng.CombatCardSelection.ToSerializable();
             await mythic.BeforeHandDraw(player, new ThrowingPlayerChoiceContext(), combat);
             var tarot = player.PlayerCombatState.Hand.Cards.Except(before).ToArray();

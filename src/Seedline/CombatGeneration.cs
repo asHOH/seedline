@@ -11,6 +11,9 @@ namespace Seedline;
 
 internal static class CombatGeneration
 {
+    private const string Ordinary = "ordinary costs";
+    private const string FreeThisTurn = "free this turn";
+    private const string FreeThisCombat = "free this combat";
     private static readonly AsyncLocal<Type?> source = new();
     internal static bool IsMetamorphosis => source.Value?.Name == "Metamorphosis";
     private static readonly string[] sources =
@@ -24,22 +27,37 @@ internal static class CombatGeneration
     ];
     private static readonly HashSet<string> freeTurn =
     ["Discovery", "MadScience", "VexingPuzzlebox", "InfernalBlade", "Crossbow",
-        "Distraction", "Abundance", "WhiteNoise", "BlotOutTheSky"];
+        "Distraction", "Abundance", "WhiteNoise", "BlotOutTheSky", "Splash"];
 
-    internal static CardModel Draw(Player player, string group, string poolId, IEnumerable<CardModel> pool, IEnumerable<CardModel> eligible)
+    private static CardModel Draw(Player player, string group, (string Id, IReadOnlyList<CardModel> Cards) pool,
+        IEnumerable<CardModel> eligible)
     {
         var combat = (CombatState)player.Creature.CombatState!;
         var scope = CombatStateScope.Require(combat);
-        var identities = pool.ToArray();
-        var entry = scope.Cards.Draw(scope.Seed, scope.For("card generation", group, poolId),
-            identities.Select(c => c.Id.Entry), eligible.Select(c => c.Id.Entry));
-        var card = combat.CreateCard(identities.First(c => c.Id.Entry == entry.Identity), player);
+        var entry = scope.Cards.Draw(scope.Seed, scope.For("card generation", group, pool.Id),
+            pool.Cards.Select(c => c.Id.Entry), eligible.Select(c => c.Id.Entry));
+        var card = combat.CreateCard(pool.Cards.First(c => c.Id.Entry == entry.Identity), player);
         CardOccurrences.Create(card, entry.Address);
         return card;
     }
 
     internal static IEnumerable<CardModel> Pool(Player player, CardPoolModel pool) => CardFactory.FilterForCombat(
         pool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint));
+
+    private static (string Id, IReadOnlyList<CardModel> Cards) SequencePool(Player player, string group, CardPoolModel requested)
+    {
+        var own = player.Character.CardPool;
+        var other = requested != own && player.UnlockState.CharacterCardPools.Contains(requested);
+        var cards = other
+            ? player.UnlockState.CharacterCardPools.Where(p => p != own).SelectMany(p => Pool(player, p))
+            : Pool(player, requested);
+        if (group == FreeThisCombat || (other && group == FreeThisTurn))
+            cards = cards.Where(c => c.Type == CardType.Attack);
+        return (other ? "other characters" : requested.Id.Entry, cards.ToArray());
+    }
+
+    internal static CardModel DrawTransformation(Player player, CardModel[] eligible) =>
+        Draw(player, Ordinary, SequencePool(player, Ordinary, eligible[0].Pool), eligible);
 
     internal static List<CardModel> Generate(Player player, IEnumerable<CardModel> cards, int count, bool distinct, Type generator)
     {
@@ -50,39 +68,13 @@ internal static class CombatGeneration
         if (eligible.Length == 0)
             throw new InvalidOperationException("No eligible combat card generation.");
         var name = generator.Name;
-        var group = freeTurn.Contains(name) ? "free this turn" : name == "Metamorphosis" ? "free this combat" :
-            name == "Splash" ? "Splash" : "ordinary costs";
-        IEnumerable<CardModel> pool;
-        string poolId;
-        if (name == "Ocarina")
-        {
-            pool = player.UnlockState.CharacterCardPools.SelectMany(p => Pool(player, p))
-                .Where(c => c.Tags.Any(t => t is CardTag.Wah or CardTag.Cho or CardTag.Ki));
-            poolId = "melodies";
-        }
-        else if (name is "TheLovers" or "Splash")
-        {
-            var pools = player.UnlockState.CharacterCardPools.ToList();
-            if (pools.Count > 1)
-                pools.Remove(player.Character.CardPool);
-            pool = pools.SelectMany(p => Pool(player, p));
-            if (name == "Splash")
-                pool = pool.Where(c => c.Type == CardType.Attack);
-            poolId = "other characters";
-        }
-        else
-        {
-            var cardPool = eligible[0].Pool;
-            pool = Pool(player, cardPool);
-            if (name == "Metamorphosis")
-                pool = pool.Where(c => c.Type == CardType.Attack);
-            poolId = cardPool.Id.Entry;
-        }
-        var identities = pool.ToArray();
+        var group = freeTurn.Contains(name) ? FreeThisTurn : name == "Metamorphosis" ? FreeThisCombat : Ordinary;
+        // Even mixed-character requests (The Lovers and Splash) draw from a single sharing pool.
+        var pool = SequencePool(player, group, eligible[0].Pool);
         for (var i = 0; i < (distinct ? Math.Min(count, eligible.Length) : count); i++)
         {
             var allowed = distinct ? eligible.Where(c => result.All(r => r.Id != c.Id)) : eligible;
-            result.Add(Draw(player, group, poolId, identities, allowed));
+            result.Add(Draw(player, group, pool, allowed));
         }
         return result;
     }
@@ -129,7 +121,7 @@ internal static class CombatGeneration
         {
             var player = CombatManager.Instance.DebugOnlyGetState()!.Players[0];
             if (CharacterCompatibility.UseVanillaCards(player)) return rng.NextItem(cards)!;
-            return Draw(player, "ordinary costs", "Tarot", TarotCards.All, cards);
+            return Draw(player, Ordinary, ("Tarot", TarotCards.All), cards);
         }
         private static CardModel Created(ICombatState combat, CardModel card, Player player) =>
             CharacterCompatibility.UseVanillaCards(player) ? combat.CreateCard(card, player) : card;
