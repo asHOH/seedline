@@ -30,10 +30,12 @@ internal static class HistoryCards
     internal static IDisposable? Enter(RunHistory? history, JsonNode? item = null) =>
         bind?.Invoke(history, item?["definition"]?.GetValueKind() == JsonValueKind.String ? (string?)item["definition"] : null);
 
-    internal static CardModel Read(JsonNode value)
+    internal static CardModel Read(JsonNode value, RunHistory? history = null, Floor? floor = null)
     {
-        using var scope = Enter(null, value);
-        return CardModel.FromSerializable(value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!);
+        var saved = value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
+        var definition = value["definition"] == null && floor is { } at ? Find(at.Run, at.Number, saved.Id) : value;
+        using var scope = Enter(history, definition);
+        return CardModel.FromSerializable(saved);
     }
 
     // Native room actions and lost inventory copies have no attached definition. Match the

@@ -137,7 +137,8 @@ internal sealed partial class DecisionComparison
                         // A transformation target belongs to its source, even when a direct grant
                         // consumed the corresponding result in the other run.
                         var target = Item(item["original"]!);
-                        gains.Add(new($"transform/{target.Key}/{draw}", $"{name("Transform")} · {target.Text}"));
+                        gains.Add(new($"transform/{target.Key}/{draw}", target.Caption, Faces: target.Faces,
+                            Prefix: $"{name("Transform")} ·", Suffix: target.Suffix));
                     }
                     continue;
                 }
@@ -181,12 +182,15 @@ internal sealed partial class DecisionComparison
                         gains.Add(Item(change!["card"]!));
                 foreach (var op in new[] { "upgraded_cards", "downgraded_cards" })
                     foreach (var card in visit.Stats[op] as JsonArray ?? [])
-                        gains.Add(new(op + card, (op == "upgraded_cards" ? "↑ " : "↓ ") + name((string)card!)));
+                    {
+                        var target = Label((string)card!);
+                        gains.Add(new(op + card, target.Text, Faces: target.Faces, Prefix: op == "upgraded_cards" ? "↑" : "↓"));
+                    }
                 foreach (var card in visit.Stats["cards_removed"] as JsonArray ?? [])
                     if (card is JsonObject value)
                     {
                         var removed = Item(value);
-                        gains.Add(new("remove/" + removed.Key, "− " + removed.Text));
+                        gains.Add(new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces, Prefix: "−", Suffix: removed.Suffix));
                     }
             }
             yield return new(Section.Potions, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
@@ -198,7 +202,7 @@ internal sealed partial class DecisionComparison
         {
             var original = Item(item["original"]!);
             var replacement = Item(item["value"]!);
-            return new(original.Key + replacement.Key, $"{original.Text} → {replacement.Text}");
+            return Change(original.Key + replacement.Key, original, replacement);
         }
 
         static string? Draw(JsonObject offer)
@@ -223,15 +227,15 @@ internal sealed partial class DecisionComparison
             .Where(c => id == null || (string?)c["id"] == id).ToArray();
         var before = removed.Length == 1 ? removed[0] : null;
         var stolen = before == null ? Label("Unknown") : Item(before);
-        Observation Outcome(string key, string text, bool unknown = false) =>
-            new(Section.Rewards, "hopper", visit.Floor, [], Results: [new(key, $"{stolen.Text} → {text}")],
+        Observation Outcome(string key, Value result, bool unknown = false) =>
+            new(Section.Rewards, "hopper", visit.Floor, [], Results: [Change(key, stolen, result)],
                 Unknown: unknown, Room: visit.HopperRoom);
-        Observation Unknown() => Outcome("unknown", name("Unknown"), true);
+        Observation Unknown() => Outcome("unknown", Label("Unknown"), true);
         if (before == null) return Unknown();
-        if (returns.Length == 0) return Outcome("lost/" + stolen.Key, name("Lost"));
+        if (returns.Length == 0) return Outcome("lost/" + stolen.Key, Label("Lost"));
         if (returns is not [var offer]) return Unknown();
         var claim = RunComparisonOffer.ForItem(offer, 0);
-        if (claim.State == "skipped") return Outcome("pass/" + stolen.Key, name("Unclaimed"));
+        if (claim.State == "skipped") return Outcome("pass/" + stolen.Key, Label("Unclaimed"));
         if (!claim.Taken) return Unknown();
 
         // Both the special reward and CardsGained are saved before on-add modifiers such as Molten Egg.
@@ -244,7 +248,7 @@ internal sealed partial class DecisionComparison
         var upgrade = ((int?)after["current_upgrade_level"] ?? 0) - ((int?)before["current_upgrade_level"] ?? 0);
         var enchantment = JsonNode.DeepEquals(before["enchantment"], after["enchantment"])
             ? "" : $"{before["enchantment"]}→{after["enchantment"]}";
-        return Outcome($"return/{upgrade}/{enchantment}", Item(after).Text);
+        return Outcome($"return/{upgrade}/{enchantment}", Item(after));
     }
 
     private Observation Claim(Visit visit, JsonObject offer, string key, Value value)

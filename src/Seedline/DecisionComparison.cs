@@ -8,7 +8,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 {
     internal enum Section { Cards, Campfires, Events, Shops, Rewards, Potions, Coverage }
     internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown, End }
-    internal sealed record CardOption(string Id, string Key, string Text, bool Picked)
+    internal sealed record CardOption(string Id, string Key, string Text, bool Picked, JsonNode[]? Faces = null)
     {
         internal bool Skip => Id == "alternative/Skip";
     }
@@ -17,20 +17,35 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal bool Shared => Left != null && Left.Key == Right?.Key;
     }
     internal sealed record PotionAction(string Verb, string Text);
+    internal readonly record struct Part(string Text, JsonNode? Card = null, string? Prefix = null, string? Suffix = null);
     internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null,
-        PotionAction[]? Potions = null);
+        PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null);
     internal sealed record Line(Section Section, Difference Difference, int? LeftFloor, string Left, int? RightFloor, string Right,
         Detail LeftDetail = default, Detail RightDetail = default);
 
     // Compare saved values, never localized strings. An identity can be shared by two different states.
-    private sealed record Value(string Id, string Text, string State = "", int? Price = null)
+    private sealed record Value(string Id, string Caption, string State = "", int? Price = null,
+        JsonNode[]? Faces = null, string? Prefix = null, string? Suffix = null)
     {
         internal string Key => $"{Id}|{State}|{Price}";
+        private string? Tail => Price == null ? Suffix : $"{Suffix} ({Price})";
+        internal string Text => (Prefix == null ? "" : Prefix + " ") + Caption + Tail;
+        internal Part[]? Parts { get; init; }
+        internal Part Inline => new(Text, Faces?.Single(), Prefix, Tail);
     }
+
+    private static Value Change(string key, Value before, Value after, string state = "") =>
+        new(key, $"{before.Text} → {after.Text}", state)
+        {
+            Parts = before.Faces == null && after.Faces == null ? null : [before.Inline, new("→"), after.Inline]
+        };
     private sealed record Observation(Section Section, string Address, int Floor, Value[] Picks,
         Value[]? Menu = null, Value[]? Results = null, bool Unknown = false, string? Subject = null,
         bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0,
-        PotionAction[]? Potions = null, string? PickupPhase = null);
+        PotionAction[]? Potions = null, string? PickupPhase = null)
+    {
+        internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
+    }
 
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
         JsonObject[] Offers, JsonObject[] Menus, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
@@ -144,7 +159,21 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
 
     private static string Join(IEnumerable<Value> values) => string.Join(" · ", values.Select(v => v.Text));
-    private static Detail Details(Observation row, string text, string? extraOptions = null, Value[]? order = null)
+    private static Part[]? InlineParts(Value[]? values, string? subject = null)
+    {
+        if (values == null || !values.Any(v => v.Faces != null || v.Parts != null)) return null;
+        var parts = new List<Part>();
+        if (subject != null) parts.Add(new(subject));
+        foreach (var value in values)
+        {
+            if (parts.Count > 0) parts.Add(new("·"));
+            if (value.Parts != null) parts.AddRange(value.Parts);
+            else parts.Add(value.Inline);
+        }
+        return parts.ToArray();
+    }
+
+    private static Detail Details(Observation row, string text, Value[]? extraOptions = null, Value[]? order = null, Value[]? shown = null)
     {
         if (row.Section == Section.Potions)
         {
@@ -152,17 +181,23 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             if (row.Subject == null || text == "—") return new(row.Room);
             return new(row.Room, Potions: [new(row.Subject, text)]);
         }
-        if (row.Section != Section.Cards) return new(row.Room, extraOptions);
+        if (row.Section != Section.Cards)
+        {
+            // Preserve card targets alongside the displayed actions, including only the changed
+            // entries on a receipt or result row. Never parse the localized caption for names.
+            return new(row.Room, extraOptions == null ? null : Join(extraOptions),
+                Parts: InlineParts(shown ?? row.Actions, shown == null ? row.Subject : null), OptionParts: InlineParts(extraOptions));
+        }
         var picks = row.Picks.ToList();
         var options = new List<CardOption>();
         foreach (var option in order ?? row.Menu!)
         {
             var index = picks.FindIndex(p => p.Key == option.Key);
             if (index >= 0) picks.RemoveAt(index);
-            options.Add(new(option.Id, option.Key, option.Text, index >= 0));
+            options.Add(new(option.Id, option.Key, option.Text, index >= 0, option.Faces));
         }
         // Older menus may omit alternatives. Keep an observed action visible.
-        options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true)));
+        options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true, p.Faces)));
         return new(row.Room, Cards: options.ToArray(), Status: row.Results?.Single().Text);
     }
 
@@ -192,15 +227,19 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 
     private string Describe(Observation row)
     {
-        var text = Join(row.Picks.Length == 0 ? row.Results ?? [] : row.Picks);
+        var text = Join(row.Actions);
         if (text.Length == 0) text = row.Section == Section.Potions && !row.Unknown ? "—" : name(row.Unknown ? "Unknown" : "None");
         return row.Subject == null || row.Section == Section.Potions ? text : $"{row.Subject} · {text}";
     }
 
     private void ComparePair(List<Line> rows, Observation a, Observation b)
     {
-        void Add(Difference kind, string left, string right, string? leftOptions = null, string? rightOptions = null) =>
-            rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right, Details(a, left, leftOptions), Details(b, right, rightOptions)));
+        void Add(Difference kind, string left, string right, Value[]? leftOptions = null, Value[]? rightOptions = null,
+            Value[]? showLeft = null, Value[]? showRight = null) =>
+            rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right,
+                Details(a, left, leftOptions, shown: showLeft), Details(b, right, rightOptions, shown: showRight)));
+        void Delta(Difference kind, Value[] left, Value[] right) =>
+            Add(kind, left.Length == 0 ? "—" : Join(left), right.Length == 0 ? "—" : Join(right), showLeft: left, showRight: right);
         var (m, n) = Changes(a.Menu ?? [], b.Menu ?? []);
         var (x, y) = Changes(a.Picks, b.Picks);
         var shared = a.Picks.Any(l => b.Picks.Any(r => r.Id == l.Id));
@@ -231,15 +270,15 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             Add(Difference.Unknown, Describe(a), Describe(b));
             return;
         }
-        if (m.Length + n.Length > 0)
+        if (m.Length + n.Length > 0 && a.Section == Section.Shops) Delta(Difference.Offer, m, n);
+        else if (m.Length + n.Length > 0)
         {
-            (string Text, string? Options) WithMenu(Observation row, Value[] changes)
+            (string Text, Value[]? Options) WithMenu(Observation row, Value[] changes)
             {
-                if (row.Section == Section.Shops) return (changes.Length == 0 ? "—" : Join(changes), null);
                 // A claim already names the reward, whether collected or left behind.
                 if (row.Section == Section.Rewards) return (Describe(row), null);
                 var other = changes.Where(c => !row.Picks.Any(p => p.Key == c.Key)).ToArray();
-                return (Describe(row), other.Length == 0 ? null : Join(other));
+                return (Describe(row), other.Length == 0 ? null : other);
             }
             var left = WithMenu(a, m);
             var right = WithMenu(b, n);
@@ -247,21 +286,20 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
         if (x.Length + y.Length > 0 && (m.Length + n.Length == 0 || a.Section == Section.Shops))
         {
-            string Choice(Observation side, Value[] delta) => a.Section == Section.Shops
-                ? delta.Length == 0 ? "—" : Join(delta) : Describe(side);
             var costOnly = a.Section == Section.Shops &&
                 x.Select(v => v.State).Order().SequenceEqual(y.Select(v => v.State).Order());
             var resultOnly = costOnly || a.ResultOnly || b.ResultOnly;
             var kind = resultOnly ? Difference.Result : shared ? Difference.Partial : Difference.Choice;
-            Add(kind, Choice(a, x), Choice(b, y));
+            if (a.Section == Section.Shops) Delta(kind, x, y);
+            else Add(kind, Describe(a), Describe(b));
             if (a.Section is Section.Campfires or Section.Potions) return;
         }
         var (u, v) = Changes(a.Results ?? [], b.Results ?? []);
-        if (u.Length + v.Length > 0)
-            Add(Difference.Result, u.Length == 0 ? "—" : Join(u), v.Length == 0 ? "—" : Join(v));
+        if (u.Length + v.Length > 0) Delta(Difference.Result, u, v);
     }
 
-    private Value Label(string id) => new(id, name(id));
+    private Value Label(string id) => new(id, name(id),
+        Faces: id.StartsWith("CARD.", StringComparison.Ordinal) ? [new JsonObject { ["id"] = id }] : null);
     private Value Item(JsonNode value)
     {
         var id = (string)value["id"]!;
@@ -270,8 +308,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         state.Remove("slot_index");
         var upgrades = (int?)value["current_upgrade_level"] ?? 0;
         var text = name(id) + (upgrades > 0 ? "+" + (upgrades > 1 ? upgrades.ToString() : "") : "");
-        if (value["enchantment"]?["id"] is JsonValue enchantment) text += " · " + name((string)enchantment!);
-        return new(id, text, state.ToJsonString());
+        var suffix = value["enchantment"]?["id"] is JsonValue enchantment ? " · " + name((string)enchantment!) : null;
+        return new(id, text, state.ToJsonString(), Faces: id.StartsWith("CARD.", StringComparison.Ordinal) ? [value] : null,
+            Suffix: suffix);
     }
 
     private IEnumerable<Observation> Observations(History run, RewardCorrespondence links,
@@ -370,7 +409,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             {
                 var indices = bundle!.AsArray().Select(i => (int)i!).ToArray();
                 var group = indices.Select(i => cards[i]).OrderBy(c => c.Key, StringComparer.Ordinal).ToArray();
-                var option = new Value(string.Join("/", group.Select(v => v.Key)), Join(group));
+                var option = new Value(string.Join("/", group.Select(v => v.Key)), Join(group),
+                    Faces: group.SelectMany(v => v.Faces!).ToArray());
                 menu.Add(option);
                 if (indices.All(taken.Contains)) picked.Add(option);
                 else picked.AddRange(indices.Where(taken.Contains).Select(i => cards[i]));
@@ -417,7 +457,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         var selected = Item(value);
         if (item["original"] is not { } original) return selected;
         var outgoing = Item(original);
-        return new(outgoing.Id, $"{outgoing.Text} → {selected.Text}", outgoing.State + selected.Key);
+        return Change(outgoing.Id, outgoing, selected, outgoing.State + selected.Key);
     }
 
     private IEnumerable<Observation> Events(Visit visit)
@@ -441,9 +481,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             var menu = options.Select((option, i) =>
             {
                 var parts = option is JsonArray pair ? pair.Select(p => (string)p!).ToArray() : [(string)option!];
-                var text = string.Join(" · ", parts.Select(name));
-                if (locked.Contains(i)) text += $" ({name("Locked")})";
-                return new Value(parts[0], text, $"{option}/{locked.Contains(i)}");
+                var suffix = locked.Contains(i) ? $" ({name("Locked")})" : null;
+                var choice = new Value(parts[0], string.Join(" · ", parts.Select(name)), $"{option}/{locked.Contains(i)}", Suffix: suffix);
+                // Slippery Bridge records the card alongside the event option key.
+                if (parts is [var action, var id] && id.StartsWith("CARD.", StringComparison.Ordinal))
+                    choice = choice with { Parts = [new(name(action)), new("·"), (Label(id) with { Suffix = suffix }).Inline] };
+                return choice;
             }).ToArray();
             int? index = (int?)page["chosen"];
             var picked = index is int n ? menu[n] : Label("Unresolved");
@@ -472,16 +515,19 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 var outcome = RunComparisonOffer.ForItem(shelf, i);
                 var value = Item(item["value"]!);
                 var removal = (string?)item["type"] == "removal";
-                var text = (removal ? "− " : "") + value.Text;
-                if (outcome.Paid is int price) text += $" ({price})";
-                receipt.Add(new(removal ? "removal" : value.Id, text, $"{item["type"]}/{value.Key}/{outcome.State}", outcome.Paid));
+                receipt.Add(value with
+                {
+                    Id = removal ? "removal" : value.Id,
+                    State = $"{item["type"]}/{value.Key}/{outcome.State}",
+                    Price = outcome.Paid,
+                    Prefix = removal ? "−" : null
+                });
             }
             foreach (var item in items.OfType<JsonObject>())
             {
                 var value = (string?)item["type"] == "removal" ? Label("Removal") : Item(item["value"]!);
                 var price = (int?)item["initial_price"];
-                var text = price == null ? value.Text : $"{value.Text} ({price})";
-                stock.Add(new(value.Id, text, $"{value.State}/{item["slot"]}", price));
+                stock.Add(value with { State = $"{value.State}/{item["slot"]}", Price = price });
             }
         }
         return new(Section.Shops, visit.Source, visit.Floor, receipt.ToArray(), stock.ToArray(),

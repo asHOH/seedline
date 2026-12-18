@@ -45,6 +45,9 @@ public class DecisionComparisonTests
         { Shared: true, Left.Text: "CARD.SECOND_WIND" },
         { Shared: false, Left: { Text: "CARD.BURNING_PACT", Picked: false }, Right: { Text: "CARD.BURNING_PACT+", Picked: true } },
         { Shared: true, Left.Text: "CARD.THUNDERCLAP" }]);
+        var pact = CardSlots(upgraded)[1];
+        Assert.Equal(0, (int?)Assert.Single(pact.Left!.Faces!)["current_upgrade_level"] ?? 0);
+        Assert.Equal(1, (int?)Assert.Single(pact.Right!.Faces!)["current_upgrade_level"]);
         Assert.Contains(rows, r => r.Section == Section.Shops && r.LeftFloor == 15 && r.RightFloor == 4 && r.Difference == Difference.Partial);
         Assert.Contains(rows, r => r.Section == Section.Shops && r.LeftFloor == 37 &&
             r.Left.Contains("Removal (75)") && r.Right.Contains("Removal (50)"));
@@ -57,7 +60,31 @@ public class DecisionComparisonTests
         Assert.Contains(fires, r => r.LeftFloor == 12 && r.RightFloor == 11);
         Assert.Contains(fires, r => r.LeftFloor == 16 && r.RightFloor == 16);
         Assert.Equal([6, 13], fires.Where(r => r.LeftFloor == null).Select(r => r.RightFloor));
+        var smith = Assert.Single(fires, r => r.RightFloor == 6).RightDetail;
+        var target = Assert.Single(smith.Parts!, p => p.Card != null);
+        Assert.Equal(target.Text, (string?)target.Card!["id"]);
         Assert.DoesNotContain(rows, r => r.Difference == Difference.Unknown);
+    }
+
+    [Fact]
+    public void SlipperyBridgeKeepsChosenAndUnchosenCardTargetsSeparate()
+    {
+        var a = Runs("natural-drift")[0];
+        var b = a.DeepClone().AsObject();
+        var pages = b["seedline_comparison"]!["event_menus"]!.AsArray().OfType<JsonObject>()
+            .Where(page => page["options"]![0] is JsonArray pair && ((string)pair[0]!).StartsWith("SLIPPERY_BRIDGE.")).ToArray();
+        pages[0]["options"]![0]![1] = "CARD.BASH";
+        pages[1]["options"]![0]![1] = "CARD.ANGER";
+        var rows = Compare(a, b).Where(r => r.Section == Section.Events && r.Difference == Difference.Offer).ToArray();
+        static string? Target(Part[]? parts) => (string?)Assert.Single(parts!, p => p.Card != null).Card!["id"];
+        var unpicked = Assert.Single(rows, r => r.LeftDetail.OptionParts != null);
+        Assert.Null(unpicked.LeftDetail.Parts);
+        Assert.Equal("CARD.EXPECT_A_FIGHT", Target(unpicked.LeftDetail.OptionParts));
+        Assert.Equal("CARD.BASH", Target(unpicked.RightDetail.OptionParts));
+        var picked = Assert.Single(rows, r => r.LeftDetail.Parts != null);
+        Assert.Null(picked.LeftDetail.OptionParts);
+        Assert.Equal("CARD.DEFEND_IRONCLAD", Target(picked.LeftDetail.Parts));
+        Assert.Equal("CARD.ANGER", Target(picked.RightDetail.Parts));
     }
 
     [Theory]
@@ -72,7 +99,8 @@ public class DecisionComparisonTests
         Assert.NotEmpty(forward);
         static string Side(int? floor, string text, Detail detail) =>
             $"{floor}/{text}/{detail.Room}/{detail.Options}/{detail.Status}/{string.Join(",", (detail.Cards ?? []).Select(c => c.ToString()).Order())}" +
-            $"/{string.Join(",", (detail.Potions ?? []).Select(p => p.ToString()))}";
+            $"/{string.Join(",", (detail.Potions ?? []).Select(p => p.ToString()))}" +
+            $"/{string.Join(",", (detail.Parts ?? []).Select(p => p.ToString()))}";
         static string Summary(Line r, bool swap)
         {
             var a = Side(r.LeftFloor, r.Left, r.LeftDetail);
@@ -189,7 +217,9 @@ public class DecisionComparisonTests
         other["actions"]![0]!["items"] = new JsonArray(1, 0);
         row = Assert.Single(Compare(a, b));
         Assert.Equal(Difference.Match, row.Difference);
-        Assert.Equal("CARD.RAMPAGE · CARD.RUPTURE", Assert.Single(row.LeftDetail.Cards!, c => c.Picked).Text);
+        var bundle = Assert.Single(row.LeftDetail.Cards!, c => c.Picked);
+        Assert.Equal("CARD.RAMPAGE · CARD.RUPTURE", bundle.Text);
+        Assert.Equal(["CARD.RAMPAGE", "CARD.RUPTURE"], bundle.Faces!.Select(f => (string)f["id"]!));
         Assert.Equal(row.LeftDetail.Cards, row.RightDetail.Cards);
     }
 
@@ -409,6 +439,8 @@ public class DecisionComparisonTests
         Assert.Equal(Difference.Result, row.Difference);
         Assert.Equal("CARD.FLASH_OF_STEEL → CARD.FLASH_OF_STEEL+", row.Left);
         Assert.Equal("CARD.HEADBUTT+ → CARD.HEADBUTT+", row.Right);
+        Assert.Equal([0, 1], row.LeftDetail.Parts!.Where(p => p.Card != null)
+            .Select(p => (int?)p.Card!["current_upgrade_level"] ?? 0));
         before.AsObject().Remove("current_upgrade_level");
         original.AsObject().Remove("current_upgrade_level");
         Assert.Empty(Recoveries(left, right));
@@ -572,6 +604,7 @@ public class DecisionComparisonTests
         var runs = Runs("leaf-draw");
         var effects = Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Rewards && r.LeftFloor == 1);
         Assert.Contains("Transform · CARD.STRIKE_IRONCLAD", effects.Left);
+        Assert.Contains(effects.LeftDetail.Parts!, p => (string?)p.Card?["id"] == "CARD.STRIKE_IRONCLAD");
         Assert.Contains("CARD.DEFEND_IRONCLAD → CARD.ANGER", effects.Left);
         Assert.DoesNotContain("PYRE", effects.Left + effects.Right);
     }
@@ -594,7 +627,9 @@ public class DecisionComparisonTests
         grant["items"]![0]!.AsObject().Remove("original");
         Assert.DoesNotContain(Compare(a, b), r => r.Left.Contains("STOKE") || r.Right.Contains("STOKE"));
         grant["items"]![0]!["value"]!["current_upgrade_level"] = 1;
-        Assert.Contains(new Line(Section.Rewards, Difference.Result, 1, "CARD.STOKE", 2, "CARD.STOKE+"), Compare(a, b));
+        var row = Assert.Single(Compare(a, b), r => r.Left == "CARD.STOKE");
+        Assert.True(row is { Section: Section.Rewards, Difference: Difference.Result, LeftFloor: 1, RightFloor: 2, Right: "CARD.STOKE+" });
+        Assert.Equal(1, (int?)Assert.Single(row.RightDetail.Parts!).Card!["current_upgrade_level"]);
     }
 
     [Fact]
