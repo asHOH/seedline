@@ -40,8 +40,11 @@ public static partial class Probe
         replay.ForceClick();
         await Delay(.6);
         var panel = ReplayChooser();
+        LabeledTickbox Remember() => panel.GetNode<LabeledTickbox>("RememberProfile");
         Check(panel.YesButton.IsEnabled && !replay.GetNode<Control>("ReplayProfile").Visible,
             "the first start offers the current profile without a saved destination");
+        Check(!Remember().IsTicked && Remember().AccessibilityName.Contains(RunPickerRows.ProfileName(1)),
+            "remembering is opt-in and names the originating profile");
         if (manual)
         {
             File.WriteAllText(Path.Combine(root, "inspection.ready"), "Choose where Play again should save replays from Profile 1.");
@@ -67,13 +70,20 @@ public static partial class Probe
             "controller selection does not also confirm the replay");
         await Pad(JoyButton.DpadDown);
         await Pad(JoyButton.DpadDown);
+        Check(Remember().HasFocus(), "Down from the last profile focuses Remember");
+        await Pad(JoyButton.A);
+        Check(ReplayChooser() == panel && Remember().IsTicked, "controller toggles Remember without launching");
+        await Pad(JoyButton.DpadDown);
         Check(panel.YesButton.HasFocus(), "the controller can reach Play again from the profile rows");
+        await Pad(JoyButton.DpadUp);
+        Check(Remember().HasFocus(), "Up from Play again returns to Remember");
         await Pad(JoyButton.B);
         Check(NModalContainer.Instance!.OpenModal == null, "controller Back cancels without launching");
         replay.GrabFocus();
         await Pad(JoyButton.A);
         panel = ReplayChooser();
-        Check(panel.GetNode<Button>("Profile1").HasFocus(), "opening with the controller focuses the selected row");
+        Check(panel.GetNode<Button>("Profile1").HasFocus() && !Remember().IsTicked,
+            "opening with the controller focuses the selected row and discards the canceled tick");
         panel.NoButton.ForceClick();
         Click(new(20, 20));
         await Delay(.5);
@@ -83,8 +93,10 @@ public static partial class Probe
         await Delay(.5);
         panel = ReplayChooser();
         Click(panel.GetNode<Button>("Profile2").GetGlobalRect().GetCenter());
+        Click(Remember().GetNode<Label>("Caption").GetGlobalRect().GetCenter());
         Move(new(20, 20));
-        Check(saves.CurrentProfileId == 1 && new ReplayProfiles().Default == null, "selecting a slot does not switch or remember it");
+        Check(Remember().IsTicked && saves.CurrentProfileId == 1 && new ReplayProfiles().Default == null,
+            "clicking the Remember caption opts in without saving before confirmation");
         await Screenshot("replay-empty");
         Click(panel.YesButton.GetGlobalRect().GetCenter());
         await WaitForReplay(2);
@@ -122,15 +134,19 @@ public static partial class Probe
         Click(icon.GetGlobalRect().GetCenter());
         await Delay(.6);
         panel = ReplayChooser();
-        Check(!panel.GetNode<Button>("Profile1").Disabled && panel.GetNode<Button>("Profile2").Disabled &&
+        Check(Remember().IsTicked && !panel.GetNode<Button>("Profile1").Disabled && panel.GetNode<Button>("Profile2").Disabled &&
             !panel.YesButton.IsEnabled, "the change control reopens the chooser without selecting a fallback");
         await Screenshot("replay-change");
+        Click(Remember().GetGlobalRect().GetCenter());
+        Check(!Remember().IsTicked, "an existing preference can be unchecked");
         panel.NoButton.ForceClick();
         await Delay(.5);
+        Check(new ReplayProfiles().Default?.Number == 2, "canceling an edit preserves the default");
         Click(replay.GetNode<Label>("Caption").GetGlobalRect().GetCenter());
         await Delay(.6);
         panel = ReplayChooser();
-        Check(!panel.YesButton.IsEnabled && panel.GetNode<Button>("Profile2").Disabled, "an unfinished default needs an explicit alternative");
+        Check(!panel.YesButton.IsEnabled && panel.GetNode<Button>("Profile2").Disabled && !panel.HasNode("RememberProfile"),
+            "an unfinished default needs an explicit one-time alternative");
         Click(panel.GetNode<Button>("Profile1").GetGlobalRect().GetCenter());
         Move(new(20, 20));
         await Screenshot("replay-once");
@@ -147,7 +163,7 @@ public static partial class Probe
         var progress = Path.Combine(Path.GetDirectoryName(checkpoint)!, "progress.save");
         var before = File.ReadAllText(progress);
         var profiles = new ReplayProfiles();
-        var choice = new ReplayProfiles.Choice(profiles.Origin, profiles.Default!, false);
+        var choice = new ReplayProfiles.Choice(profiles.Origin, profiles.Default!);
         var source = RunComparisonScreen.LocalHistories().First();
         var originalProgress = saves.Progress;
         var replacement = JsonNode.Parse(before)!;
@@ -195,6 +211,8 @@ public static partial class Probe
         await Pad(JoyButton.A);
         await Screenshot("replay-new-default");
         await Pad(JoyButton.DpadDown);
+        Check(Remember().HasFocus() && Remember().IsTicked, "changing a saved default keeps Remember checked");
+        await Pad(JoyButton.DpadDown);
         Check(panel.YesButton.HasFocus(), "controller selection enables confirmation");
         await Pad(JoyButton.A);
         await WaitForReplay(3);
@@ -216,6 +234,27 @@ public static partial class Probe
         Check(NModalContainer.Instance!.OpenModal == null && new ReplayProfiles().Slots[0].Busy &&
             File.ReadAllText(checkpoint) == saved,
             "one click launches the new default despite unfinished runs on both other profiles");
+        await game.ReturnToMainMenu();
+        while (game.Transition.InTransition) await Delay(.1);
+        game.MainMenu!.RefreshButtons();
+        game.MainMenu.AbandonRun();
+        await ReturnToOrigin();
+        replay = await History();
+        Click(replay.GetNode<Control>("ReplayProfile").GetGlobalRect().GetCenter());
+        await Delay(.5);
+        panel = ReplayChooser();
+        Check(Remember().IsTicked && panel.YesButton.IsEnabled, "the saved choice opens checked and ready to launch");
+        Click(Remember().GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Screenshot("replay-forget");
+        panel.YesButton.ForceClick();
+        await WaitForReplay(3);
+        await game.ReturnToMainMenu();
+        while (game.Transition.InTransition) await Delay(.1);
+        await ReturnToOrigin();
+        Check(new ReplayProfiles().Default == null, "confirming without Remember clears the originating profile's default");
+        replay = await History();
+        Check(!replay.GetNode<Control>("ReplayProfile").Visible, "the banner no longer shows a remembered profile");
         Write("passed");
         Tree.Quit();
     }

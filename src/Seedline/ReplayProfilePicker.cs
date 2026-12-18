@@ -82,7 +82,7 @@ internal sealed partial class RunComparisonScreen
         if (confirmed == null && !edit && profiles.Default is { CanStart: true } target &&
             shown?.Default is { } previous && previous.SameProfile(target) && shown.Origin.SameProfile(profiles.Origin))
         {
-            TaskHelper.RunSafely(HistoryReplay.Start(source, new(profiles.Origin, target, false)));
+            TaskHelper.RunSafely(HistoryReplay.Start(source, new(profiles.Origin, target)));
             return;
         }
 
@@ -106,20 +106,37 @@ internal sealed partial class RunComparisonScreen
         var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
         var available = profiles.Slots.Any(s => s.CanStart);
         panel.SetText(Comparison("Replay profile"), !available
-            ? Comparison("No profile is available. Finish a saved run before playing again.")
-            : once ? Comparison("{0} has an unfinished run. Choose another profile just for this replay.", ProfileName(profiles.Default!.Number))
-            : Comparison("Replays save to this profile and count toward its history and some statistics. Win streaks and Ascension won't change."));
+            ? Comparison("Finish a saved run first.")
+            : once ? Comparison("Choose another profile for this replay only.")
+            : Comparison("Replay saves, history and some stats go here."));
         panel.Set("stretch_mode", (int)TextureRect.StretchModeEnum.Scale);
         var center = panel.GetRect().GetCenter();
+        panel.Size = new(664, panel.Size.Y);
         var body = panel.GetNode<MegaRichTextLabel>("Description");
         body.AutoSizeEnabled = false;
         body.ScrollActive = false;
         body.Call("SetFontSize", 23);
         body.AnchorBottom = 0;
         body.OffsetTop = 126;
-        body.OffsetBottom = body.OffsetTop + Math.Max(96, body.GetContentHeight());
+        body.OffsetBottom = body.OffsetTop + Math.Max(36, body.GetContentHeight());
         var top = body.OffsetBottom + 12;
-        panel.Size = new(664, top + profiles.Slots.Length * 68 + (available ? 250 : 186));
+        var bottom = top + profiles.Slots.Length * 68;
+        LabeledTickbox? remember = null;
+        if (available && !once)
+        {
+            remember = new LabeledTickbox
+            {
+                Name = "RememberProfile",
+                AccessibilityName = Comparison("Remember for {0}", ProfileName(profiles.Origin.Number)),
+                CaptionStyle = body
+            };
+            panel.AddChild(remember);
+            remember.IsTicked = profiles.Default != null;
+            remember.Size = remember.GetCombinedMinimumSize();
+            remember.Position = new((panel.Size.X - remember.Size.X) / 2, bottom + 6);
+            bottom = remember.GetRect().End.Y;
+        }
+        panel.Size = new(panel.Size.X, bottom + 176);
         panel.Position = center - panel.Size / 2;
 
         var selected = profiles.Default ?? profiles.Origin;
@@ -129,24 +146,17 @@ internal sealed partial class RunComparisonScreen
         panel.InitYesButton(NProceedButton.ProceedLoc, _ =>
         {
             if (selected == null) return;
-            var choice = new ReplayProfiles.Choice(profiles.Origin, selected, !once);
+            var change = remember?.IsTicked switch
+            {
+                true => ReplayProfiles.PreferenceChange.Remember,
+                false => ReplayProfiles.PreferenceChange.Forget,
+                _ => ReplayProfiles.PreferenceChange.Keep
+            };
+            var choice = new ReplayProfiles.Choice(profiles.Origin, selected, change);
             Callable.From(() => launch(choice)).CallDeferred();
         });
         panel.YesButton.SetText(Comparison("Play again"));
         panel.NoButton.FocusMode = Control.FocusModeEnum.All;
-        var note = Text(once ? Comparison("{0} stays your default.", ProfileName(profiles.Default!.Number)) :
-            Comparison("Remembered for replays from {0}.", ProfileName(profiles.Origin.Number)), 21, Gold);
-        note.HorizontalAlignment = HorizontalAlignment.Center;
-        note.Position = new(0, top + profiles.Slots.Length * 68 + 6);
-        note.Size = new(panel.Size.X, 30);
-        note.Visible = available;
-        panel.AddChild(note);
-        var active = Text(Comparison("The selected profile stays active for Continue."), 19, Muted);
-        active.HorizontalAlignment = HorizontalAlignment.Center;
-        active.Position = note.Position + new Vector2(0, 30);
-        active.Size = note.Size;
-        active.Visible = available;
-        panel.AddChild(active);
         var rows = new Dictionary<ReplayProfiles.Slot, Godot.Button>();
         void Refresh()
         {
@@ -201,7 +211,13 @@ internal sealed partial class RunComparisonScreen
         Refresh();
         if (available)
         {
-            var last = rows.Values.Last(row => !row.Disabled);
+            Control last = rows.Values.Last(row => !row.Disabled);
+            if (remember != null)
+            {
+                last.FocusNeighborBottom = remember.GetPath();
+                remember.FocusNeighborTop = last.GetPath();
+                last = remember;
+            }
             panel.YesButton.FocusNeighborTop = panel.NoButton.FocusNeighborTop = last.GetPath();
             last.FocusNeighborBottom = panel.YesButton.GetPath();
         }

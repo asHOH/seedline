@@ -56,7 +56,7 @@ internal static class HistoryReplay
             SfxCmd.Play(player.Character.CharacterTransitionSfx);
             await game.Transition.FadeOut(.8f, player.Character.CharacterSelectTransitionPath);
             var run = await game.StartNewSingleplayerRun(player, true, acts, modifiers, h.Seed, h.GameMode, isCustomGame: true, h.Ascension);
-            choice?.RememberAfterStart();
+            choice?.ApplyPreferenceAfterStart();
             if (RunComparisonScreen.CanCompare(h)) LiveMapComparison.SelectReplay(run, source);
         }
         catch (Exception error)

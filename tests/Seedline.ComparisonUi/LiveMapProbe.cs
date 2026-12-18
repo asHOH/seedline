@@ -3,6 +3,7 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Nodes;
@@ -216,13 +217,21 @@ public static partial class Probe
         }
         using (var audio = new ReplayAudioProbe(ModelDb.GetById<CharacterModel>(history.Players[0].Character)))
         {
+            // A missing destination hides the default, but it could come back if the player restores it.
+            var storage = ModStorage.For(ModEntry.Id);
+            var preference = $"{UserDataPathProvider.GetProfileDir(1)}/replay-profile.json";
+            var stale = new ReplayProfiles.Preference(SaveManager.Instance.Progress.UniqueId, 2, "MISSING");
+            storage.WriteText(preference, System.Text.Json.JsonSerializer.Serialize(stale));
             Click(artPoint);
             await Delay(.4);
+            Check(storage.Exists(preference) && !ReplayChooser().GetNode<LabeledTickbox>("RememberProfile").IsTicked,
+                "a missing destination prompts without remembering by default");
             ReplayChooser().YesButton.ForceClick();
             var deadline = System.Diagnostics.Stopwatch.StartNew();
             while (NMapScreen.Instance?.HasNode("LiveMapComparison") != true && deadline.Elapsed.TotalSeconds < 45)
                 await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
             audio.CheckStarted();
+            Check(!storage.Exists(preference), "an unchecked replay forgets even a temporarily unavailable default");
         }
         var run = RunManager.Instance.DebugOnlyGetState()!;
         Check(RunCheckpoints.Require(run).ExplicitSeed && run.Rng.StringSeed == history.Seed &&

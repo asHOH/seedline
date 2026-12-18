@@ -169,7 +169,8 @@ public static partial class Probe
             panel.YesButton.ForceClick();
             await Delay(.6);
             panel = ReplayChooser();
-            Check(!panel.YesButton.IsEnabled && Enumerable.Range(1, 3).All(i => panel.GetNode<Button>($"Profile{i}").Disabled) &&
+            Check(!panel.YesButton.IsEnabled && !panel.HasNode("RememberProfile") &&
+                Enumerable.Range(1, 3).All(i => panel.GetNode<Button>($"Profile{i}").Disabled) &&
                 File.ReadAllText(backup) == saved, "confirmation rechecks all slots, including backup-only runs");
             await Screenshot("replay-all-busy");
             panel.NoButton.ForceClick();

@@ -28,7 +28,7 @@ Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails
 
 - **Inspect / compare** — Open a completed Seedline run past floor 1 in **Run History**. Seedline finds the newest matching run across all three profiles. Choose either run to change it, or select **Single run**.
 - **Room details:** Left-click a room to see your deck and relics on entry. Right-click a room to pin its details.
-- **Play again** — Choose where to save replays the first time you play again from each profile. Pick another profile or an empty slot to keep replay history and statistics separate. Next time, click **Play again** to use the same choice or the profile icon to change it.
+- **Play again** — Pick another profile or an empty slot to keep replay history and statistics separate. Check **Remember** to skip the chooser next time you replay from this profile. Use the profile icon to change or clear that choice.
 - **Live map** — Follow the original route during a replay. **Full route** shows the rest of the act.
 - **Eligibility:** Same seed, character, modifiers, Ascension group (`A0`, `A1–6`, `A7–10`), and compatible build ([details](docs/history-comparison.md)). For vanilla runs, use mods like [SeedReview](https://github.com/938936/Sts2-SeedReview).
 

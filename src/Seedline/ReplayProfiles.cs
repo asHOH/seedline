@@ -77,7 +77,9 @@ internal sealed class ReplayProfiles
     private static bool Usable(ReadSaveStatus status) =>
         status is ReadSaveStatus.Success or ReadSaveStatus.MigrationRequired or ReadSaveStatus.JsonRepaired;
 
-    internal sealed record Choice(Slot Origin, Slot Destination, bool Remember)
+    internal enum PreferenceChange { Keep, Remember, Forget }
+
+    internal sealed record Choice(Slot Origin, Slot Destination, PreferenceChange Change = PreferenceChange.Keep)
     {
         internal bool Matches(ReplayProfiles latest) => Origin.SameProfile(latest.Origin) &&
             latest.Slots.Any(s => s.CanStart && s.SameProfile(Destination));
@@ -110,15 +112,22 @@ internal sealed class ReplayProfiles
             }
         }
 
-        internal void RememberAfterStart()
+        internal void ApplyPreferenceAfterStart()
         {
-            if (!Remember) return;
+            if (Change == PreferenceChange.Keep) return;
             try
             {
+                var storage = ModStorage.For(ModEntry.Id);
+                var name = StorageName(Origin.Number);
+                if (Change == PreferenceChange.Forget)
+                {
+                    storage.Delete(name);
+                    return;
+                }
                 var value = new Preference(Origin.Id!, Destination.Number, SaveManager.Instance.Progress.UniqueId);
-                ModStorage.For(ModEntry.Id).WriteText(StorageName(Origin.Number), JsonSerializer.Serialize(value));
+                storage.WriteText(name, JsonSerializer.Serialize(value));
             }
-            catch (Exception error) { Log.Warn($"Seedline: could not remember replay profile: {error.Message}"); }
+            catch (Exception error) { Log.Warn($"Seedline: could not update replay profile: {error.Message}"); }
         }
     }
 }

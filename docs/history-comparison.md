@@ -22,9 +22,9 @@ Select a floor or pin the rooms you want to compare, then choose **Export diagno
 
 Start a fresh Custom Run with the original seed, character, acts, mode, Ascension and modifiers. The profile you choose gets the save, run history and some statistics. Replays leave win streaks and Ascension progress unchanged.
 
-- **First replay** — Choose the current profile, another profile or an empty slot. The game switches only when you confirm and leaves that profile active for **Continue**. Canceling changes nothing.
-- **Later replays** — Each profile remembers its own destination. Select **Play again** to use it or the profile icon to change it. If either profile was deleted or replaced, Seedline asks again.
-- **Unfinished runs** — A single-player save blocks only its own profile. If your usual destination has a save, choose another profile just this once or cancel. Your default stays the same. While playing a run, you can inspect history but cannot start a replay.
+- **Choose a profile** — Pick the current profile, another profile or an empty slot. The game switches only when you confirm and leaves that profile active for **Continue**. Canceling changes nothing.
+- **Remember** — Leave the box unchecked to choose each time. Check it to start future replays from this profile in one click. Select the profile icon to change the destination. To choose each time again, uncheck **Remember** and start a replay. If either profile was deleted or replaced, Seedline asks again.
+- **Unfinished runs** — A single-player save blocks only its own profile. If you select **Play again** and your usual destination has a save, choose another profile just this once or cancel. Your default stays the same. While playing a run, you can inspect history but cannot start a replay.
 
 ## Live map comparison
 
