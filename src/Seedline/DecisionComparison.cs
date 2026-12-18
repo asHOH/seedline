@@ -7,8 +7,16 @@ namespace Seedline;
 internal sealed partial class DecisionComparison(Func<string, string> name)
 {
     internal enum Section { Cards, Campfires, Events, Shops, Rewards, Potions, Coverage }
-    internal enum Difference { Choice, Partial, Offer, Result, Extra, Unknown, End }
-    internal readonly record struct Detail(int Room, string? Options = null);
+    internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown, End }
+    internal sealed record CardOption(string Id, string Key, string Text, bool Picked)
+    {
+        internal bool Skip => Id == "alternative/Skip";
+    }
+    internal readonly record struct CardSlot(CardOption? Left, CardOption? Right)
+    {
+        internal bool Shared => Left != null && Left.Key == Right?.Key;
+    }
+    internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null);
     internal sealed record Line(Section Section, Difference Difference, int? LeftFloor, string Left, int? RightFloor, string Right,
         Detail LeftDetail = default, Detail RightDetail = default, string? Action = null);
 
@@ -105,7 +113,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                     var text = Describe(side);
                     rows.Add(new(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
                         onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
-                        onLeft ? new(side.Room) : default, onLeft ? default : new(side.Room)));
+                        onLeft ? Details(side) : default, onLeft ? default : Details(side)));
                 }
             }
             if (endA != endB)
@@ -133,6 +141,46 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
 
     private static string Join(IEnumerable<Value> values) => string.Join(" · ", values.Select(v => v.Text));
+    private static Detail Details(Observation row, Value[]? order = null)
+    {
+        if (row.Section != Section.Cards) return new(row.Room);
+        var picks = row.Picks.ToList();
+        var options = new List<CardOption>();
+        foreach (var option in order ?? row.Menu!)
+        {
+            var index = picks.FindIndex(p => p.Key == option.Key);
+            if (index >= 0) picks.RemoveAt(index);
+            options.Add(new(option.Id, option.Key, option.Text, index >= 0));
+        }
+        // Older menus may omit alternatives. Keep an observed action visible.
+        options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true)));
+        return new(row.Room, Cards: options.ToArray(), Status: row.Results?.Single().Text);
+    }
+
+    // Reserve exact matches before pairing changed versions or filling gaps with replacements.
+    // Skip has its own fixed column outside the card grid.
+    internal static CardSlot[] CardSlots(Line line)
+    {
+        var slots = (line.LeftDetail.Cards ?? []).Where(o => !o.Skip).Select(o => new CardSlot(o, null)).ToList();
+        var right = (line.RightDetail.Cards ?? []).Where(o => !o.Skip).ToList();
+        void Pair(Func<CardOption, CardOption, bool> matches)
+        {
+            for (int i = 0; i < slots.Count && right.Count > 0; i++)
+            {
+                if (slots[i].Right != null) continue;
+                var index = right.FindIndex(o => matches(slots[i].Left!, o));
+                if (index < 0) continue;
+                slots[i] = slots[i] with { Right = right[index] };
+                right.RemoveAt(index);
+            }
+        }
+        Pair((a, b) => a.Key == b.Key);
+        Pair((a, b) => a.Id == b.Id);
+        Pair((_, _) => true);
+        slots.AddRange(right.Select(o => new CardSlot(null, o)));
+        return slots.ToArray();
+    }
+
     private string Describe(Observation row)
     {
         var text = Join(row.Picks.Length == 0 ? row.Results ?? [] : row.Picks);
@@ -146,14 +194,33 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             string? action = null) =>
             rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right, new(a.Room, leftOptions), new(b.Room, rightOptions), action));
         var (m, n) = Changes(a.Menu ?? [], b.Menu ?? []);
-        if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
-        if (a.Address.StartsWith("retain/", StringComparison.Ordinal) && m.Length + n.Length > 0) return;
-        if (a.Unknown || b.Unknown)
+        var (x, y) = Changes(a.Picks, b.Picks);
+        var shared = a.Picks.Any(l => b.Picks.Any(r => r.Id == l.Id));
+        if (a.Section == Section.Cards)
         {
-            Add(Difference.Unknown, Describe(a), Describe(b));
+            var sameMenu = m.Length + n.Length == 0;
+            var kind = a.Unknown || b.Unknown ? Difference.Unknown : !sameMenu ? Difference.Offer :
+                x.Length + y.Length == 0 ? Difference.Match : shared ? Difference.Partial : Difference.Choice;
+            // Preserve the first run's presentation order. Match selections by saved state and count.
+            var order = a.Menu!;
+            if (sameMenu && kind != Difference.Unknown)
+            {
+                foreach (var side in new[] { a, b })
+                    order = [.. order, .. Changes(side.Picks, order).Left];
+            }
+            rows.Add(new(a.Section, kind, a.Floor, Describe(a), b.Floor, Describe(b),
+                Details(a, order), Details(b, sameMenu ? order : null)));
             return;
         }
-        var (x, y) = Changes(a.Picks, b.Picks);
+        if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
+        if (a.Address.StartsWith("retain/", StringComparison.Ordinal) && m.Length + n.Length > 0) return;
+        var action = a.Section == Section.Potions ? a.Subject : null;
+        string Side(Observation side) => Describe(action == null ? side : side with { Subject = null });
+        if (a.Unknown || b.Unknown)
+        {
+            Add(Difference.Unknown, Side(a), Side(b), action: action);
+            return;
+        }
         if (m.Length + n.Length > 0)
         {
             (string Text, string? Options) WithMenu(Observation row, Value[] changes)
@@ -170,16 +237,13 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
         if (x.Length + y.Length > 0 && (m.Length + n.Length == 0 || a.Section == Section.Shops))
         {
-            var shared = a.Picks.Any(l => b.Picks.Any(r => r.Id == l.Id));
             string Choice(Observation side, Value[] delta) => a.Section == Section.Shops
-                ? delta.Length == 0 ? "—" : Join(delta) : Describe(side);
+                ? delta.Length == 0 ? "—" : Join(delta) : Side(side);
             var costOnly = a.Section == Section.Shops &&
                 x.Select(v => v.State).Order().SequenceEqual(y.Select(v => v.State).Order());
             var resultOnly = costOnly || a.ResultOnly || b.ResultOnly;
             var kind = resultOnly ? Difference.Result : shared ? Difference.Partial : Difference.Choice;
-            if (a.Section == Section.Potions && kind == Difference.Choice)
-                Add(kind, Describe(a with { Subject = null }), Describe(b with { Subject = null }), action: a.Subject);
-            else Add(kind, Choice(a, x), Choice(b, y));
+            Add(kind, Choice(a, x), Choice(b, y), action: action);
             if (a.Section is Section.Campfires or Section.Potions) return;
         }
         var (u, v) = Changes(a.Results ?? [], b.Results ?? []);
@@ -287,34 +351,49 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         var key = (string)offer["address"]!;
         var cards = offer["items"]!.AsArray().Select(i => Item(i!["value"]!)).ToArray();
-        var selections = RunComparisonOffer.AcquiredItems(offer).Select(a => cards[a.Position]).ToArray();
+        var taken = RunComparisonOffer.AcquiredItems(offer).Select(a => a.Position).ToHashSet();
+        var menu = new List<Value>();
+        var picked = new List<Value>();
+        if (offer["bundles"] is JsonArray bundles)
+        {
+            foreach (var bundle in bundles)
+            {
+                var indices = bundle!.AsArray().Select(i => (int)i!).ToArray();
+                var group = indices.Select(i => cards[i]).OrderBy(c => c.Key, StringComparer.Ordinal).ToArray();
+                var option = new Value(string.Join("/", group.Select(v => v.Key)), Join(group));
+                menu.Add(option);
+                if (indices.All(taken.Contains)) picked.Add(option);
+                else picked.AddRange(indices.Where(taken.Contains).Select(i => cards[i]));
+            }
+        }
+        else
+        {
+            menu.AddRange(cards);
+            picked.AddRange(taken.Select(i => cards[i]));
+        }
+        Value Alternative(string id) => new("alternative/" + id, name(id switch
+        {
+            "Skip" => "Skipped",
+            "REROLL" => "Rerolled",
+            _ => "alternative/" + id
+        }));
+        foreach (var alt in offer["alternatives"] as JsonArray ?? []) menu.Add(Alternative((string)alt!));
         var state = (string?)offer["state"];
-        if (state == "rerolled") selections = [new("alternative/REROLL", name("Rerolled"))];
-        else if (state == "unresolved") selections = [Label("Unresolved")];
-        else if (selections.Length == 0)
+        if (state == "rerolled") picked = [Alternative("REROLL")];
+        else if (state == "unresolved") picked.Clear();
+        else if (picked.Count == 0)
         {
             var last = offer["actions"]!.AsArray().MaxBy(a => (int)a!["order"]!);
-            selections = [(string?)last?["alternative"] switch
-            {
-                "Skip" => new("alternative/Skip", name("Skipped")),
-                { } id => Label("alternative/" + id),
-                _ => new("alternative/Skip", name("Unclaimed"))
-            }];
+            if ((string?)last?["alternative"] is { } id) picked.Add(Alternative(id));
         }
-        var menu = offer["bundles"] is JsonArray bundles
-            ? bundles.Select(indices =>
-            {
-                var group = indices!.AsArray().Select(i => cards[(int)i!]).OrderBy(c => c.Key, StringComparer.Ordinal).ToArray();
-                return new Value(string.Join("/", group.Select(v => v.Key)), Join(group));
-            }).ToList()
-            : cards.ToList();
-        foreach (var alt in offer["alternatives"] as JsonArray ?? [])
-            menu.Add(Label("alternative/" + (string)alt!));
+        // Departing the reward screen closes the offer without choosing Skip.
+        Value[]? status = picked.Count == 0 ? [Label(state == "unresolved" ? "Unresolved" : "Unclaimed")] : null;
         var linked = links.CardOffer(offer);
         // Older relic pickers can be recorded as a lone grant. It cannot establish a choice.
-        var unknown = state == "unresolved" || linked != null && (string?)linked.Other.Record["kind"] != "reward" ||
+        var unknown = status != null || linked != null && (string?)linked.Other.Record["kind"] != "reward" ||
             linked == null && !links.UniqueCardOffer(offer);
-        return new(Section.Cards, key, visit.Floor, selections, menu.ToArray(), Unknown: unknown, Room: (int)offer["at"]![2]!);
+        return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
+            Room: (int)offer["at"]![2]!);
     }
 
     private Value Deal(JsonNode item)

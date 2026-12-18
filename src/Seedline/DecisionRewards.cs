@@ -54,7 +54,8 @@ internal sealed partial class DecisionComparison
                 if (fight?["potion_uses"] is not JsonArray uses) continue;
                 foreach (var id in uses) outside.Remove((string)id!);
                 var used = uses.Select((id, i) => new Value($"{i}/{id}", name((string)id!))).ToArray();
-                yield return new(Section.Potions, $"combat/{key}", floor, used, Subject: name("In combat"), PairedOnly: true);
+                yield return new(Section.Potions, $"combat/{key}", floor, used, Subject: name("In combat"), PairedOnly: true,
+                    Room: room);
             }
             // Old records give floor totals only. Do not attribute them to a particular fight.
             IEnumerable<string> spending = compareTotals ? totals : outside;
@@ -65,9 +66,12 @@ internal sealed partial class DecisionComparison
                 var before = belts.GetValueOrDefault((floor, battles.Count > 0 ? "victory" : "entry"));
                 var after = belts.GetValueOrDefault((floor + 1, "first"));
                 var menu = potions.Select(p => Item(p["items"]![0]!["value"]!)).ToArray();
+                var room = (int)potions[0]["at"]![2]!;
+                if (potions.Any(p => (int)p["at"]![2]! != room)) room = 0;
                 var fixedOffers = potions.Where(p => Draw(p) == null).Select(p => Item(p["items"]![0]!["value"]!)).ToArray();
                 if (drops.Length == 0 && fixedOffers.Length > 0)
-                    yield return new(Section.Potions, $"offers/{visit.Source}", floor, [], Results: fixedOffers, PairedOnly: true);
+                    yield return new(Section.Potions, $"offers/{visit.Source}", floor, [], Results: fixedOffers, PairedOnly: true,
+                        Room: room);
                 var unknown = before == null || after == null || battles.Count > 1 ||
                     potions.Any(p => (string?)p["state"] != "closed") || visit.Offers.Any(RunComparisonOffer.IsStock);
                 // A missing copy could have been used or discarded. Without matching phase records,
@@ -87,7 +91,8 @@ internal sealed partial class DecisionComparison
                             positions.Add(new($"{i}/{id}", $"{name("Slot")} {i + 1} · {name((string)id!)}"));
                 }
                 yield return new(Section.Potions, $"retain/{battles.FirstOrDefault() ?? visit.Source}", floor, delta.ToArray(), menu, positions.ToArray(),
-                    Unknown: unknown, Subject: name("Belt"), PairedOnly: true, ResultOnly: compareTotals && totals.Length > 0);
+                    Unknown: unknown, Subject: name("Belt"), PairedOnly: true, ResultOnly: compareTotals && totals.Length > 0,
+                    Room: room);
             }
 
             var gains = new List<Value>();
