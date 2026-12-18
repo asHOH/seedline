@@ -16,9 +16,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         internal bool Shared => Left != null && Left.Key == Right?.Key;
     }
-    internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null);
+    internal sealed record PotionAction(string Verb, string Text);
+    internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null,
+        PotionAction[]? Potions = null);
     internal sealed record Line(Section Section, Difference Difference, int? LeftFloor, string Left, int? RightFloor, string Right,
-        Detail LeftDetail = default, Detail RightDetail = default, string? Action = null);
+        Detail LeftDetail = default, Detail RightDetail = default);
 
     // Compare saved values, never localized strings. An identity can be shared by two different states.
     private sealed record Value(string Id, string Text, string State = "", int? Price = null)
@@ -27,7 +29,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
     private sealed record Observation(Section Section, string Address, int Floor, Value[] Picks,
         Value[]? Menu = null, Value[]? Results = null, bool Unknown = false, string? Subject = null,
-        bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0);
+        bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0,
+        PotionAction[]? Potions = null, string? PickupPhase = null);
 
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
         JsonObject[] Offers, JsonObject[] Menus, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
@@ -113,7 +116,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                     var text = Describe(side);
                     rows.Add(new(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
                         onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
-                        onLeft ? Details(side) : default, onLeft ? default : Details(side)));
+                        onLeft ? Details(side, text) : default, onLeft ? default : Details(side, text)));
                 }
             }
             if (endA != endB)
@@ -141,9 +144,15 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
 
     private static string Join(IEnumerable<Value> values) => string.Join(" · ", values.Select(v => v.Text));
-    private static Detail Details(Observation row, Value[]? order = null)
+    private static Detail Details(Observation row, string text, string? extraOptions = null, Value[]? order = null)
     {
-        if (row.Section != Section.Cards) return new(row.Room);
+        if (row.Section == Section.Potions)
+        {
+            if (row.Potions != null) return new(row.Room, Potions: row.Potions);
+            if (row.Subject == null || text == "—") return new(row.Room);
+            return new(row.Room, Potions: [new(row.Subject, text)]);
+        }
+        if (row.Section != Section.Cards) return new(row.Room, extraOptions);
         var picks = row.Picks.ToList();
         var options = new List<CardOption>();
         foreach (var option in order ?? row.Menu!)
@@ -184,15 +193,14 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private string Describe(Observation row)
     {
         var text = Join(row.Picks.Length == 0 ? row.Results ?? [] : row.Picks);
-        if (text.Length == 0) text = name(row.Unknown ? "Unknown" : "None");
-        return row.Subject == null ? text : $"{row.Subject} · {text}";
+        if (text.Length == 0) text = row.Section == Section.Potions && !row.Unknown ? "—" : name(row.Unknown ? "Unknown" : "None");
+        return row.Subject == null || row.Section == Section.Potions ? text : $"{row.Subject} · {text}";
     }
 
     private void ComparePair(List<Line> rows, Observation a, Observation b)
     {
-        void Add(Difference kind, string left, string right, string? leftOptions = null, string? rightOptions = null,
-            string? action = null) =>
-            rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right, new(a.Room, leftOptions), new(b.Room, rightOptions), action));
+        void Add(Difference kind, string left, string right, string? leftOptions = null, string? rightOptions = null) =>
+            rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right, Details(a, left, leftOptions), Details(b, right, rightOptions)));
         var (m, n) = Changes(a.Menu ?? [], b.Menu ?? []);
         var (x, y) = Changes(a.Picks, b.Picks);
         var shared = a.Picks.Any(l => b.Picks.Any(r => r.Id == l.Id));
@@ -208,17 +216,19 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 foreach (var side in new[] { a, b })
                     order = [.. order, .. Changes(side.Picks, order).Left];
             }
-            rows.Add(new(a.Section, kind, a.Floor, Describe(a), b.Floor, Describe(b),
-                Details(a, order), Details(b, sameMenu ? order : null)));
+            var left = Describe(a);
+            var right = Describe(b);
+            rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right,
+                Details(a, left, order: order), Details(b, right, order: sameMenu ? order : null)));
             return;
         }
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
         if (a.Address.StartsWith("retain/", StringComparison.Ordinal) && m.Length + n.Length > 0) return;
-        var action = a.Section == Section.Potions ? a.Subject : null;
-        string Side(Observation side) => Describe(action == null ? side : side with { Subject = null });
+        // Same-phase pickups are already covered by the full belt comparison.
+        if (a.PickupPhase != null && a.PickupPhase == b.PickupPhase) return;
         if (a.Unknown || b.Unknown)
         {
-            Add(Difference.Unknown, Side(a), Side(b), action: action);
+            Add(Difference.Unknown, Describe(a), Describe(b));
             return;
         }
         if (m.Length + n.Length > 0)
@@ -238,12 +248,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         if (x.Length + y.Length > 0 && (m.Length + n.Length == 0 || a.Section == Section.Shops))
         {
             string Choice(Observation side, Value[] delta) => a.Section == Section.Shops
-                ? delta.Length == 0 ? "—" : Join(delta) : Side(side);
+                ? delta.Length == 0 ? "—" : Join(delta) : Describe(side);
             var costOnly = a.Section == Section.Shops &&
                 x.Select(v => v.State).Order().SequenceEqual(y.Select(v => v.State).Order());
             var resultOnly = costOnly || a.ResultOnly || b.ResultOnly;
             var kind = resultOnly ? Difference.Result : shared ? Difference.Partial : Difference.Choice;
-            Add(kind, Choice(a, x), Choice(b, y), action: action);
+            Add(kind, Choice(a, x), Choice(b, y));
             if (a.Section is Section.Campfires or Section.Potions) return;
         }
         var (u, v) = Changes(a.Results ?? [], b.Results ?? []);
