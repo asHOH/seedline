@@ -48,14 +48,14 @@ internal sealed partial class RunComparisonScreen
             return id;
         }
 
-        // Only automatic pairing probes new files. A seed mismatch rules out a partner, not a left-side choice.
-        internal int Read(int position, string? partnerSeed = null, bool discover = false)
+        // Both partner searches can skip other seeds. Keep them available for the left picker.
+        internal int Read(int position, string? partnerSeed = null)
         {
             var file = files![position];
             if (known.TryGetValue(file, out var id)) return id;
             if (partnerSeed != null)
             {
-                if (!seeds.TryGetValue(file, out var seed) && discover && readHint?.Invoke(file) is { } hint)
+                if (!seeds.TryGetValue(file, out var seed) && readHint?.Invoke(file) is { } hint)
                 {
                     if (!hint.Marked) return known[file] = -1;
                     seeds[file] = seed = hint.Seed!;
@@ -79,7 +79,7 @@ internal sealed partial class RunComparisonScreen
             var count = catalog.FileCount;
             while (Result == null && cursor < count)
             {
-                var id = catalog.Read(cursor, setup.Seed, discover: true);
+                var id = catalog.Read(cursor, setup.Seed);
                 cursor++;
                 if (IsPartner(catalog, selected, id)) Result = id;
                 if (Stopwatch.GetElapsedTime(started) >= discoveryBudget) break;

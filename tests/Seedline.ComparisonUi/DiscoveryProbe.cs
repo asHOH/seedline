@@ -71,10 +71,11 @@ public static partial class Probe
     {
         var small = scenario is "discovery-small" or "discovery-same-start" or "discovery-backup";
         var legacy = scenario == "discovery-legacy";
+        var fallback = scenario == "discovery-picker-fallback";
         var dense = scenario == "discovery-dense";
         var interrupt = scenario == "discovery-interrupt";
         var none = scenario == "discovery-none";
-        Check(fileCount == (small ? 2 : legacy ? 3 : dense ? 24 : 1000), "discovery profile size");
+        Check(fileCount == (small ? 2 : legacy ? 3 : fallback ? 4 : dense ? 24 : 1000), "discovery profile size");
         var history = NGame.Instance!.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);
         AttachCaptureViewport(history);
@@ -197,18 +198,37 @@ public static partial class Probe
         // Leave headroom for host variance, but reject the old synchronous build on these fixtures.
         var ceiling = small || scenario == "discovery-early" ? 180 : 2000;
         Check(worstAcrossOpens < ceiling, $"worst frame across opens {worstAcrossOpens:F0} ms (limit {ceiling} ms)");
-        if (scenario == "discovery-sparse" || dense)
+        if (scenario is "discovery-sparse" or "discovery-early" || dense || fallback)
         {
             var partner = (RunPicker)screen.FindChild("RightRun", true, false)!;
             var timer = Stopwatch.StartNew();
             Click(partner.GetGlobalRect().GetCenter());
             await WaitForComparison(screen);
-            Check(partner.Menu.Visible && partner.Rows.GetChildCount() == (dense ? 22 : 2) &&
+            Check(partner.Menu.Visible && partner.Rows.GetChildCount() == (dense ? 22 : fallback ? 3 : 2) &&
                 partner.Rows.GetChild<Button>(0).AccessibilityName == NoticeText.Comparison("Single run") &&
                 partner.Rows.GetChild<Button>(1).FindChild("SelectionDot", true, false) is TextureRect { Texture: not null },
                 $"right menu lists eligible runs with the newest selected in {timer.ElapsedMilliseconds} ms");
-            if (dense)
-                Check(HistoryReads() == cachedReads + 21, "right picker loads all unseen runs, including the other seed");
+            var loads = HistoryReads() - cachedReads;
+            if (scenario == "discovery-early")
+                Check(loads == 0, $"right picker skips all 998 unmarked histories ({loads} native loads)");
+            else if (fallback)
+                Check(loads == 2, $"right picker recovers the matching backup and checks the older schema natively ({loads} loads)");
+            else if (dense)
+            {
+                Check(loads == 20, $"right picker loads only unseen matching seeds ({loads} native loads)");
+                partner.Menu.Hide();
+                var primary = (RunPicker)screen.FindChild("LeftRun", true, false)!;
+                Click(primary.GetGlobalRect().GetCenter());
+                await WaitForComparison(screen);
+                primary.Rows.GetNode<Button>("ShowMore").EmitSignal(Button.SignalName.Pressed);
+                await WaitForComparison(screen);
+                Check(primary.Rows.GetChildCount() == 24 && HistoryReads() == cachedReads + 21,
+                    "the left picker loads the skipped seed on its second page");
+                primary.Rows.GetChild<Button>(22).EmitSignal(Button.SignalName.Pressed);
+                await WaitForComparison(screen);
+                Check(partner.Selected < 0 && Descendants(screen).OfType<Label>().Any(l => l.Text == "OTHERHISTORY"),
+                    "the skipped run remains selectable for single-run inspection");
+            }
             else CheckPickerRows(partner, 1);
         }
         if (scenario == "discovery-late")

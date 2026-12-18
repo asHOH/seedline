@@ -217,17 +217,25 @@ if ($Scenario -eq 'act-map-underdocks') {
         $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file.FullName
     }
 }
-if ($Scenario -in 'discovery-backup', 'discovery-legacy') {
+if ($Scenario -in 'discovery-backup', 'discovery-legacy', 'discovery-picker-fallback') {
     $primary = Join-Path $historyDir '1796503033.run'
-    if ($Scenario -eq 'discovery-backup') {
-        Copy-Item -LiteralPath $primary -Destination "$primary.backup"
-        Set-Content -LiteralPath $primary -Value '{"schema_version":12,"seedline":true,"seed":"WRONG","broken":!'
-    } else {
+    if ($Scenario -eq 'discovery-picker-fallback') {
+        # Leave the first matching pair intact so only the right picker reaches these files.
+        $older = Get-Content -Raw -LiteralPath $primary | ConvertFrom-Json -AsHashtable
+        $older.start_time = 1796503032
+        $primary = Join-Path $historyDir '1796503032.run'
+        $older | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $primary
+    }
+    if ($Scenario -ne 'discovery-backup') {
         $older = Get-Content -Raw -LiteralPath $primary | ConvertFrom-Json -AsHashtable
         $older.schema_version = 11
-        $older.start_time = 1796503034
+        $older.start_time = if ($Scenario -eq 'discovery-legacy') { 1796503034 } else { 1796503031 }
         $older.seed = 'OTHERHISTORY'
-        $older | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath (Join-Path $historyDir '1796503034.run')
+        $older | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath (Join-Path $historyDir "$($older.start_time).run")
+    }
+    if ($Scenario -ne 'discovery-legacy') {
+        Copy-Item -LiteralPath $primary -Destination "$primary.backup"
+        Set-Content -LiteralPath $primary -Value '{"schema_version":12,"seedline":true,"seed":"WRONG","broken":!'
     }
 }
 if ($Scenario -eq 'discovery-dense') {
