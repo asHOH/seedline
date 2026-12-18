@@ -1,6 +1,6 @@
 # Generating SpireAdvisor fixtures
 
-Reuse [existing coverage](README.md#fixture-sets) first. For standard solo Ironclad, run from the repo root with PowerShell 7, the repo SDK, Node 22.16+ and a matching SpireAdvisor installation (tested with 1.9.0 on v0.115.0). Use `-DataDir` if the local model and service are outside `$env:LOCALAPPDATA/SpireAdvisor`.
+Reuse [existing coverage](README.md#fixture-sets) first. For standard solo Ironclad, run from the repo root with PowerShell 7, the repo SDK, Node 26.13 and a matching SpireAdvisor installation (tested with 1.9.0 on v0.115.0). Use `-DataDir` if the local model and service are outside `$env:LOCALAPPDATA/SpireAdvisor`.
 
 ```powershell
 $tool = 'tools/Seedline.RunGeneration'

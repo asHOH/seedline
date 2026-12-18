@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { basename, dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
+// Native resolution also normalizes drive and directory casing on Windows.
+const canonical = realpathSync.native
 const parse = bytes => JSON.parse(bytes.toString().replace(/^\uFEFF/, ''))
 const read = file => parse(readFileSync(file))
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -102,8 +104,8 @@ function main([command, root, ...args]) {
   if (command === 'compare' && args.length === 1) return compare(read(root), read(args[0]))
   assert(root && ['validate', 'promote', 'clean'].includes(command), 'See tests/comparison-fixtures/generation.md')
   if (command === 'clean') {
-    const base = resolve(import.meta.dirname, '../../.cache/run-generation')
-    const dir = realpathSync(root)
+    const base = canonical(resolve(import.meta.dirname, '../../.cache/run-generation'))
+    const dir = canonical(root)
     assert.equal(dirname(dir), base, 'Not a generation workspace')
     assert(/^[a-f0-9]{32}$/.test(basename(dir)) && existsSync(join(dir, 'request.json'))
       && !existsSync(join(dir, 'host')), 'Unknown or active workspace')
@@ -139,5 +141,6 @@ function main([command, root, ...args]) {
   return { ...summary, choices: result.choices }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename)
+const entry = process.argv[1]
+if (entry && existsSync(entry) && canonical(entry) === canonical(import.meta.filename))
   console.log(JSON.stringify(main(process.argv.slice(2)), null, 2))

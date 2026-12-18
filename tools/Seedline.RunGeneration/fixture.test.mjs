@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { compare, validate } from './fixture.mjs'
 
@@ -71,4 +74,60 @@ test('receiving a potion does not prove it was used', () => {
   }
   assert.equal(check('1797443289').purpose, 'target')
   assert.throws(() => check('1797443201'), /Not recorded/)
+})
+
+const tool = join('tools', 'Seedline.RunGeneration', 'fixture.mjs')
+const run = (repo, ...args) => spawnSync(process.execPath, [join(repo, tool), ...args], { encoding: 'utf8' })
+
+function fixtureRepo(t) {
+  const root = mkdtempSync(join(tmpdir(), 'seedline-fixture-'))
+  t.after(() => rmSync(root, { recursive: true }))
+  const repo = join(root, 'repo')
+  mkdirSync(dirname(join(repo, tool)), { recursive: true })
+  copyFileSync(new URL('./fixture.mjs', import.meta.url), join(repo, tool))
+  return { root, repo }
+}
+
+function workspace(base) {
+  const dir = join(base, 'a'.repeat(32))
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'request.json'), '{}')
+  return dir
+}
+
+test('validate reports invalid recordings when invoked through a repository junction', t => {
+  const { root, repo } = fixtureRepo(t)
+  const alias = join(root, 'alias')
+  symlinkSync(repo, alias, 'junction')
+  mkdirSync(join(root, 'SlayTheSpire2/default/1/modded/profile1/saves/history'), { recursive: true })
+  const result = run(alias, 'validate', root)
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Expected one generated history/)
+})
+
+test('clean accepts mixed Windows drive and directory casing', { skip: process.platform !== 'win32' }, t => {
+  const { repo } = fixtureRepo(t)
+  const dir = workspace(join(repo, '.cache', 'run-generation'))
+  const mixed = dir.replace('.cache', '.CACHE').replace(/^[a-z]:/i, drive =>
+    drive === drive.toUpperCase() ? drive.toLowerCase() : drive.toUpperCase())
+  const result = run(repo, 'clean', mixed)
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(JSON.parse(result.stdout), /^Would remove /)
+})
+
+test('clean follows a redirected cache but rejects a workspace junction outside it', t => {
+  const { root, repo } = fixtureRepo(t)
+  const cache = join(root, 'storage')
+  const base = join(cache, 'run-generation')
+  const dir = workspace(base)
+  symlinkSync(cache, join(repo, '.cache'), 'junction')
+  const allowed = run(repo, 'clean', dir)
+  assert.equal(allowed.status, 0, allowed.stderr)
+  assert.match(JSON.parse(allowed.stdout), /^Would remove /)
+
+  const escape = join(base, 'b'.repeat(32))
+  symlinkSync(workspace(root), escape, 'junction')
+  const rejected = run(repo, 'clean', escape)
+  assert.equal(rejected.status, 1)
+  assert.match(rejected.stderr, /Not a generation workspace/)
 })
