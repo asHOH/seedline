@@ -104,6 +104,7 @@ Build `tests/Seedline.Checks` in Release, then run `./scripts/check-game.ps1 -Ga
 
 - Rewind copies its combat replay for turn selection, branching and defeat recovery. Keep the latest complete packet and a frozen JSON copy of its entry in memory. Read a fresh entry only during Rewind playback after matching the exact packet and, when available, the live run ID. Run both hooks after RitsuLib’s replay payload handling.
 - Rewind writes a room directly over the primary save before reconstructing the run. Check the bound run ID or opt-out marker during room and redo deserialization, before that write. Recheck the loading flag and replay behavior before supporting another Rewind build.
+- On F9, Rewind’s indented JSON differs from Seedline’s compact snapshot, so cleanup skips [pending Crystal Sphere clues](#retry-observations). Rewind resumes from the checkpoint it deserialized before cleanup.
 - Leave Fair Mode and undo accounting to Rewind. Follow the existing [reload rule](history-recording.md) when the game resumes a checkpoint.
 
 Build `tests/Seedline.Checks` in Release first. Run the [isolated checks](../tests/Seedline.Checks/RewindChecks.cs) with local mod directories containing the corresponding manifests. Repeat with `-RewindFirst` and optionally `-RitsuLibDir` and `-RitsuFirst`.
