@@ -1,4 +1,9 @@
 {
+  "ResetPrompts": "Ripristina avvisi",
+  "ResetPromptsBody": "Mostrare di nuovo gli avvisi nascosti?",
+  "Restore": "Ripristina",
+  "PromptsReset": "Avvisi ripristinati",
+  "ResetPromptsFailed": "Impossibile ripristinare tutti gli avvisi",
   "Cancel": "Annulla",
   "VanillaSeedTitle": "Vuoi rigiocare una partita base?",
   "VanillaSeedBody": "Seedline non può riprodurre le partite del gioco base. Anche con lo stesso seme, questa partita somiglierà poco all’originale.\n\nFai clic destro su «[color=#FFD77A]{0}[/color]» per giocare senza Seedline. In questa partita perderai la coerenza tra partite con lo stesso seme e la funzione di confronto.",

@@ -1,4 +1,9 @@
 {
+  "ResetPrompts": "通知をリセット",
+  "ResetPromptsBody": "非表示にした通知を再表示しますか？",
+  "Restore": "再表示",
+  "PromptsReset": "通知をリセットしました",
+  "ResetPromptsFailed": "一部の通知をリセットできませんでした",
   "Cancel": "キャンセル",
   "VanillaSeedTitle": "バニラのランを再現しますか？",
   "VanillaSeedBody": "Seedline ではバニラのランを再現できません。同じシードでも、元のランとは大きく異なります。\n\n「[color=#FFD77A]{0}[/color]」を右クリックすると、今回のランのみ Seedline を無効にできます。同じシードでの結果を揃える機能とランの比較機能は使えなくなります。",

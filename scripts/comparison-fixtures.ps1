@@ -5,7 +5,7 @@ function Get-ComparisonFixture([string]$Scenario) {
     $build, $set = switch ($Scenario) {
         # Game-over histories must be eligible partners for runs recorded on the running build.
         { $_ -like 'run-end-*' } { $current, 'inspection'; break }
-        { $_ -in 'replay-entry','blocked-replay','active-replay','replay-profiles','fight-ordinals','event-ordinals',
+        { $_ -in 'replay-entry','blocked-replay','active-replay','replay-profiles','reset-prompts','fight-ordinals','event-ordinals',
             'unknown-ordinals','potion-effects','potion-checks','cross-profile','live-partner-resume' } { $current, 'inspection'; break }
         { $_ -in 'candy-gem','reward-ordinals','ancient-cards' } { $current, 'candy-gem'; break }
         { $_ -in 'potion-grants','potion-cards' } { $current, $_; break }

@@ -144,6 +144,7 @@ public static partial class Probe
         Click(warning.YesButton.GetGlobalRect().GetCenter());
         await Delay(.4);
         Check(Panel().HasNode("AdditionalContent") && RunContent.Covers(setup.Lobby), "left-click continues to the independent full-content notice");
+        await Screenshot("full-content");
         Panel().NoButton.ForceClick();
         await Delay(.3);
         warning = await Open();

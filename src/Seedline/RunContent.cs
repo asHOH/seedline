@@ -16,7 +16,6 @@ using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
 using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
 using MegaCrit.Sts2.Core.Runs;
-using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
 using MegaCrit.Sts2.addons.mega_text;
 
@@ -197,7 +196,7 @@ internal static class ContentNoticePatch
     private static bool PromptForContent(StartRunLobby lobby, Action resume)
     {
         var storage = ModStorage.For(ModEntry.Id);
-        var preference = $"{UserDataPathProvider.GetProfileDir(SaveManager.Instance.CurrentProfileId)}/hide-content-notice.json";
+        var preference = PromptPreferences.Current.FullContent;
         if (storage.ReadText(preference) == "true")
             return false;
         var missing = RunContent.Missing(UnlockState.FromSerializable(lobby.LocalPlayer.unlockState));

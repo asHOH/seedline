@@ -1,4 +1,9 @@
 {
+  "ResetPrompts": "Uyarıları sıfırla",
+  "ResetPromptsBody": "Gizlenen uyarılar tekrar gösterilsin mi?",
+  "Restore": "Geri getir",
+  "PromptsReset": "Uyarılar sıfırlandı",
+  "ResetPromptsFailed": "Bazı uyarılar sıfırlanamadı",
   "Cancel": "İptal",
   "VanillaSeedTitle": "Temel oyundaki denemeyi tekrarla?",
   "VanillaSeedBody": "Seedline, temel oyundaki denemeleri yeniden oluşturamaz. Aynı tohumu kullansan bile bu deneme öncekiyle çok az benzerlik gösterecek.\n\nSeedline olmadan oynamak için “[color=#FFD77A]{0}[/color]” düğmesine sağ tıkla. Bu denemede aynı tohumla tutarlı sonuçlar alma ve denemeleri karşılaştırma özelliklerini kaybedersin.",

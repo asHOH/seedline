@@ -63,6 +63,10 @@ public static partial class Checks
             Assert(original.FocusNeighborBottom == button.GetPath() && button.FocusNeighborTop == original.GetPath() &&
                 row.Position.Y >= original.GetParent<Control>().Position.Y + original.GetParent<Control>().Size.Y,
                 "export row fits the settings list and participates in controller navigation");
+            var reset = panel.Content.GetNode<NButton>("SeedlinePrompts/ResetButton");
+            Assert(reset.IsEnabled && button.FocusNeighborBottom == reset.GetPath() &&
+                reset.FocusNeighborTop == button.GetPath() && reset.GetParent<Control>().Position.Y >= row.Position.Y + row.Size.Y,
+                "Reset prompts follows diagnostics in the settings list and controller order");
         }
         finally { screen.Free(); }
     }
@@ -94,6 +98,12 @@ public static partial class Checks
                     screen.GetNode<NSettingsPanel>("%GeneralSettings").Content.GetChildren().Count(n => n.Name == "SeedlineDiagnostics") == 1 &&
                     screen.GetNode<NSettingsPanel>("%GeneralSettings").Content.GetChildren().Count(n => n.Name == "SeedlineDiagnosticsDivider") == 1,
                     $"{code}: export controls follow the selected language without duplicate rows or dividers");
+                var content = screen.GetNode<NSettingsPanel>("%GeneralSettings").Content;
+                Assert(content.GetNode<MegaLabel>("SeedlinePrompts/ResetButton/Label").Text == NoticeText.GetTemplate(code, "ResetPrompts") &&
+                    NoticeText.Get("ResetPromptsBody") == NoticeText.GetTemplate(code, "ResetPromptsBody") &&
+                    content.GetChildren().Count(n => n.Name == "SeedlinePrompts") == 1 &&
+                    content.GetChildren().Count(n => n.Name == "SeedlinePromptsDivider") == 1,
+                    $"{code}: the reset button and confirmation localize without duplicate rows or dividers");
                 Assert(NoticeText.Get("DiagnosticsSaved", "report.zip").Contains("report.zip") &&
                     NoticeText.Get("DiagnosticsFailed", "failure").Contains("failure"), $"{code}: export status templates format correctly");
             }

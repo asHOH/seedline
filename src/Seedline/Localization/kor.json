@@ -1,4 +1,9 @@
 {
+  "ResetPrompts": "알림 초기화",
+  "ResetPromptsBody": "숨긴 알림을 다시 표시할까요?",
+  "Restore": "다시 표시",
+  "PromptsReset": "알림을 초기화했습니다",
+  "ResetPromptsFailed": "일부 알림을 초기화하지 못했습니다",
   "Cancel": "취소",
   "VanillaSeedTitle": "기본 게임의 도전을 재현할까요?",
   "VanillaSeedBody": "Seedline은 기본 게임의 도전을 재현할 수 없습니다. 같은 시드를 사용해도 원래 도전과 크게 달라집니다.\n\n‘[color=#FFD77A]{0}[/color]’을 우클릭하면 이번 도전에서만 Seedline을 끌 수 있습니다. 같은 시드의 결과를 일관되게 유지하는 기능과 도전 비교 기능은 사용할 수 없습니다.",

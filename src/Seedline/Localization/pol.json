@@ -1,4 +1,9 @@
 {
+  "ResetPrompts": "Przywróć komunikaty",
+  "ResetPromptsBody": "Przywrócić ukryte komunikaty?",
+  "Restore": "Przywróć",
+  "PromptsReset": "Przywrócono komunikaty",
+  "ResetPromptsFailed": "Nie udało się przywrócić wszystkich komunikatów",
   "Cancel": "Anuluj",
   "VanillaSeedTitle": "Powtórzyć rozgrywkę z gry podstawowej?",
   "VanillaSeedBody": "Seedline nie odtworzy rozgrywki z podstawowej wersji gry. Nawet z tym samym ziarnem nowa rozgrywka będzie się znacznie różnić od poprzedniej.\n\nKliknij „[color=#FFD77A]{0}[/color]” prawym przyciskiem myszy, aby zagrać bez Seedline. Utracisz w tej rozgrywce spójność wyników dla tego samego ziarna i możliwość porównywania rozgrywek.",

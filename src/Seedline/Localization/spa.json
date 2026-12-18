@@ -1,4 +1,9 @@
 {
+  "ResetPrompts": "Restaurar avisos",
+  "ResetPromptsBody": "¿Volver a mostrar los avisos ocultos?",
+  "Restore": "Restaurar",
+  "PromptsReset": "Avisos restaurados",
+  "ResetPromptsFailed": "No se pudieron restaurar todos los avisos",
   "Cancel": "Cancelar",
   "VanillaSeedTitle": "¿Repetir una partida original?",
   "VanillaSeedBody": "Seedline no puede reproducir partidas del juego base. Incluso con la misma semilla, esta partida se parecerá poco a la original.\n\nHaz clic derecho en «[color=#FFD77A]{0}[/color]» para jugar sin Seedline. Esta partida no tendrá la consistencia entre partidas con la misma semilla ni la función de comparación.",

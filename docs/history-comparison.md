@@ -24,6 +24,7 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 
 - **Choose a profile** — Pick the current profile, another profile or an empty slot. The game switches only when you confirm and leaves that profile active for **Continue**. Canceling changes nothing.
 - **Remember** — Leave the box unchecked to choose each time. Check it to start future replays from this profile in one click. Select the profile icon to change the destination. To choose each time again, uncheck **Remember** and start a replay. If either profile was deleted or replaced, Seedline asks again.
+- **Reset prompts** — To forget the destination without starting a replay, open **Settings → General → Seedline → Reset prompts** on the profile you replay from. This also restores that profile’s hidden Seedline notices.
 - **Unfinished runs** — A single-player save blocks only its own profile. If you select **Play again** and your usual destination has a save, choose another profile just this once or cancel. Your default stays the same. While playing a run, you can inspect history but cannot start a replay.
 
 ## Live map comparison

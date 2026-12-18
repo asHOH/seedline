@@ -1,4 +1,9 @@
 {
+  "ResetPrompts": "Reset prompts",
+  "ResetPromptsBody": "Show hidden prompts again?",
+  "Restore": "Restore",
+  "PromptsReset": "Prompts reset",
+  "ResetPromptsFailed": "Some prompts couldn’t be reset",
   "Cancel": "Cancel",
   "VanillaSeedTitle": "Replaying a vanilla run?",
   "VanillaSeedBody": "Seedline can’t reproduce vanilla runs. Even with the same seed, expect little resemblance to the original run.\n\nRight-click [color=#FFD77A]{0}[/color] to opt out for this run. You’ll lose same-seed consistency and run comparison.",

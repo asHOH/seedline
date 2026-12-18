@@ -9,7 +9,6 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
-using MegaCrit.Sts2.Core.Saves;
 
 namespace Seedline;
 
@@ -30,7 +29,7 @@ internal static class SeededRunOptOut
     internal static bool CheckHistory(NCustomRunScreen setup, StartRunLobby lobby, string seed, Action proceed)
     {
         var storage = ModStorage.For(ModEntry.Id);
-        var preference = $"{UserDataPathProvider.GetProfileDir(SaveManager.Instance.CurrentProfileId)}/hide-vanilla-seed-notice.json";
+        var preference = PromptPreferences.Current.VanillaSeed;
         if (storage.ReadText(preference) == "true") return false;
         var current = ++request;
         var button = setup.GetNode<NConfirmButton>("ConfirmButton");

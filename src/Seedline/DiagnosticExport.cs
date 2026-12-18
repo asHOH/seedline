@@ -13,7 +13,6 @@ using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.Capstones;
 using MegaCrit.Sts2.Core.Nodes.Screens.Settings;
 using MegaCrit.Sts2.Core.Runs;
-using MegaCrit.Sts2.addons.mega_text;
 
 namespace Seedline;
 
@@ -38,40 +37,9 @@ internal static class DecisionLogExport
     }
 }
 
-[OptionalPatch("DiagnosticExport")]
-[HarmonyPatch(typeof(NSettingsScreen), "LocalizeLabels")]
 internal static class DiagnosticExport
 {
     private static bool exporting;
-
-    private static void Postfix(NSettingsScreen __instance)
-    {
-        var panel = __instance.GetNode<NSettingsPanel>("%GeneralSettings");
-        var row = panel.Content.GetNodeOrNull<Control>("SeedlineDiagnostics");
-        if (row == null)
-        {
-            var source = panel.Content.GetNode<Control>("SendFeedback");
-            var divider = (Control)panel.Content.GetNode<Control>("SendFeedbackDivider").Duplicate(0);
-            divider.Name = "SeedlineDiagnosticsDivider";
-            divider.UniqueNameInOwner = false;
-            panel.Content.AddChild(divider);
-            panel.Content.MoveChild(divider, source.GetIndex() + 1);
-            row = (Control)source.Duplicate((int)(Node.DuplicateFlags.Scripts | Node.DuplicateFlags.Groups));
-            row.Name = "SeedlineDiagnostics";
-            row.UniqueNameInOwner = false;
-            foreach (var child in row.FindChildren("*", owned: false))
-                child.UniqueNameInOwner = false;
-            var button = row.FindChildren("*", owned: false).OfType<NOpenFeedbackScreenButton>().Single();
-            button.Name = "ExportButton";
-            panel.Content.AddChild(row);
-            panel.Content.MoveChild(row, divider.GetIndex() + 1);
-            button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(pressed => TaskHelper.RunSafely(Export(__instance, pressed))));
-            panel.CallDeferred(NSettingsPanel.MethodName.RefreshSize);
-            panel.CallDeferred(NSettingsPanel.MethodName.UpdateNavigation);
-        }
-        row.GetNode<MegaRichTextLabel>("Label").Text = NoticeText.Get("DiagnosticsModName");
-        row.GetNode<NButton>("ExportButton").GetNode<MegaLabel>("Label").SetTextAutoSize(NoticeText.Get("ExportDiagnostics"));
-    }
 
     internal static async Task Export(NSettingsScreen screen, NButton button)
     {

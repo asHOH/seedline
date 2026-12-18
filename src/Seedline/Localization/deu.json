@@ -1,4 +1,9 @@
 {
+  "ResetPrompts": "Hinweise zurücksetzen",
+  "ResetPromptsBody": "Ausgeblendete Hinweise wieder anzeigen?",
+  "Restore": "Einblenden",
+  "PromptsReset": "Hinweise zurückgesetzt",
+  "ResetPromptsFailed": "Einige Hinweise konnten nicht zurückgesetzt werden",
   "Cancel": "Abbrechen",
   "VanillaSeedTitle": "Originalrunde nachspielen?",
   "VanillaSeedBody": "Seedline kann Läufe aus dem Grundspiel nicht nachbilden. Selbst mit demselben Seed wird dieser Lauf dem Original kaum ähneln.\n\nRechtsklicke auf „[color=#FFD77A]{0}[/color]“, um ohne Seedline zu spielen. Dann entfallen für diesen Lauf die Angleichung bei gleichem Seed und der Laufvergleich.",

@@ -1,4 +1,9 @@
 {
+  "ResetPrompts": "恢復提示",
+  "ResetPromptsBody": "恢復已隱藏的提示？",
+  "Restore": "恢復",
+  "PromptsReset": "已恢復提示",
+  "ResetPromptsFailed": "部分提示未能恢復",
   "Cancel": "取消",
   "VanillaSeedTitle": "想複盤原版對局？",
   "VanillaSeedBody": "不歪種神器與原版種子不相容。\n即使種子相同，對局也會大不相同。\n\n右擊「[color=#FFD77A]{0}[/color]」\n可在本局停用模組，但會失去\n同種不歪和對局比較功能。",

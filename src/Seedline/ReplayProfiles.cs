@@ -26,8 +26,6 @@ internal sealed class ReplayProfiles
     internal Slot Origin { get; }
     internal Slot? Default { get; }
 
-    private static string StorageName(int number) => $"{UserDataPathProvider.GetProfileDir(number)}/replay-profile.json";
-
     internal ReplayProfiles()
     {
         var saves = SaveManager.Instance;
@@ -38,7 +36,7 @@ internal sealed class ReplayProfiles
         try
         {
             var storage = ModStorage.For(ModEntry.Id);
-            var name = StorageName(Origin.Number);
+            var name = new PromptPreferences(Origin.Number).ReplayProfile;
             if (storage.Exists(name) && storage.ReadText(name) is { } json)
                 Default = JsonSerializer.Deserialize<Preference>(json)?.Resolve(Origin, Slots);
         }
@@ -118,7 +116,7 @@ internal sealed class ReplayProfiles
             try
             {
                 var storage = ModStorage.For(ModEntry.Id);
-                var name = StorageName(Origin.Number);
+                var name = new PromptPreferences(Origin.Number).ReplayProfile;
                 if (Change == PreferenceChange.Forget)
                 {
                     storage.Delete(name);

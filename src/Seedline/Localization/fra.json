@@ -1,4 +1,9 @@
 {
+  "ResetPrompts": "Rétablir les messages",
+  "ResetPromptsBody": "Réafficher les messages masqués ?",
+  "Restore": "Rétablir",
+  "PromptsReset": "Messages rétablis",
+  "ResetPromptsFailed": "Certains messages n’ont pas pu être rétablis",
   "Cancel": "Annuler",
   "VanillaSeedTitle": "Rejouer une partie du jeu de base ?",
   "VanillaSeedBody": "Seedline ne peut pas reproduire les parties du jeu de base. Même avec la même graine, cette partie ressemblera peu à l’originale.\n\nFaites un clic droit sur « [color=#FFD77A]{0}[/color] » pour jouer sans Seedline. Vous perdrez la cohérence entre parties de même graine et la comparaison des parties pour cette partie.",
