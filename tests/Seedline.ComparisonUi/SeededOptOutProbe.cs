@@ -1,4 +1,5 @@
 using Godot;
+using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
@@ -121,7 +122,8 @@ public static partial class Probe
     {
         var account = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
         var history = Directory.CreateDirectory(Path.Combine(account, RunHistorySaveManager.GetHistoryPath(3, false)));
-        File.WriteAllText(Path.Combine(history.FullName, "1.run"), JsonSerializationUtility.ToJson(new MegaCrit.Sts2.Core.Runs.RunHistory { Seed = "BASEGAME" }));
+        var file = Path.Combine(history.FullName, "1.run");
+        File.WriteAllText(file, JsonSerializationUtility.ToJson(new MegaCrit.Sts2.Core.Runs.RunHistory { Seed = "BASEGAME" }));
         var modal = NModalContainer.Instance!;
         NVerticalPopup Panel() => ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
         async Task<NVerticalPopup> Open()
@@ -139,6 +141,7 @@ public static partial class Probe
             return panel;
         }
 
+        if (!manual) await CheckPendingSeedLookup(setup, start, file);
         var warning = await Open();
         if (manual)
         {
@@ -174,11 +177,88 @@ public static partial class Probe
         Panel().NoButton.ForceClick();
         await Delay(.3);
         warning = await Open();
+        warning.GetNode<NTickbox>("DontShowAgain").ForceToggleTick();
+        Click(warning.YesButton.GetGlobalRect().GetCenter(), MouseButton.Right);
+        await Delay(.3);
+        Panel().YesButton.ForceClick();
+        setup.Lobby.SetSeed("CHANGED");
+        setup.Lobby.SetSeed("BASEGAME");
+        await Delay(.3);
+        Check(!SeededRunOptOut.IsMarked(setup.Lobby) && !setup.Lobby.LocalPlayer.isReady &&
+            ModStorage.For(ModEntry.Id).ReadText(PromptPreferences.Current.VanillaSeed) == null,
+            "editing before deferred opt-out cannot start the run or save the checked dismissal");
+        warning = await Open();
         Click(warning.GetNode<Label>("DontShowAgain/Caption").GetGlobalRect().GetCenter());
         Check(warning.GetNode<NTickbox>("DontShowAgain").IsTicked, "warning checkbox toggles");
         Click(warning.YesButton.GetGlobalRect().GetCenter(), MouseButton.Right);
         await Delay(.3);
         Check(Panel().GetNode<RichTextLabel>("Description").Text == NoticeText.Get("InactiveRun") &&
             Panel().YesButton.HasFocus() && !setup.Lobby.LocalPlayer.isReady, "right-click opens the usual opt-out confirmation");
+    }
+
+    private static async Task CheckPendingSeedLookup(NCustomRunScreen setup, NConfirmButton start, string history)
+    {
+        var modal = NModalContainer.Instance!;
+        var cache = (System.Collections.IDictionary)AccessTools.Field(typeof(VanillaSeedHistory), "cache").GetValue(null)!;
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var blocker = Task.Run(() =>
+        {
+            lock (cache)
+            {
+                held.Set();
+                release.Wait(TimeSpan.FromSeconds(10));
+            }
+        });
+        try
+        {
+            Check(held.Wait(TimeSpan.FromSeconds(5)), "held the history scan for the pending Start check");
+            start.ForceClick();
+            Check(!setup.HasNode("SeedlineHistoryLookup"), "fast lookups need no loading label");
+            await Delay(.5);
+            var label = setup.GetNode<Label>("SeedlineHistoryLookup");
+            Check(label.IsVisibleInTree() && setup.GetViewportRect().Encloses(label.GetGlobalRect()) &&
+                start.IsEnabled && setup.GetNode<LineEdit>("%SeedInput").Editable && modal.OpenModal == null,
+                "a pending lookup shows localized feedback without locking setup");
+            await Screenshot("seed-lookup");
+            start.ForceClick();
+            await Delay(.1);
+            Check(!setup.HasNode("SeedlineHistoryLookup"), "a new Start clears the superseded lookup's label");
+            await Delay(.4);
+            Check(setup.HasNode("SeedlineHistoryLookup"), "the latest lookup owns its own delayed label");
+            Click(start.GetGlobalTransformWithCanvas() * (start.Size / 2), MouseButton.Right);
+            await Delay(.3);
+            Check(modal.OpenModal != null && !setup.HasNode("SeedlineHistoryLookup"),
+                "direct opt-out cancels the new search and clears its label");
+            ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup").NoButton.ForceClick();
+            await Delay(.2);
+            start.ForceClick();
+            await Delay(.5);
+            setup.Lobby.SetSeed(null);
+            start.ForceClick();
+            await Delay(.2);
+            var content = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
+            Check(content.HasNode("AdditionalContent") && !setup.HasNode("SeedlineHistoryLookup"),
+                "starting without a seed supersedes the lookup and goes directly to the content notice");
+            content.NoButton.ForceClick();
+            setup.Lobby.SetSeed("BASEGAME");
+            await Delay(.2);
+            start.ForceClick();
+            await Delay(.5);
+            Check(setup.HasNode("SeedlineHistoryLookup"), "another Start is searching the restored seed");
+            setup.Lobby.SetSeed("CHANGED");
+            setup.Lobby.SetSeed("BASEGAME");
+            await Delay(.1);
+            Check(!setup.HasNode("SeedlineHistoryLookup"), "editing the seed clears pending feedback without another Start");
+        }
+        finally
+        {
+            release.Set();
+            await blocker;
+        }
+        await Delay(.3);
+        lock (cache) Check(!cache.Contains(history), "canceled workers leave the matching history unread");
+        Check(modal.OpenModal == null && !setup.Lobby.LocalPlayer.isReady && !setup.HasNode("SeedlineHistoryLookup"),
+            "canceled lookups cannot open a warning or start the run after returning to the same seed");
     }
 }

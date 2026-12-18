@@ -15,27 +15,33 @@ internal static class VanillaSeedHistory
     private sealed record Entry(DateTime Modified, long Size, string? VanillaSeed);
     private static readonly Dictionary<string, Entry> cache = new();
 
-    internal static Task<bool> Matches(string seed)
+    internal static Task<bool> Matches(string seed, Func<bool>? superseded = null)
     {
         var account = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
         var directories = (from profile in Enumerable.Range(1, 3)
                            from modded in new[] { false, true }
                            select Path.Combine(account, RunHistorySaveManager.GetHistoryPath(profile, modded))).ToArray();
-        return Task.Run(() => Matches(directories, SeedHelper.CanonicalizeSeed(seed)));
+        return Task.Run(() => Matches(directories, SeedHelper.CanonicalizeSeed(seed), superseded));
     }
 
     // Only consider files still present. Reuse unchanged entries across attempts and profile switches.
-    private static bool Matches(string[] directories, string seed)
+    private static bool Matches(string[] directories, string seed, Func<bool>? superseded)
     {
+        if (superseded?.Invoke() == true) return false;
         lock (cache)
         {
             foreach (var path in directories)
             {
+                if (superseded?.Invoke() == true) return false;
                 try
                 {
                     var directory = new DirectoryInfo(path);
-                    if (directory.Exists && directory.EnumerateFiles("*.run").Any(file => ReadSeed(file) == seed))
-                        return true;
+                    if (!directory.Exists) continue;
+                    foreach (var file in directory.EnumerateFiles("*.run"))
+                    {
+                        if (superseded?.Invoke() == true) return false;
+                        if (ReadSeed(file) == seed) return true;
+                    }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
@@ -50,13 +56,15 @@ internal static class VanillaSeedHistory
             if (cache.TryGetValue(file.FullName, out var entry) && entry.Modified == file.LastWriteTimeUtc && entry.Size == file.Length)
                 return entry.VanillaSeed;
             using var stream = file.OpenRead();
-            var header = JsonSerializer.Deserialize<Header>(stream);
+            Header? header;
+            try { header = JsonSerializer.Deserialize<Header>(stream); }
+            catch (JsonException) { header = null; }
             var seed = header is { Seedline: false, Seed: { } value } && !string.IsNullOrWhiteSpace(value)
                 ? SeedHelper.CanonicalizeSeed(value) : null;
             cache[file.FullName] = new(file.LastWriteTimeUtc, file.Length, seed);
             return seed;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return null;
         }

@@ -1,14 +1,17 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
+using MegaCrit.Sts2.Core.Runs;
 
 namespace Seedline;
 
@@ -23,24 +26,78 @@ internal static class SeededRunOptOut
         if (IsMarked(source)) marked.GetOrCreateValue(destination);
     }
 
-    // A second Start or a direct right-click supersedes any unfinished history lookup.
+    // Only the generation crosses threads. The lobby and loading label belong to the main thread.
     private static int request;
+    private static Label? loading;
+
+    internal static void CancelLookup()
+    {
+        Interlocked.Increment(ref request);
+        ClearLoading();
+    }
+
+    private static void ClearLoading()
+    {
+        if (GodotObject.IsInstanceValid(loading)) loading!.QueueFree();
+        loading = null;
+    }
+
+    // Editing and then restoring the same values must not revive an earlier Start.
+    [HarmonyPatch]
+    private static class SetupEdited
+    {
+        private static IEnumerable<MethodBase> TargetMethods() =>
+        [
+            AccessTools.Method(typeof(NCustomRunScreen), nameof(NCustomRunScreen.SeedChanged)),
+            AccessTools.Method(typeof(NCustomRunScreen), nameof(NCustomRunScreen.PlayerChanged)),
+            AccessTools.Method(typeof(NCustomRunScreen), nameof(NCustomRunScreen.GameModeChanged)),
+            AccessTools.Method(typeof(NCustomRunScreen), nameof(NCustomRunScreen.AscensionChanged)),
+            AccessTools.Method(typeof(NCustomRunScreen), nameof(NCustomRunScreen.ModifiersChanged))
+        ];
+
+        private static void Postfix() => CancelLookup();
+    }
+
+    private sealed class StartRequest(NCustomRunScreen setup, NConfirmButton button, StartRunLobby lobby, string seed)
+    {
+        private readonly int current = request;
+        private readonly (CharacterModel, GameMode, int) selection = (lobby.LocalPlayer.character, lobby.GameMode, lobby.Ascension);
+        private readonly ModifierModel[] modifiers = lobby.Modifiers.ToArray();
+
+        internal bool Superseded() => current != Volatile.Read(ref request);
+
+        internal bool CanProceed() => !Superseded() && CanStart(setup, button, lobby, seed) &&
+            selection == (lobby.LocalPlayer.character, lobby.GameMode, lobby.Ascension) && modifiers.SequenceEqual(lobby.Modifiers);
+
+        internal void ConfirmOptOut(Action? confirmed = null)
+        {
+            var popup = NGenericPopup.Create()!;
+            NModalContainer.Instance!.Add(popup);
+            var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
+            panel.SetText(NoticeText.Get("DiagnosticsModName"), NoticeText.Get("InactiveRun"));
+            panel.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { });
+            panel.InitYesButton(new LocString("main_menu_ui", "GENERIC_POPUP.confirm"), _ => Callable.From(() =>
+            {
+                if (!CanProceed()) return;
+                confirmed?.Invoke();
+                marked.GetOrCreateValue(lobby);
+                button.EmitSignal(NClickableControl.SignalName.Released, button);
+            }).CallDeferred());
+            PopupNavigation.Link(panel);
+            PopupNavigation.Bind(popup, panel);
+        }
+    }
 
     internal static bool CheckHistory(NCustomRunScreen setup, StartRunLobby lobby, string seed, Action proceed)
     {
         var storage = ModStorage.For(ModEntry.Id);
         var preference = PromptPreferences.Current.VanillaSeed;
         if (storage.ReadText(preference) == "true") return false;
-        var current = ++request;
         var button = setup.GetNode<NConfirmButton>("ConfirmButton");
-        // The lobby remains editable during the lookup. Start only the setup the player chose.
-        var selection = (lobby.LocalPlayer.character, lobby.GameMode, lobby.Ascension);
-        var modifiers = lobby.Modifiers.ToArray();
+        var start = new StartRequest(setup, button, lobby, seed);
         TaskHelper.RunSafely(Check());
         return true;
 
-        bool CanProceed() => current == request && CanStart(setup, button, lobby, seed) &&
-            selection == (lobby.LocalPlayer.character, lobby.GameMode, lobby.Ascension) && modifiers.SequenceEqual(lobby.Modifiers);
         void Remember(bool hide)
         {
             if (hide) storage.WriteText(preference, "true");
@@ -48,8 +105,25 @@ internal static class SeededRunOptOut
 
         async Task Check()
         {
-            var match = await VanillaSeedHistory.Matches(seed);
-            if (!CanProceed()) return;
+            var lookup = VanillaSeedHistory.Matches(seed, start.Superseded);
+            bool match;
+            try
+            {
+                if (await Task.WhenAny(lookup, Task.Delay(300)) != lookup && start.CanProceed())
+                {
+                    var input = setup.GetNode<LineEdit>("%SeedInput");
+                    loading = RunComparisonScreen.Text(new LocString("main_menu_ui", "LOADING_OVERLAY.label").GetFormattedText(), 22, Colors.White);
+                    loading.Name = "SeedlineHistoryLookup";
+                    setup.AddChild(loading);
+                    loading.GlobalPosition = input.GlobalPosition + new Vector2(0, input.Size.Y + 6);
+                }
+                match = await lookup;
+            }
+            finally
+            {
+                if (!start.Superseded()) ClearLoading();
+            }
+            if (!start.CanProceed()) return;
             if (!match)
             {
                 proceed();
@@ -60,7 +134,7 @@ internal static class SeededRunOptOut
             var notice = new RunNotice(NoticeText.Get("VanillaSeedTitle"), NoticeText.Get("VanillaSeedBody", play),
                 hide => Callable.From(() =>
                 {
-                    if (!CanProceed()) return;
+                    if (!start.CanProceed()) return;
                     Remember(hide);
                     proceed();
                 }).CallDeferred());
@@ -70,7 +144,7 @@ internal static class SeededRunOptOut
             {
                 var hide = notice.HideNotice.IsTicked;
                 NModalContainer.Instance!.ClearIfOpen(notice.Panel);
-                if (CanProceed()) Confirm(setup, button, lobby, seed, () => Remember(hide));
+                if (start.CanProceed()) start.ConfirmOptOut(() => Remember(hide));
             });
         }
     }
@@ -84,10 +158,14 @@ internal static class SeededRunOptOut
     {
         private static void Postfix(NCustomRunScreen __instance, NConfirmButton ____confirmButton)
         {
+            __instance.SubmenuClosed += CancelLookup;
             BindRightClick(____confirmButton, () =>
             {
                 if (__instance.Lobby is { Seed: { } seed } lobby && CanStart(__instance, ____confirmButton, lobby, seed))
-                    Confirm(__instance, ____confirmButton, lobby, seed);
+                {
+                    CancelLookup();
+                    new StartRequest(__instance, ____confirmButton, lobby, seed).ConfirmOptOut();
+                }
             });
         }
     }
@@ -105,25 +183,6 @@ internal static class SeededRunOptOut
         }
         button.MousePressed += RightClick;
         button.MouseReleased += RightClick;
-    }
-
-    private static void Confirm(NCustomRunScreen setup, NConfirmButton button, StartRunLobby lobby, string seed, Action? confirmed = null)
-    {
-        request++;
-        var popup = NGenericPopup.Create()!;
-        NModalContainer.Instance!.Add(popup);
-        var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
-        panel.SetText(NoticeText.Get("DiagnosticsModName"), NoticeText.Get("InactiveRun"));
-        panel.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { });
-        panel.InitYesButton(new LocString("main_menu_ui", "GENERIC_POPUP.confirm"), _ => Callable.From(() =>
-        {
-            if (!CanStart(setup, button, lobby, seed)) return;
-            confirmed?.Invoke();
-            marked.GetOrCreateValue(lobby);
-            button.EmitSignal(NClickableControl.SignalName.Released, button);
-        }).CallDeferred());
-        PopupNavigation.Link(panel);
-        PopupNavigation.Bind(popup, panel);
     }
 
     internal static void SetMarker(object save, bool value)

@@ -231,7 +231,7 @@ public static partial class Checks
         {
             var path = Path.Combine(account, RunHistorySaveManager.GetHistoryPath(profile, modded));
             Directory.CreateDirectory(path);
-            return Path.Combine(path, name + ".run");
+            return Path.GetFullPath(Path.Combine(path, name + ".run"));
         }
 
         var current = History(SaveManager.Instance.CurrentProfileId, true, "70001");
@@ -240,9 +240,22 @@ public static partial class Checks
         File.WriteAllText(current, """{"seed":"ACT1","seedline":true}""");
         File.WriteAllText(other, """{"seed":"ACT1","seedline":""");
         File.WriteAllText(original, """{"seed":"OTHER"}""");
+        var cache = (System.Collections.IDictionary)AccessTools.Field(typeof(VanillaSeedHistory), "cache").GetValue(null)!;
+        var first = History(1, false, "70002");
+        var second = History(1, false, "70003");
+        File.WriteAllText(first, "{}");
+        File.WriteAllText(second, "{}");
+        await CheckSupersededScans(cache);
+        File.Delete(first);
+        File.Delete(second);
         Assert(!await VanillaSeedHistory.Matches("ACTI") && await VanillaSeedHistory.Matches(" 0ther "),
             "ignore Seedline-only and truncated matches, normalize case, whitespace and O in another unmodded profile");
+        var failed = cache[other];
+        Assert(!await VanillaSeedHistory.Matches("ACT1") && failed != null && ReferenceEquals(cache[other], failed),
+            "unchanged malformed histories reuse the negative result");
         File.WriteAllText(other, """{"seed":"act1","seedline":false}""");
+        using (File.Open(other, FileMode.Open, System.IO.FileAccess.ReadWrite, FileShare.None))
+            Assert(!await VanillaSeedHistory.Matches("ACTI"), "a locked replacement is skipped");
         Assert(await VanillaSeedHistory.Matches("ACTI"), "another modded profile's vanilla match wins over a same-name Seedline history");
         File.Delete(other);
         Assert(!await VanillaSeedHistory.Matches("ACT1"), "removed vanilla histories stop matching");
@@ -266,6 +279,7 @@ public static partial class Checks
                     var panel = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
                     Assert(probe.Starts.Count == 0 && panel.GetNode<MegaLabel>("Header").Text == NoticeText.Get("VanillaSeedTitle"),
                         "hiding full content does not hide the vanilla warning");
+                    button.ForceClick();
                     panel.GetNode<NTickbox>("DontShowAgain").ForceToggleTick();
                     panel.YesButton.ForceClick();
                     editBeforeResume?.Invoke(setup.Lobby);
@@ -293,6 +307,37 @@ public static partial class Checks
         await Start("OTHER", false);
         File.Delete(current);
         File.Delete(original);
+    }
+
+    private static async Task CheckSupersededScans(System.Collections.IDictionary cache)
+    {
+        // Hold the active scan after its first new file. Supersede it and a second scan waiting
+        // for the same lock, then check actual work rather than depending on thread timings.
+        var before = cache.Count;
+        using var paused = new ManualResetEventSlim();
+        using var queued = new ManualResetEventSlim();
+        using var stop = new ManualResetEventSlim();
+        var timeout = TimeSpan.FromSeconds(5);
+        var active = VanillaSeedHistory.Matches("UNSEEN", () =>
+        {
+            if (!Monitor.IsEntered(cache) || cache.Count == before) return false;
+            paused.Set();
+            return stop.Wait(timeout);
+        });
+        Assert(paused.Wait(timeout), "the first scan pauses with a populated cache");
+        var waiting = VanillaSeedHistory.Matches("UNSEEN", () =>
+        {
+            if (Monitor.IsEntered(cache)) return stop.IsSet;
+            queued.Set();
+            return false;
+        });
+        var ready = queued.Wait(timeout);
+        stop.Set();
+        await Task.WhenAll(active, waiting);
+        Assert(ready && !active.Result && !waiting.Result && cache.Count == before + 1,
+            "superseded active and queued scans leave all but the first file unread");
+        var canceled = VanillaSeedHistory.Matches("UNSEEN", () => true);
+        Assert(!await canceled && cache.Count == before + 1, "an already superseded lookup reads no histories");
     }
 
     private static async Task CheckSeededStartOptOut(UnlockState partial)
@@ -360,6 +405,13 @@ public static partial class Checks
             await game.ToSignal(game.GetTree(), SceneTree.SignalName.ProcessFrame);
             Assert(probe.Starts.Count == 0 && RunContent.Covers(lobby), "clearing the seed before deferred confirmation cannot mark or start the lobby");
             lobby.SetSeed("ACTI");
+            RightClick();
+            panel = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
+            panel.YesButton.ForceClick();
+            lobby.SetModifiers([ModelDb.Modifier<Flight>().ToMutable()]);
+            await game.ToSignal(game.GetTree(), SceneTree.SignalName.ProcessFrame);
+            Assert(probe.Starts.Count == 0 && RunContent.Covers(lobby), "editing modifiers invalidates deferred opt-out");
+            lobby.SetModifiers([]);
             RightClick();
             panel = ((Node)modal.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
             panel.YesButton.EmitSignal(NClickableControl.SignalName.Released, panel.YesButton);

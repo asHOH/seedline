@@ -167,11 +167,12 @@ internal static class ContentNoticePatch
 
     internal static bool Prefix(Control __instance, StartRunLobby ____lobby, MethodBase __originalMethod)
     {
-        if (!RunContent.Covers(____lobby))
-            return true;
-        if (NModalContainer.Instance!.OpenModal is { } modal && modal is not NAcceptTutorialsFtue)
+        var covered = RunContent.Covers(____lobby);
+        if (covered && NModalContainer.Instance!.OpenModal is { } modal && modal is not NAcceptTutorialsFtue)
             return false;
-        if (accepted.TryGetValue(____lobby, out _))
+        // A replacement Start also supersedes the lookup when it no longer needs a seed check.
+        if (__instance is NCustomRunScreen) SeededRunOptOut.CancelLookup();
+        if (!covered || accepted.TryGetValue(____lobby, out _))
             return true;
         if (__instance is NCustomRunScreen setup && ____lobby.Seed is { } seed &&
             SeededRunOptOut.CheckHistory(setup, ____lobby, seed, () =>
