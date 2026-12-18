@@ -6,7 +6,7 @@ Package and publish Seedline to GitHub and Steam Workshop. See [Development](dev
 
 1. Bump matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`; sync relevant translations.
 2. Review the net diff against the previous release tag for [comparison compatibility](history-comparison.md#partner-selection). If the update can change same-seed outcomes or how recorded rewards correspond across runs, add the new version to `comparisonBoundaries` in [RunComparisonData.cs](../src/Seedline/RunComparisonData.cs) with a brief reason. UI changes and extra history details alone need no boundary. Check the previous and new versions in [RunComparisonDataTests.cs](../tests/Seedline.Tests/RunComparisonDataTests.cs) and verify the expected warning behavior.
-3. Include only player-facing changes since the previous release in the notes. Write Chinese notes in `workshop/release-notes/<version>.zh-CN.txt`, translate as one plain-text bullet per change in `docs/releases/<version>.md`, and run `./scripts/generate-workshop-notes.ps1`.
+3. Write [release notes](#release-notes) in `workshop/release-notes/<version>.zh-CN.txt`. Translate each change into one plain-text bullet in `docs/releases/<version>.md`, preserving the Chinese order and level of detail. Run `./scripts/generate-workshop-notes.ps1`.
 4. Package with only release changes pending (runs `verify.ps1`; leave uncommitted for review; add `-RitsuLibDir '<package>'` when releasing with verified RitsuLib support):
 
 ```powershell
@@ -14,6 +14,14 @@ Package and publish Seedline to GitHub and Steam Workshop. See [Development](dev
 ```
 
 Keep `artifacts/Seedline-<version>.zip.build.json` local. It records the pre-commit revision, input and archive hashes, and verification output.
+
+### Release notes
+
+Use the [0.2.16 Chinese notes](../workshop/release-notes/0.2.16.zh-CN.txt) as a style reference. Summarize what changed for players since the last release, usually in one short sentence per change.
+
+- Lead with the main new features. Keep related changes together, such as replay and cross-profile comparison, or the HP chart improvements and the fix for shifting inventories.
+- Announce a new feature in familiar game terms and stop there. “复盘时可选择使用其他存档。” is enough. Leave options, instructions and edge cases to the README.
+- Summarize related visual tweaks in one line. For a bug fix, name the symptom players will recognize. Mention consequences players need to know, such as “恢复提示” clearing the saved replay choice.
 
 ## 2. Publish
 
