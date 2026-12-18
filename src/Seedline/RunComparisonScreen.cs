@@ -1523,6 +1523,11 @@ internal sealed partial class RunComparisonScreen
             var caption = BannerWord(replay, "Caption", replay.AccessibilityName, fontSize, cream);
             caption.Position = new(replay.Size.X - guideFromRight - caption.Size.X / 2, 0);
             AddRebootArt(replay.GetNode<TextureRect>("Image"), replay.Size.X - 34);
+            var profile = new ReplayProfileButton { Name = "ReplayProfile", Visible = false };
+            replay.AddChild(profile);
+            profile.Position = new(replay.Size.X - 128, (replay.Size.Y - profile.Size.Y) / 2);
+            profile.FocusNeighborLeft = replay.GetPath();
+            profile.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => RequestReplay(__instance, edit: true)));
 
             // Disabling the native banner slides it away. Let the hint take input while it stays on screen.
             var hint = new LockedReplayHint
@@ -1534,11 +1539,7 @@ internal sealed partial class RunComparisonScreen
             };
             replay.AddChild(hint);
             hint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-            replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
-            {
-                if (!catalogs.TryGetValue(__instance, out var catalog) || catalog.Selected == null) return;
-                MegaCrit.Sts2.Core.Helpers.TaskHelper.RunSafely(HistoryReplay.Start(catalog.Selected));
-            }));
+            replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => RequestReplay(__instance, edit: false)));
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
@@ -1576,12 +1577,15 @@ internal sealed partial class RunComparisonScreen
             var replay = __instance.GetNode<NConfirmButton>("ReplaySeedlineRun");
             replay.Visible = selected != null && HistoryReplay.CanReplay(selected.History);
             replay.SetEnabled(replay.Visible);
-            var blocked = replay.Visible && HistoryReplay.HasCurrentRun;
+            var catalog = catalogs.GetValue(__instance, _ => new());
+            catalog.Selected = selected;
+            var blocked = replay.Visible && RunManager.Instance.IsInProgress;
             replay.Modulate = blocked ? new Color(.6f, .6f, .6f) : Colors.White;
             replay.MouseFilter = blocked ? Control.MouseFilterEnum.Ignore : Control.MouseFilterEnum.Stop;
             replay.FocusMode = replay.Visible && !blocked ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
             replay.GetNode<LockedReplayHint>("LockedHint").Visible = blocked;
-            catalogs.GetValue(__instance, _ => new()).Selected = selected;
+            if (replay.Visible && !blocked) UpdateReplayProfile(replay, catalog.Profiles ??= new());
+            else UpdateReplayProfile(replay, null);
         }
     }
 }

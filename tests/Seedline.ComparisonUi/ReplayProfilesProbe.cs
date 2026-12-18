@@ -1,0 +1,222 @@
+using System.Text.Json.Nodes;
+using Godot;
+using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+using Seedline;
+
+public static partial class Probe
+{
+    private static NVerticalPopup ReplayChooser() =>
+        ((Node)NModalContainer.Instance!.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
+
+    private static async Task WaitForReplay(int profile)
+    {
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        while ((NMapScreen.Instance == null || RunManager.Instance.DebugOnlyGetState()?.CurrentRoom == null ||
+            NGame.Instance!.Transition.InTransition || HistoryReplay.Launching) && deadline.Elapsed.TotalSeconds < 35)
+            await Delay(.1);
+        var saves = SaveManager.Instance;
+        Check(saves.CurrentProfileId == profile && saves.LoadRunSave().SaveData?.IsCustomGame == true &&
+            NRun.Instance != null, $"Profile {profile} is active with its own Custom Run save");
+    }
+
+    private static async Task CheckReplayProfiles(bool manual)
+    {
+        var game = NGame.Instance!;
+        var saves = SaveManager.Instance;
+        saves.Progress.TotalPlaytime = 138865;
+        saves.SaveProgressFile();
+        async Task<NConfirmButton> History()
+        {
+            var history = game.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
+            await Delay(2);
+            return history.GetNode<NConfirmButton>("ReplaySeedlineRun");
+        }
+        var replay = await History();
+        replay.ForceClick();
+        await Delay(.6);
+        var panel = ReplayChooser();
+        Check(panel.YesButton.IsEnabled && !replay.GetNode<Control>("ReplayProfile").Visible,
+            "the first start offers the current profile without a saved destination");
+        if (manual)
+        {
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Choose where Play again should save replays from Profile 1.");
+            return;
+        }
+
+        await Screenshot("replay-choose");
+        async Task Pad(JoyButton button)
+        {
+            foreach (var down in new[] { true, false })
+            {
+                Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = down });
+                await Delay(.15);
+            }
+        }
+        Tree.Root.GrabFocus();
+        await Pad(JoyButton.DpadDown);
+        Check(panel.GetNode<Button>("Profile1").HasFocus(), "switching to controller focuses the selected profile");
+        await Pad(JoyButton.DpadDown);
+        Check(panel.GetNode<Button>("Profile2").HasFocus(), "D-pad navigation reaches a different profile");
+        await Pad(JoyButton.A);
+        Check(ReplayChooser() == panel && panel.GetNode<Button>("Profile2").HasFocus(),
+            "controller selection does not also confirm the replay");
+        await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadDown);
+        Check(panel.YesButton.HasFocus(), "the controller can reach Play again from the profile rows");
+        await Pad(JoyButton.B);
+        Check(NModalContainer.Instance!.OpenModal == null, "controller Back cancels without launching");
+        replay.GrabFocus();
+        await Pad(JoyButton.A);
+        panel = ReplayChooser();
+        Check(panel.GetNode<Button>("Profile1").HasFocus(), "opening with the controller focuses the selected row");
+        panel.NoButton.ForceClick();
+        Click(new(20, 20));
+        await Delay(.5);
+        Check(saves.CurrentProfileId == 1 && new ReplayProfiles() is { Default: null, Slots: [_, { Id: null }, { Id: null }] },
+            "cancel leaves the source active, with no preference or new profiles");
+        Click(replay.GetGlobalRect().GetCenter());
+        await Delay(.5);
+        panel = ReplayChooser();
+        Click(panel.GetNode<Button>("Profile2").GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        Check(saves.CurrentProfileId == 1 && new ReplayProfiles().Default == null, "selecting a slot does not switch or remember it");
+        await Screenshot("replay-empty");
+        Click(panel.YesButton.GetGlobalRect().GetCenter());
+        await WaitForReplay(2);
+        Check(new ReplayProfiles() is { Default: null, Slots: [{ Busy: false }, { Busy: true }, _] } &&
+            LiveMapComparison.ActivePartner?.HistoryId is { Profile: 1, StartTime: 1797362837 },
+            "the source is the live partner and the destination does not inherit the source's default");
+        await game.ReturnToMainMenu();
+        await ContinueSavedRun();
+        var (picker, ahead) = await OpenRouteSettings();
+        Check(LiveMapComparison.ActivePartner?.HistoryId is { Profile: 1, StartTime: 1797362837 } &&
+            picker.AccessibilityName.Contains(RunPickerRows.ProfileName(1)), "Continue recalls the selected history in Profile 1");
+        if (!ahead.IsTicked) ahead.ForceToggleTick();
+        await Screenshot("replay-continued", 5);
+        await game.ReturnToMainMenu();
+        while (game.Transition.InTransition) await Delay(.1);
+        var checkpoint = Directory.GetFiles(root, "current_run.save", SearchOption.AllDirectories).Single();
+        var saved = File.ReadAllText(checkpoint);
+        async Task ReturnToOrigin()
+        {
+            saves.SwitchProfileId(1);
+            saves.InitPrefsData();
+            saves.InitProgressData();
+            game.ReloadMainMenu();
+            await Delay(2.2);
+        }
+        await ReturnToOrigin();
+        replay = await History();
+        var icon = replay.GetNode<Control>("ReplayProfile");
+        Check(icon.IsVisibleInTree() && new ReplayProfiles().Default is { Number: 2, Busy: true },
+            "the original profile remembers the new slot, now busy");
+        Move(new(20, 20));
+        await Screenshot("replay-remembered");
+        Move(icon.GetGlobalRect().GetCenter());
+        await Screenshot("replay-destination");
+        Click(icon.GetGlobalRect().GetCenter());
+        await Delay(.6);
+        panel = ReplayChooser();
+        Check(!panel.GetNode<Button>("Profile1").Disabled && panel.GetNode<Button>("Profile2").Disabled &&
+            !panel.YesButton.IsEnabled, "the change control reopens the chooser without selecting a fallback");
+        await Screenshot("replay-change");
+        panel.NoButton.ForceClick();
+        await Delay(.5);
+        Click(replay.GetNode<Label>("Caption").GetGlobalRect().GetCenter());
+        await Delay(.6);
+        panel = ReplayChooser();
+        Check(!panel.YesButton.IsEnabled && panel.GetNode<Button>("Profile2").Disabled, "an unfinished default needs an explicit alternative");
+        Click(panel.GetNode<Button>("Profile1").GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Screenshot("replay-once");
+        panel.YesButton.ForceClick();
+        await WaitForReplay(1);
+        Check(new ReplayProfiles().Default?.Number == 2 && File.ReadAllText(checkpoint) == saved,
+            "a one-time alternative preserves the saved preference and the unfinished run");
+        await game.ReturnToMainMenu();
+        while (game.Transition.InTransition) await Delay(.1);
+        // Simulate the end of the disposable destination's run.
+        File.Delete(checkpoint);
+        File.Delete(checkpoint + ".backup");
+        replay = await History();
+        var progress = Path.Combine(Path.GetDirectoryName(checkpoint)!, "progress.save");
+        var before = File.ReadAllText(progress);
+        var profiles = new ReplayProfiles();
+        var choice = new ReplayProfiles.Choice(profiles.Origin, profiles.Default!, false);
+        var source = RunComparisonScreen.LocalHistories().First();
+        var originalProgress = saves.Progress;
+        var replacement = JsonNode.Parse(before)!;
+        replacement["unique_id"] = "NEWUSER";
+        File.WriteAllText(progress, replacement.ToJsonString());
+        replay.ForceClick();
+        await Delay(.6);
+        panel = ReplayChooser();
+        Check(panel.GetNode<Button>("Profile1").Disabled && !panel.GetNode<Button>("Profile2").Disabled &&
+            !panel.YesButton.IsEnabled && !replay.GetNode<Control>("ReplayProfile").Visible,
+            "a reused destination slot prompts again without silently switching");
+        await Screenshot("replay-replaced");
+        panel.NoButton.ForceClick();
+        await Delay(.5);
+        // Bypass the UI recheck to exercise a replacement during native activation.
+        var rejected = false;
+        try { choice.Activate(source); }
+        catch (InvalidOperationException) { rejected = true; }
+        Check(rejected && saves.CurrentProfileId == 1 && saves.Progress == originalProgress &&
+            saves.HasRunSave && !File.Exists(checkpoint), "failed activation restores the source and its progress");
+        replacement["character_stats"] = new JsonArray((JsonNode?)null);
+        var damaged = replacement.ToJsonString();
+        File.WriteAllText(progress, damaged);
+        replay.ForceClick();
+        await Delay(.5);
+        panel = ReplayChooser();
+        Check(panel.GetNode<Button>("Profile2").Disabled && File.ReadAllText(progress) == damaged &&
+            saves.CurrentProfileId == 1, "unloadable progress cannot be selected or rewritten by opening the chooser");
+        await Screenshot("replay-unavailable");
+        panel.NoButton.ForceClick();
+        await Delay(.5);
+        File.WriteAllText(progress, before);
+        File.WriteAllText(checkpoint, saved);
+        game.MainMenu!.SubmenuStack.Pop();
+        await Delay(.5);
+        replay = await History();
+        await Pad(JoyButton.DpadDown);
+        replay.GrabFocus();
+        await Pad(JoyButton.DpadRight);
+        Check(replay.GetNode<Control>("ReplayProfile").HasFocus(), "Right reaches the profile icon from Play again");
+        await Pad(JoyButton.A);
+        await Delay(.6);
+        panel = ReplayChooser();
+        Check(panel.GetNode<Button>("Profile3").HasFocus(), "editing a busy default focuses the first available alternative");
+        await Pad(JoyButton.A);
+        await Screenshot("replay-new-default");
+        await Pad(JoyButton.DpadDown);
+        Check(panel.YesButton.HasFocus(), "controller selection enables confirmation");
+        await Pad(JoyButton.A);
+        await WaitForReplay(3);
+        await game.ReturnToMainMenu();
+        while (game.Transition.InTransition) await Delay(.1);
+        game.MainMenu!.RefreshButtons();
+        game.MainMenu.AbandonRun();
+        Check(saves.GetAllRunHistoryNames().Count == 1 && !saves.HasRunSave,
+            "the replay writes its history to the new destination");
+        await ReturnToOrigin();
+        Check(new ReplayProfiles().Default is { Number: 3, Busy: false } && saves.GetAllRunHistoryNames().Count == 2,
+            "changing through the icon saves a new default and leaves the source history alone");
+        replay = await History();
+        Click(new(20, 20));
+        Move(new(20, 20));
+        await Screenshot("replay-ready");
+        Click(replay.GetNode<Label>("Caption").GetGlobalRect().GetCenter());
+        await WaitForReplay(3);
+        Check(NModalContainer.Instance!.OpenModal == null && new ReplayProfiles().Slots[0].Busy &&
+            File.ReadAllText(checkpoint) == saved,
+            "one click launches the new default despite unfinished runs on both other profiles");
+        Write("passed");
+        Tree.Quit();
+    }
+}

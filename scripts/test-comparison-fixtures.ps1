@@ -1,7 +1,8 @@
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
 $repo = Split-Path -Parent $PSScriptRoot
-foreach ($scenario in 'standard','observations','fight-ordinals','replay-entry','live-partner-resume','cross-profile','compass-ordinals',
+foreach ($scenario in 'standard','observations','fight-ordinals','replay-entry','replay-profiles','run-end-floor-one',
+    'live-partner-resume','cross-profile','compass-ordinals',
     'hp-trend','reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals',
     'dish-ordinals','potion-grants','potion-cards','entry-inventory','counter-pair','act-map') {
     $fixture = Get-ComparisonFixture $scenario

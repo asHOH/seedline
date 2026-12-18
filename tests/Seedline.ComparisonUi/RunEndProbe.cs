@@ -15,7 +15,7 @@ public static partial class Probe
     {
         SaveManager.Instance.SetFtuesEnabled(false);
         // Older than the other matching history, so normal history auto-pairing would choose wrong.
-        var partner = SaveManager.Instance.LoadRunHistory("1796503033.run").SaveData!;
+        var partner = SaveManager.Instance.LoadRunHistory("1797361345.run").SaveData!;
         SaveManager.Instance.Progress.WongoPoints = 1968;
         await HistoryReplay.Start(new(partner));
         if (scenario == "run-end-disabled")
@@ -127,6 +127,8 @@ public static partial class Probe
             Click(replay.GetGlobalRect().GetCenter());
         }
         else replay.ForceClick();
+        await Delay(.4);
+        ReplayChooser().YesButton.ForceClick();
 
         var timeout = System.Diagnostics.Stopwatch.StartNew();
         while ((NMapScreen.Instance == null || RunManager.Instance.DebugOnlyGetState()?.CurrentRoom == null ||
@@ -161,7 +163,7 @@ public static partial class Probe
         foreach (var i in new[] { 0, 1 })
         {
             picker.Choose(i);
-            Check(LiveMapComparison.ActivePartner?.HistoryId.File.Name is "1796503033.run" or "1796503236.run",
+            Check(LiveMapComparison.ActivePartner?.HistoryId.File.Name is "1797361345.run" or "1797362837.run",
                 "only eligible histories can be selected as live partners");
         }
         Write("passed");
@@ -176,7 +178,7 @@ public static partial class Probe
         var screen = history.GetNode<Control>("SeedlineComparison");
         await WaitForComparison(screen);
         var right = (RunPicker)screen.FindChild("RightRun", true, false)!;
-        var older = SaveManager.Instance.LoadRunHistory("1796503033.run").SaveData!;
+        var older = SaveManager.Instance.LoadRunHistory("1797361345.run").SaveData!;
         Check(right.Text == RunComparisonScreen.FormatDate(older), "auto-pair skips the newest floor-1 match");
         foreach (var picker in Descendants(screen).OfType<RunPicker>())
         {

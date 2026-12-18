@@ -3,7 +3,9 @@ function Get-ComparisonFixture([string]$Scenario) {
     $legacy = 'v0.114.0/a7b9a9c0'
     $current = 'v0.115.0/5b7e59a8'
     $build, $set = switch ($Scenario) {
-        { $_ -in 'replay-entry','blocked-replay','active-replay','fight-ordinals','event-ordinals',
+        # Game-over histories must be eligible partners for runs recorded on the running build.
+        { $_ -like 'run-end-*' } { $current, 'inspection'; break }
+        { $_ -in 'replay-entry','blocked-replay','active-replay','replay-profiles','fight-ordinals','event-ordinals',
             'unknown-ordinals','potion-effects','potion-checks','cross-profile','live-partner-resume' } { $current, 'inspection'; break }
         { $_ -in 'candy-gem','reward-ordinals','ancient-cards' } { $current, 'candy-gem'; break }
         { $_ -in 'potion-grants','potion-cards' } { $current, $_; break }

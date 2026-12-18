@@ -5,7 +5,6 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
-using MegaCrit.Sts2.Core.Saves.Migrations;
 
 namespace Seedline;
 
@@ -54,17 +53,13 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
     {
         var active = new Reader(saves.GetAllRunHistoryNames,
             name => saves.LoadRunHistory(name) is { Success: true } result ? result.SaveData : null);
-        if (AccessTools.Field(typeof(SaveManager), "_saveStore")?.GetValue(saves) is not ISaveStore store)
-            return new(active);
-
-        var readOnly = new HistoryReadStore(store);
-        var migrations = new MigrationManager(readOnly);
+        if (ProfileReadStore.For(saves) is not { } readOnly) return new(active);
         var others = new Dictionary<int, Reader>();
         for (int profile = 1; profile <= ProfileSaveManager.maxProfileCount; profile++)
         {
             if (profile == saves.CurrentProfileId) continue;
             var directory = RunHistorySaveManager.GetHistoryPath(profile);
-            var manager = new RunHistorySaveManager(profile, readOnly, migrations);
+            var manager = new RunHistorySaveManager(profile, readOnly, readOnly.Migrations);
             others.Add(profile, new Reader(
                 () => readOnly.DirectoryExists(directory) ? manager.LoadAllRunHistoryNames() : [],
                 name => manager.LoadHistory(name) is { Success: true } result ? result.SaveData : null));

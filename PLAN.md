@@ -4,6 +4,7 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 ## Next
 
+- [x] Remember a [Play again destination](docs/history-comparison.md#play-again) for each profile. Keep repeat starts to one click and offer a one-time alternative when the destination has an unfinished run.
 - [ ] Review which same-room reward differences still need explanation once ordinals are visible. Explain causes supported by existing histories, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
 - [ ] Jump to the first or next difference in routes, decisions or rewards.
 - [ ] Export individual runs and import them as read-only histories, separate from personal history and statistics. Support comparison and replay with the imported route on the live map.

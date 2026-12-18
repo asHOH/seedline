@@ -19,7 +19,10 @@ internal sealed class RunPickerRows
 
     internal static string? ModeLabel(GameMode mode) => mode == GameMode.Dread ? NoticeText.ComparisonLabel("PickerDread", "Dread") : null;
 
-    private static string ProfileName(int profile) => NoticeText.Comparison("Profile {0}", profile);
+    internal static string ProfileName(int profile) => NoticeText.Comparison("Profile {0}", profile);
+
+    internal static Texture2D ProfileIcon(int profile) =>
+        GD.Load<Texture2D>(ImageHelper.GetImagePath($"ui/profile/profile_icon_{profile}.png"));
 
     internal static string AccessibleName(string name, SavedRun run)
     {
@@ -31,7 +34,7 @@ internal sealed class RunPickerRows
     {
         var profile = run.HistoryId.Profile;
         if (profile == 0) return;
-        var badge = Icon(GD.Load<Texture2D>(ImageHelper.GetImagePath($"ui/profile/profile_icon_{profile}.png")), ProfileName(profile));
+        var badge = Icon(ProfileIcon(profile), ProfileName(profile));
         badge.Name = "ProfileBadge";
         badge.MouseFilter = Control.MouseFilterEnum.Ignore;
         row.AddChild(badge);

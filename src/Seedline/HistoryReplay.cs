@@ -39,16 +39,15 @@ internal static class HistoryReplay
         !RunComparisonData.BuildFromRecords(RunHistoryLabels.ComparisonRecords(h))
             .ConflictsWith(new(ModEntry.GameBuild, true, false));
 
-    internal static bool HasCurrentRun => RunManager.Instance.IsInProgress || SaveManager.Instance.HasRunSave;
-
-    internal static async Task Start(RunComparisonScreen.SavedRun source)
+    internal static async Task Start(RunComparisonScreen.SavedRun source, ReplayProfiles.Choice? choice = null)
     {
-        if (Launching || HasCurrentRun) return;
+        if (Launching || RunManager.Instance.IsInProgress || (choice == null && SaveManager.Instance.HasRunSave)) return;
         var h = source.History;
         Launching = true;
         var game = NGame.Instance!;
         try
         {
+            if (choice != null) source = choice.Activate(source);
             var player = Player.CreateForNewRun(ModelDb.GetById<CharacterModel>(h.Players[0].Character), SaveManager.Instance.GenerateUnlockStateFromProgress(), 1);
             MarkSeeded(player);
             var acts = h.Acts.Select(ModelDb.GetById<ActModel>).ToList();
@@ -57,6 +56,7 @@ internal static class HistoryReplay
             SfxCmd.Play(player.Character.CharacterTransitionSfx);
             await game.Transition.FadeOut(.8f, player.Character.CharacterSelectTransitionPath);
             var run = await game.StartNewSingleplayerRun(player, true, acts, modifiers, h.Seed, h.GameMode, isCustomGame: true, h.Ascension);
+            choice?.RememberAfterStart();
             if (RunComparisonScreen.CanCompare(h)) LiveMapComparison.SelectReplay(run, source);
         }
         catch (Exception error)

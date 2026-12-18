@@ -1,11 +1,22 @@
+using System.Runtime.CompilerServices;
+using HarmonyLib;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Migrations;
 
 namespace Seedline;
 
-// Native migration can recover older histories and fall back to .backup. Keep any
-// repair side effects out of profiles the player has only opened for comparison.
-internal sealed class HistoryReadStore(ISaveStore store) : ISaveStore
+// Native migration can recover older saves and fall back to .backup. Looking at
+// a different profile must not create directories, rename saves or write repairs.
+internal sealed class ProfileReadStore(ISaveStore store) : ISaveStore
 {
+    private static readonly ConditionalWeakTable<ISaveStore, ProfileReadStore> readers = new();
+    internal static ProfileReadStore? For(SaveManager saves) =>
+        AccessTools.Field(typeof(SaveManager), "_saveStore")?.GetValue(saves) is ISaveStore store
+            ? readers.GetValue(store, s => new(s)) : null;
+
+    private MigrationManager? migrations;
+    internal MigrationManager Migrations => migrations ??= new(this);
+
     public bool FileExists(string path) => store.FileExists(path);
     public bool DirectoryExists(string path) => store.DirectoryExists(path);
     public string[] GetFilesInDirectory(string directoryPath) => store.GetFilesInDirectory(directoryPath);

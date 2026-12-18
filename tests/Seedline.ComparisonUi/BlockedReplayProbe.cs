@@ -10,6 +10,7 @@ using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
 using MegaCrit.Sts2.Core.Unlocks;
 using Seedline;
 
@@ -38,6 +39,59 @@ public static partial class Probe
             File.WriteAllText(Path.Combine(root, "inspection.ready"), "In-run History with blocked Play again focused.");
             return;
         }
+        bool AtRest() => replay.Scale.IsEqualApprox(Vector2.One) && replay.GetNode<Control>("Outline").Modulate.A == 0 &&
+            replay.GetNode<Control>("Image").Modulate.IsEqualApprox(Colors.White);
+        bool HasTip() => Descendants(game.HoverTipsContainer!).OfType<NHoverTipSet>()
+            .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion())
+            .SelectMany(Descendants).OfType<RichTextLabel>()
+            .Any(label => label.GetParsedText() == NoticeText.Comparison("Finish your current run before playing again."));
+
+        async Task Press(Func<bool, InputEvent> input)
+        {
+            foreach (var down in new[] { true, false })
+            {
+                Input.ParseInputEvent(input(down));
+                await Delay(.12);
+            }
+        }
+        Tree.Root.GrabFocus();
+        Move(new(20, 20));
+        SaveManager.Instance.PrefsSave.KeyboardMode = true;
+        foreach (var controller in new[] { false, true })
+        {
+            InputEvent Down(bool pressed) => controller
+                ? new InputEventJoypadButton { ButtonIndex = JoyButton.DpadDown, Pressed = pressed }
+                : new InputEventKey { Keycode = Key.Down, PhysicalKeycode = Key.Down, Pressed = pressed };
+            await Press(Down); // The first direction switches input mode and selects the game's default control.
+            inspect.GrabFocus();
+            await Press(Down);
+            Check(hint.HasFocus(), $"{(controller ? "D-pad" : "Keyboard")} Down from Inspect focuses the lock hint (focus={Tree.Root.GuiGetFocusOwner()?.Name})");
+            Check(HasTip(), "focused replay shows the lock reason");
+            Check(AtRest(), $"focused replay stays at rest (scale={replay.Scale}, outline={replay.GetNode<Control>("Outline").Modulate}, image={replay.GetNode<Control>("Image").Modulate})");
+        }
+        using var audio = new ReplayAudioProbe(SaveUtil.CharacterOrDeprecated(sample.Players[0].Character));
+        foreach (var down in new[] { true, false })
+            Tree.Root.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
+        inspect.GrabFocus();
+        await Delay(.2);
+        Check(!HasTip(), "leaving blocked replay dismisses its native tip");
+        Click(new(20, 20)); // Switch back from directional navigation before testing mouse hover alone.
+        var point = replay.GetGlobalRect().GetCenter();
+        Move(point);
+        await Delay(.2);
+        Check(HasTip(), $"hovering a locked replay shows the lock reason (hover={PointerViewport.GuiGetHoveredControl()?.GetPath()}, hint={hint.GetGlobalRect()}, point={point})");
+        Check(AtRest(), "hovering a locked replay leaves its size, outline and image unchanged");
+        foreach (var down in new[] { true, false })
+        {
+            PointerViewport.PushInput(new InputEventMouseButton { Position = point, GlobalPosition = point,
+                ButtonIndex = MouseButton.Left, Pressed = down }, true);
+            await Delay(.15);
+            Check(AtRest(), $"locked replay has no {(down ? "press" : "release")} animation");
+        }
+        await Delay(1.2);
+        Check(history.IsVisibleInTree() && NRun.Instance != null && !SaveManager.Instance.HasRunSave && HasTip(),
+            "mouse hover shows the same reason and neither Select nor click starts a replay");
+        audio.CheckBlocked();
         await Screenshot("active-replay");
 
         // The second history deserializes, but vanilla cannot display a run with no players.
@@ -83,67 +137,56 @@ public static partial class Probe
         await Delay(2);
         var inspect = history.GetNode<NConfirmButton>("CompareSeedlineRuns");
         var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
-        var hint = replay.GetNode<Control>("LockedHint");
-        bool AtRest() => replay.Scale.IsEqualApprox(Vector2.One) && replay.GetNode<Control>("Outline").Modulate.A == 0 &&
-            replay.GetNode<Control>("Image").Modulate.IsEqualApprox(Colors.White);
+        Check(inspect.IsEnabled && replay.IsEnabled && !replay.GetNode<Control>("LockedHint").Visible,
+            "a saved run blocks only its own profile");
+        replay.ForceClick();
+        await Delay(.6);
+        var panel = ReplayChooser();
+        Check(panel.GetNode<Button>("Profile1").Disabled && !panel.GetNode<Button>("Profile2").Disabled &&
+            !panel.YesButton.IsEnabled, "the occupied source is disabled and no other profile is chosen automatically");
         if (manual)
         {
-            hint.GrabFocus(); // Control focus within the scene, not OS window focus.
-            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Run History with blocked Play again focused.");
+            File.WriteAllText(Path.Combine(root, "inspection.ready"), "Choose another profile while Profile 1 has a save.");
             return;
         }
-        bool HasTip() => Descendants(game.HoverTipsContainer!).OfType<NHoverTipSet>()
-            .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion())
-            .SelectMany(Descendants).OfType<RichTextLabel>()
-            .Any(label => label.GetParsedText() == NoticeText.Comparison("Finish your current run before playing again."));
 
-        async Task Press(Func<bool, InputEvent> input)
-        {
-            foreach (var down in new[] { true, false })
-            {
-                Input.ParseInputEvent(input(down));
-                await Delay(.12);
-            }
-        }
-        Tree.Root.GrabFocus();
-        Move(new(20, 20));
-        SaveManager.Instance.PrefsSave.KeyboardMode = true;
-        foreach (var controller in new[] { false, true })
-        {
-            InputEvent Down(bool pressed) => controller
-                ? new InputEventJoypadButton { ButtonIndex = JoyButton.DpadDown, Pressed = pressed }
-                : new InputEventKey { Keycode = Key.Down, PhysicalKeycode = Key.Down, Pressed = pressed };
-            await Press(Down); // The first direction switches input mode and selects the game's default control.
-            inspect.GrabFocus();
-            await Press(Down);
-            Check(hint.HasFocus(), $"{(controller ? "D-pad" : "Keyboard")} Down from Inspect focuses the lock hint (focus={Tree.Root.GuiGetFocusOwner()?.Name})");
-            Check(HasTip(), "focused replay shows the lock reason");
-            Check(AtRest(), $"focused replay stays at rest (scale={replay.Scale}, outline={replay.GetNode<Control>("Outline").Modulate}, image={replay.GetNode<Control>("Image").Modulate})");
-        }
-        using var audio = new ReplayAudioProbe(SaveUtil.CharacterOrDeprecated(source.History.Players[0].Character));
-        foreach (var down in new[] { true, false })
-            Tree.Root.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
-        inspect.GrabFocus();
-        await Delay(.2);
-        Check(!HasTip(), "leaving blocked replay dismisses its native tip");
-        Click(new(20, 20)); // Switch back from directional navigation before testing mouse hover alone.
-        var point = replay.GetGlobalRect().GetCenter();
-        Move(point);
-        await Delay(.2);
-        Check(HasTip(), $"hovering a locked replay shows the lock reason (hover={PointerViewport.GuiGetHoveredControl()?.GetPath()}, hint={hint.GetGlobalRect()}, point={point})");
-        Check(AtRest(), "hovering a locked replay leaves its size, outline and image unchanged");
-        foreach (var down in new[] { true, false })
-        {
-            PointerViewport.PushInput(new InputEventMouseButton { Position = point, GlobalPosition = point,
-                ButtonIndex = MouseButton.Left, Pressed = down }, true);
-            await Delay(.15);
-            Check(AtRest(), $"locked replay has no {(down ? "press" : "release")} animation");
-        }
-        await Delay(1.2);
-        Check(history.IsVisibleInTree() && NRun.Instance == null && SaveManager.Instance.HasRunSave && HasTip(),
-            "mouse hover shows the same reason and neither Select nor click starts a replay");
-        audio.CheckBlocked();
         await Screenshot("blocked-replay");
+        var original = Directory.GetFiles(root, "current_run.save", SearchOption.AllDirectories).Single();
+        var saved = File.ReadAllText(original);
+        string FillSlot(int number, string name)
+        {
+            var dir = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
+            var path = Path.Combine(dir, RunSaveManager.GetRunSavePath(number, name));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, saved);
+            return path;
+        }
+        using (var audio = new ReplayAudioProbe(SaveUtil.CharacterOrDeprecated(source.History.Players[0].Character)))
+        {
+            Click(panel.GetNode<Button>("Profile2").GetGlobalRect().GetCenter());
+            var backup = FillSlot(2, "current_run.save.backup");
+            var occupied = FillSlot(3, "current_run.save");
+            panel.YesButton.ForceClick();
+            await Delay(.6);
+            panel = ReplayChooser();
+            Check(!panel.YesButton.IsEnabled && Enumerable.Range(1, 3).All(i => panel.GetNode<Button>($"Profile{i}").Disabled) &&
+                File.ReadAllText(backup) == saved, "confirmation rechecks all slots, including backup-only runs");
+            await Screenshot("replay-all-busy");
+            panel.NoButton.ForceClick();
+            await Delay(.5);
+            Check(new ReplayProfiles().Default == null && SaveManager.Instance.CurrentProfileId == 1,
+                "canceling with no available slots changes nothing");
+            audio.CheckBlocked();
+            File.Delete(backup);
+            File.Delete(occupied);
+        }
+        replay.ForceClick();
+        await Delay(.5);
+        panel = ReplayChooser();
+        Click(panel.GetNode<Button>("Profile2").GetGlobalRect().GetCenter());
+        panel.YesButton.ForceClick();
+        await WaitForReplay(2);
+        Check(File.ReadAllText(original) == saved, "replaying elsewhere preserves the unfinished source run byte for byte");
         Write("passed");
         Tree.Quit();
     }

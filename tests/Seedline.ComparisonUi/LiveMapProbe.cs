@@ -217,6 +217,8 @@ public static partial class Probe
         using (var audio = new ReplayAudioProbe(ModelDb.GetById<CharacterModel>(history.Players[0].Character)))
         {
             Click(artPoint);
+            await Delay(.4);
+            ReplayChooser().YesButton.ForceClick();
             var deadline = System.Diagnostics.Stopwatch.StartNew();
             while (NMapScreen.Instance?.HasNode("LiveMapComparison") != true && deadline.Elapsed.TotalSeconds < 45)
                 await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);

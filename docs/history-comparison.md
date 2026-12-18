@@ -18,9 +18,17 @@ Select a floor or pin the rooms you want to compare, then choose **Export diagno
 - **Seedline versions** — Check all versions recorded across both runs, including reloads. Different versions warn without blocking comparison if an update could change same-seed outcomes or how rewards match. Different versions also warn if any predates 0.2.0, is newer than the installed release or is unrecognized.
 - **Dates:** Show years on runs from a prior year ≥11 months ago (consistent format across selected dates and within each dropdown).
 
+## Play again
+
+Start a fresh Custom Run with the original seed, character, acts, mode, Ascension and modifiers. The profile you choose gets the save, run history and some statistics. Replays leave win streaks and Ascension progress unchanged.
+
+- **First replay** — Choose the current profile, another profile or an empty slot. The game switches only when you confirm and leaves that profile active for **Continue**. Canceling changes nothing.
+- **Later replays** — Each profile remembers its own destination. Select **Play again** to use it or the profile icon to change it. If either profile was deleted or replaced, Seedline asks again.
+- **Unfinished runs** — A single-player save blocks only its own profile. If your usual destination has a save, choose another profile just this once or cancel. Your default stays the same. While playing a run, you can inspect history but cannot start a replay.
+
 ## Live map comparison
 
-- **Play again:** Starts a fresh run with the history's seed, character, acts, mode, Ascension, and modifiers (vanilla Custom Run rules; requires no active run or single-player save) with that history as **Partner**, even if older than 10 runs. Floor-1 replays start with **Compare** off.
+- **Play again** — The original run starts as **Partner** even across profiles or outside the most recent 10 runs. **Continue** on the same device restores it while the history remains available. Floor-1 replays start with **Compare** off.
 - **Auto-Anthonyology 0.3.190:** Compare runs with the same balance adjustment setting, even if the adjusted cards differ. **Play again** uses the recorded balance switch and starts a fresh card pool. Enable Auto-Anthonyology to replay a run with balance adjustments. Match the other mod settings yourself.
 - **Compare toggle** — For manual seeds or floor-1 replays, pick a matching partner from the 10 most recent runs across all profiles combined. Toggling off/on and continuing on the same device preserve your chosen partner and route settings. At victory/defeat (past floor 1) with **Compare** on, offer **Compare** beside return.
 - **Node matching:** Partner visits show **green** when both runs finished the node with matching encounters, offers, decisions, and net changes to HP, max HP, gold, and potion belt (starting totals, timing, turn count, intermediate HP swings, and unchosen Lasting Candy need not match; potion use/discard counts; regular shops compare visit ordinal, purchases, prices paid, and removals, not unbought stock); otherwise **blue**.

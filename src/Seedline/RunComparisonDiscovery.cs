@@ -11,6 +11,7 @@ internal sealed partial class RunComparisonScreen
     private sealed class Catalog
     {
         internal SavedRun? Selected;
+        internal ReplayProfiles? Profiles;
         internal readonly List<SavedRun> Runs = [];
         private readonly Dictionary<(SavedRun Left, SavedRun? Right, int? FloorA, int? FloorB), RunComparisonInventory.View> inventories = [];
 
