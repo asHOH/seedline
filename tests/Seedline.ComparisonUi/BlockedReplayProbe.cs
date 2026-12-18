@@ -9,6 +9,7 @@ using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
 using MegaCrit.Sts2.Core.Unlocks;
@@ -205,6 +206,11 @@ public static partial class Probe
             File.Delete(backup);
             File.Delete(occupied);
         }
+        await CheckReplayRecovery(source, history, original, saved);
+        var stack = game.MainMenu!.SubmenuStack;
+        history = stack.Peek() as NRunHistory ?? stack.PushSubmenuType<NRunHistory>();
+        await Delay(2);
+        replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
         replay.ForceClick();
         await Delay(.5);
         panel = ReplayChooser();
@@ -214,5 +220,69 @@ public static partial class Probe
         Check(File.ReadAllText(original) == saved, "replaying elsewhere preserves the unfinished source run byte for byte");
         Write("passed");
         Tree.Quit();
+    }
+
+    private static async Task CheckReplayRecovery(RunComparisonScreen.SavedRun source, NRunHistory history, string original, string saved)
+    {
+        var game = NGame.Instance!;
+        var saves = SaveManager.Instance;
+        var progress = saves.Progress;
+        saves.PrefsSave.KeyboardMode = true;
+        saves.SavePrefsFile();
+        var profiles = new ReplayProfiles();
+        var choice = new ReplayProfiles.Choice(profiles.Origin, profiles.Slots[1], ReplayProfiles.PreferenceChange.Remember);
+        var modal = NModalContainer.Instance!;
+        async Task DismissError()
+        {
+            Check(modal.OpenModal is NErrorPopup && !HistoryReplay.Launching && !RunManager.Instance.IsInProgress &&
+                saves.CurrentProfileId == 1 && saves.Progress == progress && saves.PrefsSave.KeyboardMode &&
+                File.ReadAllText(original) == saved && new ReplayProfiles().Default == null,
+                "the error leaves the original profile, progress, preferences and unfinished run intact");
+            modal.Clear();
+            await Delay(.3);
+        }
+
+        var broken = JsonNode.Parse(JsonSerializationUtility.ToJson(source.History))!;
+        broken["modifiers"] = JsonNode.Parse("""[{"id":"MODIFIER.CHARACTER_CARDS","props":{"ints":[{"name":"CharacterModel","value":1}]}}]""");
+        var damaged = JsonSerializationUtility.FromJson<RunHistory>(broken.ToJsonString()).SaveData!;
+        Check(HistoryReplay.CanReplay(damaged), "a displayable history can have invalid modifier properties");
+        var switches = new List<int>();
+        saves.ProfileIdChanged += switches.Add;
+        try { await HistoryReplay.Start(new(damaged), choice); }
+        finally { saves.ProfileIdChanged -= switches.Add; }
+        Check(switches.Count == 0 && history.IsVisibleInTree(), "invalid modifiers fail before switching away from History");
+        await DismissError();
+
+        var account = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
+        var run = Path.Combine(account, RunSaveManager.GetRunSavePath(2, "current_run.save"));
+        var backup = run + ".backup";
+        void Occupy(int profile)
+        {
+            if (profile == 2) File.WriteAllText(backup, saved);
+        }
+        saves.ProfileIdChanged += Occupy;
+        try { await HistoryReplay.Start(source, choice); }
+        finally { saves.ProfileIdChanged -= Occupy; }
+        Check(File.ReadAllText(backup) == saved && !File.Exists(run) && history.IsVisibleInTree() &&
+            !File.Exists(Path.Combine(account, PrefsSaveManager.GetPrefsPath(2))) &&
+            !File.Exists(Path.Combine(account, ProgressSaveManager.GetProgressPathForProfile(2))),
+            "a backup appearing during activation blocks initialization of the destination");
+        File.Delete(backup);
+        await DismissError();
+
+        // Native Launch runs after loading the run assets but before replacing the menu scene.
+        var interrupted = false;
+        void Interrupt(RunState _)
+        {
+            interrupted = saves.CurrentProfileId == 2;
+            throw new InvalidOperationException("Interrupted replay launch");
+        }
+        RunManager.Instance.RunStarted += Interrupt;
+        try { await HistoryReplay.Start(source, choice); }
+        finally { RunManager.Instance.RunStarted -= Interrupt; }
+        for (int i = 0; i < 100 && game.Transition.InTransition; i++) await Delay(.1);
+        Check(interrupted && game.MainMenu != null && !game.Transition.InTransition && !File.Exists(run),
+            "interrupted launch returns to a usable menu before retrying");
+        await DismissError();
     }
 }

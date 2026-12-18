@@ -88,26 +88,16 @@ internal sealed class ReplayProfiles
             var saves = SaveManager.Instance;
             // Personal history names are relative to the active profile. Pin the original before switching.
             var original = new RunComparisonScreen.SavedRun(source.History, source.HistoryId.File with { Profile = Origin.Number });
-            var previous = saves.Progress;
-            try
-            {
-                saves.SwitchProfileId(Destination.Number);
-                var prefs = saves.InitPrefsData();
-                var progress = saves.InitProgressData();
-                if ((!Usable(prefs.Status) && prefs.Status != ReadSaveStatus.FileNotFound) ||
-                    (!Usable(progress.Status) && progress.Status != ReadSaveStatus.FileNotFound) ||
-                    (Destination.Id != null && saves.Progress.UniqueId != Destination.Id) || saves.HasRunSave)
-                    throw new InvalidOperationException("The selected replay profile could not be loaded.");
-                return original;
-            }
-            catch
-            {
-                // The native error popup leaves the current menu open. Keep it bound to its own saves.
-                saves.SwitchProfileId(Origin.Number);
-                saves.Progress = previous;
-                saves.InitPrefsData();
-                throw;
-            }
+            saves.SwitchProfileId(Destination.Number);
+            // Both initializers can write defaults. Reject a newly occupied slot before either runs.
+            if (saves.HasRunSave) throw new InvalidOperationException("The selected replay profile has an unfinished run.");
+            var prefs = saves.InitPrefsData();
+            var progress = saves.InitProgressData();
+            if ((!Usable(prefs.Status) && prefs.Status != ReadSaveStatus.FileNotFound) ||
+                (!Usable(progress.Status) && progress.Status != ReadSaveStatus.FileNotFound) ||
+                (Destination.Id != null && saves.Progress.UniqueId != Destination.Id) || saves.HasRunSave)
+                throw new InvalidOperationException("The selected replay profile could not be loaded.");
+            return original;
         }
 
         internal void ApplyPreferenceAfterStart()

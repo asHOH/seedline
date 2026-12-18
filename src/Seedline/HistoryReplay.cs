@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes;
@@ -41,17 +42,25 @@ internal static class HistoryReplay
 
     internal static async Task Start(RunComparisonScreen.SavedRun source, ReplayProfiles.Choice? choice = null)
     {
-        if (Launching || RunManager.Instance.IsInProgress || (choice == null && SaveManager.Instance.HasRunSave)) return;
+        var saves = SaveManager.Instance;
+        if (Launching || RunManager.Instance.IsInProgress || (choice == null && saves.HasRunSave)) return;
         var h = source.History;
-        Launching = true;
         var game = NGame.Instance!;
+        var menu = game.MainMenu;
+        var origin = saves.CurrentProfileId;
+        var progress = saves.Progress;
+        var transitioning = false;
+        Launching = true;
         try
         {
-            if (choice != null) source = choice.Activate(source);
-            var player = Player.CreateForNewRun(ModelDb.GetById<CharacterModel>(h.Players[0].Character), SaveManager.Instance.GenerateUnlockStateFromProgress(), 1);
-            MarkSeeded(player);
+            // Deserializing modifier properties can still fail on a displayable history.
+            var character = ModelDb.GetById<CharacterModel>(h.Players[0].Character);
             var acts = h.Acts.Select(ModelDb.GetById<ActModel>).ToList();
             var modifiers = RunModifiers.Settings(h.Modifiers).Select(ModifierModel.FromSerializable).ToList();
+            if (choice != null) source = choice.Activate(source);
+            var player = Player.CreateForNewRun(character, saves.GenerateUnlockStateFromProgress(), 1);
+            MarkSeeded(player);
+            transitioning = true;
             NAudioManager.Instance?.StopMusic();
             SfxCmd.Play(player.Character.CharacterTransitionSfx);
             await game.Transition.FadeOut(.8f, player.Character.CharacterSelectTransitionPath);
@@ -61,6 +70,28 @@ internal static class HistoryReplay
         }
         catch (Exception error)
         {
+            // Once the run owns the scene, native recovery must finish on the destination.
+            if (menu != null && game.MainMenu == menu)
+            {
+                // CleanUp can write a replay. Finish it before restoring the source profile.
+                try { RunManager.Instance.CleanUp(); }
+                catch (Exception cleanup) { Log.Warn($"Seedline: replay cleanup failed: {cleanup}"); }
+                if (saves.CurrentProfileId != origin)
+                {
+                    // SwitchProfileId sets the active ID before saving it or notifying listeners.
+                    try { saves.SwitchProfileId(origin); }
+                    catch (Exception restore) { Log.Warn($"Seedline: restoring the replay source failed: {restore}"); }
+                    saves.Progress = progress;
+                    try { saves.InitPrefsData(); }
+                    catch (Exception prefs) { Log.Warn($"Seedline: restoring preferences failed: {prefs}"); }
+                }
+                // StartRun can evict menu assets before changing scenes. Restore assets, music and fade.
+                if (transitioning)
+                {
+                    try { await game.ReturnToMainMenu(); }
+                    catch (Exception reload) { Log.Warn($"Seedline: reloading the menu failed: {reload}"); }
+                }
+            }
             await game.ReturnToMainMenuWithInternalError(error);
         }
         finally { Launching = false; }

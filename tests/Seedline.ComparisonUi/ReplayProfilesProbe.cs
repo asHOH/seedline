@@ -200,11 +200,11 @@ public static partial class Probe
         panel.NoButton.ForceClick();
         await Delay(.5);
         // Bypass the UI recheck to exercise a replacement during native activation.
-        var rejected = false;
-        try { choice.Activate(source); }
-        catch (InvalidOperationException) { rejected = true; }
-        Check(rejected && saves.CurrentProfileId == 1 && saves.Progress == originalProgress &&
+        await HistoryReplay.Start(source, choice);
+        Check(NModalContainer.Instance!.OpenModal is NErrorPopup && saves.CurrentProfileId == 1 && saves.Progress == originalProgress &&
             saves.HasRunSave && !File.Exists(checkpoint), "failed activation restores the source and its progress");
+        NModalContainer.Instance.Clear();
+        await Delay(.3);
         replacement["character_stats"] = new JsonArray((JsonNode?)null);
         var damaged = replacement.ToJsonString();
         File.WriteAllText(progress, damaged);
