@@ -18,7 +18,7 @@ See [Reference](#reference) for deviation grading, supporting analysis and rejec
 
 **Preservation:** retain vanilla gameplay except for deliberate alignment tradeoffs or corrections to unintended behavior.
 
-**Same-seed divergence (歪种):** outcome differences from uncontrolled randomness that make same-seed gameplay experiences diverge, often early or mid-game. Differences caused solely by unequal consumption of intentionally shared sequences are benign, including late-game divergence.
+**Same-seed divergence (歪种)** occurs when uncontrolled randomness causes otherwise comparable opportunities in same-seed runs to produce different outcomes, often early or mid-game. Differences caused solely by unequal consumption of intentionally shared sequences are benign, even when they accumulate late in a run.
 
 **Batch-order neutrality:** changing click or enumeration order for the same batch must preserve which identities or statuses are affected and the subsequent random state, unless the effect is explicitly order-dependent. This should preserve presentation order and gameplay effects. Separate reward claims on one screen are sequential, not one batch.
 
