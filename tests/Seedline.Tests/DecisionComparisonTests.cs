@@ -35,6 +35,7 @@ public class DecisionComparisonTests
         Assert.Contains(rows, r => r.Section == Section.Shops && r.LeftFloor == 37 &&
             r.Left.Contains("Removal (75)") && r.Right.Contains("Removal (50)"));
         Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && (r.LeftFloor is 7 or 10 || r.RightFloor is 10 or 12));
+        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 19);
         Assert.Contains(rows, r => r.Section == Section.Rewards && r.LeftFloor == 39 && r.Difference == Difference.Result);
         Assert.DoesNotContain(rows, r => r.Section == Section.Events && r.LeftFloor == 39);
         var fires = rows.Where(r => r.Section == Section.Campfires && (r.LeftFloor ?? r.RightFloor) <= 16).ToArray();
@@ -182,6 +183,86 @@ public class DecisionComparisonTests
         offer["items"]![0]!["value"] = 12;
         Assert.Equal(new Line(Section.Rewards, Difference.Offer, 2, "14 Gold", 2, "12 Gold"),
             Assert.Single(Compare(run, other)));
+    }
+
+    [Fact]
+    public void RecoveryComparesTheChangeFromTheftToTheNextDeck()
+    {
+        var runs = Runs("branch");
+        var left = runs[0];
+        var right = runs[1];
+        var before = right["map_point_history"]![1]![1]!["player_stats"]![0]!["cards_removed"]![0]!;
+        var offer = right["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>()
+            .Single(RunComparisonOffer.IsReturnedCard);
+        var original = offer["items"]![0]!["value"]!;
+        var returned = ReturnState(right);
+        foreach (var snapshot in new[] { before, original, returned }) snapshot["id"] = "CARD.HEADBUTT";
+        // Both cards come back unchanged, despite different IDs, starting upgrades and acquisition floors.
+        Assert.Empty(Recoveries(left, right));
+        // CardsGained and the special reward both predate on-add upgrades.
+        ReturnState(left)["current_upgrade_level"] = 1;
+        var row = Assert.Single(Recoveries(left, right));
+        Assert.Equal(Difference.Result, row.Difference);
+        Assert.Equal("CARD.FLASH_OF_STEEL → CARD.FLASH_OF_STEEL+", row.Left);
+        Assert.Equal("CARD.HEADBUTT+ → CARD.HEADBUTT+", row.Right);
+        before.AsObject().Remove("current_upgrade_level");
+        original.AsObject().Remove("current_upgrade_level");
+        Assert.Empty(Recoveries(left, right));
+        returned["enchantment"] = new JsonObject { ["id"] = "ENCHANTMENT.NIMBLE" };
+        Assert.Contains("NIMBLE", Assert.Single(Recoveries(left, right)).Right);
+        ReturnState(left)["enchantment"] = returned["enchantment"]!.DeepClone();
+        Assert.Empty(Recoveries(left, right));
+    }
+
+    private static JsonNode ReturnState(JsonObject run) => run["seedline_comparison"]!["inventories"]!["states"]!.AsArray()
+        .Single(c => (string?)c!["id"] == "CARD.FLASH_OF_STEEL" && (int?)c["floor_added_to_deck"] == 19)!;
+
+    private static Line[] Recoveries(JsonObject left, JsonObject right) => Compare(left, right)
+        .Where(r => r.Section == Section.Rewards && r.LeftFloor == 19).ToArray();
+
+    [Fact]
+    public void ExpiringCurseInTheHopperFightIsNotATheft()
+    {
+        var runs = Runs("branch");
+        var removed = runs[1]["map_point_history"]![1]![1]!["player_stats"]![0]!["cards_removed"]!.AsArray();
+        removed.Add(new JsonObject { ["id"] = "CARD.GUILTY" });
+        Assert.Empty(Recoveries(runs[0], runs[1]));
+        removed.RemoveAt(0);
+        foreach (var run in runs)
+        {
+            var offers = run["seedline_comparison"]!["offers"]!.AsArray();
+            offers.Remove(offers.OfType<JsonObject>().Single(RunComparisonOffer.IsReturnedCard));
+        }
+        Assert.DoesNotContain(Compare(runs[0], runs[1]), l => l.Section == Section.Rewards &&
+            (l.LeftFloor == 19 || l.RightFloor == 19));
+    }
+
+    [Fact]
+    public void TheftDistinguishesLossUnclaimedAndUnknownRecovery()
+    {
+        var runs = Runs("branch");
+        var right = runs[1];
+        var offers = right["seedline_comparison"]!["offers"]!.AsArray();
+        var offer = offers.OfType<JsonObject>().Single(RunComparisonOffer.IsReturnedCard);
+        offer["source"] = "SpecialCardReward.OnSelect";
+        Assert.Empty(Recoveries(runs[0], right));
+        Assert.DoesNotContain(Compare(runs[0], right), r => r.Section == Section.Cards && r.Right.Contains("FLASH_OF_STEEL"));
+        var states = right["seedline_comparison"]!["inventories"]!["states"]!.AsArray();
+        var deck = right["seedline_comparison"]!["inventories"]!["rows"]!.AsArray()
+            .Single(row => (int)row![0]! == 20 && (string?)row[1] == "entry")![2]!.AsArray();
+        deck.Add(states.Count);
+        states.Add(new JsonObject { ["floor_added_to_deck"] = 19, ["id"] = "CARD.FLASH_OF_STEEL" });
+        Assert.Equal(Difference.Unknown, Assert.Single(Recoveries(runs[0], right)).Difference);
+        right["seedline_comparison"]!.AsObject().Remove("inventories");
+        Assert.Equal(Difference.Unknown, Assert.Single(Recoveries(runs[0], right)).Difference);
+        offer["actions"] = new JsonArray();
+        offer["state"] = "unresolved";
+        Assert.Equal(Difference.Unknown, Assert.Single(Recoveries(runs[0], right)).Difference);
+        offer["state"] = "closed";
+        Assert.Contains("Unclaimed", Assert.Single(Recoveries(runs[0], right)).Right);
+        offers.Remove(offer);
+        right["map_point_history"]![1]![1]!["player_stats"]![0]!["stolen_loot"] = 1;
+        Assert.Contains("Lost", Assert.Single(Recoveries(runs[0], right)).Right);
     }
 
     [Fact]

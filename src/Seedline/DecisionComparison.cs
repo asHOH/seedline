@@ -22,7 +22,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0);
 
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
-        JsonObject[] Offers, JsonObject[] Menus, bool PreBoss, JsonArray Rooms, JsonObject[] Fights);
+        JsonObject[] Offers, JsonObject[] Menus, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
+    {
+        internal int HopperRoom { get; } = Rooms.ToList().FindIndex(r => (r?["monster_ids"] as JsonArray)?
+            .Any(id => (string?)id == "MONSTER.THIEVING_HOPPER") == true);
+    }
     private sealed record History(Visit[] Visits, JsonObject? Records)
     {
         internal bool Complete => (bool?)Records?["complete"] == true && Records["offers"] is JsonArray;

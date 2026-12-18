@@ -91,11 +91,12 @@ internal sealed partial class DecisionComparison
             }
 
             var gains = new List<Value>();
+            if (visit.HopperRoom >= 0 && Recovery(run, visit) is { } recovery) yield return recovery;
             foreach (var offer in visit.Offers)
             {
                 var kind = (string?)offer["kind"];
                 if (kind is not ("reward" or "grant" or "transform") ||
-                    offer["items"] is not JsonArray { Count: > 0 } items) continue;
+                    offer["items"] is not JsonArray { Count: > 0 } items || RunComparisonOffer.IsReturnedCard(offer)) continue;
                 if (Draw(offer) is { } draw)
                 {
                     var item = items[0]!;
@@ -149,7 +150,7 @@ internal sealed partial class DecisionComparison
                     foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
                         if (items[i]!["in_combat"] == null) gains.Add(Item(items[i]!["value"]!));
                 }
-                else if (RunComparisonOffer.IsReturnedCard(offer) || type == "relic")
+                else if (type == "relic")
                 {
                     var claim = Claim(visit, offer, $"claim/{source}/{offer["source"]}", Item(items[0]!["value"]!));
                     // Some older records only identify the room, not the generic relic draw.
@@ -184,7 +185,7 @@ internal sealed partial class DecisionComparison
 
         static string? Draw(JsonObject offer)
         {
-            if (RunComparisonOffer.IsReturnedCard(offer) || offer["items"] is not JsonArray { Count: 1 } items ||
+            if (offer["items"] is not JsonArray { Count: 1 } items ||
                 items[0]?["entry"] is not JsonValue entry || !entry.TryGetValue<string>(out var address)) return null;
             return ((string?)items[0]!["type"], RewardAddress.ReadPurpose(address, draw: true)) switch
             {
@@ -192,6 +193,40 @@ internal sealed partial class DecisionComparison
                 _ => null
             };
         }
+    }
+
+    private Observation? Recovery(History run, Visit visit)
+    {
+        // An escape leaves stolen loot but no offer. A removal alone can be an expiring curse.
+        var returns = visit.Offers.Where(RunComparisonOffer.IsReturnedCard).ToArray();
+        if (returns.Length == 0 && (int?)visit.Stats["stolen_loot"] is not > 0) return null;
+        var id = (string?)returns.FirstOrDefault()?["items"]?[0]?["value"]?["id"];
+        var removed = (visit.Stats["cards_removed"] as JsonArray ?? []).OfType<JsonObject>()
+            .Where(c => id == null || (string?)c["id"] == id).ToArray();
+        var before = removed.Length == 1 ? removed[0] : null;
+        var stolen = before == null ? Label("Unknown") : Item(before);
+        Observation Outcome(string key, string text, bool unknown = false) =>
+            new(Section.Rewards, "hopper", visit.Floor, [], Results: [new(key, $"{stolen.Text} → {text}")],
+                Unknown: unknown, Room: visit.HopperRoom);
+        Observation Unknown() => Outcome("unknown", name("Unknown"), true);
+        if (before == null) return Unknown();
+        if (returns.Length == 0) return Outcome("lost/" + stolen.Key, name("Lost"));
+        if (returns is not [var offer]) return Unknown();
+        var claim = RunComparisonOffer.ForItem(offer, 0);
+        if (claim.State == "skipped") return Outcome("pass/" + stolen.Key, name("Unclaimed"));
+        if (!claim.Taken) return Unknown();
+
+        // Both the special reward and CardsGained are saved before on-add modifiers such as Molten Egg.
+        // Entry inventories omit occurrence IDs, so same-floor copies must agree on the return state.
+        var entry = CheckpointInventories.ReadHistory(run.Records)
+            .FirstOrDefault(row => row.Floor == visit.Floor + 1 && row.Kind == "entry");
+        var copies = entry?.Deck.Where(c => (string?)c["id"] == stolen.Id && (int?)c["floor_added_to_deck"] == visit.Floor)
+            .DistinctBy(c => Item(c).Key).ToArray();
+        if (copies is not [var after]) return Unknown();
+        var upgrade = ((int?)after["current_upgrade_level"] ?? 0) - ((int?)before["current_upgrade_level"] ?? 0);
+        var enchantment = JsonNode.DeepEquals(before["enchantment"], after["enchantment"])
+            ? "" : $"{before["enchantment"]}→{after["enchantment"]}";
+        return Outcome($"return/{upgrade}/{enchantment}", Item(after).Text);
     }
 
     private Observation Claim(Visit visit, JsonObject offer, string key, Value value)

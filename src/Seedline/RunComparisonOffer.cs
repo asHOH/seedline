@@ -27,7 +27,11 @@ internal static class RunComparisonOffer
             .OrderBy(ChainStart).Select(i => offers[i]!.AsObject()).ToArray();
     }
 
-    internal static bool IsReturnedCard(JsonObject offer) => (string?)offer["source"] == "POWER.SWIPE_POWER";
+    // Reconstructing a special reward at victory loses its power source. The only other
+    // special card reward is Lantern Key, a Quest card Hopper cannot steal.
+    internal static bool IsReturnedCard(JsonObject offer) => (string?)offer["source"] == "POWER.SWIPE_POWER" ||
+        (string?)offer["source"] == "SpecialCardReward.OnSelect" &&
+        (string?)offer["items"]?[0]?["value"]?["id"] is { } id && id != "CARD.LANTERN_KEY";
 
     internal static JsonObject? PotionDropReward(JsonObject[] offers, JsonArray check)
     {
