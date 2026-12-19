@@ -122,18 +122,18 @@ internal sealed partial class DecisionComparison
                 totals.Select((id, i) => Label(id) with { Id = $"{i}/{id}" }).ToArray(), Subject: name("Used"), PairedOnly: true,
                 Room: !totalsOnlyHere && battles.Count == 1 && outside.Count == 0 ? fightRoom : 0);
             var discards = (visit.Stats["potion_discarded"] as JsonArray ?? []).Select(id => (string)id!).ToList();
-            // Events can charge a potion through the same discard command.
-            if (potions.Length == 0 && visit.Type != "event")
+            Value[] purchases = [];
+            if (visit.Type == "shop" || visit.Offers.Any(RunComparisonOffer.IsStock))
             {
-                var discarded = discards.Select(Label).ToArray();
-                var (bought, unresolved) = visit.Type == "shop" && discarded.Length > 0 && totals.Count == 0
-                    ? ShopReplacements(visit, discards, belts.GetValueOrDefault((floor, "entry")), belts.GetValueOrDefault((floor + 1, "first")))
-                    : (Array.Empty<Value>(), false);
-                yield return new(Section.PotionRewards, $"discard/{source}", floor,
-                    [.. discarded, .. bought.Select(v => v with { Id = "+" + v.Id })],
-                    Unknown: unresolved, Subject: name("Discarded"), PairedOnly: true,
-                    Potions: bought.Length == 0 ? null : [new(name("Gained"), Join(bought), PotionParts(bought), PotionParts(discarded))]);
+                // Event payments and reward discards belong to their own comparisons.
+                var shop = ShopPotions(visit, visit.Type == "shop" && potions.Length == 0 ? discards : [], totals.Count > 0,
+                    belts.GetValueOrDefault((floor, "entry")), belts.GetValueOrDefault((floor + 1, "first")));
+                purchases = shop.Bought;
+                yield return shop.Row;
             }
+            else if (potions.Length == 0 && visit.Type != "event")
+                yield return new(Section.PotionRewards, $"discard/{source}", floor,
+                    discards.Select(Label).ToArray(), Subject: name("Discarded"), PairedOnly: true);
             if (potions.Length > 0)
             {
                 var before = belts.GetValueOrDefault((floor, battles.Count > 0 ? "victory" : "entry"));
@@ -153,7 +153,7 @@ internal sealed partial class DecisionComparison
                 var steps = RoomSequenceStep.AtFloor(run.Records, floor);
                 var uncertainUses = totalsOnlyHere && totals.Count > 0;
                 var eventPayment = visit.Type == "event" && !(battles.Count == 1 && room == fightRoom);
-                var belt = Pickup(run, visit, potions, before, after, totalsOnlyHere ? [] : outside,
+                var belt = Pickup(run, visit, potions, purchases, before, after, totalsOnlyHere ? [] : outside,
                     eventPayment || uncertainUses ? [] : discards, steps, unknown);
                 var singleItem = potions.Length == 1 ? potions[0]["items"]![0]!.AsObject() : null;
                 yield return new(Section.PotionRewards, $"retain/{phase}", floor, belt.Delta, menu,
@@ -348,27 +348,40 @@ internal sealed partial class DecisionComparison
             Room: (int)offer["at"]![2]!);
     }
 
-    private (Value[] Bought, bool Unknown) ShopReplacements(Visit visit, List<string> discards, JsonArray? before, JsonArray? after)
+    private (Observation Row, Value[] Bought) ShopPotions(Visit visit, List<string> discards, bool used,
+        JsonArray? before, JsonArray? after)
     {
-        // No shared timeline orders discards against purchases. Only link the whole exchange
-        // when every purchase needed space and the receipt accounts for the next belt.
+        // The receipt proves what was bought even when we cannot link a discard to it.
         var shelves = visit.Offers.Where(RunComparisonOffer.IsStock).ToArray();
-        if (shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed")) return ([], true);
         var bought = shelves.SelectMany(o => RunComparisonOffer.AcquiredItems(o).Select(a => (a.Order, Item: o["items"]![a.Position]!)))
             .Where(a => (string?)a.Item["type"] == "potion").OrderBy(a => a.Order)
-            .Select(a => (string)a.Item["value"]!["id"]!).ToArray();
-        if (bought.Length != discards.Count) return ([], false);
-        if (before == null || after == null) return ([], true);
-        if (before.Count != after.Count || before.Any(slot => slot == null)) return ([], false);
-        var carried = before.Select(slot => (string)slot!).ToList();
-        if (discards.Any(id => !carried.Remove(id)) ||
-            !carried.Concat(bought).Order().SequenceEqual(after.Select(slot => (string?)slot).Order())) return ([], false);
-        return (bought.Select(Label).ToArray(), false);
+            .Select(a => Label((string)a.Item["value"]!["id"]!)).ToArray();
+        var discarded = discards.Select(Label).ToArray();
+        var possible = !used && bought.Length > 0 && bought.Length == discarded.Length;
+        var unknown = shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed") ||
+            possible && (before == null || after == null);
+        // Only link the whole exchange when every purchase needed space and
+        // the receipt and discards account for the next belt.
+        var replacement = false;
+        if (possible && !unknown && before!.Count == after!.Count && before.All(slot => slot != null))
+        {
+            var carried = before.Select(slot => (string)slot!).ToList();
+            replacement = discards.All(carried.Remove) &&
+                carried.Concat(bought.Select(v => v.Id)).Order().SequenceEqual(after.Select(slot => (string?)slot).Order());
+        }
+        var actions = new List<PotionAction>();
+        if (bought.Length > 0)
+            actions.Add(new(name("Gained"), Join(bought), PotionParts(bought), replacement ? PotionParts(discarded) : null));
+        if (!replacement && discarded.Length > 0)
+            actions.Add(new(name("Discarded"), Join(discarded), PotionParts(discarded)));
+        return (new(Section.PotionRewards, $"shop/{visit.Source}", visit.Floor,
+            [.. bought.Select(v => v with { Id = "+" + v.Id }), .. discarded],
+            Unknown: unknown, PairedOnly: bought.Length == 0, Potions: actions.Count == 0 ? null : actions.ToArray()), bought);
     }
 
     private sealed record BeltChange(Value[] Delta, PotionAction[]? Actions, string? Claim, bool OnlyOffer, JsonObject[] Shown);
 
-    private BeltChange Pickup(History run, Visit visit, JsonObject[] offers,
+    private BeltChange Pickup(History run, Visit visit, JsonObject[] offers, Value[] purchases,
         JsonArray? before, JsonArray? after, List<string> outside, List<string> discards, RoomSequenceStep[] steps, bool unknown)
     {
         // An offer can record a pickup or refusal even without a later belt checkpoint.
@@ -395,14 +408,16 @@ internal sealed partial class DecisionComparison
             return (key, item, verb);
         }).ToArray();
         if (before == null || after == null) return new([], null, null, true, []);
-        // Treat direct grants as carried copies, even if later discarded. Frond fills the
-        // belt before the fight, so those copies are already in the victory snapshot.
+        // Grants and purchases already have their own rows. Count them as carried
+        // copies when comparing free rewards such as Cauldron's. Frond's copies
+        // are already in the victory snapshot.
         var grants = visit.Offers.Where(o => (string?)o["kind"] == "grant" && (string?)o["source"] != "RELIC.DELICATE_FROND" &&
             (string?)o["items"]?[0]?["type"] == "potion" && o["items"]![0]!["in_combat"] == null && RunComparisonOffer.ForItem(o, 0).Taken)
             .Select(o => (string)o["items"]![0]!["value"]!["id"]!).ToArray();
         // Drinking and replacing the same type is still a pickup.
         var fullBelt = before.Count == after.Count && before.All(slot => slot != null) && outside.Count == 0 && grants.Length == 0;
-        var carried = before.OfType<JsonValue>().Select(v => (string)v!).Concat(grants).Where(id => !outside.Remove(id));
+        var carried = before.OfType<JsonValue>().Select(v => (string)v!).Concat(grants)
+            .Concat(purchases.Select(v => v.Id)).Where(id => !outside.Remove(id));
         var (removed, added) = Changes(carried.Select(Label).ToArray(),
             after.OfType<JsonValue>().Select(v => Label((string)v!)).ToArray());
         // A full belt forces the discard before the pickup, even when the two copies look identical.

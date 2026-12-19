@@ -297,6 +297,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             return;
         }
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
+        // Missing stock alone isn't a potion transaction.
+        if (a.Section == Section.PotionRewards && a.Address.StartsWith("shop/", StringComparison.Ordinal) &&
+            a.Picks.Length == 0 && b.Picks.Length == 0) return;
         if (a.Address.StartsWith("retain/", StringComparison.Ordinal) && m.Length + n.Length > 0) return;
         // Same-phase pickups are already covered by the full belt comparison.
         if (a.PickupPhase != null && a.PickupPhase == b.PickupPhase) return;

@@ -45,7 +45,7 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 Click the branching arrows beside the HP heart to switch between inventories and decisions. The route stays visible above three tabs. Each tab and the inventory remember their own scroll positions.
 
 - **Cards** shows one offer per row in a single column, including picks, skips and rerolls.
-- **Potions** shows the potions used on each visit under **Usage** on the left. **Acquisition** on the right includes drops, grants, pickups, skips and discards.
+- **Potions** shows the potions used on each visit under **Usage** on the left. **Acquisition** on the right includes drops, grants, purchases, pickups, skips and discards.
 - **Rooms & Rewards** shows rest sites and shops on the left. On the right, **Ancients**, **Events** and **Other rewards** each have their own section. A purchase stays with its shop and a payment stays with its event.
 
 Each row compares the two runs. On **Potions** and **Rooms & Rewards**, read the two columns independently. The funnel beside the arrows (**Differences only**) hides checkmarked rows across all tabs and resets scrolling to the top. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Incomplete histories and different end floors appear beside the tabs. Later opportunities without a counterpart aren’t listed individually.
@@ -64,7 +64,9 @@ Rest sites, shops and events show their map icon beside the section title. Each 
 
 On card, reward and potion rows, the icon beside each floor shows where the action happened. Fights and chests revealed by a **?** keep the route’s question-mark icon. A fight triggered inside an event uses the fight icon.
 
-In **Potions**, action labels use the run’s color. **Gained ← Discarded** shows a replacement, with the new potion first. Taking the same potion but giving up different potions is a partial match. If you enter a shop with a full belt, use no potions and buy just enough to replace the discards, those replacements appear together. Hover each icon to inspect it.
+In **Potions**, action labels use the run’s color. **Gained ← Discarded** shows a replacement, with the new potion first. Taking the same potion but giving up different potions is a partial match. Hover each icon to inspect it.
+
+Shop purchases appear in purchase order. Purchases and discards appear on separate lines unless the history confirms an exchange. They’re grouped when you entered with a full belt, used no potions and bought just enough to replace the discards.
 
 Read across for the same potion check. **No drop** means the check missed. When a potion drops, the row shows the recorded action or **Unknown** if the history can’t identify it. **Early drop** follows the first action when one run reached the same potion draw on an earlier check. Follow each curved band to compare the two decisions at the symbol on the right. Hover either end to highlight both rooms. **Differences only** keeps the group together even when the decisions match. The last space stays blank if that run had no more checks.
 

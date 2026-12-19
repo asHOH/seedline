@@ -2518,9 +2518,9 @@ public static partial class Probe
         var bottom = list.GetGlobalRect().End.Y;
         var rows = Rows();
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 19, 36]) &&
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 20, 36]) &&
                 PageRows("Cards").All(r => r.Size.X / list.Size.X is > .47f and < .5f),
-                "the three tabs show 81 groups once, with card offers taking one of two equal columns");
+                "the three tabs show 82 groups once, with card offers taking one of two equal columns");
         var sectionIcons = Descendants(Page("Rooms")).OfType<TextureRect>().Where(t => t.Name == "DecisionSectionIcon").ToArray();
         Check(sectionIcons.All(t => t.Texture != null && t.GetParent().GetChild(0) is Label title &&
                 title.Text == t.AccessibilityName && t.GlobalPosition.X > title.GetGlobalRect().End.X) &&
@@ -2724,16 +2724,19 @@ public static partial class Probe
                 potions.Any(r => Values(r) is [_, var a, _, _, "—"] && a == used) &&
                 potions.All(r => !Values(r).Contains(NoticeText.Comparison("None"))),
                 "absent uses show a dash alone on either side");
+            string PotionName(string id) => SaveUtil.PotionOrDeprecated(new("POTION", id)).Title.GetFormattedText();
+            var cure = PotionName("CURE_ALL");
+            var powerPotion = PotionName("POWER_POTION");
+            var acquired = NoticeText.Comparison("Gained");
             if (scenario == "decisions-branch")
-                Check(potions.Any(r => Values(r) is ["37", "—", "37", var b, _] && b == discard),
-                    "a spare slot leaves the shop discard unlinked and the other side empty");
+                Check(potions.Any(r => Values(r).SequenceEqual(["37", acquired, powerPotion,
+                    "37", acquired, powerPotion, cure, discard, PotionName("BLOCK_POTION")]) && Is(r, "Partial")),
+                    "a spare slot leaves the discard separate from the recorded purchases");
             else
             {
                 var shop = potions.Single(r => Values(r) is ["37", ..] && Values(r).Contains("36"));
-                string PotionName(string id) => SaveUtil.PotionOrDeprecated(new("POTION", id)).Title.GetFormattedText();
-                var cure = PotionName("CURE_ALL");
-                var powerPotion = PotionName("POWER_POTION");
-                var acquired = NoticeText.Comparison("Gained");
+                Check(potions.Count(r => Values(r).SequenceEqual(["20", "—", "21", acquired, PotionName("DEXTERITY_POTION")]) &&
+                        Is(r, "Choice")) == 1, "the second shop shows the Dexterity Potion purchase once without a replacement arrow");
                 Check(potions.Where(r => Is(r, "Extra")).SelectMany(Values).SequenceEqual([
                         "", "—", "40", acquired, PotionName("FIRE_POTION"),
                         "", "—", "45", acquired, PotionName("COLORLESS_POTION")]),
@@ -2757,7 +2760,7 @@ public static partial class Probe
                 "missed drops use the same font size as potion verbs");
             float[] Positions(Control r) => Descendants(r).OfType<Control>()
                 .Where(c => c is Label && c.GetParent() is not HFlowContainer || ItemIcon(c) && c.GetParent().GetIndex() == 0)
-                .Select(c => c.GetGlobalRect().Position.X - r.GlobalPosition.X).ToArray();
+                .Select(c => c.GetGlobalRect().Position.X - r.GlobalPosition.X).Distinct().ToArray();
             var columns = Positions(potions.Single(r => Values(r) is ["14", _, _, "14", _, _]));
             Check(potions.All(r => Values(r).Contains(used) == (r.GlobalPosition.X < screen.Size.X / 2)),
                 "only uses sit on the left, with discards, drops and skips under acquisition");
@@ -3174,7 +3177,7 @@ public static partial class Probe
         Filter();
         await Screenshot("decisions-filtered");
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 15, 19]) &&
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 16, 19]) &&
                 !Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
                 "filtering keeps all differences and hides the empty Ancients section");
         Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && pages.All(id => Page(id).ScrollVertical == 0) &&
