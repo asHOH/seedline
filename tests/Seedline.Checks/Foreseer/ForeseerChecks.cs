@@ -17,6 +17,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Potions;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -76,6 +77,9 @@ public static partial class Checks
         {
             await ForeseerAttack("FORESEER", 1, lethal: true);
             await ForeseerAttack("FORESEER", 1, continuation: true);
+            await ForeseerAttack("FORESEER2", 2, continuation: true, juggernaut: true);
+            await CheckForeseerTargetSources();
+            CheckForeseerModdedCharacter();
         }
     }
 
@@ -247,7 +251,8 @@ public static partial class Checks
         return result;
     }
 
-    private static async Task<string> ForeseerAttack(string seed, int previews, bool lethal = false, bool continuation = false)
+    private static async Task<string> ForeseerAttack(string seed, int previews, bool lethal = false, bool continuation = false,
+        bool juggernaut = false)
     {
         var run = StartGoldRun(seed: seed);
         var player = run.Players[0];
@@ -258,7 +263,10 @@ public static partial class Checks
         RunManager.Instance.ActionExecutor.Pause();
         await CombatFixture.StartTurn();
         var pcs = player.PlayerCombatState!;
-        var card = pcs.AllCards.OfType<SwordBoomerang>().Single();
+        CardModel card = juggernaut ? pcs.AllCards.OfType<DefendIronclad>().First() : pcs.AllCards.OfType<SwordBoomerang>().Single();
+        var rolls = juggernaut ? 1 : 3;
+        if (juggernaut)
+            await PowerCmd.Apply<JuggernautPower>(new ThrowingPlayerChoiceContext(), player.Creature, 1, player.Creature, null);
         card.RemoveFromCurrentPile();
         pcs.Hand.AddInternal(card);
         pcs.Energy = 3;
@@ -298,9 +306,10 @@ public static partial class Checks
                 if (continuation) turnEnd = Damage("TurnEnd");
                 return Damage("Action");
             }
-            if (Enabled && continuation)
+            if (Enabled && continuation && card is SwordBoomerang boomerang)
             {
-                CheckForeseerCardSettings(card);
+                MeasureTargets(() => predict.Invoke(null, [card, null, true]));
+                CheckForeseerCardSettings(boomerang);
                 Mode = Answer.Forced;
                 Assert(Preview() == "9,0,0", "RF used the forced first candidate for all three hits");
                 Mode = Answer.Seedline;
@@ -314,9 +323,10 @@ public static partial class Checks
                 {
                     choices = Hits.Skip(start).ToArray();
                     Godot.GD.Print($"Targets {JsonSerializer.Serialize(choices)}");
-                    Assert(Attempts == attempts + 1 && choices.Length == (continuation ? 4 : 3) &&
+                    Assert(Attempts == attempts + 1 && choices.Length == rolls + (continuation ? 1 : 0) &&
                         choices.All(h => h.Attempt == Attempts), "one fresh provider serves the entire prediction");
-                    Assert(choices.Take(3).All(h => h.Source == card.Id.Entry) && (!continuation || choices[3].Source == shield.Id.Entry),
+                    var source = juggernaut ? "JUGGERNAUT_POWER" : card.Id.Entry;
+                    Assert(choices.Take(rolls).All(h => h.Source == source) && (!continuation || choices[^1].Source == shield.Id.Entry),
                         "each decision identifies its immediate source");
                     if (lethal)
                         Assert(choices.Select(h => h.Candidates).SequenceEqual([3, 2, 1]),
@@ -324,7 +334,7 @@ public static partial class Checks
                 }
                 if (predicted != null) Assert(predicted == current, "reopening the card gives the same forecast");
                 predicted = current;
-                Godot.GD.Print($"{seed} Sword Boomerang preview {current}");
+                Godot.GD.Print($"{seed} {card.Id.Entry} preview {current}");
                 Assert(before.SequenceEqual(enemies.Select(e => e.CurrentHp)) && pcs.Energy == 3 &&
                     hand.SequenceEqual(pcs.Hand.Cards) && state.SequenceEqual(ForeseerState(run, combat)) &&
                     vanilla.Equals(run.Rng.CombatTargets.ToSerializable()), "preview preserves hand, HP, energy, random state and trace");
@@ -334,7 +344,7 @@ public static partial class Checks
         var history = CombatManager.Instance.History.Entries.Count();
         await ((Task)AccessTools.Method(typeof(PlayCardAction), "ExecuteAction").Invoke(act, null)!).WaitAsync(TimeSpan.FromSeconds(15));
         var actual = string.Join(",", enemies.Select((e, i) => before[i] - e.CurrentHp));
-        Assert(scope.Random.Position(damage) == pos + (lethal ? 2 : 3), $"{seed} real play spends only non-forced decisions, HP loss {actual}");
+        Assert(scope.Random.Position(damage) == pos + (lethal ? 2 : rolls), $"{seed} real play spends only non-forced decisions, HP loss {actual}");
         if (Enabled && previews > 0)
         {
             Assert(predicted == actual, $"{seed} forecast matches HP loss by enemy");

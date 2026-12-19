@@ -1,4 +1,5 @@
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -6,6 +7,7 @@ using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Rooms;
@@ -77,6 +79,21 @@ public static partial class Checks
         var attempts = Attempts;
         Assert(RunScope.IsBypassed && RunCheckpoints.Find(run) == null && ForeseerTips(entry).Count == 2 && Attempts == attempts,
             "an opted-out run without a Seedline checkpoint leaves RF in charge");
+        Assert(Installed(new CombatState(ModelDb.Encounter<SlimesWeak>().ToMutable(), run)) == null,
+            "opted-out combat skips the targeting provider before reading any combat state");
+        RunManager.Instance.CleanUp();
+    }
+
+    private static void CheckForeseerModdedCharacter()
+    {
+        ModelDb.Inject(typeof(CompatibilityCharacter));
+        var player = Player.CreateForNewRun<CompatibilityCharacter>(UnlockState.all, 1);
+        var run = RunState.CreateForNewRun([player], ActModel.GetDefaultList().Select(a => a.ToMutable()).ToList(),
+            [], GameMode.Standard, false, 7, "FORESEER");
+        RunManager.Instance.SetUpNewSingleplayer(run, true);
+        Assert(!RunScope.IsBypassed && CharacterCompatibility.IsModdedRun &&
+            Installed(new CombatState(ModelDb.Encounter<SlimesWeak>().ToMutable(), run)) == null,
+            "a modded character leaves enemy targeting to RF");
         RunManager.Instance.CleanUp();
     }
 
