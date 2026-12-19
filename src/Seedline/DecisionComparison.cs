@@ -6,7 +6,7 @@ namespace Seedline;
 // A read-only comparison of opportunities. Room agreement and route highlighting have different units.
 internal sealed partial class DecisionComparison(Func<string, string> name)
 {
-    internal enum Section { Cards, Campfires, Events, Shops, Rewards, PotionUse, PotionRewards, Coverage }
+    internal enum Section { Cards, Campfires, Ancients, Events, Shops, Rewards, PotionUse, PotionRewards, Coverage }
     internal static bool IsPotion(Section section) => section is Section.PotionUse or Section.PotionRewards;
     internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown, End }
     internal sealed record CardOption(string Id, string Key, string Text, bool Picked, JsonNode[]? Faces = null)
@@ -52,7 +52,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
 
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
-        JsonObject[] Offers, JsonObject[] Menus, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
+        JsonObject[] Offers, JsonObject[] Menus, bool Ancient, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
     {
         internal int HopperRoom { get; } = Rooms.ToList().FindIndex(r => (r?["monster_ids"] as JsonArray)?
             .Any(id => (string?)id == "MONSTER.THIEVING_HOPPER") == true);
@@ -80,10 +80,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                     if (point["rooms"] is not JsonArray { Count: > 0 } rooms) continue;
                     var type = (string)rooms[0]!["room_type"]!;
                     var id = (string?)rooms[0]!["model_id"];
+                    var ancient = (string?)point["map_point_type"] == "ancient";
                     counts[type] = counts.GetValueOrDefault(type) + 1;
                     var source = type switch
                     {
-                        "event" when (string?)point["map_point_type"] == "ancient" => $"ancient/{act}/{id}",
+                        "event" when ancient => $"ancient/{act}/{id}",
                         "event" => id!,
                         "shop" => $"shop/{++shop}",
                         _ => $"{act}/{type}/{counts[type]}/{id}"
@@ -91,7 +92,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                     var preBoss = type == "rest_site" &&
                         (points.ElementAtOrDefault(i + 1)?["rooms"] as JsonArray)?.FirstOrDefault()?["room_type"]?.ToString() == "boss";
                     visits.Add(new(act, i, floor, type, source, point["player_stats"]![0]!,
-                        offers[(act, i)].ToArray(), menus[(act, i)].ToArray(), preBoss, rooms, fights[(act, i)].ToArray()));
+                        offers[(act, i)].ToArray(), menus[(act, i)].ToArray(), ancient, preBoss, rooms, fights[(act, i)].ToArray()));
                 }
                 act++;
             }
@@ -472,16 +473,18 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 
     private IEnumerable<Observation> Events(Visit visit)
     {
+        var section = visit.Ancient ? Section.Ancients : Section.Events;
+        var subject = visit.Ancient ? null : name(visit.Source);
         foreach (var offer in visit.Offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
                      (string?)o["source"] == "EVENT.WELCOME_TO_WONGOS" && (string?)o["kind"] == "shop"))
         {
             var menu = offer["items"]!.AsArray().Select(i => Deal(i!)).ToArray();
             var picks = RunComparisonOffer.AcquiredItems(offer).Select(a => menu[a.Position]).ToArray();
-            yield return new(Section.Events, visit.Source, visit.Floor, picks, menu,
-                Unknown: picks.Length == 0 || (string?)offer["state"] == "unresolved");
+            yield return new(section, visit.Source, visit.Floor, picks, menu,
+                Unknown: picks.Length == 0 || (string?)offer["state"] == "unresolved", Subject: subject);
         }
         if (visit.Menus.Length == 0 && visit.Offers.All(o => (string?)o["kind"] is not ("ancient" or "trade" or "shop" or "fake_merchant")))
-            yield return new(Section.Events, visit.Source, visit.Floor, [Label(visit.Source.Split('/').Last())], Unknown: true);
+            yield return new(section, visit.Source, visit.Floor, [Label((string)visit.Rooms[0]!["model_id"]!)], Unknown: true);
         var branch = visit.Source;
         foreach (var page in visit.Menus)
         {
@@ -504,8 +507,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             if (picked.Id == "FIELD_OF_MAN_SIZED_HOLES.pages.INITIAL.options.ENTER_YOUR_HOLE" &&
                 visit.Stats["cards_enchanted"] is JsonArray { Count: 1 } enchantments)
                 picks.Add(Item(enchantments[0]!["card"]!));
-            yield return new(Section.Events, branch, visit.Floor, picks.ToArray(), menu, Unknown: index == null,
-                Subject: name(visit.Source), PairedOnly: forced, Forced: forced);
+            yield return new(section, branch, visit.Floor, picks.ToArray(), menu, Unknown: index == null,
+                Subject: subject, PairedOnly: forced, Forced: forced);
             branch += "/" + picked.Key;
         }
     }

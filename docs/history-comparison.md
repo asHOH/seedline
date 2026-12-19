@@ -46,7 +46,7 @@ Click the branching arrows beside the HP heart to switch between inventories and
 
 - **Cards** shows one offer per row across the page, including picks, skips and rerolls.
 - **Potions** shows the potions used on each visit under **Usage** on the left. **Acquisition** on the right includes drops, grants, pickups, skips and discards.
-- **Rooms & Rewards** shows rest sites and shops on the left, events, Ancients and other rewards on the right. A purchase stays with its shop and a payment stays with its event.
+- **Rooms & Rewards** shows rest sites and shops on the left. On the right, **Ancients**, **Events** and **Other rewards** each have their own section. A purchase stays with its shop and a payment stays with its event.
 
 Each row compares the two runs. Read the two columns independently. The funnel beside the arrows (**Differences only**) hides checkmarked rows across all tabs and resets scrolling to the top. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Incomplete histories and different end floors appear beside the tabs. Later opportunities without a counterpart aren’t listed individually.
 
@@ -58,7 +58,9 @@ Throughout the list, card names are white for base cards and green for upgrades.
 
 Other sections use gold for the left run’s actions and results and blue for the right run’s. Cards in shops, at rest sites and in events have no outline. Shop prices use the run’s color. A dash means there’s nothing to list on that side. Hover a relic or potion icon to see its name and description. On a trade or a row with several items, hover each one separately. Card names here also show previews. If the history records only the name, as with Smith, the preview shows the base card.
 
-Rest sites, shops and events show their map icon beside the section title. On card, reward and potion rows, the icon beside each floor shows where the action happened. Fights and chests revealed by a **?** keep the route’s question-mark icon. A fight triggered inside an event uses the fight icon.
+Rest sites, shops and events show their map icon beside the section title. Each Ancient choice shows that Ancient’s map icon beside the floor. Event choices start with the event name, including Relic Trader exchanges and purchases at Wongos.
+
+On card, reward and potion rows, the icon beside each floor shows where the action happened. Fights and chests revealed by a **?** keep the route’s question-mark icon. A fight triggered inside an event uses the fight icon.
 
 In **Potions**, action labels use the run’s color. **Discarded → Gained** is one replacement decision. Taking the same potion but giving up different potions is a partial match. If you enter a shop with a full belt, use no potions and buy just enough to replace the discards, those replacements appear together. Hover each icon to inspect it.
 

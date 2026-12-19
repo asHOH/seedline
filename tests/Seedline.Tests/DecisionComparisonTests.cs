@@ -28,7 +28,8 @@ public class DecisionComparisonTests
         var rows = Compare(a, a.DeepClone().AsObject());
         var matches = rows.Where(r => r.Difference == Difference.Match).ToArray();
         Assert.Contains(matches, r => r.Section == Section.Campfires && r.Left.StartsWith("rest/SMITH") && r.LeftDetail.Parts != null);
-        Assert.Contains(matches, r => r.Section == Section.Events && r.LeftDetail.Parts != null);
+        Assert.Contains(matches, r => r.Section == Section.Ancients && r.LeftDetail.Parts != null);
+        Assert.Contains(matches, r => r.Section == Section.Events);
         Assert.Contains(matches, r => r.Section == Section.Shops && r.Left.Contains("CARD.CLUMSY"));
         Assert.Contains(matches, r => r.Section == Section.Rewards && r.Left == "RELIC.BOOK_OF_FIVE_RINGS");
         Assert.Contains(matches, r => r.Section == Section.PotionUse && r.LeftDetail.Potions is [{ Verb: "Used" }]);
@@ -37,6 +38,47 @@ public class DecisionComparisonTests
             r.LeftDetail.Potions.Any(p => p.Verb is "Drop" or "Offered" or "Capacity")));
         Assert.DoesNotContain(matches, r => r.Section == Section.Rewards && r.Left.Contains("→"));
         Assert.All(matches, r => Assert.Equal((r.LeftFloor, r.Left), (r.RightFloor, r.Right)));
+    }
+
+    [Fact]
+    public void AncientVisitsStaySeparateFromEventsEvenWithoutRecordedOffers()
+    {
+        var runs = Runs("routes");
+        var rows = Compare(runs[0], runs[1]);
+        int?[] floors = [1, 18, 34];
+        var ancients = rows.Where(row => row.Section == Section.Ancients).ToArray();
+        Assert.Equal(floors, ancients.Select(r => r.LeftFloor));
+        Assert.All(ancients, row => Assert.True(row.Difference == Difference.Match && row.RightFloor == row.LeftFloor));
+        Assert.DoesNotContain(rows, row => row.Section == Section.Events &&
+            (floors.Contains(row.LeftFloor) || floors.Contains(row.RightFloor)));
+
+        var offers = runs[1]["seedline_comparison"]!["offers"]!.AsArray();
+        offers.Remove(offers.Single(o => (string?)o!["kind"] == "ancient" && (string?)o["source"] == "EVENT.PAEL"));
+        var missing = Assert.Single(Compare(runs[0], runs[1]), row => row.Section == Section.Ancients && row.LeftFloor == 18);
+        Assert.True(missing is { Difference: Difference.Unknown, Right: "EVENT.PAEL" });
+    }
+
+    [Fact]
+    public void EventDealsKeepTheirNameWithIconsAndTextChoices()
+    {
+        var runs = Runs("routes");
+        var trade = Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Events && r.LeftFloor == 31);
+        Assert.Equal(Difference.Extra, trade.Difference);
+        Assert.Equal("EVENT.RELIC_TRADER · RELIC.SELF_FORMING_CLAY → RELIC.LANTERN", trade.Left);
+        Assert.True(trade.LeftDetail.Parts is [{ Text: "EVENT.RELIC_TRADER" }, { Text: "·" },
+            { Item: not null }, { Text: "→" }, { Item: not null }]);
+
+        var wongos = JsonNode.Parse("""
+            {"map_point_history":[[{"rooms":[{"room_type":"event","model_id":"EVENT.WELCOME_TO_WONGOS"}],"player_stats":[{}]}]],
+             "seedline_comparison":{"schema_version":1,"complete":true,"offers":[
+               {"kind":"shop","source":"EVENT.WELCOME_TO_WONGOS","address":"A","at":[0,0,0],"state":"closed",
+                "items":[{"type":"option","value":{"option_id":"WELCOME_TO_WONGOS.pages.INITIAL.options.LEAVE"}}],
+                "actions":[{"order":1,"items":[0],"result":"success"}]}]}}
+            """)!.AsObject();
+        var leave = Assert.Single(Compare(wongos, wongos.DeepClone().AsObject()), r => r.Section == Section.Events);
+        Assert.Equal("EVENT.WELCOME_TO_WONGOS · WELCOME_TO_WONGOS.pages.INITIAL.options.LEAVE", leave.Left);
+        Assert.Equal(leave.Left, leave.Right);
+        Assert.Null(leave.LeftDetail.Parts);
     }
 
     [Fact]

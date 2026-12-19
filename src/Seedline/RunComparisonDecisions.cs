@@ -55,7 +55,7 @@ internal sealed partial class RunComparisonScreen
     [
         new("Cards", "Cards", [Section.Cards]),
         new("Potions", "Potions", [Section.PotionUse], [Section.PotionRewards]),
-        new("Rooms", "Rooms & Rewards", [Section.Campfires, Section.Shops], [Section.Events, Section.Rewards])
+        new("Rooms", "Rooms & Rewards", [Section.Campfires, Section.Shops], [Section.Ancients, Section.Events, Section.Rewards])
     ];
     private readonly HBoxContainer decisionHeader = Row(8);
     private readonly HBoxContainer decisionNotices = Row(18);
@@ -295,7 +295,8 @@ internal sealed partial class RunComparisonScreen
         {
             Section.PotionUse => "Usage",
             Section.PotionRewards => "Acquisition",
-            Section.Events => "Events & Ancients",
+            Section.Ancients => "Ancients",
+            Section.Events => "Events",
             Section.Rewards => "Other rewards",
             Section.Campfires => "Rest sites",
             _ => "Shops"
@@ -464,7 +465,7 @@ internal sealed partial class RunComparisonScreen
             side.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             cells.AddChild(side);
             DecisionFloor(side, floor, detail, floors, left, targets,
-                line.Section == Section.Rewards || DecisionComparison.IsPotion(line.Section));
+                line.Section is Section.Ancients or Section.Rewards || DecisionComparison.IsPotion(line.Section));
             var text = Column(0);
             text.MouseFilter = Control.MouseFilterEnum.Ignore;
             text.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -680,7 +681,7 @@ internal sealed partial class RunComparisonScreen
             if (inline) InlineLabel(label);
             cell.AddChild(label);
         }
-        if (label == null || section is DecisionComparison.Section.Shops or DecisionComparison.Section.Campfires or DecisionComparison.Section.Events)
+        if (label == null || section is Section.Shops or Section.Campfires or Section.Ancients or Section.Events)
         {
             targets?.Cells.Add(new(cell, state, left, tip));
             return cell;
@@ -824,7 +825,9 @@ internal sealed partial class RunComparisonScreen
             var special = type is MapPointType.Ancient or MapPointType.Boss;
             if (ImageHelper.GetRoomIconPath(type, room.RoomType, special ? room.ModelId : null) is { } path)
             {
-                var icon = RoomIcon(GD.Load<Texture2D>(path), Comparison(room.RoomType.ToString()), 26);
+                var title = type == MapPointType.Ancient && room.ModelId != null
+                    ? SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText() : Comparison(room.RoomType.ToString());
+                var icon = RoomIcon(GD.Load<Texture2D>(path), title, 26);
                 icon.Name = "DecisionRoom";
                 icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 icon.MouseFilter = Control.MouseFilterEnum.Ignore;

@@ -2522,7 +2522,7 @@ public static partial class Probe
         var sectionIcons = Descendants(Page("Rooms")).OfType<TextureRect>().Where(t => t.Name == "DecisionSectionIcon").ToArray();
         Check(sectionIcons.All(t => t.Texture != null && t.GetParent().GetChild(0) is Label title &&
                 title.Text == t.AccessibilityName && t.GlobalPosition.X > title.GetGlobalRect().End.X) &&
-            (longPair || new[] { "Rest sites", "Events & Ancients", "Shops" }.All(key =>
+            (longPair || new[] { "Rest sites", "Events", "Shops" }.All(key =>
                 sectionIcons.Any(t => t.AccessibilityName == NoticeText.Comparison(key)))),
             "rest sites, events and shops show their map icons just after the section titles");
         Check(rows.All(r => Descendants(r).OfType<Control>().Where(ItemIcon).All(icon =>
@@ -2868,6 +2868,23 @@ public static partial class Probe
                 var inflame = SaveUtil.CardOrDeprecated(new("CARD", "INFLAME")).Title;
                 await SwitchTo("Rooms");
                 await Screenshot("decisions-rooms");
+                var ancientHeading = Descendants(list).OfType<Label>().Single(l => l.Text == NoticeText.Comparison("Ancients")).GetParent();
+                var eventHeading = sectionIcons.Single(i => i.AccessibilityName == NoticeText.Comparison("Events")).GetParent();
+                var ancientRows = PageRows("Rooms").Where(r => r.GetParent() == ancientHeading.GetParent() &&
+                    r.GetIndex() > ancientHeading.GetIndex() && r.GetIndex() < eventHeading.GetIndex()).ToArray();
+                Check(ancientRows.Select(r => Values(r)[0]).SequenceEqual(["1", "18", "34"]) &&
+                    ancientHeading.GetParent() == eventHeading.GetParent() && !ancientHeading.GetChildren().OfType<TextureRect>().Any(),
+                    "Ancients has its own section before ordinary events with no generic event icon");
+                var ancientIds = new[] { "NEOW", "PAEL", "NONUPEIPE" };
+                for (var act = 0; act < ancientIds.Length; act++)
+                {
+                    var ancient = SaveUtil.EventOrDeprecated(new("EVENT", ancientIds[act])).Title.GetFormattedText();
+                    var mapIcon = At($"Map0_{act}_0").GetNode<TextureRect>("%Icon").Texture;
+                    var ancientIcons = Descendants(ancientRows[act]).OfType<TextureRect>().Where(i => i.Name == "DecisionRoom").ToArray();
+                    Check(ancientIcons.Length == 2 && ancientIcons.All(i => i.Texture == mapIcon && i.AccessibilityName == ancient &&
+                        i.GlobalPosition.X > i.GetParent().GetChild<Label>(0).GetGlobalRect().End.X),
+                        $"both runs show {ancient} beside the floor using the corresponding map icon");
+                }
                 var purchase = Descendants(list).OfType<Label>()
                     .Single(l => l.Name == "DecisionCardName" && l.Text == inflame);
                 var receiptItem = purchase.GetParent().GetParent();
@@ -2912,6 +2929,10 @@ public static partial class Probe
                     }
                 }
                 var trade = rows.Single(r => Is(r, "Extra") && Values(r).Contains("31") && Values(r).Contains("→"));
+                var traderName = SaveUtil.EventOrDeprecated(new("EVENT", "RELIC_TRADER")).Title.GetFormattedText();
+                Check(Values(trade) is ["", "—", "31", var eventName, "·", _, "→", _] &&
+                    eventName == traderName && Tinted(trade, traderName, rightColor),
+                    "Relic Trader shows the localized event name before the exchange in the visiting run’s color");
                 var relics = Descendants(trade).OfType<TextureRect>().Where(i => i.Name == "DecisionRelicIcon").ToArray();
                 Check(relics.Length == 2 && relics[0].Texture != relics[1].Texture, "the traded relics have distinct icons");
                 await CheckAdjacentItems(trade, relics);
@@ -3038,8 +3059,9 @@ public static partial class Probe
         Filter();
         await Screenshot("decisions-filtered");
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 18, 19]),
-                "all three pages keep their own differences after filtering");
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 18, 19]) &&
+                !Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
+                "filtering keeps all differences and hides the empty Ancients section");
         Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && pages.All(id => Page(id).ScrollVertical == 0) &&
             Rows().Select(r => (Mark(r)!.AccessibilityName, string.Join("/", Values(r)))).SequenceEqual(expected) &&
             total > expected.Length && At("FrozenRoutes").GetGlobalRect() == route,
