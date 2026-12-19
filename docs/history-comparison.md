@@ -58,7 +58,7 @@ Throughout the list, hover a card name or item icon to enlarge the icon and prev
 
 Card names are white for base cards and green for upgrades. When offers differ, read the gold run on top and the blue run below. Shared options appear once, halfway between them. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
 
-Other sections use gold for the left run’s actions and results and blue for the right run’s. Cards in shops, at rest sites and in events have no outline. Shop prices use the run’s color. A dash means there’s nothing to list on that side. On a trade or a row with several items, inspect each one separately. If the history records only the card name, as with Smith, the preview shows the base card.
+Other sections show cards without outlines. Actions and results use gold for the left run and blue for the right. Shop prices use the run’s color. A dash means there’s nothing to list on that side. On a trade or a row with several items, inspect each one separately. If the history records only the card name, as with Smith, the preview shows the base card.
 
 Rest sites, shops and events show their map icon beside the section title. Each Ancient choice shows that Ancient’s map icon beside the floor. Event choices start with the event name, including Relic Trader exchanges and purchases at Wongos.
 
@@ -70,7 +70,7 @@ Shop purchases appear in purchase order. Purchases and discards appear on separa
 
 Read across for the same potion check. **No drop** means the check missed. When a potion drops, the row shows the recorded action or **Unknown** if the history can’t identify it. **Early drop** follows the first action when one run reached the same potion draw on an earlier check. Follow each curved band to compare the two decisions at the symbol on the right. Hover either end to highlight both rooms. **Differences only** keeps the group together even when the decisions match. The last space stays blank if that run had no more checks.
 
-A dash means there was no corresponding action. A **+** marks an unmatched visit with potion uses or standalone discards, or an extra potion reward not already shown in another comparison. Uncertain records get a **?**. **No drop** requires an actual missed check.
+A dash means there was no corresponding action. A **+** marks an unmatched visit with potion uses, discards or a belt capacity change, or an extra reward such as the Glowwater Potion from Drowning Beacon. A reward already shown opposite a missed check isn’t listed again. Uncertain records get a **?**. **No drop** requires an actual missed check.
 
 **Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
 
@@ -86,13 +86,13 @@ Hover a symbol at the right edge for its meaning.
 | + Extra | Only one run had the opportunity. Gold identifies the left run and blue the right. |
 | ? Unknown | The record is incomplete or the match is ambiguous. An unclaimed reward alone doesn’t prove a deliberate skip. |
 
-Card offers and rewards can pair across floors and acts. Rewards from the same sequence pair by draw. Finding the same relic at a chest in one run and an elite in the other can match. Matching gold rewards are hidden. Paired gold rewards still appear if the amount or collection differs, or if collection is unknown. Normal fights and elites count gold rewards separately. Chest gold pairs by chest number.
+Card offers and rewards can pair across floors and acts. Rewards from the same sequence pair by draw. Finding the same relic at a chest in one run and an elite in the other can match. Paired gold rewards appear when the amounts or collection differ, or when collection is uncertain. An unmatched gold reward appears only if it was unclaimed or collection is uncertain. Normal fights and elites count gold rewards separately. Chest gold pairs by chest number.
 
 For Thieving Hopper, compare each stolen card with what came back. Two unchanged returns match, as do two cards that each gained an upgrade, even for different cards. If both return upgraded but only one gained an upgrade, the row shows both cards before and after.
 
 Optional campfires pair in visit order within each act between aligned fires. The pre-boss fire stays separate. Shops pair by visit number. A different card removal fee alone still counts as a match. If the runs removed different cards or only one removed a card, the list shows the fee paid. Free potion pickups compare what changed in the belt, ignoring slot numbers. Taking and discarding a potion before keeping another can match leaving the first potion behind. If the same lone potion reward turns up in different fights, you can still see when one player kept it and the other skipped it.
 
-The list omits matching automatic rewards and forced steps. Some event targets, special rewards and one-sided effects aren’t covered. Inspect the rooms for the sequence of changes, including combat timing when recorded. The list doesn’t change live-map agreement or how route nodes match.
+An unmatched visit can show its rewards and card changes, including upgrades, downgrades, removals and transformations. The list omits matching automatic rewards and forced steps. Some event targets and special rewards aren’t covered. Inspect the rooms for the sequence of changes, including combat timing when recorded. The list doesn’t change live-map agreement or how route nodes match.
 
 ## Route correspondence
 

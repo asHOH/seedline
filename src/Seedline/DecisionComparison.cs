@@ -47,9 +47,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         Value[]? Menu = null, Value[]? Results = null, bool Unknown = false, string? Subject = null,
         bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0,
         PotionAction[]? Potions = null, string? PickupPhase = null, bool? PickupResolved = null, JsonObject? PotionItem = null,
-        JsonObject[]? BeltItems = null)
+        JsonObject[]? BeltItems = null, Observation[]? Standalone = null)
     {
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
+        // Empty visit records let us compare an action to no action. Alone they say nothing.
+        internal bool ShowUnpaired => !PairedOnly &&
+            (Section != Section.Rewards && !IsPotion(Section) || Actions.Length != 0 || Potions is { Length: > 0 });
         internal bool HasChoice => !ResultOnly && (PickupResolved ?? (Picks.Length > 0 || Section == Section.Shops));
     }
 
@@ -136,9 +139,17 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 {
                     // A repeated potion can occupy the same fight but belong to
                     // different draws. Prefer its recorded counterpart in another fight.
-                    if (l.PotionItem is { } li && r.PotionItem is { } ri &&
+                    var shifted = l.PotionItem is { } li && r.PotionItem is { } ri &&
                         (pair.Rewards.Item(li) is { } lm && lm.Other.Item != ri ||
-                         pair.Rewards.Item(ri) is { } rm && rm.Other.Item != li)) continue;
+                         pair.Rewards.Item(ri) is { } rm && rm.Other.Item != li);
+                    // Compare carried discards by visit even when the offered potions cannot pair.
+                    if ((l.BeltItems != null || r.BeltItems != null) &&
+                        (shifted || Changes(l.Menu ?? [], r.Menu ?? []) is not ([], [])))
+                    {
+                        l = l.Standalone?.Single() ?? l;
+                        r = r.Standalone?.Single() ?? r;
+                    }
+                    else if (shifted) continue;
                     var before = rows.Count;
                     ComparePair(rows, l, r);
                     if (rows.Count == before) continue;
@@ -150,9 +161,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 }
                 // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
                 var unknown = first.Length > 1 || second.Length > 1 || !a.Complete || !b.Complete;
-                foreach (var (side, onLeft) in first.Select(o => (o, true)).Concat(second.Select(o => (o, false))))
+                foreach (var (observation, onLeft) in first.Select(o => (o, true)).Concat(second.Select(o => (o, false))))
+                foreach (var side in observation.Standalone ?? [observation])
                 {
-                    if (side.PairedOnly || side.Floor > (onLeft ? endB : endA)) continue;
+                    if (!side.ShowUnpaired || side.Floor > (onLeft ? endB : endA)) continue;
                     var text = Describe(side);
                     var row = new Line(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
                         onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
@@ -297,10 +309,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             return;
         }
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
-        // Missing stock alone isn't a potion transaction.
-        if (a.Section == Section.PotionRewards && a.Address.StartsWith("shop/", StringComparison.Ordinal) &&
-            a.Picks.Length == 0 && b.Picks.Length == 0) return;
-        if (a.Address.StartsWith("retain/", StringComparison.Ordinal) && m.Length + n.Length > 0) return;
+        // Missing stock or belt checkpoints alone aren't evidence of activity.
+        if (a.Section == Section.PotionRewards && a.Actions.Length == 0 && b.Actions.Length == 0 &&
+            (a.Address.StartsWith("shop/", StringComparison.Ordinal) || a.Address.StartsWith("capacity/", StringComparison.Ordinal))) return;
         // Same-phase pickups are already covered by the full belt comparison.
         if (a.PickupPhase != null && a.PickupPhase == b.PickupPhase) return;
         if (a.Unknown || b.Unknown)

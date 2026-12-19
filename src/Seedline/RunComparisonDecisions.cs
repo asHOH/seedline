@@ -881,14 +881,13 @@ internal sealed partial class RunComparisonScreen
             if (inline) InlineLabel(label);
             cell.AddChild(label);
         }
-        if (label == null || section is Section.Shops or Section.Campfires or Section.Ancients or Section.Events)
+        if (label == null || inline)
         {
             targets?.Cells.Add(new(cell, icon, read));
             return cell;
         }
         var frame = DecisionChoiceFrame(cell, picked ? color : null, "DecisionCardFrame");
         targets?.Cells.Add(new(frame, icon, read));
-        if (inline) return frame;
 
         // Equal-width menu columns, but keep the outline and hover area close to the card.
         var slot = new Control
