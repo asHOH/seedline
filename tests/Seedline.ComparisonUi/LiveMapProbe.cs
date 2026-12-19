@@ -19,9 +19,11 @@ using Seedline;
 
 public static partial class Probe
 {
+    private const string CompassRoute = "1797661074.run", NormalRoute = "1797661169.run";
+
     private static async Task CheckRouteColors(bool manual)
     {
-        var history = SaveManager.Instance.LoadRunHistory("1796503236.run").SaveData!;
+        var history = SaveManager.Instance.LoadRunHistory("1797362837.run").SaveData!;
         await HistoryReplay.Start(new(history));
         var run = RunManager.Instance.DebugOnlyGetState()!;
         var map = NMapScreen.Instance!;
@@ -67,6 +69,8 @@ public static partial class Probe
         var legend = map.GetNode<Control>("%MapLegend");
         for (int i = 0; i < 90 && !legend.HasNode("RouteSettings"); i++)
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        if (!legend.HasNode("RouteSettings"))
+            throw new InvalidOperationException($"No live partner settings appeared. Check the selected histories against {ModEntry.GameBuild} and the live run setup.");
         return (legend.GetNode<RunPicker>("RouteSettings/PartnerPicker"), legend.GetNode<NTickbox>("RouteSettings/PartnerRow/ShowAhead"));
     }
 
@@ -74,7 +78,7 @@ public static partial class Probe
 
     private static async Task CheckPartnerModes(bool manual)
     {
-        await HistoryReplay.Start(new(SaveManager.Instance.LoadRunHistory("1796508426.run").SaveData!));
+        await HistoryReplay.Start(new(SaveManager.Instance.LoadRunHistory("1797362837.run").SaveData!));
         var (picker, ahead) = await OpenRouteSettings();
         var dreadLabel = RunPickerRows.ModeLabel(GameMode.Dread)!;
         var compare = CompareToggle(picker);
@@ -168,7 +172,7 @@ public static partial class Probe
         Check(!picker.Menu.Visible, "closing the map dismisses the partner list");
         map.Open(true);
         var date = picker.FindChild("SelectedDate", true, false) as Label ?? throw new Exception("missing selected date");
-        date.Text = RunComparisonScreen.FormatDate(SaveManager.Instance.LoadRunHistory("1796508184.run").SaveData!, showYear: true);
+        date.Text = RunComparisonScreen.FormatDate(SaveManager.Instance.LoadRunHistory("1797361345.run").SaveData!, showYear: true);
         await Delay(.5);
         var summary = picker.FindChild("AscensionBadge", true, false)!.GetParent<Control>();
         var legend = map.GetNode<Control>("%MapLegend").GetGlobalRect();
@@ -312,6 +316,7 @@ public static partial class Probe
         foreach (var key in new[] { "offers", "event_menus", "combat_hp_loss" })
             live[key] = CopyRows(saved[key]!.AsArray().Where(r => (int)r!["at"]![0]! == 0 && (int)r["at"]![1]! < floors));
         live["potion_belts"] = CopyRows(saved["potion_belts"]!.AsArray().Where(r => (int)r![0]! <= floors));
+        live["potion_drops"] = CopyRows(saved["potion_drops"]!.AsArray().Where(r => (int)r![0]![0]! == 0 && (int)r[0]![1]! < floors));
         foreach (var key in new[] { "floor_times", "floor_times_ms" })
             live[key] = CopyRows(saved[key]!.AsArray().Take(floors));
     }
@@ -319,7 +324,7 @@ public static partial class Probe
     private static async Task CheckLiveShop(bool manual)
     {
         SaveManager.Instance.SetFtuesEnabled(false);
-        var partner = RunComparisonScreen.LoadInspectable(HistoryFile.Personal("1796580527.run"))!;
+        var partner = RunComparisonScreen.LoadInspectable(HistoryFile.Personal(CompassRoute))!;
         await HistoryReplay.Start(partner);
         var manager = RunManager.Instance;
         var run = manager.DebugOnlyGetState()!;
@@ -374,7 +379,7 @@ public static partial class Probe
     private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual, string scenario)
     {
         var landmarks = scenario == "live-landmarks";
-        var sample = SaveManager.Instance.LoadRunHistory("1796588684.run").SaveData!;
+        var sample = SaveManager.Instance.LoadRunHistory(NormalRoute).SaveData!;
         var player = Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(sample.Players[0].Character), UnlockState.all, 1);
         HistoryReplay.MarkSeeded(player);
         var run = await NGame.Instance!.StartNewSingleplayerRun(player, false, sample.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
@@ -421,7 +426,7 @@ public static partial class Probe
             Click(picker.GetGlobalRect().GetCenter()); await Delay(.2);
             rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         }
-        var boots = SaveManager.Instance.LoadRunHistory("1796580527.run").SaveData!;
+        var boots = SaveManager.Instance.LoadRunHistory(CompassRoute).SaveData!;
         var stamp = DateTimeOffset.FromUnixTimeSeconds(boots.StartTime).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         var item = rows.First(row => row.AccessibilityName.StartsWith(stamp, StringComparison.Ordinal) &&
             Descendants(row).OfType<Label>().Any(l => l.Text == boots.Ascension.ToString()));
@@ -531,7 +536,7 @@ public static partial class Probe
             var belt = Descendants(vitals).OfType<NPotionHolder>().ToArray();
             var times = Descendants(vitals).OfType<Label>().Select(l => l.Text);
             string?[] expectedBelt = scenario == "live-grant" ? [null, null, "LIQUID_BRONZE", null] : [null, null];
-            Check(belt.Select(h => h.Potion?.Model.Id.Entry).SequenceEqual(expectedBelt) && times.Contains("0:02.9") && times.Contains("0:00.8"),
+            Check(belt.Select(h => h.Potion?.Model.Id.Entry).SequenceEqual(expectedBelt) && times.Contains("0:02.6") && times.Contains("0:00.7"),
                 $"floor 2 side {side} shows the recorded potion belt and both split times");
             var offer = Descendants(room).OfType<GridContainer>().Single(g => g.HasMeta("offer_items"));
             Check(offer.Columns == 3 && Descendants(offer).OfType<NCard>().Select(c => c.Model!.Id.Entry)

@@ -20,7 +20,8 @@ UI probes, manual inspection and [SpireAdvisor run generation](generation.md) fo
 | `histories/` | `SEEDLINEIRONCLADFAST3` (A7 win pair) | Default comparison, 4 route substitutions |
 | `a9-a10/histories/` | `SEEDLINEIRONCLADFAST3` (A9 defeat vs. A10 win) | Cross-Ascension, defeat floor, second Act 3 boss, room spacing |
 | `boots-compass/histories/` | `BOOTSCOMPASS197` (A9/A10 + Cocoa A10) | Winged Boots, Golden Compass vs. ordinary Act 2, shops/potions |
-| `boots-branch/` | Single Boots history | Live map split/rejoin and Boots curve |
+| `boots-branch/` | Single Boots history | Legacy branch, room details and wide HP rows with the millisecond pair |
+| `live-boots/histories/` | `BOOTSCOMPASS197` (A10 wins, v0.115.0/5b7e59a8) | Shared floor 5 shop, floor 7 Winged Boots jump versus a normal fight, floor 8 rejoin, Golden Compass versus Very Hot Cocoa in Act 2 |
 | `millisecond-replay/histories/` | `BOOTSCOMPASS197` (A10 win pair) | Millisecond timing (shown as tenths), Relic Trader, act-map split |
 | `natural-drift/histories/` | `NATURALDRIFT201` (A10 win pair) | Native relic offers, rerolls, checkpoint reload (`SL 1`), `zhs` |
 | `entry-inventory/histories/` | Checkpoint entry pair | Entry-inventory transitions and post-trade relic loss |

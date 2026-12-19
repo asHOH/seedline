@@ -12,8 +12,8 @@ public static partial class Probe
 {
     private static async Task CheckActTwoMap(bool manual)
     {
-        var golden = SaveManager.Instance.LoadRunHistory("1796580527.run").SaveData!;
-        var normal = SaveManager.Instance.LoadRunHistory("1796580546.run").SaveData!;
+        var golden = SaveManager.Instance.LoadRunHistory(CompassRoute).SaveData!;
+        var normal = SaveManager.Instance.LoadRunHistory(NormalRoute).SaveData!;
         var player = Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(normal.Players[0].Character), UnlockState.all, 1);
         HistoryReplay.MarkSeeded(player);
         var run = await NGame.Instance!.StartNewSingleplayerRun(player, false, normal.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),

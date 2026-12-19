@@ -2,7 +2,8 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
 $repo = Split-Path -Parent $PSScriptRoot
 foreach ($scenario in 'standard','observations','fight-ordinals','replay-entry','replay-profiles','run-end-floor-one',
-    'live-partner-resume','cross-profile','reset-prompts','compass-ordinals',
+    'live-partner-resume','live-route-colors','live-partner-modes','live-map','live-grant','live-landmarks',
+    'live-shop','live-map-act2','cross-profile','reset-prompts','compass-ordinals',
     'hp-trend','reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals',
     'dish-ordinals','potion-grants','potion-cards','entry-inventory','counter-pair','act-map') {
     $fixture = Get-ComparisonFixture $scenario
@@ -17,7 +18,9 @@ $manual = @(Get-ManualComparisonHistories)
 Assert-ComparisonFixtureBuild inspection $current.Build $manual
 $pair = @($manual | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).ascension -eq 10 })
 if ($manual.Count -ne 4 -or $pair.Count -ne 2) { throw 'Expected a manual A10 pair and the Candy/Gem pair.' }
-foreach ($file in $pair) {
+$boots = @(Get-ChildItem -LiteralPath (Join-Path $repo (Get-ComparisonFixture live-map).Directory) -Filter '*.run' -File)
+if ($boots.Count -ne 2) { throw 'Expected the two live Boots routes.' }
+foreach ($file in $pair + $boots) {
     $evidence = Get-Content -Raw -LiteralPath "$($file.FullName).json" | ConvertFrom-Json
     if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne $evidence.sha256) { throw "History differs from evidence for $($file.Name)." }
 }

@@ -1,0 +1,48 @@
+{
+  "sha256": "68eb8eb1f54e3360cf084d85ebdcfb136c7f1538a6fdf520afbb93b260cfd455",
+  "purpose": "target",
+  "seedlineSha256": "F751F2845354BB4A6A2301D46063981A8DA0F172BDE0051E5821659ACAE33505",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "selection": "Live comparison with a floor 7 Boots jump, a floor 5 shop and Golden Compass in Act 2",
+  "applied": 775,
+  "choices": [
+    {
+      "suggested": "1/event/WINGED_BOOTS.title",
+      "selected": "1/event/WINGED_BOOTS.title"
+    },
+    {
+      "suggested": "2/map/2,1",
+      "selected": "2/map/2,1"
+    },
+    {
+      "suggested": "3/map/1,2",
+      "selected": "3/map/1,2"
+    },
+    {
+      "suggested": "4/map/0,3",
+      "selected": "4/map/0,3"
+    },
+    {
+      "suggested": "5/map/0,4",
+      "selected": "5/map/0,4"
+    },
+    {
+      "suggested": "6/map/1,5",
+      "selected": "6/map/1,5"
+    },
+    {
+      "suggested": "7/map/3,6",
+      "selected": "7/map/3,6"
+    },
+    {
+      "suggested": "8/map/2,7",
+      "selected": "8/map/2,7"
+    },
+    {
+      "suggested": "18/event/TOASTY_MITTENS.title",
+      "selected": "18/event/GOLDEN_COMPASS.title"
+    }
+  ]
+}

@@ -63,12 +63,20 @@ if ($Scenario -eq 'discovery-sparse') {
     if ($Scenario -eq 'solo-unmatched') {
         Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir
     }
-} elseif ($Scenario -eq 'live-map-act2') {
-    Copy-Item -Path (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/*.run') -Destination $historyDir
 } elseif ($Scenario -in 'live-partner-modes', 'history-picker-modes') {
-    Copy-Item -Path (Join-Path $repo 'tests/comparison-fixtures/a9-a10/histories/*.run') -Destination $historyDir
-    # Change only the private copy of the A10 victory so the popup contains both modes.
-    $path = Join-Path $historyDir '1796508184.run'
+    if ($Scenario -eq 'live-partner-modes') {
+        Copy-Item -Path (Join-Path $FixtureDir '*.run') -Destination $historyDir
+        # Model a Standard A9 defeat alongside a Dread A10 victory on the disposable pair.
+        $standard = Join-Path $historyDir '1797362837.run'
+        $loss = Get-Content -Raw -LiteralPath $standard | ConvertFrom-Json -AsHashtable
+        $loss.win = $false
+        $loss.ascension = 9
+        $loss | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $standard
+        $path = Join-Path $historyDir '1797361345.run'
+    } else {
+        Copy-Item -Path (Join-Path $repo 'tests/comparison-fixtures/a9-a10/histories/*.run') -Destination $historyDir
+        $path = Join-Path $historyDir '1796508184.run'
+    }
     $dread = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
     $dread.game_mode = 'dread'
     $dread | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
@@ -84,7 +92,7 @@ if ($Scenario -eq 'discovery-sparse') {
             $dread | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir "$time.run")
         }
     }
-} elseif ($Scenario -in 'boots-branch', 'wide-hp', 'live-map', 'live-landmarks', 'live-shop', 'live-grant') {
+} elseif ($Scenario -in 'boots-branch', 'wide-hp') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-fixtures/boots-branch/1796588684.run') -Destination $historyDir
     if ($Scenario -eq 'wide-hp') {
         $path = Join-Path $historyDir '1796580527.run'
@@ -96,23 +104,28 @@ if ($Scenario -eq 'discovery-sparse') {
         $stats.damage_taken += 10
         $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
     }
-    if ($Scenario -eq 'live-grant') {
-        # Keep the floor's actual potion and belt changes, but supply the potion through Alchemize.
-        foreach ($file in Get-ChildItem -LiteralPath $historyDir -Filter '*.run') {
-            $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
-            $floor = $history.seedline_comparison.offers.Where({ ($_.at -join ',') -eq '0,1,0' })
-            $potion = $floor.Where({ $_.items[0].type -eq 'potion' })[0]
-            foreach ($offer in $floor) { $offer.actions[0].order++ }
-            $potion.actions[0].order = 2
-            $potion.kind = 'grant'
-            $potion.source = 'CARD.ALCHEMIZE'
-            $potion.address = $potion.items[0].entry = '["potion identity","effects","Uncommon",0]'
-            $potion.items[0].in_combat = $true
-            $belts = $history.seedline_comparison.potion_belts
-            $belts[3] = @(2, 'victory', $belts[4][2])
-            $belts[4] = @(3, 'entry')
-            $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file.FullName
+} elseif ($Scenario -eq 'live-grant') {
+    Copy-Item -Path (Join-Path $FixtureDir '*.run') -Destination $historyDir
+    # Keep the floor's actual potion and belt changes, but supply the potion through Alchemize.
+    foreach ($file in Get-ChildItem -LiteralPath $historyDir -Filter '*.run') {
+        $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
+        $floor = $history.seedline_comparison.offers.Where({ ($_.at -join ',') -eq '0,1,0' })
+        $potion = $floor.Where({ $_.items[0].type -eq 'potion' })[0]
+        $drop = $history.seedline_comparison.potion_drops[0]
+        if (($drop[0] -join ',') -ne '0,1,0' -or !$drop[2] -or $potion.items[0].value.id -ne 'POTION.LIQUID_BRONZE') {
+            throw 'Expected a Liquid Bronze drop on floor 2.'
         }
+        $drop[2] = $false
+        foreach ($offer in $floor) { $offer.actions[0].order++ }
+        $potion.actions[0].order = 2
+        $potion.kind = 'grant'
+        $potion.source = 'CARD.ALCHEMIZE'
+        $potion.address = $potion.items[0].entry = '["potion identity","effects","Uncommon",0]'
+        $potion.items[0].in_combat = $true
+        $belts = $history.seedline_comparison.potion_belts
+        $belts[3] = @(2, 'victory', $belts[4][2])
+        $belts[4] = @(3, 'entry')
+        $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file.FullName
     }
 } elseif ($Scenario -in 'observations', 'build-warning') {
     Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir

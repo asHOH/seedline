@@ -1,0 +1,48 @@
+{
+  "sha256": "b8c658815aa10ad264173863bf0c8c7d7b007e6c4c6fe853b8a1e05be76c7414",
+  "purpose": "target",
+  "seedlineSha256": "0D9115D3A30F8DC86ECA243FFD84AFA82BA34137344458D752E8B8C69DA7B8A0",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "selection": "Live current route with a floor 7 regular fight, rejoining the elite route on floor 8, then ordinary Act 2",
+  "applied": 850,
+  "choices": [
+    {
+      "suggested": "1/event/WINGED_BOOTS.title",
+      "selected": "1/event/WINGED_BOOTS.title"
+    },
+    {
+      "suggested": "2/map/2,1",
+      "selected": "2/map/2,1"
+    },
+    {
+      "suggested": "3/map/1,2",
+      "selected": "3/map/1,2"
+    },
+    {
+      "suggested": "4/map/0,3",
+      "selected": "4/map/0,3"
+    },
+    {
+      "suggested": "5/map/0,4",
+      "selected": "5/map/0,4"
+    },
+    {
+      "suggested": "6/map/1,5",
+      "selected": "6/map/1,5"
+    },
+    {
+      "suggested": "7/map/3,6",
+      "selected": "7/map/1,6"
+    },
+    {
+      "suggested": "8/map/2,7",
+      "selected": "8/map/2,7"
+    },
+    {
+      "suggested": "18/event/TOASTY_MITTENS.title",
+      "selected": "18/event/VERY_HOT_COCOA.title"
+    }
+  ]
+}
