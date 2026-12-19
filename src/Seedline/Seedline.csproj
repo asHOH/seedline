@@ -10,5 +10,15 @@
     <EmbeddedResource Include="Art/*.png" />
     <InternalsVisibleTo Include="Seedline.Checks" />
     <InternalsVisibleTo Include="Seedline.Tests" />
+    <Compile Remove="Compatibility/ForeseerBridge.cs" Condition="'$(ForeseerDir)' == ''" />
   </ItemGroup>
+  <ItemGroup Condition="'$(ForeseerDir)' != ''">
+    <ProjectReference Include="../Seedline.Foreseer/Seedline.Foreseer.csproj" ReferenceOutputAssembly="false"
+                      OutputItemType="ForeseerAdapter" Private="false" />
+  </ItemGroup>
+  <Target Name="EmbedForeseerAdapter" AfterTargets="ResolveProjectReferences" Condition="'$(ForeseerDir)' != ''">
+    <ItemGroup>
+      <EmbeddedResource Include="@(ForeseerAdapter)" LogicalName="Seedline.Foreseer.dll" />
+    </ItemGroup>
+  </Target>
 </Project>

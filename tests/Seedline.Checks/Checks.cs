@@ -31,10 +31,6 @@ public static partial class Checks
         if (System.Environment.GetEnvironmentVariable("SEEDLINE_CHECK_ROOT") is not { } root ||
             !Path.GetFullPath(OS.GetUserDataDir()).StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Checks require an isolated user-data directory.");
-#if FORESEER
-        if (System.Environment.GetEnvironmentVariable("SEEDLINE_FORESEER_BASELINE") != "1")
-            ForeseerProviders.Register();
-#endif
         _ = Run(root);
     }
 
@@ -42,9 +38,27 @@ public static partial class Checks
     {
         try
         {
+#if FORESEER
+            ForeseerProviders.Register(System.Environment.GetEnvironmentVariable("SEEDLINE_FORESEER_BASELINE") == "1");
+#endif
             await (NGame.Instance ?? throw new InvalidOperationException("Game has not started.")).GameStartupComplete;
             Assert(SaveManager.Instance.SettingsSave.VolumeMaster == 0f,
                 "isolated test profile mutes master audio");
+            var smoke = System.Environment.GetEnvironmentVariable("SEEDLINE_FORESEER_SMOKE");
+            if (smoke is "absent" or "legacy")
+            {
+                var legacy = smoke == "legacy";
+                var rf = ModManager.GetLoadedMods().SingleOrDefault(m => m.manifest?.id == "RandomForeseer");
+                Assert((rf != null) == legacy && rf?.errors is not { Count: > 0 } &&
+                    rf?.assemblies.Any(a => a.GetType("RandomForeseer.Api.PredictionApi") != null) != true,
+                    legacy ? "pre-API RF loaded" : "RF is absent");
+                Assert(ModEntry.GameBuild != "" && ModManager.GetLoadedMods().Any(m => m.manifest?.id == ModEntry.Id && m.errors is not { Count: > 0 }) &&
+                    typeof(ModEntry).Assembly.GetManifestResourceNames().Contains("Seedline.Foreseer.dll") &&
+                    !AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Seedline.Foreseer"),
+                    "Seedline starts without loading its embedded RF adapter");
+                await FinishChecks(root);
+                return;
+            }
 #if FORESEER
             if (System.Environment.GetEnvironmentVariable("SEEDLINE_FORESEER_CHECKS") is { Length: > 0 } foreseerOrder)
             {

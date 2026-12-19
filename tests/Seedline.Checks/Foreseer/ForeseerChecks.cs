@@ -319,9 +319,8 @@ public static partial class Checks
                     Assert(choices.Take(3).All(h => h.Source == card.Id.Entry) && (!continuation || choices[3].Source == shield.Id.Entry),
                         "each decision identifies its immediate source");
                     if (lethal)
-                        Assert(choices.Select(h => h.Candidates).SequenceEqual([3, 2, 1]) &&
-                            choices.Select(h => h.Position).SequenceEqual([pos + 1, pos + 2, pos + 2]),
-                            "dead targets disappear and a forced singleton leaves the position unchanged");
+                        Assert(choices.Select(h => h.Candidates).SequenceEqual([3, 2, 1]),
+                            "dead targets disappear and the provider handles the forced survivor");
                 }
                 if (predicted != null) Assert(predicted == current, "reopening the card gives the same forecast");
                 predicted = current;

@@ -1,63 +1,50 @@
 using Godot;
+using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Potions;
-using MegaCrit.Sts2.Core.Models.Cards;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
 using RandomForeseer.Api;
 
 namespace Seedline.Checks;
 
-// Pilot only. Neither assembly nor registration is part of a normal Seedline build.
+// Observe the installed combat provider. The Courier experiment still lives only in checks.
 internal static class ForeseerProviders
 {
     internal enum Answer { Seedline, Forced, Pass, Omit }
     internal static Answer Mode { get; set; }
     internal static bool Enabled { get; private set; }
     internal static int Attempts { get; private set; }
-    internal sealed record Hit(int Attempt, string Source, int Candidates, uint? Target, long Position);
+    internal sealed record Hit(int Attempt, string Source, int Candidates, uint? Target);
     internal sealed record Offer(int Attempt, string Id, int Price, bool Copied);
     internal static List<Hit> Hits { get; } = [];
     internal static List<Offer> Offers { get; } = [];
 
-    internal static void Register()
+    internal static void Register(bool baseline)
     {
-        if (ModEntry.GameBuild == "") return;
-        PredictionApi.RegisterCombatProvider(combat =>
-            RunScope.Bypasses(combat.RunState) || CharacterCompatibility.IsModdedRun
-                ? null : new Targets(++Attempts, combat, CombatStateScope.Require(combat)));
+        var factories = (List<Func<CombatState, CombatDecisionProvider?>>)
+            AccessTools.Field(typeof(PredictionApi), "CombatFactories").GetValue(null)!;
+        var installed = factories.Single();
+        if (baseline)
+        {
+            factories.Clear();
+            return;
+        }
+        factories[0] = combat => installed(combat) is { } provider ? new RecordingTargets(++Attempts, provider) : null;
         PredictionApi.RegisterRunProvider(run =>
             RunScope.Bypasses(run) ? null : new Potions(++Attempts, RunCheckpoints.Require((RunState)run)));
         Enabled = true;
     }
 
-    private sealed class Targets(int attempt, CombatState combat, CombatStateScope scope) : CombatDecisionProvider
+    private sealed class RecordingTargets(int attempt, CombatDecisionProvider provider) : CombatDecisionProvider
     {
-        private readonly RandomState random = scope.Random.Copy();
-        private readonly RandomAddress sequence = scope.For("targeting", "Direct damage");
-        private readonly string seed = scope.Seed;
-        private readonly Dictionary<uint, string> keys = combat.Enemies.Where(e => e.CombatId.HasValue)
-            .ToDictionary(e => e.CombatId!.Value, e => EnemyOccurrences.Info(e).Address.Key);
-
         public override Decision<Creature> PickTarget(RandomTargetContext context)
         {
-            if (context.Source is not (SwordBoomerang or ParryingShield) || !context.Candidates[0].IsEnemy)
-                return Decision<Creature>.NotHandled;
-            var candidates = context.Candidates;
-            Creature chosen;
-            if (Mode == Answer.Forced || candidates.Count == 1)
-                chosen = candidates[0];
-            else
-            {
-                if (candidates.Any(e => e.CombatId is not { } id || !keys.ContainsKey(id)))
-                    return Decision<Creature>.Unsupported;
-                var opportunity = sequence.At(random.Advance(sequence));
-                chosen = candidates.OrderBy(e => AddressRandom.UInt64(seed, opportunity.With(keys[e.CombatId!.Value])))
-                    .ThenBy(e => keys[e.CombatId!.Value], StringComparer.Ordinal).First();
-            }
-            Hits.Add(new(attempt, context.Source.Id.Entry, candidates.Count, chosen.CombatId, random.Position(sequence)));
-            return Decision.Handled(chosen);
+            if (Mode == Answer.Forced) return Decision.Handled(context.Candidates[0]);
+            var result = provider.PickTarget(context);
+            if (result.Kind == DecisionKind.Handled)
+                Hits.Add(new(attempt, context.Source.Id.Entry, context.Candidates.Count, result.Value.CombatId));
+            return result;
         }
     }
 
