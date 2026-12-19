@@ -10,10 +10,34 @@ Copy-Item -LiteralPath "$PSScriptRoot/verify.ps1" -Destination "$fixture/scripts
 foreach ($test in Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter 'test-*.ps1') {
     '' | Set-Content -LiteralPath "$fixture/scripts/$($test.Name)"
 }
+# Neither side can finish first by running serially. Restore/build failures leave the job waiting for cleanup.
+@'
+'started' | Set-Content -LiteralPath "$PSScriptRoot/../workshop-started.signal"
+$deadline = [DateTime]::UtcNow.AddSeconds(10)
+while (!(Test-Path -LiteralPath "$PSScriptRoot/../built.signal")) {
+    if ([DateTime]::UtcNow -gt $deadline) { throw 'Workshop checks did not overlap the build.' }
+    Start-Sleep -Milliseconds 10
+}
+if ((Get-Content -LiteralPath "$PSScriptRoot/../failure.txt") -eq 'workshop') {
+    $pwsh = (Get-Process -Id $PID).Path
+    & $pwsh -NoProfile -Command "[Console]::Error.WriteLine('Mock location'); [Console]::Error.WriteLine('Workshop failure details'); exit 1"
+    if ($LASTEXITCODE) { throw 'Simulated Workshop failure' }
+}
+'done' | Set-Content -LiteralPath "$PSScriptRoot/../workshop-done.signal"
+'Workshop checks passed.'
+'@ | Set-Content -LiteralPath "$fixture/scripts/test-workshop-item.ps1"
 @'
 $failure = Get-Content -LiteralPath "$PSScriptRoot/failure.txt"
 if ($args[0] -eq 'build' -and $failure -ne 'build') {
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    while (!(Test-Path -LiteralPath "$PSScriptRoot/workshop-started.signal")) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Build did not overlap Workshop checks.' }
+        Start-Sleep -Milliseconds 10
+    }
     'built' | Set-Content -LiteralPath "$PSScriptRoot/built.signal"
+}
+if ($args[0] -eq 'run' -and !(Test-Path -LiteralPath "$PSScriptRoot/workshop-done.signal")) {
+    throw 'Foundation tests started before Workshop checks passed.'
 }
 if ($args[0] -eq 'format') {
     if (!(Test-Path -LiteralPath "$PSScriptRoot/built.signal")) { throw 'Formatting started before build completed.' }
@@ -73,6 +97,7 @@ $cases = [ordered]@{
     restore = 'Restore failed.'
     format = 'Formatting check failed.'
     build = 'Build failed.'
+    workshop = 'Simulated Workshop failure'
     run = 'Foundation tests failed.'
     checks = 'Simulated game check failure'
     standalone = 'Simulated game check failure'
@@ -92,11 +117,21 @@ foreach ($case in $cases.Keys) {
     $arguments = @{ GameDir = "$fixture/game path"; Dotnet = "$fixture/dotnet.ps1" }
     if ($case -ne 'default') { $arguments.Deploy = $true }
     $failureMessage = $null
-    try { & "$fixture/scripts/verify.ps1" @arguments | Out-Null }
+    $output = [Collections.Generic.List[string]]::new()
+    try { & "$fixture/scripts/verify.ps1" @arguments | ForEach-Object { $output.Add($_) } }
     catch { $failureMessage = $_.Exception.Message }
     if (Get-Job) { throw "Background job was not cleaned up after $case" }
     if ($failureMessage -ne $cases[$case] -or ($null -eq $cases[$case] -and $LASTEXITCODE -ne 0)) {
         throw "Unexpected verifier result for ${case}: exit code $LASTEXITCODE, error $failureMessage"
+    }
+    if (!$failureMessage -and @($output -eq 'Workshop checks passed.').Count -ne 1) {
+        throw 'Expected one Workshop check result in the verification output.'
+    }
+    if ($case -eq 'workshop') {
+        if ($output -notcontains 'Workshop failure details') { throw 'Lost child process diagnostics.' }
+        if ((Get-Content -Raw "$fixture/artifacts/Seedline/Seedline.dll").Trim() -ne 'Stale assembly') {
+            throw 'Packaged a build after Workshop checks failed.'
+        }
     }
     $deployed = Test-Path -LiteralPath "$fixture/deployed.txt"
     if ($deployed -ne ($case -eq 'deploy')) { throw "Unexpected deployment for $case" }
@@ -104,9 +139,9 @@ foreach ($case in $cases.Keys) {
         throw 'Deployment received the wrong game directory.'
     }
 }
-Write-Output 'All 10 cases passed.'
+Write-Output 'All 11 cases passed.'
 '@ | Set-Content -LiteralPath "$fixture/run-cases.ps1"
 $pwsh = (Get-Process -Id $PID).Path
 $output = & $pwsh -NoProfile -File "$fixture/run-cases.ps1" -Fixture $fixture 2>&1 | Out-String
-if ($LASTEXITCODE -or $output.Trim() -ne 'All 10 cases passed.') { throw "Verify/deploy checks failed: $output" }
+if ($LASTEXITCODE -or $output.Trim() -ne 'All 11 cases passed.') { throw "Verify/deploy checks failed: $output" }
 Write-Output 'Verify/deploy checks passed (no game installation changed).'
