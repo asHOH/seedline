@@ -46,23 +46,9 @@ internal static class EventChoices
     {
         private static IEnumerable<MethodBase> TargetMethods() =>
             GameModels.Methods(("Events.Tanx", "GenerateInitialOptions"), ("Events.Nonupeipe", "GenerateInitialOptions"));
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
-        {
-            var count = 0;
-            foreach (var instruction in instructions)
-            {
-                if (instruction.operand is MethodInfo method && method.Name == "UnstableShuffle")
-                {
-                    yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(instruction);
-                    instruction.opcode = OpCodes.Call;
-                    instruction.operand = AccessTools.Method(typeof(AncientMenus), nameof(Shuffle));
-                    count++;
-                }
-                yield return instruction;
-            }
-            if (count != 1)
-                throw new InvalidOperationException("Expected one Ancient menu shuffle.");
-        }
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+            RewardPatches.Replace(instructions, m => m.Name == "UnstableShuffle",
+                AccessTools.Method(typeof(AncientMenus), nameof(Shuffle)), loadArguments: () => [new(OpCodes.Ldarg_0)]);
         private static List<EventOption> Shuffle(List<EventOption> options, Rng rng, AncientEventModel source)
         {
             if (RunScope.Bypasses(source.Owner!.RunState)) return options.UnstableShuffle(rng);
@@ -197,23 +183,9 @@ internal static class EventChoices
     [ModelPatch("Events.EndlessConveyor", "RollDish")]
     private static class Conveyor
     {
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
-        {
-            var count = 0;
-            foreach (var instruction in instructions)
-            {
-                if (instruction.operand is MethodInfo method && method.DeclaringType == typeof(Rng) && method.Name == nameof(Rng.NextFloat))
-                {
-                    yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(instruction);
-                    instruction.opcode = OpCodes.Call;
-                    instruction.operand = AccessTools.Method(typeof(Conveyor), nameof(Roll));
-                    count++;
-                }
-                yield return instruction;
-            }
-            if (count != 1)
-                throw new InvalidOperationException("Expected one random dish roll.");
-        }
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+            RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Rng) && m.Name == nameof(Rng.NextFloat),
+                AccessTools.Method(typeof(Conveyor), nameof(Roll)), loadArguments: () => [new(OpCodes.Ldarg_0)]);
         private static float Roll(Rng rng, float maximum, EventModel source)
         {
             if (RunScope.Bypasses(source.Owner!.RunState)) return rng.NextFloat(maximum);

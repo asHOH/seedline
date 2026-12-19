@@ -41,9 +41,11 @@ internal static class EnemyTargets
         return card.TargetType == TargetType.AnyAlly ? rng.NextItem(candidates) : Choose(rng, candidates, CardGroup(card));
     }
 
-    private static IEnumerable<CodeInstruction> Replace(IEnumerable<CodeInstruction> instructions, string method, int count = 1) =>
-        RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Rng) && m.Name == nameof(Rng.NextItem) &&
-            m.GetGenericArguments().SequenceEqual([typeof(Creature)]), AccessTools.Method(typeof(EnemyTargets), method), count);
+    private static bool IsTargetRoll(MethodInfo method) => method.DeclaringType == typeof(Rng) && method.Name == nameof(Rng.NextItem) &&
+        method.GetGenericArguments().SequenceEqual([typeof(Creature)]);
+
+    private static IEnumerable<CodeInstruction> Replace(IEnumerable<CodeInstruction> instructions, string method) =>
+        RewardPatches.Replace(instructions, IsTargetRoll, AccessTools.Method(typeof(EnemyTargets), method));
 
     [HarmonyPatch]
     private static class DamageSources
@@ -92,25 +94,10 @@ internal static class EnemyTargets
         private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(CardCmd), nameof(CardCmd.AutoPlay));
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
+            // Read the operation's card even when callers inline the AutoPlay async entry point.
             var card = AccessTools.Field(__originalMethod.DeclaringType, "card");
-            var count = 0;
-            foreach (var instruction in instructions)
-            {
-                if ((instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt) &&
-                    instruction.operand is MethodInfo method && method.DeclaringType == typeof(Rng) &&
-                    method.Name == nameof(Rng.NextItem) && method.GetGenericArguments().SequenceEqual([typeof(Creature)]))
-                {
-                    // Read the operation's card even when callers inline the AutoPlay async entry point.
-                    yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(instruction);
-                    yield return new CodeInstruction(OpCodes.Ldfld, card);
-                    instruction.opcode = OpCodes.Call;
-                    instruction.operand = AccessTools.Method(typeof(EnemyTargets), nameof(AutoTarget));
-                    count++;
-                }
-                yield return instruction;
-            }
-            if (count != 2)
-                throw new InvalidOperationException($"Expected two automatic-play target selections, found {count}.");
+            return RewardPatches.Replace(instructions, IsTargetRoll, AccessTools.Method(typeof(EnemyTargets), nameof(AutoTarget)),
+                expected: 2, loadArguments: () => [new(OpCodes.Ldarg_0), new(OpCodes.Ldfld, card)]);
         }
     }
 }

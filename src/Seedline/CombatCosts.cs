@@ -69,24 +69,9 @@ internal static class CombatCosts
             __result = Task.CompletedTask;
             return false;
         }
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
-        {
-            var count = 0;
-            foreach (var instruction in instructions)
-            {
-                if ((instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt) &&
-                    instruction.operand is MethodInfo method && method.Name == "NextEnergyCost" && method.DeclaringType?.Name == "ConfusedPower")
-                {
-                    yield return new CodeInstruction(OpCodes.Ldarg_2).MoveLabelsFrom(instruction);
-                    instruction.opcode = OpCodes.Call;
-                    instruction.operand = AccessTools.Method(typeof(CombatCosts), nameof(Confused));
-                    count++;
-                }
-                yield return instruction;
-            }
-            if (count != 1)
-                throw new InvalidOperationException("Expected one Confused cost roll.");
-        }
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+            RewardPatches.Replace(instructions, m => m.Name == "NextEnergyCost" && m.DeclaringType?.Name == "ConfusedPower",
+                AccessTools.Method(typeof(CombatCosts), nameof(Confused)), loadArguments: () => [new(OpCodes.Ldarg_2)]);
     }
 
     [ModelPatch("Enchantments.Slither", "NextEnergyCost")]
