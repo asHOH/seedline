@@ -53,7 +53,8 @@ internal sealed partial class RunComparisonScreen
 
     private readonly DecisionPage[] decisionPages =
     [
-        new("Cards", "Cards", [Section.Cards]),
+        // Keep the offer list the same width as a column on the other tabs.
+        new("Cards", "Cards", [Section.Cards], []),
         new("Potions", "Potions", [Section.PotionUse], [Section.PotionRewards]),
         new("Rooms", "Rooms & Rewards", [Section.Campfires, Section.Shops], [Section.Ancients, Section.Events, Section.Rewards])
     ];
@@ -591,11 +592,19 @@ internal sealed partial class RunComparisonScreen
         number.Name = left ? "DecisionFloorLeft" : "DecisionFloorRight";
         number.HorizontalAlignment = HorizontalAlignment.Right;
         number.CustomMinimumSize = new(36, 0);
-        row.AddChild(number);
-        if (floor is int value) targets?.Floors.Add((number, left ? 0 : 1, value));
-        if (!icon) return;
-        var point = floor is int n ? floors.ElementAtOrDefault(n - 1) : null;
-        row.AddChild(DecisionRoomIcon(point, detail.Room));
+        Control visit = number;
+        if (icon)
+        {
+            // One hover target keeps the room open while moving between the number and icon.
+            var pair = Row(row.GetThemeConstant("separation"));
+            pair.MouseFilter = Control.MouseFilterEnum.Ignore;
+            pair.AddChild(number);
+            var point = floor is int n ? floors.ElementAtOrDefault(n - 1) : null;
+            pair.AddChild(DecisionRoomIcon(point, detail.Room));
+            visit = pair;
+        }
+        row.AddChild(visit);
+        if (floor is int value) targets?.Floors.Add((visit, left ? 0 : 1, value));
     }
 
     private static Label InlineLabel(Label label)

@@ -2517,8 +2517,8 @@ public static partial class Probe
         var rows = Rows();
         if (scenario == "decisions")
             Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 22, 36]) &&
-                PageRows("Cards").All(r => r.Size.X > screen.Size.X * .9f),
-                "the three tabs show 84 comparisons once, with the full width for card offers");
+                PageRows("Cards").All(r => r.Size.X / list.Size.X is > .47f and < .5f),
+                "the three tabs show 84 comparisons once, with card offers taking one of two equal columns");
         var sectionIcons = Descendants(Page("Rooms")).OfType<TextureRect>().Where(t => t.Name == "DecisionSectionIcon").ToArray();
         Check(sectionIcons.All(t => t.Texture != null && t.GetParent().GetChild(0) is Label title &&
                 title.Text == t.AccessibilityName && t.GlobalPosition.X > title.GetGlobalRect().End.X) &&
@@ -2623,8 +2623,8 @@ public static partial class Probe
             Check(rows.Any(r => Values(r) is ["12", "7", ..] && Tinted(r, skip, leftPick)) &&
                 rows.Any(r => Values(r) is ["23", "19", ..] && Is(r, "Match") && Tinted(r, skip, Colors.White)),
                 "a one-sided skip is colored and a shared skip is checked");
-            static TextureRect[] FloorIcons(Control row) => row.FindChild("DecisionRoom", true, false)!.GetParent()
-                .GetChildren().OfType<TextureRect>().ToArray();
+            static TextureRect[] FloorIcons(Control row) => Descendants(row).OfType<TextureRect>()
+                .Where(t => t.Name == "DecisionRoom").ToArray();
             var sources = FloorIcons(card);
             var labels = Descendants(card).OfType<Label>().Where(l => l.Name == "CardOption").ToArray();
             var deckFont = Descendants(At("InventoryBody")).OfType<ComparisonCardRow>().First().Title.GetThemeFont("font");
@@ -2767,23 +2767,27 @@ public static partial class Probe
             await Delay(.3);
             var cardTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             Check(!cardTip.GetGlobalRect().Intersects(card.GetGlobalRect()) && screen.GetGlobalRect().Encloses(cardTip.GetGlobalRect()),
-                "a card symbol opens its tip on screen without covering the full-width offer");
+                "a card symbol opens its tip on screen without covering the offer");
             Move(sources[0].GetGlobalRect().GetCenter());
             await Screenshot("decisions-highlight");
             Check(!Tips().Any(), "leaving the symbol hides the tip without leaving the row");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_6", "dfb35c", ("Map1_0_4", "67c7d8"));
-            async Task InspectFloor(Control row, int side, int floor)
+            async Task InspectFloor(Control row, int side, int floor, Control? trigger = null)
             {
-                var number = Descendants(row).OfType<Label>().Single(l =>
+                trigger ??= Descendants(row).OfType<Label>().Single(l =>
                     l.Name == (side == 0 ? "DecisionFloorLeft" : "DecisionFloorRight") && l.Text == floor.ToString());
-                Move(number.GetGlobalRect().GetCenter());
+                Move(trigger.GetGlobalRect().GetCenter());
                 await Delay(.35);
                 var box = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
                 Check(box.GetChildCount() == 1 && RoomFloorLabel(box.GetNode($"RoomPanel{side}")).Text == floor.ToString() &&
-                    !box.GetGlobalRect().Intersects(number.GetGlobalRect()) && row.SelfModulate != Colors.White && !Tips().Any(),
-                    $"the floor number opens just run {side} floor {floor} without covering its trigger");
+                    !box.GetGlobalRect().Intersects(trigger.GetGlobalRect()) && row.SelfModulate != Colors.White && !Tips().Any(),
+                    $"{trigger.Name} opens just run {side} floor {floor} without covering its trigger");
             }
+            await InspectFloor(card, 0, 7, sources[0]);
+            var fromIcon = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails");
             await InspectFloor(card, 0, 7);
+            Check(NGame.Instance.HoverTipsContainer.GetNode("RoomDetails") == fromIcon,
+                "moving from the icon to its floor keeps the same room preview");
             await InspectFloor(card, 1, 5);
             await Screenshot("decisions-floor");
             await DismissRoom("card hover");
@@ -2820,6 +2824,8 @@ public static partial class Probe
             list.ScrollVertical = 0;
             await Delay(.2);
             await Screenshot("decisions-potions");
+            await InspectFloor(potion, 1, 7, elites[1]);
+            await DismissRoom("potion use");
             Move(potion.GetGlobalRect().GetCenter() - new Vector2(55, 0));
             await Delay(.4);
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_11", "dfb35c", ("Map1_0_6", "67c7d8"));

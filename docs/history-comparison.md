@@ -44,13 +44,13 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 
 Click the branching arrows beside the HP heart to switch between inventories and decisions. The route stays visible above three tabs. Each tab and the inventory remember their own scroll positions.
 
-- **Cards** shows one offer per row across the page, including picks, skips and rerolls.
+- **Cards** shows one offer per row in a single column, including picks, skips and rerolls.
 - **Potions** shows the potions used on each visit under **Usage** on the left. **Acquisition** on the right includes drops, grants, pickups, skips and discards.
 - **Rooms & Rewards** shows rest sites and shops on the left. On the right, **Ancients**, **Events** and **Other rewards** each have their own section. A purchase stays with its shop and a payment stays with its event.
 
-Each row compares the two runs. Read the two columns independently. The funnel beside the arrows (**Differences only**) hides checkmarked rows across all tabs and resets scrolling to the top. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Incomplete histories and different end floors appear beside the tabs. Later opportunities without a counterpart aren’t listed individually.
+Each row compares the two runs. On **Potions** and **Rooms & Rewards**, read the two columns independently. The funnel beside the arrows (**Differences only**) hides checkmarked rows across all tabs and resets scrolling to the top. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Incomplete histories and different end floors appear beside the tabs. Later opportunities without a counterpart aren’t listed individually.
 
-Hover a row to highlight its rooms. Hover a map node to highlight its rows and any other tabs with results for that visit under the current filter. A shared node highlights both runs’ visits. Hover a floor number to inspect the room for that run, even on a shared node. Hover the heart to see HP or click a map node to open its entry inventories. Switching tabs or returning to inventory keeps pinned rooms open.
+Hover a row to highlight its rooms. Hover a map node to highlight its rows and any other tabs with results for that visit under the current filter. A shared node highlights both runs’ visits. Hover a floor number or its room icon, when shown, to inspect the room for that run, even on a shared node. Hover the heart to see HP or click a map node to open its entry inventories. Switching tabs or returning to inventory keeps pinned rooms open.
 
 Every row in **Cards** shows **Skip**. Picked cards and selected skips have an amber outline for the left run, sky blue for the right or white for both. **Skip** and other actions use the same colors for their text. Unchosen options are dimmed. A check at the right edge means the whole choice matched on the same offer.
 
