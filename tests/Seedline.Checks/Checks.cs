@@ -41,6 +41,14 @@ public static partial class Checks
             await (NGame.Instance ?? throw new InvalidOperationException("Game has not started.")).GameStartupComplete;
             Assert(SaveManager.Instance.SettingsSave.VolumeMaster == 0f,
                 "isolated test profile mutes master audio");
+#if FORESEER
+            if (System.Environment.GetEnvironmentVariable("SEEDLINE_FORESEER_CHECKS") is { Length: > 0 } foreseerOrder)
+            {
+                await CheckForeseer(foreseerOrder == "first");
+                await FinishChecks(root);
+                return;
+            }
+#endif
             if (System.Environment.GetEnvironmentVariable("SEEDLINE_DEACTIVATION_ORDER") is { Length: > 0 } deactivationOrder)
             {
                 await CheckModDeactivation(System.Environment.GetEnvironmentVariable("SEEDLINE_DEACTIVATION_MOD")!, deactivationOrder);

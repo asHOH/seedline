@@ -5,5 +5,10 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Seedline/Seedline.csproj" />
     <None Include="Seedline.Checks.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Remove="Foreseer/**/*.cs" Condition="'$(ForeseerDir)' == ''" />
+    <Reference Include="RandomForeseer" HintPath="$(ForeseerDir)/RandomForeseer.dll" Private="false" Condition="'$(ForeseerDir)' != ''" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(ForeseerDir)' != ''">
+    <DefineConstants>$(DefineConstants);FORESEER</DefineConstants>
+  </PropertyGroup>
 </Project>

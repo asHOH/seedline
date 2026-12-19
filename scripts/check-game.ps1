@@ -11,18 +11,34 @@ param(
     [ValidateSet('HextechRunes', 'CardAscension')][string]$DeactivationMod = 'HextechRunes',
     [string]$DeactivationModDir,
     [string[]]$DependencyDirs = @(),
-    [string]$IntelMacGameAssembly
+    [string]$IntelMacGameAssembly,
+    [string]$ForeseerDir,
+    [switch]$ForeseerFirst
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
-$suite = if ($AutoAnthonyDir) { 'autoanthony' } elseif ($RewindDir) { 'rewind' } elseif ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } elseif ($Prewarm) { 'prewarm' } else { 'standalone' }
+if ($ForeseerFirst -and !$ForeseerDir) { throw '-ForeseerFirst requires -ForeseerDir.' }
+if ($ForeseerDir) {
+    if (!$RitsuLibDir -or $RitsuFirst -or $RewindDir -or $AutoAnthonyDir -or $Prewarm -or $DeactivationOrder -or $IntelMacGameAssembly -or $DependencyDirs) {
+        throw 'Foreseer checks require -RitsuLibDir and run separately from other suites. Use -ForeseerFirst to switch load order.'
+    }
+    $ForeseerDir = (Resolve-Path -LiteralPath $ForeseerDir).Path
+    foreach ($file in 'RandomForeseer.json', 'RandomForeseer.dll', 'RandomForeseer.pck') {
+        if (!(Test-Path -LiteralPath (Join-Path $ForeseerDir $file) -PathType Leaf)) { throw "Missing $ForeseerDir/$file" }
+    }
+    $RitsuFirst = $ForeseerFirst
+}
+$suite = if ($ForeseerDir) { 'foreseer' } elseif ($AutoAnthonyDir) { 'autoanthony' } elseif ($RewindDir) { 'rewind' } elseif ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } elseif ($Prewarm) { 'prewarm' } else { 'standalone' }
 $hostDir = Join-Path $repo ".cache/$suite-host"
 $runDir = Join-Path $repo (".cache/$suite-checks/" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
 $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 New-Item -ItemType Directory -Path $settingsDir -Force | Out-Null
 $modOrder = if ($RitsuFirst) { @('STS2-RitsuLib', 'Seedline', 'Seedline.Checks') } else { @('Seedline', 'STS2-RitsuLib', 'Seedline.Checks') }
+if ($ForeseerDir) {
+    $modOrder = if ($ForeseerFirst) { @('STS2-RitsuLib', 'RandomForeseer', 'Seedline', 'Seedline.Checks') } else { @('Seedline', 'STS2-RitsuLib', 'RandomForeseer', 'Seedline.Checks') }
+}
 if ($DeactivationOrder) {
     $modOrder = if ($DeactivationOrder -eq 'Before') { @($DeactivationMod, 'Seedline', 'Seedline.Checks') } else { @('Seedline', $DeactivationMod, 'Seedline.Checks') }
 }
@@ -76,6 +92,13 @@ try {
     if ($IntelMacGameAssembly) {
         Copy-Item -LiteralPath $IntelMacGameAssembly -Destination (Join-Path $hostDir 'data_sts2_windows_x86_64/sts2.dll') -Force
     }
+    if ($ForeseerDir) {
+        # Keep the optional API reference out of ordinary builds, including their intermediate files.
+        $build = Join-Path $repo '.cache/foreseer-build'
+        $managed = Join-Path $hostDir 'data_sts2_windows_x86_64'
+        dotnet build "$repo/tests/Seedline.Checks" -c Release --artifacts-path $build "-p:GameManagedDir=$managed" "-p:ForeseerDir=$ForeseerDir"
+        if ($LASTEXITCODE -ne 0) { throw 'Foreseer check build failed.' }
+    }
     # Rebuild the isolated host's mod set so previous installations cannot load alongside this build.
     $hostMods = Join-Path $hostDir 'mods'
     if (Test-Path -LiteralPath $hostMods) { Remove-Item -LiteralPath $hostMods -Recurse -Force }
@@ -85,9 +108,13 @@ try {
         $modDir = Join-Path $hostDir "mods/$name"
         New-Item -ItemType Directory -Path $modDir -Force | Out-Null
         $sourceDir = if ($name -eq 'Seedline') { 'src/Seedline' } else { "tests/$name" }
-        Copy-Item -LiteralPath (Join-Path $repo "$sourceDir/bin/Release/net9.0/$name.dll"), (Join-Path $repo "$sourceDir/$name.json") -Destination $modDir -Force
+        $dll = if ($ForeseerDir) { "$build/bin/$name/release/$name.dll" } else { "$repo/$sourceDir/bin/Release/net9.0/$name.dll" }
+        Copy-Item -LiteralPath $dll, (Join-Path $repo "$sourceDir/$name.json") -Destination $modDir -Force
     }
 
+    if ($ForeseerDir) {
+        Copy-Item -LiteralPath $ForeseerDir -Destination (Join-Path $hostMods 'RandomForeseer') -Recurse
+    }
     if ($RewindDir) {
         Copy-Item -LiteralPath $RewindDir -Destination (Join-Path $hostMods 'Rewind') -Recurse -Force
     }
@@ -131,6 +158,7 @@ try {
     $start.Environment['APPDATA'] = $runDir
     $start.Environment['LOCALAPPDATA'] = $runDir
     $start.Environment['SEEDLINE_CHECK_ROOT'] = $runDir
+    $start.Environment['SEEDLINE_FORESEER_CHECKS'] = if ($ForeseerDir) { if ($ForeseerFirst) { 'first' } else { 'last' } } else { '' }
     if ($Prewarm) { $start.Environment['DOTNET_TieredCompilation'] = '0' }
     $start.Environment['SEEDLINE_REWIND_CHECKS'] = if ($RewindDir) { if ($RewindFirst) { 'first' } else { 'last' } } else { '' }
     $start.Environment['SEEDLINE_ANTHONY_CHECKS'] = if ($AutoAnthonyDir) { if ($AutoAnthonyFirst) { 'first' } else { 'last' } } else { '' }
@@ -173,7 +201,7 @@ try {
     $lease.Dispose()
 }
 
-$label = if ($DeactivationOrder) { "$DeactivationMod $DeactivationOrder" } elseif ($RitsuFirst) { 'RitsuLib first' } else { $suite }
+$label = if ($ForeseerDir) { "Foreseer $($start.Environment['SEEDLINE_FORESEER_CHECKS'])" } elseif ($DeactivationOrder) { "$DeactivationMod $DeactivationOrder" } elseif ($RitsuFirst) { 'RitsuLib first' } else { $suite }
 $summary = "$label ($([math]::Round($timer.Elapsed.TotalSeconds, 1))s)"
 $result = $null
 $resultPath = Join-Path $runDir 'result.json'
