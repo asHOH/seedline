@@ -30,6 +30,7 @@ try {
         $script | Set-Content -LiteralPath "$fixture/scripts/$Name"
     }
 
+    Copy-Item -LiteralPath "$PSScriptRoot/wait-steam-call.ps1" -Destination "$fixture/scripts"
     Stage-MockScript 'update-workshop-item.ps1'
     Stage-MockScript 'verify-workshop-download.ps1'
 

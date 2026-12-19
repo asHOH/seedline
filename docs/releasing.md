@@ -77,3 +77,11 @@ Edit `workshop/titles.json`, `workshop/descriptions/{english,schinese}.bbcode`, 
 
 - `update-workshop-descriptions.ps1` uploads both languages unconditionally without changing binaries, visibility, or notes. Keep local text synced with online edits; QQ placeholders are fine privately; keep the Bilibili link in Chinese only.
 - `update-workshop-item.ps1` updates only the requested metadata (`-Cover`, `-Tags`, `-Gallery` for missing gallery images, or `-ListGallery` to inspect current previews) without changing binaries, descriptions, visibility, or notes.
+
+#### Search after a title change
+
+The description updater runs one search check only when Steam confirms a localized title changed. It compares the title before and after submission. A confirmed English rename still triggers the check if the Chinese update fails. Description-only edits, repeated uploads, artwork changes and release uploads skip it.
+
+The check uses Python 3 (via `uv python find` or `python3`) and Steam Workshop search relevance. It looks for the ID in `workshop/mod_id.txt`. Expect first place for `不歪种神器` in Simplified Chinese and `seedline` in both languages, and page one for `复盘` in Simplified Chinese. Results still showing an old title do not count. Missing, stale or unavailable results retry for five minutes plus request time. Unconfirmed changes, unavailable searches and missed targets produce warnings. The check never resubmits or rolls back an update.
+
+Run the offline search tests with `python3 -B scripts/test-workshop-search.py`.
