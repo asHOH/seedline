@@ -273,12 +273,10 @@ internal sealed class ComparisonState
                     !(t is JsonArray { Count: 2 } pair && pair.All(IsTime))))
                     throw new InvalidDataException("Invalid floor checkpoint times.");
             }
-            if (root.TryGetPropertyValue("winged_boots_floors", out var uses))
+            if (OptionalRows(root, "winged_boots_floors") is { } floorsUsed)
             {
-                if (uses is not JsonArray { Count: > 0 } floors)
-                    throw new InvalidDataException("Expected recorded Winged Boots floors.");
                 var previous = 0;
-                foreach (var entry in floors)
+                foreach (var entry in floorsUsed)
                 {
                     if (entry is not JsonValue value || !value.TryGetValue<int>(out var floor) || floor <= previous)
                         throw new InvalidDataException("Winged Boots floors must be positive and strictly increasing.");
@@ -286,32 +284,20 @@ internal sealed class ComparisonState
                 }
             }
             for (var index = 0; index < offers.Count; index++) ValidateOffer(offers[index], index);
-            if (root.TryGetPropertyValue("event_menus", out var menus))
+            if (OptionalRows(root, "event_menus") is { } menus)
+                foreach (var menu in menus) ValidateEventMenu(menu);
+            if (OptionalRows(root, "event_rejections") is { } rejections)
             {
-                if (menus is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected event menus.");
-                foreach (var menu in rows)
-                    if (menu is not JsonObject page || page["at"] is not JsonArray { Count: 3 } at ||
-                        at.Any(v => v!.GetValue<int>() < 0) || page["options"] is not JsonArray { Count: > 0 } options ||
-                        options.Any(o => !IsName(o) && !(o is JsonArray { Count: 2 } pair && pair.All(IsName))) ||
-                        (page.ContainsKey("locked") && (page["locked"] is not JsonArray locked ||
-                            locked.Any(i => (uint)i!.GetValue<int>() >= options.Count))) ||
-                        (page.ContainsKey("history_key") && !IsName(page["history_key"])) ||
-                        (page.TryGetPropertyValue("chosen", out var chosen) && (uint)chosen!.GetValue<int>() >= options.Count))
-                        throw new InvalidDataException("Invalid event menu.");
-            }
-            if (root.TryGetPropertyValue("event_rejections", out var rejections))
-            {
-                if (rejections is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected event rejections.");
-                foreach (var row in rows)
+                foreach (var row in rejections)
                     if (row is not JsonArray { Count: 6 } || row[0]!.GetValue<int>() < 0 || row[1]!.GetValue<long>() < 0 ||
                         !IsName(row[2]) || row[3] is not JsonValue value || !value.TryGetValue<bool>(out var passed) ||
                         row[5]!.GetValue<int>() < 0 || row[4] != null && (!passed || !IsName(row[4]) || row[5]!.GetValue<int>() == 0))
                         throw new InvalidDataException("Invalid event rejection.");
             }
-            if (root.TryGetPropertyValue("sequence_steps", out var steps))
+            var steps = OptionalRows(root, "sequence_steps");
+            if (steps != null)
             {
-                if (steps is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected sequence steps.");
-                foreach (var row in rows)
+                foreach (var row in steps)
                 {
                     if (row is not JsonArray { Count: 6 } || row[0]!.GetValue<int>() < 1 || !IsName(row[1]) ||
                         row[2]!.GetValue<long>() < 0 || row[3]!.GetValue<long>() < row[2]!.GetValue<long>() ||
@@ -322,31 +308,29 @@ internal sealed class ComparisonState
             }
             if (root.TryGetPropertyValue("potion_cards", out var batches))
             {
-                if (batches is not JsonObject { Count: > 0 } cards || steps is not JsonArray log)
+                if (batches is not JsonObject { Count: > 0 } cards || steps == null)
                     throw new InvalidDataException("Expected potion card batches.");
                 foreach (var (key, batch) in cards)
                     if (!int.TryParse(key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var index) ||
-                        index >= log.Count || (string?)log[index]![4] != "use" ||
+                        index >= steps.Count || (string?)steps[index]![4] != "use" ||
                         batch is not JsonArray { Count: > 0 and <= 3 } items || items.Any(c => !IsModel(c, "CARD.")) ||
                         items.Any(c => c!["chosen"] is { } chosen && !chosen.GetValue<bool>()) ||
                         items.Count(c => c!["chosen"] != null) > 1)
                         throw new InvalidDataException("Invalid potion card batch.");
             }
-            if (root.TryGetPropertyValue("potion_drops", out var drops))
+            if (OptionalRows(root, "potion_drops") is { } drops)
             {
-                if (drops is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected potion checks.");
-                foreach (var row in rows)
-                    if (row is not JsonArray { Count: 3 } check || check[0] is not JsonArray { Count: 3 } at ||
-                        at.Any(v => v!.GetValue<int>() < 0) || check[2] is not JsonValue result ||
+                foreach (var row in drops)
+                    if (row is not JsonArray { Count: 3 } check || !IsLocation(check[0]) || check[2] is not JsonValue result ||
                         !result.TryGetValue<bool>(out var dropped) || (check[1] == null ? !dropped : check[1]!.GetValue<long>() < 0))
                         throw new InvalidDataException("Invalid potion drop check.");
             }
-            if (root.TryGetPropertyValue("potion_belts", out var belts))
+            if (OptionalRows(root, "potion_belts") is { } belts)
             {
-                if (belts is not JsonArray { Count: > 0 } rows || rows[0] is not JsonArray { Count: 3 })
+                if (belts[0] is not JsonArray { Count: 3 })
                     throw new InvalidDataException("Expected an initial potion belt.");
                 var minimumFloor = 1;
-                foreach (var row in rows)
+                foreach (var row in belts)
                 {
                     if (row is not JsonArray { Count: 2 or 3 } record || record[0]!.GetValue<int>() < minimumFloor ||
                         !IsCheckpointKind(record[1]) ||
@@ -355,44 +339,21 @@ internal sealed class ComparisonState
                     minimumFloor = record[0]!.GetValue<int>();
                 }
             }
-            if (root.TryGetPropertyValue("combat_hp_loss", out var combats))
+            if (OptionalRows(root, "combat_hp_loss") is { } combats)
+                foreach (var fight in combats) ValidateCombatHp(fight);
+            if (OptionalRows(root, "trace_path") is { } path)
             {
-                if (combats is not JsonArray { Count: > 0 } records) throw new InvalidDataException("Expected combat HP records.");
-                foreach (var record in records)
-                {
-                    if (record is not JsonObject fight || fight["at"] is not JsonArray { Count: 3 } at ||
-                        at.Any(v => v!.GetValue<int>() < 0) || fight["turns"] is not JsonArray turns ||
-                        fight.ContainsKey("initial_count") && fight["initial_count"]!.GetValue<int>() < 0)
-                        throw new InvalidDataException("Invalid combat HP location or turns.");
-                    if (fight.TryGetPropertyValue("hp_changes", out var changes) &&
-                        (changes is not JsonArray rows || rows.Count != turns.Count || rows.Any(row =>
-                            row is not JsonArray deltas || deltas.Any(delta => delta is not JsonValue v || !v.TryGetValue<int>(out var d) || d == 0))))
-                        throw new InvalidDataException("Invalid turn HP changes.");
-                    if (fight.TryGetPropertyValue("potion_uses", out var potions) &&
-                        (potions is not JsonArray ids || ids.Any(id => !IsName(id))))
-                        throw new InvalidDataException("Invalid combat potion uses.");
-                    foreach (var turn in turns)
-                        if (turn is not JsonArray { Count: 1 or 2 } sides || sides.Any(side => side is not JsonArray losses ||
-                            losses.Any(loss => loss is not JsonArray { Count: 2 } pair || pair[1]!.GetValue<long>() <= 0 ||
-                                !(pair[0] == null || IsName(pair[0]) || pair[0] is JsonArray { Count: 2 } move && move.All(IsName)))))
-                            throw new InvalidDataException("Invalid turn HP losses.");
-                }
-            }
-            if (root.TryGetPropertyValue("trace_path", out var path))
-            {
-                if (path is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected trace cutoffs.");
                 var ids = new HashSet<Guid>();
-                foreach (var row in rows)
+                foreach (var row in path)
                     if (row is not JsonArray { Count: 2 or 3 } cutoff || !Guid.TryParse(row[0]!.GetValue<string>(), out var id) ||
                         !ids.Add(id) || row[1]!.GetValue<long>() < 0 ||
                         cutoff.Count == 3 && (row[2]!.GetValue<long>() < 0 || row[2]!.GetValue<long>() > row[1]!.GetValue<long>()))
                         throw new InvalidDataException("Invalid trace cutoff.");
             }
-            if (root.TryGetPropertyValue("reload_locations", out var reloads))
+            if (OptionalRows(root, "reload_locations") is { } reloads)
             {
-                if (reloads is not JsonArray { Count: > 0 } rows) throw new InvalidDataException("Expected reload locations.");
                 var locations = new HashSet<(int, string)>();
-                foreach (var row in rows)
+                foreach (var row in reloads)
                     if (row is not JsonArray { Count: 3 } || row[0]!.GetValue<int>() < 1 || row[2]!.GetValue<int>() < 1 ||
                         !IsCheckpointKind(row[1]) ||
                         !locations.Add((row[0]!.GetValue<int>(), row[1]!.GetValue<string>())))
@@ -403,6 +364,45 @@ internal sealed class ComparisonState
         {
             throw new InvalidDataException("Invalid comparison records.", error);
         }
+    }
+
+    private static JsonArray? OptionalRows(JsonObject root, string field)
+    {
+        if (!root.TryGetPropertyValue(field, out var node)) return null;
+        return node is JsonArray { Count: > 0 } rows ? rows : throw new InvalidDataException($"Expected nonempty {field} array.");
+    }
+
+    private static bool IsLocation(JsonNode? node) =>
+        node is JsonArray { Count: 3 } at && at.All(v => v!.GetValue<int>() >= 0);
+
+    private static void ValidateEventMenu(JsonNode? menu)
+    {
+        if (menu is not JsonObject page || !IsLocation(page["at"]) || page["options"] is not JsonArray { Count: > 0 } options ||
+            options.Any(o => !IsName(o) && !(o is JsonArray { Count: 2 } pair && pair.All(IsName))) ||
+            (page.ContainsKey("locked") && (page["locked"] is not JsonArray locked ||
+                locked.Any(i => (uint)i!.GetValue<int>() >= options.Count))) ||
+            (page.ContainsKey("history_key") && !IsName(page["history_key"])) ||
+            (page.TryGetPropertyValue("chosen", out var chosen) && (uint)chosen!.GetValue<int>() >= options.Count))
+            throw new InvalidDataException("Invalid event menu.");
+    }
+
+    private static void ValidateCombatHp(JsonNode? record)
+    {
+        if (record is not JsonObject fight || !IsLocation(fight["at"]) || fight["turns"] is not JsonArray turns ||
+            fight.ContainsKey("initial_count") && fight["initial_count"]!.GetValue<int>() < 0)
+            throw new InvalidDataException("Invalid combat HP location or turns.");
+        if (fight.TryGetPropertyValue("hp_changes", out var changes) &&
+            (changes is not JsonArray rows || rows.Count != turns.Count || rows.Any(row =>
+                row is not JsonArray deltas || deltas.Any(delta => delta is not JsonValue v || !v.TryGetValue<int>(out var d) || d == 0))))
+            throw new InvalidDataException("Invalid turn HP changes.");
+        if (fight.TryGetPropertyValue("potion_uses", out var potions) &&
+            (potions is not JsonArray ids || ids.Any(id => !IsName(id))))
+            throw new InvalidDataException("Invalid combat potion uses.");
+        foreach (var turn in turns)
+            if (turn is not JsonArray { Count: 1 or 2 } sides || sides.Any(side => side is not JsonArray losses ||
+                losses.Any(loss => loss is not JsonArray { Count: 2 } pair || pair[1]!.GetValue<long>() <= 0 ||
+                    !(pair[0] == null || IsName(pair[0]) || pair[0] is JsonArray { Count: 2 } move && move.All(IsName)))))
+                throw new InvalidDataException("Invalid turn HP losses.");
     }
 
     private static bool IsTime(JsonNode? node) => node is JsonValue value && value.TryGetValue<long>(out _);
@@ -434,7 +434,7 @@ internal sealed class ComparisonState
             string.IsNullOrEmpty(offer["source"]?.GetValue<string>()) || string.IsNullOrEmpty(offer["address"]?.GetValue<string>()) ||
             !offer.ContainsKey("at"))
             throw new InvalidDataException("Invalid comparison offer.");
-        if (offer["at"] is { } at && (at.AsArray().Count != 3 || at.AsArray().Any(v => v!.GetValue<int>() < 0)))
+        if (offer["at"] is { } at && !IsLocation(at))
             throw new InvalidDataException("Invalid comparison location.");
         foreach (var item in items)
             if (item is not JsonObject value || !ValidItem(value))

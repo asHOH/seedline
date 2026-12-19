@@ -11,13 +11,10 @@ internal sealed record RoomSequenceStep(string Address, long Before, long After,
         var batches = records["potion_cards"] as JsonObject;
         for (int i = 0; i < rows.Count; i++)
         {
-            if (rows[i] is JsonArray { Count: 6 } row && row[0] is JsonValue at && at.TryGetValue<int>(out var n) && n == floor &&
-                row[1] is JsonValue key && key.TryGetValue<string>(out var address) &&
-                row[2] is JsonValue from && from.TryGetValue<long>(out var before) && before >= 0 &&
-                row[3] is JsonValue to && to.TryGetValue<long>(out var after) && after >= before &&
-                row[4] is JsonValue verb && verb.TryGetValue<string>(out var action) &&
-                row[5] is JsonValue info && info.TryGetValue<string>(out var detail))
-                steps.Add(new(address, before, after, action, detail, batches?[i.ToString(System.Globalization.CultureInfo.InvariantCulture)] as JsonArray));
+            var row = rows[i]!;
+            if ((int)row[0]! != floor) continue;
+            var cards = batches?[i.ToString(System.Globalization.CultureInfo.InvariantCulture)] as JsonArray;
+            steps.Add(new((string)row[1]!, (long)row[2]!, (long)row[3]!, (string)row[4]!, (string)row[5]!, cards));
         }
         return steps.ToArray();
     }

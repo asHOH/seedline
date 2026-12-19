@@ -4,7 +4,7 @@ namespace Seedline;
 
 // One history selection or live map refresh. Keep the original records for offer
 // identity, and project only the act needed for a whole-visit comparison.
-internal sealed class RunComparisonPair
+internal sealed class RunComparisonPair(RunComparisonPair.Side left, RunComparisonPair.Side right)
 {
     internal sealed class Side(JsonObject? records, Func<int, RoomComparison> project)
     {
@@ -21,14 +21,7 @@ internal sealed class RunComparisonPair
             new(records, act => RoomComparison.FromHistory(history, records, act));
     }
 
-    private readonly Side left, right;
     private RewardCorrespondence? rewards;
-
-    internal RunComparisonPair(Side left, Side right)
-    {
-        this.left = left;
-        this.right = right;
-    }
 
     internal RewardCorrespondence Rewards => rewards ??= new(left.Records, right.Records);
 

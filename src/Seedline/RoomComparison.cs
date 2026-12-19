@@ -7,29 +7,13 @@ internal enum VisitAgreement { InsufficientEvidence, Match, Different }
 
 // The caller chooses corresponding visits. Whole-visit agreement requires both exits.
 // Individual offers can still be compared independently on an incomplete visit.
-internal sealed class RoomComparison
+internal sealed class RoomComparison(int act, int ascension, int firstFloor, JsonNode? previousPoint, JsonArray points, JsonObject? data)
 {
     private sealed record Room(JsonArray Encounters, JsonObject Decisions, JsonObject Belt, JsonArray Menus, JsonArray Offers);
-    private readonly int act;
-    private readonly int ascension;
-    private readonly int firstFloor;
-    private readonly JsonNode? previousPoint;
-    private readonly JsonArray points;
-    private readonly JsonObject? data;
     private ILookup<int, JsonObject>? roomOffers;
     private ILookup<int, JsonObject>? roomMenus;
     private ILookup<int, JsonObject>? roomFights;
     private Dictionary<int, (JsonArray First, JsonArray Last)>? entryBelts;
-
-    internal RoomComparison(int act, int ascension, int firstFloor, JsonNode? previousPoint, JsonArray points, JsonObject? data)
-    {
-        this.act = act;
-        this.ascension = ascension;
-        this.firstFloor = firstFloor;
-        this.previousPoint = previousPoint;
-        this.points = points;
-        this.data = data;
-    }
 
     internal static RoomComparison FromHistory(JsonObject run, JsonObject? data, int act)
     {

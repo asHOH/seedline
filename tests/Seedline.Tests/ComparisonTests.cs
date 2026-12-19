@@ -319,6 +319,8 @@ public sealed class ComparisonTests
     [InlineData("reload_locations", "[[0,\"entry\",1]]")]
     [InlineData("event_menus", "null")]
     [InlineData("event_menus", "[]")]
+    [InlineData("event_menus", "{}")]
+    [InlineData("event_menus", """[{"at":[0,0,-1],"options":["a"]}]""")]
     [InlineData("event_menus", "[{\"at\":[0,0,0],\"options\":[\"one\"],\"chosen\":-1}]")]
     [InlineData("event_menus", "[{\"at\":[0,0,0],\"options\":[\"one\"],\"chosen\":null}]")]
     [InlineData("reload_locations", "[[2,\"victory\",0]]")]

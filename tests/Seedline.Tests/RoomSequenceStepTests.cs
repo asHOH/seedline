@@ -19,8 +19,10 @@ public class RoomSequenceStepTests
         var uses = RoomSequenceStep.PotionActions(steps, ["ATTACK_POTION", "POWER_POTION", "ATTACK_POTION"], "use");
         Assert.Equal("exempt", uses[0]!.Detail);
         Assert.Equal(1, uses[0]!.Before);
+        Assert.Equal(1, uses[0]!.After);
         Assert.Null(uses[1]);
         Assert.Equal(2, uses[2]!.Before);
+        Assert.Equal(3, uses[2]!.After);
         Assert.Null(RoomSequenceStep.PotionActions(steps, ["ATTACK_POTION"], "use")[0]);
         Assert.Empty(RoomSequenceStep.AtFloor(null, 5));
     }
