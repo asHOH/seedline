@@ -29,7 +29,8 @@ internal sealed partial class RunComparisonScreen
         preview = null;
     }
 
-    private float InspectionHeight => root.GetViewportRect().Size.Y - scroll.GlobalPosition.Y - 56;
+    private float InspectionTop => (decisionScroll.Visible ? decisionScroll : scroll).GlobalPosition.Y;
+    private float InspectionHeight => root.GetViewportRect().Size.Y - InspectionTop - 56;
 
     private void PreviewBesidePin(Visit[] visits)
     {
@@ -97,13 +98,13 @@ internal sealed partial class RunComparisonScreen
         var first = pins[0] ?? preview;
         var x = right.Selected == SingleRun && preview == null ? center - pinnedBox.Size.X / 2 :
             first != null ? center - first.Panel.Size.X - 6 : center + 6;
-        pinnedBox.PlacePinned(new(x, scroll.GlobalPosition.Y + 4));
+        pinnedBox.PlacePinned(new(x, InspectionTop + 4));
     }
 
-    private Control AddInspectionPanel(RoomDetailsBox box, Visit visit, float maxHeight, bool pinned)
+    private Control AddInspectionPanel(RoomDetailsBox box, Visit visit, float maxHeight, bool pinned, bool fromList = false)
     {
-        // Both panels in the pinned box sit over inventory text and need the same opaque backdrop.
-        var persistent = pinnedBox != null;
+        // Pinned rooms and list previews sit over text and need an opaque backdrop.
+        var persistent = pinnedBox != null || fromList;
         var accent = visit.Side == 0 ? new Color(persistent ? "fad890" : "f1cd88") : Blue;
         var button = Button("", $"PinRoom{visit.Side}");
         button.AccessibilityName = Comparison(pinned ? "Unpin room" : "Pin room");

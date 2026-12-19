@@ -11,6 +11,7 @@ $hostScenarios = 'inspection','replay-entry','replay-profiles','blocked-replay',
 $layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-extra-boss','act-map-overlap',
     'act-map-underdocks','act-map-modifiers'
 $historyScenarios = 'standard','observations','build-warning','fight-ordinals','compass-ordinals','hp-trend',
+    'decisions','decisions-branch','decisions-long',
     'reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals','dish-ordinals','potion-grants',
     'potion-cards','entry-inventory','counter-pair','act-map-legacy','boots-branch','wide-hp','boots-compass',
     'history-picker-modes','ancient-cards','solo-only','solo-unmatched','discovery-sparse'
@@ -60,7 +61,15 @@ foreach ($file in $pair + $boots) {
 }
 $a, $b = $pair | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json }
 if ($a.seed -cne $b.seed -or !$a.win -or !$b.win -or
-    $a.seedline_comparison.environments[0].seedline_version -cne $b.seedline_comparison.environments[0].seedline_version -or
-    $a.seedline_comparison.map_coords[0][1][0] -eq $b.seedline_comparison.map_coords[0][1][0]) {
-    throw 'Expected two same-seed wins on one Seedline version taking different first branches.'
+    $a.seedline_comparison.environments[0].seedline_version -cne $b.seedline_comparison.environments[0].seedline_version) {
+    throw 'Expected two same-seed wins on one Seedline version.'
+}
+foreach ($act in 0..2) {
+    $left = $a.seedline_comparison.map_coords[$act]
+    $right = $b.seedline_comparison.map_coords[$act]
+    $split = 0
+    for ($i = 0; $i -lt $left.Count; $i++) {
+        if (($left[$i] -join ',') -ne ($right[$i] -join ',')) { $split++ }
+    }
+    if ($split -ne @(15,14,13)[$act]) { throw "Unexpected route divergence in Act $($act + 1): $split nodes." }
 }

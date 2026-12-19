@@ -121,7 +121,7 @@ public static partial class Probe
         finally { patch.Unpatch(clipboard, HarmonyPatchType.Prefix, patch.Id); }
     }
 
-    private static async Task Hover(Control control, string name)
+    private static async Task DismissRoom(string name)
     {
         var tips = NGame.Instance!.HoverTipsContainer!;
         Move(new(20, 20));
@@ -132,6 +132,11 @@ public static partial class Probe
             if (deadline.Elapsed > TimeSpan.FromSeconds(4)) throw new Exception("Previous room did not dismiss before " + name);
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
         }
+    }
+    private static async Task Hover(Control control, string name)
+    {
+        await DismissRoom(name);
+        var tips = NGame.Instance!.HoverTipsContainer!;
         var target = control.Name.ToString();
         if (target.StartsWith("MapHover") || target.StartsWith("SharedMap_"))
         {
@@ -140,7 +145,7 @@ public static partial class Probe
             Control? Room() => pins == null ? tips.GetNodeOrNull<Control>("RoomDetails") : pins.GetNodeOrNull<Control>("RoomPreview");
             var previous = Room();
             Move(control.GetGlobalRect().GetCenter());
-            deadline.Restart();
+            var deadline = Stopwatch.StartNew();
             // Monster portraits are captured asynchronously after the panel opens.
             while (Room() is not { } room || room == previous || !room.IsVisibleInTree() || !room.GetGlobalRect().HasArea() ||
                 Descendants(room).OfType<TextureRect>().Any(t => t.Name == "MonsterPortrait" && t.Texture == null))
@@ -428,6 +433,12 @@ public static partial class Probe
                     CheckTransformRows(reduced, count == 4 ? [4] : [3, 2]);
                     reduced.QueueFree();
                 }
+                await Finish(history); return;
+            }
+            if (scenario is "decisions" or "decisions-branch" or "decisions-long")
+            {
+                await CheckDecisions(screen, picks, scenario);
+                Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "decision comparison leaves both histories unchanged");
                 await Finish(history); return;
             }
             if (scenario == "hp-trend")
@@ -1314,19 +1325,25 @@ public static partial class Probe
             }
             if (scenario == "wide-hp")
             {
-                var (node, width) = await PositionWideHpRoom(screen);
+                var node = WideHpRoom(screen);
                 await Hover(node, "hp-beside-node");
                 var box = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single();
+                var width = box.Size.X;
+                var rightSpace = node.GetViewportRect().End.X - node.GetGlobalRect().End.X;
                 Check(box.GlobalPosition.X >= node.GetGlobalRect().End.X - 1, "collapsed room opens to the right");
                 var toggle = box.FindChild("HpHistoryToggle", true, false) as Button;
                 var click = toggle!.GetGlobalRect().GetCenter();
                 Click(click); await Delay(.5);
-                Check(GodotObject.IsInstanceValid(box) && box.Size.X > width + 16 && box.GetGlobalRect().HasPoint(click),
-                    "expanding a wide HP row keeps the same tooltip under the pointer");
+                Check(GodotObject.IsInstanceValid(box), "the room stays open when expanding HP history");
+                Check(width < rightSpace && box.Size.X > rightSpace && box.GetGlobalRect().HasPoint(click),
+                    $"expanding a wide HP row keeps the same tooltip under the pointer ({width} to {box.Size.X} with {rightSpace} available)");
+                CheckRouteOrigins(screen);
                 await Finish(history); return;
             }
             if (scenario == "boots-branch")
             {
+                await Screenshot("boots-routes");
+                CheckRouteOrigins(screen);
                 var map = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_6");
                 var route = Descendants(screen).Single(n => n.Name == "RouteAct0");
                 Check(route.FindChild("BootsUse0", true, false) != null && route.FindChild("MapHover1_0_6", true, false) != null,
@@ -1334,7 +1351,7 @@ public static partial class Probe
                 await Hover(map, "boots-branch");
                 await CheckRoomDrag();
                 Click(map.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
-                Check(Descendants(screen).OfType<Label>().Count(l => l.Text == "Entry not recorded") == 2 &&
+                Check(Descendants(screen).OfType<Label>().Count(l => l.Text == NoticeText.Comparison("Entry not recorded")) == 2 &&
                     !Descendants(screen).OfType<ComparisonCardRow>().Any(), "legacy histories never show a final deck as a checkpoint deck");
                 Click(map.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
                 Check(Descendants(screen).OfType<ComparisonCardRow>().Any(), "clicking the selected floor again restores the final deck");
@@ -2042,13 +2059,17 @@ public static partial class Probe
         Check(style.BorderWidthLeft == 2 && style.BorderWidthTop == 2 && style.CornerRadiusTopLeft == 6 && style.CornerRadiusBottomRight == 6,
             item is ComparisonCardRow ? "card highlight has rounded thicker edges" : "relic highlight has rounded thicker edges");
     }
+    private static void CheckRouteOrigins(Control screen)
+    {
+        var firstNodes = Descendants(screen).OfType<NMapPointHistoryEntry>().Where(c => c.Name.ToString().EndsWith("_0")).ToArray();
+        Check(firstNodes.Select(c => c.GlobalPosition.X).Distinct().Count() == 1, "leftmost route columns align across acts");
+    }
     private static async Task CheckFrozen(Control screen)
     {
         var all = Descendants(screen).ToArray();
         var routes = all.OfType<Control>().Single(c => c.Name == "FrozenRoutes");
         var routeBounds = routes.GetGlobalRect();
-        var firstNodes = all.OfType<NMapPointHistoryEntry>().Where(c => c.Name.ToString().EndsWith("_0")).ToArray();
-        Check(firstNodes.Select(c => c.GlobalPosition.X).Distinct().Count() == 1, "leftmost route columns align across acts");
+        CheckRouteOrigins(screen);
         var content = routes.GetChildren().OfType<Control>().Single();
         Check(Math.Abs(content.GetGlobalRect().GetCenter().X - screen.GetViewportRect().GetCenter().X) < 2, "act titles and routes centered together");
         var back = all.OfType<NBackButton>().Single(c => c.Name == "CloseComparison").GetGlobalRect();
@@ -2264,6 +2285,618 @@ public static partial class Probe
         Check(label.HorizontalAlignment == HorizontalAlignment.Center && Math.Abs(center.X - room.GetCenter().X) < 1 &&
             gap >= clearance && center.Y >= row.Position.Y + clearance && center.Y <= row.End.Y - clearance,
             $"{valueName} is centered {(above ? "above" : "below")} {roomName} within its act");
+    }
+
+    private static async Task CheckDecisions(Control screen, RunPicker[] picks, string scenario)
+    {
+        var longPair = scenario == "decisions-long";
+        await WaitForComparison(screen);
+        Control At(string name) => (Control)screen.FindChild(name, true, false)!;
+        void Hover(string name) => Move(At(name).GetGlobalRect().GetCenter());
+        var button = (Button)At("DecisionToggle");
+        var filter = (Button)At("DecisionFilter");
+        var heart = At("HpTrend");
+        IEnumerable<NHoverTipSet> Tips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+            .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
+        async Task CheckToggleTip(Button owner, string text, string shot)
+        {
+            Move(owner.GetGlobalRect().GetCenter());
+            await Screenshot(shot);
+            var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+            var description = panel.GetNode<RichTextLabel>("%Description");
+            Check(owner.Text == "" && owner.TooltipText == "" && owner.Icon != null && owner.AccessibilityName == NoticeText.Comparison(text) &&
+                description.GetParsedText() == owner.AccessibilityName &&
+                !panel.GetGlobalRect().Intersects(owner.GetGlobalRect()), $"{text} has a brief native tip and an accessible icon");
+            Check(description.GetLineCount() == 1 && Math.Abs(description.Size.X - description.GetContentWidth()) <= 1 &&
+                panel.Size.X < NHoverTipSet.hoverTipWidth && Math.Abs(panel.GlobalPosition.Y - owner.GetGlobalRect().End.Y) <= 1 &&
+                Math.Abs(panel.GetGlobalRect().End.X - owner.GetGlobalRect().End.X) <= 1,
+                $"{text} fits the label and stays aligned below its button ({description.Size.X} text, {panel.Size.X} framed)");
+        }
+        Check(button.GlobalPosition.X > heart.GetGlobalRect().End.X && button.Size == heart.Size && button.GetGlobalRect().End.X <= screen.GetGlobalRect().End.X &&
+            !string.IsNullOrEmpty(button.AccessibilityName), "accessible decision button fits beside HP");
+        string[] Inventory() => Descendants(At("InventoryBody")).Select(node => node switch
+        {
+            ComparisonCardRow c => $"{c.CardId}/{c.Upgrade}/{c.Amount}",
+            ComparisonRelicSlot r => r.RelicId.ToString(),
+            _ => null
+        }).OfType<string>().ToArray();
+        var final = Inventory();
+        var boss = At("SharedMap_0_16").GetGlobalRect().GetCenter();
+        Click(boss);
+        await WaitForComparison(screen);
+        var entry = Inventory();
+        Check(!entry.SequenceEqual(final), "selected inventory differs from the final inventory");
+        Click(boss, MouseButton.Right);
+        await Delay(.4);
+        var pin = screen.GetNode("PinnedRooms/RoomPanel0");
+        var frame = At("RouteSelection").GetGlobalRect();
+        var inventory = (ScrollContainer)At("ComparisonScroll");
+        var list = (ScrollContainer)At("DecisionScroll");
+        var route = At("FrozenRoutes").GetGlobalRect();
+        void Toggle() => Click(At("DecisionToggle").GetGlobalRect().GetCenter());
+        bool On() => list.IsVisibleInTree() && !inventory.Visible && ((Button)At("DecisionToggle")).ButtonPressed;
+        Hover("HpTrend");
+        await Delay(.3);
+        Check(At("HpChart0").Visible, "HP appears before decisions");
+        await CheckToggleTip(button, "Decisions & rewards", "decisions-toggle-tip");
+        Check(!list.Visible && inventory.Visible && !At("HpChart0").Visible, "hover alone does not open the list");
+        Toggle();
+        await Delay(.4);
+        Check(On() && filter is { Visible: true, ButtonPressed: false } && !Tips().Any() &&
+            At("FrozenRoutes").GetGlobalRect() == route && screen.GetNode("PinnedRooms/RoomPanel0") == pin,
+            "the list replaces inventories without moving the route or losing the pin");
+        Check(filter.Size == button.Size && filter.GlobalPosition.Y == button.GlobalPosition.Y &&
+            filter.GlobalPosition.X > button.GetGlobalRect().End.X && filter.GetGlobalRect().End.X <= screen.GetGlobalRect().End.X,
+            "the funnel sits beside the decision toggle within the viewport");
+        await CheckToggleTip(filter, "Differences only", "decisions-filter-tip");
+        Check(new[] { button, filter }.All(control =>
+            new[] { "normal", "hover", "focus" }.All(state => control.GetThemeStylebox(state) is StyleBoxFlat { BorderWidthLeft: 0 }) &&
+            new[] { "pressed", "hover_pressed" }.All(state => control.GetThemeStylebox(state) is StyleBoxFlat { BorderWidthLeft: 2 } style &&
+                style.BorderColor == new Color("d4d7db"))), "only active toggles have a neutral outline");
+        if (scenario == "decisions")
+        {
+            var number = Descendants(At("DecisionRows")).OfType<Label>().First(l => l.Name == "DecisionFloorLeft" && l.Text == "7");
+            var partner = screen.GetNode("PinnedRooms/RoomPanel1");
+            Move(number.GetGlobalRect().GetCenter());
+            await Delay(.35);
+            Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin && screen.GetNode("PinnedRooms/RoomPanel1") == partner &&
+                !screen.HasNode("PinnedRooms/RoomPreview") && !NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails"),
+                "two pins keep their rooms when hovering a decision floor");
+            Click(At("PinRoom1").GetGlobalRect().GetCenter());
+            await Delay(.25);
+            Move(number.GetGlobalRect().GetCenter());
+            await Delay(.35);
+            Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin && RoomFloorLabel(screen.GetNode("PinnedRooms/RoomPreview")).Text == "7",
+                "a decision floor previews beside a single pin from the same run");
+            Click(At("PinRoom0").GetGlobalRect().GetCenter());
+        }
+        else Click(boss, MouseButton.Right);
+        await Delay(.3);
+        Check(!screen.HasNode("PinnedRooms") && On(), "rooms can still be unpinned while decisions are open");
+        Move(new(20, 20));
+        foreach (var control in new[] { button, filter })
+        {
+            control.GrabFocus();
+            await Delay(.2);
+            var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+            Check(control.HasFocus() && panel.GetNode<RichTextLabel>("%Description").GetParsedText() == control.AccessibilityName,
+                $"{control.Name} explains its icon on keyboard or controller focus");
+        }
+        filter.ReleaseFocus();
+        await Screenshot("decisions");
+        Check(!Tips().Any(), "leaving the decision controls clears the focus tip");
+        PanelContainer[] Rows() => Descendants(At("DecisionRows")).OfType<PanelContainer>()
+            .Where(r => r.Name.ToString().StartsWith("DecisionRow")).ToArray();
+        static bool ItemIcon(Control c) => c.Name == "DecisionPotionIcon" || c.Name == "DecisionRelicIcon";
+        string[] Values(Control row) => Descendants(row).OfType<Control>().Where(c => c is Label || ItemIcon(c))
+            .Select(c => c is Label label ? label.Text : c.AccessibilityName).ToArray();
+        var headbutt = SaveUtil.CardOrDeprecated(new("CARD", "HEADBUTT")).Title;
+        var eye = SaveUtil.CardOrDeprecated(new("CARD", "EVIL_EYE")).Title;
+        var stampede = SaveUtil.CardOrDeprecated(new("CARD", "STAMPEDE")).Title;
+        var impervious = SaveUtil.CardOrDeprecated(new("CARD", "IMPERVIOUS")).Title;
+        var leftColor = new Color("dfbb72");
+        var rightColor = new Color("82cbd8");
+        var leftPick = new Color("ff9d32");
+        var rightPick = new Color("36baff");
+        bool Tinted(Control row, string value, Color color) => Descendants(row).OfType<Label>()
+            .Any(l => l.Text == value && l.GetThemeColor("font_color") == color);
+        static bool Outlined(PanelContainer frame, Color? color) => frame.GetThemeStylebox("panel") is StyleBoxFlat style &&
+            (color == null ? style.BorderWidthLeft == 0 :
+                style.BorderColor == color && style.BorderWidthLeft >= 2 && style.CornerRadiusTopLeft > 0);
+        bool Framed(Control row, string value, Color? color) => Descendants(row).OfType<Label>().Any(l =>
+            l.Text == value && l.GetParent().GetParent() is PanelContainer frame && Outlined(frame, color) &&
+            (color != null || ((Control)l.GetParent()).Modulate.A < 1));
+        Control CardRow() => Rows().Single(row => Values(row).Contains(headbutt) && Values(row).Contains(eye));
+        var bottom = list.GetGlobalRect().End.Y;
+        var rows = Rows();
+        var sectionIcons = Descendants(At("DecisionRows")).OfType<TextureRect>().Where(t => t.Name == "DecisionSectionIcon").ToArray();
+        Check(sectionIcons.All(t => t.Texture != null && t.GetParent().GetChild(0) is Label title &&
+                title.Text == t.AccessibilityName && t.GlobalPosition.X > title.GetGlobalRect().End.X) &&
+            (longPair || new[] { "Campfires", "Events", "Shops" }.All(key =>
+                sectionIcons.Any(t => t.AccessibilityName == NoticeText.Comparison(key)))),
+            "rest sites, events and shops show their map icons just after the section titles");
+        Check(rows.All(r => Descendants(r).OfType<Control>().Where(ItemIcon).All(icon =>
+                !string.IsNullOrEmpty(icon.AccessibilityName) && !Descendants(r).OfType<Label>().Any(l => l.Text == icon.AccessibilityName))),
+            "relic and potion icons keep accessible names without repeating them in the row");
+        static TextureRect? Mark(Control row) => row.FindChild("DecisionMark", true, false) as TextureRect;
+        static bool Is(Control row, string kind) => Mark(row)?.AccessibilityName == NoticeText.Comparison(kind);
+        void CheckExtraColors()
+        {
+            var extras = Rows().Where(r => Is(r, "Extra")).ToArray();
+            Check(extras.Any(r => Values(r)[0] == "") && extras.Any(r => Values(r)[0] != "") &&
+                extras.All(r => Mark(r)!.SelfModulate == (Values(r)[0] == "" ? rightColor : leftColor)),
+                "each plus uses the run color of its sole floor");
+        }
+        CheckExtraColors();
+        Check(rows.Length > 0 && rows.All(r => Mark(r) is { Texture: not null } mark &&
+            !string.IsNullOrEmpty(mark.AccessibilityName) && Math.Abs(mark.GetGlobalRect().End.X - r.GetGlobalRect().End.X + 8) < 1 &&
+            Math.Abs(mark.GetGlobalRect().GetCenter().Y - r.GetGlobalRect().GetCenter().Y) <= 1),
+            "named symbols are centered vertically in the rightmost column");
+        Check(new[] { "Match", "Choice", "Partial", "Offer", "Result", "Extra" }.All(kind => rows.Any(r => Is(r, kind))) &&
+            rows.Select(r => Mark(r)!.Texture).Distinct().Count() >= 6, "choices, partial matches, offers, results, extras and matches have distinct icons");
+        using var partial = Mark(rows.First(r => Is(r, "Partial")))!.Texture.GetImage();
+        var stroke = Enumerable.Range(0, partial.GetWidth()).SelectMany(x =>
+            Enumerable.Range(0, partial.GetHeight()).Select(y => partial.GetPixel(x, y))).First(c => c.A > .9f);
+        Check(stroke.R == stroke.G && stroke.G == stroke.B, "the partial-match symbol uses neutral gray");
+        Check(rows.All(r => Descendants(r).OfType<Label>().All(l => l.GetGlobalRect().End.Y <= r.GetGlobalRect().End.Y + 1)),
+            "wrapped text stays in its own row");
+        if (!longPair)
+        {
+            var card = CardRow();
+            Hover("MapHover0_0_6");
+            await Delay(.1);
+            var highlighted = rows.Where(r => r.SelfModulate != Colors.White).ToArray();
+            Check(highlighted.Contains(card) && highlighted.All(r => Values(r)[0] == "7"),
+                "a separate node highlights only the hovered run and floor");
+            await Screenshot("decisions-map-hover");
+            Hover("MapHover1_0_4");
+            await Delay(.1);
+            Check(card.SelfModulate != Colors.White, "either visit highlights a choice paired across floors");
+            Hover("MapHover0_0_11");
+            await Delay(.1);
+            var eliteRows = rows.Where(r => Values(r)[0] == "12").ToArray();
+            Check(eliteRows.Length > 1 && rows.Where(r => r.SelfModulate != Colors.White).SequenceEqual(eliteRows),
+                "the floor 12 elite highlights every matching and differing decision from that visit");
+            Move(new(20, 20));
+            await Delay(.1);
+            Check(rows.All(r => r.SelfModulate == Colors.White), "leaving the route clears decision highlights");
+            Check(Values(card) is ["7", "5", _, _, _, _] && Is(card, "Choice") && Values(card).Contains(stampede) &&
+                Framed(card, eye, leftPick) && Framed(card, headbutt, rightPick) && Framed(card, stampede, null),
+                "one shared offer outlines both picks and dims the unpicked card on floors 7 and 5");
+            var menus = rows.Where(r => Descendants(r).Any(n => n.Name == "CardOption")).ToArray();
+            var skip = NoticeText.Comparison("Skip");
+            var (offers, matches) = scenario == "decisions" ? (26, 14) : (23, 13);
+            Check(menus.Length == offers && menus.All(r => Values(r).Count(v => v == skip) == 1),
+                $"all {offers} offers show Skip once, even without a skip");
+            Check(menus.All(r =>
+            {
+                var label = Descendants(r).OfType<Label>().Single(l => l.Text == skip);
+                var color = label.GetThemeColor("font_color");
+                return label.GetParent() is PanelContainer frame && Outlined(frame, color == new Color("92a1b3") ? null : color) &&
+                    label.HorizontalAlignment == HorizontalAlignment.Left && Mark(r)!.GlobalPosition.X - frame.GetGlobalRect().End.X >= 50 &&
+                    Math.Abs(frame.GetGlobalRect().GetCenter().Y - r.GetGlobalRect().GetCenter().Y) <= 1;
+            }), "only selected skips have a matching rounded outline, centered with a gap before the symbol");
+            Check(Tinted(card, skip, new Color("92a1b3")), "Skip stays quiet when both runs picked a card");
+            Check(menus.Count(r => Is(r, "Match")) == matches, $"all {matches} matching choices are checked at the right edge");
+            Check(rows.Any(r => Values(r) is ["15", "13", ..] && Is(r, "Match") && Framed(r, impervious, Colors.White)),
+                "the same reordered choice has a shared white outline and a check");
+            Check(rows.Any(r => Values(r) is ["12", "7", ..] && Tinted(r, skip, leftPick)) &&
+                rows.Any(r => Values(r) is ["23", "19", ..] && Is(r, "Match") && Tinted(r, skip, Colors.White)),
+                "a one-sided skip is colored and a shared skip is checked");
+            static TextureRect[] FloorIcons(Control row) => row.FindChild("DecisionRoom", true, false)!.GetParent()
+                .GetChildren().OfType<TextureRect>().ToArray();
+            var sources = FloorIcons(card);
+            var labels = Descendants(card).OfType<Label>().Where(l => l.Name == "CardOption").ToArray();
+            var deckFont = Descendants(At("InventoryBody")).OfType<ComparisonCardRow>().First().Title.GetThemeFont("font");
+            Check(labels.Length == 3 && labels.All(l => l.GetThemeFont("font") == deckFont && l.GetThemeColor("font_color") == new Color("fff6e2") &&
+                l.GetLineCount() == 1 && l.GetParent().GetParent() is Control frame &&
+                frame.GetGlobalRect().End.X - l.GetGlobalRect().End.X is >= 4 and <= 10 &&
+                l.GetParent().GetNode<TextureRect>("DecisionCardIcon") is { } icon &&
+                icon.GetChild(0) is ComparisonCardFace && icon.Size == new Vector2(26, 26) &&
+                icon.GetGlobalRect().End.X < l.GlobalPosition.X &&
+                Math.Abs(icon.GetGlobalRect().GetCenter().Y - l.GetGlobalRect().GetCenter().Y) <= 1),
+                "all three card names have a centered deck icon and the inventory font and color");
+            Check(sources.Length == 2 && sources.All(t => t.Texture == At("Map0_0_6").GetNode<TextureRect>("%Icon").Texture &&
+                t.AccessibilityName == NoticeText.Comparison("Monster")), "both card picks show the recorded normal fight");
+            var resolved = menus.Single(r => Values(r) is ["5", "3", ..]);
+            var resolvedFight = At("Map0_0_4").GetNode<TextureRect>("%Icon").Texture;
+            Check(resolvedFight != sources[0].Texture &&
+                FloorIcons(resolved).Select(t => t.Texture).SequenceEqual([resolvedFight, sources[0].Texture]),
+                "floor 5 keeps the route's question-mark fight beside the ordinary floor 3 fight");
+            var anchor = SaveUtil.RelicOrDeprecated(new("RELIC", "ANCHOR")).Title.GetFormattedText();
+            var book = SaveUtil.RelicOrDeprecated(new("RELIC", "BOOK_OF_FIVE_RINGS")).Title.GetFormattedText();
+            Check(new[] { anchor, book }.All(relic => rows.Any(r => Is(r, "Match") && Values(r).Count(v => v == relic) == 2)),
+                "matching relic claims show both visits even across chests and elites");
+            var pact = SaveUtil.CardOrDeprecated(new("CARD", "BURNING_PACT")).Title;
+            var changed = menus.Single(r => Values(r).Contains(pact));
+            if (scenario == "decisions-branch")
+            {
+                Hover("SharedMap_1_1");
+                await Delay(.1);
+                var sharedVisit = menus.Where(r => r.SelfModulate != Colors.White).ToArray();
+                Check(sharedVisit.Contains(changed) && sharedVisit.Any(r => Values(r) is ["23", "19", ..]) &&
+                    sharedVisit.All(r => Values(r).Take(2).Contains("19")),
+                    "a shared visit lights up distinct card offers paired to other floors on either side");
+                Move(new(20, 20));
+                await Delay(.1);
+            }
+            var wind = SaveUtil.CardOrDeprecated(new("CARD", "SECOND_WIND")).Title;
+            var thunder = SaveUtil.CardOrDeprecated(new("CARD", "THUNDERCLAP")).Title;
+            Rect2 Bounds(string text) => Descendants(changed).OfType<Label>().Single(l => l.Text == text).GetGlobalRect();
+            Vector2 Center(string text) => Bounds(text).GetCenter();
+            var middle = changed.GetGlobalRect().GetCenter().Y;
+            Check(Is(changed, "Offer") && menus.Count(r => Is(r, "Offer")) == 2 &&
+                new[] { wind, thunder, skip }.All(text => Math.Abs(Center(text).Y - middle) <= 1) &&
+                Center(pact + "+").Y < middle && Center(pact).Y > middle && Bounds(pact).Position.X == Bounds(pact + "+").Position.X &&
+                Framed(changed, pact + "+", leftPick) && Tinted(changed, skip, rightPick) &&
+                Tinted(changed, pact + "+", MegaCrit.Sts2.Core.Helpers.StsColors.green) && Tinted(changed, pact, new Color("fff6e2")),
+                $"floors 19 and 11 stack only the changed upgrade and center shared options " +
+                $"({middle}, {Center(wind)}, {Center(thunder)}, {Center(skip)}, {Center(pact + "+")}, {Center(pact)})");
+            // Lasting Candy and a reroll can both be exclusive to the top offer.
+            DecisionComparison.CardOption Option(string text, string id) =>
+                new(id, id, text, false, [new JsonObject { ["id"] = "CARD." + id }]);
+            var common = new[] { Option(wind, "SECOND_WIND"), Option(thunder, "THUNDERCLAP"), Option(pact, "BURNING_PACT") };
+            var reroll = NoticeText.Comparison("Reroll");
+            var power = SaveUtil.CardOrDeprecated(new("CARD", "DEMON_FORM")).Title;
+            var wide = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Cards, DecisionComparison.Difference.Offer,
+                19, "", 11, "", new(0, Cards: [.. common, Option(power, "DEMON_FORM"), new("REROLL", "REROLL", reroll, false)]),
+                new(0, Cards: common)), 0, [], []);
+            wide.Size = new(card.Size.X, 0);
+            screen.AddChild(wide);
+            await Delay(.2);
+            var center = wide.GetGlobalRect().GetCenter().Y;
+            float RelativeY(string text) => Descendants(wide).OfType<Label>().Single(l => l.Text == text).GetGlobalRect().GetCenter().Y - center;
+            Check(common.All(o => Math.Abs(RelativeY(o.Text)) <= 1) && RelativeY(power) < 0 && RelativeY(reroll) < 0,
+                $"an extra Power and reroll stay above the centered options beside the gold floor " +
+                $"({RelativeY(wind)}, {RelativeY(thunder)}, {RelativeY(pact)}, {RelativeY(power)}, {RelativeY(reroll)})");
+            wide.QueueFree();
+            var dagger = new JsonObject { ["id"] = "CARD.DINGY_DAGGER", ["current_upgrade_level"] = 3 };
+            var removal = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Extra,
+                1, "", null, "", new(0, Parts: [new("Dingy Dagger", dagger, "−", " (75)")])), 0, [], []);
+            Check(Values(removal) is [_, "−", var daggerName, "(75)", ..] && daggerName == HistoryCards.Read(dagger).Title &&
+                removal.FindChild("DecisionCardFrame", true, false) == null,
+                "a removed dagger has no outline and keeps its saved tier name and price");
+            removal.Free();
+            var defend = new JsonObject { ["id"] = "CARD.DEFEND_IRONCLAD" };
+            var bridge = new DecisionComparison.Line(DecisionComparison.Section.Events, DecisionComparison.Difference.Offer,
+                22, "Hold on", 22, "Hold on", RightDetail: new(0, "Overcome · Defend",
+                    OptionParts: [new("Overcome"), new("·"), new("Defend", defend)]));
+            var histories = RunComparisonScreen.LocalHistories().Take(2).ToArray();
+            var targets = new RunComparisonScreen.DecisionTargets(histories[0], histories[1], bridge);
+            var offered = RunComparisonScreen.DecisionRow(bridge, 0, [], [], targets);
+            Check(targets.Cells is [{ Left: false } unchosen] && unchosen.State == defend &&
+                unchosen.Owner.FindChild("DecisionCardIcon", true, false)!.GetChild(0) is ComparisonCardFace &&
+                unchosen.Owner.Modulate.A < 1 && offered.FindChild("DecisionCardFrame", true, false) == null,
+                "an unchosen event card stays dim and unoutlined with its own deck icon and hover target");
+            offered.Free();
+            var potions = rows.Where(r => !Is(r, "Match") && r.FindChild("PotionVerb", true, false) != null).ToArray();
+            var potion = potions.Single(r => Values(r) is ["12", _, "7", _, _]);
+            var used = NoticeText.Comparison("Used");
+            var drop = NoticeText.Comparison("Drop");
+            var discard = NoticeText.Comparison("Discarded");
+            Check(potions.All(r => Descendants(r).OfType<TextureRect>().All(t =>
+                    t.Name == "DecisionRoom" || t.Name == "DecisionPotionIcon" || t == Mark(r))),
+                "potion rows keep room, potion and comparison icons without a separate combat marker");
+            var miss = NoticeText.Comparison("No drop");
+            Check(Values(potion) is ["12", "—", "7", var verb, _] && verb == used &&
+                potions.Any(r => Values(r) is [_, var a, _, _, "—"] && a == used) &&
+                potions.All(r => !Values(r).Contains(NoticeText.Comparison("None"))),
+                "absent uses show a dash alone on either side");
+            if (scenario == "decisions-branch")
+                Check(potions.Any(r => Values(r) is ["37", "—", "37", var b, _, ..] && b == discard),
+                    "an absent discard shows a dash alone");
+            else
+                Check(potions.Any(r => Values(r) is ["37", var a, ..] && a == discard && Values(r).Contains("36") &&
+                    Values(r).Count(v => v == discard) == 2 && Descendants(r).Count(n => n.Name == "DecisionPotionIcon") == 3),
+                    "the third shop pairs discards on different floors and shows all three potions");
+            Check(potions.Any(r => Values(r) is ["19", var a, "14", var b, _] && a == miss && b == drop &&
+                    Tinted(r, miss, new Color("aeb7c4"))) &&
+                potions.Any(r => Values(r) is ["21", var a, var left, "14", var b, var right] && a == skip && b == NoticeText.Comparison("Gained") && left == right),
+                "a missed drop has its own quiet label, distinct from skipping a pickup");
+            var verbs = potions.SelectMany(r => Descendants(r).OfType<Label>()).Where(l => l.Name == "PotionVerb" || l.Text == miss);
+            Check(verbs.Select(l => l.GetThemeFontSize("font_size")).Distinct().Count() == 1,
+                "missed drops use the same font size as potion verbs");
+            float[] Positions(Control r) => Descendants(r).OfType<Control>()
+                .Where(c => c is Label { Text: not "·" } || ItemIcon(c) && c.GetParent().GetIndex() == 0)
+                .Select(c => c.GetGlobalRect().Position.X).ToArray();
+            var columns = Positions(potions.Single(r => Values(r) is ["14", _, _, "14", _, _]));
+            Check(potions.All(r => Positions(r).SequenceEqual(Values(r) switch
+            {
+                [_, "—", ..] => columns.Where((_, i) => i != 2),
+                [_, var label, ..] when label == miss => columns.Where((_, i) => i != 2),
+                [.., "—"] => columns.Take(5),
+                _ => columns
+            })), "potion actions, icons and empty states line up across rooms");
+            var elites = Descendants(potion).OfType<TextureRect>().Where(t => t.Name == "DecisionRoom").ToArray();
+            Check(elites.Length == 2 && elites.All(t => t.AccessibilityName == NoticeText.Comparison("Elite") &&
+                t.Texture == At("Map0_0_11").GetNode<TextureRect>("%Icon").Texture),
+                "both potion uses show the elite fight icon");
+            Move(Mark(card)!.GetGlobalRect().GetCenter());
+            await Delay(.3);
+            var cardTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+            Check(cardTip.GetGlobalRect().Position.X >= Mark(card)!.GetGlobalRect().End.X,
+                "a card symbol opens its tip to the right of the card list");
+            Move(sources[0].GetGlobalRect().GetCenter());
+            await Screenshot("decisions-highlight");
+            Check(!Tips().Any(), "leaving the symbol hides the tip without leaving the row");
+            CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_6", "dfb35c", ("Map1_0_4", "67c7d8"));
+            async Task InspectFloor(Control row, int side, int floor)
+            {
+                var number = Descendants(row).OfType<Label>().Single(l =>
+                    l.Name == (side == 0 ? "DecisionFloorLeft" : "DecisionFloorRight") && l.Text == floor.ToString());
+                Move(number.GetGlobalRect().GetCenter());
+                await Delay(.35);
+                var box = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
+                Check(box.GetChildCount() == 1 && RoomFloorLabel(box.GetNode($"RoomPanel{side}")).Text == floor.ToString() &&
+                    !box.GetGlobalRect().Intersects(number.GetGlobalRect()) && row.SelfModulate != Colors.White && !Tips().Any(),
+                    $"the floor number opens just run {side} floor {floor} without covering its trigger");
+            }
+            await InspectFloor(card, 0, 7);
+            await InspectFloor(card, 1, 5);
+            await Screenshot("decisions-floor");
+            await DismissRoom("card hover");
+            var discovered = SaveManager.Instance.Progress.DiscoveredCards.ToHashSet();
+            NCard Preview() => Descendants(Tips().Single()).OfType<NCard>().Single();
+            Move(Center(pact + "+"));
+            await Screenshot("decisions-card");
+            var upgraded = Preview();
+            Check(upgraded.Model is { Id.Entry: "BURNING_PACT", CurrentUpgradeLevel: 1 } &&
+                !upgraded.GetParent<Control>().GetGlobalRect().Intersects(changed.GetGlobalRect()),
+                "the upgraded miniature leaves the entire offer readable");
+            CheckMapHighlights(Descendants(screen).ToArray(), "Map0_1_1", "dfb35c", ("Map1_0_10", "67c7d8"));
+            var previewTop = upgraded.GetParent<Control>().GlobalPosition.Y;
+            list.ScrollVertical += 10;
+            await Delay(.2);
+            Check(Preview() == upgraded && Math.Abs(upgraded.GetParent<Control>().GlobalPosition.Y - (previewTop - 10)) <= 1,
+                "small scrolls keep the miniature attached to the hovered card");
+            list.ScrollVertical -= 10;
+            await Delay(.2);
+            Move(Center(pact));
+            await Delay(.2);
+            Check(Preview().Model is { Id.Entry: "BURNING_PACT", CurrentUpgradeLevel: 0 },
+                "the lower version previews the unupgraded card");
+            var icon = labels.Single(l => l.Text == headbutt).GetParent().GetNode<Control>("DecisionCardIcon");
+            Move(icon.GetGlobalRect().GetCenter());
+            await Delay(.2);
+            Check(Preview().Model?.Id.Entry == "HEADBUTT" && discovered.SetEquals(SaveManager.Instance.Progress.DiscoveredCards),
+                "the card icon also previews its card without changing discoveries");
+            var skipLabel = Descendants(changed).OfType<Label>().Single(l => l.Text == skip);
+            Move(new(skipLabel.GlobalPosition.X + 10, Center(skip).Y));
+            await Delay(.2);
+            Check(!Tips().Any(), "Skip has no card preview");
+            list.ScrollVertical = Mathf.CeilToInt(potion.GetGlobalRect().Position.Y - list.GetGlobalRect().Position.Y - 175);
+            await Delay(.2);
+            Move(potion.GetGlobalRect().GetCenter());
+            await Screenshot("decisions-potions");
+            CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_11", "dfb35c", ("Map1_0_6", "67c7d8"));
+            var seenPotions = SaveManager.Instance.Progress.DiscoveredPotions.ToHashSet();
+            var seenRelics = SaveManager.Instance.Progress.DiscoveredRelics.ToHashSet();
+            async Task CheckItem(TextureRect image, string kind, Texture2D texture)
+            {
+                Check(image.Texture == texture && image.Size == new Vector2(30, 30), $"{kind} uses its room icon");
+                Move(image.GetGlobalRect().GetCenter());
+                await Screenshot($"decisions-{kind.ToLowerInvariant()}");
+                var set = Tips().Single();
+                var panel = set.GetNode("textHoverTipContainer").GetChild<Control>(0);
+                Check(panel.GetNode<Label>("%Title").Text == image.AccessibilityName && panel.GetNode<TextureRect>("%Icon").Texture == texture &&
+                    panel.GetNode<RichTextLabel>("%Description").GetParsedText().Length > 0 &&
+                    !panel.GetGlobalRect().Intersects(image.GetGlobalRect()), $"{kind} icon previews its name and description without obscuring the item");
+            }
+            var radiant = SaveUtil.PotionOrDeprecated(new("POTION", "RADIANT_TINCTURE"));
+            var useVerb = (Label)potion.FindChild("PotionVerb", true, false)!;
+            var useIcon = (TextureRect)potion.FindChild("DecisionPotionIcon", true, false)!;
+            Check(Math.Abs(useVerb.GetGlobalRect().GetCenter().Y - useIcon.GetGlobalRect().GetCenter().Y) <= 1,
+                "the action verb lines up with the potion icon");
+            await CheckItem(useIcon, "Potion", radiant.Image);
+            CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_11", "dfb35c", ("Map1_0_6", "67c7d8"));
+            if (scenario == "decisions")
+            {
+                var crossAct = menus.Single(r => Values(r) is ["35", "27", ..]);
+                list.ScrollVertical += Mathf.RoundToInt(crossAct.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
+                await Delay(.2);
+                await InspectFloor(crossAct, 1, 27);
+                await InspectFloor(crossAct, 0, 35);
+                await Screenshot("decisions-routes");
+                CheckMapHighlights(Descendants(screen).ToArray(), "Map0_2_1", "dfb35c", ("Map1_1_9", "67c7d8"));
+                await DismissRoom("shop preview");
+                var inflame = SaveUtil.CardOrDeprecated(new("CARD", "INFLAME")).Title;
+                var purchase = Descendants(At("DecisionRows")).OfType<Label>()
+                    .Single(l => l.Name == "DecisionCardName" && l.Text == inflame);
+                var receiptItem = purchase.GetParent().GetParent();
+                var price = receiptItem.GetChildren().OfType<Label>().Single(l => l.Text == "(38)");
+                Check(purchase.GetThemeFont("font") == deckFont && receiptItem is HBoxContainer &&
+                    purchase.GetThemeColor("font_color") == new Color("fff6e2") &&
+                    price.GetThemeColor("font_color") == rightColor &&
+                    price.GetThemeFont("font") == sources[0].GetParent().GetChildren().OfType<Label>().First().GetThemeFont("font") &&
+                    price.GlobalPosition.X > purchase.GetGlobalRect().End.X &&
+                    Math.Abs(price.GetGlobalRect().GetCenter().Y - purchase.GetGlobalRect().GetCenter().Y) <= 1,
+                    "shop cards have no outline and their prices keep the comparison font and run color");
+                var receipt = rows.Single(r => r.IsAncestorOf(purchase));
+                var shopFloor = Descendants(receipt).OfType<Label>().Single(l => l.Name == "DecisionFloorRight");
+                list.ScrollVertical += Mathf.RoundToInt(shopFloor.GetGlobalRect().GetCenter().Y - screen.Size.Y * .55f);
+                await Delay(.2);
+                await InspectFloor(receipt, 1, int.Parse(shopFloor.Text));
+                await DismissRoom("clipped floor");
+                list.ScrollVertical += Mathf.RoundToInt(shopFloor.GetGlobalRect().GetCenter().Y - list.GlobalPosition.Y);
+                await Delay(.2);
+                var edge = new Vector2(shopFloor.GetGlobalRect().GetCenter().X, list.GlobalPosition.Y);
+                Move(edge + new Vector2(0, 4));
+                await Delay(.35);
+                Check(NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails"), "a partially visible floor still opens the room");
+                Move(edge - new Vector2(0, 4));
+                await Delay(.5);
+                await DismissRoom("shop cards");
+                list.ScrollVertical += Mathf.RoundToInt(purchase.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
+                await Delay(.2);
+                Move(purchase.GetGlobalRect().GetCenter());
+                await Delay(.2);
+                Check(purchase.GetLineCount() == 1 && Preview().Model?.Id.Entry == "INFLAME",
+                    "the shop keeps the paid price beside the previewable card name");
+                Move(price.GetGlobalRect().GetCenter());
+                await Delay(.2);
+                Check(!Tips().Any(), "the price is outside the card preview target");
+                var popper = SaveUtil.RelicOrDeprecated(new("RELIC", "FESTIVE_POPPER"));
+                var relicIcon = Descendants(At("DecisionRows")).OfType<TextureRect>()
+                    .Single(i => i.Name == "DecisionRelicIcon" && i.AccessibilityName == popper.Title.GetFormattedText());
+                await CheckItem(relicIcon, "Relic", popper.Icon);
+                async Task CheckAdjacentItems(Control row, IEnumerable<TextureRect> icons)
+                {
+                    list.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
+                    await Delay(.2);
+                    foreach (var item in icons)
+                    {
+                        Move(item.GetGlobalRect().GetCenter());
+                        await Delay(.2);
+                        var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+                        Check(panel.GetNode<Label>("%Title").Text == item.AccessibilityName,
+                            $"hovering a grouped item previews {item.AccessibilityName} individually");
+                    }
+                }
+                var trade = rows.Single(r => Is(r, "Extra") && Values(r).Contains("31") && Values(r).Contains("→"));
+                var relics = Descendants(trade).OfType<TextureRect>().Where(i => i.Name == "DecisionRelicIcon").ToArray();
+                Check(relics.Length == 2 && relics[0].Texture != relics[1].Texture, "the traded relics have distinct icons");
+                await CheckAdjacentItems(trade, relics);
+                var grouped = potions.Single(r => Values(r) is ["37", ..] && Values(r).Contains("36"));
+                await CheckAdjacentItems(grouped, Descendants(grouped).OfType<TextureRect>().Where(i => i.Name == "DecisionPotionIcon").TakeLast(2));
+            }
+            Check(seenPotions.SetEquals(SaveManager.Instance.Progress.DiscoveredPotions) &&
+                seenRelics.SetEquals(SaveManager.Instance.Progress.DiscoveredRelics), "item previews leave both discovery lists unchanged");
+            var extra = rows.Single(r => Values(r) is ["6", _, "·", _, "", _] && Is(r, "Extra"));
+            list.ScrollVertical += Mathf.RoundToInt(extra.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
+            await Delay(.2);
+            var smith = (Label)extra.FindChild("DecisionCardName", true, false)!;
+            Move(smith.GetGlobalRect().GetCenter());
+            await Delay(.3);
+            Check(extra.FindChild("DecisionCardFrame", true, false) == null && Preview().Model?.Title == smith.Text,
+                "the unoutlined Smith target previews the named card");
+            CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_5", "dfb35c");
+            var shared = rows.Single(r => Values(r) is ["16", _, "16", _, "·", _] && Is(r, "Choice"));
+            Hover("SharedMap_0_15");
+            await Delay(.1);
+            Check(shared.SelfModulate != Colors.White, "a shared map node highlights the paired rest-site decision");
+            Move(new(20, 20));
+            await Delay(.1);
+            Check(Tinted(shared, Values(shared)[1], leftColor) && Tinted(shared, Values(shared)[3], rightColor) &&
+                Tinted(potion, "—", new Color("aeb7c4")) && Tinted(potion, "7", rightColor),
+                "campfire actions and potion floors use the run colors and leave an empty side quiet");
+            list.ScrollVertical = Math.Max(0, list.ScrollVertical + Mathf.CeilToInt(shared.GetGlobalRect().End.Y - bottom) + 8);
+            await Delay(.2);
+            await InspectFloor(shared, 0, 16);
+            await InspectFloor(shared, 1, 16);
+            Move(Mark(shared)!.GetGlobalRect().GetCenter());
+            await Screenshot("decisions-symbol");
+            var originalTip = Tips().Single();
+            var tip = originalTip.GetNode("textHoverTipContainer").GetChild<Control>(0);
+            var symbol = Mark(shared)!.GetGlobalRect();
+            Check(!NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails") && !tip.GetGlobalRect().Intersects(shared.GetGlobalRect()) &&
+                (Math.Abs(tip.GetGlobalRect().End.X - symbol.Position.X) < 20 ||
+                    Math.Abs(tip.GlobalPosition.X - symbol.End.X) < 20) &&
+                tip.GetNode<Label>("%Title").Text == NoticeText.Comparison("Choice") &&
+                tip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("The runs chose different actions or items.")),
+                "the localized native tip explains the symbol without covering either choice");
+            CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_15", "ffffff");
+            Click(Mark(shared)!.GetGlobalRect().GetCenter(), MouseButton.WheelDown);
+            await Delay(.3);
+            Check(shared.SelfModulate == Colors.White && !Tips().Contains(originalTip),
+                "scrolling on an icon clears the old symbol tip and row highlight");
+            list.ScrollVertical = 0;
+        }
+        Hover("HpTrend");
+        await Delay(.3);
+        Check(At("HpChart0").Visible && On(), "HP preview leaves the decision list in place");
+        Move(new(20, 20));
+        await Delay(.3);
+        Check(!At("HpChart0").Visible && On() && At("RouteSelection").Modulate.A == 0 &&
+            Descendants(screen).OfType<NMapPointHistoryEntry>().All(n => n.GetNode<TextureRect>("%Outline").Modulate.R < .9f),
+            "leaving a row clears the highlight and hides the inventory selection");
+        var wheel = rows[0].GetGlobalRect().GetCenter();
+        Click(wheel, MouseButton.WheelDown);
+        await Delay(.3);
+        Check(list.ScrollVertical > 0 && At("FrozenRoutes").GetGlobalRect() == route, "scroll over the rows keeps the map fixed");
+        var target = rows.SingleOrDefault(r => r.GetGlobalRect().HasPoint(wheel));
+        var hovered = rows.SingleOrDefault(r => r.SelfModulate != Colors.White);
+        Check(target != null && hovered == target,
+            $"the hovered row follows scrolling under a stationary pointer ({wheel}, {target?.Name}, {hovered?.Name})");
+        var offset = list.ScrollVertical;
+        Toggle();
+        Move(new(20, 20));
+        await Screenshot("decisions-off");
+        Check(!button.ButtonPressed && !button.HasFocus() && !Tips().Any() && !list.Visible && !filter.Visible &&
+            inventory.Visible && Inventory().SequenceEqual(entry) && At("RouteSelection").Visible &&
+            At("RouteSelection").Modulate.A == 1 && At("RouteSelection").GetGlobalRect() == frame,
+            "toggling back restores the selected inventory and frame");
+        Toggle();
+        await Delay(.3);
+        Check(On() && list.ScrollVertical == offset, "returning to the list restores its scroll position");
+        Click(boss);
+        await WaitForComparison(screen);
+        Check(!list.Visible && Inventory().SequenceEqual(entry), "the same node opens its entry inventory from the list");
+        Click(boss);
+        await WaitForComparison(screen);
+        Check(Inventory().SequenceEqual(final), "a repeated node click in inventory mode restores the final deck");
+        inventory.ScrollVertical = 80;
+        await Delay(.2);
+        var inventoryOffset = inventory.ScrollVertical;
+        Toggle();
+        await Delay(.3);
+        for (var i = 0; i < 30; i++) Click(wheel, MouseButton.WheelDown);
+        await Screenshot("decisions-bottom");
+        Check(rows.Max(r => r.GetGlobalRect().End.Y) <= bottom + 1, "scrolling the list reaches the final row");
+        Check(!rows[0].GetGlobalRect().HasPoint(wheel) && rows[0].SelfModulate == Colors.White,
+            "scrolling away releases the old row");
+        Toggle();
+        await Delay(.3);
+        Check(inventory.ScrollVertical == inventoryOffset && (longPair || inventoryOffset > 0),
+            $"restoring the final inventory retains its scroll offset ({inventoryOffset})");
+        Toggle();
+        await Delay(.3);
+        var expected = rows.Where(r => !Is(r, "Match")).Select(r => (Mark(r)!.AccessibilityName, string.Join("/", Values(r)))).ToArray();
+        var total = rows.Length;
+        void Filter() => Click(At("DecisionFilter").GetGlobalRect().GetCenter());
+        Filter();
+        await Screenshot("decisions-filtered");
+        Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && list.ScrollVertical == 0 &&
+            Rows().Select(r => (Mark(r)!.AccessibilityName, string.Join("/", Values(r)))).SequenceEqual(expected) &&
+            total > expected.Length && At("FrozenRoutes").GetGlobalRect() == route,
+            "Differences only hides exactly the matches across all sections and leaves the route fixed");
+        if (!longPair)
+        {
+            Hover("MapHover1_0_4");
+            await Delay(.1);
+            Check(CardRow().SelfModulate != Colors.White, "map hover uses the filtered rows after rebuilding the list");
+        }
+        Filter();
+        await Delay(.3);
+        Check(!((Button)At("DecisionFilter")).ButtonPressed && Rows().Length == total &&
+            Rows().Any(r => Is(r, "Match") && r.FindChild("CardOption", true, false) == null),
+            "turning off the filter restores non-card matches too");
+        if (longPair) return;
+        Click(At("MapHover0_0_6").GetGlobalRect().GetCenter());
+        await WaitForComparison(screen);
+        CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_6", "dfb35c", ("Map1_0_4", "67c7d8"));
+        Toggle();
+        await Delay(.3);
+        var original = captureViewport!.Size2DOverride;
+        captureViewport.Size2DOverride = new(original.X + 400, original.Y);
+        await Delay(.4);
+        Check(screen.Size.X > original.X && At("DecisionRows").Size.X > original.X, "list fits after changing aspect ratio");
+        captureViewport.Size2DOverride = original;
+        await Delay(.4);
+        Filter();
+        await Delay(.3);
+        Click(At("SwapRuns").GetGlobalRect().GetCenter());
+        await WaitForComparison(screen);
+        await Screenshot("decisions-swapped");
+        CheckExtraColors();
+        Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && !Rows().Any(r => Is(r, "Match")) &&
+            Values(CardRow()) is ["5", "7", ..] && Framed(CardRow(), headbutt, leftPick) && Framed(CardRow(), eye, rightPick),
+            "swapping keeps the filter and reverses the displayed picks and floors");
+        Move(new(20, 20));
+        picks.Single(p => p.Name == "RightRun").Choose(-1);
+        await WaitForComparison(screen);
+        Check(screen.FindChild("DecisionToggle", true, false) == null && screen.FindChild("DecisionFilter", true, false) == null &&
+            At("HpTrend").Visible && inventory.Visible && !list.Visible,
+            "solo inspection restores inventory and keeps only HP");
     }
 
     private static async Task CheckHpTrend(Control screen, RunPicker[] picks)

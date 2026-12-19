@@ -36,6 +36,45 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 - **Visibility:** Show partner visits below the current row by default, or the whole act with **Full route**. Hover left rooms or visible partner visits for panels (both panels when both runs left the node, including differing `?` outcomes).
 - **Mismatched Act 2 layouts:** Draw remaining partner rooms in a hoverable right-edge column aligned at the boss without rejoining. Golden Compass shares only Ancient and opening fight; normal vs. Spoils shares up to five floors from Ancient until the first mismatch or missing incoming path.
 
+## Decisions and rewards
+
+Click the branching arrows beside the HP heart to switch between the inventories and the decision list. Scroll the list under the route. Click the arrows again to return to your previous inventory. Each view keeps its own scroll position.
+
+The list includes matching decisions by default. Click the funnel beside the arrows (**Differences only**) to hide checkmarked rows. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Click the funnel again to show all choices. Swapping runs keeps the filter.
+
+Hover a row to highlight its rooms. Hover a map node to highlight all its rows in the list. A shared node highlights both runs’ visits. Gold marks the left run and blue marks the right. A white outline marks a shared node. Hover a floor number to inspect the room for that run, even on a shared node. Hover the heart to see HP above the list, or click a map node to open its entry inventories. You can still inspect and pin rooms while the list is open.
+
+Every row in **Cards** shows **Skip**. Picked cards and selected skips have an amber outline for the left run, sky blue for the right or white for both. **Skip** and other actions use the same colors for their text. Unchosen options are dimmed. A check at the right edge means the whole choice matched on the same offer.
+
+Throughout the list, card names are white for base cards and green for upgrades. Hover a card’s name or deck icon to preview it. When offers differ, read the gold run on top and the blue run below. Shared options appear once, halfway between them. If only one run saw an upgraded card, the two versions stack in one column. Hover each version to see its own card. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
+
+Other sections use gold for the left run’s actions and results and blue for the right run’s. Cards in shops, at rest sites and in events have no outline. Shop prices use the run’s color. A dash means there’s nothing to list on that side. Hover a relic or potion icon to see its name and description. On a trade or a row with several items, hover each one separately. Card names here also show previews. If the history records only the name, as with Smith, the preview shows the base card.
+
+Rest sites, shops and events show their map icon beside the section title. On card, reward and potion rows, the icon beside each floor shows where the action happened. Fights and chests revealed by a **?** keep the route’s question-mark icon. A fight triggered inside an event uses the fight icon.
+
+In **Potions**, read the action before the potion icons. **Drop** shows what appeared, even if the player skipped it. **No drop** means the drop check missed. A dash means there was no corresponding action. **Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
+
+Hover a symbol at the right edge for its meaning.
+
+| Symbol | What it means |
+|---|---|
+| ✓ Match | The recorded choices match. A different result can appear separately. |
+| × Choice | The runs chose different actions or items. |
+| ≈ Partial | They share part of a decision, such as Smith on different cards or some of the same purchases. A partial shop receipt lists only the differences. |
+| Overlapping squares · Offer | The options, prices or rewards differed. Card rows stack the changed options. Other choices can show additional changed options on a smaller **Offered** line. A pick from a different menu isn’t a separate disagreement. |
+| Split arrow · Result | The outcome differed. Rest is the same choice even when the amounts healed differ. |
+| + Extra | Only one run had the opportunity. Gold identifies the left run and blue the right. |
+| ? Unknown | The record is incomplete or the match is ambiguous. An unclaimed reward alone doesn’t prove a deliberate skip. |
+| Flag · End | The runs ended on different floors. Later opportunities without a counterpart aren’t listed individually. |
+
+Card offers and rewards can pair across floors and acts. Rewards from the same sequence pair by draw. Finding the same relic at a chest in one run and an elite in the other can match. Matching gold rewards are hidden. Paired gold rewards still appear if the amount or collection differs, or if collection is unknown. Normal fights and elites count gold rewards separately. Chest gold pairs by chest number. Potion drop checks compare whether a potion dropped, even if the other run found that potion later.
+
+For Thieving Hopper, compare each stolen card with what came back. Two unchanged returns match, as do two cards that each gained an upgrade, even for different cards. If both return upgraded but only one gained an upgrade, the row shows both cards before and after.
+
+Optional campfires pair in visit order within each act between aligned fires. The pre-boss fire stays separate. Shops pair by visit number. A different card removal fee alone still counts as a match. If the runs removed different cards or only one removed a card, the list shows the fee paid. Free potion pickups compare what changed in the belt, ignoring slot numbers. Taking and discarding a potion before keeping another can match leaving the first potion behind. If the same lone potion reward turns up in different fights, you can still see when one player kept it and the other skipped it.
+
+The list omits matching automatic rewards and forced steps. Some event targets, special rewards and one-sided effects aren’t covered. Inspect the rooms for the sequence of changes, including combat timing when recorded. The list doesn’t change live-map agreement or how route nodes match.
+
 ## Route correspondence
 
 - Hover the heart beside Act 1 to trace HP through each act. Numbers show exit HP for the first room of each act and whenever HP changes. Move away to restore the route.

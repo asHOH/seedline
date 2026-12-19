@@ -15,9 +15,9 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
 
     public RoomDetailsBox() => AddThemeConstantOverride("separation", 12);
 
-    internal void Place(Rect2 owner, bool besideOwner)
+    internal void Place(Rect2 owner, bool besideOwner, bool aboveOwner = false)
     {
-        var anchor = new Vector2(owner.Position.X, owner.End.Y + 4);
+        var anchor = new Vector2(owner.Position.X, aboveOwner ? owner.Position.Y - Size.Y - 4 : owner.End.Y + 4);
         if (besideOwner)
         {
             // Enter the upper room horizontally without passing through its lower partner.

@@ -27,7 +27,7 @@ $game = '<game directory>'
 ./scripts/check-comparison-ui.ps1 -GameDir $game -InspectionOnly -FixtureDir tests/comparison-fixtures/live-boots/histories
 ```
 
-- **Default** opens the [divergent A10 wins](../inspection-histories/branch/) with [Candy/Gem](candy-gem/histories/) available in the selectors.
+- **Default** opens the [two A10 wins](../inspection-histories/routes/) that split on 15, 14 and 13 floors across the three acts, with [Candy/Gem](candy-gem/histories/) available in the selectors.
 - **Focused** uses only the scenario’s prepared histories. `solo-only` has one run. `cross-profile` sets up three profiles and `discovery-sparse` keeps all 1,000 histories.
 - **Custom** reads the `.run` files directly in the supplied directory. Use `-InspectionOnly -FixtureDir` without `-Scenario` to skip build validation. If several pairs match, the launcher prefers the pair whose shorter run reached the highest floor.
 
@@ -45,6 +45,8 @@ The [fixture selector](../../scripts/comparison-fixtures.ps1) maps scenarios to 
 
 Pass one name to `-Scenario`. For the HP chart, hover the heart beside Act 1 in `hp-trend`. In `reward-inspection`, hover the original and rerolled cards on floor 19.
 
+In `decisions`, click the branching arrows beside the heart. Hover the card offer on floors 35 and 27 to highlight fights in different acts. Use `decisions-branch` for the [Act 1 split](../inspection-histories/branch/) and `decisions-long` for Natural Drift. In `wide-hp`, expand the upper Act 2 elite’s HP history on floor 31. The room should stay under the pointer and the three act starts should line up.
+
 | What to check | Scenarios |
 |---|---|
 | History and selectors | `standard`, `localized`, `history-picker-modes`, `solo-only`, `solo-switch`, `solo-unmatched`, `cross-profile` |
@@ -53,6 +55,7 @@ Pass one name to `-Scenario`. For the HP chart, hover the heart beside Act 1 in 
 | Routes and inventory | `boots-compass`, `boots-branch`, `natural-drift`, `entry-inventory`, `counter-pair`, `inventory-overflow` |
 | Act maps | `act-map`, `act-map-legacy`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
 | Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals`, `compass-ordinals` |
+| Decisions and rewards | `decisions`, `decisions-branch`, `decisions-long` |
 | Rewards and cards | `reward-inspection`, `reward-ordinals`, `dish-ordinals`, `permanent-ordinals`, `transform-ordinals`, `ancient-cards`, `candy-gem` |
 | Potions | `potion-checks`, `potion-effects`, `potion-discard`, `potion-cards`, `potion-grants` |
 | Play again and prompts | `replay-entry`, `replay-profiles`, `blocked-replay`, `active-replay`, `reset-prompts`, `seeded-opt-out`, `vanilla-seed`, `content-notice` |

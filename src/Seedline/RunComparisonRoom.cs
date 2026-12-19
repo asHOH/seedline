@@ -90,6 +90,7 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color BlueRoomFill = new("233c4d");
 
     internal const float RoomHeightFraction = .70f;
+    private const int RoomFrameTop = 16, RoomFrameBottom = 12;
 
     // Keep only the vanilla map-history artwork, not its scripted content or input handling.
     private static readonly Lazy<PackedScene> RoomFrameScene = new(() =>
@@ -117,8 +118,8 @@ internal sealed partial class RunComparisonScreen
         {
             ContentMarginLeft = 20,
             ContentMarginRight = 16,
-            ContentMarginTop = 16,
-            ContentMarginBottom = 12
+            ContentMarginTop = RoomFrameTop,
+            ContentMarginBottom = RoomFrameBottom
         });
         var frame = RoomFrameScene.Value.Instantiate<CanvasGroup>();
         panel.AddChild(frame);

@@ -1,0 +1,739 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Godot;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes.HoverTips;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs.History;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Runs;
+using static Seedline.NoticeText;
+using Difference = Seedline.DecisionComparison.Difference;
+
+namespace Seedline;
+
+internal sealed partial class RunComparisonScreen
+{
+    private static string DecisionName(string key)
+    {
+        if (key == "Skipped") return Comparison("Skip");
+        if (key == "Rerolled") return Comparison("Reroll");
+        if (key.StartsWith("rest/", StringComparison.Ordinal))
+            return LocString.GetIfExists("rest_site_ui", $"OPTION_{key[5..]}.name")?.GetFormattedText() ?? Words(key[5..]);
+        if (key.StartsWith("alternative/", StringComparison.Ordinal))
+            return LocString.GetIfExists("card_reward_ui", $"OPTION_{key[12..].ToUpperInvariant()}.name")?.GetFormattedText() ?? key[12..];
+        if (key.Contains(".pages.", StringComparison.Ordinal)) return EventOptionTitle(key);
+        if (key.StartsWith("EVENT.", StringComparison.Ordinal))
+            return SaveUtil.EventOrDeprecated(ModelId.Deserialize(key)).Title.GetFormattedText();
+        if (key.StartsWith("ENCHANTMENT.", StringComparison.Ordinal))
+            return SaveUtil.EnchantmentOrDeprecated(ModelId.Deserialize(key)).Title.GetFormattedText();
+        return key.Contains('.') ? ModelName(key) : Comparison(key);
+    }
+
+    private readonly ScrollContainer decisionScroll = new()
+    {
+        Name = "DecisionScroll",
+        Visible = false,
+        SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+    };
+    private Godot.Button? decisionToggle;
+    private Godot.Button? decisionFilter;
+    private bool differencesOnly;
+    private Control? decisionRows;
+    private readonly List<(DecisionComparison.Line Line, PanelContainer Row)> decisionEntries = [];
+    private readonly List<PanelContainer> litDecisionRows = [];
+
+    private void HighlightDecisions(MapNode[] visits)
+    {
+        if (!decisionScroll.Visible) return;
+        foreach (var (line, row) in decisionEntries)
+            if (visits.Any(m => m.Floor == (m.Side == 0 ? line.LeftFloor : line.RightFloor)))
+            {
+                row.SelfModulate = new Color(2, 2, 2);
+                litDecisionRows.Add(row);
+            }
+    }
+
+    private void ClearDecisionHighlights()
+    {
+        foreach (var row in litDecisionRows) row.SelfModulate = Colors.White;
+        litDecisionRows.Clear();
+    }
+
+    private void ResetDecisions()
+    {
+        decisionToggle = null;
+        decisionFilter = null;
+        ClearDecisionRows();
+    }
+
+    private void ClearDecisionRows()
+    {
+        if (decisionRows == null) return;
+        ClearDecisionHighlights();
+        decisionEntries.Clear();
+        decisionScroll.RemoveChild(decisionRows);
+        decisionRows.QueueFree();
+        decisionRows = null;
+        decisionScroll.ScrollVertical = 0;
+    }
+
+    private void UpdateSelectionVisibility() =>
+        selectionFrame.Modulate = showingHp || decisionScroll.Visible ? Colors.Transparent : Colors.White;
+
+    private void SetDecisionView(bool show)
+    {
+        if (!show) ClearDecisionHighlights();
+        decisionToggle?.SetPressedNoSignal(show);
+        if (decisionFilter != null) decisionFilter.Visible = show;
+        scroll.Visible = !show;
+        decisionScroll.Visible = show;
+        UpdateSelectionVisibility();
+    }
+
+    private Godot.Button DecisionButton(Control canvas, string name, string label, Texture2D icon)
+    {
+        var button = Button("", name, Neutral);
+        button.ToggleMode = true;
+        button.AccessibilityName = Comparison(label);
+        button.Icon = icon;
+        button.IconAlignment = HorizontalAlignment.Center;
+        button.CustomMinimumSize = new(44, 44);
+        button.Size = button.CustomMinimumSize;
+
+        // Only an active toggle has an outline. Focus can outlast a mouse click.
+        var highlight = ItemStyle();
+        highlight.BgColor = new Color(Colors.White, .12f);
+        var active = ItemStyle(Neutral);
+        active.BgColor = new Color("344c5d");
+        button.AddThemeStyleboxOverride("hover", highlight);
+        button.AddThemeStyleboxOverride("focus", highlight);
+        button.AddThemeStyleboxOverride("pressed", active);
+        button.AddThemeStyleboxOverride("hover_pressed", active);
+        button.GuiInput += input =>
+        {
+            if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+                Callable.From(button.ReleaseFocus).CallDeferred();
+        };
+        void ShowTip()
+        {
+            ClearRoomDetails();
+            var tip = new HoverTip(TipTitle([button.AccessibilityName])) { ShouldOverrideTextOverflow = true };
+            if (NHoverTipSet.CreateAndShow(button, tip) is not { } set) return;
+            var flow = set.GetNode<VFlowContainer>("textHoverTipContainer");
+            var panel = flow.GetChild<Control>(0);
+            // The native description reserves 300 units even for a single short label.
+            panel.GetNode<RichTextLabel>("%Description").CustomMinimumSize = Vector2.Zero;
+            panel.ResetSize();
+            flow.Size = new(panel.Size.X, panel.Size.Y + 5);
+            var bounds = button.GetGlobalRect();
+            set.SetAlignment(new Rect2(bounds.End, Vector2.Zero), HoverTipAlignment.Left);
+        }
+        void HideTip() => NHoverTipSet.Remove(button);
+        button.MouseEntered += ShowTip;
+        button.FocusEntered += ShowTip;
+        button.MouseExited += HideTip;
+        button.FocusExited += HideTip;
+        button.Hidden += HideTip;
+        button.Pressed += HideTip;
+        canvas.AddChild(button);
+        return button;
+    }
+
+    private Godot.Button[] ConfigureDecisions(Control canvas, SavedRun a, SavedRun b, RunComparisonPair runPair,
+        RunComparisonData.RouteColumn[][] columns)
+    {
+        var button = DecisionButton(canvas, "DecisionToggle", "Decisions & rewards", SvgIcon(
+            "<path d='M16 28V18Q16 14 12 14H9Q6 14 6 11V4M1 9L6 4L11 9'/>" +
+            "<path stroke='#82cbd8' d='M16 20V18Q16 14 20 14H23Q26 14 26 11V4M21 9L26 4L31 9'/>" +
+            "<circle fill='#121b26' cx='16' cy='26' r='3'/>"));
+        decisionToggle = button;
+        var filter = DecisionButton(canvas, "DecisionFilter", "Differences only",
+            SvgIcon("<path d='M3 6h26L19 17v8l-6 3V17Z'/>", Neutral));
+        filter.SetPressedNoSignal(differencesOnly);
+        filter.Visible = decisionScroll.Visible;
+        decisionFilter = filter;
+        DecisionComparison.Line[]? lines = null;
+        void Open()
+        {
+            if (decisionRows == null)
+            {
+                lines ??= new DecisionComparison(DecisionName).Compare(a.Json, b.Json, runPair, columns);
+                var visible = differencesOnly ? lines.Where(l => l.Difference != Difference.Match).ToArray() : lines;
+                decisionRows = DecisionRows(visible, a, b);
+                decisionScroll.AddChild(decisionRows);
+            }
+            SetDecisionView(true);
+        }
+        filter.Pressed += () =>
+        {
+            differencesOnly = !differencesOnly;
+            filter.SetPressedNoSignal(differencesOnly);
+            ClearRoomDetails();
+            ResetHighlights();
+            ClearDecisionRows();
+            Open();
+        };
+        button.Pressed += () =>
+        {
+            autoPair = false;
+            ClearRoomDetails();
+            ResetHighlights();
+            if (decisionScroll.Visible) SetDecisionView(false);
+            else Open();
+        };
+        if (decisionScroll.Visible) Open();
+        return [button, filter];
+    }
+
+    internal sealed record DecisionTarget(Control Owner, JsonNode State, bool Left, Func<HoverTip>? Tip);
+    private const int DecisionItemSize = 30;
+
+    internal sealed class DecisionTargets(SavedRun a, SavedRun b, DecisionComparison.Line line)
+    {
+        internal List<DecisionTarget> Cells { get; } = [];
+        internal List<(Control Owner, int Side, int Floor)> Floors { get; } = [];
+
+        internal SavedRun Run(bool left) => left ? a : b;
+
+        internal CardModel ReadCard(JsonNode state, bool left)
+        {
+            var run = Run(left);
+            var floor = left ? line.LeftFloor : line.RightFloor;
+            return HistoryCards.Read(state, run.History, new HistoryCards.Floor(run.Room, floor!.Value));
+        }
+    }
+
+    private Control DecisionRows(DecisionComparison.Line[] lines, SavedRun a, SavedRun b)
+    {
+        var content = Row(32);
+        content.Name = "DecisionRows";
+        content.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        if (lines.Length == 0)
+        {
+            content.AddChild(Text(Comparison("No recorded differences"), 24, Muted));
+            return content;
+        }
+
+        // Give the complete card list its own lane when the columns are comparable.
+        int cards = lines.Count(l => l.Section == DecisionComparison.Section.Cards);
+        var split = Enumerable.Range(1, lines.Length - 1).DefaultIfEmpty(lines.Length)
+            .MinBy(i => Math.Abs(lines.Length - 2 * i) +
+                (i < lines.Length && lines[i - 1].Section == lines[i].Section ? 6 : 0));
+        if (cards * 3 >= lines.Length && cards * 3 <= lines.Length * 2) split = cards;
+        var lane = Column(0);
+        var leftFloors = a.Room.MapPointHistory.SelectMany(act => act).ToArray();
+        var rightFloors = b.Room.MapPointHistory.SelectMany(act => act).ToArray();
+        var rows = new PanelContainer[lines.Length];
+        var targets = new DecisionTargets[lines.Length];
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (i == 0 || i == split)
+            {
+                if (i > 0) lane = Column(0);
+                lane.MouseFilter = Control.MouseFilterEnum.Ignore;
+                lane.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                content.AddChild(lane);
+            }
+            if (i == 0 || i == split || lines[i - 1].Section != lines[i].Section)
+            {
+                var heading = Row(14);
+                heading.MouseFilter = Control.MouseFilterEnum.Ignore;
+                heading.CustomMinimumSize = new(0, 42);
+                var title = Text(Comparison(lines[i].Section.ToString()), 23, new Color("ece6d9"));
+                heading.AddChild(title);
+                var (point, room) = lines[i].Section switch
+                {
+                    DecisionComparison.Section.Campfires => (MapPointType.RestSite, RoomType.RestSite),
+                    DecisionComparison.Section.Shops => (MapPointType.Shop, RoomType.Shop),
+                    DecisionComparison.Section.Events => (MapPointType.Unknown, RoomType.Event),
+                    _ => (MapPointType.Unassigned, RoomType.Map)
+                };
+                if (ImageHelper.GetRoomIconPath(point, room, null) is { } path)
+                {
+                    var icon = RoomIcon(GD.Load<Texture2D>(path), title.Text, 28);
+                    icon.Name = "DecisionSectionIcon";
+                    icon.MouseFilter = Control.MouseFilterEnum.Ignore;
+                    icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                    heading.AddChild(icon);
+                }
+                heading.AddChild(new ColorRect
+                {
+                    MouseFilter = Control.MouseFilterEnum.Ignore,
+                    Color = new Color("354352"),
+                    CustomMinimumSize = new(0, 1),
+                    SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                    SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
+                });
+                lane.AddChild(heading);
+            }
+            targets[i] = new(a, b, lines[i]);
+            rows[i] = DecisionRow(lines[i], i, leftFloors, rightFloors, targets[i]);
+            decisionEntries.Add((lines[i], rows[i]));
+            lane.AddChild(rows[i]);
+        }
+        // Scrolling moves rows under a stationary pointer. Let the list own the hover
+        // so the highlighted visit always follows the visible row, even between mouse events.
+        int active = -1;
+        Control? activeMark = null;
+        void HighlightRow(int index)
+        {
+            if (index == active) return;
+            if (active >= 0) rows[active].SelfModulate = Colors.White;
+            ResetHighlights();
+            active = index;
+            activeMark = index < 0 ? null : rows[index].FindChild("DecisionMark", true, false) as Control;
+            if (index < 0) return;
+            var line = lines[index];
+            rows[index].SelfModulate = new Color(2, 2, 2);
+            HighlightNodes(maps.Where(m => m.Floor == (m.Side == 0 ? line.LeftFloor : line.RightFloor)));
+        }
+        Control? hovered = null;
+        void ShowTip(Control? owner, DecisionTarget? target = null)
+        {
+            if (owner == hovered) return;
+            if (hovered != null) NHoverTipSet.Remove(hovered);
+            hovered = owner;
+            if (owner == null) return;
+            var row = rows[active].GetGlobalRect();
+            if (target is { Tip: null })
+            {
+                // Passing a CardHoverTip to Init also discovers the card on the active profile.
+                // Use the native card container with the same read-only miniature as a room.
+                if (NHoverTipSet.CreateAndShow(owner, Array.Empty<IHoverTip>()) is not { } preview) return;
+                var face = MiniCard(targets[active].ReadCard(target.State, target.Left), targets[active].Run(target.Left).InventoryOwner);
+                face.Size = face.CustomMinimumSize;
+                preview.GetNode<NHoverTipCardContainer>("cardHoverTipContainer").AddChild(face);
+                var bounds = owner.GetViewportRect();
+                var x = Mathf.Clamp(owner.GetGlobalRect().GetCenter().X - face.Size.X / 2, 0, bounds.End.X - face.Size.X);
+                var top = row.End.Y + 4;
+                if (top + face.Size.Y > bounds.End.Y) top = row.Position.Y - face.Size.Y - 4;
+                preview.SetAlignmentBelow(new(x, top));
+                preview.SetFollowOwner();
+                return;
+            }
+            var tip = target?.Tip?.Invoke() ?? new HoverTip(TipTitle([owner.AccessibilityName]),
+                Comparison(DecisionSymbols[lines[active].Difference].Meaning));
+            if (NHoverTipSet.CreateAndShow(owner, tip) is not { } set) return;
+            // Stay beside the hovered item or symbol without covering either choice in its row.
+            var height = set.GetNode<VFlowContainer>("textHoverTipContainer").Size.Y;
+            var y = row.End.Y + 4;
+            if (y + height > owner.GetViewportRect().End.Y) y = row.Position.Y - height - 4;
+            var icon = owner.GetGlobalRect();
+            set.SetAlignment(new Rect2(icon.Position.X, y, icon.Size.X, 0), HoverTip.GetHoverTipAlignment(owner));
+            set.SetFollowOwner();
+        }
+        Control? floorOwner = null;
+        void Locate()
+        {
+            var mouse = content.GetGlobalMousePosition();
+            HighlightRow(Array.FindIndex(rows, r => r.GetGlobalRect().HasPoint(mouse)));
+            var target = active < 0 ? null : targets[active].Cells.Find(t => t.Owner.GetGlobalRect().HasPoint(mouse));
+            var tip = target?.Owner ?? (activeMark != null && activeMark.GetGlobalRect().HasPoint(mouse) ? activeMark : null);
+            var floor = active < 0 ? default : targets[active].Floors.Find(f => f.Owner.GetGlobalRect().HasPoint(mouse));
+            if (floor.Owner != floorOwner)
+            {
+                if (floorOwner != null) LeaveRoomDetails(floorOwner, decisionScroll);
+                floorOwner = floor.Owner;
+                if (floorOwner != null && maps.Find(m => m.Side == floor.Side && m.Floor == floor.Floor) is { } node)
+                    QueueRoomDetails(floorOwner, [node.Visit], fromList: true);
+            }
+            if (tip != null && roomOwner != null) ClearRoomDetails();
+            ShowTip(tip, target);
+        }
+        content.MouseEntered += Locate;
+        content.GuiInput += input => { if (input is InputEventMouseMotion) Locate(); };
+        content.MouseExited += () =>
+        {
+            if (floorOwner != null) LeaveRoomDetails(floorOwner, decisionScroll);
+            floorOwner = null;
+            ShowTip(null);
+            HighlightRow(-1);
+        };
+        content.ItemRectChanged += () =>
+        {
+            if (content.IsVisibleInTree() && content.GetViewport().GuiGetHoveredControl() == content) Locate();
+        };
+        return content;
+    }
+
+    internal static PanelContainer DecisionRow(DecisionComparison.Line line, int index,
+        MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors, DecisionTargets? targets = null)
+    {
+        var row = new PanelContainer { Name = $"DecisionRow{index}", MouseFilter = Control.MouseFilterEnum.Ignore };
+        row.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = index % 2 == 0 ? new Color("152130") : new Color("101a27"),
+            ContentMarginTop = 3,
+            ContentMarginBottom = 3,
+            ContentMarginRight = 8
+        });
+        var cells = Row(8);
+        cells.MouseFilter = Control.MouseFilterEnum.Ignore;
+        row.AddChild(cells);
+        void Side(int? floor, string value, DecisionComparison.Detail detail, MapPointHistoryEntry[] floors, bool left)
+        {
+            var tint = left ? Gold : Blue;
+            const int potionVerbSize = 17;
+            var side = Row(9);
+            side.MouseFilter = Control.MouseFilterEnum.Ignore;
+            side.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            cells.AddChild(side);
+            DecisionFloor(side, floor, detail, floors, left, targets,
+                line.Section is DecisionComparison.Section.Rewards or DecisionComparison.Section.Potions);
+            var text = Column(0);
+            text.MouseFilter = Control.MouseFilterEnum.Ignore;
+            text.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            text.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            side.AddChild(text);
+            Label Item(string label)
+            {
+                var missedDrop = line.Section == DecisionComparison.Section.Potions && label == Comparison("No drop");
+                var quiet = missedDrop || label.Length == 0 || label == "—" || label == Comparison("None") || label == Comparison("Unknown");
+                var item = Text(label.Length == 0 ? "—" : label, missedDrop ? potionVerbSize : 20, quiet ? Muted : tint);
+                item.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                item.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                return item;
+            }
+            if (detail.Potions != null)
+            {
+                foreach (var action in detail.Potions)
+                {
+                    var line = Row(4);
+                    line.MouseFilter = Control.MouseFilterEnum.Ignore;
+                    var verb = Text(action.Verb, potionVerbSize, Muted);
+                    verb.Name = "PotionVerb";
+                    verb.CustomMinimumSize = new(LocManager.Instance.Language is "zhs" or "zht" ? 36 : 88, DecisionItemSize);
+                    verb.VerticalAlignment = VerticalAlignment.Center;
+                    verb.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+                    line.AddChild(verb);
+                    line.AddChild(action.Parts == null ? Item(action.Text) : Inline(action.Parts));
+                    text.AddChild(line);
+                }
+                return;
+            }
+            Control Inline(DecisionComparison.Part[] parts, bool offered = false)
+            {
+                var flow = new HFlowContainer
+                {
+                    MouseFilter = Control.MouseFilterEnum.Ignore,
+                    SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+                };
+                flow.AddThemeConstantOverride("h_separation", 6);
+                flow.AddThemeConstantOverride("v_separation", 2);
+                var color = offered ? Muted : tint;
+                if (offered) flow.AddChild(Text(Comparison("Offered · {0}", "").TrimEnd(), 17, Muted));
+                foreach (var part in parts)
+                {
+                    var item = part.Item != null
+                        ? Decorate(DecisionItem(part.Item, color, left, targets, !offered, line.Section), part, color)
+                        : InlineLabel(Text(part.Text, offered ? 17 : 20, color));
+                    item.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+                    item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                    flow.AddChild(item);
+                }
+                return flow;
+            }
+            text.AddChild(detail.Parts == null ? Item(value) : Inline(detail.Parts));
+            if (detail.OptionParts != null) text.AddChild(Inline(detail.OptionParts, true));
+            else if (detail.Options != null)
+            {
+                var options = Text(Comparison("Offered · {0}", detail.Options), 17, Muted);
+                options.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                text.AddChild(options);
+            }
+        }
+        if (line.Section == DecisionComparison.Section.Cards) CardMenu(cells, line, leftFloors, rightFloors, targets);
+        else
+        {
+            Side(line.LeftFloor, line.Left, line.LeftDetail, leftFloors, true);
+            Side(line.RightFloor, line.Right, line.RightDetail, rightFloors, false);
+        }
+        cells.AddChild(DecisionMark(line));
+        return row;
+    }
+
+    private static readonly Dictionary<Difference, (Texture2D Icon, string Meaning)> DecisionSymbols = new()
+    {
+        [Difference.Match] = (Symbol("M5 17l7 7L27 7", "99df9e"), "The recorded choices match."),
+        [Difference.Choice] = (Symbol("M7 7l18 18M25 7L7 25", "f09b8d"), "The runs chose different actions or items."),
+        [Difference.Partial] = (Symbol("M4 12q6-6 12-1t12-1M4 22q6-6 12-1t12-1", "d6d6d6"), "Part of the choice matched, but another part differed."),
+        [Difference.Offer] = (Symbol("M4 21V4h17M10 10h18v18H10Z", "c8b8ef"), "The options, prices or rewards differed."),
+        [Difference.Result] = (Symbol("M3 16h5c6 0 6-9 12-9h8m-5-5 5 5-5 5M8 16c6 0 6 9 12 9h8m-5-5 5 5-5 5", "87d8c2"),
+            "The outcomes differed, even if the choice was the same."),
+        [Difference.Extra] = (Symbol("M5 16h22M16 5v22", "ffffff"), "Only one run had this opportunity."),
+        [Difference.Unknown] = (Symbol("M9 10a7 7 0 1 1 10 6q-3 2-3 5M16 27v1", "aeb7c4"), "The record is incomplete or the pairing is uncertain."),
+        [Difference.End] = (Symbol("M7 28V4h19l-5 7 5 7H7", "aeb7c4"), "The runs ended on different floors.")
+    };
+
+    private static Texture2D Symbol(string path, string color) =>
+        SvgIcon($"<path stroke-width='3.5' d='{path}'/>", new Color(color));
+
+    private static Control DecisionMark(DecisionComparison.Line line)
+    {
+        var icon = Icon(DecisionSymbols[line.Difference].Icon, Comparison(line.Difference.ToString()));
+        if (line.Difference == Difference.Extra)
+            icon.SelfModulate = line.LeftFloor != null ? Gold : Blue;
+        icon.Name = "DecisionMark";
+        icon.MouseFilter = Control.MouseFilterEnum.Ignore;
+        icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        icon.CustomMinimumSize = new(32, 25);
+        return icon;
+    }
+
+    private static void DecisionFloor(Container row, int? floor, DecisionComparison.Detail detail,
+        MapPointHistoryEntry[] floors, bool left, DecisionTargets? targets, bool icon = true)
+    {
+        var number = Text(floor?.ToString() ?? "", 20, left ? Gold : Blue);
+        number.Name = left ? "DecisionFloorLeft" : "DecisionFloorRight";
+        number.HorizontalAlignment = HorizontalAlignment.Right;
+        number.CustomMinimumSize = new(36, 0);
+        row.AddChild(number);
+        if (floor is int value) targets?.Floors.Add((number, left ? 0 : 1, value));
+        if (!icon) return;
+        var point = floor is int n ? floors.ElementAtOrDefault(n - 1) : null;
+        row.AddChild(DecisionRoomIcon(point, detail.Room));
+    }
+
+    private static Label InlineLabel(Label label)
+    {
+        if (label.GetMinimumSize().X > 280)
+        {
+            label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            label.CustomMinimumSize = new(280, 0);
+        }
+        return label;
+    }
+
+    private static Control Decorate(Control item, DecisionComparison.Part part, Color color)
+    {
+        if (part.Prefix == null && part.Suffix == null) return item;
+        // Keep prices and action labels with the item but outside its title style and hover target.
+        var group = Row(5);
+        group.MouseFilter = Control.MouseFilterEnum.Ignore;
+        if (part.Prefix != null) group.AddChild(Text(part.Prefix, 20, color));
+        group.AddChild(item);
+        if (part.Suffix != null) group.AddChild(Text(part.Suffix.TrimStart(), 20, color));
+        return group;
+    }
+
+    private static PanelContainer DecisionChoiceFrame(Control content, Color? edge, string name)
+    {
+        var frame = new PanelContainer { Name = name, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var style = ItemStyle(edge);
+        style.ContentMarginLeft = style.ContentMarginRight = 6;
+        style.ContentMarginTop = style.ContentMarginBottom = 2;
+        frame.AddThemeStyleboxOverride("panel", style);
+        frame.AddChild(content);
+        return frame;
+    }
+
+    private static Control DecisionItem(JsonNode state, Color color, bool left, DecisionTargets? targets,
+        bool picked, DecisionComparison.Section section = DecisionComparison.Section.Cards)
+    {
+        var cell = Row(5);
+        cell.MouseFilter = Control.MouseFilterEnum.Ignore;
+        cell.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        cell.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        var id = ModelId.Deserialize((string)state["id"]!);
+        Label? label = null;
+        TextureRect icon;
+        Func<HoverTip>? tip = null;
+        // Native tips carrying a canonical model mark the item as discovered on the active
+        // profile. Use the game's description and artwork without attaching the model.
+        if (id.Category == "RELIC")
+        {
+            var relic = RelicModel.FromSerializable(state.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
+            if (targets != null) relic.Owner = targets.Run(left).InventoryOwner;
+            icon = RoomIcon(relic.Icon, relic.Title.GetFormattedText(), DecisionItemSize);
+            icon.Name = "DecisionRelicIcon";
+            tip = () => new HoverTip(relic.Title, relic.HoverTip.Description, relic.Icon);
+        }
+        else if (id.Category == "POTION")
+        {
+            var potion = SaveUtil.PotionOrDeprecated(id).ToMutable();
+            if (targets != null) potion.Owner = targets.Run(left).InventoryOwner;
+            icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), DecisionItemSize);
+            icon.Name = "DecisionPotionIcon";
+            tip = () => new HoverTip(potion.Title, potion.HoverTip.Description, potion.Image);
+        }
+        else
+        {
+            var display = ComparisonCardRow.Describe(state, () => targets?.ReadCard(state, left) ?? HistoryCards.Read(state));
+            label = ComparisonInventorySlot.ItemTitle(display.Title, ComparisonCardRow.TitleColor(display.Upgrade));
+            icon = ComparisonCardRow.CardIcon(display, 26);
+            icon.Name = "DecisionCardIcon";
+            icon.CustomMinimumSize = icon.Size;
+        }
+        icon.MouseFilter = Control.MouseFilterEnum.Ignore;
+        if (!picked) cell.Modulate = new Color(1, 1, 1, .6f);
+        icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        cell.AddChild(icon);
+        var inline = section != DecisionComparison.Section.Cards;
+        if (label != null)
+        {
+            label.Name = inline ? "DecisionCardName" : "CardOption";
+            label.AddThemeFontSizeOverride("font_size", 20);
+            label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            if (inline) InlineLabel(label);
+            cell.AddChild(label);
+        }
+        if (label == null || section is DecisionComparison.Section.Shops or DecisionComparison.Section.Campfires or DecisionComparison.Section.Events)
+        {
+            targets?.Cells.Add(new(cell, state, left, tip));
+            return cell;
+        }
+        var frame = DecisionChoiceFrame(cell, picked ? color : null, "DecisionCardFrame");
+        targets?.Cells.Add(new(frame, state, left, null));
+        if (inline) return frame;
+
+        // Equal-width menu columns, but keep the outline and hover area close to the card.
+        var slot = new Control
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill
+        };
+        slot.AddChild(frame);
+        slot.Ready += () =>
+        {
+            var width = frame.GetCombinedMinimumSize().X;
+            void Fit()
+            {
+                label.AutowrapMode = slot.Size.X < width ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
+                frame.Size = new(Math.Min(width, slot.Size.X), 0);
+                frame.Position = new(0, (slot.Size.Y - frame.Size.Y) / 2);
+                slot.CustomMinimumSize = new(0, frame.Size.Y);
+            }
+            slot.Resized += Fit;
+            frame.MinimumSizeChanged += Fit;
+            Fit();
+        };
+        return slot;
+    }
+
+    private static void CardMenu(HBoxContainer cells, DecisionComparison.Line line,
+        MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors, DecisionTargets? targets)
+    {
+        var left = line.LeftDetail.Cards;
+        var right = line.RightDetail.Cards;
+        var idle = new Color("92a1b3");
+        bool split = left != null && right != null &&
+            line.Difference is Difference.Offer or Difference.Unknown;
+        void Visit(Container visits, int? a, int? b)
+        {
+            var row = Row(8);
+            row.MouseFilter = Control.MouseFilterEnum.Ignore;
+            row.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+            visits.AddChild(row);
+            DecisionFloor(row, a, line.LeftDetail, leftFloors, true, targets);
+            DecisionFloor(row, b, line.RightDetail, rightFloors, false, targets);
+            var status = a != null ? line.LeftDetail.Status : line.RightDetail.Status;
+            if (status != null) row.AddChild(Text(status, 17, Muted));
+        }
+        // Keep the floor pair beside each band of stacked options, even on large grid rewards.
+        var bands = Column(2);
+        bands.MouseFilter = Control.MouseFilterEnum.Ignore;
+        bands.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        cells.AddChild(bands);
+        var slots = DecisionComparison.CardSlots(line);
+        foreach (var band in slots.Chunk(split ? 5 : slots.Length))
+        {
+            var strip = Row(8);
+            strip.MouseFilter = Control.MouseFilterEnum.Ignore;
+            bands.AddChild(strip);
+            var visits = Column(2);
+            visits.MouseFilter = Control.MouseFilterEnum.Ignore;
+            strip.AddChild(visits);
+            Visit(visits, line.LeftFloor, split ? null : line.RightFloor);
+            if (split) Visit(visits, null, line.RightFloor);
+            var grid = new GridContainer
+            {
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                Columns = split ? band.Length : CardColumns(band.Length)
+            };
+            grid.AddThemeConstantOverride("h_separation", 10);
+            grid.AddThemeConstantOverride("v_separation", 0);
+            strip.AddChild(grid);
+            foreach (var slot in band)
+            {
+                if (slot.Shared || !split)
+                    grid.AddChild(Option(slot.Left ?? slot.Right!, slot.Left?.Picked == true, slot.Right?.Picked == true, slot.Left != null));
+                else
+                {
+                    var versions = Column(2);
+                    versions.MouseFilter = Control.MouseFilterEnum.Ignore;
+                    versions.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                    versions.AddChild(Option(slot.Left, slot.Left?.Picked == true, false, true));
+                    versions.AddChild(Option(slot.Right, false, slot.Right?.Picked == true, false));
+                    grid.AddChild(versions);
+                }
+            }
+        }
+        static bool Skipped(DecisionComparison.CardOption[]? options) => options?.Any(o => o.Skip && o.Picked) == true;
+        var leftSkip = Skipped(left);
+        var rightSkip = Skipped(right);
+        var skipColor = PickColor(leftSkip, rightSkip);
+        var skip = DecisionChoiceFrame(Text(Comparison("Skip"), 19, skipColor),
+            leftSkip || rightSkip ? skipColor : null, "DecisionSkipFrame");
+        var skipColumn = Row(0);
+        skipColumn.MouseFilter = Control.MouseFilterEnum.Ignore;
+        skipColumn.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        skipColumn.CustomMinimumSize = new(100, 0);
+        skipColumn.AddChild(skip);
+        cells.AddChild(skipColumn);
+
+        Color PickColor(bool a, bool b) => a && b ? Colors.White : a ? new Color("ff9d32") : b ? new Color("36baff") : idle;
+        Control Option(DecisionComparison.CardOption? option, bool a, bool b, bool onLeft)
+        {
+            var color = PickColor(a, b);
+            if (option?.Faces is [var state]) return DecisionItem(state, color, onLeft, targets, a || b);
+            if (option?.Faces is { } bundle)
+            {
+                var group = Column(2);
+                group.MouseFilter = Control.MouseFilterEnum.Ignore;
+                group.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                group.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                foreach (var face in bundle) group.AddChild(DecisionItem(face, color, onLeft, targets, a || b));
+                return group;
+            }
+            var label = Text(option?.Text ?? "", 19, color);
+            label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            label.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+            label.VerticalAlignment = VerticalAlignment.Center;
+            label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            return label;
+        }
+    }
+
+    private static Control DecisionRoomIcon(MapPointHistoryEntry? point, int roomIndex)
+    {
+        if (point?.Rooms.ElementAtOrDefault(roomIndex) is { } room)
+        {
+            // Keep the route's ? variant for a resolved node. Later rooms are reached inside it.
+            var type = roomIndex == 0 ? point.MapPointType : room.RoomType switch
+            {
+                RoomType.Monster => MapPointType.Monster,
+                RoomType.Elite => MapPointType.Elite,
+                RoomType.Treasure => MapPointType.Treasure,
+                _ => point.MapPointType
+            };
+            var special = type is MapPointType.Ancient or MapPointType.Boss;
+            if (ImageHelper.GetRoomIconPath(type, room.RoomType, special ? room.ModelId : null) is { } path)
+            {
+                var icon = RoomIcon(GD.Load<Texture2D>(path), Comparison(room.RoomType.ToString()), 26);
+                icon.Name = "DecisionRoom";
+                icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                icon.MouseFilter = Control.MouseFilterEnum.Ignore;
+                return icon;
+            }
+        }
+        return new Control { CustomMinimumSize = new(26, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+    }
+}

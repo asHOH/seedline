@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.Assets;
 using MegaCrit.Sts2.Core.Commands;
@@ -47,6 +48,7 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
     };
 
     protected static readonly Color Cream = new("fff6e2");
+    internal static Label ItemTitle(string text, Color color) => Caption(text, CaptionStyle.Title, color);
     protected enum CaptionStyle { Title, Loss, Counter }
     private static readonly Dictionary<(string Language, CaptionStyle Style), Theme> themes = [];
     protected static Label Caption(string text, CaptionStyle style, Color color)
@@ -126,13 +128,17 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
     protected override float HoverScale => 1.5f;
     private static readonly Color Lost = new("78828d");
 
-    internal static Display Describe(RunComparisonScreen.SavedRun run, RunComparisonInventory.Copy copy)
+    internal static Color TitleColor(int upgrade) => upgrade > 0 ? StsColors.green : Cream;
+
+    internal static Display Describe(RunComparisonScreen.SavedRun run, RunComparisonInventory.Copy copy) =>
+        Describe(copy.Value, () => run.Card(copy));
+
+    internal static Display Describe(JsonNode state, Func<CardModel> read)
     {
-        var state = copy.Value;
         var model = SaveUtil.CardOrDeprecated(ModelId.Deserialize((string)state["id"]!));
         if (model.Id.Entry is "DINGY_DAGGER" or "MAD_SCIENCE" || HistoryCards.NeedsBinding(model))
         {
-            model = run.Card(copy);
+            model = read();
             return new(model, model.Title, model.CurrentUpgradeLevel, model.Enchantment?.Icon);
         }
         if (model.Id.Entry == "DEPRECATED_CARD") return new(model, model.Title, 0, null);
@@ -142,29 +148,35 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         return new(model, title, upgrade, icon);
     }
 
+    internal static TextureRect CardIcon(Display card, int size)
+    {
+        var back = Sprite(ComparisonCardFace.Texture("card_back"), size);
+        back.TextureFilter = TextureFilterEnum.Nearest;
+        back.SelfModulate = card.Model.Pool.DeckEntryCardColor;
+        back.Material = card.Model.FrameMaterial;
+        var scale = size / 32f;
+        back.AddChild(new ComparisonCardFace(card.Model.Type, card.Model.Rarity) { Scale = Vector2.One * scale });
+        if (card.Enchantment != null)
+        {
+            var enchantment = Sprite(card.Enchantment, Mathf.RoundToInt(24 * scale));
+            enchantment.Position = new Vector2(18, 12) * scale;
+            back.AddChild(enchantment);
+        }
+        return back;
+    }
+
     internal void Bind(Display card, int remaining, int lost)
     {
         CardId = card.Model.Id;
         Upgrade = card.Upgrade;
         Amount = remaining == 0 ? lost : remaining;
         var text = Amount > 1 ? $"{Amount}x {card.Title}" : card.Title;
-        var color = remaining == 0 ? Lost : card.Enchantment != null ? StsColors.purple : Upgrade > 0 ? StsColors.green : Cream;
+        var color = remaining == 0 ? Lost : card.Enchantment != null ? StsColors.purple : TitleColor(Upgrade);
         AccessibilityName = lost == 0 ? text : $"{text} (-{lost})";
-        var back = Sprite(ComparisonCardFace.Texture("card_back"), 32);
-        Icon = back;
-        back.TextureFilter = TextureFilterEnum.Nearest;
-        back.SelfModulate = card.Model.Pool.DeckEntryCardColor;
-        back.Material = card.Model.FrameMaterial;
-        if (remaining == 0) back.Modulate = Lost;
-        back.AddChild(new ComparisonCardFace(card.Model.Type, card.Model.Rarity));
-        if (card.Enchantment != null)
-        {
-            var enchantment = Sprite(card.Enchantment, 24);
-            enchantment.Position = new(18, 12);
-            back.AddChild(enchantment);
-        }
-        AddChild(back);
-        Title = Caption(text, CaptionStyle.Title, color);
+        Icon = CardIcon(card, 32);
+        if (remaining == 0) Icon.Modulate = Lost;
+        AddChild(Icon);
+        Title = ItemTitle(text, color);
         Title.Name = "Label";
         Title.Position = new(42, -7);
         Title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;

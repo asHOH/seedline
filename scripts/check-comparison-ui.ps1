@@ -89,11 +89,12 @@ if ($Scenario -eq 'discovery-sparse') {
         }
     }
 } elseif ($Scenario -eq 'wide-hp') {
+    # This split elite fits a collapsed room on the right, but not the expanded HP history.
     $path = Join-Path $historyDir '1796580527.run'
     $history = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
-    $fight = $history.seedline_comparison.combat_hp_loss.Where({ ($_.at -join ',') -eq '0,6,0' })[0]
-    $fight.hp_changes[1] = @(-1, 1) * 10 + @(-5)
-    $stats = $history.map_point_history[0][6].player_stats[0]
+    $fight = $history.seedline_comparison.combat_hp_loss.Where({ ($_.at -join ',') -eq '1,13,0' })[0]
+    $fight.hp_changes[1] = @(-1, 1) * 10 + $fight.hp_changes[1]
+    $stats = $history.map_point_history[1][13].player_stats[0]
     $stats.hp_healed += 10
     $stats.damage_taken += 10
     $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
