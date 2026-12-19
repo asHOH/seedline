@@ -1,31 +1,77 @@
-# Select a scenario's default recordings and the game build they must establish.
-function Get-ComparisonFixture([string]$Scenario) {
-    $legacy = 'v0.114.0/a7b9a9c0'
-    $current = 'v0.115.0/5b7e59a8'
-    $build, $set = switch ($Scenario) {
-        # Game-over histories must be eligible partners for runs recorded on the running build.
-        { $_ -like 'run-end-*' } { $current, 'inspection'; break }
-        { $_ -in 'replay-entry','blocked-replay','active-replay','replay-profiles','reset-prompts','fight-ordinals','event-ordinals',
-            'unknown-ordinals','potion-effects','potion-checks','cross-profile','live-partner-resume',
-            'live-route-colors','live-partner-modes' } { $current, 'inspection'; break }
-        { $_ -in 'live-map','live-landmarks','live-shop','live-grant','live-map-act2' } { $current, 'live-boots'; break }
-        { $_ -in 'candy-gem','reward-ordinals','ancient-cards' } { $current, 'candy-gem'; break }
-        { $_ -in 'potion-grants','potion-cards' } { $current, $_; break }
-        { $_ -in 'permanent-ordinals','potion-discard' } { $current, 'ordinals'; break }
-        'transform-ordinals' { $current, 'leaf-draw'; break }
-        'dish-ordinals' { $current, 'conveyor'; break }
-        { $_ -in 'hp-trend','double-boss','defeat-floor','room-spacing' } { $legacy, 'a9-a10'; break }
-        { $_ -in 'boots-compass','back-layout','compass-ordinals','act-map-extra-boss' } { $legacy, 'boots-compass'; break }
-        { $_ -in 'natural-drift','localized','reward-inspection','act-map-overlap','act-map-underdocks' } { $legacy, 'natural-drift'; break }
-        { $_ -in 'timing-entry','entry-inventory' } { $legacy, 'entry-inventory'; break }
-        { $_ -in 'millisecond-replay','act-map','act-map-fur-coat','act-map-shared-coat' } { $legacy, 'millisecond-replay'; break }
-        { $_ -in 'counter-pair','solo-switch' } { $legacy, 'counter-pair'; break }
-        default { $legacy, '' }
+# Paths are relative to tests/comparison-fixtures. The launcher only edits private copies.
+function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$GameBuild) {
+    $root = Join-Path $PSScriptRoot '../tests/comparison-fixtures'
+    $replays = '../inspection-histories'
+    $requiredNames = @()
+    $policy, $sources = switch ($Scenario) {
+        # These probes compare a recording to a live run or require Play again.
+        'inspection' { 'Host', "$replays/branch", 'candy-gem/histories'; break }
+        { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile' } { 'Host', $replays; break }
+        # These probes open specific recordings by filename, including with -FixtureDir.
+        { $_ -like 'run-end-*' } {
+            $requiredNames = '1797361345.run'
+            'Host', $replays; break
+        }
+        'live-route-colors' {
+            $requiredNames = '1797362837.run'
+            'Host', $replays; break
+        }
+        { $_ -in 'live-partner-resume','live-partner-modes' } {
+            $requiredNames = '1797361345.run', '1797362837.run'
+            'Host', $replays; break
+        }
+        { $_ -in 'live-map','live-landmarks','live-shop','live-grant','live-map-act2' } {
+            $requiredNames = @('1797661074.run')
+            if ($Scenario -ne 'live-shop') { $requiredNames += '1797661169.run' }
+            'Host', 'live-boots/histories'; break
+        }
+
+        # History-only probes use the recorded build even on a newer host.
+        { $_ -in 'fight-ordinals','event-ordinals','unknown-ordinals','potion-effects','potion-checks' } { 'Current', $replays; break }
+        { $_ -in 'candy-gem','reward-ordinals' } { 'Current', 'candy-gem/histories'; break }
+        'ancient-cards' { 'Current', "$replays/1797362837.run", 'candy-gem/histories/1797358573.run'; break }
+        { $_ -in 'potion-grants','potion-cards' } { 'Current', "$_/histories"; break }
+        { $_ -in 'permanent-ordinals','potion-discard' } { 'Current', 'ordinals/histories'; break }
+        'transform-ordinals' { 'Current', 'leaf-draw/histories'; break }
+        'dish-ordinals' { 'Current', 'conveyor/histories'; break }
+        { $_ -in 'hp-trend','double-boss','defeat-floor','room-spacing','history-picker-modes' } { 'Legacy', 'a9-a10/histories'; break }
+        { $_ -in 'boots-compass','back-layout' } { 'Legacy', 'boots-compass/histories', 'boots-compass/alternate/1796563355.run'; break }
+        'compass-ordinals' { 'Legacy', 'boots-compass/histories'; break }
+        { $_ -in 'boots-branch','wide-hp' } { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'boots-branch/1796588684.run'; break }
+        { $_ -in 'observations','build-warning' } { 'Legacy', 'observations/1796546499.run', 'histories/1796503236.run'; break }
+        { $_ -in 'natural-drift','localized','reward-inspection' } { 'Legacy', 'natural-drift/histories'; break }
+        { $_ -in 'timing-entry','entry-inventory' } { 'Legacy', 'entry-inventory/histories'; break }
+        'millisecond-replay' { 'Legacy', 'millisecond-replay/histories'; break }
+        { $_ -in 'counter-pair','solo-switch' } { 'Legacy', 'counter-pair/histories'; break }
+        'solo-only' { 'Legacy', 'counter-pair/histories/1796623212.run'; break }
+        'solo-unmatched' { 'Legacy', 'counter-pair/histories/1796623212.run', 'histories/1796503236.run'; break }
+
+        # Only full-map layout tests substitute the host build on disposable copies.
+        { $_ -in 'act-map','act-map-fur-coat','act-map-shared-coat' } { 'Layout', 'millisecond-replay/histories'; break }
+        { $_ -in 'act-map-overlap','act-map-underdocks' } { 'Layout', 'natural-drift/histories'; break }
+        'act-map-extra-boss' { 'Layout', 'boots-compass/histories'; break }
+        'act-map-modifiers' { 'Layout', 'histories'; break }
+        'discovery-sparse' {
+            'Mixed', 'histories/1796503033.run', 'histories/1796503236.run',
+                'boots-compass/histories/1796556208.run', 'millisecond-replay/histories/1796580546.run'; break
+        }
+        default { 'Legacy', 'histories' }
     }
-    $directory = if ($set -eq 'inspection') { 'tests/inspection-histories' }
-        elseif ($set) { "tests/comparison-fixtures/$set/histories" }
-        else { 'tests/comparison-fixtures/histories' }
-    @{ Directory = $directory; Build = $build }
+    $files = @(foreach ($source in $sources) {
+        $path = Join-Path $root $source
+        if ($source.EndsWith('.run')) { Get-Item -LiteralPath $path }
+        else {
+            if ($FixtureDir) { $path = [IO.Path]::GetFullPath($FixtureDir, (Split-Path -Parent $PSScriptRoot)) }
+            Get-ChildItem -LiteralPath $path -File -Filter '*.run'
+        }
+    })
+    $build = switch ($policy) {
+        'Host' { $GameBuild }
+        'Current' { 'v0.115.0/5b7e59a8' }
+        'Mixed' { $null }
+        default { 'v0.114.0/a7b9a9c0' }
+    }
+    @{ Scenario = $Scenario; Policy = $policy; Build = $build; Files = $files; RequiredNames = $requiredNames }
 }
 
 function Initialize-ComparisonProfiles([string]$Account) {
@@ -42,19 +88,26 @@ function Initialize-ComparisonProfiles([string]$Account) {
     $collision | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath "$two/1797513936.run"
 }
 
-# Keep the two original A10 recordings together for automated replay and ordinal checks.
-function Get-ManualComparisonHistories {
-    $tests = Join-Path $PSScriptRoot '../tests'
-    Get-ChildItem -LiteralPath "$tests/inspection-histories/branch", "$tests/comparison-fixtures/candy-gem/histories" -Filter '*.run' -File
-}
-
-function Assert-ComparisonFixtureBuild([string]$Scenario, [string]$Build, [IO.FileInfo[]]$Files) {
-    if (!$Files) { throw "No histories for $Scenario." }
+function Assert-ComparisonFixtureBuild($Fixture, [IO.FileInfo[]]$Files = $Fixture.Files, [switch]$Automated) {
+    $scenario = $Fixture.Scenario
+    if (!$Files) { throw "No histories for $scenario. Check -FixtureDir." }
+    if ($Fixture.Policy -eq 'Mixed') { return }
+    if ($Automated -and $Fixture.Policy -eq 'Host' -and $Files.Count -ne 2) {
+        throw "$scenario requires exactly two input histories. Found $($Files.Count). Check -FixtureDir."
+    }
+    $build = $Fixture.Build
+    if (!$build) { throw "$scenario requires the game version and commit." }
     foreach ($file in $Files) {
         $history = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
         $environments = $history.seedline_comparison.environments
-        if (!$environments -or $environments.Where({ $_.game_build -cne $Build }).Count) {
-            throw "$Scenario expects $Build in every recorded environment of $($file.Name). Check -FixtureDir."
+        if (!$environments -or $environments.Where({ $_.game_build -cne $build }).Count) {
+            $observed = if ($environments) { ($environments.game_build | Sort-Object -Unique) -join ', ' }
+            if (!$observed) { $observed = 'missing build evidence' }
+            $required = if ($Fixture.Policy -eq 'Host') { "the running game build $build" } else { $build }
+            throw "$scenario requires $required in every environment. $($file.Name) records $observed. Check -FixtureDir or regenerate the histories."
         }
+    }
+    foreach ($name in $Fixture.RequiredNames) {
+        if ($name -notin $Files.Name) { throw "$scenario requires $name. Check -FixtureDir." }
     }
 }

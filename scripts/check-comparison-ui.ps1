@@ -1,36 +1,41 @@
 param([Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir, [string]$Scenario = 'standard', [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host', [ValidateSet('eng','zhs','zht')][string]$Language = 'eng', [switch]$WithStandard)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
-$fixture = Get-ComparisonFixture $Scenario
-if (!$FixtureDir) { $FixtureDir = $fixture.Directory }
 if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
 if ($WithStandard -and $InspectionOnly) { throw '-WithStandard runs checks and cannot be combined with -InspectionOnly.' }
-if ($WithStandard -and $Scenario -ne 'standard') {
-    & $PSCommandPath -GameDir $GameDir -HostDir $HostDir -Scenario standard
-}
 if (!$InspectionOnly -and $Scenario -eq 'standard' -and $Language -ne 'eng') {
     throw "The standard rendered checks expect English. Use -Scenario localized -Language $Language -FixtureDir tests/comparison-fixtures/natural-drift/histories for Chinese checks."
 }
 Add-Type -Path (Join-Path $PSScriptRoot 'ComparisonDesktop.cs')
 $repo = Split-Path -Parent $PSScriptRoot
-$FixtureDir = [IO.Path]::GetFullPath($FixtureDir, $repo)
 $game = (Resolve-Path -LiteralPath $GameDir).Path
+$release = Get-Content -Raw -LiteralPath (Join-Path $game 'release_info.json') | ConvertFrom-Json
+$gameBuild = "$($release.version)/$($release.commit)"
+$fixture = Get-ComparisonFixture $Scenario $FixtureDir $gameBuild
+if (!$InspectionOnly -or $fixture.Policy -eq 'Host') { Assert-ComparisonFixtureBuild $fixture -Automated:(!$InspectionOnly) }
+if ($KeepOpen -or $InspectionOnly) {
+    $manual = Get-ComparisonFixture inspection -GameBuild $gameBuild
+    if ($Scenario -eq 'standard' -and !$FixtureDir) { Assert-ComparisonFixtureBuild $manual }
+    $references = @($manual.Files | Sort-Object Name -Descending)
+}
+if ($WithStandard -and $Scenario -ne 'standard') {
+    & $PSCommandPath -GameDir $GameDir -HostDir $HostDir -Scenario standard
+}
 $runtime = Join-Path $repo $HostDir
 $runDir = Join-Path $repo ('.cache/comparison-ui-checks/' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
 $settingsDir = Join-Path $runDir 'SlayTheSpire2/default/1'
 $historyDir = Join-Path $settingsDir 'modded/profile1/saves/history'
 New-Item -ItemType Directory -Path $historyDir -Force | Out-Null
+$fixture.Files | Copy-Item -Destination $historyDir
 if ($Scenario -eq 'discovery-sparse') {
-    # Two recorded pairs; all other seeds occur only once. Read the source library, never write to it.
-    $anchors = @('histories/1796503033.run','histories/1796503236.run','boots-compass/histories/1796556208.run','millisecond-replay/histories/1796580546.run')
+    # Two recorded pairs, then one history per other seed from the optional library.
+    $FixtureDir = [IO.Path]::GetFullPath(($FixtureDir ? $FixtureDir : 'tests/comparison-fixtures/histories'), $repo)
     $seeds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($relative in $anchors) {
-        $file = Join-Path $repo "tests/comparison-fixtures/$relative"
-        Copy-Item -LiteralPath $file -Destination $historyDir
-        $null = $seeds.Add((Get-Content -Raw -LiteralPath $file | ConvertFrom-Json).seed)
+    foreach ($file in $fixture.Files) {
+        $null = $seeds.Add((Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).seed)
     }
-    $n = $anchors.Count
+    $n = $fixture.Files.Count
     foreach ($file in Get-ChildItem -LiteralPath $FixtureDir -Recurse -Filter '*.run' -File | Sort-Object Name -Descending) {
         # Keep the newest recorded pair as the natural entry into comparison.
         if ($file.Name -cge '1796580546.run' -or (Test-Path -LiteralPath (Join-Path $historyDir $file.Name))) { continue }
@@ -56,16 +61,8 @@ if ($Scenario -eq 'discovery-sparse') {
         $n++
     }
     Write-Output "Sparse library: $originalCount recorded histories, $(1000 - $originalCount) distinct-seed fixture copies."
-} elseif ($Scenario -eq 'ancient-cards') {
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/inspection-histories/1797362837.run'), (Join-Path $repo 'tests/comparison-fixtures/candy-gem/histories/1797358573.run') -Destination $historyDir
-} elseif ($Scenario -in 'solo-only', 'solo-unmatched') {
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/counter-pair/histories/1796623212.run') -Destination $historyDir
-    if ($Scenario -eq 'solo-unmatched') {
-        Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir
-    }
 } elseif ($Scenario -in 'live-partner-modes', 'history-picker-modes') {
     if ($Scenario -eq 'live-partner-modes') {
-        Copy-Item -Path (Join-Path $FixtureDir '*.run') -Destination $historyDir
         # Model a Standard A9 defeat alongside a Dread A10 victory on the disposable pair.
         $standard = Join-Path $historyDir '1797362837.run'
         $loss = Get-Content -Raw -LiteralPath $standard | ConvertFrom-Json -AsHashtable
@@ -74,7 +71,6 @@ if ($Scenario -eq 'discovery-sparse') {
         $loss | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $standard
         $path = Join-Path $historyDir '1797361345.run'
     } else {
-        Copy-Item -Path (Join-Path $repo 'tests/comparison-fixtures/a9-a10/histories/*.run') -Destination $historyDir
         $path = Join-Path $historyDir '1796508184.run'
     }
     $dread = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
@@ -92,20 +88,16 @@ if ($Scenario -eq 'discovery-sparse') {
             $dread | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir "$time.run")
         }
     }
-} elseif ($Scenario -in 'boots-branch', 'wide-hp') {
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/millisecond-replay/histories/1796580527.run'), (Join-Path $repo 'tests/comparison-fixtures/boots-branch/1796588684.run') -Destination $historyDir
-    if ($Scenario -eq 'wide-hp') {
-        $path = Join-Path $historyDir '1796580527.run'
-        $history = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
-        $fight = $history.seedline_comparison.combat_hp_loss.Where({ ($_.at -join ',') -eq '0,6,0' })[0]
-        $fight.hp_changes[1] = @(-1, 1) * 10 + @(-5)
-        $stats = $history.map_point_history[0][6].player_stats[0]
-        $stats.hp_healed += 10
-        $stats.damage_taken += 10
-        $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
-    }
+} elseif ($Scenario -eq 'wide-hp') {
+    $path = Join-Path $historyDir '1796580527.run'
+    $history = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+    $fight = $history.seedline_comparison.combat_hp_loss.Where({ ($_.at -join ',') -eq '0,6,0' })[0]
+    $fight.hp_changes[1] = @(-1, 1) * 10 + @(-5)
+    $stats = $history.map_point_history[0][6].player_stats[0]
+    $stats.hp_healed += 10
+    $stats.damage_taken += 10
+    $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
 } elseif ($Scenario -eq 'live-grant') {
-    Copy-Item -Path (Join-Path $FixtureDir '*.run') -Destination $historyDir
     # Keep the floor's actual potion and belt changes, but supply the potion through Alchemize.
     foreach ($file in Get-ChildItem -LiteralPath $historyDir -Filter '*.run') {
         $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
@@ -127,27 +119,16 @@ if ($Scenario -eq 'discovery-sparse') {
         $belts[4] = @(3, 'entry')
         $history | ConvertTo-Json -Compress -Depth 100 | Set-Content -LiteralPath $file.FullName
     }
-} elseif ($Scenario -in 'observations', 'build-warning') {
-    Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/observations/1796546499.run'), (Join-Path $repo 'tests/comparison-fixtures/histories/1796503236.run') -Destination $historyDir
-    if ($Scenario -eq 'build-warning') {
-        $path = Join-Path $historyDir '1796503236.run'
-        $older = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
-        $older.seedline_comparison.complete = $false
-        $older | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
-    }
-} else {
-    Get-ChildItem -LiteralPath $FixtureDir -File -Filter '*.run' | Copy-Item -Destination $historyDir
+} elseif ($Scenario -eq 'build-warning') {
+    $path = Join-Path $historyDir '1796503236.run'
+    $older = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+    $older.seedline_comparison.complete = $false
+    $older | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
-if ($Scenario -eq 'cross-profile') { Initialize-ComparisonProfiles $settingsDir }
-if ($Scenario -in 'boots-compass', 'back-layout') {
-    $inspectionFixtures += Copy-Item -LiteralPath (Join-Path $repo 'tests/comparison-fixtures/boots-compass/alternate/1796563355.run') -Destination $historyDir -PassThru
-}
-if (!$InspectionOnly -and $Scenario -ne 'discovery-sparse') {
-    $checkFixtures = if ($Scenario -eq 'cross-profile') {
-        Get-ChildItem -LiteralPath $settingsDir -Recurse -File -Filter '*.run'
-    } else { $inspectionFixtures }
-    Assert-ComparisonFixtureBuild $Scenario $fixture.Build $checkFixtures
+if ($Scenario -eq 'cross-profile') {
+    Initialize-ComparisonProfiles $settingsDir
+    Assert-ComparisonFixtureBuild $fixture (Get-ChildItem -LiteralPath $settingsDir -Recurse -File -Filter '*.run')
 }
 if ($Scenario -eq 'reward-ordinals') {
     # Model a blocked gold gain on the disposable right-hand copy only.
@@ -292,7 +273,7 @@ if ($Scenario -eq 'long-duration') {
 }
 if (!$InspectionOnly -and $Scenario -in 'discovery-early', 'discovery-late', 'discovery-none', 'discovery-interrupt') {
     # The scan probes replace a seed pair below; manual inspection uses the original pair.
-    $inspectionFixtures = @(Get-ChildItem -LiteralPath $FixtureDir -Filter '*.run' -File)
+    $inspectionFixtures = $fixture.Files
     $source = Join-Path $historyDir '1796503033.run'
     $sample = Get-Content -Raw -LiteralPath $source | ConvertFrom-Json -AsHashtable
     if ($Scenario -ne 'discovery-early') {
@@ -333,10 +314,9 @@ if (!$InspectionOnly -and $Scenario -in 'large-profile', 'live-no-match', 'live-
     }
 }
 $templates = @{}
-if (!$InspectionOnly -and $Scenario -like 'act-map*' -and $Scenario -ne 'act-map-legacy') {
+if (!$InspectionOnly -and $fixture.Policy -eq 'Layout') {
     # Full-layout probes use synthetic current-build routes. Never relabel the inspection library.
-    $release = Get-Content -Raw -LiteralPath (Join-Path $game 'release_info.json') | ConvertFrom-Json
-    $fixture.Build = "$($release.version)/$($release.commit)"
+    $fixture.Build = $gameBuild
     foreach ($file in $inspectionFixtures) {
         if ($KeepOpen) { $templates[$file.FullName] = [IO.File]::ReadAllBytes($file.FullName) }
         $history = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json -AsHashtable
@@ -433,11 +413,9 @@ if ($KeepOpen -or $InspectionOnly) {
         # Keep the exact test library. Only these four histories are needed to configure unlocks.
         if ($fixtures.Count -ne 1000) { throw 'The sparse inspection profile needs 1,000 histories.' }
         foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
-        $anchorNames = $anchors | ForEach-Object { Split-Path -Leaf $_ }
-        $fixtures = @($fixtures | Where-Object Name -In $anchorNames)
+        $fixtures = @($fixtures | Where-Object Name -In $fixture.Files.Name)
     } else {
         # The default window uses replayable runs, independent of the automated probe's older fixtures.
-        $references = @(Get-ManualComparisonHistories | Sort-Object Name -Descending)
         if ($Scenario -eq 'standard' -and !$PSBoundParameters.ContainsKey('FixtureDir')) {
             $fixtures = $references
             $start.Environment['COMPARISON_SCENARIO'] = 'inspection'

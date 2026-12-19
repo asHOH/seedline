@@ -1,25 +1,59 @@
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
 $repo = Split-Path -Parent $PSScriptRoot
-foreach ($scenario in 'standard','observations','fight-ordinals','replay-entry','replay-profiles','run-end-floor-one',
-    'live-partner-resume','live-route-colors','live-partner-modes','live-map','live-grant','live-landmarks',
-    'live-shop','live-map-act2','cross-profile','reset-prompts','compass-ordinals',
-    'hp-trend','reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals',
-    'dish-ordinals','potion-grants','potion-cards','entry-inventory','counter-pair','act-map') {
-    $fixture = Get-ComparisonFixture $scenario
-    $files = @(Get-ChildItem -LiteralPath (Join-Path $repo $fixture.Directory) -File -Filter '*.run')
-    Assert-ComparisonFixtureBuild $scenario $fixture.Build $files
+# No installed game needed. Exercise the same inputs and build rules as the launcher.
+$compatibility = Get-Content -Raw -LiteralPath "$repo/src/Seedline/GameCompatibility.cs"
+if ($compatibility -notmatch 'ValidatedBuild\s*=\s*"([^"]+)"') { throw 'Missing validated game build.' }
+$gameBuild = $Matches[1]
+$hostScenarios = 'inspection','replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts',
+    'run-end-floor-one','run-end-victory','run-end-defeat','run-end-disabled','cross-profile',
+    'live-partner-resume','live-route-colors','live-partner-modes','live-map','live-grant','live-landmarks','live-shop','live-map-act2'
+$layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-extra-boss','act-map-overlap',
+    'act-map-underdocks','act-map-modifiers'
+$historyScenarios = 'standard','observations','build-warning','fight-ordinals','compass-ordinals','hp-trend',
+    'reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals','dish-ordinals','potion-grants',
+    'potion-cards','entry-inventory','counter-pair','act-map-legacy','boots-branch','wide-hp','boots-compass',
+    'history-picker-modes','ancient-cards','solo-only','solo-unmatched','discovery-sparse'
+foreach ($scenario in $hostScenarios + $layoutScenarios + $historyScenarios) {
+    $fixture = Get-ComparisonFixture $scenario -GameBuild $gameBuild
+    if (($scenario -in $hostScenarios) -ne ($fixture.Policy -eq 'Host') -or
+        ($scenario -in $layoutScenarios) -ne ($fixture.Policy -eq 'Layout') -or
+        ($scenario -eq 'discovery-sparse') -ne ($fixture.Policy -eq 'Mixed')) {
+        throw "Unexpected build policy for $scenario."
+    }
+    Assert-ComparisonFixtureBuild $fixture -Automated:($scenario -ne 'inspection')
 }
 
-# The same seed was recorded on both builds. Neither pair can stand in for the other.
-$old = Get-ComparisonFixture standard
-$current = Get-ComparisonFixture fight-ordinals
-$manual = @(Get-ManualComparisonHistories)
-Assert-ComparisonFixtureBuild inspection $current.Build $manual
+function Assert-FixtureRejected($Fixture, [string]$Expected) {
+    try { Assert-ComparisonFixtureBuild $Fixture -Automated }
+    catch {
+        if ($_.Exception.Message -notlike $Expected) { throw }
+        return
+    }
+    throw "$($Fixture.Scenario) accepted incompatible histories."
+}
+
+# A different commit on the same release must fail live checks, but not history inspection.
+$otherBuild = $gameBuild.Split('/')[0] + '/other'
+Assert-FixtureRejected (Get-ComparisonFixture live-map -GameBuild $otherBuild) "*live-map*running game build $otherBuild*.run*"
+Assert-ComparisonFixtureBuild (Get-ComparisonFixture standard -GameBuild $otherBuild)
+Assert-ComparisonFixtureBuild (Get-ComparisonFixture fight-ordinals -GameBuild $otherBuild)
+$legacyDir = 'tests/comparison-fixtures/histories'
+Assert-FixtureRejected (Get-ComparisonFixture live-map $legacyDir $gameBuild) "*live-map*running game build $gameBuild*v0.114.0*"
+Assert-FixtureRejected (Get-ComparisonFixture live-map 'tests/inspection-histories' $gameBuild) '*live-map requires 1797661074.run*'
+Assert-FixtureRejected (Get-ComparisonFixture fight-ordinals $legacyDir) '*fight-ordinals*v0.115.0*v0.114.0*'
+
+$manual = (Get-ComparisonFixture inspection -GameBuild $gameBuild).Files
 $pair = @($manual | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).ascension -eq 10 })
 if ($manual.Count -ne 4 -or $pair.Count -ne 2) { throw 'Expected a manual A10 pair and the Candy/Gem pair.' }
-$boots = @(Get-ChildItem -LiteralPath (Join-Path $repo (Get-ComparisonFixture live-map).Directory) -Filter '*.run' -File)
+$boots = (Get-ComparisonFixture live-map -GameBuild $gameBuild).Files
 if ($boots.Count -ne 2) { throw 'Expected the two live Boots routes.' }
+$custom = Get-ComparisonFixture live-shop -GameBuild $gameBuild
+$custom.Files = @($boots | Where-Object Name -eq '1797661074.run') + $manual[0]
+Assert-ComparisonFixtureBuild $custom -Automated
+$custom.Files += $manual[1]
+Assert-FixtureRejected $custom '*live-shop requires exactly two*'
+Assert-ComparisonFixtureBuild $custom
 foreach ($file in $pair + $boots) {
     $evidence = Get-Content -Raw -LiteralPath "$($file.FullName).json" | ConvertFrom-Json
     if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne $evidence.sha256) { throw "History differs from evidence for $($file.Name)." }
@@ -29,14 +63,4 @@ if ($a.seed -cne $b.seed -or !$a.win -or !$b.win -or
     $a.seedline_comparison.environments[0].seedline_version -cne $b.seedline_comparison.environments[0].seedline_version -or
     $a.seedline_comparison.map_coords[0][1][0] -eq $b.seedline_comparison.map_coords[0][1][0]) {
     throw 'Expected two same-seed wins on one Seedline version taking different first branches.'
-}
-Assert-ComparisonFixtureBuild observations $old.Build (Get-Item "$repo/tests/comparison-fixtures/observations/1796546499.run")
-if ($old.Build -ne (Get-ComparisonFixture observations).Build -or
-    $current.Build -ne (Get-ComparisonFixture replay-entry).Build) { throw 'Unexpected replay expectations.' }
-$legacyFiles = Get-ChildItem -LiteralPath (Join-Path $repo $old.Directory) -File -Filter '*.run'
-try {
-    Assert-ComparisonFixtureBuild fight-ordinals $current.Build $legacyFiles
-    throw 'Legacy histories passed a current-build check.'
-} catch {
-    if ($_.Exception.Message -notlike 'fight-ordinals expects *') { throw }
 }
