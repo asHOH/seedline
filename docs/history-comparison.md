@@ -68,7 +68,9 @@ In **Potions**, action labels use the run’s color. **Gained ← Discarded** sh
 
 Read across for the same potion check. **No drop** means the check missed. When a potion drops, the row shows the recorded action or **Unknown** if the history can’t identify it. **Early drop** follows the first action when one run reached the same potion draw on an earlier check. Follow each curved band to compare the two decisions at the symbol on the right. Hover either end to highlight both rooms. **Differences only** keeps the group together even when the decisions match. The last space stays blank if that run had no more checks.
 
-A dash means there was no corresponding action. **Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
+A dash means there was no corresponding action. While both runs were still playing, extra potion rewards not already shown in a comparison get a **+**, or a **?** if the record is uncertain. **No drop** requires an actual missed check.
+
+**Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
 
 Hover a symbol at the right edge for its meaning.
 

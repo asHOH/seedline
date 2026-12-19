@@ -2518,9 +2518,9 @@ public static partial class Probe
         var bottom = list.GetGlobalRect().End.Y;
         var rows = Rows();
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 17, 36]) &&
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 19, 36]) &&
                 PageRows("Cards").All(r => r.Size.X / list.Size.X is > .47f and < .5f),
-                "the three tabs show 79 groups once, with card offers taking one of two equal columns");
+                "the three tabs show 81 groups once, with card offers taking one of two equal columns");
         var sectionIcons = Descendants(Page("Rooms")).OfType<TextureRect>().Where(t => t.Name == "DecisionSectionIcon").ToArray();
         Check(sectionIcons.All(t => t.Texture != null && t.GetParent().GetChild(0) is Label title &&
                 title.Text == t.AccessibilityName && t.GlobalPosition.X > title.GetGlobalRect().End.X) &&
@@ -2734,6 +2734,10 @@ public static partial class Probe
                 var cure = PotionName("CURE_ALL");
                 var powerPotion = PotionName("POWER_POTION");
                 var acquired = NoticeText.Comparison("Gained");
+                Check(potions.Where(r => Is(r, "Extra")).SelectMany(Values).SequenceEqual([
+                        "", "—", "40", acquired, PotionName("FIRE_POTION"),
+                        "", "—", "45", acquired, PotionName("COLORLESS_POTION")]),
+                    "the two extra pickups show their own floors and no invented miss in the other run");
                 Check(Values(shop).SequenceEqual(["37", acquired, powerPotion, "←", discard, cure,
                     "36", acquired, cure, powerPotion, "←", discard, PotionName("DUPLICATOR"), cure]) && Is(shop, "Partial"),
                     "the third shop groups all replacements once per run in purchase order");
@@ -3170,7 +3174,7 @@ public static partial class Probe
         Filter();
         await Screenshot("decisions-filtered");
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 13, 19]) &&
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 15, 19]) &&
                 !Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
                 "filtering keeps all differences and hides the empty Ancients section");
         Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && pages.All(id => Page(id).ScrollVertical == 0) &&
@@ -3217,6 +3221,19 @@ public static partial class Probe
         await WaitForComparison(screen);
         await Screenshot("decisions-swapped");
         CheckExtraColors();
+        if (scenario == "decisions")
+        {
+            var fire = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "40");
+            list.ScrollVertical += Mathf.RoundToInt(fire.GetGlobalRect().End.Y - list.GetGlobalRect().End.Y + 60);
+            await Delay(.2);
+            var flask = Descendants(fire).OfType<TextureRect>().Single(ItemIcon);
+            Move(flask.GetGlobalRect().GetCenter());
+            await Screenshot("decisions-extra-potion");
+            Check(Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<Label>("%Title").Text ==
+                SaveUtil.PotionOrDeprecated(new("POTION", "FIRE_POTION")).Title.GetFormattedText(),
+                "after swapping runs and filtering, the floor 40 pickup previews Fire Potion");
+            CheckMapHighlights(Descendants(screen).ToArray(), "Map0_2_6", "dfb35c");
+        }
         Check(On() && Tab("Potions").ButtonPressed && ((Button)At("DecisionFilter")).ButtonPressed && !Rows().Any(r => Is(r, "Match")) &&
             Values(CardRow()) is ["5", "7", ..] && Framed(CardRow(), headbutt, leftPick) && Framed(CardRow(), eye, rightPick),
             "swapping keeps the filter and reverses the displayed picks and floors");

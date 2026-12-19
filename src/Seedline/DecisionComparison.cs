@@ -46,7 +46,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private sealed record Observation(Section Section, string Address, int Floor, Value[] Picks,
         Value[]? Menu = null, Value[]? Results = null, bool Unknown = false, string? Subject = null,
         bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0,
-        PotionAction[]? Potions = null, string? PickupPhase = null, bool? PickupResolved = null, JsonObject? PotionItem = null)
+        PotionAction[]? Potions = null, string? PickupPhase = null, bool? PickupResolved = null, JsonObject? PotionItem = null,
+        JsonObject[]? BeltItems = null)
     {
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
         internal bool HasChoice => !ResultOnly && (PickupResolved ?? (Picks.Length > 0 || Section == Section.Shops));
@@ -118,6 +119,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                     null, b.Complete ? "" : name("Incomplete history")));
             var fires = Campfires(a, b, columns);
             var pickups = new Dictionary<(JsonObject, JsonObject), Line>();
+            var extraPotions = new List<(JsonObject Item, Line Row)>();
+            var shownPotions = new HashSet<JsonObject>();
             var totalsOnly = a.Visits.Concat(b.Visits).Where(v => v.Rooms.Count(room =>
                 (string?)room!["room_type"] is "monster" or "elite" or "boss") != v.Fights.Count(f => f["potion_uses"] != null))
                 .Select(v => v.Source).ToHashSet();
@@ -131,9 +134,17 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 var second = y[key].ToArray();
                 if (first is [var l] && second is [var r])
                 {
+                    // A repeated potion can occupy the same fight but belong to
+                    // different draws. Prefer its recorded counterpart in another fight.
+                    if (l.PotionItem is { } li && r.PotionItem is { } ri &&
+                        (pair.Rewards.Item(li) is { } lm && lm.Other.Item != ri ||
+                         pair.Rewards.Item(ri) is { } rm && rm.Other.Item != li)) continue;
                     var before = rows.Count;
                     ComparePair(rows, l, r);
-                    if (rows.Count > before && l.PotionItem != null && r.PotionItem != null)
+                    if (rows.Count == before) continue;
+                    if (l.BeltItems != null) shownPotions.UnionWith(l.BeltItems);
+                    if (r.BeltItems != null) shownPotions.UnionWith(r.BeltItems);
+                    if (l.PotionItem != null && r.PotionItem != null)
                         pickups[(l.PotionItem, r.PotionItem)] = rows[^1];
                     continue;
                 }
@@ -143,12 +154,17 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 {
                     if (side.PairedOnly || side.Floor > (onLeft ? endB : endA)) continue;
                     var text = Describe(side);
-                    rows.Add(new(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
+                    var row = new Line(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
                         onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
-                        onLeft ? Details(side, text) : default, onLeft ? default : Details(side, text)));
+                        onLeft ? Details(side, text) : default, onLeft ? default : Details(side, text));
+                    if (side.PotionItem != null) extraPotions.Add((side.PotionItem, row));
+                    else rows.Add(row);
                 }
             }
-            MergeDrops(rows, a, b, pair.Rewards, pickups);
+            MergeDrops(rows, a, b, pair.Rewards, pickups, shownPotions);
+            // Draws without a partner can still be visible on a belt row or opposite a miss.
+            foreach (var (item, row) in extraPotions)
+                if (!shownPotions.Contains(item)) rows.Add(row);
             if (endA != endB)
                 rows.Add(new(Section.Coverage, Difference.End, endA, name("Run end"), endB, name("Run end")));
             return rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();

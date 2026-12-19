@@ -775,6 +775,83 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void RemainingPotionDrawsShowOnceWhileBothRunsAreStillPlaying()
+    {
+        var runs = Runs("routes");
+        var rewards = Compare(runs[0], runs[1]).Where(r => r.Section == Section.PotionRewards).ToArray();
+        var extras = rewards.Where(r => r.Difference == Difference.Extra).ToArray();
+        Assert.True(extras is [
+            { LeftFloor: 40, RightFloor: null, LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.FIRE_POTION", Early: false }] },
+            { LeftFloor: 45, RightFloor: null, LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.COLORLESS_POTION", Early: false }] }
+        ]);
+        // Include the trailing Duplicator on the last check of the shifted group.
+        var checks = rewards.SelectMany(r => (r.Shift?.Following ?? []).Prepend(r));
+        Assert.Equal(new int?[] { 5, 7, 8, 13, 14, 17, 25, 27, 33, 35, 40, 45 },
+            checks.Where(r => r.LeftDetail.Potions is [{ Verb: "Gained" }] && r.LeftFloor != 36)
+                .Select(r => r.LeftFloor).Order());
+    }
+
+    [Fact]
+    public void AnExtraPotionCheckIsNotAMissOrASecondCopyOfAnExistingDrop()
+    {
+        var a = DropRun("0101");
+        var b = DropRun("0");
+        var rows = Differences(a, b);
+        Assert.True(rows is [
+            { Difference: Difference.Extra, LeftFloor: 2, RightFloor: null, LeftDetail.Potions: [{ Verb: "Left" }] },
+            { Difference: Difference.Extra, LeftFloor: 4, RightFloor: null, LeftDetail.Potions: [{ Verb: "Left" }] }
+        ]);
+        b["seedline_comparison"]!["complete"] = false;
+        var uncertain = Differences(a, b).Where(r => r.Section == Section.PotionRewards);
+        Assert.Equal([Difference.Unknown, Difference.Unknown], uncertain.Select(r => r.Difference));
+        b["seedline_comparison"]!["complete"] = true;
+        var visits = b["map_point_history"]![0]!.AsArray();
+        while (visits.Count > 2) visits.RemoveAt(visits.Count - 1);
+        Assert.Equal(2, Assert.Single(Differences(a, b), r => r.Section == Section.PotionRewards).LeftFloor);
+        a["seedline_comparison"]!["offers"]![0]!["state"] = "unresolved";
+        Assert.True(Assert.Single(Differences(a, b), r => r.Section == Section.PotionRewards) is
+            { Difference: Difference.Unknown, LeftDetail.Potions: [{ Verb: "Unknown" }] });
+    }
+
+    [Fact]
+    public void AnExtraCopyCannotMatchTheOtherRunsEarlierDrawAgain()
+    {
+        var a = DropRun("11");
+        var b = DropRun("1");
+        foreach (var (run, floor) in new[] { (a, 2), (b, 1) })
+        {
+            run["map_point_history"]![0]![floor - 1]!["rooms"]![0]!["room_type"] = "elite";
+            var records = run["seedline_comparison"]!;
+            foreach (var offer in records["offers"]!.AsArray())
+            {
+                offer!["items"]![0]!["value"]!["id"] = "POTION.A";
+                offer["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"success"}]""");
+            }
+            records["potion_belts"] = JsonNode.Parse("""
+                [[1,"victory",[null]],[2,"entry",["POTION.A"]],[2,"victory",[null]],[3,"entry",["POTION.A"]]]
+                """);
+        }
+        var rewards = Compare(a, b).Where(r => r.Section == Section.PotionRewards).ToArray();
+        Assert.True(rewards is [
+            { LeftFloor: 1, RightFloor: 1, Difference: Difference.Match },
+            { LeftFloor: 2, RightFloor: null, Difference: Difference.Extra, LeftDetail.Potions: [{ Verb: "Gained" }] }
+        ]);
+    }
+
+    [Fact]
+    public void ADeclinedPotionInABeltComparisonDoesNotAlsoAppearAsAnExtraDraw()
+    {
+        var a = DropRun("1");
+        var b = DropRun("1");
+        a["seedline_comparison"]!["offers"]![0]!["items"]![0]!["entry"] = """["potion identity","generic","Common",1]""";
+        a["seedline_comparison"]!["potion_belts"] = JsonNode.Parse("""[[1,"victory",["POTION.B"]],[2,"entry",[null]]]""");
+        b["seedline_comparison"]!["potion_belts"] = JsonNode.Parse("""[[1,"victory",[null]],[2,"entry",[null]]]""");
+        a["map_point_history"]![0]![0]!["player_stats"]![0]!["potion_discarded"] = new JsonArray("POTION.B");
+        Assert.True(Assert.Single(Differences(a, b)) is
+            { LeftDetail.Potions: [{ Verb: "Discarded" }, { Verb: "Left" }], RightDetail.Potions: [{ Verb: "Left" }] });
+    }
+
+    [Fact]
     public void EarlyDropsNeedTheCorrespondingDrawEvenIfThePotionNameRepeats()
     {
         var early = DropRun("10");
@@ -983,6 +1060,10 @@ public class DecisionComparisonTests
               "actions":[{"order":0,"items":[0],"result":"success"}]}]
             """);
         if (drawn) records["offers"]![0]!["items"]![0]!["entry"] = """["potion identity","generated","Common",0]""";
+        var otherRoute = Fire(6, "HEAL");
+        otherRoute["map_point_history"]![0]![0]!["rooms"]![0]!["model_id"] = "ENCOUNTER.OTHER";
+        Assert.True(Assert.Single(Differences(a, otherRoute)) is
+            { Difference: Difference.Extra, LeftFloor: 1, RightFloor: null, LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.A" }] });
         var b = a.DeepClone().AsObject();
         var item = b["seedline_comparison"]!["offers"]![0]!["items"]![0]!;
         item.AsObject().Remove("in_combat");
