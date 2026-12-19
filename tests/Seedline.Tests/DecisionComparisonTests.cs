@@ -1243,6 +1243,78 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void EveryRecordedPotionUseAppearsOnceEvenWithoutAMatchingEncounter()
+    {
+        var runs = Runs("routes");
+        var uses = Compare(runs[0], runs[1]).Where(r => r.Section == Section.PotionUse).ToArray();
+        foreach (var (run, left) in new[] { (runs[0], true), (runs[1], false) })
+        {
+            var recorded = run["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray())
+                .SelectMany((visit, i) => (visit!["player_stats"]![0]!["potion_used"] as JsonArray ?? [])
+                    .Select(id => (Floor: i + 1, Id: (string)id!)));
+            var displayed = uses.SelectMany(row => ((left ? row.LeftDetail : row.RightDetail).Potions ?? [])
+                .SelectMany(action => action.Parts!.Select(p =>
+                    (Floor: (left ? row.LeftFloor : row.RightFloor)!.Value, Id: (string)p.Item!["id"]!))));
+            Assert.Equal(recorded, displayed.OrderBy(p => p.Floor));
+        }
+        Assert.True(uses.Where(r => r.Difference == Difference.Extra).ToArray() is [
+            { LeftFloor: 11, RightFloor: null, LeftDetail.Potions: [{ Verb: "Used", Text: "POTION.BLOCK_POTION" }] },
+            { LeftFloor: 44, RightFloor: null, LeftDetail.Potions: [{ Verb: "Used", Text: "POTION.FIRE_POTION" }] }
+        ]);
+    }
+
+    [Theory]
+    [InlineData("monster")]
+    [InlineData("shop")]
+    public void UnpairedVisitsKeepRealPotionActivityButNotEmptyRowsOrUnvisitedFloors(string type)
+    {
+        var a = Fire(6, "HEAL");
+        var b = Fire(6, "HEAL");
+        var visit = a["map_point_history"]![0]![2]!;
+        visit["rooms"]![0] = new JsonObject { ["room_type"] = type, ["model_id"] = "ENCOUNTER.OTHER" };
+        if (type == "shop")
+            a["seedline_comparison"]!["offers"] = JsonNode.Parse("""
+                [{"kind":"shop","at":[0,2,0],"address":"S","state":"closed","items":[
+                 {"type":"potion","slot":0,"value":{"id":"POTION.C"}}],"actions":[]}]
+                """);
+        Line[] Potions() => Compare(a, b).Where(r => IsPotion(r.Section)).ToArray();
+        Assert.Empty(Potions());
+        var stats = visit["player_stats"]![0]!;
+        stats["potion_discarded"] = new JsonArray("POTION.B");
+        if (type == "monster")
+            a["seedline_comparison"]!["combat_hp_loss"] = JsonNode.Parse("""[{"at":[0,2,0],"potion_uses":["POTION.A"]}]""");
+        else stats["potion_used"] = new JsonArray("POTION.A");
+        Assert.True(Potions() is [
+            { Difference: Difference.Extra, LeftFloor: 3, RightFloor: null, LeftDetail.Potions: [{ Verb: "Used", Text: "POTION.A" }] },
+            { Difference: Difference.Extra, LeftFloor: 3, RightFloor: null, LeftDetail.Potions: [{ Verb: "Discarded", Text: "POTION.B" }] }
+        ]);
+        b["seedline_comparison"]!["complete"] = false;
+        Assert.Equal([Difference.Unknown, Difference.Unknown], Potions().Select(r => r.Difference));
+        var points = b["map_point_history"]![0]!.AsArray();
+        while (points.Count > 2) points.RemoveAt(points.Count - 1);
+        Assert.Empty(Potions());
+    }
+
+    [Fact]
+    public void ManualEventDiscardsStayVisibleButPotionPaymentsStayWithTheEvent()
+    {
+        var a = Fire(6, "HEAL");
+        var b = Fire(6, "HEAL");
+        var visit = a["map_point_history"]![0]![0]!;
+        var room = visit["rooms"]![0]!;
+        room["room_type"] = "event";
+        room["model_id"] = "EVENT.REFLECTIONS";
+        visit["player_stats"]![0]!["potion_discarded"] = new JsonArray("POTION.A");
+        Assert.True(Assert.Single(Compare(a, b), r => r.Section == Section.PotionRewards) is
+            { Difference: Difference.Extra, LeftDetail.Potions: [{ Verb: "Discarded", Text: "POTION.A" }] });
+        foreach (var payment in new[] { "RANWID_THE_ELDER", "STONE_OF_ALL_TIME", "THE_FUTURE_OF_POTIONS" })
+        {
+            room["model_id"] = "EVENT." + payment;
+            Assert.DoesNotContain(Compare(a, b), r => r.Section == Section.PotionRewards);
+        }
+    }
+
+    [Fact]
     public void PotionUseComparesOneOrderedListPerVisitRegardlessOfTiming()
     {
         var a = Fire(6, "HEAL");

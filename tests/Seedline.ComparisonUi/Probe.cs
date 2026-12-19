@@ -2518,9 +2518,9 @@ public static partial class Probe
         var bottom = list.GetGlobalRect().End.Y;
         var rows = Rows();
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 20, 36]) &&
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 22, 36]) &&
                 PageRows("Cards").All(r => r.Size.X / list.Size.X is > .47f and < .5f),
-                "the three tabs show 82 groups once, with card offers taking one of two equal columns");
+                "the three tabs show 84 groups once, with card offers taking one of two equal columns");
         var sectionIcons = Descendants(Page("Rooms")).OfType<TextureRect>().Where(t => t.Name == "DecisionSectionIcon").ToArray();
         Check(sectionIcons.All(t => t.Texture != null && t.GetParent().GetChild(0) is Label title &&
                 title.Text == t.AccessibilityName && t.GlobalPosition.X > title.GetGlobalRect().End.X) &&
@@ -2737,7 +2737,11 @@ public static partial class Probe
                 var shop = potions.Single(r => Values(r) is ["37", ..] && Values(r).Contains("36"));
                 Check(potions.Count(r => Values(r).SequenceEqual(["20", "—", "21", acquired, PotionName("DEXTERITY_POTION")]) &&
                         Is(r, "Choice")) == 1, "the second shop shows the Dexterity Potion purchase once without a replacement arrow");
-                Check(potions.Where(r => Is(r, "Extra")).SelectMany(Values).SequenceEqual([
+                Check(potions.Where(r => Is(r, "Extra") && Values(r).Contains(used)).SelectMany(Values).SequenceEqual([
+                        "", "—", "11", used, PotionName("BLOCK_POTION"),
+                        "", "—", "44", used, PotionName("FIRE_POTION")]),
+                    "uses in fights unique to the route keep the recorded potion and floor");
+                Check(potions.Where(r => Is(r, "Extra") && Values(r).Contains(acquired)).SelectMany(Values).SequenceEqual([
                         "", "—", "40", acquired, PotionName("FIRE_POTION"),
                         "", "—", "45", acquired, PotionName("COLORLESS_POTION")]),
                     "the two extra pickups show their own floors and no invented miss in the other run");
@@ -3177,7 +3181,7 @@ public static partial class Probe
         Filter();
         await Screenshot("decisions-filtered");
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 16, 19]) &&
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 18, 19]) &&
                 !Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
                 "filtering keeps all differences and hides the empty Ancients section");
         Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && pages.All(id => Page(id).ScrollVertical == 0) &&
@@ -3236,6 +3240,13 @@ public static partial class Probe
                 SaveUtil.PotionOrDeprecated(new("POTION", "FIRE_POTION")).Title.GetFormattedText(),
                 "after swapping runs and filtering, the floor 40 pickup previews Fire Potion");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_2_6", "dfb35c");
+            var use = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "44");
+            var usedFlask = Descendants(use).OfType<TextureRect>().Single(ItemIcon);
+            Move(usedFlask.GetGlobalRect().GetCenter());
+            await Screenshot("decisions-extra-use");
+            Check(usedFlask.Texture == flask.Texture && use.SelfModulate != Colors.White && fire.SelfModulate == Colors.White,
+                "the same Fire Potion is used on floor 44 with its own hover target");
+            CheckMapHighlights(Descendants(screen).ToArray(), "Map0_2_10", "dfb35c");
         }
         Check(On() && Tab("Potions").ButtonPressed && ((Button)At("DecisionFilter")).ButtonPressed && !Rows().Any(r => Is(r, "Match")) &&
             Values(CardRow()) is ["5", "7", ..] && Framed(CardRow(), headbutt, leftPick) && Framed(CardRow(), eye, rightPick),
