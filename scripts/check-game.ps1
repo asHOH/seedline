@@ -13,12 +13,13 @@ param(
     [string[]]$DependencyDirs = @(),
     [string]$IntelMacGameAssembly,
     [string]$ForeseerDir,
-    [switch]$ForeseerFirst
+    [switch]$ForeseerFirst,
+    [switch]$ForeseerBaseline
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
-if ($ForeseerFirst -and !$ForeseerDir) { throw '-ForeseerFirst requires -ForeseerDir.' }
+if (($ForeseerFirst -or $ForeseerBaseline) -and !$ForeseerDir) { throw 'Foreseer options require -ForeseerDir.' }
 if ($ForeseerDir) {
     if (!$RitsuLibDir -or $RitsuFirst -or $RewindDir -or $AutoAnthonyDir -or $Prewarm -or $DeactivationOrder -or $IntelMacGameAssembly -or $DependencyDirs) {
         throw 'Foreseer checks require -RitsuLibDir and run separately from other suites. Use -ForeseerFirst to switch load order.'
@@ -159,6 +160,7 @@ try {
     $start.Environment['LOCALAPPDATA'] = $runDir
     $start.Environment['SEEDLINE_CHECK_ROOT'] = $runDir
     $start.Environment['SEEDLINE_FORESEER_CHECKS'] = if ($ForeseerDir) { if ($ForeseerFirst) { 'first' } else { 'last' } } else { '' }
+    $start.Environment['SEEDLINE_FORESEER_BASELINE'] = if ($ForeseerBaseline) { '1' } else { '0' }
     if ($Prewarm) { $start.Environment['DOTNET_TieredCompilation'] = '0' }
     $start.Environment['SEEDLINE_REWIND_CHECKS'] = if ($RewindDir) { if ($RewindFirst) { 'first' } else { 'last' } } else { '' }
     $start.Environment['SEEDLINE_ANTHONY_CHECKS'] = if ($AutoAnthonyDir) { if ($AutoAnthonyFirst) { 'first' } else { 'last' } } else { '' }

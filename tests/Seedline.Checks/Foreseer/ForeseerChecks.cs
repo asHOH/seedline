@@ -2,11 +2,14 @@ using System.Collections;
 using System.Text.Json;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Combat.History.Entries;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.GameActions;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Modding;
@@ -19,6 +22,7 @@ using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.TestSupport;
 using RandomForeseer.Api;
+using static Seedline.Checks.ForeseerProviders;
 
 namespace Seedline.Checks;
 
@@ -37,15 +41,22 @@ public static partial class Checks
             $"Foreseer API loaded in order {string.Join(", ", mods)}");
         var settings = AccessTools.Property(ForeseerType("Data.ModData"), "Settings").GetValue(null)!;
         Assert((bool)AccessTools.Property(settings.GetType(), "FairModeEnabled").GetValue(settings)!, "Fair Mode enabled");
+        Assert(Enabled == (System.Environment.GetEnvironmentVariable("SEEDLINE_FORESEER_BASELINE") != "1"),
+            Enabled ? "Seedline providers registered" : "Foreseer baseline without providers");
 
         var control = await ForeseerShop("control");
         foreach (var preview in new[] { "once", "twice", "brew" })
             Assert(await ForeseerShop(preview) == control, $"{preview} preserves both restocks, costs and next ordinary potion");
+        if (Enabled)
+        {
+            Assert(await ForeseerShop("responses") == control, "routing probes leave later gameplay unchanged");
+            Assert(await ForeseerShop("runtime") == control, "copyable encounter lists preserve both restocks and next potion");
+        }
 
         // As in the gameplay checks, let RitsuLib receive normal combat notifications in test mode.
         var ui = new Harmony("Seedline.Checks.Foreseer");
         ui.Patch(AccessTools.Method(typeof(CombatStateTracker), "NotifyCombatStateChanged"),
-            prefix: new HarmonyMethod(typeof(Checks), nameof(BeginGoldUiNotification)),
+            prefix: new HarmonyMethod(typeof(Checks), nameof(BeginForeseerNotification)),
             finalizer: new HarmonyMethod(typeof(Checks), nameof(EndGoldUiNotification)));
         TestMode.IsOn = true;
         foreach (var seed in new[] { "FORESEER", "FORESEER2" })
@@ -53,6 +64,49 @@ public static partial class Checks
             var actual = await ForeseerAttack(seed, 0);
             foreach (var previews in new[] { 1, 2 })
                 Assert(await ForeseerAttack(seed, previews) == actual, $"{seed} preserves real damage after {previews} forecasts");
+        }
+        if (Enabled)
+        {
+            await ForeseerAttack("FORESEER", 1, lethal: true);
+            await ForeseerAttack("FORESEER", 1, continuation: true);
+        }
+    }
+
+    private static bool BeginForeseerNotification(out bool __state)
+    {
+        // A headless fixture has no NRun to defer UI updates until every creature has detached.
+        BeginGoldUiNotification(out __state);
+        return !RunManager.Instance.IsCleaningUp;
+    }
+
+    private static void RequestForeseerRetry(object __0) =>
+        AccessTools.Method(__0.GetType(), "Unsupported").Invoke(__0, ["Seedline test retry after provider draw"]);
+
+    private static int foreseerDefaultDraws;
+    private static void CountForeseerDraw() => foreseerDefaultDraws++;
+
+    private static void CheckForeseerResponses(Func<IReadOnlyList<IHoverTip>> tips)
+    {
+        var probe = new Harmony("Seedline.Checks.ForeseerDraw");
+        probe.Patch(AccessTools.Method(ForeseerType("Common.Mirrors.PotionFactoryMirrors"), "DrawByRarity"),
+            prefix: new HarmonyMethod(typeof(Checks), nameof(CountForeseerDraw)));
+        try
+        {
+            foreseerDefaultDraws = 0;
+            Mode = Answer.Forced;
+            Assert(tips() is [HoverTip { Description: var text }, HoverTip] && text.Contains("[blue]200[/blue]", StringComparison.Ordinal) &&
+                foreseerDefaultDraws == 0, "RF uses the forced base price of 250 with the Courier discount once and no default draw");
+            Mode = Answer.Omit;
+            var attempts = Attempts;
+            Assert(tips().Count == 0 && Attempts > attempts && foreseerDefaultDraws == 0, "Unsupported omits the offer without a draw");
+            Mode = Answer.Pass;
+            attempts = Attempts;
+            Assert(tips() is [HoverTip, HoverTip] && Attempts > attempts && foreseerDefaultDraws == 1, "NotHandled allows one RF draw");
+        }
+        finally
+        {
+            Mode = Answer.Seedline;
+            probe.UnpatchAll(probe.Id);
         }
     }
 
@@ -77,6 +131,45 @@ public static partial class Checks
         return stream.ToArray();
     }
 
+    private static string ForeseerOffer(MerchantPotionEntry entry, string preview, bool first)
+    {
+        var offersBefore = Offers.Count;
+        var merchant = AccessTools.Method(ForeseerType("OutOfCombat.MerchantRestockPrediction"), "GetHoverTips");
+        IReadOnlyList<IHoverTip> Tips() => (IReadOnlyList<IHoverTip>)merchant.Invoke(null, [entry])!;
+        string Preview()
+        {
+            var attempts = Attempts;
+            var tips = Tips();
+            Assert(tips is [HoverTip, HoverTip], "Courier produced a restock description and potion tip");
+            if (Enabled)
+                Assert(Attempts > attempts && Offers.Count > offersBefore && Offers[^1].Attempt == Attempts,
+                    "new provider handled the offer");
+            return ((HoverTip)tips[0]).Description;
+        }
+        if (Enabled && preview == "responses" && first)
+            CheckForeseerResponses(Tips);
+        var description = Preview();
+        Godot.GD.Print($"Courier preview: {description}");
+        if (preview == "runtime" && first)
+        {
+            Assert(Offers[^1].Copied && Offers.Count == offersBefore + 1, "RF completed a copied-inventory prediction");
+            var retry = new Harmony("Seedline.Checks.ForeseerRetry");
+            retry.Patch(AccessTools.Method(merchant.DeclaringType, "PredictPotionWithRuntime"),
+                postfix: new HarmonyMethod(typeof(Checks), nameof(RequestForeseerRetry)));
+            try
+            {
+                var count = Offers.Count;
+                Assert(Preview() == description && Offers.Count == count + 2 && Offers[^2].Copied && !Offers[^1].Copied &&
+                    Offers[^2].Attempt != Offers[^1].Attempt && Offers[^2].Id == Offers[^1].Id && Offers[^2].Price == Offers[^1].Price,
+                    "retry after a draw starts a fresh provider and reproduces the same potion and price");
+            }
+            finally { retry.UnpatchAll(retry.Id); }
+        }
+        if (preview == "twice")
+            Assert(Preview() == description, "reopening the same offer gives the same forecast");
+        return description;
+    }
+
     private static async Task<string> ForeseerShop(string preview)
     {
         var run = StartGoldRun(seed: "FORESEER");
@@ -89,6 +182,12 @@ public static partial class Checks
         sync.OnMerchantEntered();
         var shop = sync.GetInventoryFor(player);
         var entry = shop.PotionEntries[0];
+        if (preview == "runtime")
+        {
+            // The normal fixture has a deferred iterator here. RF rejects it before consulting a provider.
+            foreach (var act in run.Acts)
+                AccessTools.Field(typeof(ActModel), "_allEncounters").SetValue(act, act.AllEncounters.ToArray());
+        }
         var restocks = new List<string>();
         for (var i = 0; i < 2; i++)
         {
@@ -99,32 +198,29 @@ public static partial class Checks
             var shops = player.PlayerRng.Shops.ToSerializable();
             var rewards = player.PlayerRng.Rewards.ToSerializable();
             var generation = player.PlayerRng.NonCombatGeneration.ToSerializable();
+            string? description = null;
             if (preview == "brew" && i == 0)
             {
                 var brew = AccessTools.Method(ForeseerType("Common.PotionPrediction"), "GetHoverTips", [typeof(Player), typeof(PotionModel)]);
                 var tips = (IReadOnlyList<IHoverTip>)brew.Invoke(null, [player, ModelDb.Potion<EntropicBrew>()])!;
                 Assert(tips.Count > 0, "Entropic Brew produced a preview");
             }
-            if (preview is "once" or "twice")
-            {
-                var merchant = AccessTools.Method(ForeseerType("OutOfCombat.MerchantRestockPrediction"), "GetHoverTips");
-                string Preview()
-                {
-                    var tips = (IReadOnlyList<IHoverTip>)merchant.Invoke(null, [entry])!;
-                    Assert(tips is [HoverTip, HoverTip], "Courier produced a restock description and potion tip");
-                    return ((HoverTip)tips[0]).Description;
-                }
-                var description = Preview();
-                Godot.GD.Print($"Courier preview {i + 1}: {description}");
-                if (preview == "twice")
-                    Assert(Preview() == description, "reopening the same offer gives the same forecast");
-            }
+            if (preview is "once" or "twice" or "runtime" or "responses")
+                description = ForeseerOffer(entry, preview, i == 0);
             Assert(state.SequenceEqual(ForeseerState(run)) && stock.SequenceEqual(shop.PotionEntries.Select(p => (p.Model, p.Cost))) &&
                 held.SequenceEqual(player.Potions) && gold == player.Gold && shops.Equals(player.PlayerRng.Shops.ToSerializable()) &&
                 rewards.Equals(player.PlayerRng.Rewards.ToSerializable()) && generation.Equals(player.PlayerRng.NonCombatGeneration.ToSerializable()),
                 $"{preview} leaves shop, inventory, random state and trace unchanged");
             var cost = entry.Cost;
             Assert(await entry.OnTryPurchaseUnsynchronized(shop, ignoreCost: false) && player.Gold == gold - cost, "paid for potion");
+            if (Enabled && description != null)
+            {
+                var offer = Offers[^1];
+                Assert(offer.Id == entry.Model!.Id.Entry && offer.Price == (int)AccessTools.Field(entry.GetType(), "_cost").GetValue(entry)! &&
+                    description.Contains($"[gold]{entry.Model.Title.GetFormattedText()}[/gold]", StringComparison.Ordinal) &&
+                    description.Contains($"[blue]{entry.Cost}[/blue]", StringComparison.Ordinal),
+                    $"Courier forecast matches actual {offer.Id}, base {offer.Price}, discounted {entry.Cost}");
+            }
             restocks.Add($"{entry.Model!.Id.Entry} at {entry.Cost}");
         }
         var next = PotionFactory.CreateRandomPotionOutOfCombat(player, player.PlayerRng.Rewards);
@@ -134,10 +230,12 @@ public static partial class Checks
         return result;
     }
 
-    private static async Task<string> ForeseerAttack(string seed, int previews)
+    private static async Task<string> ForeseerAttack(string seed, int previews, bool lethal = false, bool continuation = false)
     {
         var run = StartGoldRun(seed: seed);
         var player = run.Players[0];
+        var shield = ModelDb.Relic<ParryingShield>().ToMutable();
+        if (continuation) player.AddRelicInternal(shield);
         await CardPileCmd.Add(run.CreateCard(ModelDb.Card<SwordBoomerang>(), player), PileType.Deck);
         var combat = CombatFixture.CreateActiveCombat(run, ModelDb.Encounter<SlimesWeak>());
         RunManager.Instance.ActionExecutor.Pause();
@@ -148,10 +246,21 @@ public static partial class Checks
         pcs.Hand.AddInternal(card);
         pcs.Energy = 3;
         var enemies = combat.Enemies.ToArray();
+        if (continuation) player.Creature.GainBlockInternal(10);
+        if (lethal)
+        {
+            var oracle = new EnemyTargetOracle(CombatStateScope.Require(combat));
+            var first = oracle.Pick(enemies, "Direct damage")!;
+            first.SetCurrentHpInternal(3);
+            oracle.Pick(enemies.Except([first]), "Direct damage")!.SetCurrentHpInternal(3);
+        }
         var before = enemies.Select(e => e.CurrentHp).ToArray();
         var scope = CombatStateScope.Require(combat);
         var damage = scope.For("targeting", "Direct damage");
         var pos = scope.Random.Position(damage);
+        string? predicted = null;
+        string? turnEnd = null;
+        Hit[] choices = [];
         if (previews > 0)
         {
             var hand = pcs.Hand.Cards.ToArray();
@@ -160,16 +269,42 @@ public static partial class Checks
             var predict = AccessTools.Method(ForeseerType("InCombat.CombatCardPrediction"), "Predict");
             string Preview()
             {
-                static object Read(object model, string property) => AccessTools.Property(model.GetType(), property).GetValue(model)!;
-                var forecast = predict.Invoke(null, [card, null, false]) ?? throw new InvalidOperationException("No combat projection");
-                var hits = (IDictionary)Read(Read(Read(forecast, "Action"), "DamagePrediction"), "ByTarget");
-                Assert(hits.Count > 0, "Sword Boomerang projected damage");
-                return string.Join(",", enemies.Select(e => hits[e] is { } hit ? (decimal)Read(hit, "TotalUnblockedDamage") : 0m));
+                static object Read(object model, string property) => AccessTools.Property(model.GetType(), property).GetValue(model)
+                    ?? throw new InvalidOperationException($"Missing Foreseer projection {property}");
+                var forecast = predict.Invoke(null, [card, null, continuation]) ?? throw new InvalidOperationException("No combat projection");
+                string Damage(string phase)
+                {
+                    var hits = (IDictionary)Read(Read(Read(forecast, phase), "DamagePrediction"), "ByTarget");
+                    Assert(hits.Count > 0, $"{phase} projected damage");
+                    return string.Join(",", enemies.Select(e => hits[e] is { } hit ? (decimal)Read(hit, "TotalUnblockedDamage") : 0m));
+                }
+                if (continuation) turnEnd = Damage("TurnEnd");
+                return Damage("Action");
             }
-            string? predicted = null;
+            if (Enabled && continuation)
+            {
+                Mode = Answer.Forced;
+                Assert(Preview() == "9,0,0", "RF used the forced first candidate for all three hits");
+                Mode = Answer.Seedline;
+            }
             for (var i = 0; i < previews; i++)
             {
+                var attempts = Attempts;
+                var start = Hits.Count;
                 var current = Preview();
+                if (Enabled)
+                {
+                    choices = Hits.Skip(start).ToArray();
+                    Godot.GD.Print($"Targets {JsonSerializer.Serialize(choices)}");
+                    Assert(Attempts == attempts + 1 && choices.Length == (continuation ? 4 : 3) &&
+                        choices.All(h => h.Attempt == Attempts), "one fresh provider serves the entire prediction");
+                    Assert(choices.Take(3).All(h => h.Source == card.Id.Entry) && (!continuation || choices[3].Source == shield.Id.Entry),
+                        "each decision identifies its immediate source");
+                    if (lethal)
+                        Assert(choices.Select(h => h.Candidates).SequenceEqual([3, 2, 1]) &&
+                            choices.Select(h => h.Position).SequenceEqual([pos + 1, pos + 2, pos + 2]),
+                            "dead targets disappear and a forced singleton leaves the position unchanged");
+                }
                 if (predicted != null) Assert(predicted == current, "reopening the card gives the same forecast");
                 predicted = current;
                 Godot.GD.Print($"{seed} Sword Boomerang preview {current}");
@@ -179,9 +314,24 @@ public static partial class Checks
             }
         }
         var act = new PlayCardAction(card, null);
+        var history = CombatManager.Instance.History.Entries.Count();
         await ((Task)AccessTools.Method(typeof(PlayCardAction), "ExecuteAction").Invoke(act, null)!).WaitAsync(TimeSpan.FromSeconds(15));
         var actual = string.Join(",", enemies.Select((e, i) => before[i] - e.CurrentHp));
-        Assert(scope.Random.Position(damage) == pos + 3, $"{seed} real play spends three target decisions, HP loss {actual}");
+        Assert(scope.Random.Position(damage) == pos + (lethal ? 2 : 3), $"{seed} real play spends only non-forced decisions, HP loss {actual}");
+        if (Enabled && previews > 0)
+        {
+            Assert(predicted == actual, $"{seed} forecast matches HP loss by enemy");
+            if (continuation)
+            {
+                var afterCard = enemies.Select(e => e.CurrentHp).ToArray();
+                await shield.AfterSideTurnEnd(new ThrowingPlayerChoiceContext(), CombatSide.Player, [player.Creature]);
+                Assert(turnEnd == string.Join(",", enemies.Select((e, i) => afterCard[i] - e.CurrentHp)),
+                    $"turn-end projection matches shield HP loss by enemy {turnEnd}");
+            }
+            var hits = CombatManager.Instance.History.Entries.Skip(history).OfType<DamageReceivedEntry>();
+            Assert(choices.Select(h => h.Target).SequenceEqual(hits.Select(h => h.Receiver.CombatId)),
+                continuation ? "Parrying Shield continues the same target sequence" : "target order matches actual hits");
+        }
         RunManager.Instance.CleanUp();
         return actual;
     }

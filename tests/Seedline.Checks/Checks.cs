@@ -31,6 +31,10 @@ public static partial class Checks
         if (System.Environment.GetEnvironmentVariable("SEEDLINE_CHECK_ROOT") is not { } root ||
             !Path.GetFullPath(OS.GetUserDataDir()).StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Checks require an isolated user-data directory.");
+#if FORESEER
+        if (System.Environment.GetEnvironmentVariable("SEEDLINE_FORESEER_BASELINE") != "1")
+            ForeseerProviders.Register();
+#endif
         _ = Run(root);
     }
 
