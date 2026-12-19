@@ -2,6 +2,10 @@
 
 [Comparison recording](history-recording.md) began in 0.1.10. Show available observations only; never use missing data to establish a match. Eligibility does not imply [gameplay alignment](../design/DESIGN.md#scope).
 
+## Reading comparison highlights
+
+In run history, gold marks the left run and blue marks the right. A white outline marks a shared room or choice. Controls that affect both runs use neutral gray highlights. The active decision tab stays underlined even when another tab brightens to show a matching visit.
+
 ## Reporting a difference
 
 Select a floor or pin the rooms you want to compare, then choose **Export diagnostics** in the comparison header. The ZIP contains a screenshot, both displayed histories in left/right order, the selected and pinned floors for each side, and available decision records for those runs. You can also export without selecting a floor. A missing trace does not mean a check failed. Older records may have expired.
@@ -38,11 +42,15 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 
 ## Decisions and rewards
 
-Click the branching arrows beside the HP heart to switch between the inventories and the decision list. Scroll the list under the route. Click the arrows again to return to your previous inventory. Each view keeps its own scroll position.
+Click the branching arrows beside the HP heart to switch between inventories and decisions. The route stays visible above three tabs. Each tab and the inventory remember their own scroll positions.
 
-The list includes matching decisions by default. Click the funnel beside the arrows (**Differences only**) to hide checkmarked rows. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Click the funnel again to show all choices. Swapping runs keeps the filter.
+- **Cards** shows one offer per row across the page, including picks, skips and rerolls.
+- **Potions** shows uses and standalone discards on the left. Drops, grants and pickups appear on the right. When one potion replaces another, the discard stays with the pickup.
+- **Rooms & Rewards** shows rest sites and shops on the left, events, Ancients and other rewards on the right. A purchase stays with its shop and a payment stays with its event.
 
-Hover a row to highlight its rooms. Hover a map node to highlight all its rows in the list. A shared node highlights both runs’ visits. Gold marks the left run and blue marks the right. A white outline marks a shared node. Hover a floor number to inspect the room for that run, even on a shared node. Hover the heart to see HP above the list, or click a map node to open its entry inventories. You can still inspect and pin rooms while the list is open.
+Each row compares the two runs. Read the two columns independently. The funnel beside the arrows (**Differences only**) hides checkmarked rows across all tabs and resets scrolling to the top. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Incomplete histories and different end floors appear beside the tabs. Later opportunities without a counterpart aren’t listed individually.
+
+Hover a row to highlight its rooms. Hover a map node to highlight its rows and any other tabs with results for that visit under the current filter. A shared node highlights both runs’ visits. Hover a floor number to inspect the room for that run, even on a shared node. Hover the heart to see HP or click a map node to open its entry inventories. Switching tabs or returning to inventory keeps pinned rooms open.
 
 Every row in **Cards** shows **Skip**. Picked cards and selected skips have an amber outline for the left run, sky blue for the right or white for both. **Skip** and other actions use the same colors for their text. Unchosen options are dimmed. A check at the right edge means the whole choice matched on the same offer.
 
@@ -65,7 +73,6 @@ Hover a symbol at the right edge for its meaning.
 | Split arrow · Result | The outcome differed. Rest is the same choice even when the amounts healed differ. |
 | + Extra | Only one run had the opportunity. Gold identifies the left run and blue the right. |
 | ? Unknown | The record is incomplete or the match is ambiguous. An unclaimed reward alone doesn’t prove a deliberate skip. |
-| Flag · End | The runs ended on different floors. Later opportunities without a counterpart aren’t listed individually. |
 
 Card offers and rewards can pair across floors and acts. Rewards from the same sequence pair by draw. Finding the same relic at a chest in one run and an elite in the other can match. Matching gold rewards are hidden. Paired gold rewards still appear if the amount or collection differs, or if collection is unknown. Normal fights and elites count gold rewards separately. Chest gold pairs by chest number. Potion drop checks compare whether a potion dropped, even if the other run found that potion later.
 
@@ -98,11 +105,13 @@ The list omits matching automatic rewards and forced steps. Some event targets, 
 
 ## Room inspection
 
-Hover a route node for a preview. Hover a relic gained or lost in the room to highlight it in that run’s displayed inventory. Skipped relics and unbought stock do not highlight anything.
+Hover a route node for a preview. Over the inventory, the background is translucent when nothing is pinned. In Decisions or with a room pinned, all room panels are nearly opaque to keep the text readable.
+
+Hover a relic gained or lost in the room to highlight it in that run’s displayed inventory. Skipped relics and unbought stock do not highlight anything.
 
 Right-click to pin or unpin room details below the route. A shared node pins both rooms together unless one side is already pinned, in which case it fills the empty side. Use the pin or close button on either panel to change just that side. Pinning another room on the same side replaces it.
 
-With one room pinned, hover or click another node to preview it beside the pin. A shared node shows the other run's room. The preview stays available for inspection until you choose another room or change the pins. With both rooms pinned, hovering only highlights matches.
+With one room pinned, hover or click another node to preview it beside the pin. A shared node shows the other run's room. The preview closes when you select another room, change the pins, switch tabs or views, or change the filter. With both rooms pinned, hovering only highlights matches.
 
 Drag the panels to move them. Left-click still selects or clears the entry inventory. The live map keeps its usual hover behavior.
 

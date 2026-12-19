@@ -12,6 +12,7 @@ English is authoritative except Workshop pages (Chinese). Edit only authoritativ
 
 - [PLAN.md](PLAN.md) tracks upcoming work and priorities. Remove shipped items when preparing a release.
 - [Gameplay design](design/DESIGN.md) defines gameplay rules and their rationale.
+- Follow [UI design](docs/ui-design.md) for all UI work. Humans maintain this guide. Edit it only on explicit request and verify it stays under 150 words, including headings. Keep feature-specific rules in each feature’s documentation.
 - [Run comparison](docs/history-comparison.md) describes current comparison behavior. [History recording](docs/history-recording.md) defines the saved data and recording rules.
 - [README](README.md) covers setup and everyday use. [Workshop descriptions](workshop/descriptions/) cover public features, limitations and announced plans.
 - [Release notes](docs/releases/) summarize changes by version. Follow the [release workflow](docs/releasing.md) for translations and Workshop notes.
@@ -26,7 +27,6 @@ English is authoritative except Workshop pages (Chinese). Edit only authoritativ
 
 ## Implementation
 
-- Use only StS2's native hover tips throughout the mod. Never use Godot text tooltips or custom tooltip popups. Keep accessible names on icon buttons.
 - Fix only reachable issues within Seedline's documented scope (third-party limits stay out of scope); validate at input boundaries without repeating checks internally.
 - Keep save compatibility with Seedline 0.2.0+.
 - Regenerate each game reference in its own gitignored `sts2-decompiled/<version>-<commit>/` directory. Record the version, commit and DLL SHA-256 in `reference.json`. Never hand-edit generated code. Remove temporary comparison builds after use.

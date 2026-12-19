@@ -45,7 +45,9 @@ The [fixture selector](../../scripts/comparison-fixtures.ps1) maps scenarios to 
 
 Pass one name to `-Scenario`. For the HP chart, hover the heart beside Act 1 in `hp-trend`. In `reward-inspection`, hover the original and rerolled cards on floor 19.
 
-In `decisions`, click the branching arrows beside the heart. Hover the card offer on floors 35 and 27 to highlight fights in different acts. Use `decisions-branch` for the [Act 1 split](../inspection-histories/branch/) and `decisions-long` for Natural Drift. In `wide-hp`, expand the upper Act 2 elite’s HP history on floor 31. The room should stay under the pointer and the three act starts should line up.
+In `decisions`, click the branching arrows beside the heart. Hover the card offer on floors 35 and 27 to highlight fights in different acts. Switch tabs and try **Differences only**. Use `decisions-branch` for the [Act 1 split](../inspection-histories/branch/) and `decisions-long` for Natural Drift. Check empty tabs in `transform-ordinals`, different end floors in `potion-grants` and incomplete history in `build-warning`.
+
+In `wide-hp`, expand the upper Act 2 elite’s HP history on floor 31. The room should stay under the pointer and the three act starts should line up.
 
 | What to check | Scenarios |
 |---|---|

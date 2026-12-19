@@ -4,7 +4,7 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 ## Next
 
-- [ ] Add a [decision and reward list](docs/decision-comparison-plan.md) beside the HP trend. Compare all card offers and other recorded differences. Switch between the list and inventories while keeping the route visible. Hover a row to locate its rooms in both runs.
+- [ ] Compare [decisions and rewards](docs/decision-comparison-plan.md) beneath the route on **Cards**, **Potions** and **Rooms & Rewards** tabs. Hover a row to locate its rooms in both runs.
 - [ ] Review which same-room reward differences still need explanation once ordinals are visible. Explain causes supported by existing histories, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
 - [ ] Export individual runs and import them as read-only histories, separate from personal history and statistics. Support comparison and replay with the imported route on the live map.
 

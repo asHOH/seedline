@@ -13,6 +13,7 @@ using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using static Seedline.NoticeText;
 using Difference = Seedline.DecisionComparison.Difference;
+using Section = Seedline.DecisionComparison.Section;
 
 namespace Seedline;
 
@@ -34,35 +35,102 @@ internal sealed partial class RunComparisonScreen
         return key.Contains('.') ? ModelName(key) : Comparison(key);
     }
 
-    private readonly ScrollContainer decisionScroll = new()
+    private sealed record DecisionEntry(DecisionComparison.Line Line, PanelContainer Row, DecisionTargets Targets);
+
+    private sealed class DecisionPage(string id, string title, params Section[][] columns)
     {
-        Name = "DecisionScroll",
-        Visible = false,
-        SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
-    };
+        internal readonly Section[][] Columns = columns;
+        internal readonly List<DecisionEntry> Entries = [];
+        internal readonly Godot.Button Tab = Button(Comparison(title), "DecisionTab" + id);
+        internal readonly ScrollContainer Scroll = new()
+        {
+            Name = "DecisionScroll" + id,
+            Visible = false,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+    }
+
+    private readonly DecisionPage[] decisionPages =
+    [
+        new("Cards", "Cards", [Section.Cards]),
+        new("Potions", "Potions", [Section.PotionUse], [Section.PotionRewards]),
+        new("Rooms", "Rooms & Rewards", [Section.Campfires, Section.Shops], [Section.Events, Section.Rewards])
+    ];
+    private readonly HBoxContainer decisionHeader = Row(8);
+    private readonly HBoxContainer decisionNotices = Row(18);
+    private DecisionPage activePage = null!;
     private Godot.Button? decisionToggle;
     private Godot.Button? decisionFilter;
     private bool differencesOnly;
-    private Control? decisionRows;
-    private readonly List<(DecisionComparison.Line Line, PanelContainer Row)> decisionEntries = [];
-    private readonly List<PanelContainer> litDecisionRows = [];
+    private readonly HashSet<Control> litDecisions = [];
+
+    private void AddDecisionPages(VBoxContainer parent)
+    {
+        activePage = decisionPages[0];
+        decisionHeader.Name = "DecisionTabs";
+        decisionHeader.Hide();
+        parent.AddChild(decisionHeader);
+        foreach (var page in decisionPages)
+        {
+            var tab = page.Tab;
+            tab.ToggleMode = true;
+            tab.AddThemeColorOverride("font_color", Muted);
+            // Godot sizes the button from its normal style, including the text margins.
+            tab.AddThemeStyleboxOverride("normal", Panel(Colors.Transparent, Colors.Transparent, 0));
+            var selected = Panel(new Color("273849"), Neutral, 0);
+            selected.BorderWidthBottom = 3;
+            tab.AddThemeStyleboxOverride("pressed", selected);
+            tab.AddThemeStyleboxOverride("hover_pressed", selected);
+            tab.Pressed += () =>
+            {
+                tab.ReleaseFocus();
+                tab.SetPressedNoSignal(true);
+                if (activePage == page) return;
+                ClearRoomDetails();
+                ClearPreview();
+                ResetHighlights();
+                activePage.Tab.SetPressedNoSignal(false);
+                activePage.Scroll.Hide();
+                activePage = page;
+                page.Scroll.Show();
+            };
+            decisionHeader.AddChild(tab);
+            parent.AddChild(page.Scroll);
+            page.Scroll.ItemRectChanged += PlacePins;
+        }
+        activePage.Tab.SetPressedNoSignal(true);
+        decisionHeader.AddChild(DecisionRule());
+        decisionNotices.Name = "DecisionNotices";
+        decisionHeader.AddChild(decisionNotices);
+    }
+
+    private static ColorRect DecisionRule() => new()
+    {
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+        Color = new Color("354352"),
+        CustomMinimumSize = new(0, 1),
+        SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
+    };
 
     private void HighlightDecisions(MapNode[] visits)
     {
-        if (!decisionScroll.Visible) return;
-        foreach (var (line, row) in decisionEntries)
-            if (visits.Any(m => m.Floor == (m.Side == 0 ? line.LeftFloor : line.RightFloor)))
-            {
-                row.SelfModulate = new Color(2, 2, 2);
-                litDecisionRows.Add(row);
-            }
+        if (!decisionHeader.Visible) return;
+        foreach (var page in decisionPages)
+        foreach (var (line, row, _) in page.Entries)
+        {
+            if (!visits.Any(m => m.Floor == (m.Side == 0 ? line.LeftFloor : line.RightFloor))) continue;
+            Control target = page == activePage ? row : page.Tab;
+            target.SelfModulate = new Color(2, 2, 2);
+            litDecisions.Add(target);
+        }
     }
 
     private void ClearDecisionHighlights()
     {
-        foreach (var row in litDecisionRows) row.SelfModulate = Colors.White;
-        litDecisionRows.Clear();
+        foreach (var control in litDecisions) control.SelfModulate = Colors.White;
+        litDecisions.Clear();
     }
 
     private void ResetDecisions()
@@ -74,17 +142,18 @@ internal sealed partial class RunComparisonScreen
 
     private void ClearDecisionRows()
     {
-        if (decisionRows == null) return;
         ClearDecisionHighlights();
-        decisionEntries.Clear();
-        decisionScroll.RemoveChild(decisionRows);
-        decisionRows.QueueFree();
-        decisionRows = null;
-        decisionScroll.ScrollVertical = 0;
+        ClearChildren(decisionNotices);
+        foreach (var page in decisionPages)
+        {
+            ClearChildren(page.Scroll);
+            page.Entries.Clear();
+            page.Scroll.ScrollVertical = 0;
+        }
     }
 
     private void UpdateSelectionVisibility() =>
-        selectionFrame.Modulate = showingHp || decisionScroll.Visible ? Colors.Transparent : Colors.White;
+        selectionFrame.Modulate = showingHp || decisionHeader.Visible ? Colors.Transparent : Colors.White;
 
     private void SetDecisionView(bool show)
     {
@@ -92,13 +161,14 @@ internal sealed partial class RunComparisonScreen
         decisionToggle?.SetPressedNoSignal(show);
         if (decisionFilter != null) decisionFilter.Visible = show;
         scroll.Visible = !show;
-        decisionScroll.Visible = show;
+        decisionHeader.Visible = activePage.Scroll.Visible = show;
         UpdateSelectionVisibility();
+        PlacePins();
     }
 
     private Godot.Button DecisionButton(Control canvas, string name, string label, Texture2D icon)
     {
-        var button = Button("", name, Neutral);
+        var button = Button("", name);
         button.ToggleMode = true;
         button.AccessibilityName = Comparison(label);
         button.Icon = icon;
@@ -156,17 +226,22 @@ internal sealed partial class RunComparisonScreen
         var filter = DecisionButton(canvas, "DecisionFilter", "Differences only",
             SvgIcon("<path d='M3 6h26L19 17v8l-6 3V17Z'/>", Neutral));
         filter.SetPressedNoSignal(differencesOnly);
-        filter.Visible = decisionScroll.Visible;
+        filter.Visible = decisionHeader.Visible;
         decisionFilter = filter;
         DecisionComparison.Line[]? lines = null;
         void Open()
         {
-            if (decisionRows == null)
+            if (activePage.Scroll.GetChildCount() == 0)
             {
                 lines ??= new DecisionComparison(DecisionName).Compare(a.Json, b.Json, runPair, columns);
-                var visible = differencesOnly ? lines.Where(l => l.Difference != Difference.Match).ToArray() : lines;
-                decisionRows = DecisionRows(visible, a, b);
-                decisionScroll.AddChild(decisionRows);
+                var sections = lines.ToLookup(line => line.Section);
+                foreach (var notice in sections[Section.Coverage])
+                {
+                    if (notice.Left.Length > 0) decisionNotices.AddChild(Text($"{notice.Left} {notice.LeftFloor}".TrimEnd(), 20, Gold));
+                    if (notice.Right.Length > 0) decisionNotices.AddChild(Text($"{notice.Right} {notice.RightFloor}".TrimEnd(), 20, Blue));
+                }
+                foreach (var page in decisionPages)
+                    page.Scroll.AddChild(DecisionRows(page, sections, a, b));
             }
             SetDecisionView(true);
         }
@@ -175,6 +250,7 @@ internal sealed partial class RunComparisonScreen
             differencesOnly = !differencesOnly;
             filter.SetPressedNoSignal(differencesOnly);
             ClearRoomDetails();
+            ClearPreview();
             ResetHighlights();
             ClearDecisionRows();
             Open();
@@ -183,11 +259,12 @@ internal sealed partial class RunComparisonScreen
         {
             autoPair = false;
             ClearRoomDetails();
+            ClearPreview();
             ResetHighlights();
-            if (decisionScroll.Visible) SetDecisionView(false);
+            if (decisionHeader.Visible) SetDecisionView(false);
             else Open();
         };
-        if (decisionScroll.Visible) Open();
+        if (decisionHeader.Visible) Open();
         return [button, filter];
     }
 
@@ -209,88 +286,90 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private Control DecisionRows(DecisionComparison.Line[] lines, SavedRun a, SavedRun b)
+    private static HBoxContainer DecisionHeading(Section section)
+    {
+        var heading = Row(14);
+        heading.MouseFilter = Control.MouseFilterEnum.Ignore;
+        heading.CustomMinimumSize = new(0, 42);
+        var caption = section switch
+        {
+            Section.PotionUse => "Usage & discards",
+            Section.PotionRewards => "Drops & pickups",
+            Section.Events => "Events & Ancients",
+            Section.Rewards => "Other rewards",
+            Section.Campfires => "Rest sites",
+            _ => "Shops"
+        };
+        var title = Text(Comparison(caption), 23, new Color("ece6d9"));
+        heading.AddChild(title);
+        var (point, room) = section switch
+        {
+            Section.Campfires => (MapPointType.RestSite, RoomType.RestSite),
+            Section.Shops => (MapPointType.Shop, RoomType.Shop),
+            Section.Events => (MapPointType.Unknown, RoomType.Event),
+            _ => (MapPointType.Unassigned, RoomType.Map)
+        };
+        if (ImageHelper.GetRoomIconPath(point, room, null) is { } path)
+        {
+            var icon = RoomIcon(GD.Load<Texture2D>(path), title.Text, 28);
+            icon.Name = "DecisionSectionIcon";
+            icon.MouseFilter = Control.MouseFilterEnum.Ignore;
+            icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            heading.AddChild(icon);
+        }
+        heading.AddChild(DecisionRule());
+        return heading;
+    }
+
+    private Control DecisionRows(DecisionPage page, ILookup<Section, DecisionComparison.Line> sections, SavedRun a, SavedRun b)
     {
         var content = Row(32);
         content.Name = "DecisionRows";
         content.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        if (lines.Length == 0)
+        var leftFloors = a.Room.MapPointHistory.SelectMany(act => act).ToArray();
+        var rightFloors = b.Room.MapPointHistory.SelectMany(act => act).ToArray();
+        foreach (var column in page.Columns)
         {
-            content.AddChild(Text(Comparison("No recorded differences"), 24, Muted));
+            var lane = Column(0);
+            lane.MouseFilter = Control.MouseFilterEnum.Ignore;
+            lane.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            content.AddChild(lane);
+            foreach (var section in column)
+            {
+                var first = true;
+                foreach (var line in sections[section])
+                {
+                    if (differencesOnly && line.Difference == Difference.Match) continue;
+                    if (first && section != Section.Cards) lane.AddChild(DecisionHeading(section));
+                    first = false;
+                    var target = new DecisionTargets(a, b, line);
+                    var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target);
+                    lane.AddChild(row);
+                    page.Entries.Add(new(line, row, target));
+                }
+            }
+        }
+        if (page.Entries.Count == 0)
+        {
+            var filtered = page.Columns.SelectMany(c => c).Any(sections.Contains);
+            content.GetChild(0).AddChild(Text(Comparison(filtered ? "No recorded differences" : "Nothing to compare"), 24, Muted));
             return content;
         }
 
-        // Give the complete card list its own lane when the columns are comparable.
-        int cards = lines.Count(l => l.Section == DecisionComparison.Section.Cards);
-        var split = Enumerable.Range(1, lines.Length - 1).DefaultIfEmpty(lines.Length)
-            .MinBy(i => Math.Abs(lines.Length - 2 * i) +
-                (i < lines.Length && lines[i - 1].Section == lines[i].Section ? 6 : 0));
-        if (cards * 3 >= lines.Length && cards * 3 <= lines.Length * 2) split = cards;
-        var lane = Column(0);
-        var leftFloors = a.Room.MapPointHistory.SelectMany(act => act).ToArray();
-        var rightFloors = b.Room.MapPointHistory.SelectMany(act => act).ToArray();
-        var rows = new PanelContainer[lines.Length];
-        var targets = new DecisionTargets[lines.Length];
-        for (int i = 0; i < lines.Length; i++)
-        {
-            if (i == 0 || i == split)
-            {
-                if (i > 0) lane = Column(0);
-                lane.MouseFilter = Control.MouseFilterEnum.Ignore;
-                lane.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-                content.AddChild(lane);
-            }
-            if (i == 0 || i == split || lines[i - 1].Section != lines[i].Section)
-            {
-                var heading = Row(14);
-                heading.MouseFilter = Control.MouseFilterEnum.Ignore;
-                heading.CustomMinimumSize = new(0, 42);
-                var title = Text(Comparison(lines[i].Section.ToString()), 23, new Color("ece6d9"));
-                heading.AddChild(title);
-                var (point, room) = lines[i].Section switch
-                {
-                    DecisionComparison.Section.Campfires => (MapPointType.RestSite, RoomType.RestSite),
-                    DecisionComparison.Section.Shops => (MapPointType.Shop, RoomType.Shop),
-                    DecisionComparison.Section.Events => (MapPointType.Unknown, RoomType.Event),
-                    _ => (MapPointType.Unassigned, RoomType.Map)
-                };
-                if (ImageHelper.GetRoomIconPath(point, room, null) is { } path)
-                {
-                    var icon = RoomIcon(GD.Load<Texture2D>(path), title.Text, 28);
-                    icon.Name = "DecisionSectionIcon";
-                    icon.MouseFilter = Control.MouseFilterEnum.Ignore;
-                    icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-                    heading.AddChild(icon);
-                }
-                heading.AddChild(new ColorRect
-                {
-                    MouseFilter = Control.MouseFilterEnum.Ignore,
-                    Color = new Color("354352"),
-                    CustomMinimumSize = new(0, 1),
-                    SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                    SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
-                });
-                lane.AddChild(heading);
-            }
-            targets[i] = new(a, b, lines[i]);
-            rows[i] = DecisionRow(lines[i], i, leftFloors, rightFloors, targets[i]);
-            decisionEntries.Add((lines[i], rows[i]));
-            lane.AddChild(rows[i]);
-        }
         // Scrolling moves rows under a stationary pointer. Let the list own the hover
         // so the highlighted visit always follows the visible row, even between mouse events.
-        int active = -1;
+        DecisionEntry? active = null;
         Control? activeMark = null;
-        void HighlightRow(int index)
+        void HighlightRow(DecisionEntry? entry)
         {
-            if (index == active) return;
-            if (active >= 0) rows[active].SelfModulate = Colors.White;
+            if (entry == active) return;
+            if (active != null) active.Row.SelfModulate = Colors.White;
             ResetHighlights();
-            active = index;
-            activeMark = index < 0 ? null : rows[index].FindChild("DecisionMark", true, false) as Control;
-            if (index < 0) return;
-            var line = lines[index];
-            rows[index].SelfModulate = new Color(2, 2, 2);
+            active = entry;
+            activeMark = entry?.Row.FindChild("DecisionMark", true, false) as Control;
+            if (entry == null) return;
+            var line = entry.Line;
+            entry.Row.SelfModulate = new Color(2, 2, 2);
             HighlightNodes(maps.Where(m => m.Floor == (m.Side == 0 ? line.LeftFloor : line.RightFloor)));
         }
         Control? hovered = null;
@@ -299,14 +378,14 @@ internal sealed partial class RunComparisonScreen
             if (owner == hovered) return;
             if (hovered != null) NHoverTipSet.Remove(hovered);
             hovered = owner;
-            if (owner == null) return;
-            var row = rows[active].GetGlobalRect();
+            if (owner == null || active == null) return;
+            var row = active.Row.GetGlobalRect();
             if (target is { Tip: null })
             {
                 // Passing a CardHoverTip to Init also discovers the card on the active profile.
                 // Use the native card container with the same read-only miniature as a room.
                 if (NHoverTipSet.CreateAndShow(owner, Array.Empty<IHoverTip>()) is not { } preview) return;
-                var face = MiniCard(targets[active].ReadCard(target.State, target.Left), targets[active].Run(target.Left).InventoryOwner);
+                var face = MiniCard(active.Targets.ReadCard(target.State, target.Left), active.Targets.Run(target.Left).InventoryOwner);
                 face.Size = face.CustomMinimumSize;
                 preview.GetNode<NHoverTipCardContainer>("cardHoverTipContainer").AddChild(face);
                 var bounds = owner.GetViewportRect();
@@ -318,7 +397,7 @@ internal sealed partial class RunComparisonScreen
                 return;
             }
             var tip = target?.Tip?.Invoke() ?? new HoverTip(TipTitle([owner.AccessibilityName]),
-                Comparison(DecisionSymbols[lines[active].Difference].Meaning));
+                Comparison(DecisionSymbols[active.Line.Difference].Meaning));
             if (NHoverTipSet.CreateAndShow(owner, tip) is not { } set) return;
             // Stay beside the hovered item or symbol without covering either choice in its row.
             var height = set.GetNode<VFlowContainer>("textHoverTipContainer").Size.Y;
@@ -332,13 +411,13 @@ internal sealed partial class RunComparisonScreen
         void Locate()
         {
             var mouse = content.GetGlobalMousePosition();
-            HighlightRow(Array.FindIndex(rows, r => r.GetGlobalRect().HasPoint(mouse)));
-            var target = active < 0 ? null : targets[active].Cells.Find(t => t.Owner.GetGlobalRect().HasPoint(mouse));
+            HighlightRow(page.Entries.Find(entry => entry.Row.GetGlobalRect().HasPoint(mouse)));
+            var target = active?.Targets.Cells.Find(t => t.Owner.GetGlobalRect().HasPoint(mouse));
             var tip = target?.Owner ?? (activeMark != null && activeMark.GetGlobalRect().HasPoint(mouse) ? activeMark : null);
-            var floor = active < 0 ? default : targets[active].Floors.Find(f => f.Owner.GetGlobalRect().HasPoint(mouse));
+            var floor = active == null ? default : active.Targets.Floors.Find(f => f.Owner.GetGlobalRect().HasPoint(mouse));
             if (floor.Owner != floorOwner)
             {
-                if (floorOwner != null) LeaveRoomDetails(floorOwner, decisionScroll);
+                if (floorOwner != null) LeaveRoomDetails(floorOwner, page.Scroll);
                 floorOwner = floor.Owner;
                 if (floorOwner != null && maps.Find(m => m.Side == floor.Side && m.Floor == floor.Floor) is { } node)
                     QueueRoomDetails(floorOwner, [node.Visit], fromList: true);
@@ -350,10 +429,10 @@ internal sealed partial class RunComparisonScreen
         content.GuiInput += input => { if (input is InputEventMouseMotion) Locate(); };
         content.MouseExited += () =>
         {
-            if (floorOwner != null) LeaveRoomDetails(floorOwner, decisionScroll);
+            if (floorOwner != null) LeaveRoomDetails(floorOwner, page.Scroll);
             floorOwner = null;
             ShowTip(null);
-            HighlightRow(-1);
+            HighlightRow(null);
         };
         content.ItemRectChanged += () =>
         {
@@ -385,7 +464,7 @@ internal sealed partial class RunComparisonScreen
             side.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             cells.AddChild(side);
             DecisionFloor(side, floor, detail, floors, left, targets,
-                line.Section is DecisionComparison.Section.Rewards or DecisionComparison.Section.Potions);
+                line.Section == Section.Rewards || DecisionComparison.IsPotion(line.Section));
             var text = Column(0);
             text.MouseFilter = Control.MouseFilterEnum.Ignore;
             text.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -393,7 +472,7 @@ internal sealed partial class RunComparisonScreen
             side.AddChild(text);
             Label Item(string label)
             {
-                var missedDrop = line.Section == DecisionComparison.Section.Potions && label == Comparison("No drop");
+                var missedDrop = line.Section == Section.PotionRewards && label == Comparison("No drop");
                 var quiet = missedDrop || label.Length == 0 || label == "—" || label == Comparison("None") || label == Comparison("Unknown");
                 var item = Text(label.Length == 0 ? "—" : label, missedDrop ? potionVerbSize : 20, quiet ? Muted : tint);
                 item.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

@@ -6,7 +6,8 @@ namespace Seedline;
 // A read-only comparison of opportunities. Room agreement and route highlighting have different units.
 internal sealed partial class DecisionComparison(Func<string, string> name)
 {
-    internal enum Section { Cards, Campfires, Events, Shops, Rewards, Potions, Coverage }
+    internal enum Section { Cards, Campfires, Events, Shops, Rewards, PotionUse, PotionRewards, Coverage }
+    internal static bool IsPotion(Section section) => section is Section.PotionUse or Section.PotionRewards;
     internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown, End }
     internal sealed record CardOption(string Id, string Key, string Text, bool Picked, JsonNode[]? Faces = null)
     {
@@ -178,7 +179,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 
     private static Detail Details(Observation row, string text, Value[]? extraOptions = null, Value[]? order = null, Value[]? shown = null)
     {
-        if (row.Section == Section.Potions)
+        if (IsPotion(row.Section))
         {
             if (row.Potions != null) return new(row.Room, Potions: row.Potions);
             if (row.Subject == null || text == "—") return new(row.Room);
@@ -231,8 +232,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private string Describe(Observation row)
     {
         var text = Join(row.Actions);
-        if (text.Length == 0) text = row.Section == Section.Potions && !row.Unknown ? "—" : name(row.Unknown ? "Unknown" : "None");
-        return row.Subject == null || row.Section == Section.Potions ? text : $"{row.Subject} · {text}";
+        if (text.Length == 0) text = IsPotion(row.Section) && !row.Unknown ? "—" : name(row.Unknown ? "Unknown" : "None");
+        return row.Subject == null || IsPotion(row.Section) ? text : $"{row.Subject} · {text}";
     }
 
     private void ComparePair(List<Line> rows, Observation a, Observation b)
@@ -300,7 +301,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             var kind = resultOnly ? Difference.Result : shared ? Difference.Partial : Difference.Choice;
             if (a.Section == Section.Shops) Delta(kind, x, y);
             else Add(kind, Describe(a), Describe(b));
-            if (a.Section is Section.Campfires or Section.Potions) return;
+            if (a.Section == Section.Campfires || IsPotion(a.Section)) return;
         }
         var (u, v) = Changes(a.Results ?? [], b.Results ?? []);
         if (u.Length + v.Length > 0) Delta(Difference.Result, u, v);

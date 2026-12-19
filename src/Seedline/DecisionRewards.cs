@@ -32,7 +32,7 @@ internal sealed partial class DecisionComparison
                 var dropped = (bool)check[2]!;
                 var potion = offer == null ? Label(dropped ? "Unknown" : "No drop") : Item(offer["items"]![0]!["value"]!);
                 // A check decides whether a potion drops. A different check can consume the same draw.
-                yield return new(Section.Potions, key, floor, [], Results: [new(dropped ? "drop" : "miss", potion.Text, Faces: potion.Faces)],
+                yield return new(Section.PotionRewards, key, floor, [], Results: [new(dropped ? "drop" : "miss", potion.Text, Faces: potion.Faces)],
                     Subject: dropped ? name("Drop") : null, PairedOnly: true, Room: (int)check[0]![2]!);
             }
 
@@ -57,13 +57,13 @@ internal sealed partial class DecisionComparison
                     if (!outside.Remove((string)id!)) totals.Add((string)id!);
             }
             var totalsOnlyHere = totalsOnly.Contains(visit.Source);
-            yield return new(Section.Potions, $"uses/{source}", floor,
+            yield return new(Section.PotionUse, $"uses/{source}", floor,
                 totals.Select((id, i) => Label(id) with { Id = $"{i}/{id}" }).ToArray(), Subject: name("Used"), PairedOnly: true,
                 Room: !totalsOnlyHere && battles.Count == 1 && outside.Count == 0 ? fightRoom : 0);
             var discards = (visit.Stats["potion_discarded"] as JsonArray ?? []).Select(id => (string)id!).ToList();
             // Events can charge a potion through the same discard command.
             if (potions.Length == 0 && visit.Type != "event")
-                yield return new(Section.Potions, $"discard/{source}", floor, discards.Select(Label).ToArray(),
+                yield return new(Section.PotionUse, $"discard/{source}", floor, discards.Select(Label).ToArray(),
                     Subject: name("Discarded"), PairedOnly: true);
             if (potions.Length > 0)
             {
@@ -74,7 +74,7 @@ internal sealed partial class DecisionComparison
                 if (potions.Any(p => (int)p["at"]![2]! != room)) room = 0;
                 var fixedOffers = potions.Where(p => Draw(p) == null).Select(p => Item(p["items"]![0]!["value"]!)).ToArray();
                 if (drops.Length == 0 && fixedOffers.Length > 0)
-                    yield return new(Section.Potions, $"offers/{visit.Source}", floor, [], Results: fixedOffers, PairedOnly: true,
+                    yield return new(Section.PotionRewards, $"offers/{visit.Source}", floor, [], Results: fixedOffers, PairedOnly: true,
                         Subject: name("Offered"), Room: room);
                 var unknown = before == null || after == null || battles.Count > 1 ||
                     potions.Any(p => (string?)p["state"] != "closed") || visit.Offers.Any(RunComparisonOffer.IsStock);
@@ -85,18 +85,18 @@ internal sealed partial class DecisionComparison
                 var uncertainUses = totalsOnlyHere && totals.Count > 0;
                 var belt = Pickup(visit, potions, before, after, totalsOnlyHere ? [] : outside,
                     visit.Type == "event" || uncertainUses ? [] : discards, steps);
-                yield return new(Section.Potions, $"retain/{phase}", floor, belt.Delta, menu,
+                yield return new(Section.PotionRewards, $"retain/{phase}", floor, belt.Delta, menu,
                     Unknown: unknown, Subject: name("Change"), PairedOnly: true, ResultOnly: uncertainUses,
                     Room: room, Potions: belt.Actions, PickupResolved: belt.Claim != null);
                 if (!unknown)
                 {
                     Value[] capacity = before!.Count == after!.Count ? [] : [new($"capacity/{after.Count}", $"×{after.Count}")];
-                    yield return new(Section.Potions, $"retain/capacity/{phase}", floor, [], menu, capacity,
+                    yield return new(Section.PotionRewards, $"retain/capacity/{phase}", floor, [], menu, capacity,
                         Subject: name("Capacity"), PairedOnly: true, Room: room);
                     // A single free draw can move between fights. Compare only whether it was kept.
                     if (potions is [var single] && Draw(single) is { } pickup && links.UniqueDraw(single["items"]![0]!.AsObject()) &&
                         belt.Claim is { } claim)
-                        yield return new(Section.Potions, $"pickup/{pickup}/{menu[0].Id}", floor,
+                        yield return new(Section.PotionRewards, $"pickup/{pickup}/{menu[0].Id}", floor,
                             [new(claim == "Gained" ? "take" : "pass", menu[0].Text, Faces: menu[0].Faces)], Subject: name(claim), PairedOnly: true,
                             Room: room, PickupPhase: phase);
                 }
@@ -123,7 +123,7 @@ internal sealed partial class DecisionComparison
                         yield return claim with { ResultOnly = kind == "grant", Unknown = ambiguous || claim.Unknown };
                         continue;
                     }
-                    var section = (string?)item["type"] == "potion" ? Section.Potions : Section.Rewards;
+                    var section = (string?)item["type"] == "potion" ? Section.PotionRewards : Section.Rewards;
                     if (section == Section.Rewards && links.Item(item.AsObject()) == null)
                     {
                         if (kind == "transform") gains.Add(Transformation(item));
@@ -131,7 +131,7 @@ internal sealed partial class DecisionComparison
                         continue;
                     }
                     yield return new(section, key, floor, [], Results: [result], Unknown: ambiguous, PairedOnly: !ambiguous,
-                        Room: (int)offer["at"]![2]!, Subject: section == Section.Potions ? name(kind == "grant" ? "Gained" : "Offered") : null);
+                        Room: (int)offer["at"]![2]!, Subject: section == Section.PotionRewards ? name(kind == "grant" ? "Gained" : "Offered") : null);
                     if (kind == "transform")
                     {
                         // A transformation target belongs to its source, even when a direct grant
@@ -193,7 +193,7 @@ internal sealed partial class DecisionComparison
                         gains.Add(new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces, Prefix: "−", Suffix: removed.Suffix));
                     }
             }
-            yield return new(Section.Potions, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
+            yield return new(Section.PotionRewards, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
                 Subject: name("Gained"), PairedOnly: true);
             yield return new(Section.Rewards, "effects/" + source, floor, [], Results: gains.ToArray(), PairedOnly: true);
         }

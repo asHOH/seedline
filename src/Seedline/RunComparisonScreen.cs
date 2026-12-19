@@ -146,7 +146,7 @@ internal sealed partial class RunComparisonScreen
     private const int SingleRun = -1;
     private static string SingleRunLabel => Comparison("Single run");
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
-    private readonly Godot.Button swap = Button("", "SwapRuns", Neutral);
+    private readonly Godot.Button swap = Button("", "SwapRuns");
     private readonly Godot.Button export = Button(NoticeText.Get("ExportDiagnostics"), "ExportComparison");
     private readonly List<MapNode> maps = [];
     private readonly List<ItemNode> items = [];
@@ -259,21 +259,27 @@ internal sealed partial class RunComparisonScreen
         page.AddChild(routeCenter);
         routeCenter.AddChild(routes);
         page.AddChild(scroll);
-        page.AddChild(decisionScroll);
+        AddDecisionPages(page);
         scroll.GetVScrollBar().ValueChanged += _ => autoPair = false;
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
         var close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
         close.Name = "CloseComparison";
         close.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft, Control.LayoutPresetMode.KeepSize);
-        routeCenter.CustomMinimumSize = new(0, close.Size.Y);
         root.AddChild(close);
         close.Released += _ => Close();
         close.Enable();
-        // Native Back targets the bottom of its window. Keep it at Act 2 height instead.
+        // Keep Back stationary at Act 2 height. Short routes must still clear it before the tabs.
         close.Get("_moveTween").As<Tween>().Kill();
         var window = root.GetWindow();
-        void PlaceBack() => close.Position = new(-40, window.GetVisibleRect().Size.Y * .24f - close.Size.Y / 2);
+        void ReserveBackSpace() => routeCenter.CustomMinimumSize = new(0,
+            Math.Max(close.Size.Y, close.GetGlobalRect().End.Y - routeCenter.GlobalPosition.Y));
+        void PlaceBack()
+        {
+            close.Position = new(-40, window.GetVisibleRect().Size.Y * .24f - close.Size.Y / 2);
+            ReserveBackSpace();
+        }
+        routeCenter.ItemRectChanged += ReserveBackSpace;
         window.SizeChanged += PlaceBack;
         PlaceBack();
         root.TreeExiting += () =>
@@ -796,7 +802,7 @@ internal sealed partial class RunComparisonScreen
                 }
                 var col = columns[slot];
                 var room = new SelectedRoom(act, slot, col.A is int x ? Floor(a, x) : null, col.B is int y ? Floor(b!, y) : null);
-                selectedRoom = !decisionScroll.Visible && selectedRoom == room ? null : room;
+                selectedRoom = !decisionHeader.Visible && selectedRoom == room ? null : room;
                 SetDecisionView(false);
                 PlaceFrame();
                 RenderInventory(a, b);
@@ -1015,16 +1021,21 @@ internal sealed partial class RunComparisonScreen
         var height = root.GetViewportRect().Size.Y;
         var bounds = owner.GetGlobalRect();
         var above = fromList && bounds.Position.Y > height - bounds.End.Y;
+        float? tabsTop = !fromList && decisionHeader.Visible ? decisionHeader.GlobalPosition.Y : null;
         var maxHeight = height * RoomHeightFraction;
-        if (fromList)
+        if (fromList || tabsTop.HasValue)
         {
             // RoomPanel limits the contents, leaving the frame, viewport margin and hover gap outside.
-            var space = above ? bounds.Position.Y : height - bounds.End.Y;
-            maxHeight = Math.Min(maxHeight, space - RoomFrameTop - RoomFrameBottom - 12 - 4);
+            var space = tabsTop ?? (above ? bounds.Position.Y : height - bounds.End.Y);
+            maxHeight = Math.Min(maxHeight, space - RoomFrameTop - RoomFrameBottom - RoomDetailsBox.ViewportMargin - RoomDetailsBox.HoverGap);
         }
         foreach (var visit in visits)
-            AddInspectionPanel(tip, visit, maxHeight, false, fromList);
-        void Place() => tip.Place(owner.GetGlobalRect(), besideOwner, above);
+            AddInspectionPanel(tip, visit, maxHeight, false);
+        void Place()
+        {
+            if (tabsTop is { } top) tip.PlaceAboveTabs(owner.GetGlobalRect(), top, litNodes);
+            else tip.Place(owner.GetGlobalRect(), besideOwner, above);
+        }
         tip.Resized += Place;
         Place();
     }
@@ -1429,7 +1440,7 @@ internal sealed partial class RunComparisonScreen
     internal static Godot.Button Button(string text, string name, Color? accent = null)
     {
         var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
-        StyleButton(button, accent ?? Gold);
+        StyleButton(button, accent ?? Neutral);
         return button;
     }
 

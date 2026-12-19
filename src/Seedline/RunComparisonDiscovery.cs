@@ -161,7 +161,7 @@ internal sealed partial class RunComparisonScreen
                 {
                     if (showMore == null)
                     {
-                        showMore = Button(Comparison("Show more"), "ShowMore");
+                        showMore = Button(Comparison("Show more"), "ShowMore", Gold);
                         left.Rows.AddChild(showMore);
                         showMore.Pressed += () =>
                         {
