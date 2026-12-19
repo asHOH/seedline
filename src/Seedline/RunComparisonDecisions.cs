@@ -304,6 +304,7 @@ internal sealed partial class RunComparisonScreen
     internal sealed class DecisionTargets(SavedRun a, SavedRun b, DecisionComparison.Line line)
     {
         internal List<DecisionTarget> Cells { get; } = [];
+        internal Dictionary<Control, Difference> Marks { get; } = [];
         internal List<(Control Owner, int Side, int Floor)> Floors { get; } = [];
         internal List<DropBand> DropBands { get; } = [];
         internal bool Contains(int side, int floor) => Floors.Any(f => f.Side == side && f.Floor == floor);
@@ -395,7 +396,6 @@ internal sealed partial class RunComparisonScreen
         // so the highlighted visit always follows the visible row, even between mouse events.
         DecisionEntry? active = null;
         DropBand? highlighted = null;
-        Control? activeMark = null;
         void HighlightRow(DecisionEntry? entry, Vector2 mouse = default)
         {
             var band = entry?.Targets.DropBands.Find(b => b.Shape.Length > 0 &&
@@ -404,7 +404,6 @@ internal sealed partial class RunComparisonScreen
             ResetHighlights();
             active = entry;
             highlighted = band;
-            activeMark = entry?.Row.FindChild("DecisionMark", true, false) as Control;
             if (entry == null || band is { Left: null, Right: null }) return;
             LightDecision(band?.Fill ?? entry.Row);
             // A miss still belongs to the horizontal check. The reverse map hover
@@ -436,7 +435,7 @@ internal sealed partial class RunComparisonScreen
             var mouse = content.GetGlobalMousePosition();
             HighlightRow(page.Entries.Find(entry => entry.Row.GetGlobalRect().HasPoint(mouse)), mouse);
             var target = active?.Targets.Cells.Find(t => t.Owner.GetGlobalRect().HasPoint(mouse));
-            var tip = target?.Owner ?? (activeMark != null && activeMark.GetGlobalRect().HasPoint(mouse) ? activeMark : null);
+            var tip = target?.Owner ?? active?.Targets.Marks.Keys.FirstOrDefault(mark => mark.GetGlobalRect().HasPoint(mouse));
             var floor = active == null ? default : active.Targets.Floors.Find(f => f.Owner.GetGlobalRect().HasPoint(mouse));
             if (floor.Owner != floorOwner)
             {
@@ -518,7 +517,7 @@ internal sealed partial class RunComparisonScreen
         {
             RelicModel relic => new HoverTip(relic.Title, relic.HoverTip.Description, relic.Icon),
             PotionModel potion => new HoverTip(potion.Title, potion.HoverTip.Description, potion.Image),
-            _ => new HoverTip(TipTitle([owner.AccessibilityName]), Comparison(DecisionSymbols[entry.Line.Difference].Meaning))
+            _ => new HoverTip(TipTitle([owner.AccessibilityName]), Comparison(DecisionSymbols[entry.Targets.Marks[owner]].Meaning))
         };
         ShowDecisionText(owner, row, [tip]);
     }
@@ -605,23 +604,32 @@ internal sealed partial class RunComparisonScreen
                     label.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
                     return label;
                 }
-                var verbWidth = LocManager.Instance.Language is "zhs" or "zht" ? (line.Shift == null ? 36 : 70) : 88;
+                var verbWidth = LocManager.Instance.Language is "zhs" or "zht" ? 36 : 88;
                 foreach (var action in detail.Potions)
                 {
                     var line = Row(4);
                     line.MouseFilter = Control.MouseFilterEnum.Ignore;
-                    var verb = Verb(action.Replaced == null ? action.Verb : Comparison("Discarded"));
+                    var verb = Verb(action.Verb);
                     verb.CustomMinimumSize = new(verbWidth, DecisionItemSize);
                     line.AddChild(verb);
-                    if (action.Replaced != null)
+                    if (action.Parts == null) line.AddChild(Item(action.Text));
+                    else
                     {
-                        var flow = Inline(action.Replaced);
-                        flow.AddChild(Text("→", 20, tint));
-                        flow.AddChild(Verb(action.Verb));
-                        Append(flow, action.Parts!, false);
+                        var flow = Inline(action.Parts);
+                        if (action.Replaced != null)
+                        {
+                            flow.AddChild(Text("←", 20, tint));
+                            flow.AddChild(Verb(Comparison("Discarded")));
+                            Append(flow, action.Replaced, false);
+                        }
+                        if (action.Early)
+                        {
+                            var suffix = Text($"({Comparison("Early drop")})", potionVerbSize, Muted);
+                            suffix.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                            flow.AddChild(suffix);
+                        }
                         line.AddChild(flow);
                     }
-                    else line.AddChild(action.Parts == null ? Item(action.Text) : Inline(action.Parts));
                     text.AddChild(line);
                 }
                 return;
@@ -675,17 +683,21 @@ internal sealed partial class RunComparisonScreen
             block.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             cells.AddChild(block);
             var checks = shift.Following.Prepend(line).ToArray();
-            foreach (var check in checks)
+            for (int i = 0; i < checks.Length; i++)
             {
                 var pair = Row(8);
                 pair.MouseFilter = Control.MouseFilterEnum.Ignore;
                 block.AddChild(pair);
-                Pair(pair, check);
+                Pair(pair, checks[i]);
+                // Put the choice symbol at the right end of its curved band.
+                // The remaining row carries the check difference for the group.
+                var closing = shift.LeftEarly ? i : (i + 1) % checks.Length;
+                pair.AddChild(DecisionMark(checks[closing], targets, closing != 0));
             }
             AddDropBands(row, block, checks, shift.LeftEarly, index, targets);
         }
         else Pair(cells, line);
-        cells.AddChild(DecisionMark(line));
+        if (line.Shift == null) cells.AddChild(DecisionMark(line, targets));
         row.AddChild(cells);
         return row;
     }
@@ -697,7 +709,7 @@ internal sealed partial class RunComparisonScreen
     {
         static Vector2[] Edge(float width, float left, float right)
         {
-            var bend = width / 2 - 8;
+            var bend = width / 2 - 28;
             var edge = new Vector2[19];
             edge[0] = new(0, left);
             for (int i = 0; i <= 16; i++)
@@ -751,12 +763,13 @@ internal sealed partial class RunComparisonScreen
     private static Texture2D Symbol(string path, string color) =>
         SvgIcon($"<path stroke-width='3.5' d='{path}'/>", new Color(color));
 
-    private static Control DecisionMark(DecisionComparison.Line line)
+    private static Control DecisionMark(DecisionComparison.Line line, DecisionTargets? targets, bool pickup = false)
     {
         var icon = Icon(DecisionSymbols[line.Difference].Icon, Comparison(line.Difference.ToString()));
         if (line.Difference == Difference.Extra)
             icon.SelfModulate = line.LeftFloor != null ? Gold : Blue;
-        icon.Name = "DecisionMark";
+        icon.Name = pickup ? "DropChoiceMark" : "DecisionMark";
+        targets?.Marks.Add(icon, line.Difference);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         icon.CustomMinimumSize = new(32, 25);

@@ -6,7 +6,8 @@ internal sealed partial class DecisionComparison
 {
     private sealed record DropCheck(int Floor, int Room, bool Dropped, JsonObject? Item);
 
-    private IEnumerable<Line> CompareDrops(History left, History right, RewardCorrespondence links)
+    private void MergeDrops(List<Line> rows, History left, History right, RewardCorrespondence links,
+        Dictionary<(JsonObject, JsonObject), Line> pickups)
     {
         // Guaranteed drops consume a draw but not a check. They cannot start or close a shift.
         static Dictionary<long, DropCheck> Checks(History run) =>
@@ -20,22 +21,24 @@ internal sealed partial class DecisionComparison
              select (checks.Key, Check: new DropCheck(row.visit.Floor, (int)row.check[0]![2]!, (bool)row.check[2]!,
                  offer?["items"]![0]!.AsObject()))).ToDictionary(p => p.Key, p => p.Check);
 
-        (string Text, Detail Detail) DescribeCheck(DropCheck? check, bool early)
+        (string Text, Detail Detail) DescribeCheck(History run, DropCheck? check, bool early)
         {
             if (check == null) return ("", default);
             if (!check.Dropped) return (name("No drop"), new(check.Room));
-            var potion = check.Item == null ? Label("Unknown") : Item(check.Item["value"]!);
-            return (potion.Text, new(check.Room, Potions: [new(name(early ? "Early drop" : "Drop"), potion.Text, PotionParts([potion]))]));
+            if (check.Item == null) return (name("Unknown"), new(check.Room));
+            var action = run.PotionActions[check.Item];
+            return (action.Text, new(check.Room, Potions: [action with { Early = early }]));
         }
-        Line Row(DropCheck? a, DropCheck? b, bool early = false)
+        Line Row(DropCheck? a, DropCheck? b, Difference difference = Difference.Result, bool early = false)
         {
-            var x = DescribeCheck(a, early);
-            var y = DescribeCheck(b, early);
-            return new(Section.PotionRewards, Difference.Result, a?.Floor, x.Text, b?.Floor, y.Text, x.Detail, y.Detail);
+            var x = DescribeCheck(left, a, early);
+            var y = DescribeCheck(right, b, early);
+            return new(Section.PotionRewards, difference, a?.Floor, x.Text, b?.Floor, y.Text, x.Detail, y.Detail);
         }
 
         var first = Checks(left);
         var second = Checks(right);
+        var linked = new HashSet<JsonObject>();
         long through = -1;
         foreach (var ordinal in first.Keys.Intersect(second.Keys).Order())
         {
@@ -60,14 +63,24 @@ internal sealed partial class DecisionComparison
                 }
                 // Generic rewards can shift the draws independently of combat checks.
                 if (pending.Item == null || later.Item == null || links.Item(pending.Item)?.Other.Item != later.Item) break;
-                following.Add(a.Dropped ? Row(next, later) : Row(later, next));
+                // Each later check closes a band. The symbol compares the choices
+                // for that draw, not the two checks on the same horizontal row.
+                var items = a.Dropped ? (pending.Item, later.Item) : (later.Item, pending.Item);
+                linked.Add(pending.Item);
+                linked.Add(later.Item);
+                var kind = pickups.GetValueOrDefault(items)?.Difference ?? Difference.Unknown;
+                following.Add(a.Dropped ? Row(next, later, kind) : Row(later, next, kind));
                 through = i;
                 if (next?.Dropped != true) break;
                 pending = next;
             }
-            yield return following.Count == 0 ? Row(a, b) :
-                Row(a, b, early: true) with { Shift = new(a.Dropped, following.ToArray()) };
+            rows.Add(following.Count == 0 ? Row(a, b) :
+                Row(a, b, early: true) with { Shift = new(a.Dropped, following.ToArray()) });
         }
+        // When the same potion repeats, a same-fight comparison can also pair
+        // the middle checks of two different bands. Both actions are already shown.
+        foreach (var ((a, b), row) in pickups)
+            if (linked.Contains(a) && linked.Contains(b)) rows.Remove(row);
     }
 
     private IEnumerable<Observation> Rewards(History run, RewardCorrespondence links, Dictionary<Visit, string> campfires,
@@ -144,11 +157,13 @@ internal sealed partial class DecisionComparison
                 var steps = RoomSequenceStep.AtFloor(run.Records, floor);
                 var uncertainUses = totalsOnlyHere && totals.Count > 0;
                 var eventPayment = visit.Type == "event" && !(battles.Count == 1 && room == fightRoom);
-                var belt = Pickup(visit, potions, before, after, totalsOnlyHere ? [] : outside,
+                var belt = Pickup(run, visit, potions, before, after, totalsOnlyHere ? [] : outside,
                     eventPayment || uncertainUses ? [] : discards, steps, unknown);
+                var singleItem = potions.Length == 1 ? potions[0]["items"]![0]!.AsObject() : null;
                 yield return new(Section.PotionRewards, $"retain/{phase}", floor, belt.Delta, menu,
                     Unknown: unknown, Subject: name("Change"), PairedOnly: true, ResultOnly: uncertainUses,
-                    Room: room, Potions: belt.Actions, PickupResolved: belt.Claim != null);
+                    Room: room, Potions: belt.Actions, PickupResolved: belt.Claim != null,
+                    PotionItem: belt.OnlyOffer ? singleItem : null);
                 if (!unknown)
                 {
                     Value[] capacity = before!.Count == after!.Count ? [] : [new($"capacity/{after.Count}", $"×{after.Count}")];
@@ -162,7 +177,7 @@ internal sealed partial class DecisionComparison
                         var choice = new Value(claim == "Gained" ? "+" + menu[0].Id : "pass", menu[0].Text, Faces: menu[0].Faces);
                         yield return new(Section.PotionRewards, $"pickup/{pickup}/{menu[0].Id}", floor,
                             replacement ? belt.Delta : [choice], Subject: name(claim), PairedOnly: true,
-                            Room: room, Potions: replacement ? belt.Actions : null, PickupPhase: phase);
+                            Room: room, Potions: replacement ? belt.Actions : null, PickupPhase: phase, PotionItem: singleItem);
                     }
                 }
             }
@@ -344,10 +359,33 @@ internal sealed partial class DecisionComparison
         return (bought.Select(Label).ToArray(), false);
     }
 
-    private (Value[] Delta, PotionAction[]? Actions, string? Claim) Pickup(Visit visit, JsonObject[] offers,
+    private (Value[] Delta, PotionAction[]? Actions, string? Claim, bool OnlyOffer) Pickup(History run, Visit visit, JsonObject[] offers,
         JsonArray? before, JsonArray? after, List<string> outside, List<string> discards, RoomSequenceStep[] steps, bool unknown)
     {
-        if (before == null || after == null) return ([], null, null);
+        // An offer can record a pickup or refusal even without a later belt checkpoint.
+        string Outcome(JsonObject offer, Value item)
+        {
+            var outcome = RunComparisonOffer.ForItem(offer, 0);
+            if (outcome.Taken) return "Gained";
+            var step = RoomSequenceStep.UnclaimedPotion(steps, visit.Offers, offer)?.Action;
+            if (step == "blocked") return "Blocked";
+            // A closed reward alone doesn't identify a skip. Native choices also include shop stock.
+            // A full belt can leave a failed attempt on the offer before the player skips it.
+            if (step == "skip" || !visit.Offers.Any(RunComparisonOffer.IsStock) &&
+                offers.Count(o => (string?)o["items"]![0]!["value"]!["id"] == item.Id) == 1 &&
+                (visit.Stats["potion_choices"] as JsonArray ?? []).Any(c =>
+                    (string?)c!["choice"] == item.Id && (bool?)c["was_picked"] == false)) return "Skip";
+            return outcome.State switch { "skipped" => "Left", "failed" => "Failed", _ => "Unknown" };
+        }
+        var choices = offers.Select(offer =>
+        {
+            var key = offer["items"]![0]!.AsObject();
+            var item = Item(key["value"]!);
+            var verb = Outcome(offer, item);
+            run.PotionActions[key] = new(name(verb), item.Text, PotionParts([item]));
+            return (key, item, verb);
+        }).ToArray();
+        if (before == null || after == null) return ([], null, null, true);
         // Treat direct grants as carried copies, even if later discarded. Frond fills the
         // belt before the fight, so those copies are already in the victory snapshot.
         var grants = visit.Offers.Where(o => (string?)o["kind"] == "grant" && (string?)o["source"] != "RELIC.DELICATE_FROND" &&
@@ -361,8 +399,7 @@ internal sealed partial class DecisionComparison
         // A full belt forces the discard before the pickup, even when the two copies look identical.
         if (!unknown && fullBelt && removed.Length == 0 && added.Length == 0 &&
             discards is [var discardedId] && before.Any(slot => (string?)slot == discardedId) &&
-            offers.Where(o => RunComparisonOffer.ForItem(o, 0).Taken).ToArray() is [var taken] &&
-            (string?)taken["items"]![0]!["value"]!["id"] == discardedId)
+            choices.Where(c => c.verb == "Gained").ToArray() is [var taken] && taken.item.Id == discardedId)
             removed = added = [Label(discardedId)];
         var delta = new List<Value>();
         var actions = new List<(string Verb, Value Item)>();
@@ -378,40 +415,22 @@ internal sealed partial class DecisionComparison
 
         string? claim = null;
         var retained = added.Select(item => item.Id).ToList();
-        foreach (var offer in offers)
+        foreach (var (key, item, verb) in choices)
         {
-            var item = Item(offer["items"]![0]!["value"]!);
-            var outcome = RunComparisonOffer.ForItem(offer, 0);
-            if (outcome.Taken)
+            if (verb == "Gained")
             {
                 if (retained.Remove(item.Id)) claim = "Gained";
                 else if (discards.Remove(item.Id))
                 {
                     claim = "Discarded";
+                    run.PotionActions[key] = run.PotionActions[key] with { Verb = name(claim) };
                     actions.Add((claim, item));
                 }
                 continue;
             }
-            // A closed reward alone doesn't identify a skip. Native choices also include shop stock.
-            var step = RoomSequenceStep.UnclaimedPotion(steps, visit.Offers, offer)?.Action;
-            if (step == "blocked")
-            {
-                delta.Add(new("blocked/" + item.Id, item.Text));
-                actions.Add(("Blocked", item));
-                continue;
-            }
-            // A full belt can leave a failed attempt on the offer before the player skips it.
-            var skipped = step == "skip" || !visit.Offers.Any(RunComparisonOffer.IsStock) &&
-                offers.Count(o => (string?)o["items"]![0]!["value"]!["id"] == item.Id) == 1 &&
-                (visit.Stats["potion_choices"] as JsonArray ?? []).Any(c =>
-                    (string?)c!["choice"] == item.Id && (bool?)c["was_picked"] == false);
-            if (!skipped && outcome.State != "skipped")
-            {
-                if (outcome.State == "failed") actions.Add(("Failed", item));
-                continue;
-            }
-            claim = skipped ? "Skip" : "Left";
-            actions.Add((claim, item));
+            if (verb == "Blocked") delta.Add(new("blocked/" + item.Id, item.Text));
+            if (verb is "Skip" or "Left") claim = verb;
+            if (verb != "Unknown") actions.Add((verb, item));
         }
         // Link only confirmed discards of carried copies to rewards taken and kept.
         // A loss or an offer taken and then discarded cannot establish a replacement.
@@ -424,8 +443,10 @@ internal sealed partial class DecisionComparison
         Add("Lost", lost.ToArray());
         if (!replacement) Add("Discarded", discarded.ToArray());
         Add("Gained", added, replacement ? PotionParts(discarded.ToArray()) : null);
+        if (replacement && choices.Length == 1) run.PotionActions[choices[0].key] = lines[^1];
         foreach (var group in actions.GroupBy(a => a.Verb)) Add(group.Key, group.Select(a => a.Item).ToArray());
         // A failed attempt remains useful in a belt difference but cannot confirm a matching choice.
-        return (delta.ToArray(), lines.Count == 0 ? null : lines.ToArray(), actions.Any(a => a.Verb == "Failed") ? null : claim);
+        var onlyOffer = lost.Count == 0 && retained.Count == 0 && (discarded.Count == 0 || replacement);
+        return (delta.ToArray(), lines.Count == 0 ? null : lines.ToArray(), actions.Any(a => a.Verb == "Failed") ? null : claim, onlyOffer);
     }
 }

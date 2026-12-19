@@ -236,14 +236,11 @@ public class DecisionComparisonTests
         Assert.Contains(rows, r => r is
         {
             Section: Section.PotionRewards, LeftFloor: 14, RightFloor: 19, Difference: Difference.Result,
-            LeftDetail.Potions: [{ Verb: "Early drop", Text: "POTION.STABLE_SERUM" }], Right: "No drop", RightDetail.Potions: null,
-            Shift: { LeftEarly: true, Following: [{ LeftFloor: 17, RightFloor: 21, Right: "POTION.STABLE_SERUM" }, ..] }
+            LeftDetail.Potions: [{ Verb: "Gained", Early: true, Text: "POTION.STABLE_SERUM" }], Right: "No drop", RightDetail.Potions: null,
+            Shift: { LeftEarly: true, Following: [{ LeftFloor: 17, RightFloor: 21, Difference: Difference.Choice,
+                RightDetail.Potions: [{ Verb: "Skip", Early: false, Text: "POTION.STABLE_SERUM" }] }, ..] }
         });
-        Assert.Contains(rows, r => r is
-        {
-            Section: Section.PotionRewards, LeftFloor: 14, RightFloor: 21, Difference: Difference.Choice,
-            LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.STABLE_SERUM" }], RightDetail.Potions: [{ Verb: "Skip", Text: "POTION.STABLE_SERUM" }]
-        });
+        Assert.DoesNotContain(rows, r => r is { Section: Section.PotionRewards, LeftFloor: 14, RightFloor: 21 });
         Assert.Contains(rows, r => r is
         {
             Section: Section.PotionRewards, LeftFloor: 37, RightFloor: 37,
@@ -800,7 +797,7 @@ public class DecisionComparisonTests
         if (incomplete) records["complete"] = false;
         else records["potion_drops"]!.AsArray().RemoveAt(1);
         var rewards = Differences(a, DropRun("01")).Where(r => r.Section == Section.PotionRewards);
-        Assert.True(Assert.Single(rewards) is { LeftDetail.Potions: [{ Verb: "Drop" }], Shift: null });
+        Assert.True(Assert.Single(rewards) is { LeftDetail.Potions: [{ Verb: "Left", Early: false }], Shift: null });
     }
 
     [Fact]
@@ -831,10 +828,12 @@ public class DecisionComparisonTests
             if (laterFloor == 0)
             {
                 Assert.Null(row.Shift);
-                Assert.Equal("Drop", drop.Verb);
+                Assert.False(drop.Early);
+                Assert.Equal("Left", drop.Verb);
                 continue;
             }
-            Assert.Equal("Early drop", drop.Verb);
+            Assert.True(drop.Early);
+            Assert.Equal("Left", drop.Verb);
             Assert.Equal(leftEarly, row.Shift!.LeftEarly);
             var later = Assert.Single(row.Shift.Following);
             Assert.Equal(laterFloor, leftEarly ? later.RightFloor : later.LeftFloor);
@@ -842,6 +841,81 @@ public class DecisionComparisonTests
             Assert.Equal(laterFloor > first.Length ? null : (int?)laterFloor, leftEarly ? later.LeftFloor : later.RightFloor);
             Assert.Equal(laterFloor > first.Length ? "" : "No drop", leftEarly ? later.Left : later.Right);
         }
+    }
+
+    [Fact]
+    public void LinkedDropsKeepKnownActionsWithoutInferringAnUnrecordedChoice()
+    {
+        var early = DropRun("1");
+        var late = DropRun("01");
+        var first = early["seedline_comparison"]!;
+        var second = late["seedline_comparison"]!;
+        first["offers"]![0]!["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"success"}]""");
+        var offer = second["offers"]![0]!;
+        offer["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"failed"}]""");
+        Line Band() => Assert.Single(Compare(early, late), r => r.Section == Section.PotionRewards);
+        Assert.True(Band() is
+        {
+            LeftDetail.Potions: [{ Verb: "Gained", Early: true }],
+            Shift.Following: [{ Difference: Difference.Unknown, LeftFloor: null, RightDetail.Potions: [{ Verb: "Failed" }] }]
+        });
+        var stats = late["map_point_history"]![0]![1]!["player_stats"]![0]!;
+        stats["potion_choices"] = JsonNode.Parse("""[{"choice":"POTION.A","was_picked":false}]""");
+        Assert.True(Band().Shift!.Following is [{ RightDetail.Potions: [{ Verb: "Skip" }] }]);
+        first["potion_belts"] = JsonNode.Parse("""[[1,"victory",[null]],[2,"entry",["POTION.A"]]]""");
+        second["potion_belts"] = JsonNode.Parse("""[[2,"victory",[null]],[3,"entry",[null]]]""");
+        Assert.Equal(Difference.Choice, Assert.Single(Band().Shift!.Following).Difference);
+        stats["potion_choices"] = null;
+        offer["actions"]![0]!["result"] = "success";
+        second["potion_belts"]![1]![2]![0] = "POTION.A";
+        Assert.Equal(Difference.Match, Assert.Single(Band().Shift!.Following).Difference);
+    }
+
+    [Fact]
+    public void RepeatedPotionsCompareByDrawWithoutAnExtraMiddleCheck()
+    {
+        var early = DropRun("110");
+        var late = DropRun("011");
+        foreach (var (run, floor) in new[] { (early, 1), (late, 2) })
+        {
+            var records = run["seedline_comparison"]!;
+            var offers = records["offers"]!;
+            offers[0]!["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"success"}]""");
+            offers[1]!["items"]![0]!["value"]!["id"] = "POTION.A";
+            run["map_point_history"]![0]![floor]!["player_stats"]![0]!["potion_choices"] =
+                JsonNode.Parse("""[{"choice":"POTION.A","was_picked":false}]""");
+            records["potion_belts"] = JsonNode.Parse($$"""
+                [[{{floor}},"victory",[null]],[{{floor + 1}},"entry",["POTION.A"]],
+                 [{{floor + 1}},"victory",["POTION.A"]],[{{floor + 2}},"entry",["POTION.A"]]]
+                """);
+        }
+        foreach (var (a, b) in new[] { (early, late), (late, early) })
+        {
+            var band = Assert.Single(Compare(a, b), r => r.Section == Section.PotionRewards);
+            Assert.True(band.Shift!.Following is [{ Difference: Difference.Match }, { Difference: Difference.Match }]);
+        }
+    }
+
+    [Fact]
+    public void AShiftedDropDoesNotReplaceAnUnrelatedBeltLoss()
+    {
+        var early = DropRun("10");
+        var late = DropRun("01");
+        foreach (var (run, point) in new[] { (early, 0), (late, 1) })
+        {
+            var records = run["seedline_comparison"]!;
+            run["map_point_history"]![0]![point]!["rooms"]![0]!["room_type"] = "elite";
+            records["combat_hp_loss"] = JsonNode.Parse($$"""[{"at":[0,{{point}},0],"potion_uses":[]}]""");
+            records["offers"]![0]!["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"success"}]""");
+        }
+        var stats = early["map_point_history"]![0]![0]!["player_stats"]![0]!;
+        stats["potion_discarded"] = new JsonArray("POTION.B");
+        stats["potion_used"] = new JsonArray("POTION.A");
+        early["seedline_comparison"]!["potion_belts"] = JsonNode.Parse("""[[1,"victory",["POTION.B"]],[2,"entry",[null]]]""");
+        late["seedline_comparison"]!["potion_belts"] = JsonNode.Parse("""[[2,"victory",[null]],[3,"entry",["POTION.A"]]]""");
+        var rewards = Compare(early, late).Where(r => r.Section == Section.PotionRewards);
+        Assert.Contains(rewards, r => r.LeftDetail.Potions is [{ Verb: "Discarded", Text: "POTION.B" }]);
+        Assert.Contains(rewards, r => r.LeftDetail.Potions is [{ Verb: "Gained", Text: "POTION.A", Early: true }]);
     }
 
     private static JsonObject DropRun(string bits)
@@ -881,10 +955,10 @@ public class DecisionComparisonTests
         Assert.All(drops, r => Assert.True(r is { Section: Section.PotionRewards, Difference: Difference.Result }));
         Assert.True(Assert.Single(drops) is
         {
-            LeftFloor: 1, LeftDetail.Potions: [{ Verb: "Early drop", Text: "POTION.A" }], RightFloor: 1, Right: "No drop",
+            LeftFloor: 1, LeftDetail.Potions: [{ Verb: "Left", Early: true, Text: "POTION.A" }], RightFloor: 1, Right: "No drop",
             Shift: { LeftEarly: true, Following: [
                 { LeftFloor: 2, Left: "POTION.B", RightFloor: 2, Right: "POTION.A" },
-                { LeftFloor: 3, Left: "No drop", RightFloor: 3, RightDetail.Potions: [{ Verb: "Drop", Text: "POTION.B" }] }
+                { LeftFloor: 3, Left: "No drop", RightFloor: 3, RightDetail.Potions: [{ Verb: "Left", Early: false, Text: "POTION.B" }] }
             ] }
         });
         other["offers"]![0]!["items"]![0]!["value"]!["id"] = "POTION.C";

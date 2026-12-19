@@ -17,7 +17,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         internal bool Shared => Left != null && Left.Key == Right?.Key;
     }
-    internal sealed record PotionAction(string Verb, string Text, Part[]? Parts = null, Part[]? Replaced = null);
+    internal sealed record PotionAction(string Verb, string Text, Part[]? Parts = null, Part[]? Replaced = null, bool Early = false);
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null);
     internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null,
         PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null);
@@ -46,7 +46,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private sealed record Observation(Section Section, string Address, int Floor, Value[] Picks,
         Value[]? Menu = null, Value[]? Results = null, bool Unknown = false, string? Subject = null,
         bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0,
-        PotionAction[]? Potions = null, string? PickupPhase = null, bool? PickupResolved = null)
+        PotionAction[]? Potions = null, string? PickupPhase = null, bool? PickupResolved = null, JsonObject? PotionItem = null)
     {
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
         internal bool HasChoice => !ResultOnly && (PickupResolved ?? (Picks.Length > 0 || Section == Section.Shops));
@@ -61,6 +61,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private sealed record History(Visit[] Visits, JsonObject? Records)
     {
         internal bool Complete => (bool?)Records?["complete"] == true && Records["offers"] is JsonArray;
+        internal Dictionary<JsonObject, PotionAction> PotionActions { get; } = [];
         internal ILookup<(int Act, int Point), JsonArray> DropChecks { get; } =
             (Records?["potion_drops"] as JsonArray ?? []).OfType<JsonArray>()
                 .ToLookup(c => ((int)c[0]![0]!, (int)c[0]![1]!));
@@ -116,7 +117,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
                     null, b.Complete ? "" : name("Incomplete history")));
             var fires = Campfires(a, b, columns);
-            rows.AddRange(CompareDrops(a, b, pair.Rewards));
+            var pickups = new Dictionary<(JsonObject, JsonObject), Line>();
             var totalsOnly = a.Visits.Concat(b.Visits).Where(v => v.Rooms.Count(room =>
                 (string?)room!["room_type"] is "monster" or "elite" or "boss") != v.Fights.Count(f => f["potion_uses"] != null))
                 .Select(v => v.Source).ToHashSet();
@@ -130,7 +131,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 var second = y[key].ToArray();
                 if (first is [var l] && second is [var r])
                 {
+                    var before = rows.Count;
                     ComparePair(rows, l, r);
+                    if (rows.Count > before && l.PotionItem != null && r.PotionItem != null)
+                        pickups[(l.PotionItem, r.PotionItem)] = rows[^1];
                     continue;
                 }
                 // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
@@ -144,6 +148,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                         onLeft ? Details(side, text) : default, onLeft ? default : Details(side, text)));
                 }
             }
+            MergeDrops(rows, a, b, pair.Rewards, pickups);
             if (endA != endB)
                 rows.Add(new(Section.Coverage, Difference.End, endA, name("Run end"), endB, name("Run end")));
             return rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();

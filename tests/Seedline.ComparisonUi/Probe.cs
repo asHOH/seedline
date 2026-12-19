@@ -2518,9 +2518,9 @@ public static partial class Probe
         var bottom = list.GetGlobalRect().End.Y;
         var rows = Rows();
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 22, 36]) &&
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 17, 36]) &&
                 PageRows("Cards").All(r => r.Size.X / list.Size.X is > .47f and < .5f),
-                "the three tabs show 84 comparisons once, with card offers taking one of two equal columns");
+                "the three tabs show 79 groups once, with card offers taking one of two equal columns");
         var sectionIcons = Descendants(Page("Rooms")).OfType<TextureRect>().Where(t => t.Name == "DecisionSectionIcon").ToArray();
         Check(sectionIcons.All(t => t.Texture != null && t.GetParent().GetChild(0) is Label title &&
                 title.Text == t.AccessibilityName && t.GlobalPosition.X > title.GetGlobalRect().End.X) &&
@@ -2542,7 +2542,7 @@ public static partial class Probe
         CheckExtraColors();
         Check(rows.Length > 0 && rows.All(r => Mark(r) is { Texture: not null } mark &&
             !string.IsNullOrEmpty(mark.AccessibilityName) && Math.Abs(mark.GetGlobalRect().End.X - r.GetGlobalRect().End.X + 8) < 1 &&
-            Math.Abs(mark.GetGlobalRect().GetCenter().Y - r.GetGlobalRect().GetCenter().Y) <= 1),
+            Math.Abs(mark.GetGlobalRect().GetCenter().Y - mark.GetParent<Control>().GetGlobalRect().GetCenter().Y) <= 1),
             "named symbols are centered vertically in the rightmost column");
         Check(new[] { "Match", "Choice", "Partial", "Offer", "Result", "Extra" }.All(kind => rows.Any(r => Is(r, kind))) &&
             rows.Select(r => Mark(r)!.Texture).Distinct().Count() >= 6, "choices, partial matches, offers, results, extras and matches have distinct icons");
@@ -2715,10 +2715,9 @@ public static partial class Probe
             var potions = PageRows("Potions").Where(r => !Is(r, "Match") && r.FindChild("PotionVerb", true, false) != null).ToArray();
             var potion = potions.Single(r => Values(r) is ["12", _, "7", _, _]);
             var used = NoticeText.Comparison("Used");
-            var drop = NoticeText.Comparison("Drop");
             var discard = NoticeText.Comparison("Discarded");
             Check(potions.All(r => Descendants(r).OfType<TextureRect>().All(t =>
-                    t.Name == "DecisionRoom" || t.Name == "DecisionPotionIcon" || t == Mark(r))),
+                    t.Name == "DecisionRoom" || t.Name == "DecisionPotionIcon" || t.Name == "DropChoiceMark" || t == Mark(r))),
                 "potion rows keep room, potion and comparison icons without a separate combat marker");
             var miss = NoticeText.Comparison("No drop");
             Check(Values(potion) is ["12", "—", "7", var verb, _] && verb == used &&
@@ -2735,16 +2734,20 @@ public static partial class Probe
                 var cure = PotionName("CURE_ALL");
                 var powerPotion = PotionName("POWER_POTION");
                 var acquired = NoticeText.Comparison("Gained");
-                Check(Values(shop).SequenceEqual(["37", discard, cure, "→", acquired, powerPotion,
-                    "36", discard, PotionName("DUPLICATOR"), cure, "→", acquired, cure, powerPotion]) && Is(shop, "Partial"),
+                Check(Values(shop).SequenceEqual(["37", acquired, powerPotion, "←", discard, cure,
+                    "36", acquired, cure, powerPotion, "←", discard, PotionName("DUPLICATOR"), cure]) && Is(shop, "Partial"),
                     "the third shop groups all replacements once per run in purchase order");
             }
             var shifted = potions.Single(r => r.FindChild("DropShift", true, false) != null);
-            var early = NoticeText.Comparison("Early drop");
-            Check(Values(shifted) is ["19", var m, "14", var start, var item, "21", var later, var paired, "17", ..] &&
-                    m == miss && start == early && later == drop && item == paired && Tinted(shifted, miss, new Color("aeb7c4")) &&
-                potions.Any(r => Values(r) is ["21", var a, var left, "14", var b, var right] && a == skip && b == NoticeText.Comparison("Gained") && left == right),
-                "a missed drop has its own quiet label, distinct from skipping a pickup");
+            var early = $"({NoticeText.Comparison("Early drop")})";
+            var bands = (VBoxContainer)shifted.FindChild("DropShift", true, false)!;
+            Check(Values(shifted) is ["19", var m, "14", var start, var item, var suffix, "21", var later, var paired, "17", ..] &&
+                    m == miss && start == NoticeText.Comparison("Gained") && suffix == early && later == skip && item == paired &&
+                    Tinted(shifted, miss, new Color("aeb7c4")) && Values(shifted).Count(v => v == early) == 1 &&
+                    bands.GetChild(0).FindChild("DropChoiceMark", true, false) is TextureRect choice &&
+                    choice.AccessibilityName == NoticeText.Comparison("Choice") &&
+                    !potions.Any(r => Values(r) is ["21", _, _, "14", _, _]),
+                "the early pickup and subsequent skip share one band, with an early suffix and one choice symbol");
             var verbs = potions.SelectMany(r => Descendants(r).OfType<Label>()).Where(l => l.Name == "PotionVerb" || l.Text == miss);
             Check(verbs.Select(l => l.GetThemeFontSize("font_size")).Distinct().Count() == 1,
                 "missed drops use the same font size as potion verbs");
@@ -2858,6 +2861,13 @@ public static partial class Probe
             await Delay(.2);
             await Screenshot("decisions-potions");
             Control LitBand() => shifted.GetChildren().OfType<Control>().Single(c => c.SelfModulate != Colors.White);
+            var firstChoice = bands.GetChild(0).GetNode<Control>("DropChoiceMark");
+            Move(firstChoice.GetGlobalRect().GetCenter());
+            await Delay(.4);
+            var choiceTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+            Check(choiceTip.GetNode<Label>("%Title").Text == NoticeText.Comparison("Choice") &&
+                choiceTip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("The runs chose different actions or items.")),
+                "the band symbol explains the pickup choice rather than the timing difference");
             await InspectFloor(shifted, 0, 19);
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_1_1", "dfb35c", ("Map1_0_13", "67c7d8"));
             await InspectFloor(shifted, 0, 21);
@@ -2865,8 +2875,7 @@ public static partial class Probe
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_1_3", "dfb35c", ("Map1_0_13", "67c7d8"));
             await InspectFloor(shifted, 1, 14);
             Check(LitBand() == firstBand, "both ends light the same drop band");
-            var bands = (VBoxContainer)shifted.FindChild("DropShift", true, false)!;
-            Move(bands.GetChild<Control>(1).GetGlobalRect().GetCenter() + new Vector2(-35, 6));
+            Move(bands.GetChild<Control>(1).GetGlobalRect().GetCenter() + new Vector2(-55, 6));
             await Screenshot("decisions-linked-drops");
             Check(LitBand() != firstBand, "following the bend lights just the second drop band");
             var nextDrop = scenario == "decisions" ? "Map0_1_12" : "Map0_1_11";
@@ -2913,19 +2922,22 @@ public static partial class Probe
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_11", "dfb35c", ("Map1_0_6", "67c7d8"));
             if (scenario == "decisions")
             {
-                var replacement = PageRows("Potions").Single(r => Values(r) is ["38", ..] && Values(r).Contains("27"));
+                var replacement = bands.GetChild<Control>(4);
                 list.ScrollVertical += Mathf.RoundToInt(replacement.GetGlobalRect().End.Y - list.GetGlobalRect().End.Y + 30);
                 await Delay(.2);
                 var gained = NoticeText.Comparison("Gained");
                 var attack = SaveUtil.PotionOrDeprecated(new("POTION", "ATTACK_POTION"));
                 var blood = SaveUtil.PotionOrDeprecated(new("POTION", "BLOOD_POTION"));
-                Check(Values(replacement) is ["38", var d, var old, "→", var g, var kept, "27", var take, var same] &&
+                var partner = bands.GetChild<Control>(3);
+                Check(Values(replacement) is ["38", var g, var kept, "←", var d, var old, ..] &&
+                    Values(partner) is [.., "27", var take, var same] &&
                     d == discard && g == gained && take == gained && old == attack.Title.GetFormattedText() &&
-                    kept == same && kept == blood.Title.GetFormattedText() && Is(replacement, "Partial"),
+                    kept == same && kept == blood.Title.GetFormattedText() &&
+                    partner.GetNode<Control>("DropChoiceMark").AccessibilityName == NoticeText.Comparison("Partial"),
                     "discarding Attack for Blood and taking Blood outright share one partial decision");
                 var icons = Descendants(replacement).OfType<TextureRect>().Where(ItemIcon).ToArray();
-                await CheckItem(icons[0], "Potion", attack.Image);
-                await CheckItem(icons[1], "Potion", blood.Image);
+                await CheckItem(icons[0], "Potion", blood.Image);
+                await CheckItem(icons[1], "Potion", attack.Image);
                 // Exercise a taller Potion Lab preview at the same lower-row anchor.
                 var euphoria = SaveUtil.PotionOrDeprecated(new("POTION", "CRYSTALLINE_EUPHORIA")).ToMutable();
                 euphoria.Owner = histories[0].InventoryOwner;
@@ -3158,7 +3170,7 @@ public static partial class Probe
         Filter();
         await Screenshot("decisions-filtered");
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 18, 19]) &&
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 13, 19]) &&
                 !Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
                 "filtering keeps all differences and hides the empty Ancients section");
         Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && pages.All(id => Page(id).ScrollVertical == 0) &&
