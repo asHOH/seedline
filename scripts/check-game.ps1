@@ -14,12 +14,14 @@ param(
     [string]$IntelMacGameAssembly,
     [string]$ForeseerDir,
     [switch]$ForeseerFirst,
-    [switch]$ForeseerBaseline
+    [switch]$ForeseerBaseline,
+    [switch]$ForeseerUi
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
-if (($ForeseerFirst -or $ForeseerBaseline) -and !$ForeseerDir) { throw 'Foreseer options require -ForeseerDir.' }
+if (($ForeseerFirst -or $ForeseerBaseline -or $ForeseerUi) -and !$ForeseerDir) { throw 'Foreseer options require -ForeseerDir.' }
+if ($ForeseerUi -and $ForeseerBaseline) { throw 'The UI checks require the Foreseer providers.' }
 if ($ForeseerDir) {
     if (!$RitsuLibDir -or $RitsuFirst -or $RewindDir -or $AutoAnthonyDir -or $Prewarm -or $DeactivationOrder -or $IntelMacGameAssembly -or $DependencyDirs) {
         throw 'Foreseer checks require -RitsuLibDir and run separately from other suites. Use -ForeseerFirst to switch load order.'
@@ -64,6 +66,12 @@ $settings = @{
     skip_intro_logo = $true
     seen_ea_disclaimer = $true
     language = 'eng'
+}
+if ($ForeseerUi) {
+    $settings.fullscreen = $false
+    $settings.language = 'zhs'
+    $settings.limit_fps_in_background = $false
+    $settings.window_size = @{ X = 1600; Y = 900 }
 }
 $settings | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $settingsDir 'settings.save') -Encoding utf8
 
@@ -161,6 +169,7 @@ try {
     $start.Environment['SEEDLINE_CHECK_ROOT'] = $runDir
     $start.Environment['SEEDLINE_FORESEER_CHECKS'] = if ($ForeseerDir) { if ($ForeseerFirst) { 'first' } else { 'last' } } else { '' }
     $start.Environment['SEEDLINE_FORESEER_BASELINE'] = if ($ForeseerBaseline) { '1' } else { '0' }
+    $start.Environment['SEEDLINE_FORESEER_UI'] = if ($ForeseerUi) { '1' } else { '0' }
     if ($Prewarm) { $start.Environment['DOTNET_TieredCompilation'] = '0' }
     $start.Environment['SEEDLINE_REWIND_CHECKS'] = if ($RewindDir) { if ($RewindFirst) { 'first' } else { 'last' } } else { '' }
     $start.Environment['SEEDLINE_ANTHONY_CHECKS'] = if ($AutoAnthonyDir) { if ($AutoAnthonyFirst) { 'first' } else { 'last' } } else { '' }
@@ -169,7 +178,8 @@ try {
     $start.Environment['SEEDLINE_RITSU_FIRST'] = if ($RitsuFirst) { '1' } else { '0' }
     $start.Environment['SEEDLINE_DEACTIVATION_ORDER'] = $DeactivationOrder
     $start.Environment['SEEDLINE_DEACTIVATION_MOD'] = $DeactivationMod
-    foreach ($argument in '--headless', '--audio-driver', 'Dummy', '--force-steam=off', '--log-file', (Join-Path $runDir 'game.log')) {
+    $display = if ($ForeseerUi) { @('--windowed', '--resolution', '1600x900') } else { '--headless' }
+    foreach ($argument in @($display) + @('--audio-driver', 'Dummy', '--force-steam=off', '--log-file', (Join-Path $runDir 'game.log'))) {
         $start.ArgumentList.Add($argument)
     }
     $start.RedirectStandardOutput = $true

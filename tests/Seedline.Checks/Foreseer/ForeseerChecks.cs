@@ -43,6 +43,11 @@ public static partial class Checks
         Assert((bool)AccessTools.Property(settings.GetType(), "FairModeEnabled").GetValue(settings)!, "Fair Mode enabled");
         Assert(Enabled == (System.Environment.GetEnvironmentVariable("SEEDLINE_FORESEER_BASELINE") != "1"),
             Enabled ? "Seedline providers registered" : "Foreseer baseline without providers");
+        if (System.Environment.GetEnvironmentVariable("SEEDLINE_FORESEER_UI") == "1")
+        {
+            await CheckForeseerWindow();
+            return;
+        }
 
         var control = await ForeseerShop("control");
         foreach (var preview in new[] { "once", "twice", "brew" })
@@ -51,6 +56,8 @@ public static partial class Checks
         {
             Assert(await ForeseerShop("responses") == control, "routing probes leave later gameplay unchanged");
             Assert(await ForeseerShop("runtime") == control, "copyable encounter lists preserve both restocks and next potion");
+            Assert(await ForeseerShop("reload") == control, "restocks and next potion match after checkpoint reload");
+            CheckForeseerShopOptOut();
         }
 
         // As in the gameplay checks, let RitsuLib receive normal combat notifications in test mode.
@@ -134,8 +141,7 @@ public static partial class Checks
     private static string ForeseerOffer(MerchantPotionEntry entry, string preview, bool first)
     {
         var offersBefore = Offers.Count;
-        var merchant = AccessTools.Method(ForeseerType("OutOfCombat.MerchantRestockPrediction"), "GetHoverTips");
-        IReadOnlyList<IHoverTip> Tips() => (IReadOnlyList<IHoverTip>)merchant.Invoke(null, [entry])!;
+        IReadOnlyList<IHoverTip> Tips() => ForeseerTips(entry);
         string Preview()
         {
             var attempts = Attempts;
@@ -154,7 +160,7 @@ public static partial class Checks
         {
             Assert(Offers[^1].Copied && Offers.Count == offersBefore + 1, "RF completed a copied-inventory prediction");
             var retry = new Harmony("Seedline.Checks.ForeseerRetry");
-            retry.Patch(AccessTools.Method(merchant.DeclaringType, "PredictPotionWithRuntime"),
+            retry.Patch(AccessTools.Method(ForeseerType("OutOfCombat.MerchantRestockPrediction"), "PredictPotionWithRuntime"),
                 postfix: new HarmonyMethod(typeof(Checks), nameof(RequestForeseerRetry)));
             try
             {
@@ -174,14 +180,17 @@ public static partial class Checks
     {
         var run = StartGoldRun(seed: "FORESEER");
         var player = run.Players[0];
-        run.PushRoom(new MerchantRoom());
-        run.AppendToMapPointHistory(MapPointType.Shop, RoomType.Shop, null);
         player.Gold = 1000;
         player.AddRelicInternal(ModelDb.Relic<TheCourier>().ToMutable());
-        var sync = RunManager.Instance.MerchantSynchronizer;
-        sync.OnMerchantEntered();
-        var shop = sync.GetInventoryFor(player);
-        var entry = shop.PotionEntries[0];
+        MerchantInventory Shop()
+        {
+            run.PushRoom(new MerchantRoom());
+            run.AppendToMapPointHistory(MapPointType.Shop, RoomType.Shop, null);
+            var sync = RunManager.Instance.MerchantSynchronizer;
+            sync.OnMerchantEntered();
+            return sync.GetInventoryFor(player);
+        }
+        var shop = Shop();
         if (preview == "runtime")
         {
             // The normal fixture has a deferred iterator here. RF rejects it before consulting a provider.
@@ -191,6 +200,13 @@ public static partial class Checks
         var restocks = new List<string>();
         for (var i = 0; i < 2; i++)
         {
+            if (preview == "reload" && i == 1)
+            {
+                run = await ReloadForeseerRun(run);
+                player = run.Players[0];
+                shop = Shop();
+            }
+            var entry = shop.PotionEntries[0];
             var state = ForeseerState(run);
             var stock = shop.PotionEntries.Select(p => (p.Model, p.Cost)).ToArray();
             var held = player.Potions.ToArray();
@@ -205,7 +221,8 @@ public static partial class Checks
                 var tips = (IReadOnlyList<IHoverTip>)brew.Invoke(null, [player, ModelDb.Potion<EntropicBrew>()])!;
                 Assert(tips.Count > 0, "Entropic Brew produced a preview");
             }
-            if (preview is "once" or "twice" or "runtime" or "responses")
+            if (preview == "responses" && i == 0) CheckForeseerShopSwitches(entry);
+            if (preview is "once" or "twice" or "runtime" or "responses" or "reload")
                 description = ForeseerOffer(entry, preview, i == 0);
             Assert(state.SequenceEqual(ForeseerState(run)) && stock.SequenceEqual(shop.PotionEntries.Select(p => (p.Model, p.Cost))) &&
                 held.SequenceEqual(player.Potions) && gold == player.Gold && shops.Equals(player.PlayerRng.Shops.ToSerializable()) &&
@@ -283,6 +300,7 @@ public static partial class Checks
             }
             if (Enabled && continuation)
             {
+                CheckForeseerCardSettings(card);
                 Mode = Answer.Forced;
                 Assert(Preview() == "9,0,0", "RF used the forced first candidate for all three hits");
                 Mode = Answer.Seedline;

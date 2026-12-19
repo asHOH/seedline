@@ -42,3 +42,24 @@ Requires a .NET SDK matching [global.json](../global.json) and PowerShell 7. Fro
 - Markdown links and anchors: `node scripts/check-markdown-links.mjs` (add `--external` to check HTTP/HTTPS targets).
 
 To update the [event workbook](StS2_Events.xlsx), run `scripts/build-events.mjs` with a Node runtime that provides `@oai/artifact-tool`, then copy the generated workbook from `artifacts/event-workbook/` into `docs/`.
+
+### Random Foreseer API pilot
+
+The [providers](../tests/Seedline.Checks/Foreseer/ForeseerProviders.cs) run only in an opt-in checks build. They cover Courier potion restocks, Sword Boomerang and a Parrying Shield continuation. The regular mod has no Foreseer dependency.
+
+Use [RF commit dc9c6f1](https://github.com/hotwords123/StS2.RandomForeseer/tree/dc9c6f155df55314bab69baac61f284e3e0c815c) in a separate checkout. Set the game paths in `local.props` following [RF's build instructions](https://github.com/hotwords123/StS2.RandomForeseer/blob/dc9c6f155df55314bab69baac61f284e3e0c815c/README.en.md#build-from-source). From that checkout run `dotnet build .\RandomForeseer.csproj -c Release -o .\artifacts\build`. Stage the resulting DLL, the checkout's manifest and only the PCK from [v0.20.1](https://github.com/hotwords123/StS2.RandomForeseer/releases/tag/v0.20.1) together in a separate folder. The release DLL has the same version number but lacks the API. To export a new PCK with Godot, give `dotnet publish` an explicit output directory outside the installed game.
+
+Set `$game` to StS2 v0.115.0, `$ritsu` to the complete RitsuLib 0.6.23 package and `$rf` to the directory containing `RandomForeseer.dll`, `RandomForeseer.json` and `RandomForeseer.pck`. Keep inputs outside the disposable `.cache/foreseer-host` directory. From the Seedline root run
+
+```powershell
+$packages = @{ GameDir = $game; RitsuLibDir = $ritsu; ForeseerDir = $rf }
+foreach ($first in $false, $true) {
+    ./scripts/check-game.ps1 @packages -ForeseerFirst:$first -ForeseerBaseline
+    ./scripts/check-game.ps1 @packages -ForeseerFirst:$first
+    ./scripts/check-game.ps1 @packages -ForeseerFirst:$first -ForeseerUi
+}
+```
+
+Each invocation builds the checks and starts a fresh Steam-disabled process. The baseline checks for side effects and logs unadapted forecasts without requiring accuracy. The provider run checks actual outcomes, settings and continuation in a new shop after restoring a checkpoint between purchases. RF can reject a deferred encounter list while copying the run and fall back before the first decision. A separate fixture materializes that list to exercise the primary path and force a retry after a draw.
+
+The UI run drives native focus events in a Simplified Chinese game window. It reopens the same shop from a serialized save, compares visible tips, purchases a potion and checks the damage indicators against the queued attack. It saves screenshots beside `result.json` and exits. The launcher does not drive the desktop mouse or test Workshop loading.
