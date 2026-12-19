@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
-using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
@@ -15,60 +14,33 @@ namespace Seedline.Compatibility;
 internal static class AutoAnthonyBridge
 {
     private const string Id = "AutoAnthony";
-    private const string Supported = "0.3.190";
     private static Type balance = null!;
     private static Func<bool> effectsEnabled = null!;
 
-    public static void Initialize()
+    public static void Initialize() => ModBridge.Register(Id, "0.3.190", "Balance adjustments remain unsupported.", Install);
+
+    private static void Install(Mod anthony, Harmony harmony)
     {
-        if (ModManager.Mods.Any(m => m.manifest?.id == Id && m.state is ModLoadState.None or ModLoadState.Loaded))
-            ModManager.OnModDetected += OnLoaded;
-    }
+        var assembly = anthony.assemblies.Single(a => a.GetName().Name == Id);
+        balance = assembly.GetType("AutoAnthony.BalanceAdjustmentModifier", true)!;
+        effectsEnabled = AccessTools.PropertyGetter(assembly.GetType("AutoAnthony.ChaosModSettings", true)!, "Enabled")
+            .CreateDelegate<Func<bool>>();
+        var snapshot = assembly.GetType("AutoAnthony.ChaosPoolSnapshotModifier", true)!;
+        var pandora = assembly.GetType("AutoAnthony.Patches.PandorasBoxChaosPatch", true)!;
+        HarmonyMethod Method(string name) => new(typeof(AutoAnthonyBridge), name);
+        harmony.Patch(AccessTools.Method(balance, "TryReplaceRewardCard"),
+            prefix: Method(nameof(Remember)), postfix: Method(nameof(Transfer)));
+        harmony.Patch(RewardPatches.AsyncMethod(pandora, "TransformAll"), transpiler: Method(nameof(Pandora)));
+        harmony.Patch(AccessTools.Method(balance, "Configure"), prefix: Method(nameof(ReplaySetting)));
+        HarmonyMethod BeforeSeedline(string name) => new(typeof(AutoAnthonyBridge), name) { before = [ModEntry.Id] };
+        harmony.Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.SetUpNewSingleplayer)),
+            prefix: BeforeSeedline(nameof(Admit)));
+        harmony.Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.SetUpSavedSingleplayer)),
+            prefix: BeforeSeedline(nameof(Restore)));
 
-    private static void OnLoaded(Mod mod)
-    {
-        if (mod.manifest?.id is not (ModEntry.Id or Id) ||
-            !ModManager.GetLoadedMods().Any(m => m.manifest?.id == ModEntry.Id) ||
-            ModManager.GetLoadedMods().FirstOrDefault(m => m.manifest?.id == Id) is not { } anthony) return;
-
-        ModManager.OnModDetected -= OnLoaded;
-        if (ModEntry.GameBuild == "") return;
-        if (anthony.manifest!.version != Supported)
-        {
-            Log.Warn($"Seedline: unsupported AutoAnthony {anthony.manifest.version}. Balance adjustments remain unsupported.");
-            return;
-        }
-
-        var harmony = new Harmony(ModEntry.Id + "." + Id);
-        try
-        {
-            var assembly = anthony.assemblies.Single(a => a.GetName().Name == Id);
-            balance = assembly.GetType("AutoAnthony.BalanceAdjustmentModifier", true)!;
-            effectsEnabled = AccessTools.PropertyGetter(assembly.GetType("AutoAnthony.ChaosModSettings", true)!, "Enabled")
-                .CreateDelegate<Func<bool>>();
-            var snapshot = assembly.GetType("AutoAnthony.ChaosPoolSnapshotModifier", true)!;
-            var pandora = assembly.GetType("AutoAnthony.Patches.PandorasBoxChaosPatch", true)!;
-            HarmonyMethod Method(string name) => new(typeof(AutoAnthonyBridge), name);
-            harmony.Patch(AccessTools.Method(balance, "TryReplaceRewardCard"),
-                prefix: Method(nameof(Remember)), postfix: Method(nameof(Transfer)));
-            harmony.Patch(RewardPatches.AsyncMethod(pandora, "TransformAll"), transpiler: Method(nameof(Pandora)));
-            harmony.Patch(AccessTools.Method(balance, "Configure"), prefix: Method(nameof(ReplaySetting)));
-            HarmonyMethod BeforeSeedline(string name) => new(typeof(AutoAnthonyBridge), name) { before = [ModEntry.Id] };
-            harmony.Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.SetUpNewSingleplayer)),
-                prefix: BeforeSeedline(nameof(Admit)));
-            harmony.Patch(AccessTools.Method(typeof(RunManager), nameof(RunManager.SetUpSavedSingleplayer)),
-                prefix: BeforeSeedline(nameof(Restore)));
-
-            RegisterHistory(assembly);
-            RunModifiers.Register(ModelDb.GetId(snapshot), _ => null);
-            RunModifiers.Register(ModelDb.GetId(balance), m => new() { Id = m.Id }, effectsEnabled);
-            Log.Info($"Seedline: enabled AutoAnthony {Supported} bridge.");
-        }
-        catch (Exception error)
-        {
-            harmony.UnpatchAll(harmony.Id);
-            Log.Warn($"Seedline: AutoAnthony bridge unavailable. {error}");
-        }
+        RegisterHistory(assembly);
+        RunModifiers.Register(ModelDb.GetId(snapshot), _ => null);
+        RunModifiers.Register(ModelDb.GetId(balance), m => new() { Id = m.Id }, effectsEnabled);
     }
 
     private static void RegisterHistory(Assembly assembly)

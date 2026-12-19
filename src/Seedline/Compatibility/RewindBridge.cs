@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using HarmonyLib;
-using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Multiplayer.Replay;
 using MegaCrit.Sts2.Core.Multiplayer.Serialization;
@@ -15,7 +14,6 @@ namespace Seedline.Compatibility;
 [ModInitializer(nameof(Initialize))]
 internal static class RewindBridge
 {
-    private const string Supported = "0.26.21";
     private static Func<bool> replaying = null!;
     private static Func<bool> loadingRoom = null!;
     private static Entry? entry;
@@ -23,55 +21,28 @@ internal static class RewindBridge
 
     private sealed record Entry(SerializableRun Source, Guid? RunId, string Json);
 
-    // The loader notifies after the mod's initializers run. Wait for both in either order.
-    public static void Initialize()
+    public static void Initialize() => ModBridge.Register("Rewind", "0.26.21", "Avoid turn and room rewinds.", Install);
+
+    private static void Install(Mod _, Harmony harmony)
     {
-        if (ModManager.Mods.Any(m => m.manifest?.id == "Rewind" && m.state is ModLoadState.None or ModLoadState.Loaded))
-            ModManager.OnModDetected += OnLoaded;
-    }
-
-    private static void OnLoaded(Mod mod)
-    {
-        if (mod.manifest?.id is not (ModEntry.Id or "Rewind") ||
-            !ModManager.GetLoadedMods().Any(m => m.manifest?.id == ModEntry.Id) ||
-            ModManager.GetLoadedMods().FirstOrDefault(m => m.manifest?.id == "Rewind") is not { } rewind) return;
-
-        ModManager.OnModDetected -= OnLoaded;
-        if (ModEntry.GameBuild == "") return;
-        if (rewind.manifest!.version != Supported)
+        var turns = AccessTools.TypeByName("Rewind.Scripts.TurnRewindManager");
+        replaying = AccessTools.PropertyGetter(turns, "IsReplaying").CreateDelegate<Func<bool>>();
+        // Rewind 0.26.21 sets this flag around both LoadCheckpointAsync and LoadRedoAsync.
+        var rooms = AccessTools.TypeByName("Rewind.Threading.StatelessTask");
+        loadingRoom = AccessTools.Method(rooms, "SynchronizeSimpleDecorator").CreateDelegate<Func<bool>>();
+        harmony.Patch(AccessTools.Method(JsonSerializationUtility.DefaultResolver.GetType(), "Create_SerializableRun"),
+            postfix: new HarmonyMethod(typeof(RewindBridge), nameof(GuardRooms)) { after = [ModEntry.Id] });
+        // RitsuLib appends its own payload. Compare the finished packet and
+        // replace the decoded run only after its packet reader has finished.
+        HarmonyMethod AfterRitsu(string method) => new(typeof(RewindBridge), method)
         {
-            Log.Warn($"Seedline: unsupported Rewind {rewind.manifest.version}. Avoid turn and room rewinds.");
-            return;
-        }
-
-        var harmony = new Harmony(ModEntry.Id + ".Rewind");
-        try
-        {
-            var turns = AccessTools.TypeByName("Rewind.Scripts.TurnRewindManager");
-            replaying = AccessTools.PropertyGetter(turns, "IsReplaying").CreateDelegate<Func<bool>>();
-            // Rewind 0.26.21 sets this flag around both LoadCheckpointAsync and LoadRedoAsync.
-            var rooms = AccessTools.TypeByName("Rewind.Threading.StatelessTask");
-            loadingRoom = AccessTools.Method(rooms, "SynchronizeSimpleDecorator").CreateDelegate<Func<bool>>();
-            harmony.Patch(AccessTools.Method(JsonSerializationUtility.DefaultResolver.GetType(), "Create_SerializableRun"),
-                postfix: new HarmonyMethod(typeof(RewindBridge), nameof(GuardRooms)) { after = [ModEntry.Id] });
-            // RitsuLib appends its own payload. Compare the finished packet and
-            // replace the decoded run only after its packet reader has finished.
-            HarmonyMethod AfterRitsu(string method) => new(typeof(RewindBridge), method)
-            {
-                priority = Priority.Last,
-                after = [RitsuBridge.PatchId]
-            };
-            harmony.Patch(AccessTools.Method(typeof(CombatReplay), nameof(CombatReplay.Serialize)),
-                postfix: AfterRitsu(nameof(Remember)));
-            harmony.Patch(AccessTools.Method(typeof(CombatReplay), nameof(CombatReplay.Deserialize)),
-                postfix: AfterRitsu(nameof(Restore)));
-            Log.Info($"Seedline: enabled Rewind {Supported} bridge.");
-        }
-        catch (Exception error)
-        {
-            harmony.UnpatchAll(harmony.Id);
-            Log.Warn($"Seedline: Rewind bridge unavailable. Avoid turn and room rewinds. {error}");
-        }
+            priority = Priority.Last,
+            after = [RitsuBridge.PatchId]
+        };
+        harmony.Patch(AccessTools.Method(typeof(CombatReplay), nameof(CombatReplay.Serialize)),
+            postfix: AfterRitsu(nameof(Remember)));
+        harmony.Patch(AccessTools.Method(typeof(CombatReplay), nameof(CombatReplay.Deserialize)),
+            postfix: AfterRitsu(nameof(Restore)));
     }
 
     // Rewind writes the parsed room directly over current_run.save before rebuilding.
