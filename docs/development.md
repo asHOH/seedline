@@ -63,3 +63,9 @@ foreach ($first in $false, $true) {
 Each invocation builds the checks and starts a fresh Steam-disabled process. The baseline checks for side effects and logs unadapted forecasts without requiring accuracy. The provider run checks actual outcomes, settings and continuation in a new shop after restoring a checkpoint between purchases. RF can reject a deferred encounter list while copying the run and fall back before the first decision. A separate fixture materializes that list to exercise the primary path and force a retry after a draw.
 
 The UI run drives native focus events in a Simplified Chinese game window. It reopens the same shop from a serialized save, compares visible tips, purchases a potion and checks the damage indicators against the queued attack. It saves screenshots beside `result.json` and exits. The launcher does not drive the desktop mouse or test Workshop loading.
+
+**Seedline next steps**
+
+- After both mods initialize, load the embedded adapter DLL only if RF exposes the API. Test the package without RF, with pre-API RF and in both load orders.
+- Keep RF types in the adapter. Share targeting, potion selection and pricing. Snapshot only relevant state per attempt without writing live traces.
+- With multiple enemies, verify Juggernaut advances Parrying Shield’s targeting sequence within one preview. Compare latency and allocations with and without providers.

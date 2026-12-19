@@ -24,7 +24,7 @@ These checks require hardware or environments unavailable to the maintainer. Com
 
 ## Exploring
 
-- [ ] Explore [Random Foreseer](https://steamcommunity.com/sharedfiles/filedetails/?id=3747531952) compatibility. Make supported predictions match Seedline outcomes without changing gameplay or advancing random state. Respect prediction settings and Fair Mode.
+- [ ] Explore [Random Foreseer](https://steamcommunity.com/sharedfiles/filedetails/?id=3747531952) compatibility. Make supported predictions match Seedline outcomes without changing gameplay or advancing random state. Respect prediction settings and Fair Mode. See [API pilot](docs/development.md#random-foreseer-api-pilot).
 - [ ] Explore counts and percentages for route overlap, reward agreement and decision agreement. Compare rewards at corresponding opportunities and decisions only when choices were equivalent. Define how to count rerolls and unequal routes or run lengths. Exclude unknowns and report unexplained differences separately.
 - [ ] Try filters for rewards, decisions, shops, combat or unexplained differences if jumping between differences proves insufficient.
 - [ ] Attach notes to rooms or decisions and optionally include them in exported runs.
