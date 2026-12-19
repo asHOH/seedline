@@ -32,7 +32,7 @@ internal sealed partial class DecisionComparison
                 var dropped = (bool)check[2]!;
                 var potion = offer == null ? Label(dropped ? "Unknown" : "No drop") : Item(offer["items"]![0]!["value"]!);
                 // A check decides whether a potion drops. A different check can consume the same draw.
-                yield return new(Section.Potions, key, floor, [], Results: [new(dropped ? "drop" : "miss", potion.Text)],
+                yield return new(Section.Potions, key, floor, [], Results: [new(dropped ? "drop" : "miss", potion.Text, Faces: potion.Faces)],
                     Subject: dropped ? name("Drop") : null, PairedOnly: true, Room: (int)check[0]![2]!);
             }
 
@@ -58,7 +58,7 @@ internal sealed partial class DecisionComparison
             }
             var totalsOnlyHere = totalsOnly.Contains(visit.Source);
             yield return new(Section.Potions, $"uses/{source}", floor,
-                totals.Select((id, i) => new Value($"{i}/{id}", name(id))).ToArray(), Subject: name("Used"), PairedOnly: true,
+                totals.Select((id, i) => Label(id) with { Id = $"{i}/{id}" }).ToArray(), Subject: name("Used"), PairedOnly: true,
                 Room: !totalsOnlyHere && battles.Count == 1 && outside.Count == 0 ? fightRoom : 0);
             var discards = (visit.Stats["potion_discarded"] as JsonArray ?? []).Select(id => (string)id!).ToList();
             // Events can charge a potion through the same discard command.
@@ -87,7 +87,7 @@ internal sealed partial class DecisionComparison
                     visit.Type == "event" || uncertainUses ? [] : discards, steps);
                 yield return new(Section.Potions, $"retain/{phase}", floor, belt.Delta, menu,
                     Unknown: unknown, Subject: name("Change"), PairedOnly: true, ResultOnly: uncertainUses,
-                    Room: room, Potions: belt.Actions);
+                    Room: room, Potions: belt.Actions, PickupResolved: belt.Claim != null);
                 if (!unknown)
                 {
                     Value[] capacity = before!.Count == after!.Count ? [] : [new($"capacity/{after.Count}", $"×{after.Count}")];
@@ -97,7 +97,7 @@ internal sealed partial class DecisionComparison
                     if (potions is [var single] && Draw(single) is { } pickup && links.UniqueDraw(single["items"]![0]!.AsObject()) &&
                         belt.Claim is { } claim)
                         yield return new(Section.Potions, $"pickup/{pickup}/{menu[0].Id}", floor,
-                            [new(claim == "Gained" ? "take" : "pass", menu[0].Text)], Subject: name(claim), PairedOnly: true,
+                            [new(claim == "Gained" ? "take" : "pass", menu[0].Text, Faces: menu[0].Faces)], Subject: name(claim), PairedOnly: true,
                             Room: room, PickupPhase: phase);
                 }
             }
@@ -254,8 +254,9 @@ internal sealed partial class DecisionComparison
     private Observation Claim(Visit visit, JsonObject offer, string key, Value value)
     {
         var state = RunComparisonOffer.ForItem(offer, 0);
-        var label = state.Taken ? value.Text : $"{value.Text} · {name(state.State == "skipped" ? "Unclaimed" : state.State)}";
-        return new(Section.Rewards, key, visit.Floor, [new(state.Taken ? "take" : "pass", label)], [value],
+        var suffix = state.Taken ? null : $" · {name(state.State == "skipped" ? "Unclaimed" : state.State)}";
+        var choice = new Value(state.Taken ? "take" : "pass", value.Text, Faces: value.Faces, Suffix: suffix);
+        return new(Section.Rewards, key, visit.Floor, [choice], [value],
             Unknown: state.State is "failed" or "unresolved", PairedOnly: key.StartsWith("gold/", StringComparison.Ordinal),
             Room: (int)offer["at"]![2]!);
     }
@@ -322,7 +323,12 @@ internal sealed partial class DecisionComparison
             claim = skipped ? "Skip" : "Left";
             actions.Add((claim, item));
         }
-        var lines = actions.GroupBy(a => a.Verb).Select(g => new PotionAction(name(g.Key), Join(g.Select(a => a.Item)))).ToArray();
-        return (delta.ToArray(), lines.Length == 0 ? null : lines, claim);
+        var lines = actions.GroupBy(a => a.Verb).Select(g =>
+        {
+            var items = g.Select(a => a.Item).ToArray();
+            return new PotionAction(name(g.Key), Join(items), InlineParts(items));
+        }).ToArray();
+        // A failed attempt remains useful in a belt difference but cannot confirm a matching choice.
+        return (delta.ToArray(), lines.Length == 0 ? null : lines, actions.Any(a => a.Verb == "Failed") ? null : claim);
     }
 }
