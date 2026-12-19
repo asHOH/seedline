@@ -208,9 +208,6 @@ internal sealed partial class RunComparisonScreen
         toggle.Size = new(40, 40);
         foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
             toggle.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
-        toggle.AddThemeColorOverride("font_color", new Color("939eab"));
-        toggle.AddThemeColorOverride("font_hover_color", Muted);
-        toggle.AddThemeColorOverride("font_pressed_color", Muted);
         overlay.AddChild(toggle);
         var grid = hpCell.GetParent<GridContainer>();
         var hearts = grid.GetChildren().OfType<HBoxContainer>().SelectMany(metric => metric.GetChildren())

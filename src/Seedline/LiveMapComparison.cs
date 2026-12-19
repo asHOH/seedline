@@ -217,8 +217,8 @@ internal sealed partial class LiveMapComparison : Control
                 return;
             }
             picker.Select(partners.FindIndex(p => p.Run == partner));
-            foreach (var row in new[] { dateRow, summary })
-                foreach (var child in row.GetChildren()) { row.RemoveChild(child); child.QueueFree(); }
+            RunComparisonScreen.ClearChildren(dateRow);
+            RunComparisonScreen.ClearChildren(summary);
             var history = partner!.History;
             if (RunComparisonScreen.CharacterIcon(history) is { } texture)
             {

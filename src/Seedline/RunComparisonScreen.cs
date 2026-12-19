@@ -428,6 +428,15 @@ internal sealed partial class RunComparisonScreen
         AttachInventoryBody();
     }
 
+    internal static void ClearChildren(Node parent)
+    {
+        foreach (var child in parent.GetChildren())
+        {
+            parent.RemoveChild(child);
+            child.QueueFree();
+        }
+    }
+
     private void RefreshView()
     {
         work.Routes = work.Inventory = null;
@@ -436,12 +445,12 @@ internal sealed partial class RunComparisonScreen
         selectionFrame.Clear();
         ClearPins();
         NHoverTipSet.Clear();
-        foreach (var child in shared.GetChildren()) { shared.RemoveChild(child); child.QueueFree(); }
+        ClearChildren(shared);
         ResetInventoryBody();
-        foreach (var child in routes.GetChildren()) { routes.RemoveChild(child); child.QueueFree(); }
+        ClearChildren(routes);
         foreach (var summary in new[] { leftSummary, rightSummary })
         {
-            foreach (var child in summary.GetChildren()) { summary.RemoveChild(child); child.QueueFree(); }
+            ClearChildren(summary);
             summary.Visible = false;
         }
         maps.Clear();
@@ -859,7 +868,7 @@ internal sealed partial class RunComparisonScreen
             var gap = Math.Min(68, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
             if (arrangedGap == gap) return;
             arrangedGap = gap;
-            foreach (var child in edges.GetChildren()) { edges.RemoveChild(child); child.QueueFree(); }
+            ClearChildren(edges);
             var middleY = layout.Height / 2f;
             if (hpTrend != null)
             {
@@ -1306,23 +1315,21 @@ internal sealed partial class RunComparisonScreen
 
     private readonly StyleBoxFlat inventoryRest = ItemStyle(), inventoryLeft = ItemStyle(LeftOutline), inventoryRight = ItemStyle(RightOutline);
 
-    private static StyleBoxFlat ItemStyle(Color? edge = null) => new()
+    private static StyleBoxFlat ItemStyle(Color? edge = null)
     {
-        BgColor = Colors.Transparent,
-        BorderColor = edge ?? Colors.Transparent,
-        BorderWidthLeft = edge.HasValue ? 2 : 0,
-        BorderWidthRight = edge.HasValue ? 2 : 0,
-        BorderWidthTop = edge.HasValue ? 2 : 0,
-        BorderWidthBottom = edge.HasValue ? 2 : 0,
-        CornerRadiusTopLeft = 6,
-        CornerRadiusTopRight = 6,
-        CornerRadiusBottomLeft = 6,
-        CornerRadiusBottomRight = 6,
-        ContentMarginLeft = 2,
-        ContentMarginRight = 2,
-        ContentMarginTop = 0,
-        ContentMarginBottom = 0
-    };
+        var style = new StyleBoxFlat
+        {
+            BgColor = Colors.Transparent,
+            BorderColor = edge ?? Colors.Transparent,
+            ContentMarginLeft = 2,
+            ContentMarginRight = 2,
+            ContentMarginTop = 0,
+            ContentMarginBottom = 0
+        };
+        style.SetBorderWidthAll(edge.HasValue ? 2 : 0);
+        style.SetCornerRadiusAll(6);
+        return style;
+    }
 
     internal static void SetComparisonFont(Control control, bool localize = true)
     {
@@ -1343,23 +1350,21 @@ internal sealed partial class RunComparisonScreen
     private static Label OutcomeMark(bool taken, int size, Color color) =>
         Text(taken ? "✓" : "×", size, color, localizeFont: false);
 
-    private static StyleBoxFlat Panel(Color fill, Color edge, int width = 1) => new()
+    private static StyleBoxFlat Panel(Color fill, Color edge, int width = 1)
     {
-        BgColor = fill,
-        BorderColor = edge,
-        BorderWidthBottom = width,
-        BorderWidthTop = width,
-        BorderWidthLeft = width,
-        BorderWidthRight = width,
-        CornerRadiusTopLeft = 8,
-        CornerRadiusTopRight = 8,
-        CornerRadiusBottomLeft = 8,
-        CornerRadiusBottomRight = 8,
-        ContentMarginLeft = 12,
-        ContentMarginRight = 12,
-        ContentMarginTop = 5,
-        ContentMarginBottom = 5
-    };
+        var style = new StyleBoxFlat
+        {
+            BgColor = fill,
+            BorderColor = edge,
+            ContentMarginLeft = 12,
+            ContentMarginRight = 12,
+            ContentMarginTop = 5,
+            ContentMarginBottom = 5
+        };
+        style.SetBorderWidthAll(width);
+        style.SetCornerRadiusAll(8);
+        return style;
+    }
 
     private static void StyleButton(Godot.Button button, Color accent)
     {

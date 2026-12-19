@@ -21,7 +21,7 @@ internal sealed partial class RunPicker : ComparisonButton
         {
             if (KeepRows) return;
             selectedRow = null;
-            foreach (var child in Rows.GetChildren()) { Rows.RemoveChild(child); child.QueueFree(); }
+            RunComparisonScreen.ClearChildren(Rows);
         };
     }
 
