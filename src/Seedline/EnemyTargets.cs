@@ -13,9 +13,14 @@ namespace Seedline;
 
 internal static class EnemyTargets
 {
+    internal const string DamageGroup = "Direct damage";
+    internal const string LightningGroup = "Lightning";
+    internal const string RelicGroup = "Forgotten Soul / Obsidian Vice";
+    internal const string OtherGroup = "Other";
+
     internal static string CardGroup(CardModel card) => card.Type == CardType.Attack ||
         card.Id.Entry is "BUBBLE_BUBBLE" or "CAPTURE_SPIRIT" or "DEADLY_POISON" or "JUDGEMENT" or "KNIFE_TRAP" or "SNAKEBITE"
-        ? "Direct damage" : "Other";
+        ? DamageGroup : OtherGroup;
 
     internal static Creature? Select(IEnumerable<Creature> candidates, string group)
     {
@@ -23,18 +28,23 @@ internal static class EnemyTargets
         if (eligible.Length < 2)
             return eligible.FirstOrDefault();
         var scope = CombatStateScope.Require((CombatState)eligible[0].CombatState!);
-        var sequence = scope.For("targeting", group);
-        var opportunity = sequence.At(scope.Random.Advance(sequence));
-        return eligible.OrderBy(c => AddressRandom.UInt64(scope.Seed, opportunity.With(EnemyOccurrences.Info(c).Address.Key)))
-            .ThenBy(c => EnemyOccurrences.Info(c).Address.Key, StringComparer.Ordinal).First();
+        return Roll(eligible, scope.Seed, scope.Random, scope.For("targeting", group), c => EnemyOccurrences.Info(c).Address.Key);
+    }
+
+    internal static Creature Roll(IReadOnlyList<Creature> eligible, string seed, RandomState random, RandomAddress sequence,
+        Func<Creature, string> key)
+    {
+        var opportunity = sequence.At(random.Advance(sequence));
+        return eligible.OrderBy(c => AddressRandom.UInt64(seed, opportunity.With(key(c))))
+            .ThenBy(key, StringComparer.Ordinal).First();
     }
 
     private static Creature? Choose(Rng rng, IEnumerable<Creature> candidates, string group) =>
         RunScope.IsBypassed || CharacterCompatibility.IsModdedRun ? rng.NextItem(candidates) : Select(candidates, group);
-    private static Creature? Damage(Rng rng, IEnumerable<Creature> candidates) => Choose(rng, candidates, "Direct damage");
-    private static Creature? Lightning(Rng rng, IEnumerable<Creature> candidates) => Choose(rng, candidates, "Lightning");
-    private static Creature? Relics(Rng rng, IEnumerable<Creature> candidates) => Choose(rng, candidates, "Forgotten Soul / Obsidian Vice");
-    private static Creature? Other(Rng rng, IEnumerable<Creature> candidates) => Choose(rng, candidates, "Other");
+    private static Creature? Damage(Rng rng, IEnumerable<Creature> candidates) => Choose(rng, candidates, DamageGroup);
+    private static Creature? Lightning(Rng rng, IEnumerable<Creature> candidates) => Choose(rng, candidates, LightningGroup);
+    private static Creature? Relics(Rng rng, IEnumerable<Creature> candidates) => Choose(rng, candidates, RelicGroup);
+    private static Creature? Other(Rng rng, IEnumerable<Creature> candidates) => Choose(rng, candidates, OtherGroup);
     private static Creature? AutoTarget(Rng rng, IEnumerable<Creature> candidates, CardModel card)
     {
         // Ally targeting is outside the enemy-target policy.

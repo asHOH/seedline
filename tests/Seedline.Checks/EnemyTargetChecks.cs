@@ -12,6 +12,7 @@ using MegaCrit.Sts2.Core.Models.Orbs;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
+using Seedline.Compatibility;
 
 namespace Seedline.Checks;
 
@@ -125,9 +126,55 @@ public static partial class Checks
             AccessTools.Property(typeof(PowerModel), nameof(PowerModel.Owner)).SetValue(countdown, player.Creature);
             AccessTools.Property(typeof(PowerModel), nameof(PowerModel.Amount)).SetValue(countdown, 1);
             await countdown.AfterSideTurnStart(CombatSide.Player, [player.Creature], combat);
+            CheckTargetPreview(combat);
             Assert(scope.Random.Position(other) == beforeOther + 2 && vanilla.Equals(run.Rng.CombatTargets.ToSerializable()),
-                "Countdown shares Other targeting and covered effects preserve vanilla CombatTargets RNG");
+                "Countdown shares Other targeting and both play and previews preserve vanilla CombatTargets RNG");
             RunManager.Instance.CleanUp();
         }
+    }
+
+    private static void CheckTargetPreview(CombatState combat)
+    {
+        // Start all four streams at their nonzero gameplay positions.
+        var scope = CombatStateScope.Require(combat);
+        var enemies = combat.Enemies.ToArray();
+        var oracle = new EnemyTargetOracle(scope);
+        var groups = new[] { "Direct damage", "Other", "Lightning", "Forgotten Soul / Obsidian Vice" };
+        var before = groups.Select(group => scope.Random.Position(scope.For("targeting", group))).ToArray();
+        for (var i = 0; i < groups.Length; i++)
+            for (var n = 0; n < before[i]; n++)
+                oracle.Pick(enemies, groups[i]);
+
+        var preview = new EnemyTargetPreview(combat);
+        void Verify(AbstractModel source, string group = "Direct damage")
+        {
+            Assert(preview.Pick(source, [enemies[0]]) == enemies[0] &&
+                preview.Pick(source, enemies.Reverse().ToArray()) == oracle.Pick(enemies, group) &&
+                preview.Pick(source, enemies[1..]) == oracle.Pick(enemies[1..], group),
+                $"{source.Id} previews the next {group} targets across forced, reordered and reduced candidates");
+        }
+
+        Verify(ModelDb.Card<SwordBoomerang>());
+        Verify(ModelDb.Orb<LightningOrb>(), "Lightning");
+        Verify(ModelDb.Card<BeatDown>());
+        Verify(ModelDb.Card<BouncingFlask>());
+        Verify(ModelDb.Relic<ForgottenSoul>(), "Forgotten Soul / Obsidian Vice");
+        Verify(ModelDb.Power<CacophonyPower>());
+        Verify(ModelDb.Power<HauntPower>());
+        Verify(ModelDb.Power<ViolentChordPower>());
+        Verify(ModelDb.Power<JuggernautPower>());
+        Verify(ModelDb.Power<SerpentFormPower>());
+        Verify(ModelDb.Card<Defy>(), "Other");
+        Verify(ModelDb.Relic<Tingsha>());
+        Verify(ModelDb.Relic<Kusarigama>());
+        Verify(ModelDb.Relic<ParryingShield>());
+        Verify(ModelDb.Orb<LightningOrb>(), "Lightning");
+        Verify(ModelDb.Relic<ObsidianVice>(), "Forgotten Soul / Obsidian Vice");
+        Verify(ModelDb.Card<StrikeIronclad>());
+        Verify(ModelDb.Card<KnifeTrap>());
+        Verify(ModelDb.Card<DeadlyPoison>());
+        Verify(ModelDb.Power<CountdownPower>(), "Other");
+        Assert(before.SequenceEqual(groups.Select(group => scope.Random.Position(scope.For("targeting", group)))),
+            "preview leaves all live targeting positions unchanged");
     }
 }
