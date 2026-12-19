@@ -10,19 +10,14 @@ param(
     [string]$Archive,
     [string]$ChangeNote,
     [string]$StagedContent,
-    [long]$PublishedAfter = 0
+    [long]$PublishedAfter = 0,
+    [switch]$PassThru
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $itemId = [ulong]0
 if (![ulong]::TryParse(([IO.File]::ReadAllText("$repo/workshop/mod_id.txt").Trim()), [ref]$itemId) -or $itemId -eq 0) {
     throw 'workshop/mod_id.txt must contain the existing Workshop item ID.'
-}
-
-if ($ChangeNote) {
-    $remote = & "$PSScriptRoot/get-workshop-manifest.ps1" -ItemId $itemId
-    if ([long]$remote.time_updated -le $PublishedAfter) { throw 'Still seeing the previous public Workshop revision.' }
-    Write-Output "[$(Get-Date -Format o)] Public Workshop manifest $($remote.hcontent_file) available."
 }
 
 $manifest = Get-Content -Raw -LiteralPath "$repo/src/Seedline/Seedline.json" | ConvertFrom-Json
@@ -56,16 +51,11 @@ $managed = Join-Path (Resolve-Path -LiteralPath $GameDir).Path 'data_sts2_window
 $previousAppId = $env:SteamAppId
 $initialized = $false
 $callback = $null
-$notesJob = $null
+$publicChecks = @()
 try {
     if ($ChangeNote) {
-        $notesJob = Start-ThreadJob -ArgumentList $itemId -ScriptBlock {
-            param($id)
-            $timeouts = @{ TimeoutSec = 10 }
-            if ($PSVersionTable.PSVersion -ge '7.4') { $timeouts.OperationTimeoutSeconds = 10 }
-            $page = Invoke-WebRequest @timeouts -ErrorAction Stop -Uri "https://steamcommunity.com/sharedfiles/filedetails/changelog/${id}?l=english"
-            $page.Content
-        }
+        $publicChecks += Start-ThreadJob -FilePath "$PSScriptRoot/get-workshop-manifest.ps1" -ArgumentList $itemId
+        $publicChecks += Start-ThreadJob -FilePath "$PSScriptRoot/get-workshop-note.ps1" -ArgumentList $itemId, $ChangeNote
     }
     $env:SteamAppId = '2868840'
     $errorText = ''
@@ -82,7 +72,7 @@ try {
             $completion.Done = $true
         }
     }.GetNewClosure())
-    Write-Output "Initial Workshop item state: $([Steamworks.SteamUGC]::GetItemState($item))"
+    if (!$PassThru) { Write-Output "Initial Workshop item state: $([Steamworks.SteamUGC]::GetItemState($item))" }
     if (![Steamworks.SteamUGC]::DownloadItem($item, $true)) {
         throw 'Steam rejected the download request.'
     }
@@ -115,17 +105,16 @@ try {
         }
     }
     if ($ChangeNote) {
-        Write-Output "[$(Get-Date -Format o)] Workshop download hashes verified."
+        $remote = Receive-Job -Job $publicChecks[0] -Wait -ErrorAction Stop
+        if ([long]$remote.time_updated -le $PublishedAfter) { throw 'Still seeing the previous public Workshop revision.' }
         if ($remote.time_updated -ne $timestamp -or $remote.file_size -ne $size) {
             throw 'Public Workshop manifest does not match the download.'
         }
-        $content = Receive-Job -Job $notesJob -Wait -ErrorAction Stop
-        $latest = ($content -split '<div class="changelog headline">', 3)[1]
-        if ($latest -notmatch "(?s)<p id=`"$timestamp`">(.*?)</p>") { throw 'Latest public change note unavailable.' }
-        $actualNote = [Net.WebUtility]::HtmlDecode(($Matches[1] -replace '<br\s*/?>', "`n" -replace '</?b>', ''))
-        if ($actualNote.Trim().ReplaceLineEndings() -cne ($ChangeNote -replace '\[/?b\]', '').Trim().ReplaceLineEndings()) {
-            throw 'Public Workshop change note differs from the staged update.'
-        }
+        $note = Receive-Job -Job $publicChecks[1] -Wait -ErrorAction Stop
+        if ($note.time_updated -ne $timestamp) { throw 'Latest public change note does not match the download.' }
+    }
+    if ($PassThru) {
+        return [pscustomobject]@{ time_updated = $timestamp; file_size = $size }
     }
     Write-Output "Downloaded Workshop item $itemId matches $(Split-Path -Leaf $Archive). Folder: $folder; timestamp: $timestamp; size: $size"
 }
@@ -133,5 +122,5 @@ finally {
     if ($callback) { $callback.Dispose() }
     if ($initialized) { [Steamworks.SteamAPI]::Shutdown() }
     $env:SteamAppId = $previousAppId
-    if ($notesJob) { Remove-Job -Job $notesJob -Force }
+    foreach ($job in $publicChecks) { Remove-Job -Job $job -Force }
 }
