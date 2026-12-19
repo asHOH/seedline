@@ -154,6 +154,7 @@ internal static class RunComparisonData
         new(0, 2, 10), // The Hermit routing for Curses
         new(0, 2, 14), // Pandora's Box transformations with Auto-Anthonyology
         new(0, 2, 15), // Crystal Sphere banner discovery order and retained clues
+        new(0, 2, 17), // Combat card generation and transformations by cost group and card pool
     ];
 
     internal static string? MismatchedRecordVersions(JsonNode? left, JsonNode? right)
