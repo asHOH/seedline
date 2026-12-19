@@ -21,8 +21,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null);
     internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null,
         PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null);
+    internal sealed record DropShift(bool LeftEarly, Line[] Following);
     internal sealed record Line(Section Section, Difference Difference, int? LeftFloor, string Left, int? RightFloor, string Right,
-        Detail LeftDetail = default, Detail RightDetail = default);
+        Detail LeftDetail = default, Detail RightDetail = default, DropShift? Shift = null);
 
     // Compare saved values, never localized strings. An identity can be shared by two different states.
     private sealed record Value(string Id, string Caption, string State = "", int? Price = null,
@@ -60,6 +61,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private sealed record History(Visit[] Visits, JsonObject? Records)
     {
         internal bool Complete => (bool?)Records?["complete"] == true && Records["offers"] is JsonArray;
+        internal ILookup<(int Act, int Point), JsonArray> DropChecks { get; } =
+            (Records?["potion_drops"] as JsonArray ?? []).OfType<JsonArray>()
+                .ToLookup(c => ((int)c[0]![0]!, (int)c[0]![1]!));
 
         internal static History Read(JsonObject history, JsonObject? records)
         {
@@ -112,6 +116,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
                     null, b.Complete ? "" : name("Incomplete history")));
             var fires = Campfires(a, b, columns);
+            rows.AddRange(CompareDrops(a, b, pair.Rewards));
             var totalsOnly = a.Visits.Concat(b.Visits).Where(v => v.Rooms.Count(room =>
                 (string?)room!["room_type"] is "monster" or "elite" or "boss") != v.Fights.Count(f => f["potion_uses"] != null))
                 .Select(v => v.Source).ToHashSet();

@@ -202,7 +202,9 @@ public class DecisionComparisonTests
         {
             var a = Side(r.LeftFloor, r.Left, r.LeftDetail);
             var b = Side(r.RightFloor, r.Right, r.RightDetail);
-            return $"{r.Section}/{r.Difference}/" + (swap ? $"{b}/{a}" : $"{a}/{b}");
+            var shift = r.Shift == null ? "" :
+                $"/{r.Shift.LeftEarly != swap}/{string.Join("/", r.Shift.Following.Select(next => Summary(next, swap)))}";
+            return $"{r.Section}/{r.Difference}/" + (swap ? $"{b}/{a}" : $"{a}/{b}") + shift;
         }
         Assert.Equal(forward.Select(r => Summary(r, false)).Order(), reverse.Select(r => Summary(r, true)).Order());
     }
@@ -234,7 +236,8 @@ public class DecisionComparisonTests
         Assert.Contains(rows, r => r is
         {
             Section: Section.PotionRewards, LeftFloor: 14, RightFloor: 19, Difference: Difference.Result,
-            LeftDetail.Potions: [{ Verb: "Drop", Text: "POTION.STABLE_SERUM" }], Right: "No drop", RightDetail.Potions: null
+            LeftDetail.Potions: [{ Verb: "Early drop", Text: "POTION.STABLE_SERUM" }], Right: "No drop", RightDetail.Potions: null,
+            Shift: { LeftEarly: true, Following: [{ LeftFloor: 17, RightFloor: 21, Right: "POTION.STABLE_SERUM" }, ..] }
         });
         Assert.Contains(rows, r => r is
         {
@@ -775,28 +778,115 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void EarlyDropsNeedTheCorrespondingDrawEvenIfThePotionNameRepeats()
+    {
+        var early = DropRun("10");
+        var late = DropRun("01");
+        var other = late["seedline_comparison"]!;
+        other["offers"]![0]!["items"]![0]!["entry"] = """["potion identity","generic","Common",1]""";
+        Assert.True(Differences(early, late) is [{ Shift: null, Right: "No drop" }, { Shift: null, Left: "No drop" }]);
+        other["offers"]![0]!["items"]![0]!["entry"] = """["potion identity","generic","Common",0]""";
+        other["potion_drops"]![1]![1] = null;
+        Assert.True(Differences(early, late) is [{ Shift: null, Right: "No drop" }]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MissingCheckEvidenceDoesNotProveTheOtherRunStopped(bool incomplete)
+    {
+        var a = DropRun(incomplete ? "1" : "100");
+        var records = a["seedline_comparison"]!;
+        if (incomplete) records["complete"] = false;
+        else records["potion_drops"]!.AsArray().RemoveAt(1);
+        var rewards = Differences(a, DropRun("01")).Where(r => r.Section == Section.PotionRewards);
+        Assert.True(Assert.Single(rewards) is { LeftDetail.Potions: [{ Verb: "Drop" }], Shift: null });
+    }
+
+    [Fact]
+    public void ConsecutiveShiftsCanChangeDirectionWithoutReusingACheck()
+    {
+        Assert.True(Differences(DropRun("1001"), DropRun("0110")) is [
+            { LeftFloor: 1, Shift: { LeftEarly: true, Following: [{ RightFloor: 2, Right: "POTION.A" }] } },
+            { RightFloor: 3, Shift: { LeftEarly: false, Following: [{ LeftFloor: 4, Left: "POTION.B" }] } }
+        ]);
+    }
+
+    [Theory]
+    [InlineData("10", "01", 2)]
+    [InlineData("1000", "0001", 4)]
+    [InlineData("1", "01", 2)]
+    [InlineData("1", "0001", 4)]
+    [InlineData("10", "00", 0)]
+    [InlineData("1", "0", 0)]
+    public void EarlyDropsKeepMissesDistinctFromAnEndedRun(string first, string second, int laterFloor)
+    {
+        var a = DropRun(first);
+        var b = DropRun(second);
+        foreach (var (x, y, leftEarly) in new[] { (a, b, true), (b, a, false) })
+        {
+            var row = Assert.Single(Differences(x, y), r => r.Section == Section.PotionRewards);
+            var drop = Assert.Single((leftEarly ? row.LeftDetail : row.RightDetail).Potions!);
+            Assert.Equal("No drop", leftEarly ? row.Right : row.Left);
+            if (laterFloor == 0)
+            {
+                Assert.Null(row.Shift);
+                Assert.Equal("Drop", drop.Verb);
+                continue;
+            }
+            Assert.Equal("Early drop", drop.Verb);
+            Assert.Equal(leftEarly, row.Shift!.LeftEarly);
+            var later = Assert.Single(row.Shift.Following);
+            Assert.Equal(laterFloor, leftEarly ? later.RightFloor : later.LeftFloor);
+            Assert.Equal(drop.Text, leftEarly ? later.Right : later.Left);
+            Assert.Equal(laterFloor > first.Length ? null : (int?)laterFloor, leftEarly ? later.LeftFloor : later.RightFloor);
+            Assert.Equal(laterFloor > first.Length ? "" : "No drop", leftEarly ? later.Left : later.Right);
+        }
+    }
+
+    private static JsonObject DropRun(string bits)
+    {
+        var run = Fire(6, "HEAL");
+        var records = run["seedline_comparison"]!;
+        var checks = new JsonArray();
+        var offers = records["offers"]!.AsArray();
+        records["potion_drops"] = checks;
+        for (var i = 0; i < bits.Length; i++)
+        {
+            var at = new JsonArray(0, i, 0);
+            checks.Add(new JsonArray(at, (long)i, bits[i] == '1'));
+            if (bits[i] == '0') continue;
+            var id = (char)('A' + offers.Count);
+            offers.Add(new JsonObject
+            {
+                ["kind"] = "reward", ["source"] = "PotionReward.OnSelect", ["at"] = at.DeepClone(),
+                ["state"] = "closed", ["address"] = id.ToString(), ["actions"] = new JsonArray(),
+                ["items"] = new JsonArray(new JsonObject
+                {
+                    ["type"] = "potion", ["entry"] = new JsonArray("potion identity", "generic", "Common", offers.Count).ToJsonString(),
+                    ["value"] = new JsonObject { ["id"] = $"POTION.{id}" }
+                })
+            });
+        }
+        return run;
+    }
+
+    [Fact]
     public void PotionChecksAndDrawsCanMoveIndependently()
     {
-        var a = Fire(6, "HEAL");
-        var records = a["seedline_comparison"]!;
-        records["potion_drops"] = JsonNode.Parse("""[[[0,0,0],0,true],[[0,1,0],1,true],[[0,2,0],2,false]]""");
-        records["offers"] = JsonNode.Parse("""
-            [{"kind":"reward","source":"PotionReward.OnSelect","at":[0,0,0],"state":"closed","address":"A",
-              "items":[{"type":"potion","entry":"[\"potion identity\",\"generic\",\"Common\",0]","value":{"id":"POTION.A"}}],"actions":[]},
-             {"kind":"reward","source":"PotionReward.OnSelect","at":[0,1,0],"state":"closed","address":"B",
-              "items":[{"type":"potion","entry":"[\"potion identity\",\"generic\",\"Common\",1]","value":{"id":"POTION.B"}}],"actions":[]}]
-            """);
-        var b = a.DeepClone().AsObject();
+        var a = DropRun("110");
+        var b = DropRun("011");
         var other = b["seedline_comparison"]!;
-        other["potion_drops"]![0]![2] = false;
-        other["potion_drops"]![2]![2] = true;
-        other["offers"]![0]!["at"]![1] = 1;
-        other["offers"]![1]!["at"]![1] = 2;
         var drops = Differences(a, b);
         Assert.All(drops, r => Assert.True(r is { Section: Section.PotionRewards, Difference: Difference.Result }));
-        Assert.True(drops is [
-        { LeftFloor: 1, LeftDetail.Potions: [{ Verb: "Drop", Text: "POTION.A" }], RightFloor: 1, Right: "No drop", RightDetail.Potions: null },
-        { LeftFloor: 3, Left: "No drop", LeftDetail.Potions: null, RightFloor: 3, RightDetail.Potions: [{ Verb: "Drop", Text: "POTION.B" }] }]);
+        Assert.True(Assert.Single(drops) is
+        {
+            LeftFloor: 1, LeftDetail.Potions: [{ Verb: "Early drop", Text: "POTION.A" }], RightFloor: 1, Right: "No drop",
+            Shift: { LeftEarly: true, Following: [
+                { LeftFloor: 2, Left: "POTION.B", RightFloor: 2, Right: "POTION.A" },
+                { LeftFloor: 3, Left: "No drop", RightFloor: 3, RightDetail.Potions: [{ Verb: "Drop", Text: "POTION.B" }] }
+            ] }
+        });
         other["offers"]![0]!["items"]![0]!["value"]!["id"] = "POTION.C";
         Assert.Contains(Differences(a, b), r => r is
         {

@@ -117,16 +117,23 @@ internal sealed partial class RunComparisonScreen
         SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
     };
 
+    private void LightDecision(Control target)
+    {
+        target.SelfModulate = new Color(2, 2, 2);
+        litDecisions.Add(target);
+    }
+
     private void HighlightDecisions(MapNode[] visits)
     {
         if (!decisionHeader.Visible) return;
         foreach (var page in decisionPages)
-        foreach (var (line, row, _) in page.Entries)
+        foreach (var entry in page.Entries)
         {
-            if (!visits.Any(m => m.Floor == (m.Side == 0 ? line.LeftFloor : line.RightFloor))) continue;
-            Control target = page == activePage ? row : page.Tab;
-            target.SelfModulate = new Color(2, 2, 2);
-            litDecisions.Add(target);
+            if (!visits.Any(m => entry.Targets.Contains(m.Side, m.Floor))) continue;
+            if (page != activePage) LightDecision(page.Tab);
+            else if (entry.Line.Shift == null) LightDecision(entry.Row);
+            else foreach (var band in entry.Targets.DropBands)
+                if (visits.Any(m => m.Floor == (m.Side == 0 ? band.Left : band.Right))) LightDecision(band.Fill);
         }
     }
 
@@ -287,10 +294,19 @@ internal sealed partial class RunComparisonScreen
 
     private const int DecisionItemSize = 30;
 
+    internal sealed class DropBand(int? left, int? right)
+    {
+        internal readonly int? Left = left, Right = right;
+        internal readonly Control Fill = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
+        internal Vector2[] Shape = [];
+    }
+
     internal sealed class DecisionTargets(SavedRun a, SavedRun b, DecisionComparison.Line line)
     {
         internal List<DecisionTarget> Cells { get; } = [];
         internal List<(Control Owner, int Side, int Floor)> Floors { get; } = [];
+        internal List<DropBand> DropBands { get; } = [];
+        internal bool Contains(int side, int floor) => Floors.Any(f => f.Side == side && f.Floor == floor);
 
         internal SavedRun Run(bool left) => left ? a : b;
 
@@ -378,18 +394,26 @@ internal sealed partial class RunComparisonScreen
         // Scrolling moves rows under a stationary pointer. Let the list own the hover
         // so the highlighted visit always follows the visible row, even between mouse events.
         DecisionEntry? active = null;
+        DropBand? highlighted = null;
         Control? activeMark = null;
-        void HighlightRow(DecisionEntry? entry)
+        void HighlightRow(DecisionEntry? entry, Vector2 mouse = default)
         {
-            if (entry == active) return;
-            if (active != null) active.Row.SelfModulate = Colors.White;
+            var band = entry?.Targets.DropBands.Find(b => b.Shape.Length > 0 &&
+                Geometry2D.IsPointInPolygon(mouse - b.Fill.GlobalPosition, b.Shape));
+            if (entry == active && band == highlighted) return;
             ResetHighlights();
             active = entry;
+            highlighted = band;
             activeMark = entry?.Row.FindChild("DecisionMark", true, false) as Control;
-            if (entry == null) return;
-            var line = entry.Line;
-            entry.Row.SelfModulate = new Color(2, 2, 2);
-            HighlightNodes(maps.Where(m => m.Floor == (m.Side == 0 ? line.LeftFloor : line.RightFloor)));
+            if (entry == null || band is { Left: null, Right: null }) return;
+            LightDecision(band?.Fill ?? entry.Row);
+            // A miss still belongs to the horizontal check. The reverse map hover
+            // lights only the side that actually owns the miss.
+            var check = entry.Line.Shift is { } shift && mouse.Y > entry.Row.GetGlobalRect().GetCenter().Y
+                ? shift.Following[^1] : entry.Line;
+            var (left, right) = band is { Left: not null, Right: not null }
+                ? (band.Left, band.Right) : (check.LeftFloor, check.RightFloor);
+            HighlightNodes(maps.Where(m => m.Floor == (m.Side == 0 ? left : right)));
         }
         Control? hovered = null;
         DecisionTarget? item = null;
@@ -410,7 +434,7 @@ internal sealed partial class RunComparisonScreen
         void Locate()
         {
             var mouse = content.GetGlobalMousePosition();
-            HighlightRow(page.Entries.Find(entry => entry.Row.GetGlobalRect().HasPoint(mouse)));
+            HighlightRow(page.Entries.Find(entry => entry.Row.GetGlobalRect().HasPoint(mouse)), mouse);
             var target = active?.Targets.Cells.Find(t => t.Owner.GetGlobalRect().HasPoint(mouse));
             var tip = target?.Owner ?? (activeMark != null && activeMark.GetGlobalRect().HasPoint(mouse) ? activeMark : null);
             var floor = active == null ? default : active.Targets.Floors.Find(f => f.Owner.GetGlobalRect().HasPoint(mouse));
@@ -530,28 +554,30 @@ internal sealed partial class RunComparisonScreen
         set.SetFollowOwner();
     }
 
+    private static Color DecisionStripe(int index) => index % 2 == 0 ? new Color("152130") : new Color("101a27");
+
     internal static PanelContainer DecisionRow(DecisionComparison.Line line, int index,
         MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors, DecisionTargets? targets = null)
     {
         var row = new PanelContainer { Name = $"DecisionRow{index}", MouseFilter = Control.MouseFilterEnum.Ignore };
         row.AddThemeStyleboxOverride("panel", new StyleBoxFlat
         {
-            BgColor = index % 2 == 0 ? new Color("152130") : new Color("101a27"),
+            BgColor = DecisionStripe(index),
             ContentMarginTop = 3,
             ContentMarginBottom = 3,
             ContentMarginRight = 8
         });
         var cells = Row(8);
         cells.MouseFilter = Control.MouseFilterEnum.Ignore;
-        row.AddChild(cells);
-        void Side(int? floor, string value, DecisionComparison.Detail detail, MapPointHistoryEntry[] floors, bool left)
+        void Side(HBoxContainer pair, int? floor, string value, DecisionComparison.Detail detail, MapPointHistoryEntry[] floors, bool left)
         {
             var tint = left ? Gold : Blue;
             const int potionVerbSize = 17;
             var side = Row(9);
             side.MouseFilter = Control.MouseFilterEnum.Ignore;
             side.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            cells.AddChild(side);
+            pair.AddChild(side);
+            if (floor == null && line.Shift != null) return;
             DecisionFloor(side, floor, detail, floors, left, targets,
                 line.Section is Section.Ancients or Section.Rewards || DecisionComparison.IsPotion(line.Section));
             var text = Column(0);
@@ -579,12 +605,13 @@ internal sealed partial class RunComparisonScreen
                     label.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
                     return label;
                 }
+                var verbWidth = LocManager.Instance.Language is "zhs" or "zht" ? (line.Shift == null ? 36 : 70) : 88;
                 foreach (var action in detail.Potions)
                 {
                     var line = Row(4);
                     line.MouseFilter = Control.MouseFilterEnum.Ignore;
                     var verb = Verb(action.Replaced == null ? action.Verb : Comparison("Discarded"));
-                    verb.CustomMinimumSize = new(LocManager.Instance.Language is "zhs" or "zht" ? 36 : 88, DecisionItemSize);
+                    verb.CustomMinimumSize = new(verbWidth, DecisionItemSize);
                     line.AddChild(verb);
                     if (action.Replaced != null)
                     {
@@ -634,14 +661,78 @@ internal sealed partial class RunComparisonScreen
                 text.AddChild(options);
             }
         }
-        if (line.Section == DecisionComparison.Section.Cards) CardMenu(cells, line, leftFloors, rightFloors, targets);
-        else
+        void Pair(HBoxContainer pair, DecisionComparison.Line check)
         {
-            Side(line.LeftFloor, line.Left, line.LeftDetail, leftFloors, true);
-            Side(line.RightFloor, line.Right, line.RightDetail, rightFloors, false);
+            Side(pair, check.LeftFloor, check.Left, check.LeftDetail, leftFloors, true);
+            Side(pair, check.RightFloor, check.Right, check.RightDetail, rightFloors, false);
         }
+        if (line.Section == DecisionComparison.Section.Cards) CardMenu(cells, line, leftFloors, rightFloors, targets);
+        else if (line.Shift is { } shift)
+        {
+            var block = Column(6);
+            block.Name = "DropShift";
+            block.MouseFilter = Control.MouseFilterEnum.Ignore;
+            block.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            cells.AddChild(block);
+            var checks = shift.Following.Prepend(line).ToArray();
+            foreach (var check in checks)
+            {
+                var pair = Row(8);
+                pair.MouseFilter = Control.MouseFilterEnum.Ignore;
+                block.AddChild(pair);
+                Pair(pair, check);
+            }
+            AddDropBands(row, block, checks, shift.LeftEarly, index, targets);
+        }
+        else Pair(cells, line);
         cells.AddChild(DecisionMark(line));
+        row.AddChild(cells);
         return row;
+    }
+
+    // The group keeps the check order on both sides. Each band joins one draw
+    // to its occurrence on the next visible check in the other run.
+    private static void AddDropBands(PanelContainer row, VBoxContainer block, DecisionComparison.Line[] checks,
+        bool leftEarly, int index, DecisionTargets? targets)
+    {
+        static Vector2[] Edge(float width, float left, float right)
+        {
+            var bend = width / 2 - 8;
+            var edge = new Vector2[19];
+            edge[0] = new(0, left);
+            for (int i = 0; i <= 16; i++)
+            {
+                var t = i / 16f;
+                edge[i + 1] = new(bend - 76 * (1 - t), Mathf.Lerp(left, right, t * t * (3 - 2 * t)));
+            }
+            edge[^1] = new(width, right);
+            return edge;
+        }
+        void Add(int i)
+        {
+            var (left, right) = leftEarly ? (i - 1, i) : (i, i - 1);
+            var band = new DropBand(checks.ElementAtOrDefault(left)?.LeftFloor, checks.ElementAtOrDefault(right)?.RightFloor);
+            var end = i == 0 || i == checks.Length;
+            // The exposed ends lie behind the curved bands, so test them last.
+            if (end) targets?.DropBands.Add(band);
+            else targets?.DropBands.Insert(0, band);
+            band.Fill.Name = $"DropBand{i}";
+            row.AddChild(band.Fill);
+            block.Resized += band.Fill.QueueRedraw;
+            band.Fill.Draw += () =>
+            {
+                var last = checks.Length - 1;
+                var a = block.GetChild<Control>(Math.Clamp(left, 0, last)).GetRect();
+                var b = block.GetChild<Control>(Math.Clamp(right, 0, last)).GetRect();
+                var top = Edge(block.Size.X, a.Position.Y - 3, b.Position.Y - 3);
+                var bottom = Edge(block.Size.X, a.End.Y + 3, b.End.Y + 3);
+                band.Shape = [.. top, .. bottom.Reverse()];
+                band.Fill.DrawColoredPolygon(band.Shape, DecisionStripe(index + i));
+            };
+        }
+        Add(0);
+        Add(checks.Length);
+        for (int i = 1; i < checks.Length; i++) Add(i);
     }
 
     private static readonly Dictionary<Difference, (Texture2D Icon, string Meaning)> DecisionSymbols = new()

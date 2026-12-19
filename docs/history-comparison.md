@@ -66,7 +66,9 @@ On card, reward and potion rows, the icon beside each floor shows where the acti
 
 In **Potions**, action labels use the run’s color. **Discarded → Gained** is one replacement decision. Taking the same potion but giving up different potions is a partial match. If you enter a shop with a full belt, use no potions and buy just enough to replace the discards, those replacements appear together. Hover each icon to inspect it.
 
-**Drop** shows what appeared, even if the player skipped it. **No drop** means the drop check missed. A dash means there was no corresponding action. **Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
+**Drop** shows what appeared, even if the player skipped it. **No drop** means the drop check missed. **Early drop** means one run reached the same potion draw on an earlier check. Read across for the same check or follow a curved band to compare the two drops. Hover either drop to highlight both rooms. The last space stays blank if that run had no more checks. Pickups and skips appear separately.
+
+A dash means there was no corresponding action. **Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
 
 Hover a symbol at the right edge for its meaning.
 
@@ -80,7 +82,7 @@ Hover a symbol at the right edge for its meaning.
 | + Extra | Only one run had the opportunity. Gold identifies the left run and blue the right. |
 | ? Unknown | The record is incomplete or the match is ambiguous. An unclaimed reward alone doesn’t prove a deliberate skip. |
 
-Card offers and rewards can pair across floors and acts. Rewards from the same sequence pair by draw. Finding the same relic at a chest in one run and an elite in the other can match. Matching gold rewards are hidden. Paired gold rewards still appear if the amount or collection differs, or if collection is unknown. Normal fights and elites count gold rewards separately. Chest gold pairs by chest number. Potion drop checks compare whether a potion dropped, even if the other run found that potion later.
+Card offers and rewards can pair across floors and acts. Rewards from the same sequence pair by draw. Finding the same relic at a chest in one run and an elite in the other can match. Matching gold rewards are hidden. Paired gold rewards still appear if the amount or collection differs, or if collection is unknown. Normal fights and elites count gold rewards separately. Chest gold pairs by chest number.
 
 For Thieving Hopper, compare each stolen card with what came back. Two unchanged returns match, as do two cards that each gained an upgrade, even for different cards. If both return upgraded but only one gained an upgrade, the row shows both cards before and after.
 

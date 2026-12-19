@@ -2739,8 +2739,10 @@ public static partial class Probe
                     "36", discard, PotionName("DUPLICATOR"), cure, "→", acquired, cure, powerPotion]) && Is(shop, "Partial"),
                     "the third shop groups all replacements once per run in purchase order");
             }
-            Check(potions.Any(r => Values(r) is ["19", var a, "14", var b, _] && a == miss && b == drop &&
-                    Tinted(r, miss, new Color("aeb7c4"))) &&
+            var shifted = potions.Single(r => r.FindChild("DropShift", true, false) != null);
+            var early = NoticeText.Comparison("Early drop");
+            Check(Values(shifted) is ["19", var m, "14", var start, var item, "21", var later, var paired, "17", ..] &&
+                    m == miss && start == early && later == drop && item == paired && Tinted(shifted, miss, new Color("aeb7c4")) &&
                 potions.Any(r => Values(r) is ["21", var a, var left, "14", var b, var right] && a == skip && b == NoticeText.Comparison("Gained") && left == right),
                 "a missed drop has its own quiet label, distinct from skipping a pickup");
             var verbs = potions.SelectMany(r => Descendants(r).OfType<Label>()).Where(l => l.Name == "PotionVerb" || l.Text == miss);
@@ -2757,7 +2759,7 @@ public static partial class Probe
             Check(PageRows("Potions").All(row => Descendants(row).OfType<Label>().Where(l => l.Name == "PotionVerb").All(l =>
                 l.GetThemeColor("font_color") == (l.GlobalPosition.X < row.GetGlobalRect().GetCenter().X ? leftColor : rightColor))),
                 "potion verbs use the gold or blue of their run");
-            Check(potions.All(r => Positions(r).SequenceEqual(Values(r) switch
+            Check(potions.Except([shifted]).All(r => Positions(r).SequenceEqual(Values(r) switch
             {
                 [_, "—", ..] => columns.Where((_, i) => i != 2),
                 [_, var label, ..] when label == miss => columns.Where((_, i) => i != 2),
@@ -2784,8 +2786,9 @@ public static partial class Probe
                 Move(trigger.GetGlobalRect().GetCenter());
                 await Delay(.35);
                 var box = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
+                var backgrounds = row == shifted ? row.GetChildren().OfType<Control>().Where(c => c.Name.ToString().StartsWith("DropBand")) : [row];
                 Check(box.GetChildCount() == 1 && RoomFloorLabel(box.GetNode($"RoomPanel{side}")).Text == floor.ToString() &&
-                    !box.GetGlobalRect().Intersects(trigger.GetGlobalRect()) && row.SelfModulate != Colors.White && !Tips().Any(),
+                    !box.GetGlobalRect().Intersects(trigger.GetGlobalRect()) && backgrounds.Count(c => c.SelfModulate == new Color(2, 2, 2)) == 1 && !Tips().Any(),
                     $"{trigger.Name} opens just run {side} floor {floor} without covering its trigger");
             }
             await InspectFloor(card, 0, 7, sources[0]);
@@ -2854,6 +2857,23 @@ public static partial class Probe
             list.ScrollVertical = 0;
             await Delay(.2);
             await Screenshot("decisions-potions");
+            Control LitBand() => shifted.GetChildren().OfType<Control>().Single(c => c.SelfModulate != Colors.White);
+            await InspectFloor(shifted, 0, 19);
+            CheckMapHighlights(Descendants(screen).ToArray(), "Map0_1_1", "dfb35c", ("Map1_0_13", "67c7d8"));
+            await InspectFloor(shifted, 0, 21);
+            var firstBand = LitBand();
+            CheckMapHighlights(Descendants(screen).ToArray(), "Map0_1_3", "dfb35c", ("Map1_0_13", "67c7d8"));
+            await InspectFloor(shifted, 1, 14);
+            Check(LitBand() == firstBand, "both ends light the same drop band");
+            var bands = (VBoxContainer)shifted.FindChild("DropShift", true, false)!;
+            Move(bands.GetChild<Control>(1).GetGlobalRect().GetCenter() + new Vector2(-35, 6));
+            await Screenshot("decisions-linked-drops");
+            Check(LitBand() != firstBand, "following the bend lights just the second drop band");
+            var nextDrop = scenario == "decisions" ? "Map0_1_12" : "Map0_1_11";
+            CheckMapHighlights(Descendants(screen).ToArray(), nextDrop, "dfb35c", ("Map0_0_16", "67c7d8"));
+            await InspectFloor(shifted, 1, 17);
+            CheckMapHighlights(Descendants(screen).ToArray(), nextDrop, "dfb35c", ("Map0_0_16", "67c7d8"));
+            await DismissRoom("later potion drop");
             await InspectFloor(potion, 1, 7, elites[1]);
             await DismissRoom("potion use");
             Move(potion.GetGlobalRect().GetCenter() - new Vector2(55, 0));
@@ -2894,6 +2914,8 @@ public static partial class Probe
             if (scenario == "decisions")
             {
                 var replacement = PageRows("Potions").Single(r => Values(r) is ["38", ..] && Values(r).Contains("27"));
+                list.ScrollVertical += Mathf.RoundToInt(replacement.GetGlobalRect().End.Y - list.GetGlobalRect().End.Y + 30);
+                await Delay(.2);
                 var gained = NoticeText.Comparison("Gained");
                 var attack = SaveUtil.PotionOrDeprecated(new("POTION", "ATTACK_POTION"));
                 var blood = SaveUtil.PotionOrDeprecated(new("POTION", "BLOOD_POTION"));

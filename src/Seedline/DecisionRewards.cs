@@ -4,6 +4,72 @@ namespace Seedline;
 
 internal sealed partial class DecisionComparison
 {
+    private sealed record DropCheck(int Floor, int Room, bool Dropped, JsonObject? Item);
+
+    private IEnumerable<Line> CompareDrops(History left, History right, RewardCorrespondence links)
+    {
+        // Guaranteed drops consume a draw but not a check. They cannot start or close a shift.
+        static Dictionary<long, DropCheck> Checks(History run) =>
+            (from visit in run.Visits
+             from check in run.DropChecks[(visit.Act, visit.Point)]
+             where check[1] != null
+             group (visit, check) by (long)check[1]! into checks
+             where checks.Count() == 1
+             let row = checks.Single()
+             let offer = RunComparisonOffer.PotionDropReward(row.visit.Offers, row.check)
+             select (checks.Key, Check: new DropCheck(row.visit.Floor, (int)row.check[0]![2]!, (bool)row.check[2]!,
+                 offer?["items"]![0]!.AsObject()))).ToDictionary(p => p.Key, p => p.Check);
+
+        (string Text, Detail Detail) DescribeCheck(DropCheck? check, bool early)
+        {
+            if (check == null) return ("", default);
+            if (!check.Dropped) return (name("No drop"), new(check.Room));
+            var potion = check.Item == null ? Label("Unknown") : Item(check.Item["value"]!);
+            return (potion.Text, new(check.Room, Potions: [new(name(early ? "Early drop" : "Drop"), potion.Text, PotionParts([potion]))]));
+        }
+        Line Row(DropCheck? a, DropCheck? b, bool early = false)
+        {
+            var x = DescribeCheck(a, early);
+            var y = DescribeCheck(b, early);
+            return new(Section.PotionRewards, Difference.Result, a?.Floor, x.Text, b?.Floor, y.Text, x.Detail, y.Detail);
+        }
+
+        var first = Checks(left);
+        var second = Checks(right);
+        long through = -1;
+        foreach (var ordinal in first.Keys.Intersect(second.Keys).Order())
+        {
+            var a = first[ordinal];
+            var b = second[ordinal];
+            if (ordinal <= through || a.Dropped == b.Dropped) continue;
+
+            // In 110 vs 011 the middle check drops on both sides, but it finishes
+            // the first pair and starts the next. Common misses add no new pair.
+            var leading = a.Dropped ? first : second;
+            var trailing = a.Dropped ? second : first;
+            var pending = leading[ordinal];
+            var following = new List<Line>();
+            for (long i = ordinal + 1; trailing.TryGetValue(i, out var later); i++)
+            {
+                var next = leading.GetValueOrDefault(i);
+                if (next == null && (!(a.Dropped ? left : right).Complete || leading.Keys.Any(k => k > i))) break;
+                if (!later.Dropped)
+                {
+                    if (next?.Dropped == true) break;
+                    continue;
+                }
+                // Generic rewards can shift the draws independently of combat checks.
+                if (pending.Item == null || later.Item == null || links.Item(pending.Item)?.Other.Item != later.Item) break;
+                following.Add(a.Dropped ? Row(next, later) : Row(later, next));
+                through = i;
+                if (next?.Dropped != true) break;
+                pending = next;
+            }
+            yield return following.Count == 0 ? Row(a, b) :
+                Row(a, b, early: true) with { Shift = new(a.Dropped, following.ToArray()) };
+        }
+    }
+
     private IEnumerable<Observation> Rewards(History run, RewardCorrespondence links, Dictionary<Visit, string> campfires,
         HashSet<string> totalsOnly)
     {
@@ -18,24 +84,10 @@ internal sealed partial class DecisionComparison
             belts[(floor, phase)] = slots;
             if (phase == "entry") belts.TryAdd((floor, "first"), slots);
         }
-        var checks = (run.Records?["potion_drops"] as JsonArray ?? []).OfType<JsonArray>()
-            .ToLookup(c => ((int)c[0]![0]!, (int)c[0]![1]!));
         foreach (var visit in run.Visits)
         {
             var floor = visit.Floor;
             var source = campfires.GetValueOrDefault(visit, visit.Source);
-            var drops = checks[(visit.Act, visit.Point)].ToArray();
-            foreach (var check in drops)
-            {
-                var key = check[1] == null ? $"forced/{visit.Source}" : $"check/{check[1]}";
-                var offer = RunComparisonOffer.PotionDropReward(visit.Offers, check);
-                var dropped = (bool)check[2]!;
-                var potion = offer == null ? Label(dropped ? "Unknown" : "No drop") : Item(offer["items"]![0]!["value"]!);
-                // A check decides whether a potion drops. A different check can consume the same draw.
-                yield return new(Section.PotionRewards, key, floor, [], Results: [new(dropped ? "drop" : "miss", potion.Text, Faces: potion.Faces)],
-                    Subject: dropped ? name("Drop") : null, PairedOnly: true, Room: (int)check[0]![2]!);
-            }
-
             var potions = visit.Offers.Where(o => (string?)o["kind"] == "reward" &&
                 (string?)o["items"]?[0]?["type"] == "potion").ToArray();
             // The native list orders uses across the whole visit. A combat use is recorded
@@ -81,7 +133,7 @@ internal sealed partial class DecisionComparison
                 var room = (int)potions[0]["at"]![2]!;
                 if (potions.Any(p => (int)p["at"]![2]! != room)) room = 0;
                 var fixedOffers = potions.Where(p => Draw(p) == null).Select(p => Item(p["items"]![0]!["value"]!)).ToArray();
-                if (drops.Length == 0 && fixedOffers.Length > 0)
+                if (!run.DropChecks.Contains((visit.Act, visit.Point)) && fixedOffers.Length > 0)
                     yield return new(Section.PotionRewards, $"offers/{visit.Source}", floor, [], Results: fixedOffers, PairedOnly: true,
                         Subject: name("Offered"), Room: room);
                 var unknown = before == null || after == null || battles.Count > 1 ||
