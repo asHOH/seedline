@@ -63,8 +63,16 @@ internal sealed partial class DecisionComparison
             var discards = (visit.Stats["potion_discarded"] as JsonArray ?? []).Select(id => (string)id!).ToList();
             // Events can charge a potion through the same discard command.
             if (potions.Length == 0 && visit.Type != "event")
-                yield return new(Section.PotionRewards, $"discard/{source}", floor, discards.Select(Label).ToArray(),
-                    Subject: name("Discarded"), PairedOnly: true);
+            {
+                var discarded = discards.Select(Label).ToArray();
+                var (bought, unresolved) = visit.Type == "shop" && discarded.Length > 0 && totals.Count == 0
+                    ? ShopReplacements(visit, discards, belts.GetValueOrDefault((floor, "entry")), belts.GetValueOrDefault((floor + 1, "first")))
+                    : (Array.Empty<Value>(), false);
+                yield return new(Section.PotionRewards, $"discard/{source}", floor,
+                    [.. discarded, .. bought.Select(v => v with { Id = "+" + v.Id })],
+                    Unknown: unresolved, Subject: name("Discarded"), PairedOnly: true,
+                    Potions: bought.Length == 0 ? null : [new(name("Gained"), Join(bought), InlineParts(bought), InlineParts(discarded))]);
+            }
             if (potions.Length > 0)
             {
                 var before = belts.GetValueOrDefault((floor, battles.Count > 0 ? "victory" : "entry"));
@@ -83,8 +91,9 @@ internal sealed partial class DecisionComparison
                 var phase = battles.FirstOrDefault() ?? visit.Source;
                 var steps = RoomSequenceStep.AtFloor(run.Records, floor);
                 var uncertainUses = totalsOnlyHere && totals.Count > 0;
+                var eventPayment = visit.Type == "event" && !(battles.Count == 1 && room == fightRoom);
                 var belt = Pickup(visit, potions, before, after, totalsOnlyHere ? [] : outside,
-                    visit.Type == "event" || uncertainUses ? [] : discards, steps);
+                    eventPayment || uncertainUses ? [] : discards, steps, unknown);
                 yield return new(Section.PotionRewards, $"retain/{phase}", floor, belt.Delta, menu,
                     Unknown: unknown, Subject: name("Change"), PairedOnly: true, ResultOnly: uncertainUses,
                     Room: room, Potions: belt.Actions, PickupResolved: belt.Claim != null);
@@ -93,12 +102,16 @@ internal sealed partial class DecisionComparison
                     Value[] capacity = before!.Count == after!.Count ? [] : [new($"capacity/{after.Count}", $"×{after.Count}")];
                     yield return new(Section.PotionRewards, $"retain/capacity/{phase}", floor, [], menu, capacity,
                         Subject: name("Capacity"), PairedOnly: true, Room: room);
-                    // A single free draw can move between fights. Compare only whether it was kept.
                     if (potions is [var single] && Draw(single) is { } pickup && links.UniqueDraw(single["items"]![0]!.AsObject()) &&
                         belt.Claim is { } claim)
+                    {
+                        // A shared draw can move between fights. Carry its replacement, not unrelated belt changes.
+                        var replacement = belt.Actions is [{ Replaced: not null }];
+                        var choice = new Value(claim == "Gained" ? "+" + menu[0].Id : "pass", menu[0].Text, Faces: menu[0].Faces);
                         yield return new(Section.PotionRewards, $"pickup/{pickup}/{menu[0].Id}", floor,
-                            [new(claim == "Gained" ? "take" : "pass", menu[0].Text, Faces: menu[0].Faces)], Subject: name(claim), PairedOnly: true,
-                            Room: room, PickupPhase: phase);
+                            replacement ? belt.Delta : [choice], Subject: name(claim), PairedOnly: true,
+                            Room: room, Potions: replacement ? belt.Actions : null, PickupPhase: phase);
+                    }
                 }
             }
 
@@ -261,40 +274,65 @@ internal sealed partial class DecisionComparison
             Room: (int)offer["at"]![2]!);
     }
 
+    private (Value[] Bought, bool Unknown) ShopReplacements(Visit visit, List<string> discards, JsonArray? before, JsonArray? after)
+    {
+        // No shared timeline orders discards against purchases. Only link the whole exchange
+        // when every purchase needed space and the receipt accounts for the next belt.
+        var shelves = visit.Offers.Where(RunComparisonOffer.IsStock).ToArray();
+        if (shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed")) return ([], true);
+        var bought = shelves.SelectMany(o => RunComparisonOffer.AcquiredItems(o).Select(a => (a.Order, Item: o["items"]![a.Position]!)))
+            .Where(a => (string?)a.Item["type"] == "potion").OrderBy(a => a.Order)
+            .Select(a => (string)a.Item["value"]!["id"]!).ToArray();
+        if (bought.Length != discards.Count) return ([], false);
+        if (before == null || after == null) return ([], true);
+        if (before.Count != after.Count || before.Any(slot => slot == null)) return ([], false);
+        var carried = before.Select(slot => (string)slot!).ToList();
+        if (discards.Any(id => !carried.Remove(id)) ||
+            !carried.Concat(bought).Order().SequenceEqual(after.Select(slot => (string?)slot).Order())) return ([], false);
+        return (bought.Select(Label).ToArray(), false);
+    }
+
     private (Value[] Delta, PotionAction[]? Actions, string? Claim) Pickup(Visit visit, JsonObject[] offers,
-        JsonArray? before, JsonArray? after, List<string> outside, List<string> discards, RoomSequenceStep[] steps)
+        JsonArray? before, JsonArray? after, List<string> outside, List<string> discards, RoomSequenceStep[] steps, bool unknown)
     {
         if (before == null || after == null) return ([], null, null);
         // Treat direct grants as carried copies, even if later discarded. Frond fills the
         // belt before the fight, so those copies are already in the victory snapshot.
         var grants = visit.Offers.Where(o => (string?)o["kind"] == "grant" && (string?)o["source"] != "RELIC.DELICATE_FROND" &&
             (string?)o["items"]?[0]?["type"] == "potion" && o["items"]![0]!["in_combat"] == null && RunComparisonOffer.ForItem(o, 0).Taken)
-            .Select(o => (string)o["items"]![0]!["value"]!["id"]!);
+            .Select(o => (string)o["items"]![0]!["value"]!["id"]!).ToArray();
         // Drinking and replacing the same type is still a pickup.
+        var fullBelt = before.Count == after.Count && before.All(slot => slot != null) && outside.Count == 0 && grants.Length == 0;
         var carried = before.OfType<JsonValue>().Select(v => (string)v!).Concat(grants).Where(id => !outside.Remove(id));
         var (removed, added) = Changes(carried.Select(Label).ToArray(),
             after.OfType<JsonValue>().Select(v => Label((string)v!)).ToArray());
+        // A full belt forces the discard before the pickup, even when the two copies look identical.
+        if (!unknown && fullBelt && removed.Length == 0 && added.Length == 0 &&
+            discards is [var discardedId] && before.Any(slot => (string?)slot == discardedId) &&
+            offers.Where(o => RunComparisonOffer.ForItem(o, 0).Taken).ToArray() is [var taken] &&
+            (string?)taken["items"]![0]!["value"]!["id"] == discardedId)
+            removed = added = [Label(discardedId)];
         var delta = new List<Value>();
         var actions = new List<(string Verb, Value Item)>();
+        var discarded = new List<Value>();
+        var lost = new List<Value>();
         foreach (var item in removed)
         {
             delta.Add(new("-" + item.Id, item.Text));
-            actions.Add((discards.Remove(item.Id) ? "Discarded" : "Lost", item));
+            (discards.Remove(item.Id) ? discarded : lost).Add(item);
         }
         foreach (var item in added)
-        {
             delta.Add(new("+" + item.Id, item.Text));
-            actions.Add(("Gained", item));
-        }
 
         string? claim = null;
+        var retained = added.Select(item => item.Id).ToList();
         foreach (var offer in offers)
         {
             var item = Item(offer["items"]![0]!["value"]!);
             var outcome = RunComparisonOffer.ForItem(offer, 0);
             if (outcome.Taken)
             {
-                if (added.Any(v => v.Id == item.Id)) claim = "Gained";
+                if (retained.Remove(item.Id)) claim = "Gained";
                 else if (discards.Remove(item.Id))
                 {
                     claim = "Discarded";
@@ -323,12 +361,19 @@ internal sealed partial class DecisionComparison
             claim = skipped ? "Skip" : "Left";
             actions.Add((claim, item));
         }
-        var lines = actions.GroupBy(a => a.Verb).Select(g =>
+        // Link only confirmed discards of carried copies to rewards taken and kept.
+        // A loss or an offer taken and then discarded cannot establish a replacement.
+        var replacement = !unknown && discarded.Count > 0 && added.Length > 0 && retained.Count == 0;
+        var lines = new List<PotionAction>();
+        void Add(string verb, Value[] items, Part[]? replaced = null)
         {
-            var items = g.Select(a => a.Item).ToArray();
-            return new PotionAction(name(g.Key), Join(items), InlineParts(items));
-        }).ToArray();
+            if (items.Length != 0) lines.Add(new(name(verb), Join(items), InlineParts(items), replaced));
+        }
+        Add("Lost", lost.ToArray());
+        if (!replacement) Add("Discarded", discarded.ToArray());
+        Add("Gained", added, replacement ? InlineParts(discarded.ToArray()) : null);
+        foreach (var group in actions.GroupBy(a => a.Verb)) Add(group.Key, group.Select(a => a.Item).ToArray());
         // A failed attempt remains useful in a belt difference but cannot confirm a matching choice.
-        return (delta.ToArray(), lines.Length == 0 ? null : lines, actions.Any(a => a.Verb == "Failed") ? null : claim);
+        return (delta.ToArray(), lines.Count == 0 ? null : lines.ToArray(), actions.Any(a => a.Verb == "Failed") ? null : claim);
     }
 }

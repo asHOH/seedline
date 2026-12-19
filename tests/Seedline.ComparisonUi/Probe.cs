@@ -2723,12 +2723,19 @@ public static partial class Probe
                 potions.All(r => !Values(r).Contains(NoticeText.Comparison("None"))),
                 "absent uses show a dash alone on either side");
             if (scenario == "decisions-branch")
-                Check(potions.Any(r => Values(r) is ["37", "—", "37", var b, _, ..] && b == discard),
-                    "an absent discard shows a dash alone");
+                Check(potions.Any(r => Values(r) is ["37", "—", "37", var b, _] && b == discard),
+                    "a spare slot leaves the shop discard unlinked and the other side empty");
             else
-                Check(potions.Any(r => Values(r) is ["37", var a, ..] && a == discard && Values(r).Contains("36") &&
-                    Values(r).Count(v => v == discard) == 2 && Descendants(r).Count(n => n.Name == "DecisionPotionIcon") == 3),
-                    "the third shop pairs discards on different floors and shows all three potions");
+            {
+                var shop = potions.Single(r => Values(r) is ["37", ..] && Values(r).Contains("36"));
+                string PotionName(string id) => SaveUtil.PotionOrDeprecated(new("POTION", id)).Title.GetFormattedText();
+                var cure = PotionName("CURE_ALL");
+                var powerPotion = PotionName("POWER_POTION");
+                var acquired = NoticeText.Comparison("Gained");
+                Check(Values(shop).SequenceEqual(["37", discard, cure, "→", acquired, powerPotion,
+                    "36", discard, PotionName("DUPLICATOR"), "·", cure, "→", acquired, cure, "·", powerPotion]) && Is(shop, "Partial"),
+                    "the third shop groups all replacements once per run in purchase order");
+            }
             Check(potions.Any(r => Values(r) is ["19", var a, "14", var b, _] && a == miss && b == drop &&
                     Tinted(r, miss, new Color("aeb7c4"))) &&
                 potions.Any(r => Values(r) is ["21", var a, var left, "14", var b, var right] && a == skip && b == NoticeText.Comparison("Gained") && left == right),
@@ -2737,7 +2744,7 @@ public static partial class Probe
             Check(verbs.Select(l => l.GetThemeFontSize("font_size")).Distinct().Count() == 1,
                 "missed drops use the same font size as potion verbs");
             float[] Positions(Control r) => Descendants(r).OfType<Control>()
-                .Where(c => c is Label { Text: not "·" } || ItemIcon(c) && c.GetParent().GetIndex() == 0)
+                .Where(c => c is Label && c.GetParent() is not HFlowContainer || ItemIcon(c) && c.GetParent().GetIndex() == 0)
                 .Select(c => c.GetGlobalRect().Position.X - r.GlobalPosition.X).ToArray();
             var columns = Positions(potions.Single(r => Values(r) is ["14", _, _, "14", _, _]));
             Check(potions.All(r => Values(r).Contains(used) == (r.GlobalPosition.X < screen.Size.X / 2)),
@@ -2812,8 +2819,9 @@ public static partial class Probe
             await SwitchTo("Potions");
             list.ScrollVertical = 0;
             await Delay(.2);
-            Move(potion.GetGlobalRect().GetCenter());
             await Screenshot("decisions-potions");
+            Move(potion.GetGlobalRect().GetCenter() - new Vector2(55, 0));
+            await Delay(.4);
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_11", "dfb35c", ("Map1_0_6", "67c7d8"));
             var seenPotions = SaveManager.Instance.Progress.DiscoveredPotions.ToHashSet();
             var seenRelics = SaveManager.Instance.Progress.DiscoveredRelics.ToHashSet();
@@ -2837,6 +2845,17 @@ public static partial class Probe
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_11", "dfb35c", ("Map1_0_6", "67c7d8"));
             if (scenario == "decisions")
             {
+                var replacement = PageRows("Potions").Single(r => Values(r) is ["38", ..] && Values(r).Contains("27"));
+                var gained = NoticeText.Comparison("Gained");
+                var attack = SaveUtil.PotionOrDeprecated(new("POTION", "ATTACK_POTION"));
+                var blood = SaveUtil.PotionOrDeprecated(new("POTION", "BLOOD_POTION"));
+                Check(Values(replacement) is ["38", var d, var old, "→", var g, var kept, "27", var take, var same] &&
+                    d == discard && g == gained && take == gained && old == attack.Title.GetFormattedText() &&
+                    kept == same && kept == blood.Title.GetFormattedText() && Is(replacement, "Partial"),
+                    "discarding Attack for Blood and taking Blood outright share one partial decision");
+                var icons = Descendants(replacement).OfType<TextureRect>().Where(ItemIcon).ToArray();
+                await CheckItem(icons[0], "Potion", attack.Image);
+                await CheckItem(icons[1], "Potion", blood.Image);
                 await SwitchTo("Cards");
                 var crossAct = menus.Single(r => Values(r) is ["35", "27", ..]);
                 list.ScrollVertical += Mathf.RoundToInt(crossAct.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
@@ -3019,7 +3038,7 @@ public static partial class Probe
         Filter();
         await Screenshot("decisions-filtered");
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 17, 19]),
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 18, 19]),
                 "all three pages keep their own differences after filtering");
         Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && pages.All(id => Page(id).ScrollVertical == 0) &&
             Rows().Select(r => (Mark(r)!.AccessibilityName, string.Join("/", Values(r)))).SequenceEqual(expected) &&

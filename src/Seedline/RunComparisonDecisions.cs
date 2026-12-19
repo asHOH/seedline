@@ -481,22 +481,36 @@ internal sealed partial class RunComparisonScreen
             }
             if (detail.Potions != null)
             {
+                Label Verb(string caption)
+                {
+                    var label = Text(caption, potionVerbSize, tint);
+                    label.Name = "PotionVerb";
+                    label.VerticalAlignment = VerticalAlignment.Center;
+                    label.CustomMinimumSize = new(0, DecisionItemSize);
+                    label.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+                    return label;
+                }
                 foreach (var action in detail.Potions)
                 {
                     var line = Row(4);
                     line.MouseFilter = Control.MouseFilterEnum.Ignore;
-                    var verb = Text(action.Verb, potionVerbSize, tint);
-                    verb.Name = "PotionVerb";
+                    var verb = Verb(action.Replaced == null ? action.Verb : Comparison("Discarded"));
                     verb.CustomMinimumSize = new(LocManager.Instance.Language is "zhs" or "zht" ? 36 : 88, DecisionItemSize);
-                    verb.VerticalAlignment = VerticalAlignment.Center;
-                    verb.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
                     line.AddChild(verb);
-                    line.AddChild(action.Parts == null ? Item(action.Text) : Inline(action.Parts));
+                    if (action.Replaced != null)
+                    {
+                        var flow = Inline(action.Replaced);
+                        flow.AddChild(Text("→", 20, tint));
+                        flow.AddChild(Verb(action.Verb));
+                        Append(flow, action.Parts!, false);
+                        line.AddChild(flow);
+                    }
+                    else line.AddChild(action.Parts == null ? Item(action.Text) : Inline(action.Parts));
                     text.AddChild(line);
                 }
                 return;
             }
-            Control Inline(DecisionComparison.Part[] parts, bool offered = false)
+            HFlowContainer Inline(DecisionComparison.Part[] parts, bool offered = false)
             {
                 var flow = new HFlowContainer
                 {
@@ -505,8 +519,13 @@ internal sealed partial class RunComparisonScreen
                 };
                 flow.AddThemeConstantOverride("h_separation", 6);
                 flow.AddThemeConstantOverride("v_separation", 2);
-                var color = offered ? Muted : tint;
                 if (offered) flow.AddChild(Text(Comparison("Offered · {0}", "").TrimEnd(), 17, Muted));
+                Append(flow, parts, offered);
+                return flow;
+            }
+            void Append(HFlowContainer flow, DecisionComparison.Part[] parts, bool offered)
+            {
+                var color = offered ? Muted : tint;
                 foreach (var part in parts)
                 {
                     var item = part.Item != null
@@ -516,7 +535,6 @@ internal sealed partial class RunComparisonScreen
                     item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                     flow.AddChild(item);
                 }
-                return flow;
             }
             text.AddChild(detail.Parts == null ? Item(value) : Inline(detail.Parts));
             if (detail.OptionParts != null) text.AddChild(Inline(detail.OptionParts, true));

@@ -60,7 +60,9 @@ Other sections use gold for the left run’s actions and results and blue for th
 
 Rest sites, shops and events show their map icon beside the section title. On card, reward and potion rows, the icon beside each floor shows where the action happened. Fights and chests revealed by a **?** keep the route’s question-mark icon. A fight triggered inside an event uses the fight icon.
 
-In **Potions**, action labels use the run’s color. **Drop** shows what appeared, even if the player skipped it. **No drop** means the drop check missed. A dash means there was no corresponding action. **Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
+In **Potions**, action labels use the run’s color. **Discarded → Gained** is one replacement decision. Taking the same potion but giving up different potions is a partial match. If you enter a shop with a full belt, use no potions and buy just enough to replace the discards, those replacements appear together. Hover each icon to inspect it.
+
+**Drop** shows what appeared, even if the player skipped it. **No drop** means the drop check missed. A dash means there was no corresponding action. **Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
 
 Hover a symbol at the right edge for its meaning.
 

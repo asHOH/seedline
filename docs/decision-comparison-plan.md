@@ -14,7 +14,7 @@ Put three fixed tabs below the route. Start on **Cards**. Each row compares both
 
 Place each comparison once, after pairing by the [category rules](#category-rules). Within each section keep the current order by the earlier recorded floor. An offer or draw can pair across acts. Never split a section between columns to balance their heights.
 
-- Keep a replacement together in **Acquisition**, even if one side only says **Discarded**. A potion purchase stays on the shop receipt and a trade stays with its event.
+- Show **Discarded → Gained** as one decision in **Acquisition**. Keep each potion inspectable. A potion purchase stays on the shop receipt and a trade stays with its event.
 - Leave targets and attached results with their actions. Put separate non-potion claims and results in **Other rewards**, including relic draws, gold differences and changes known only at visit level. Dig stays at the rest site and its separate relic result goes in Other rewards. Sharing a floor alone cannot identify the action that caused a change.
 - Show incomplete histories and different run ends once in a shared notice visible on every page, even with no rows. Distinguish a page with nothing to compare from one where the filter hid every row.
 
@@ -103,10 +103,11 @@ Include matching claims, uses and discards. Omit forced steps, matching automati
 
 ### Potion retention
 
-Compare the victory belt with the next entry belt. Outside combat, use entry to next entry only when the relevant changes can be isolated. Pair each interval once by fight or event. If the same draw is the only potion reward in two different phases, compare whether each run kept that potion without pairing the rest of the belt changes.
+Compare the victory belt with the next entry belt. Outside combat, use entry to next entry only when the relevant changes can be isolated. Pair each interval once by fight or event. When the same draw is the only potion reward in two different phases, compare whether each run kept it and which carried potions it replaced. Exclude unrelated belt changes and unconfirmed losses.
 
 - Take A → discard A → keep B equals skip A → keep B in the same phase if A had no intervening use, trade, cost or distinct effect on later opportunities. Ignore unrelated potions carried through unchanged.
-- Carrying A into another fight remains visible even if both players eventually keep B. Keep purchases on the shop receipt.
+- Carrying A into another fight remains visible even if both players eventually keep B.
+- At a shop, link discards to purchases as a group when the belt started full, no potion was used and the purchases exactly refill the discarded slots. Compare contents without guessing individual pairings. If a missing belt or incomplete receipt prevents confirmation, show **Unknown**. Keep purchases and prices on the shop receipt.
 - Account for uses before matching carried copies. Drinking a Blood Potion and replacing it with another still counts as a pickup. Keep direct grants such as Entropic Brew refills separate from reward pickups.
 - Count copies and capacity changes. Ignore slot placement in this list. The room view keeps the slot order for cases such as [The Future of Potions](../design/DESIGN.md#the-future-of-potions-card-type-assignment).
 - Label skips, blocked pickups and discards only when the record identifies them. A failed pickup alone cannot establish why it failed. Keep event payments out of ordinary discards.
@@ -116,7 +117,7 @@ Compare the victory belt with the next entry belt. Outside combat, use entry to 
 The [prototype](history-comparison.md#decisions-and-rewards) covers the checked items below. Remaining work includes linking rerolls to replacements, grouping extra steps on a branch, and covering more event targets, trades and delayed effects.
 
 - [x] Reuse the existing comparison rows. Assign potion rows to columns by what was compared, before translating action labels. Verify a replacement stays together in both run orders. Leave pairing, recording and live-map agreement unchanged.
-- [x] In the [three-act split](../tests/inspection-histories/routes/), verify all 84 rows appear exactly once across the tabs. Expect 26, 22 and 36 rows in tab order, or 12, 17 and 19 with **Differences only**. With the older run on the left, floor 14 pairs with 14 for potion use, 19 for the drop check and 21 for keeping or skipping Stable Serum.
+- [x] In the [three-act split](../tests/inspection-histories/routes/), verify all 84 rows appear exactly once across the tabs. Expect 26, 22 and 36 rows in tab order, or 12, 18 and 19 with **Differences only**. With the older run on the left, floor 14 pairs with 14 for potion use, 19 for the drop check and 21 for keeping or skipping Stable Serum. The Blood Potion pickup on floors 27 and 38 partially matches because only the second run discarded an Attack Potion.
 - [x] Check English and Simplified Chinese with one and two rooms pinned before opening decisions. Visit all tabs, preview HP, return from entry inventory, swap from Potions and switch to solo. Check scroll restoration on overflowing pages, tab highlights after filtering, empty pages and notices for incomplete or unequal runs.
 - [x] Build pairs from [existing histories](history-recording.md). Reuse [reward correspondence](../src/Seedline/RewardCorrespondence.cs) for links. Compare menu contents separately because the existing ordered card check omits alternatives. Require two actual pickers to compare selections. A grant alone only establishes the item.
 - [x] Test both run orders, the campfire cases above, missing or ambiguous records, unfinished offers, unequal route lengths and potion replacements. Never infer menus from chosen actions or affordability from purchases.

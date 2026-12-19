@@ -17,7 +17,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         internal bool Shared => Left != null && Left.Key == Right?.Key;
     }
-    internal sealed record PotionAction(string Verb, string Text, Part[]? Parts = null);
+    internal sealed record PotionAction(string Verb, string Text, Part[]? Parts = null, Part[]? Replaced = null);
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null);
     internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null,
         PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null);
