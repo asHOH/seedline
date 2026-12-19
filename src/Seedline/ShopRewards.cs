@@ -90,7 +90,7 @@ internal static class ShopRewards
             if (type != null)
             {
                 for (var attempts = 0; attempts < 3 && !eligible.Any(c => c.Type == type && c.Rarity == rarity); attempts++)
-                    rarity = rarity == CardRarity.Common ? CardRarity.Uncommon : rarity == CardRarity.Uncommon ? CardRarity.Rare : CardRarity.Common;
+                    rarity = CardGeneration.NextRarity(rarity);
             }
             eligible = eligible.Where(c => c.Rarity == rarity && (type == null || c.Type == type)).OrderBy(c => c.Id.Entry, StringComparer.Ordinal).ToArray();
             if (eligible.Length == 0)

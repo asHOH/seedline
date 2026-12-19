@@ -26,9 +26,9 @@ internal static class PermanentGeneration
     internal static CardTransformation[] Prepare(IEnumerable<CardTransformation> transformations)
     {
         var batch = transformations.ToArray();
-        if (batch.Length > 0 && CharacterCompatibility.UseVanillaCards(batch[0].Original.Owner))
+        if (batch.Length == 0 || CharacterCompatibility.UseVanillaCards(batch[0].Original.Owner))
             return batch;
-        if (batch.Length > 0 && !batch[0].IsInCombat)
+        if (!batch[0].IsInCombat)
             CardOccurrences.Prepare(batch.Select(t => t.Replacement).OfType<CardModel>(), batch[0].Original.Owner.Deck, null);
         var replacements = new Dictionary<CardModel, CardModel>();
         foreach (var item in batch.Where(t => t.Replacement == null)
@@ -69,7 +69,7 @@ internal static class PermanentGeneration
                 var rare = CardGeneration.RegularRareChance(player.RunState.AscensionLevel >= 7);
                 var rarity = roll < rare ? CardRarity.Rare : roll < rare + 0.37 ? CardRarity.Uncommon : CardRarity.Common;
                 while (!candidates.Any(c => c.Rarity == rarity))
-                    rarity = rarity == CardRarity.Common ? CardRarity.Uncommon : rarity == CardRarity.Uncommon ? CardRarity.Rare : CardRarity.Common;
+                    rarity = CardGeneration.NextRarity(rarity);
                 candidates = candidates.Where(c => c.Rarity == rarity).ToArray();
             }
             var card = Draw(player, pool, candidates, source != "Infested Automaton");

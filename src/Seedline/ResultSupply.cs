@@ -33,15 +33,10 @@ internal sealed class ResultSupply
             return null;
         for (var i = 0; ; i++)
         {
-            if (!Ensure(i, generate))
+            if (!EnsureOrBorrow(i, eligible, generate, borrow))
             {
-                var borrowed = borrow?.Invoke(eligible);
-                if (borrowed == null)
-                {
-                    Compact();
-                    return null;
-                }
-                Positions.Add(new() { Entry = borrowed });
+                Compact();
+                return null;
             }
             Resolve(i, generate, borrow);
             if (Positions[i].Entry is not { } entry || !eligible.Contains(entry.Identity))
@@ -104,14 +99,21 @@ internal sealed class ResultSupply
         return null;
     }
 
-    private bool Ensure(int index, Func<long, SupplyEntry>? generate)
+    private bool EnsureOrBorrow(int index, HashSet<string> eligible, Func<long, SupplyEntry>? generate,
+        Func<HashSet<string>, SupplyEntry?>? borrow)
     {
         if (index < Positions.Count)
             return true;
-        if (generate == null)
+        SupplyEntry entry;
+        if (generate != null)
+        {
+            entry = generate(Generated);
+            Generated = checked(Generated + 1);
+        }
+        else if (borrow?.Invoke(eligible) is { } borrowed)
+            entry = borrowed;
+        else
             return false;
-        var entry = generate(Generated);
-        Generated = checked(Generated + 1);
         Positions.Add(new() { Entry = entry });
         return true;
     }
@@ -129,15 +131,10 @@ internal sealed class ResultSupply
         var eligible = marker.Eligible.ToHashSet(StringComparer.Ordinal);
         for (var next = index + 1; ; next++)
         {
-            if (!Ensure(next, generate))
+            if (!EnsureOrBorrow(next, eligible, generate, borrow))
             {
-                var borrowed = borrow?.Invoke(eligible);
-                if (borrowed == null)
-                {
-                    Positions[index] = new() { Entry = marker.Carried };
-                    return;
-                }
-                Positions.Add(new() { Entry = borrowed });
+                Positions[index] = new() { Entry = marker.Carried };
+                return;
             }
             Resolve(next, generate, borrow);
             if (Positions[next].Entry is not { } entry || !eligible.Contains(entry.Identity))

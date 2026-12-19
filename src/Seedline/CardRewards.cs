@@ -178,7 +178,7 @@ internal static class CardRewards
                         rarity = roll < rare ? CardRarity.Rare : CardRarity.Uncommon;
                     var original = rarity;
                     for (var attempt = 0; attempt < 3 && !pool.Any(c => c.Rarity == rarity); attempt++)
-                        rarity = rarity == CardRarity.Common ? CardRarity.Uncommon : rarity == CardRarity.Uncommon ? CardRarity.Rare : CardRarity.Common;
+                        rarity = CardGeneration.NextRarity(rarity.Value);
                     DecisionTrace.Record("individual-card-rarity", () => new
                     {
                         source = options.Source.ToString(),
