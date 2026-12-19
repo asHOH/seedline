@@ -4,8 +4,8 @@ Priorities cover player features, testing and compatibility. See [Run comparison
 
 ## Next
 
+- [ ] Add a [decision and reward list](docs/decision-comparison-plan.md) beside the HP trend. Compare all card offers and other recorded differences. Switch between the list and inventories while keeping the route visible. Hover a row to locate its rooms in both runs.
 - [ ] Review which same-room reward differences still need explanation once ordinals are visible. Explain causes supported by existing histories, such as an earlier reroll advancing a card sequence. Distinguish missing evidence from an unexplained difference.
-- [ ] Jump to the first or next difference in routes, decisions or rewards.
 - [ ] Export individual runs and import them as read-only histories, separate from personal history and statistics. Support comparison and replay with the imported route on the live map.
 
 ## Planned
@@ -26,7 +26,7 @@ These checks require hardware or environments unavailable to the maintainer. Com
 
 - [ ] Explore [Random Foreseer](https://steamcommunity.com/sharedfiles/filedetails/?id=3747531952) compatibility. Make supported predictions match Seedline outcomes without changing gameplay or advancing random state. Respect prediction settings and Fair Mode.
 - [ ] Explore counts and percentages for route overlap, reward agreement and decision agreement. Compare rewards at corresponding opportunities and decisions only when choices were equivalent. Define how to count rerolls and unequal routes or run lengths. Exclude unknowns and report unexplained differences separately.
-- [ ] Try filters for rewards, decisions, shops, combat or unexplained differences if jumping between differences proves insufficient.
+- [ ] Try filters for rewards, decisions, shops, combat or unexplained differences if the overview becomes crowded.
 - [ ] Attach notes to rooms or decisions and optionally include them in exported runs.
 - [ ] Summarize combat, potion use, card choices, spending and time for one or both runs. Highlight the rooms behind each total.
 - [ ] Select a decision and compare how HP, gold and potions change in both runs up to a chosen floor.
