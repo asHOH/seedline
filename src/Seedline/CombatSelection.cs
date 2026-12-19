@@ -91,9 +91,8 @@ internal static class CombatSelection
         return result;
     }
 
-    private static List<CardModel> Choose(IEnumerable<CardModel> candidates, int count)
+    private static List<CardModel> Choose(SelectionSource current, IEnumerable<CardModel> candidates, int count)
     {
-        var current = source.Value ?? throw new InvalidOperationException("Missing combat selection source.");
         var model = current.Model;
         var id = model.Id.Entry;
         var eligible = candidates.ToArray();
@@ -104,17 +103,16 @@ internal static class CombatSelection
     }
 
     private static CardModel? One(Rng rng, IEnumerable<CardModel> cards) =>
-        source.Value == null ? rng.NextItem(cards) : Choose(cards, 1).FirstOrDefault();
+        source.Value is { } current ? Choose(current, cards, 1).FirstOrDefault() : rng.NextItem(cards);
     private static IEnumerable<CardModel> Batch(IEnumerable<CardModel> cards, int count, Rng rng) =>
-        source.Value == null ? cards.TakeRandom(count, rng) : Choose(cards, count);
+        source.Value is { } current ? Choose(current, cards, count) : cards.TakeRandom(count, rng);
     private static List<T> Stable<T>(List<T> cards, Rng rng) where T : CardModel =>
-        source.Value == null ? cards.StableShuffle(rng) : Ordered(cards);
+        source.Value is { } current ? Ordered(current, cards) : cards.StableShuffle(rng);
     private static List<T> Unstable<T>(List<T> cards, Rng rng) where T : CardModel =>
-        source.Value == null ? cards.UnstableShuffle(rng) : Ordered(cards);
+        source.Value is { } current ? Ordered(current, cards) : cards.UnstableShuffle(rng);
 
-    private static List<T> Ordered<T>(List<T> cards) where T : CardModel
+    private static List<T> Ordered<T>(SelectionSource current, List<T> cards) where T : CardModel
     {
-        var current = source.Value ?? throw new InvalidOperationException("Missing combat selection source.");
         var id = current.Model.Id.Entry;
         var count = current.Model switch
         {
@@ -134,7 +132,7 @@ internal static class CombatSelection
                 Incidental(cards, CombatStateScope.Require((CombatState)cards[0].Owner.Creature.CombatState!));
         }
         else
-            selected = Choose(cards, count);
+            selected = Choose(current, cards, count);
         if (id == "POWER_CELL")
             current.PowerCellTaken += Math.Min(count, cards.Count);
         var remainder = cards.Where(c => !selected.Contains(c)).ToArray();

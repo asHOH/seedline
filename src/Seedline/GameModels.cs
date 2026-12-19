@@ -88,8 +88,11 @@ internal static class GameModels
         return (T?)prop.GetValue(null);
     }
 
+    internal static FieldInfo? FindField(Type type, string name) =>
+        fields.GetOrAdd((type, name), static k => AccessTools.Field(k.Item1, k.Item2));
+
     internal static T Field<T>(object instance, string name) =>
-        (T)(fields.GetOrAdd((instance.GetType(), name), static k => AccessTools.Field(k.Item1, k.Item2))
+        (T)(FindField(instance.GetType(), name)
             ?? throw new InvalidOperationException($"Missing field {instance.GetType().FullName}.{name}."))
             .GetValue(instance)!;
 

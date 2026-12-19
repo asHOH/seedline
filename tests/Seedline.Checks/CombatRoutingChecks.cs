@@ -118,34 +118,9 @@ public static partial class Checks
             pcs.PlayPile.AddInternal(hologram);
             var discardBefore = pcs.DiscardPile.Cards.ToArray();
             var retrieved = strikes[branch == 0 ? 0 : 3];
-            using (CardSelectorStack.SetTestSelector(selector))
+            CardPlay Play(CardModel card) => new()
             {
-                selector.PrepareToSelect([retrieved]);
-                var play = new CardPlay
-                {
-                    Card = hologram,
-                    Player = player,
-                    Target = null,
-                    ResultPile = PileType.Discard,
-                    Resources = new() { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
-                    IsAutoPlay = false,
-                    PlayIndex = 0,
-                    PlayCount = 1
-                };
-                await (Task)AccessTools.Method(typeof(Hologram), "OnPlay").Invoke(hologram, [context, play])!;
-            }
-            Assert(pcs.Hand.Cards.Contains(retrieved) && pcs.DiscardPile.Cards.SequenceEqual(discardBefore.Where(c => c != retrieved)),
-                "Hologram retrieves the clicked entry and preserves the remaining discard order");
-
-            var a = strikes[0];
-            var b = strikes[1];
-            var clone = a.CreateClone();
-            pcs.Hand.AddInternal(clone);
-            var oldDeckA = a.DeckVersion;
-            var oldDeckB = b.DeckVersion;
-            var historyPlay = new CardPlay
-            {
-                Card = a,
+                Card = card,
                 Player = player,
                 Target = null,
                 ResultPile = PileType.Discard,
@@ -154,6 +129,30 @@ public static partial class Checks
                 PlayIndex = 0,
                 PlayCount = 1
             };
+            using (CardSelectorStack.SetTestSelector(selector))
+            {
+                selector.PrepareToSelect([retrieved]);
+                await (Task)AccessTools.Method(typeof(Hologram), "OnPlay").Invoke(hologram, [context, Play(hologram)])!;
+            }
+            Assert(pcs.Hand.Cards.Contains(retrieved) && pcs.DiscardPile.Cards.SequenceEqual(discardBefore.Where(c => c != retrieved)),
+                "Hologram retrieves the clicked entry and preserves the remaining discard order");
+
+            var a = strikes[0];
+            var b = strikes[1];
+            var encore = await PowerCmd.Apply<EncorePower>(context, player.Creature, 2, player.Creature, null);
+            await encore!.BeforeCardPlayed(Play(a));
+            Assert(!CombatReferences.PendingEquivalent(a, b) && !CombatReferences.PendingEquivalent(b, a),
+                "a single pending Encore play distinguishes the card in either comparison order");
+            await encore.BeforeCardPlayed(Play(b));
+            Assert(!CombatReferences.PendingEquivalent(a, b) && CombatReferences.PendingEquivalent(strikes[2], strikes[3]),
+                "Encore distinguishes two cards at different pending positions and leaves unrelated copies equivalent");
+            await PowerCmd.Remove(encore);
+
+            var clone = a.CreateClone();
+            pcs.Hand.AddInternal(clone);
+            var oldDeckA = a.DeckVersion;
+            var oldDeckB = b.DeckVersion;
+            var historyPlay = Play(a);
             CombatManager.Instance.History.CardPlayStarted(combat, historyPlay);
             CombatManager.Instance.History.CardPlayFinished(combat, historyPlay);
             var power = await PowerCmd.Apply<AfterimagePower>(context, player.Creature, 1, player.Creature, null);

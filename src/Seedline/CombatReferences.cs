@@ -54,7 +54,6 @@ internal static class CombatReferences
         ["PaelsLegion"] = "_affectedCardPlay",
         ["SwipePower"] = "_stolenCard"
     };
-    private static readonly Dictionary<(Type Type, string Name), FieldInfo> fields = new();
     private static readonly FieldInfo internalData = Field(typeof(PowerModel), "_internalData");
     private static readonly FieldInfo allCards = Field(typeof(CombatState), "_allCards");
     private static readonly FieldInfo deck = Field(typeof(CardModel), "_deckVersion");
@@ -62,13 +61,8 @@ internal static class CombatReferences
     private static readonly FieldInfo dupe = Field(typeof(CardModel), "_isDupe");
     private static readonly FieldInfo playCard = Field(typeof(CardPlay), "<Card>k__BackingField");
 
-    private static FieldInfo Field(Type type, string name)
-    {
-        if (!fields.TryGetValue((type, name), out var field))
-            fields.Add((type, name), field = AccessTools.Field(type, name)
-                ?? throw new MissingFieldException(type.FullName, name));
-        return field;
-    }
+    private static FieldInfo Field(Type type, string name) =>
+        GameModels.FindField(type, name) ?? throw new MissingFieldException(type.FullName, name);
 
     private static IEnumerable<(object Owner, FieldInfo Field)> Slots(CombatState combat)
     {
@@ -128,10 +122,9 @@ internal static class CombatReferences
                         if (set.Contains(a) != set.Contains(b)) return false;
                         break;
                     case CardModel[] list:
-                        // Positions are consequential when a pending effect uses an ordered list.
-                        if (!list.Select((c, i) => (c, i)).Where(x => ReferenceEquals(x.c, a)).Select(x => x.i)
-                            .SequenceEqual(list.Select((c, i) => (c, i)).Where(x => ReferenceEquals(x.c, b)).Select(x => x.i)))
-                            return false;
+                        // Distinct cards cannot occupy the same position in an ordered list.
+                        foreach (var item in list)
+                            if (ReferenceEquals(item, a) || ReferenceEquals(item, b)) return false;
                         break;
                     case CardModel card:
                         if (ReferenceEquals(card, a) != ReferenceEquals(card, b)) return false;
@@ -164,7 +157,7 @@ internal static class CombatReferences
         {
             foreach (var name in new[] { "Card", "CardSource" })
             {
-                var field = AccessTools.Field(entry.GetType(), $"<{name}>k__BackingField");
+                var field = GameModels.FindField(entry.GetType(), $"<{name}>k__BackingField");
                 if (field?.GetValue(entry) is CardModel card) field.SetValue(entry, Map(card));
             }
             if (AccessTools.Property(entry.GetType(), "CardPlay")?.GetValue(entry) is CardPlay play)

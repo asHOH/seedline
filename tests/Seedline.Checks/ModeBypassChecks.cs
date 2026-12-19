@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Multiplayer;
@@ -146,6 +147,7 @@ public static partial class Checks
                     $"{label}: resume bypasses before modifier validation");
                 if (multiplayer)
                     CheckMultiplayerSavePacket(manager.ToSave(null));
+                LocalContext.NetId = manager.NetService.NetId;
                 await CheckBypassedGameplay(run, label);
                 manager.CleanUp();
                 Assert(!RunScope.IsBypassed, "cleanup leaves no global bypass flag");
@@ -268,6 +270,17 @@ public static partial class Checks
         }])!;
         Assert(exhaust!.Pile == pcs.ExhaustPile && selectionRng.ToSerializable().Equals(run.Rng.CombatCardSelection.ToSerializable()),
             $"{label}: random exhaust target and RNG match vanilla");
+
+        // The discard hooks still run even though the bypassed prefix created no pending frame.
+        var discarded = pcs.Hand.Cards[0];
+        var sly = combat.CreateCard<DefendIronclad>(player);
+        pcs.Hand.AddInternal(sly);
+        CardCmd.ApplySingleTurnSly(sly);
+        var block = player.Creature.Block;
+        await CardCmd.DiscardAndDraw(context, [discarded, sly], 0);
+        Assert(discarded.Pile == pcs.DiscardPile && sly.Pile == pcs.DiscardPile && player.Creature.Block > block &&
+            CombatManager.Instance.History.CardPlaysFinished.Last().CardPlay.Card == sly,
+            $"{label}: discarding without a pending frame preserves ordinary discards and Sly auto-play");
 
         var confused = (ConfusedPower)ModelDb.Power<ConfusedPower>().ToMutable();
         AccessTools.Property(typeof(PowerModel), nameof(PowerModel.Owner)).SetValue(confused, player.Creature);
