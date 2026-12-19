@@ -13,10 +13,10 @@ $release = Get-Content -Raw -LiteralPath (Join-Path $game 'release_info.json') |
 $gameBuild = "$($release.version)/$($release.commit)"
 $fixture = Get-ComparisonFixture $Scenario $FixtureDir $gameBuild
 if (!$InspectionOnly -or $fixture.Policy -eq 'Host') { Assert-ComparisonFixtureBuild $fixture -Automated:(!$InspectionOnly) }
-if ($KeepOpen -or $InspectionOnly) {
-    $manual = Get-ComparisonFixture inspection -GameBuild $gameBuild
-    if ($Scenario -eq 'standard' -and !$FixtureDir) { Assert-ComparisonFixtureBuild $manual }
-    $references = @($manual.Files | Sort-Object Name -Descending)
+$defaultWindow = ($KeepOpen -or $InspectionOnly) -and $Scenario -eq 'standard' -and !$FixtureDir
+if ($defaultWindow) {
+    $defaultLibrary = Get-ComparisonFixture inspection -GameBuild $gameBuild
+    Assert-ComparisonFixtureBuild $defaultLibrary
 }
 if ($WithStandard -and $Scenario -ne 'standard') {
     & $PSCommandPath -GameDir $GameDir -HostDir $HostDir -Scenario standard
@@ -405,35 +405,16 @@ if ($KeepOpen -or $InspectionOnly) {
     $manualSettings = Join-Path $manualRoot 'SlayTheSpire2/default/1'
     $library = Join-Path $manualSettings 'modded/profile1/saves/history'
     New-Item -ItemType Directory -Path $library -Force | Out-Null
-    $fixtures = @($inspectionFixtures | Sort-Object Name -Descending)
-    if ($Scenario -eq 'cross-profile') {
-        foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
-        Initialize-ComparisonProfiles $manualSettings
+    if ($defaultWindow) {
+        # The standard automated probe uses older histories than the replayable default window.
+        $inspectionFixtures = $defaultLibrary.Files
+        $start.Environment['COMPARISON_SCENARIO'] = 'inspection'
     } elseif ($Scenario -eq 'discovery-sparse') {
-        # Keep the exact test library. Only these four histories are needed to configure unlocks.
-        if ($fixtures.Count -ne 1000) { throw 'The sparse inspection profile needs 1,000 histories.' }
-        foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
-        $fixtures = @($fixtures | Where-Object Name -In $fixture.Files.Name)
-    } else {
-        # The default window uses replayable runs, independent of the automated probe's older fixtures.
-        if ($Scenario -eq 'standard' -and !$PSBoundParameters.ContainsKey('FixtureDir')) {
-            $fixtures = $references
-            $start.Environment['COMPARISON_SCENARIO'] = 'inspection'
-        } else {
-            foreach ($file in $fixtures) { Copy-Item -LiteralPath $file.FullName -Destination $library }
-            $seeds = @($fixtures | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed })
-            foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'tests/comparison-fixtures') -Recurse -Filter '*.run' -File) {
-                if (Test-Path -LiteralPath (Join-Path $library $file.Name)) { continue }
-                if ((Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).seed -cin $seeds) {
-                    Copy-Item -LiteralPath $file.FullName -Destination $library
-                }
-            }
-        }
-        foreach ($file in $references) {
-            if (!(Test-Path -LiteralPath (Join-Path $library $file.Name))) { Copy-Item -LiteralPath $file.FullName -Destination $library }
-        }
+        # Load only the four anchors for unlocks, but keep the full library for discovery.
+        $start.Environment['COMPARISON_FIXTURES'] = $fixture.Files.Name -join ','
     }
-    $start.Environment['COMPARISON_FIXTURES'] = $fixtures.Name -join ','
+    $inspectionFixtures | Copy-Item -Destination $library
+    if ($Scenario -eq 'cross-profile') { Initialize-ComparisonProfiles $manualSettings }
     $manual = Get-Content -Raw -LiteralPath (Join-Path $settingsDir 'settings.save') | ConvertFrom-Json -AsHashtable
     $manual.language = if ($PSBoundParameters.ContainsKey('Language')) { $Language } else { 'zhs' }
     $manual.target_display = -1

@@ -24,14 +24,17 @@ public static partial class Probe
             return;
         }
         var saves = SaveManager.Instance;
-        var fixtureNames = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',');
         var runs = scenario == "discovery-sparse"
-            ? fixtureNames.Select(name => RunComparisonScreen.LoadInspectable(HistoryFile.Personal(name))!).ToArray()
+            ? System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',')
+                .Select(name => RunComparisonScreen.LoadInspectable(HistoryFile.Personal(name))!).ToArray()
             : RunComparisonScreen.LocalHistories().ToArray();
-        // Count independent seed pairs using the same eligibility rules as the picker.
-        var pairs = runs.GroupBy(r => r.History.Seed).Count(group => group.Any(a =>
-            group.Any(b => a != b && RunComparisonData.Problems(a.Setup, b.Setup).Length == 0)));
-        Check(pairs >= 2, "the manual inspection library has compatible pairs on at least two seeds");
+        Check(runs.Length > 0, "the inspection profile has an inspectable run");
+        if (scenario == "solo-only")
+            Check(saves.GetAllRunHistoryNames().Count == 1, "solo inspection has exactly one history");
+        if (scenario is "inspection" or "discovery-sparse")
+            Check(runs.GroupBy(r => r.History.Seed).Count(group => group.Any(a =>
+                group.Any(b => a != b && RunComparisonData.Problems(a.Setup, b.Setup).Length == 0))) >= 2,
+                "the default and sparse libraries have compatible pairs on two seeds");
 
         saves.PrefsSave.FastMode = FastModeType.Fast;
         saves.SavePrefsFile();
@@ -78,16 +81,16 @@ public static partial class Probe
         var screen = history.GetNode<Control>("SeedlineComparison");
         await WaitForComparison(screen);
         var picks = Descendants(screen).OfType<RunPicker>().ToArray();
-        var ready = $"{pairs} comparison seeds.";
+        string ready;
         if (scenario == "discovery-sparse")
         {
             Check(saves.GetAllRunHistoryNames().Count == 1000 && picks.Single(p => p.Name == "RightRun").Selected >= 0,
                 "sparse inspection opened the discovered pair in the full 1,000-history library");
+            ready = "Opened the sparse discovery library.";
         }
         else
         {
-            var initial = fixtureNames
-                .Select(name => Array.FindIndex(runs, r => r.HistoryId.File.Name == name)).Where(i => i >= 0).ToArray();
+            var initial = Enumerable.Range(0, runs.Length).ToArray();
             int Floors(int i) => runs[i].History.MapPointHistory.Sum(act => act.Count);
             if (scenario is "inspection" or "standard" or "potion-checks")
             {
@@ -127,10 +130,8 @@ public static partial class Probe
             Check(options[selector.Selected].Row.GetIndex() == left &&
                 (right < 0 ? partner.Selected == -1 : options[partner.Selected].Row.GetIndex() == right),
                 "both selectors show the requested inspection histories");
-            if (right >= 0)
-            {
-                ready += $" Opened {runs[left].History.Seed} at floors {Floors(left)} and {Floors(right)}.";
-            }
+            ready = right < 0 ? $"Opened {runs[left].History.Seed} at floor {Floors(left)}."
+                : $"Opened {runs[left].History.Seed} at floors {Floors(left)} and {Floors(right)}.";
         }
         if (scenario == "wide-hp")
         {
