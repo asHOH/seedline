@@ -210,7 +210,7 @@ public class DecisionComparisonTests
     private static (string Verb, string Text)[] Actions(IEnumerable<PotionAction> actions) =>
         actions.Select(action =>
         {
-            var ids = action.Parts!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!);
+            var ids = action.Parts!.Select(p => (string?)p.Item?["id"]);
             Assert.Equal(action.Text, string.Join(" · ", ids));
             return (action.Verb, action.Text);
         }).ToArray();
@@ -258,7 +258,7 @@ public class DecisionComparisonTests
         Assert.Equal(Difference.Partial, row.Difference);
         var older = Assert.Single(row.LeftDetail.Potions!);
         Assert.Equal(["POTION.DUPLICATOR", "POTION.CURE_ALL"],
-            older.Replaced!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!));
+            older.Replaced!.Select(p => (string?)p.Item?["id"]));
         Assert.Equal(("Gained", "POTION.CURE_ALL · POTION.POWER_POTION"), Assert.Single(Actions([older])));
         var newer = Assert.Single(row.RightDetail.Potions!);
         Assert.Equal("POTION.CURE_ALL", (string?)Assert.Single(newer.Replaced!).Item!["id"]);

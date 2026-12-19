@@ -164,6 +164,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
 
     private static string Join(IEnumerable<Value> values) => string.Join(" · ", values.Select(v => v.Text));
+
+    private static Part[]? PotionParts(Value[] values) =>
+        values.Any(v => v.Faces != null) ? values.Select(v => v.Inline).ToArray() : null;
+
     private static Part[]? InlineParts(Value[]? values, string? subject = null)
     {
         if (values == null || !values.Any(v => v.Faces != null || v.Parts != null)) return null;
@@ -184,7 +188,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         {
             if (row.Potions != null) return new(row.Room, Potions: row.Potions);
             if (row.Subject == null || text == "—") return new(row.Room);
-            return new(row.Room, Potions: [new(row.Subject, text, InlineParts(shown ?? row.Actions))]);
+            return new(row.Room, Potions: [new(row.Subject, text, PotionParts(shown ?? row.Actions))]);
         }
         if (row.Section != Section.Cards)
         {

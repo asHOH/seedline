@@ -71,7 +71,7 @@ internal sealed partial class DecisionComparison
                 yield return new(Section.PotionRewards, $"discard/{source}", floor,
                     [.. discarded, .. bought.Select(v => v with { Id = "+" + v.Id })],
                     Unknown: unresolved, Subject: name("Discarded"), PairedOnly: true,
-                    Potions: bought.Length == 0 ? null : [new(name("Gained"), Join(bought), InlineParts(bought), InlineParts(discarded))]);
+                    Potions: bought.Length == 0 ? null : [new(name("Gained"), Join(bought), PotionParts(bought), PotionParts(discarded))]);
             }
             if (potions.Length > 0)
             {
@@ -367,11 +367,11 @@ internal sealed partial class DecisionComparison
         var lines = new List<PotionAction>();
         void Add(string verb, Value[] items, Part[]? replaced = null)
         {
-            if (items.Length != 0) lines.Add(new(name(verb), Join(items), InlineParts(items), replaced));
+            if (items.Length != 0) lines.Add(new(name(verb), Join(items), PotionParts(items), replaced));
         }
         Add("Lost", lost.ToArray());
         if (!replacement) Add("Discarded", discarded.ToArray());
-        Add("Gained", added, replacement ? InlineParts(discarded.ToArray()) : null);
+        Add("Gained", added, replacement ? PotionParts(discarded.ToArray()) : null);
         foreach (var group in actions.GroupBy(a => a.Verb)) Add(group.Key, group.Select(a => a.Item).ToArray());
         // A failed attempt remains useful in a belt difference but cannot confirm a matching choice.
         return (delta.ToArray(), lines.Count == 0 ? null : lines.ToArray(), actions.Any(a => a.Verb == "Failed") ? null : claim);

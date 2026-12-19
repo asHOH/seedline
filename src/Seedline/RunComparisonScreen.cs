@@ -18,6 +18,7 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens;
+using MegaCrit.Sts2.Core.Nodes.Screens.InspectScreens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -196,6 +197,7 @@ internal sealed partial class RunComparisonScreen
     {
         long started = Stopwatch.GetTimestamp();
         parent.AddChild(root);
+        root.AddToGroup(ComparisonScreens);
         root.AddChild(hoverDelay);
         hoverDelay.Timeout += () => { var show = pendingRoom; pendingRoom = null; show?.Invoke(); };
         root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -1444,14 +1446,36 @@ internal sealed partial class RunComparisonScreen
         return button;
     }
 
-    // Native potion holders create their own tips in OnFocus. Keep their focus behavior and clicks.
+    private static readonly StringName ComparisonScreens = new("SeedlineComparisonScreens");
     private static readonly StringName NoComparisonHoverTip = new("SeedlineNoComparisonHoverTip");
 
     [OptionalPatch("ComparisonHoverTip")]
     [HarmonyPatch(typeof(NHoverTipSet), nameof(NHoverTipSet.CreateAndShow), [typeof(Control), typeof(IEnumerable<IHoverTip>), typeof(HoverTipAlignment)])]
     private static class NativeComparisonHoverTip
     {
-        private static bool Prefix(Control owner) => !owner.IsInGroup(NoComparisonHoverTip);
+        private static bool Prefix(Control owner, ref IEnumerable<IHoverTip> hoverTips)
+        {
+            // Native potion holders create their own tips in OnFocus. Keep their focus behavior and clicks.
+            if (owner.IsInGroup(NoComparisonHoverTip)) return false;
+            if (owner is NInspectCardScreen or NInspectRelicScreen && owner.GetTree().HasGroup(ComparisonScreens))
+                hoverTips = hoverTips.Select(ReadOnlyTip);
+            return true;
+        }
+    }
+
+    // Inspectors also show related items (e.g. Blade Dance shows a Shiv). NHoverTipSet
+    // discovers their canonical models on the active profile, even for another run.
+    private static IHoverTip ReadOnlyTip(IHoverTip tip) => tip switch
+    {
+        CardHoverTip card => new HistoryCardTip(card.Card),
+        HoverTip { CanonicalModel: PotionModel potion } text => new HoverTip(potion.Title, text.Description, text.Icon),
+        HoverTip { CanonicalModel: RelicModel relic } text => new HoverTip(relic.Title, text.Description, text.Icon),
+        _ => tip
+    };
+
+    private sealed class HistoryCardTip(CardModel card) : CardHoverTip(card), IHoverTip
+    {
+        AbstractModel? IHoverTip.CanonicalModel => null;
     }
 
     [OptionalPatch("RunHistoryComparison")]

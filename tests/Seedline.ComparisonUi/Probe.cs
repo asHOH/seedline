@@ -8,6 +8,8 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.ControllerInput;
+using MegaCrit.Sts2.Core.Entities.Potions;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
@@ -1845,7 +1847,7 @@ public static partial class Probe
             Check(NGame.Instance.GetInspectRelicScreen().IsVisibleInTree(), "relic click opens native inspector");
             var relicInspector = NGame.Instance.GetInspectRelicScreen();
             var relicOrder = all.OfType<ComparisonRelicSlot>().Where(r => r.Name.ToString().StartsWith("Relic0_")).ToArray();
-            var relicList = Traverse.Create(relicInspector).Field("_relics").GetValue<IReadOnlyList<MegaCrit.Sts2.Core.Models.RelicModel>>();
+            var relicList = Traverse.Create(relicInspector).Field("_relics").GetValue<IReadOnlyList<RelicModel>>();
             Check(relicList.Select(r => r.Id).SequenceEqual(relicOrder.Select(r => r.RelicId)) &&
                 relicInspector.Get("_index").AsInt32() == Array.IndexOf(relicOrder, relic), "focused relic opens at its position in the side's ordered inventory");
             relicInspector.Close(); await Delay(.5);
@@ -2704,7 +2706,8 @@ public static partial class Probe
             var histories = RunComparisonScreen.LocalHistories().Take(2).ToArray();
             var targets = new RunComparisonScreen.DecisionTargets(histories[0], histories[1], bridge);
             var offered = RunComparisonScreen.DecisionRow(bridge, 0, [], [], targets);
-            Check(targets.Cells is [{ Left: false } unchosen] && unchosen.State == defend &&
+            Check(targets.Cells is [var unchosen] && unchosen.Model is CardModel { Id.Entry: "DEFEND_IRONCLAD" } unchosenCard &&
+                unchosenCard.Owner == histories[1].InventoryOwner &&
                 unchosen.Owner.FindChild("DecisionCardIcon", true, false)!.GetChild(0) is ComparisonCardFace &&
                 unchosen.Owner.Modulate.A < 1 && offered.FindChild("DecisionCardFrame", true, false) == null,
                 "an unchosen event card stays dim and unoutlined with its own deck icon and hover target");
@@ -2733,7 +2736,7 @@ public static partial class Probe
                 var powerPotion = PotionName("POWER_POTION");
                 var acquired = NoticeText.Comparison("Gained");
                 Check(Values(shop).SequenceEqual(["37", discard, cure, "→", acquired, powerPotion,
-                    "36", discard, PotionName("DUPLICATOR"), "·", cure, "→", acquired, cure, "·", powerPotion]) && Is(shop, "Partial"),
+                    "36", discard, PotionName("DUPLICATOR"), cure, "→", acquired, cure, powerPotion]) && Is(shop, "Partial"),
                     "the third shop groups all replacements once per run in purchase order");
             }
             Check(potions.Any(r => Values(r) is ["19", var a, "14", var b, _] && a == miss && b == drop &&
@@ -2749,6 +2752,8 @@ public static partial class Probe
             var columns = Positions(potions.Single(r => Values(r) is ["14", _, _, "14", _, _]));
             Check(potions.All(r => Values(r).Contains(used) == (r.GlobalPosition.X < screen.Size.X / 2)),
                 "only uses sit on the left, with discards, drops and skips under acquisition");
+            Check(PageRows("Potions").All(row => !Values(row).Contains("·")),
+                "potion usage and acquisition show adjacent icons without separator dots");
             Check(PageRows("Potions").All(row => Descendants(row).OfType<Label>().Where(l => l.Name == "PotionVerb").All(l =>
                 l.GetThemeColor("font_color") == (l.GlobalPosition.X < row.GetGlobalRect().GetCenter().X ? leftColor : rightColor))),
                 "potion verbs use the gold or blue of their run");
@@ -2796,9 +2801,12 @@ public static partial class Probe
             Move(Center(pact + "+"));
             await Screenshot("decisions-card");
             var upgraded = Preview();
-            Check(upgraded.Model is { Id.Entry: "BURNING_PACT", CurrentUpgradeLevel: 1 } &&
+            var upgradedIcon = Descendants(changed).OfType<Label>().Single(l => l.Text == pact + "+")
+                .GetParent().GetNode<Control>("DecisionCardIcon");
+            Check(upgraded.Model is { Id.Entry: "BURNING_PACT", CurrentUpgradeLevel: 1 } && upgraded.Modulate.A == 1 &&
+                upgradedIcon.Scale.X > 1 && PointerViewport.GuiGetHoveredControl()?.MouseDefaultCursorShape == Control.CursorShape.Help &&
                 !upgraded.GetParent<Control>().GetGlobalRect().Intersects(changed.GetGlobalRect()),
-                "the upgraded miniature leaves the entire offer readable");
+                "hovering a title magnifies the icon and shows an opaque upgraded card clear of the offer");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_1_1", "dfb35c", ("Map1_0_10", "67c7d8"));
             var previewTop = upgraded.GetParent<Control>().GlobalPosition.Y;
             list.ScrollVertical += 10;
@@ -2807,6 +2815,26 @@ public static partial class Probe
                 "small scrolls keep the miniature attached to the hovered card");
             list.ScrollVertical -= 10;
             await Delay(.2);
+            Click(Center(pact + "+"));
+            await Screenshot("decisions-card-inspect");
+            var cardInspector = NGame.Instance!.GetInspectCardScreen();
+            CardModel? InspectedCard() => Descendants(cardInspector).OfType<NCard>().First(c => c.IsVisibleInTree()).Model;
+            Check(cardInspector.IsVisibleInTree() && InspectedCard() is { Id.Entry: "BURNING_PACT", CurrentUpgradeLevel: 1 },
+                "clicking the upgraded name opens that version in the native card inspector");
+            cardInspector.GetNode<NButton>("RightArrow").ForceClick();
+            Check(InspectedCard() is { Id.Entry: "BURNING_PACT", CurrentUpgradeLevel: 0 },
+                "the next card in the decision is the other run's base version");
+            cardInspector.Close();
+            await Delay(.5);
+            // The inspector also renders cards named by the inspected card, even across profiles.
+            var dance = SaveUtil.CardOrDeprecated(new("CARD", "BLADE_DANCE")).ToMutable();
+            dance.Owner = histories[0].InventoryOwner;
+            cardInspector.Open([dance], 0);
+            await Delay(.3);
+            Check(Preview().Model?.Id.Entry == "SHIV" && discovered.SetEquals(SaveManager.Instance.Progress.DiscoveredCards),
+                "the native inspector previews the Shiv from Blade Dance without discovering it");
+            cardInspector.Close();
+            await Delay(.5);
             Move(Center(pact));
             await Delay(.2);
             Check(Preview().Model is { Id.Entry: "BURNING_PACT", CurrentUpgradeLevel: 0 },
@@ -2814,12 +2842,14 @@ public static partial class Probe
             var icon = labels.Single(l => l.Text == headbutt).GetParent().GetNode<Control>("DecisionCardIcon");
             Move(icon.GetGlobalRect().GetCenter());
             await Delay(.2);
-            Check(Preview().Model?.Id.Entry == "HEADBUTT" && discovered.SetEquals(SaveManager.Instance.Progress.DiscoveredCards),
-                "the card icon also previews its card without changing discoveries");
+            Check(Preview().Model?.Id.Entry == "HEADBUTT" && icon.Scale.X > 1 && discovered.SetEquals(SaveManager.Instance.Progress.DiscoveredCards),
+                "the card icon magnifies and previews its card without changing discoveries");
             var skipLabel = Descendants(changed).OfType<Label>().Single(l => l.Text == skip);
             Move(new(skipLabel.GlobalPosition.X + 10, Center(skip).Y));
-            await Delay(.2);
-            Check(!Tips().Any(), "Skip has no card preview");
+            await Delay(.55);
+            Check(!Tips().Any() && icon.Scale == Vector2.One &&
+                PointerViewport.GuiGetHoveredControl()?.MouseDefaultCursorShape == Control.CursorShape.Arrow,
+                "moving to Skip resets the icon and cursor and clears the card preview");
             await SwitchTo("Potions");
             list.ScrollVertical = 0;
             await Delay(.2);
@@ -2829,6 +2859,9 @@ public static partial class Probe
             Move(potion.GetGlobalRect().GetCenter() - new Vector2(55, 0));
             await Delay(.4);
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_11", "dfb35c", ("Map1_0_6", "67c7d8"));
+            // The native inspector conceals relics the active profile hasn't seen.
+            SaveManager.Instance.Progress.MarkRelicAsSeen(new("RELIC", "LANTERN"));
+            SaveManager.Instance.Progress.MarkRelicAsSeen(new("RELIC", "TOUCH_OF_OROBAS"));
             var seenPotions = SaveManager.Instance.Progress.DiscoveredPotions.ToHashSet();
             var seenRelics = SaveManager.Instance.Progress.DiscoveredRelics.ToHashSet();
             async Task CheckItem(TextureRect image, string kind, Texture2D texture)
@@ -2838,9 +2871,10 @@ public static partial class Probe
                 await Screenshot($"decisions-{kind.ToLowerInvariant()}");
                 var set = Tips().Single();
                 var panel = set.GetNode("textHoverTipContainer").GetChild<Control>(0);
-                Check(panel.GetNode<Label>("%Title").Text == image.AccessibilityName && panel.GetNode<TextureRect>("%Icon").Texture == texture &&
+                Check(image.Scale.X > 1 && PointerViewport.GuiGetHoveredControl()?.MouseDefaultCursorShape == Control.CursorShape.Help &&
+                    panel.GetNode<Label>("%Title").Text == image.AccessibilityName && panel.GetNode<TextureRect>("%Icon").Texture == texture &&
                     panel.GetNode<RichTextLabel>("%Description").GetParsedText().Length > 0 &&
-                    !panel.GetGlobalRect().Intersects(image.GetGlobalRect()), $"{kind} icon previews its name and description without obscuring the item");
+                    !panel.GetGlobalRect().Intersects(image.GetGlobalRect()), $"{kind} magnifies and previews its name and description clear of the item");
             }
             var radiant = SaveUtil.PotionOrDeprecated(new("POTION", "RADIANT_TINCTURE"));
             var useVerb = (Label)potion.FindChild("PotionVerb", true, false)!;
@@ -2848,6 +2882,14 @@ public static partial class Probe
             Check(Math.Abs(useVerb.GetGlobalRect().GetCenter().Y - useIcon.GetGlobalRect().GetCenter().Y) <= 1,
                 "the action verb lines up with the potion icon");
             await CheckItem(useIcon, "Potion", radiant.Image);
+            Click(useIcon.GetGlobalRect().GetCenter());
+            await Screenshot("decisions-potion-inspect");
+            var details = Tips().Single().GetNode("textHoverTipContainer").GetChildren().Cast<Control>().ToArray();
+            var detail = details[0];
+            Check(details.Length == 2 && detail.GetNode<TextureRect>("%Icon").Size.X > useIcon.Size.X * 2 &&
+                detail.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(radiant.Rarity.ToLocString().GetFormattedText()) &&
+                details.All(t => !t.GetGlobalRect().Intersects(potion.GetGlobalRect()) && screen.GetGlobalRect().Encloses(t.GetGlobalRect())),
+                "a potion click shows artwork, rarity and the energy tip outside the row");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_11", "dfb35c", ("Map1_0_6", "67c7d8"));
             if (scenario == "decisions")
             {
@@ -2862,6 +2904,15 @@ public static partial class Probe
                 var icons = Descendants(replacement).OfType<TextureRect>().Where(ItemIcon).ToArray();
                 await CheckItem(icons[0], "Potion", attack.Image);
                 await CheckItem(icons[1], "Potion", blood.Image);
+                // Exercise a taller Potion Lab preview at the same lower-row anchor.
+                var euphoria = SaveUtil.PotionOrDeprecated(new("POTION", "CRYSTALLINE_EUPHORIA")).ToMutable();
+                euphoria.Owner = histories[0].InventoryOwner;
+                RunComparisonScreen.InspectDecisionPotion(icons[1].GetParent<Control>(), replacement.GetGlobalRect(), euphoria);
+                await Delay(.3);
+                var related = Tips().Single().GetNode<NHoverTipCardContainer>("cardHoverTipContainer");
+                Check(related.GetChildCount() == 2 && related.GetGlobalRect().End.Y <= replacement.GlobalPosition.Y &&
+                    screen.GetGlobalRect().Encloses(related.GetGlobalRect()) && discovered.SetEquals(SaveManager.Instance.Progress.DiscoveredCards),
+                    "both potion cards fit above a low row without changing discoveries");
                 await SwitchTo("Cards");
                 var crossAct = menus.Single(r => Values(r) is ["35", "27", ..]);
                 list.ScrollVertical += Mathf.RoundToInt(crossAct.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
@@ -2942,6 +2993,26 @@ public static partial class Probe
                 var relics = Descendants(trade).OfType<TextureRect>().Where(i => i.Name == "DecisionRelicIcon").ToArray();
                 Check(relics.Length == 2 && relics[0].Texture != relics[1].Texture, "the traded relics have distinct icons");
                 await CheckAdjacentItems(trade, relics);
+                Click(relics[1].GetGlobalRect().GetCenter());
+                await Screenshot("decisions-relic-inspect");
+                var relicInspector = NGame.Instance!.GetInspectRelicScreen();
+                var inspected = Traverse.Create(relicInspector).Field("_relics").GetValue<IReadOnlyList<RelicModel>>();
+                Check(relicInspector.IsVisibleInTree() && relicInspector.Get("_index").AsInt32() == 1 &&
+                    relicInspector.GetNode<Label>("%RelicName").Text == relics[1].AccessibilityName &&
+                    inspected.Select(r => r.Icon).SequenceEqual(relics.Select(i => i.Texture)),
+                    "the second trade icon opens the native inspector on the received relic with both trade items in order");
+                relicInspector.Close();
+                await Delay(.5);
+                var orobas = (MegaCrit.Sts2.Core.Models.Relics.TouchOfOrobas)SaveUtil.RelicOrDeprecated(new("RELIC", "TOUCH_OF_OROBAS")).ToMutable();
+                orobas.SetupForTests(new("RELIC", "BURNING_BLOOD"), new("RELIC", "BLACK_BLOOD"));
+                orobas.Owner = histories[0].InventoryOwner;
+                relicInspector.Open([orobas], orobas);
+                await Delay(.3);
+                Check(Tips().Single().GetNode("textHoverTipContainer").GetChildCount() == 2 &&
+                    seenRelics.SetEquals(SaveManager.Instance.Progress.DiscoveredRelics),
+                    "inspecting Touch of Orobas shows both starter relics without discovering them");
+                relicInspector.Close();
+                await Delay(.5);
                 await SwitchTo("Potions");
                 var grouped = potions.Single(r => Values(r) is ["37", ..] && Values(r).Contains("36"));
                 await CheckAdjacentItems(grouped, Descendants(grouped).OfType<TextureRect>().Where(i => i.Name == "DecisionPotionIcon").TakeLast(2));

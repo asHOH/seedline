@@ -54,9 +54,11 @@ Hover a row to highlight its rooms. Hover a map node to highlight its rows and a
 
 Every row in **Cards** shows **Skip**. Picked cards and selected skips have an amber outline for the left run, sky blue for the right or white for both. **Skip** and other actions use the same colors for their text. Unchosen options are dimmed. A check at the right edge means the whole choice matched on the same offer.
 
-Throughout the list, card names are white for base cards and green for upgrades. Hover a card’s name or deck icon to preview it. When offers differ, read the gold run on top and the blue run below. Shared options appear once, halfway between them. If only one run saw an upgraded card, the two versions stack in one column. Hover each version to see its own card. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
+Throughout the list, hover a card name or item icon to enlarge the icon and preview the item. Click a card or relic to open the game’s detail view. The arrows step through cards or relics in that row. Hovering shows a relic’s name and description even if the detail view hides them because the active profile hasn’t unlocked or discovered it. Click a potion to see a larger image, its rarity and any related tips.
 
-Other sections use gold for the left run’s actions and results and blue for the right run’s. Cards in shops, at rest sites and in events have no outline. Shop prices use the run’s color. A dash means there’s nothing to list on that side. Hover a relic or potion icon to see its name and description. On a trade or a row with several items, hover each one separately. Card names here also show previews. If the history records only the name, as with Smith, the preview shows the base card.
+Card names are white for base cards and green for upgrades. When offers differ, read the gold run on top and the blue run below. Shared options appear once, halfway between them. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
+
+Other sections use gold for the left run’s actions and results and blue for the right run’s. Cards in shops, at rest sites and in events have no outline. Shop prices use the run’s color. A dash means there’s nothing to list on that side. On a trade or a row with several items, inspect each one separately. If the history records only the card name, as with Smith, the preview shows the base card.
 
 Rest sites, shops and events show their map icon beside the section title. Each Ancient choice shows that Ancient’s map icon beside the floor. Event choices start with the event name, including Relic Trader exchanges and purchases at Wongos.
 

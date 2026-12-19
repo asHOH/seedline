@@ -1,11 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs.History;
@@ -269,7 +271,20 @@ internal sealed partial class RunComparisonScreen
         return [button, filter];
     }
 
-    internal sealed record DecisionTarget(Control Owner, JsonNode State, bool Left, Func<HoverTip>? Tip);
+    internal sealed class DecisionTarget(Control owner, TextureRect icon, Func<AbstractModel> read)
+    {
+        private AbstractModel? model;
+        private Tween? hover;
+        internal Control Owner => owner;
+        internal AbstractModel Model => model ??= read();
+
+        internal void Magnify(bool focused)
+        {
+            icon.PivotOffset = icon.Size / 2;
+            hover = ComparisonInventorySlot.AnimateIcon(icon, hover, focused ? 1.25f : 1);
+        }
+    }
+
     private const int DecisionItemSize = 30;
 
     internal sealed class DecisionTargets(SavedRun a, SavedRun b, DecisionComparison.Line line)
@@ -283,7 +298,9 @@ internal sealed partial class RunComparisonScreen
         {
             var run = Run(left);
             var floor = left ? line.LeftFloor : line.RightFloor;
-            return HistoryCards.Read(state, run.History, new HistoryCards.Floor(run.Room, floor!.Value));
+            var card = HistoryCards.Read(state, run.History, new HistoryCards.Floor(run.Room, floor!.Value));
+            card.Owner = run.InventoryOwner;
+            return card;
         }
     }
 
@@ -375,39 +392,19 @@ internal sealed partial class RunComparisonScreen
             HighlightNodes(maps.Where(m => m.Floor == (m.Side == 0 ? line.LeftFloor : line.RightFloor)));
         }
         Control? hovered = null;
-        void ShowTip(Control? owner, DecisionTarget? target = null)
+        DecisionTarget? item = null;
+        DecisionTarget? pressed = null;
+        void Hover(Control? owner, DecisionTarget? target = null)
         {
             if (owner == hovered) return;
             if (hovered != null) NHoverTipSet.Remove(hovered);
+            item?.Magnify(false);
+            pressed = null;
             hovered = owner;
-            if (owner == null || active == null) return;
-            var row = active.Row.GetGlobalRect();
-            if (target is { Tip: null })
-            {
-                // Passing a CardHoverTip to Init also discovers the card on the active profile.
-                // Use the native card container with the same read-only miniature as a room.
-                if (NHoverTipSet.CreateAndShow(owner, Array.Empty<IHoverTip>()) is not { } preview) return;
-                var face = MiniCard(active.Targets.ReadCard(target.State, target.Left), active.Targets.Run(target.Left).InventoryOwner);
-                face.Size = face.CustomMinimumSize;
-                preview.GetNode<NHoverTipCardContainer>("cardHoverTipContainer").AddChild(face);
-                var bounds = owner.GetViewportRect();
-                var x = Mathf.Clamp(owner.GetGlobalRect().GetCenter().X - face.Size.X / 2, 0, bounds.End.X - face.Size.X);
-                var top = row.End.Y + 4;
-                if (top + face.Size.Y > bounds.End.Y) top = row.Position.Y - face.Size.Y - 4;
-                preview.SetAlignmentBelow(new(x, top));
-                preview.SetFollowOwner();
-                return;
-            }
-            var tip = target?.Tip?.Invoke() ?? new HoverTip(TipTitle([owner.AccessibilityName]),
-                Comparison(DecisionSymbols[active.Line.Difference].Meaning));
-            if (NHoverTipSet.CreateAndShow(owner, tip) is not { } set) return;
-            // Stay beside the hovered item or symbol without covering either choice in its row.
-            var height = set.GetNode<VFlowContainer>("textHoverTipContainer").Size.Y;
-            var y = row.End.Y + 4;
-            if (y + height > owner.GetViewportRect().End.Y) y = row.Position.Y - height - 4;
-            var icon = owner.GetGlobalRect();
-            set.SetAlignment(new Rect2(icon.Position.X, y, icon.Size.X, 0), HoverTip.GetHoverTipAlignment(owner));
-            set.SetFollowOwner();
+            item = target;
+            content.MouseDefaultCursorShape = item == null ? Control.CursorShape.Arrow : Control.CursorShape.Help;
+            item?.Magnify(true);
+            if (owner != null && active != null) ShowDecisionTip(active, owner, item?.Model);
         }
         Control? floorOwner = null;
         void Locate()
@@ -425,15 +422,26 @@ internal sealed partial class RunComparisonScreen
                     QueueRoomDetails(floorOwner, [node.Visit], fromList: true);
             }
             if (tip != null && roomOwner != null) ClearRoomDetails();
-            ShowTip(tip, target);
+            Hover(tip, target);
         }
         content.MouseEntered += Locate;
-        content.GuiInput += input => { if (input is InputEventMouseMotion) Locate(); };
+        content.GuiInput += input =>
+        {
+            if (input is InputEventMouseMotion) Locate();
+            if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } click) return;
+            Locate();
+            if (click.Pressed) pressed = item;
+            else if (pressed != null && active != null)
+            {
+                InspectDecision(active, pressed);
+                pressed = null;
+            }
+        };
         content.MouseExited += () =>
         {
             if (floorOwner != null) LeaveRoomDetails(floorOwner, page.Scroll);
             floorOwner = null;
-            ShowTip(null);
+            Hover(null);
             HighlightRow(null);
         };
         content.ItemRectChanged += () =>
@@ -441,6 +449,85 @@ internal sealed partial class RunComparisonScreen
             if (content.IsVisibleInTree() && content.GetViewport().GuiGetHoveredControl() == content) Locate();
         };
         return content;
+    }
+
+    private static void InspectDecision(DecisionEntry entry, DecisionTarget selected)
+    {
+        // Keep the inspector arrows within this decision, in display order.
+        var models = entry.Targets.Cells.Select(cell => cell.Model);
+        switch (selected.Model)
+        {
+            case CardModel card:
+                var cards = models.OfType<CardModel>().ToList();
+                NGame.Instance!.GetInspectCardScreen().Open(cards, cards.IndexOf(card));
+                break;
+            case RelicModel relic:
+                NGame.Instance!.GetInspectRelicScreen().Open(models.OfType<RelicModel>().ToList(), relic);
+                break;
+            case PotionModel potion:
+                InspectDecisionPotion(selected.Owner, entry.Row.GetGlobalRect(), potion);
+                break;
+        }
+    }
+
+    private static float DecisionTipTop(Rect2 row, float height, float bottom) =>
+        row.End.Y + 4 + height <= bottom ? row.End.Y + 4 : Math.Max(0, row.Position.Y - height - 4);
+
+    private static void ShowDecisionTip(DecisionEntry entry, Control owner, AbstractModel? model)
+    {
+        var row = entry.Row.GetGlobalRect();
+        // Native tips carrying a canonical model mark it as discovered on the active profile.
+        // Keep the native containers but supply only read-only artwork and text.
+        if (model is CardModel card)
+        {
+            if (NHoverTipSet.CreateAndShow(owner, Array.Empty<IHoverTip>()) is not { } preview) return;
+            var face = MiniCard(card, Colors.White);
+            face.Size = face.CustomMinimumSize;
+            preview.GetNode<NHoverTipCardContainer>("cardHoverTipContainer").AddChild(face);
+            var bounds = owner.GetViewportRect();
+            var x = Mathf.Clamp(owner.GetGlobalRect().GetCenter().X - face.Size.X / 2, 0, bounds.End.X - face.Size.X);
+            preview.SetAlignmentBelow(new(x, DecisionTipTop(row, face.Size.Y, bounds.End.Y)));
+            preview.SetFollowOwner();
+            return;
+        }
+        var tip = model switch
+        {
+            RelicModel relic => new HoverTip(relic.Title, relic.HoverTip.Description, relic.Icon),
+            PotionModel potion => new HoverTip(potion.Title, potion.HoverTip.Description, potion.Image),
+            _ => new HoverTip(TipTitle([owner.AccessibilityName]), Comparison(DecisionSymbols[entry.Line.Difference].Meaning))
+        };
+        ShowDecisionText(owner, row, [tip]);
+    }
+
+    // The Potion Lab uses native tips rather than a standalone inspector.
+    internal static void InspectDecisionPotion(Control owner, Rect2 row, PotionModel potion)
+    {
+        var description = potion.HoverTip.Description;
+        if (potion.Rarity != PotionRarity.None)
+            description = $"[gold]{potion.Rarity.ToLocString().GetFormattedText()}[/gold]\n{description}";
+        var tip = new HoverTip(potion.Title, description, potion.Image);
+        ShowDecisionText(owner, row, [tip, .. potion.ExtraHoverTips.Select(ReadOnlyTip)], enlargeIcon: true);
+    }
+
+    private static void ShowDecisionText(Control owner, Rect2 row, IHoverTip[] tips, bool enlargeIcon = false)
+    {
+        // Native alignment lays out any accompanying cards before we measure the preview.
+        var alignment = HoverTip.GetHoverTipAlignment(owner);
+        if (NHoverTipSet.CreateAndShow(owner, tips, alignment) is not { } set) return;
+        var flow = set.GetNode<VFlowContainer>("textHoverTipContainer");
+        if (enlargeIcon)
+        {
+            var panel = flow.GetChild<Control>(0);
+            var original = panel.Size.Y;
+            panel.GetNode<TextureRect>("%Icon").CustomMinimumSize = new(72, 72);
+            panel.ResetSize();
+            flow.Size += Vector2.Down * (panel.Size.Y - original);
+        }
+        var icon = owner.GetGlobalRect();
+        var height = Math.Max(flow.Size.Y, set.GetNode<NHoverTipCardContainer>("cardHoverTipContainer").Size.Y);
+        var top = DecisionTipTop(row, height, owner.GetViewportRect().End.Y);
+        set.SetAlignment(new Rect2(icon.Position.X, top, icon.Size.X, 0), alignment);
+        set.SetFollowOwner();
     }
 
     internal static PanelContainer DecisionRow(DecisionComparison.Line line, int index,
@@ -650,16 +737,14 @@ internal sealed partial class RunComparisonScreen
         var id = ModelId.Deserialize((string)state["id"]!);
         Label? label = null;
         TextureRect icon;
-        Func<HoverTip>? tip = null;
-        // Native tips carrying a canonical model mark the item as discovered on the active
-        // profile. Use the game's description and artwork without attaching the model.
+        Func<AbstractModel> read;
         if (id.Category == "RELIC")
         {
             var relic = RelicModel.FromSerializable(state.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
             if (targets != null) relic.Owner = targets.Run(left).InventoryOwner;
             icon = RoomIcon(relic.Icon, relic.Title.GetFormattedText(), DecisionItemSize);
             icon.Name = "DecisionRelicIcon";
-            tip = () => new HoverTip(relic.Title, relic.HoverTip.Description, relic.Icon);
+            read = () => relic;
         }
         else if (id.Category == "POTION")
         {
@@ -667,11 +752,13 @@ internal sealed partial class RunComparisonScreen
             if (targets != null) potion.Owner = targets.Run(left).InventoryOwner;
             icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), DecisionItemSize);
             icon.Name = "DecisionPotionIcon";
-            tip = () => new HoverTip(potion.Title, potion.HoverTip.Description, potion.Image);
+            read = () => potion;
         }
         else
         {
-            var display = ComparisonCardRow.Describe(state, () => targets?.ReadCard(state, left) ?? HistoryCards.Read(state));
+            CardModel ReadCard() => targets?.ReadCard(state, left) ?? HistoryCards.Read(state);
+            read = ReadCard;
+            var display = ComparisonCardRow.Describe(state, ReadCard);
             label = ComparisonInventorySlot.ItemTitle(display.Title, ComparisonCardRow.TitleColor(display.Upgrade));
             icon = ComparisonCardRow.CardIcon(display, 26);
             icon.Name = "DecisionCardIcon";
@@ -692,11 +779,11 @@ internal sealed partial class RunComparisonScreen
         }
         if (label == null || section is Section.Shops or Section.Campfires or Section.Ancients or Section.Events)
         {
-            targets?.Cells.Add(new(cell, state, left, tip));
+            targets?.Cells.Add(new(cell, icon, read));
             return cell;
         }
         var frame = DecisionChoiceFrame(cell, picked ? color : null, "DecisionCardFrame");
-        targets?.Cells.Add(new(frame, state, left, null));
+        targets?.Cells.Add(new(frame, icon, read));
         if (inline) return frame;
 
         // Equal-width menu columns, but keep the outline and hover area close to the card.

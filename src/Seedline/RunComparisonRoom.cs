@@ -1067,6 +1067,11 @@ internal sealed partial class RunComparisonScreen
     private static Control MiniCard(CardModel model, Player player)
     {
         model.Owner = player;
+        return MiniCard(model, ImageTint);
+    }
+
+    private static Control MiniCard(CardModel model, Color tint)
+    {
         var face = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
         face.Model = model;
         foreach (var path in new[] { "%TitleLabel", "%EnergyLabel", "%StarLabel" })
@@ -1092,7 +1097,7 @@ internal sealed partial class RunComparisonScreen
         var holder = new Control { CustomMinimumSize = size, MouseFilter = Control.MouseFilterEnum.Ignore };
         face.Scale = Vector2.One * scale;
         face.Position = size / 2;
-        face.Modulate = ImageTint;
+        face.Modulate = tint;
         face.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Disabled;
         face.Ready += () => face.UpdateVisuals(PileType.None, CardPreviewMode.Normal);
         holder.AddChild(face);

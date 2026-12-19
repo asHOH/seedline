@@ -19,12 +19,16 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
     protected Control Icon = null!;
     protected Tween? Hover;
     protected abstract float HoverScale { get; }
-    protected virtual void Animate(bool focused)
+    protected virtual void Animate(bool focused) =>
+        Hover = AnimateIcon(Icon, Hover, focused ? HoverScale : 1);
+
+    internal static Tween AnimateIcon(Control icon, Tween? previous, float scale)
     {
-        Hover?.Kill();
-        Hover = CreateTween().SetParallel();
-        if (!focused) Hover.SetTrans(Tween.TransitionType.Expo).SetEase(Tween.EaseType.Out);
-        Hover.TweenProperty(Icon, "scale", Vector2.One * (focused ? HoverScale : 1), focused ? .05 : .5);
+        previous?.Kill();
+        var tween = icon.CreateTween().SetParallel();
+        if (scale == 1) tween.SetTrans(Tween.TransitionType.Expo).SetEase(Tween.EaseType.Out);
+        tween.TweenProperty(icon, "scale", Vector2.One * scale, scale == 1 ? .5 : .05);
+        return tween;
     }
 
     protected ComparisonInventorySlot()
