@@ -45,7 +45,7 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 Click the branching arrows beside the HP heart to switch between inventories and decisions. The route stays visible above three tabs. Each tab and the inventory remember their own scroll positions.
 
 - **Cards** shows one offer per row across the page, including picks, skips and rerolls.
-- **Potions** shows uses and standalone discards on the left. Drops, grants and pickups appear on the right. When one potion replaces another, the discard stays with the pickup.
+- **Potions** shows the potions used on each visit under **Usage** on the left. **Acquisition** on the right includes drops, grants, pickups, skips and discards.
 - **Rooms & Rewards** shows rest sites and shops on the left, events, Ancients and other rewards on the right. A purchase stays with its shop and a payment stays with its event.
 
 Each row compares the two runs. Read the two columns independently. The funnel beside the arrows (**Differences only**) hides checkmarked rows across all tabs and resets scrolling to the top. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Incomplete histories and different end floors appear beside the tabs. Later opportunities without a counterpart aren’t listed individually.
@@ -60,7 +60,7 @@ Other sections use gold for the left run’s actions and results and blue for th
 
 Rest sites, shops and events show their map icon beside the section title. On card, reward and potion rows, the icon beside each floor shows where the action happened. Fights and chests revealed by a **?** keep the route’s question-mark icon. A fight triggered inside an event uses the fight icon.
 
-In **Potions**, read the action before the potion icons. **Drop** shows what appeared, even if the player skipped it. **No drop** means the drop check missed. A dash means there was no corresponding action. **Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
+In **Potions**, action labels use the run’s color. **Drop** shows what appeared, even if the player skipped it. **No drop** means the drop check missed. A dash means there was no corresponding action. **Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
 
 Hover a symbol at the right edge for its meaning.
 

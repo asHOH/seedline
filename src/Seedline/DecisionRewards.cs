@@ -63,7 +63,7 @@ internal sealed partial class DecisionComparison
             var discards = (visit.Stats["potion_discarded"] as JsonArray ?? []).Select(id => (string)id!).ToList();
             // Events can charge a potion through the same discard command.
             if (potions.Length == 0 && visit.Type != "event")
-                yield return new(Section.PotionUse, $"discard/{source}", floor, discards.Select(Label).ToArray(),
+                yield return new(Section.PotionRewards, $"discard/{source}", floor, discards.Select(Label).ToArray(),
                     Subject: name("Discarded"), PairedOnly: true);
             if (potions.Length > 0)
             {

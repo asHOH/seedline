@@ -2341,8 +2341,8 @@ public static partial class Probe
             Check(notices.Length == 2 && notices.Contains($"{end} 6") && notices.Contains($"{end} 9"),
                 "both end floors appear once in the shared header");
             Check(Descendants(At("DecisionScrollPotions")).OfType<Label>().Single(l =>
-                l.Text == NoticeText.Comparison("Drops & pickups")).GlobalPosition.X > screen.Size.X / 2,
-                "drops and pickups remain on the right when there are no uses");
+                l.Text == NoticeText.Comparison("Acquisition")).GlobalPosition.X > screen.Size.X / 2,
+                "acquisition stays on the right when there are no uses");
         }
         else Check(notices is [var warning] && warning == NoticeText.Comparison("Incomplete history"),
             "only the incomplete run has a history notice");
@@ -2740,9 +2740,11 @@ public static partial class Probe
                 .Where(c => c is Label { Text: not "·" } || ItemIcon(c) && c.GetParent().GetIndex() == 0)
                 .Select(c => c.GetGlobalRect().Position.X - r.GlobalPosition.X).ToArray();
             var columns = Positions(potions.Single(r => Values(r) is ["14", _, _, "14", _, _]));
-            Check(potions.Where(r => Values(r).Contains(used) || Values(r).Contains(discard)).All(r => r.GlobalPosition.X < screen.Size.X / 2) &&
-                potions.Where(r => Values(r).Contains(miss) || Values(r).Contains(skip)).All(r => r.GlobalPosition.X > screen.Size.X / 2),
-                "uses and standalone discards sit left of the separate drop and pickup comparisons");
+            Check(potions.All(r => Values(r).Contains(used) == (r.GlobalPosition.X < screen.Size.X / 2)),
+                "only uses sit on the left, with discards, drops and skips under acquisition");
+            Check(PageRows("Potions").All(row => Descendants(row).OfType<Label>().Where(l => l.Name == "PotionVerb").All(l =>
+                l.GetThemeColor("font_color") == (l.GlobalPosition.X < row.GetGlobalRect().GetCenter().X ? leftColor : rightColor))),
+                "potion verbs use the gold or blue of their run");
             Check(potions.All(r => Positions(r).SequenceEqual(Values(r) switch
             {
                 [_, "—", ..] => columns.Where((_, i) => i != 2),

@@ -293,8 +293,8 @@ internal sealed partial class RunComparisonScreen
         heading.CustomMinimumSize = new(0, 42);
         var caption = section switch
         {
-            Section.PotionUse => "Usage & discards",
-            Section.PotionRewards => "Drops & pickups",
+            Section.PotionUse => "Usage",
+            Section.PotionRewards => "Acquisition",
             Section.Events => "Events & Ancients",
             Section.Rewards => "Other rewards",
             Section.Campfires => "Rest sites",
@@ -485,7 +485,7 @@ internal sealed partial class RunComparisonScreen
                 {
                     var line = Row(4);
                     line.MouseFilter = Control.MouseFilterEnum.Ignore;
-                    var verb = Text(action.Verb, potionVerbSize, Muted);
+                    var verb = Text(action.Verb, potionVerbSize, tint);
                     verb.Name = "PotionVerb";
                     verb.CustomMinimumSize = new(LocManager.Instance.Language is "zhs" or "zht" ? 36 : 88, DecisionItemSize);
                     verb.VerticalAlignment = VerticalAlignment.Center;

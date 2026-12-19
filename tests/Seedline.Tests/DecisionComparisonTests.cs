@@ -200,7 +200,7 @@ public class DecisionComparisonTests
         });
         Assert.Contains(rows, r => r is
         {
-            Section: Section.PotionUse, LeftFloor: 37, RightFloor: 37,
+            Section: Section.PotionRewards, LeftFloor: 37, RightFloor: 37,
             LeftDetail.Potions: [{ Verb: "Discarded", Text: "POTION.BLOCK_POTION" }], Right: "—", RightDetail.Potions: null
         });
     }
