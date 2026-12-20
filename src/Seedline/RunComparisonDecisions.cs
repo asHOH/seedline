@@ -21,10 +21,11 @@ namespace Seedline;
 
 internal sealed partial class RunComparisonScreen
 {
-    private static string DecisionName(string key)
+    internal static string DecisionName(string key)
     {
         if (key == "Skipped") return Comparison("Skip");
         if (key == "Rerolled") return Comparison("Reroll");
+        if (key == "Sacrificed") return Comparison("Sacrifice");
         if (key.StartsWith("rest/", StringComparison.Ordinal))
             return LocString.GetIfExists("rest_site_ui", $"OPTION_{key[5..]}.name")?.GetFormattedText() ?? Words(key[5..]);
         if (key.StartsWith("alternative/", StringComparison.Ordinal))
@@ -312,8 +313,8 @@ internal sealed partial class RunComparisonScreen
         internal List<DecisionTarget> Cells { get; } = [];
         internal Dictionary<Control, Difference> Marks { get; } = [];
         internal List<(Control Owner, int Side, int Floor)> Floors { get; } = [];
-        internal bool ReserveReroll { get; init; }
-        internal Control? RerollColumn { get; set; }
+        internal bool ReserveRelicAction { get; init; }
+        internal Control? RelicActionColumn { get; set; }
         internal Label? RerollLabel { get; set; }
         internal List<DropBand> DropBands { get; } = [];
         internal bool Contains(int side, int floor) => Floors.Any(f => f.Side == side && f.Floor == floor);
@@ -375,8 +376,8 @@ internal sealed partial class RunComparisonScreen
         var leftFloors = a.Room.MapPointHistory.SelectMany(act => act).ToArray();
         var rightFloors = b.Room.MapPointHistory.SelectMany(act => act).ToArray();
         var endpoints = new Dictionary<DecisionComparison.PotionTrace, DecisionTarget>();
-        var rerolls = page.Columns.Any(c => c.Contains(Section.Cards)) &&
-            sections[Section.Cards].Any(l => l.LeftDetail.Reroll != null || l.RightDetail.Reroll != null);
+        var reserveRelicAction = page.Columns.Any(c => c.Contains(Section.Cards)) &&
+            sections[Section.Cards].Any(l => l.LeftDetail.RelicAction != null || l.RightDetail.RelicAction != null);
         foreach (var column in page.Columns)
         {
             var lane = Column(0);
@@ -391,7 +392,7 @@ internal sealed partial class RunComparisonScreen
                     if (differencesOnly && line.Difference == Difference.Match) continue;
                     if (first && section != Section.Cards) lane.AddChild(DecisionHeading(section));
                     first = false;
-                    var target = new DecisionTargets(a, b, line) { ReserveReroll = rerolls };
+                    var target = new DecisionTargets(a, b, line) { ReserveRelicAction = reserveRelicAction };
                     var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target);
                     lane.AddChild(row);
                     page.Entries.Add(new(line, row, target));
@@ -409,7 +410,7 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
-        if (rerolls)
+        if (reserveRelicAction)
             foreach (var link in DecisionComparison.RerollLinks(page.Entries.Select(e => e.Line).ToArray()))
                 LinkReroll(page.Entries[link.From], page.Entries[link.To], link);
         if (page.Entries.Count == 0)
@@ -939,10 +940,10 @@ internal sealed partial class RunComparisonScreen
             var chrome = width - label.GetCombinedMinimumSize().X;
             void Fit()
             {
-                // Reclaim the space reserved for Reroll from long titles before wrapping.
+                // Reclaim the space reserved for relic actions from long titles before wrapping.
                 var size = 20;
                 var fitted = width;
-                if (targets?.ReserveReroll == true)
+                if (targets?.ReserveRelicAction == true)
                 {
                     while (fitted > slot.Size.X && size > 16)
                         fitted = chrome + label.GetThemeFont("font").GetStringSize(label.Text, fontSize: --size).X;
@@ -963,7 +964,7 @@ internal sealed partial class RunComparisonScreen
     internal static void LinkReroll(DecisionEntry original, DecisionEntry replacement, DecisionComparison.RerollLink link)
     {
         var label = original.Targets.RerollLabel!;
-        var column = replacement.Targets.RerollColumn!;
+        var column = replacement.Targets.RelicActionColumn!;
         var connected = !link.Separate && link.From + 1 == link.To;
 
         // The rows keep independent hover and filter behavior. Share just the rerolling
@@ -1024,7 +1025,7 @@ internal sealed partial class RunComparisonScreen
             // Leave space for an outgoing arrow. An unused reroll on the other
             // run's half of a split menu must not pull this arrow toward it.
             var bottom = middle;
-            if (replacement.Line.LeftDetail.Reroll?.Picked == true || replacement.Line.RightDetail.Reroll?.Picked == true)
+            if (replacement.Line.LeftDetail.Rerolled || replacement.Line.RightDetail.Rerolled)
                 bottom = Math.Min(middle, replacement.Targets.RerollLabel!.GetGlobalRect().GetCenter().Y - arrow.GlobalPosition.Y - 6);
             // Where the runs branch, mark each replacement locally in its own
             // run's color instead of drawing a shared arrow across unrelated rows.
@@ -1069,11 +1070,16 @@ internal sealed partial class RunComparisonScreen
     {
         var left = line.LeftDetail.Cards;
         var right = line.RightDetail.Cards;
-        var idle = new Color("92a1b3");
+        static Label ActionLabel(string text, Color color, bool chosen)
+        {
+            var label = Text(text, 19, color);
+            if (!chosen) label.Modulate = new Color(1, 1, 1, .65f);
+            return label;
+        }
         var slots = DecisionComparison.CardSlots(line);
-        var rerollLeft = line.LeftDetail.Reroll;
-        var rerollRight = line.RightDetail.Reroll;
-        var reserveReroll = targets?.ReserveReroll == true || rerollLeft != null || rerollRight != null;
+        var actionLeft = line.LeftDetail.RelicAction;
+        var actionRight = line.RightDetail.RelicAction;
+        var reserveRelicAction = targets?.ReserveRelicAction == true || actionLeft != null || actionRight != null;
         bool split = left != null && right != null && (line.Difference == Difference.Unknown ||
             line.Difference == Difference.Offer && slots.Any(s => !s.Shared));
         void Visit(Container visits, int? a, int? b)
@@ -1126,46 +1132,47 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
-        if (reserveReroll)
+        if (reserveRelicAction)
         {
             var column = Row(0);
             column.MouseFilter = Control.MouseFilterEnum.Ignore;
             column.CustomMinimumSize = new(84, 0);
             cells.AddChild(column);
-            if (targets != null) targets.RerollColumn = column;
-            if (rerollLeft != null || rerollRight != null)
+            if (targets != null) targets.RelicActionColumn = column;
+            // Driftwood and Pael's Wing come from different Act 2 Ancients.
+            if ((actionLeft ?? actionRight) is { } action)
             {
-                var chosen = rerollLeft?.Picked == true || rerollRight?.Picked == true;
-                var color = chosen ? PickColor(rerollLeft?.Picked == true, rerollRight?.Picked == true)
-                    : rerollLeft == null ? Blue : rerollRight == null ? Gold : idle;
-                var label = Text(Comparison("Reroll"), 19, color);
-                label.Name = "DecisionReroll";
-                if (!chosen) label.Modulate = new Color(1, 1, 1, .65f);
-                if (split && (rerollLeft == null || rerollRight == null))
+                var chosen = actionLeft?.Picked == true || actionRight?.Picked == true;
+                var color = chosen ? PickColor(actionLeft?.Picked == true, actionRight?.Picked == true)
+                    : actionLeft == null ? Blue : actionRight == null ? Gold : PickColor(false, false);
+                var label = ActionLabel(action.Text, color, chosen);
+                label.Name = action.Reroll ? "DecisionReroll" : "DecisionSacrifice";
+                if (split && (actionLeft == null || actionRight == null))
                 {
                     var versions = Column(2);
                     versions.MouseFilter = Control.MouseFilterEnum.Ignore;
                     label.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
                     label.VerticalAlignment = VerticalAlignment.Center;
                     var blank = new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-                    versions.AddChild(rerollLeft == null ? blank : label);
-                    versions.AddChild(rerollRight == null ? blank : label);
+                    versions.AddChild(actionLeft == null ? blank : label);
+                    versions.AddChild(actionRight == null ? blank : label);
                     column.AddChild(versions);
                 }
                 else column.AddChild(label);
-                if (targets != null) targets.RerollLabel = label;
+                if (targets != null && action.Reroll) targets.RerollLabel = label;
             }
         }
         static bool Skipped(DecisionComparison.CardOption[]? options) => options?.Any(o => o.Skip && o.Picked) == true;
         var leftSkip = Skipped(left);
         var rightSkip = Skipped(right);
         var skipColor = PickColor(leftSkip, rightSkip);
-        var skip = DecisionChoiceFrame(Text(Comparison("Skip"), 19, skipColor),
-            leftSkip || rightSkip ? skipColor : null, "DecisionSkipFrame");
+        var skipped = leftSkip || rightSkip;
+        var skip = DecisionChoiceFrame(ActionLabel(Comparison("Skip"), skipColor, skipped),
+            skipped ? skipColor : null, "DecisionSkipFrame");
         var skipColumn = Row(0);
         skipColumn.MouseFilter = Control.MouseFilterEnum.Ignore;
         skipColumn.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        skipColumn.CustomMinimumSize = new(reserveReroll ? 64 : 100, 0);
+        skipColumn.CustomMinimumSize = new(reserveRelicAction ? 64 : 100, 0);
         skipColumn.AddChild(skip);
         cells.AddChild(skipColumn);
 

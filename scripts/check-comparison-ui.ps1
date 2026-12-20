@@ -140,6 +140,18 @@ if ($Scenario -eq 'reward-ordinals') {
     $stats.gold_gained = 0
     $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
 }
+if ($Scenario -eq 'decisions-wing') {
+    # Model the extra action on one run's card menus after Pael. Both runs originally skipped this offer.
+    $path = Join-Path $historyDir '1797618460.run'
+    $history = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+    foreach ($offer in $history.seedline_comparison.offers) {
+        if ($offer.kind -ne 'reward' -or $offer.at[0] -lt 1 -or $offer.items[0].type -ne 'card' -or
+            $offer.alternatives -notcontains 'Skip') { continue }
+        $offer.alternatives += 'SACRIFICE'
+        if (($offer.at -join ',') -eq '1,5,0') { $offer.actions[0].alternative = 'SACRIFICE' }
+    }
+    $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
+}
 if ($Scenario -eq 'reward-inspection') {
     # Both runs heal on floor 16. Move a skipped reward there to isolate it from floor 8's Smith.
     $file = Join-Path $historyDir '1796629169.run'

@@ -49,6 +49,8 @@ Pass one name to `-Scenario`. For the HP chart, hover the heart beside Act 1 in 
 
 In `decisions`, click the branching arrows beside the heart. Hover the card offer on floors 35 and 27 to highlight fights in different acts. Switch tabs and try **Differences only**. Use `decisions-branch` for the [Act 1 split](../inspection-histories/branch/) and `decisions-long` for Natural Drift. Check empty tabs in `transform-ordinals`, different end floors in `potion-grants` and incomplete history in `build-warning`.
 
+In `decisions-wing`, the left run’s card menus simulate Pael’s Wing after Act 1. Compare its sacrifice on floor 23 with the other run’s skip on floor 19. Swap runs to check the colors and alignment.
+
 In `wide-hp`, expand the upper Act 2 elite’s HP history on floor 31. The room should stay under the pointer and the three act starts should line up.
 
 | What to check | Scenarios |
@@ -59,7 +61,7 @@ In `wide-hp`, expand the upper Act 2 elite’s HP history on floor 31. The room 
 | Routes and inventory | `boots-compass`, `boots-branch`, `natural-drift`, `entry-inventory`, `counter-pair`, `inventory-overflow` |
 | Act maps | `act-map`, `act-map-legacy`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
 | Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals`, `compass-ordinals` |
-| Decisions and rewards | `decisions`, `decisions-branch`, `decisions-long` |
+| Decisions and rewards | `decisions`, `decisions-branch`, `decisions-long`, `decisions-wing` |
 | Rewards and cards | `reward-inspection`, `reward-ordinals`, `dish-ordinals`, `permanent-ordinals`, `transform-ordinals`, `ancient-cards`, `candy-gem` |
 | Potions | `potion-checks`, `potion-effects`, `potion-discard`, `potion-cards`, `potion-grants` |
 | Play again and prompts | `replay-entry`, `replay-profiles`, `blocked-replay`, `active-replay`, `reset-prompts`, `seeded-opt-out`, `vanilla-seed`, `content-notice` |

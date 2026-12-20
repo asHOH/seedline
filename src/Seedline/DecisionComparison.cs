@@ -11,10 +11,14 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private static bool IsEvent(Section section) => section is Section.Events or Section.Ancients;
     internal static bool IsPotion(Section section) => section is Section.PotionUse or Section.PotionRewards;
     internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown, End }
+    private const string SkipId = "alternative/Skip";
+    private const string RerollId = "alternative/REROLL";
+    private static bool IsRelicAction(string id) => id is RerollId or "alternative/SACRIFICE";
     internal sealed record CardOption(string Id, string Key, string Text, bool Picked, JsonNode[]? Faces = null)
     {
-        internal bool Skip => Id == "alternative/Skip";
-        internal bool Reroll => Id == "alternative/REROLL";
+        internal bool Skip => Id == SkipId;
+        internal bool Reroll => Id == RerollId;
+        internal bool InCardGrid => !Skip && !IsRelicAction(Id);
     }
     internal readonly record struct CardSlot(CardOption? Left, CardOption? Right)
     {
@@ -27,7 +31,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null, Part[]? Outcomes = null)
     {
         internal JsonObject? CardOffer { get; init; }
-        internal CardOption? Reroll => Cards?.FirstOrDefault(o => o.Reroll);
+        internal CardOption? RelicAction => Cards?.FirstOrDefault(o => IsRelicAction(o.Id));
+        internal bool Rerolled => RelicAction is { Reroll: true, Picked: true };
         internal JsonObject? RerollParent
         {
             get
@@ -69,6 +74,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
         internal JsonObject? CardOffer { get; init; }
+        internal bool HasCardRelic { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
         internal Value[] Choices => TransformTargets == null ? Picks : [.. Picks, .. TransformTargets];
@@ -225,8 +231,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         var originals = new Dictionary<JsonObject, int>();
         for (int i = 0; i < rows.Count; i++)
         {
-            if (rows[i].LeftDetail is { Reroll.Picked: true, CardOffer: { } a }) originals[a] = i;
-            if (rows[i].RightDetail is { Reroll.Picked: true, CardOffer: { } b }) originals[b] = i;
+            if (rows[i].LeftDetail is { Rerolled: true, CardOffer: { } a }) originals[a] = i;
+            if (rows[i].RightDetail is { Rerolled: true, CardOffer: { } b }) originals[b] = i;
         }
         if (originals.Count == 0) yield break;
         var links = new List<(int From, int To, bool Left)>();
@@ -344,11 +350,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
 
     // Reserve exact matches before pairing changed versions or filling gaps with replacements.
-    // Reroll and Skip have fixed columns outside the card grid.
+    // Relic actions and Skip have fixed columns outside the card grid.
     internal static CardSlot[] CardSlots(Line line)
     {
-        var slots = (line.LeftDetail.Cards ?? []).Where(o => !o.Skip && !o.Reroll).Select(o => new CardSlot(o, null)).ToList();
-        var right = (line.RightDetail.Cards ?? []).Where(o => !o.Skip && !o.Reroll).ToList();
+        var slots = (line.LeftDetail.Cards ?? []).Where(o => o.InCardGrid).Select(o => new CardSlot(o, null)).ToList();
+        var right = (line.RightDetail.Cards ?? []).Where(o => o.InCardGrid).ToList();
         void Pair(Func<CardOption, CardOption, bool> matches)
         {
             for (int i = 0; i < slots.Count && right.Count > 0; i++)
@@ -389,10 +395,17 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         var shared = a.Picks.Any(l => b.Picks.Any(r => r.Id == l.Id));
         if (a.Section == Section.Cards)
         {
-            var sameMenu = m.Length + n.Length == 0;
-            var kind = a.Unknown || b.Unknown ? Difference.Unknown : !sameMenu ? Difference.Offer :
-                x.Length + y.Length == 0 ? Difference.Match : shared ? Difference.Partial : Difference.Choice;
+            // Compare the original cards independently of the relic buttons. Keep each actual
+            // action for display and for linking a reroll to its own replacement.
+            static bool MatchesSkip(Observation action, Observation skip) =>
+                action.Picks is [{ Id: var id }] && IsRelicAction(id) &&
+                skip.Picks is [{ Id: SkipId }] && !skip.HasCardRelic;
+            var changedOffer = m.Any(o => !IsRelicAction(o.Id)) || n.Any(o => !IsRelicAction(o.Id));
+            var sameChoice = x.Length + y.Length == 0 || MatchesSkip(a, b) || MatchesSkip(b, a);
+            var kind = a.Unknown || b.Unknown ? Difference.Unknown : changedOffer ? Difference.Offer :
+                sameChoice ? Difference.Match : shared ? Difference.Partial : Difference.Choice;
             // Preserve the first run's presentation order. Match selections by saved state and count.
+            var sameMenu = m.Length + n.Length == 0;
             var order = a.Menu!;
             if (sameMenu && kind != Difference.Unknown)
             {
@@ -475,8 +488,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private IEnumerable<Observation> Observations(History run, RewardCorrespondence links,
         Dictionary<Visit, string> campfires, HashSet<string> totalsOnly)
     {
+        var hasCardRelic = false;
         foreach (var visit in run.Visits)
         {
+            // A Driftwood replacement has no Reroll button, but its owner still has Driftwood.
+            if (visit.Stats["relic_choices"] is JsonArray relics && relics.Any(r => (bool?)r!["was_picked"] == true &&
+                (string?)r["choice"] is "RELIC.DRIFTWOOD" or "RELIC.PAELS_WING")) hasCardRelic = true;
             if (visit.Type == "rest_site")
                 foreach (var row in RestActions(visit, campfires[visit])) yield return row;
             if (visit.Type == "shop" || visit.Offers.Any(o => (string?)o["kind"] == "fake_merchant"))
@@ -485,7 +502,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             {
                 if ((string?)offer["kind"] != "reward" || offer["items"] is not JsonArray { Count: > 0 } items ||
                     (string?)items[0]!["type"] != "card" || RunComparisonOffer.IsReturnedCard(offer)) continue;
-                yield return Cards(offer, visit, links);
+                yield return Cards(offer, visit, links, hasCardRelic);
             }
         }
         foreach (var row in Rewards(run, links, campfires, totalsOnly)) yield return row;
@@ -553,7 +570,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
     }
 
-    private Observation Cards(JsonObject offer, Visit visit, RewardCorrespondence links)
+    private Observation Cards(JsonObject offer, Visit visit, RewardCorrespondence links, bool hasCardRelic)
     {
         var key = (string)offer["address"]!;
         var cards = offer["items"]!.AsArray().Select(i => Item(i!["value"]!)).ToArray();
@@ -582,6 +599,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         {
             "Skip" => "Skipped",
             "REROLL" => "Rerolled",
+            "SACRIFICE" => "Sacrificed",
             _ => "alternative/" + id
         }));
         foreach (var alt in offer["alternatives"] as JsonArray ?? []) menu.Add(Alternative((string)alt!));
@@ -600,7 +618,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         var unknown = status != null || linked != null && (string?)linked.Other.Record["kind"] != "reward" ||
             linked == null && !links.UniqueCardOffer(offer);
         return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
-            Room: (int)offer["at"]![2]!) { CardOffer = offer };
+            Room: (int)offer["at"]![2]!) { CardOffer = offer, HasCardRelic = hasCardRelic || menu.Any(o => IsRelicAction(o.Id)) };
     }
 
     private Value Deal(JsonNode item)

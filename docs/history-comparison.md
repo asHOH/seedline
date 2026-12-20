@@ -52,11 +52,13 @@ Each row compares the two runs. On **Potions** and **Rooms & Rewards**, read the
 
 Hover a row to highlight its rooms. Hover a map node to highlight its rows and any other tabs with results for that visit under the current filter. A shared node highlights both runs’ visits. Hover a floor number or its room icon, when shown, to inspect the room for that run, even on a shared node. Hover the heart to see HP or click a map node to open its entry inventories. Switching tabs or returning to inventory keeps pinned rooms open.
 
-Every row in **Cards** shows **Skip**. Picked cards and selected skips have an amber outline for the left run, sky blue for the right or white for both. **Skip** and other actions use the same colors for their text. Unchosen options are dimmed. A check at the right edge means the whole choice matched on the same offer.
+Every row in **Cards** shows **Skip**. When available, **Sacrifice** (Pael’s Wing) or **Reroll** (Driftwood) appears just before it. Neither action makes the offers different. On matching offers, either action matches a **Skip** by a player who had neither relic. If both players had the relic, skipping and using it are different choices, even when the skip was on a rerolled offer.
+
+Picked cards and selected skips have an amber outline for the left run, sky blue for the right or white for both. Actions use the same colors for their text. Unchosen options are dimmed. A check at the right edge means the whole choice matched on the same offer.
 
 Throughout the list, hover a card name or item icon to enlarge the icon and preview the item. Click a card or relic to open the game’s detail view. The arrows step through cards or relics in that row. Hovering shows a relic’s name and description even if the detail view hides them because the active profile hasn’t unlocked or discovered it. Click a potion to see a larger image, its rarity and any related tips.
 
-**Reroll** sits just before **Skip**. A curved arrow points from the chosen reroll to its replacement below. Thin lines in the run’s color mark the two rows that share a floor number and room icon. The other run can reach those offers on different floors. Each offer keeps its own comparison mark. If the filter hides one offer, the other keeps its floor without the lines or arrow.
+A curved arrow points from a chosen **Reroll** to its replacement below. Thin lines in the run’s color mark the two rows that share a floor number and room icon. The other run can reach those offers on different floors. Each offer keeps its own comparison mark. If the filter hides one offer, the other keeps its floor without the lines or arrow.
 
 When both runs have Driftwood, follow the amber and blue arrows for each run. A white arrow links a shared reroll to a shared replacement. When the runs reroll into different rows or reach the same row from different offers, short arrows in the runs’ colors mark the replacements.
 
