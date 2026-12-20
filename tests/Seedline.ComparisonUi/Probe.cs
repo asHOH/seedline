@@ -9,6 +9,8 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Potions;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
@@ -17,6 +19,7 @@ using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Relics;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Saves;
 using Seedline;
 
@@ -3495,6 +3498,23 @@ public static partial class Probe
         await SwitchTo("Rooms");
         async Task CheckRewardSections(bool filtered)
         {
+            var fixedTitles = new Dictionary<string, string?>
+            {
+                [NoticeText.Comparison("Rest sites")] = ImageHelper.GetRoomIconPath(MapPointType.RestSite, RoomType.RestSite, null),
+                [NoticeText.Comparison("Shops")] = ImageHelper.GetRoomIconPath(MapPointType.Shop, RoomType.Shop, null),
+                [NoticeText.Comparison("Events")] = ImageHelper.GetRoomIconPath(MapPointType.Unknown, RoomType.Event, null)
+            };
+            var titles = new[] { "Potions", "Rooms" }.SelectMany(id => Page(id).GetChild(0).GetChildren())
+                .SelectMany(column => column.GetChildren().OfType<HBoxContainer>()).ToArray();
+            Check(titles.All(h =>
+            {
+                var title = h.GetChild<Label>(0);
+                var icons = h.GetChildren().OfType<TextureRect>().ToArray();
+                return fixedTitles.TryGetValue(title.Text, out var path)
+                    ? icons is [var icon] && icon.GetIndex() == 1 && icon.Texture == GD.Load<Texture2D>(path) &&
+                        icon.Size == Vector2.One * 26 && icon.GlobalPosition.X >= title.GetGlobalRect().End.X
+                    : icons.Length == 0;
+            }), "only rest sites, shops and events have a map icon after the section title");
             var lane = list.GetChild(0).GetChild<Control>(1);
             var headings = lane.GetChildren().OfType<HBoxContainer>().ToArray();
             HBoxContainer? Heading(string key) => headings.SingleOrDefault(h =>

@@ -370,6 +370,14 @@ internal sealed partial class RunComparisonScreen
         };
         var title = Text(Comparison(caption), 23, new Color("ece6d9"));
         heading.AddChild(title);
+        var path = section switch
+        {
+            Section.Campfires => ImageHelper.GetRoomIconPath(MapPointType.RestSite, RoomType.RestSite, null),
+            Section.Shops => ImageHelper.GetRoomIconPath(MapPointType.Shop, RoomType.Shop, null),
+            Section.Events => ImageHelper.GetRoomIconPath(MapPointType.Unknown, RoomType.Event, null),
+            _ => null
+        };
+        if (path != null) heading.AddChild(new RoomSource(path, title.Text).Icon("DecisionSectionIcon"));
         heading.AddChild(DecisionRule());
         return heading;
     }
@@ -1435,10 +1443,10 @@ internal sealed partial class RunComparisonScreen
     private const int RoomSize = 26;
     private sealed record RoomSource(string Path, string Title)
     {
-        internal TextureRect Icon()
+        internal TextureRect Icon(string name = "DecisionRoom")
         {
             var icon = RoomIcon(GD.Load<Texture2D>(Path), Title, RoomSize);
-            icon.Name = "DecisionRoom";
+            icon.Name = name;
             icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             icon.MouseFilter = Control.MouseFilterEnum.Ignore;
             return icon;
