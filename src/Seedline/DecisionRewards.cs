@@ -39,7 +39,9 @@ internal sealed partial class DecisionComparison
             if (check == null) return ("", default);
             if (!check.Dropped) return (name("No drop"), new(check.Room));
             if (check.Item == null) return (name("Unknown"), new(check.Room));
-            shownPotions.Add(check.Item);
+            // A comparison with other belt changes cannot move into the check.
+            // Keep its actions together and show only the drop result here.
+            if (!shownPotions.Add(check.Item)) return (name(early ? "Early drop" : "Dropped"), new(check.Room));
             var action = run.PotionActions[check.Item];
             return (action.Text, new(check.Room, Potions: [action with { Early = early }]));
         }

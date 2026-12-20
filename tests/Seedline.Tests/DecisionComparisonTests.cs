@@ -1960,6 +1960,17 @@ public class DecisionComparisonTests
         Assert.True(Assert.Single(pickups, r => r.Right == "No drop").LeftDetail.Potions is [{ Verb: "Gained" }]);
         var match = Assert.Single(pickups, r => r.Difference == Difference.Match);
         Assert.True(match is { LeftDetail.Potions: null, RightDetail.Potions: [{ Verb: "Gained" }] });
+
+        // An unrelated discard keeps the belt comparison together. Don't repeat its actions on the check.
+        var stats = late["map_point_history"]![0]![1]!["player_stats"]![0]!;
+        stats["potion_choices"] = JsonNode.Parse("""[{"choice":"POTION.A","was_picked":false}]""");
+        stats["potion_discarded"] = new JsonArray("POTION.B");
+        other["offers"]![0]!["actions"] = new JsonArray();
+        other["potion_belts"] = JsonNode.Parse("""[[2,"victory",["POTION.B"]],[3,"entry",[null]]]""");
+        var mixed = Differences(early, late);
+        Assert.Contains(mixed, r => r is { Left: "Dropped", Right: "No drop" });
+        Assert.Equal([("Gained", "POTION.A")], Actions(mixed.SelectMany(r => r.LeftDetail.Potions ?? [])));
+        Assert.Equal([("Discarded", "POTION.B"), ("Skip", "POTION.A")], Actions(mixed.SelectMany(r => r.RightDetail.Potions ?? [])));
     }
 
     [Theory]
