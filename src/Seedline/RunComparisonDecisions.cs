@@ -313,11 +313,12 @@ internal sealed partial class RunComparisonScreen
         internal void Magnify(bool focused)
         {
             icon.PivotOffset = icon.Size / 2;
-            hover = ComparisonInventorySlot.AnimateIcon(icon, hover, focused ? 1.25f : 1);
+            hover = ComparisonInventorySlot.AnimateIcon(icon, hover, focused ? DecisionZoom : 1);
         }
     }
 
     private const int DecisionItemSize = 30;
+    private const float DecisionZoom = 1.25f;
 
     internal sealed class DropBand(int? left, int? right)
     {
@@ -695,9 +696,8 @@ internal sealed partial class RunComparisonScreen
                         var flow = Inline(action.Parts, other?.Parts);
                         if (action.Replaced != null)
                         {
-                            flow.AddChild(Text("←", 20, tint));
-                            flow.AddChild(Verb(Comparison("Discarded")));
-                            Append(flow, action.Replaced, other?.Replaced);
+                            AppendParts(flow, action.Replaced, left, targets, tint, floor, other?.Replaced,
+                                Text("←", 20, tint), Verb(Comparison("Discarded")));
                         }
                         if (action.Early)
                         {
@@ -714,13 +714,8 @@ internal sealed partial class RunComparisonScreen
             HFlowContainer Inline(DecisionComparison.Part[] parts, DecisionComparison.Part[]? other = null)
             {
                 var flow = DecisionFlow(6);
-                Append(flow, parts, other);
+                AppendParts(flow, parts, left, targets, tint, floor, other);
                 return flow;
-            }
-            void Append(HFlowContainer flow, DecisionComparison.Part[] parts, DecisionComparison.Part[]? other)
-            {
-                for (int i = 0; i < parts.Length; i++)
-                    flow.AddChild(DecisionPart(parts[i], left, targets, tint, floor, other?[i].Trace));
             }
             text.AddChild(detail.Parts == null ? Item(value) : Inline(detail.Parts));
         }
@@ -1019,8 +1014,7 @@ internal sealed partial class RunComparisonScreen
             if (detail.Status != null) Add(Text(detail.Status, 17, tint));
             var outcomes = detail.Menus == null ? detail.Parts : detail.Outcomes;
             if (outcomes == null) return;
-            Add(Text("→", 20, tint));
-            foreach (var part in outcomes) Add(DecisionPart(part, onLeft, targets, tint, floor));
+            AppendParts(flow, outcomes, onLeft, targets, tint, floor, null, Text("→", 20, tint));
         }
         Details(a, true, line.LeftFloor, line.Left);
         Details(b, false, line.RightFloor, line.Right);
@@ -1037,6 +1031,36 @@ internal sealed partial class RunComparisonScreen
         flow.AddThemeConstantOverride("h_separation", gap);
         flow.AddThemeConstantOverride("v_separation", 2);
         return flow;
+    }
+
+    // Wrap separators with the item they introduce. Only the item owns the preview.
+    private static void AppendParts(HFlowContainer flow, DecisionComparison.Part[] parts, bool left,
+        DecisionTargets? targets, Color tint, int? floor, DecisionComparison.Part[]? other, params Control[] prefix)
+    {
+        HBoxContainer? group = null;
+        void Attach(Control control)
+        {
+            if (group == null)
+            {
+                group = Row(flow.GetThemeConstant("h_separation"));
+                group.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+                group.MouseFilter = Control.MouseFilterEnum.Ignore;
+                flow.AddChild(group);
+            }
+            group.AddChild(control);
+        }
+        foreach (var control in prefix) Attach(control);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var item = DecisionPart(parts[i], left, targets, tint, floor, other?[i].Trace);
+            if (parts[i] is { Item: null, Text: "·" or "→" }) Attach(item);
+            else
+            {
+                if (group != null) group.AddChild(item);
+                else flow.AddChild(item);
+                group = null;
+            }
+        }
     }
 
     private static Control DecisionPart(DecisionComparison.Part part, bool left, DecisionTargets? targets, Color tint,
@@ -1120,6 +1144,16 @@ internal sealed partial class RunComparisonScreen
             icon = ComparisonCardRow.CardIcon(display, 26);
             icon.Name = "DecisionCardIcon";
             icon.CustomMinimumSize = icon.Size;
+            if (display.Enchantment != null)
+            {
+                // The inventory badge overhangs the back. Keep it inside the row and
+                // reserve its zoomed width before laying out either kind of card title.
+                var badge = icon.GetChildren().OfType<TextureRect>().Single();
+                var center = icon.Size / 2;
+                badge.Position = new(badge.Position.X, center.Y * (1 + 1 / DecisionZoom) - badge.Size.Y);
+                var right = center.X + (badge.GetRect().End.X - center.X) * DecisionZoom;
+                cell.AddThemeConstantOverride("separation", Mathf.CeilToInt(right - icon.Size.X) + 3);
+            }
         }
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         if (dimmed) cell.Modulate = new Color(1, 1, 1, .6f);

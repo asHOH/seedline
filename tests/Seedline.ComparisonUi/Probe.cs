@@ -2890,9 +2890,13 @@ public static partial class Probe
             var common = new[] { Option(wind, "SECOND_WIND"), Option(thunder, "THUNDERCLAP"), Option(pact, "BURNING_PACT") };
             var reroll = NoticeText.Comparison("Reroll");
             var power = SaveUtil.CardOrDeprecated(new("CARD", "DEMON_FORM")).Title;
-            var wide = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Cards, DecisionComparison.Difference.Offer,
+            var histories = RunComparisonScreen.LocalHistories().Take(2).ToArray();
+            common[0].Faces![0]["enchantment"] = new JsonObject { ["id"] = "ENCHANTMENT.NIMBLE", ["amount"] = 1 };
+            var wideLine = new DecisionComparison.Line(DecisionComparison.Section.Cards, DecisionComparison.Difference.Offer,
                 19, "", 11, "", new(0, Cards: [.. common, Option(power, "DEMON_FORM"), new("alternative/REROLL", "REROLL", reroll, false)]),
-                new(0, Cards: common)), 0, [], []);
+                new(0, Cards: common));
+            var wideTargets = new RunComparisonScreen.DecisionTargets(histories[0], histories[1], wideLine) { ReserveRelicAction = true };
+            var wide = RunComparisonScreen.DecisionRow(wideLine, 0, [], [], wideTargets);
             wide.Size = new(card.Size.X, 0);
             screen.AddChild(wide);
             await Delay(.2);
@@ -2901,6 +2905,14 @@ public static partial class Probe
             Check(common.All(o => Math.Abs(RelativeY(o.Text)) <= 1) && RelativeY(power) < 0 && RelativeY(reroll) < 0,
                 $"an extra Power and reroll stay above the centered options beside the gold floor " +
                 $"({RelativeY(wind)}, {RelativeY(thunder)}, {RelativeY(pact)}, {RelativeY(power)}, {RelativeY(reroll)})");
+            var enchanted = wideTargets.Cells[0];
+            var gridName = (Label)enchanted.Owner.FindChild("CardOption", true, false)!;
+            var gridBadge = enchanted.Owner.FindChild("DecisionCardIcon", true, false).GetChildren().OfType<TextureRect>().Single();
+            enchanted.Magnify(true);
+            await Delay(.15);
+            Check(gridBadge.GetParent<Control>().Scale.X > 1 && enchanted.Owner.GetGlobalRect().Grow(-2).Encloses(gridBadge.GetGlobalRect()) &&
+                gridBadge.GetGlobalRect().End.X + 2 <= gridName.GetGlobalRect().Position.X,
+                "a zoomed reward badge clears the card name in a four-card offer with a reroll");
             wide.QueueFree();
             var bundle = new DecisionComparison.CardOption("bundle", "bundle", "", true,
                 [common[0].Faces![0], common[1].Faces![0]]);
@@ -2928,7 +2940,6 @@ public static partial class Probe
                 new(0, Menus: [[new("hold", true, [new("Hold on")])]]),
                 new(0, Menus: [[new("overcome", false, [new("Overcome"), new("·"), new("Defend", defend)]),
                     new("hold", true, [new("Hold on")])]]));
-            var histories = RunComparisonScreen.LocalHistories().Take(2).ToArray();
             var targets = new RunComparisonScreen.DecisionTargets(histories[0], histories[1], bridge);
             var offered = RunComparisonScreen.DecisionRow(bridge, 0, [], [], targets);
             Check(targets.Cells is [var unchosen] && unchosen.Model is CardModel { Id.Entry: "DEFEND_IRONCLAD" } unchosenCard &&
@@ -3007,7 +3018,9 @@ public static partial class Probe
             Check(verbs.Select(l => l.GetThemeFontSize("font_size")).Distinct().Count() == 1,
                 "missed drops use the same font size as potion verbs");
             float[] Positions(Control r) => Descendants(r).OfType<Control>()
-                .Where(c => c is Label && c.GetParent() is not HFlowContainer || ItemIcon(c) && c.GetParent().GetIndex() == 0)
+                // Compare the action columns, not the inline label of a potion exchange.
+                .Where(c => c is Label && c.GetParent() is not HFlowContainer && c.GetParent().GetParent() is not HFlowContainer ||
+                    ItemIcon(c) && c.GetParent().GetParent() is HFlowContainer && c.GetParent().GetIndex() == 0)
                 .Select(c => c.GetGlobalRect().Position.X - r.GlobalPosition.X).Distinct().ToArray();
             var columns = Positions(potions.Single(r => Values(r) is ["14", "14", _, _, _, _]));
             Check(potions.All(r => Values(r).Contains(used) == (r.GlobalPosition.X < screen.Size.X / 2)),
@@ -3218,6 +3231,10 @@ public static partial class Probe
                     partner.GetNode<Control>("DropChoiceMark").AccessibilityName == NoticeText.Comparison("Partial"),
                     "discarding Attack for Blood and taking Blood outright share one partial decision");
                 var icons = Descendants(replacement).OfType<TextureRect>().Where(ItemIcon).ToArray();
+                var arrow = Descendants(replacement).OfType<Label>().Single(l => l.Text == "←");
+                Check(arrow.GetParent() is HBoxContainer exchange && exchange.IsAncestorOf(icons[1]) &&
+                    !exchange.IsAncestorOf(icons[0]) && exchange.GetChild<Label>(1).Text == discard,
+                    "the discard arrow, label and first discarded potion wrap together");
                 await CheckItem(icons[0], "Potion", blood.Image);
                 Check(HasTrace(38, 49, "Used"), "the replacement Blood Potion leads to its final fight");
                 await Screenshot("decisions-replacement-gained");
@@ -3267,6 +3284,14 @@ public static partial class Probe
                     "Reflections keeps its six card changes with the event choice");
                 list.ScrollVertical += Mathf.RoundToInt(reflections.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
                 await Screenshot("decisions-extra-rewards");
+                var separators = Descendants(reflections).OfType<Label>().Where(l => l.Text is "·" or "→").ToArray();
+                Check(separators.Length >= 6 && separators.All(l =>
+                {
+                    if (l.GetIndex() != 0 || l.GetParent() is not HBoxContainer group || group.GetChildCount() < 2 ||
+                        group.GetChild(1).FindChild("DecisionCardName", true, false) == null) return false;
+                    var item = group.GetChild<Control>(1).GetGlobalRect();
+                    return Math.Abs(item.GetCenter().Y - l.GetGlobalRect().GetCenter().Y) <= 1;
+                }), "a wrapped event separator always shares a line with the result it introduces");
                 var moltenFist = SaveUtil.CardOrDeprecated(new("CARD", "MOLTEN_FIST")).Title;
                 var fist = Descendants(reflections).OfType<Label>().Single(l => l.Name == "DecisionCardName" && l.Text == moltenFist);
                 Move(fist.GetGlobalRect().GetCenter());
@@ -3567,10 +3592,18 @@ public static partial class Probe
                 Check(row.GetIndex() < events.GetIndex() && Values(row).Contains("18") &&
                     card.Text == SaveUtil.CardOrDeprecated(new("CARD", "FLAME_BARRIER")).Title,
                     "Orobas shows the selected Flame Barrier beside Electric Shrymp");
+                var cardBack = card.GetParent().GetNode<Control>("DecisionCardIcon");
+                var badge = cardBack.GetChildren().OfType<TextureRect>().Single();
+                var selected = Choices(row).Single(c => c.IsAncestorOf(card)).GetGlobalRect();
+                bool ClearBadge() => selected.Grow(-2).Encloses(badge.GetGlobalRect()) &&
+                    badge.GetGlobalRect().End.X + 2 <= card.GetGlobalRect().Position.X;
+                Check(ClearBadge(), "the enchantment badge clears the card name and selection border");
                 Move(card.GetGlobalRect().GetCenter());
                 await Delay(.3);
-                Check(Descendants(Tips().Single()).OfType<NCard>().Single().Model is
-                    { Id.Entry: "FLAME_BARRIER", Enchantment.Id.Entry: "IMBUED" }, "the Ancient target previews the saved Imbued card");
+                if (!filtered) await Screenshot("decisions-enchanted-hover");
+                Check(cardBack.Scale.X > 1 && ClearBadge() && Descendants(Tips().Single()).OfType<NCard>().Single().Model is
+                    { Id.Entry: "FLAME_BARRIER", Enchantment.Id.Entry: "IMBUED" },
+                    "the zoomed badge stays inside the selection while previewing Imbued Flame Barrier");
                 Move(new(20, 20));
             }
             list.ScrollVertical = Mathf.CeilToInt(lane.Size.Y);
