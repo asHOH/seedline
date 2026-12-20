@@ -1,4 +1,3 @@
-using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.HoverTips;
@@ -27,7 +26,6 @@ public static partial class Checks
         var first = PotionRewards.Draw(player, "generic", pool).Model.Rarity;
         var identities = new Dictionary<PotionRarity, int> { [first] = 1 };
         var sequence = new PotionRewards.Preview(state);
-        var hover = AccessTools.Method(ForeseerType("OutOfCombat.EventOptionPrediction"), "GetHoverTips");
         foreach (var (model, key) in new (EventModel, string)[]
         {
             (ModelDb.Event<Wellspring>(), "BOTTLE"),
@@ -42,15 +40,13 @@ public static partial class Checks
             run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, source.Id);
             await source.BeginEvent(player, null, false);
             var option = source.CurrentOptions.Single(o => o.TextKey.EndsWith("." + key, StringComparison.Ordinal));
-            IReadOnlyList<IHoverTip> Tips() => (IReadOnlyList<IHoverTip>)hover.Invoke(null, [option])!;
+            IReadOnlyList<IHoverTip> Tips() => ForeseerTips("OutOfCombat.EventOptionPrediction", option);
             var before = ForeseerState(run);
             var rewards = player.PlayerRng.Rewards.ToSerializable();
             var rng = source.Rng.ToSerializable();
             var attempts = Attempts;
             var count = EventPotions.Count;
-            if (source is Wellspring)
-                foreach (var setting in new[] { "SingleplayerPredictionEnabled", "EventOptionPredictionEnabled" })
-                    WithForeseerOption(setting, false, () => Assert(Tips().Count == 0 && Attempts == attempts, $"{setting} gates events"));
+            if (source is Wellspring) CheckForeseerSwitches("EventOptionPredictionEnabled", Tips);
             if (source is BattlewornDummy)
                 Assert(Tips().Count == 0 && Attempts == attempts, "Fair Mode hides the post-fight potion");
             WithForeseerOption("FairModeEnabled", source is not BattlewornDummy, () =>

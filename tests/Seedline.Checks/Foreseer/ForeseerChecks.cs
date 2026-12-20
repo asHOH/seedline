@@ -32,6 +32,12 @@ public static partial class Checks
     private static Type ForeseerType(string name) =>
         typeof(PredictionApi).Assembly.GetType("RandomForeseer." + name, throwOnError: true)!;
 
+    private static IReadOnlyList<IHoverTip> ForeseerTips(string predictor, object input) =>
+        (IReadOnlyList<IHoverTip>)AccessTools.Method(ForeseerType(predictor), "GetHoverTips").Invoke(null, [input])!;
+
+    private static IReadOnlyList<IHoverTip> ForeseerTips(MerchantPotionEntry entry) =>
+        ForeseerTips("OutOfCombat.MerchantRestockPrediction", entry);
+
     private static async Task CheckForeseer(bool first)
     {
         CheckRitsuSetup();
@@ -100,6 +106,7 @@ public static partial class Checks
 
     private static void CheckForeseerResponses(Func<IReadOnlyList<IHoverTip>> tips)
     {
+        CheckForeseerSwitches("MerchantRestockPredictionEnabled", tips);
         var probe = new Harmony("Seedline.Checks.ForeseerDraw");
         probe.Patch(AccessTools.Method(ForeseerType("Common.Mirrors.PotionFactoryMirrors"), "DrawByRarity"),
             prefix: new HarmonyMethod(typeof(Checks), nameof(CountForeseerDraw)));
@@ -190,11 +197,7 @@ public static partial class Checks
                 Assert(tips.Count > 0, "Entropic Brew produced a preview");
                 return null;
             case ShopPreview.Responses:
-                if (first)
-                {
-                    CheckForeseerShopSwitches(entry);
-                    CheckForeseerResponses(() => ForeseerTips(entry));
-                }
+                if (first) CheckForeseerResponses(() => ForeseerTips(entry));
                 return ForeseerOffer(entry);
             case ShopPreview.Retry:
                 return first ? CheckForeseerRetry(entry) : ForeseerOffer(entry);

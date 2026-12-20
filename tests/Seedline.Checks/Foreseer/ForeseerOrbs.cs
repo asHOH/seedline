@@ -60,8 +60,7 @@ public static partial class Checks
 
             var potion = ModelDb.Potion<DistilledChaos>().ToMutable();
             player.AddPotionInternal(potion);
-            var hover = AccessTools.Method(ForeseerType("InCombat.CombatPotionPrediction"), "GetHoverTips");
-            IReadOnlyList<IHoverTip> Tips() => (IReadOnlyList<IHoverTip>)hover.Invoke(null, [potion])!;
+            IReadOnlyList<IHoverTip> Tips() => ForeseerTips("InCombat.CombatPotionPrediction", potion);
             var label = string.Join(" / ", cards.Select(c => c.Id.Entry));
             var state = ForeseerState(run, combat);
             var vanilla = run.Rng.CombatOrbGeneration.ToSerializable();

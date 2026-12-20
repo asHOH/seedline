@@ -1,7 +1,6 @@
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Context;
-using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
@@ -33,13 +32,18 @@ public static partial class Checks
         finally { property.SetValue(settings, previous); }
     }
 
+    private static void CheckForeseerSwitches(string feature, Func<IReadOnlyList<IHoverTip>> tips)
+    {
+        var attempts = Attempts;
+        foreach (var setting in new[] { "SingleplayerPredictionEnabled", feature })
+            WithForeseerOption(setting, false, () => Assert(tips().Count == 0 && Attempts == attempts, $"{setting} off skips the provider"));
+    }
+
     private static void CheckForeseerCardSettings(SwordBoomerang card)
     {
-        var hover = AccessTools.Method(ForeseerType("InCombat.CombatCardPrediction"), "GetHoverTips");
-        IReadOnlyList<IHoverTip> Tips() => (IReadOnlyList<IHoverTip>)hover.Invoke(null, [card])!;
+        IReadOnlyList<IHoverTip> Tips() => ForeseerTips("InCombat.CombatCardPrediction", card);
+        CheckForeseerSwitches("CardPlayPredictionEnabled", Tips);
         var attempts = Attempts;
-        foreach (var setting in new[] { "SingleplayerPredictionEnabled", "CardPlayPredictionEnabled" })
-            WithForeseerOption(setting, false, () => Assert(Tips().Count == 0 && Attempts == attempts, $"{setting} gates card previews"));
         WithForeseerOption("RandomTargetPredictionEnabled", false, () =>
         {
             Tips();
@@ -97,19 +101,6 @@ public static partial class Checks
             "a modded character leaves enemy targeting and random orbs to RF");
         Assert(InstalledRun(run) != null, "Seedline still manages Courier and event potions for modded characters");
         RunManager.Instance.CleanUp();
-    }
-
-    private static IReadOnlyList<IHoverTip> ForeseerTips(MerchantPotionEntry entry)
-    {
-        var merchant = AccessTools.Method(ForeseerType("OutOfCombat.MerchantRestockPrediction"), "GetHoverTips");
-        return (IReadOnlyList<IHoverTip>)merchant.Invoke(null, [entry])!;
-    }
-
-    private static void CheckForeseerShopSwitches(MerchantPotionEntry entry)
-    {
-        var attempts = Attempts;
-        foreach (var setting in new[] { "SingleplayerPredictionEnabled", "MerchantRestockPredictionEnabled" })
-            WithForeseerOption(setting, false, () => Assert(ForeseerTips(entry).Count == 0 && Attempts == attempts, $"{setting} gates shop previews"));
     }
 
     private static SerializableRun ForeseerSave()

@@ -45,21 +45,24 @@ To update the [event workbook](StS2_Events.xlsx), run `scripts/build-events.mjs`
 
 ### Random Foreseer API pilot
 
-Passing `ForeseerDir` embeds the [combat](../src/Seedline.Foreseer/CombatProvider.cs) and [potion](../src/Seedline.Foreseer/Potions.cs) providers in Seedline.dll. Ordinary builds omit them. The adapter loads after both mods initialize and only if RF has the required APIs. RF controls visibility and handles bypassed runs.
+Set `ForeseerDir` to embed the optional [combat](../src/Seedline.Foreseer/CombatProvider.cs) and [potion](../src/Seedline.Foreseer/Potions.cs) providers in Seedline.dll. They load after both mods initialize, use private sequences per prediction attempt and leave visibility to RF.
 
-The combat provider snapshots Seedline's sequences for one prediction. Modded characters retain RF combat predictions.
+| Decision | Seedline coverage |
+| --- | --- |
+| `PickTarget` | [15 enemy targeting paths](../tests/Seedline.Checks/Foreseer/ForeseerTargets.cs). Unknown combat IDs in a choice between enemies return `Unsupported`. |
+| `PickOrb` | [Chaos, The Magician and Trash to Treasure](../tests/Seedline.Checks/Foreseer/ForeseerOrbs.cs) share one sequence. Only successful random channels advance it via `OnRandomOrbChanneled`. |
+| `RestockPotion` | [Courier potion and base price](../tests/Seedline.Checks/Foreseer/ForeseerRestocks.cs), including duplicates. RF applies discounts. A missing rolled rarity returns `Unsupported`. |
+| `PickUniformPotion` | [Six events](../tests/Seedline.Checks/Foreseer/ForeseerEvents.cs) share [generic potion identities](../design/DESIGN.md#generation) with standard rewards. Five share a separate rarity sequence. Potion Courier's Ransack draws Uncommon without a rarity roll. |
 
-- `PickTarget` handles all 15 [random enemy targeting](../design/DESIGN.md#random-enemy-targets) paths RF models. Allies retain RF targeting. Unknown combat IDs in a choice between enemies return `Unsupported`. RF does not simulate Countdown or adapt earlier decisions such as Beat Down's attack selection.
-- `PickOrb` previews the next [random orb](../design/DESIGN.md#random-orb-types) for Chaos, The Magician and Trash to Treasure. Only `OnRandomOrbChanneled` advances the shared sequence. Fixed and failed channels consume nothing.
+RF handles bypassed runs, allied targets, combat for modded characters and decisions outside this table. It does not simulate Countdown. Unadapted choices such as Beat Down's attack selection can affect later predictions.
 
-Potion forecasts use private copies of [gameplay sequences](../design/DESIGN.md#generation), including for modded characters. Other potion predictions and card and relic restocks remain with RF.
+#### Build and check
 
-- `RestockPotion` draws from Courier stock and returns the base price. Existing stock can reappear. RF applies discounts. A missing rolled rarity returns `Unsupported`.
-- `PickUniformPotion` covers [six events](../tests/Seedline.Checks/Foreseer/ForeseerEvents.cs). They share generic potion identities with standard rewards but use a separate rarity sequence. Potion Courier's Ransack takes an Uncommon identity without a rarity roll.
+In a separate checkout of [RF `913b6d1`](https://github.com/hotwords123/StS2.RandomForeseer/tree/913b6d1d7149f2874929cc60e75eae0dd8c909f5), [configure `local.props`](https://github.com/hotwords123/StS2.RandomForeseer/blob/913b6d1d7149f2874929cc60e75eae0dd8c909f5/README.en.md#build-from-source) and run `dotnet build .\RandomForeseer.csproj -c Release -o .\artifacts\build`.
 
-Use [RF commit 913b6d1](https://github.com/hotwords123/StS2.RandomForeseer/tree/913b6d1d7149f2874929cc60e75eae0dd8c909f5) in a separate checkout. Set the game paths in `local.props` following [RF's build instructions](https://github.com/hotwords123/StS2.RandomForeseer/blob/913b6d1d7149f2874929cc60e75eae0dd8c909f5/README.en.md#build-from-source). From that checkout run `dotnet build .\RandomForeseer.csproj -c Release -o .\artifacts\build`. Stage the resulting DLL, the checkout's manifest and only the PCK from [v0.20.1](https://github.com/hotwords123/StS2.RandomForeseer/releases/tag/v0.20.1) together in a separate folder. The release DLL has the same version number but lacks the API. To export a new PCK with Godot, give `dotnet publish` an explicit output directory outside the installed game.
+Stage the built DLL, checkout manifest and [v0.20.1](https://github.com/hotwords123/StS2.RandomForeseer/releases/tag/v0.20.1) PCK in `$rf`. The release DLL lacks the API despite the matching version number. If exporting a fresh PCK, direct `dotnet publish -o` outside the installed game.
 
-Set `$game` to StS2 v0.115.0, `$ritsu` to the complete RitsuLib 0.6.23 package, `$rf` to the staged prototype and `$legacy` to the extracted v0.20.1 release. Use absolute paths outside the disposable `.cache/foreseer-host` directory. From the Seedline root run
+Set `$game` to StS2 v0.115.0, `$ritsu` to the complete RitsuLib 0.6.23 package and `$legacy` to the extracted RF release. Use absolute paths outside the disposable `.cache/foreseer-host`. From the Seedline root run
 
 ```powershell
 $packages = @{ GameDir = $game; RitsuLibDir = $ritsu; ForeseerDir = $rf }
@@ -72,14 +75,11 @@ foreach ($first in $false, $true) {
 }
 ```
 
-Each invocation starts a fresh Steam-disabled process. The adapter must stay unloaded with RF absent or outdated. Repeat `-ForeseerLegacyDir` with the earlier `dc9c6f1` prototype to check that a partial API also skips both providers.
+Each run starts a fresh Steam-disabled process.
 
-The baseline removes both registered factories and logs unadapted forecasts. The provider run checks [RF's target sources](../tests/Seedline.Checks/Foreseer/ForeseerTargets.cs) against an independent calculation and compares Sword Boomerang and Juggernaut through Parrying Shield with actual play. Search `game.log` for `RF targeting per forecast` for paired timings and allocations without test instrumentation.
-
-Shop checks reload between purchases and force a backend retry after a successful draw. The retry must reproduce the potion and price with a fresh provider. `Unsupported` must omit the offer without retrying.
-
-The Simplified Chinese UI run checks native hover tips at the shop and Wellspring, reloads and buys a potion, and compares predicted hits and orbs with actual play. Screenshots appear beside `result.json`.
-
-For [Workshop loading](https://github.com/hotwords123/StS2.RandomForeseer/blob/913b6d1d7149f2874929cc60e75eae0dd8c909f5/docs/workshop-variant-distribution.md#workshop-package-structure), rerun the provider checks in both orders with `-ForeseerWorkshopDir` pointing to the bundle root. Use the dispatcher built from the same revision and put the prototype DLL and PCK in `lib/0.20.1/`. Keep `ForeseerDir` pointed at the matching standalone package for compilation.
+- **Startup** checks that missing or outdated RF leaves the adapter unloaded. Repeat `-ForeseerLegacyDir` with `dc9c6f1` to test its partial API.
+- **Baseline** disables both providers. The default run compares predictions with gameplay and checks state isolation, reloads and backend retries. Search `game.log` for `RF targeting per forecast` for paired timings and allocations.
+- **UI** checks Simplified Chinese hover tips and damage indicators. Screenshots appear beside `result.json`.
+- **[Workshop](https://github.com/hotwords123/StS2.RandomForeseer/blob/913b6d1d7149f2874929cc60e75eae0dd8c909f5/docs/workshop-variant-distribution.md#workshop-package-structure)** checks use `-ForeseerWorkshopDir` in both load orders. Supply a bundle with the matching dispatcher and staged DLL and PCK in `lib/0.20.1/`. Keep `ForeseerDir` set to `$rf` for compilation.
 
 For a standalone test package, run `dotnet build src/Seedline -c Release --artifacts-path .cache/foreseer-build "-p:GameManagedDir=$game/data_sts2_windows_x86_64" "-p:ForeseerDir=$rf"`. Use only `Seedline.dll` and `Seedline.json` from `.cache/foreseer-build/bin/Seedline/release`.
