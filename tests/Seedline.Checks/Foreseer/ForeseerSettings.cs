@@ -77,7 +77,8 @@ public static partial class Checks
         sync.OnMerchantEntered();
         var entry = sync.GetInventoryFor(player).PotionEntries[0];
         var attempts = Attempts;
-        Assert(RunScope.IsBypassed && RunCheckpoints.Find(run) == null && ForeseerTips(entry).Count == 2 && Attempts == attempts,
+        Assert(RunScope.IsBypassed && RunCheckpoints.Find(run) == null && InstalledRun(run) == null &&
+            ForeseerTips(entry).Count == 2 && Attempts == attempts,
             "an opted-out run without a Seedline checkpoint leaves RF in charge");
         Assert(Installed(new CombatState(ModelDb.Encounter<SlimesWeak>().ToMutable(), run)) == null,
             "opted-out combat skips the targeting provider before reading any combat state");
@@ -94,6 +95,7 @@ public static partial class Checks
         Assert(!RunScope.IsBypassed && CharacterCompatibility.IsModdedRun &&
             Installed(new CombatState(ModelDb.Encounter<SlimesWeak>().ToMutable(), run)) == null,
             "a modded character leaves enemy targeting to RF");
+        Assert(InstalledRun(run) != null, "Seedline still manages Courier potions for modded characters");
         RunManager.Instance.CleanUp();
     }
 

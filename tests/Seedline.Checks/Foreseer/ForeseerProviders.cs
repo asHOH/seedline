@@ -8,13 +8,14 @@ using RandomForeseer.Api;
 
 namespace Seedline.Checks;
 
-// Observe the installed combat provider. The Courier experiment still lives only in checks.
+// Wrap the installed factories so checks exercise the providers embedded in Seedline.
 internal static class ForeseerProviders
 {
     internal enum Answer { Seedline, Forced, Pass, Omit }
     internal static Answer Mode { get; set; }
     internal static bool Enabled { get; private set; }
     internal static Func<CombatState, CombatDecisionProvider?> Installed { get; private set; } = null!;
+    internal static Func<IRunState, RunDecisionProvider?> InstalledRun { get; private set; } = null!;
     internal static int Attempts { get; private set; }
     internal sealed record Hit(int Attempt, string Source, int Candidates, uint? Target);
     internal sealed record Offer(int Attempt, string Id, int Price, bool Copied);
@@ -27,15 +28,17 @@ internal static class ForeseerProviders
     internal static void Register(bool baseline)
     {
         var factories = Factories;
+        var runs = (List<Func<IRunState, RunDecisionProvider?>>)AccessTools.Field(typeof(PredictionApi), "RunFactories").GetValue(null)!;
         Installed = factories.Single();
+        InstalledRun = runs.Single();
         if (baseline)
         {
             factories.Clear();
+            runs.Clear();
             return;
         }
         factories[0] = combat => Installed(combat) is { } provider ? new RecordingTargets(++Attempts, provider) : null;
-        PredictionApi.RegisterRunProvider(run =>
-            RunScope.Bypasses(run) ? null : new Potions(++Attempts, RunCheckpoints.Require((RunState)run)));
+        runs[0] = run => InstalledRun(run) is { } provider ? new RecordingPotions(++Attempts, provider) : null;
         Enabled = true;
     }
 
@@ -86,19 +89,19 @@ internal static class ForeseerProviders
         }
     }
 
-    private sealed class Potions(int attempt, CheckpointState state) : RunDecisionProvider
+    private sealed class RecordingPotions(int attempt, RunDecisionProvider provider) : RunDecisionProvider
     {
-        private readonly PotionRewards.CourierPreview preview = new(state);
-
         public override Decision<PotionRestockResult> RestockPotion(PotionRestockContext context)
         {
             if (Mode == Answer.Pass) return Decision<PotionRestockResult>.NotHandled;
             if (Mode == Answer.Omit) return Decision<PotionRestockResult>.Unsupported;
             if (Mode == Answer.Forced) return Decision.Handled(new PotionRestockResult(context.Candidates[0], 250));
 
-            if (preview.Restock(context.Candidates) is not { } offer) return Decision<PotionRestockResult>.Unsupported;
-            Offers.Add(new(attempt, offer.Potion.Id.Entry, offer.Price, context.Entry.Player.RunState != RunManager.Instance.DebugOnlyGetState()));
-            return Decision.Handled(new PotionRestockResult(offer.Potion, offer.Price));
+            var result = provider.RestockPotion(context);
+            if (result.Kind == DecisionKind.Handled)
+                Offers.Add(new(attempt, result.Value.Potion.Id.Entry, result.Value.PriceBeforeModifiers,
+                    context.Entry.Player.RunState != RunManager.Instance.DebugOnlyGetState()));
+            return result;
         }
     }
 }
