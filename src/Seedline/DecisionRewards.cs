@@ -217,7 +217,6 @@ internal sealed partial class DecisionComparison
             var ancientRelic = eventChoice is { Section: Section.Ancients, Picks: [var relic] } ? relic.Id : null;
             var option = ancientRelic ?? eventChoice?.Picks[0].Id;
             var effect = PromptCardChange(option);
-            List<Value>? transformTargets = null;
             var relicGrants = new List<Value>();
             var potionGrants = new List<Value>();
             if (visit.HopperRoom >= 0 && Recovery(run, visit) is { } recovery) yield return recovery;
@@ -227,19 +226,22 @@ internal sealed partial class DecisionComparison
                 if (kind is not ("reward" or "grant" or "transform") ||
                     offer["items"] is not JsonArray { Count: > 0 } items || RunComparisonOffer.IsReturnedCard(offer)) continue;
                 // Ancient pickup effects record the chosen relic as their source, not the room.
-                var tiedToChoice = eventChoice != null && (string?)offer["source"] == (ancientRelic ?? visit.Source);
+                var tiedToChoice = eventChoice != null && ((string?)offer["source"] == (ancientRelic ?? visit.Source) ||
+                    kind == "transform" && (string?)offer["source"] == "CardCmd.Transform" &&
+                    visit.Source == "EVENT.WOOD_CARVINGS" && effect.Operation == "transform" &&
+                    RewardAddress.Parse((string?)items[0]!["entry"], draw: false) is
+                        { Purpose: "card occurrence", Parts: [_, var origin, _, _] } && (string?)origin == "WOOD_CARVINGS");
                 var results = tiedToChoice ? outcomes : gains;
                 Value Transformation(JsonNode item, string? pairedDraw = null)
                 {
                     var original = Item(item["original"]!);
-                    if (tiedToChoice && effect.Operation == "transform")
-                        (transformTargets ??= []).Add(original);
+                    var target = tiedToChoice && effect.Operation == "transform" ? original : null;
                     // A shared draw already compares its result, even against a direct grant.
                     if (pairedDraw != null)
                         return new($"transform/{original.Key}/{pairedDraw}", original.Caption, Faces: original.Faces,
-                            Prefix: $"{name("Transform")} ·", Suffix: original.Suffix);
+                            Prefix: $"{name("Transform")} ·", Suffix: original.Suffix) { TransformTarget = target };
                     var replacement = Item(item["value"]!);
-                    return Change(original.Key + replacement.Key, original, replacement);
+                    return Change(original.Key + replacement.Key, original, replacement) with { TransformTarget = target };
                 }
                 if (Draw(offer) is { } draw)
                 {
@@ -363,7 +365,8 @@ internal sealed partial class DecisionComparison
                 foreach (var row in events)
                 {
                     if (row != eventChoice) { yield return row; continue; }
-                    var choice = transformTargets == null ? row : row with { TransformTargets = transformTargets.ToArray(), Forced = false };
+                    var originals = outcomes.Select(v => v.TransformTarget).OfType<Value>().ToArray();
+                    var choice = originals.Length == 0 ? row : row with { TransformTargets = originals, Forced = false };
                     if (effect.Chosen && affected.Count > 0 && affected.Count <= effect.Limit)
                         choice = row with { Forced = false, Picks = [.. row.Picks, .. affected.Select(v => v with { Id = $"{option}/{v.Id}" })] };
                     else if (effect.Chosen && affected.Count > effect.Limit)

@@ -75,6 +75,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
         private string? Tail => Price == null ? Suffix : $"{Suffix} ({Price})";
         internal string Text => (Removed ? "− " : Prefix == null ? "" : Prefix + " ") + Caption + Tail;
+        internal Value? TransformTarget { get; init; }
         internal Part[]? Parts { get; init; }
         internal Part Inline => new(Text, Faces?.Single(), Prefix, Tail, Key: Key, Removed: Removed);
     }
@@ -387,7 +388,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
         var menu = row.Menu!.Select(Option).ToArray();
         var unresolved = !menu.Any(o => o.Picked);
-        var targets = row.Picks.Where(p => !row.Menu!.Any(v => ReferenceEquals(v, p))).Select(p => p.Inline).ToArray();
+        // An omitted matching transformation still has a selected original. Changed
+        // mappings already show that exact card, including when several copies look alike.
+        var targets = row.Choices.Where(p => !row.Menu!.Any(v => ReferenceEquals(v, p)) &&
+            !outcomes.Any(o => ReferenceEquals(o.TransformTarget, p)))
+            .Select(p => p.Inline).ToArray();
         return new(row.Room, row.Subject, Menus: [menu], Status: unresolved ? name("Unresolved") : null,
             Parts: unresolved || targets.Length == 0 ? null : targets, Outcomes: InlineParts(outcomes.ToArray()));
     }

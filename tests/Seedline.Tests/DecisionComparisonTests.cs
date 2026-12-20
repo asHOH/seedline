@@ -2198,6 +2198,54 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void WoodCarvingsShowsTheOriginalAndComparesTheSelectedBasicCard()
+    {
+        var runs = Runs("candy-gem");
+        JsonObject Transform(JsonObject run) => run["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>()
+            .Single(o => (string?)o["kind"] == "transform" && (int)o["at"]![0]! == 0 && (int)o["at"]![1]! == 5);
+        Line Carving(Line[] rows) => Assert.Single(rows, r => r.Section == Section.Events && r.LeftFloor == 6);
+        var shared = Carving(Compare(runs[0], runs[1]));
+        Assert.Equal(Difference.Match, shared.Difference);
+        var target = Assert.Single(TargetSlots(shared));
+        Assert.True(target.Shared);
+        Assert.Equal("CARD.DEFEND_IRONCLAD", (string?)target.Left!.Parts.Single().Item!["id"]);
+        Assert.Null(shared.LeftDetail.Outcomes);
+
+        var transform = Transform(runs[1]);
+        transform["items"]![0]!["original"]!["id"] = "CARD.STRIKE_IRONCLAD";
+        void CheckTargets()
+        {
+            var rows = Differences(runs[0], runs[1]);
+            var row = Carving(rows);
+            Assert.Equal(Difference.Partial, row.Difference);
+            Assert.Empty(TargetSlots(row));
+            Assert.Equal("CARD.DEFEND_IRONCLAD", row.LeftDetail.Outcomes![0].Text);
+            Assert.Equal("CARD.STRIKE_IRONCLAD", row.RightDetail.Outcomes![0].Text);
+            Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 6);
+        }
+        CheckTargets();
+        foreach (var run in runs)
+        {
+            var menu = run["seedline_comparison"]!["event_menus"]!.AsArray().Single(m =>
+                (int)m!["at"]![0]! == 0 && (int)m["at"]![1]! == 5)!;
+            menu["chosen"] = 0;
+            menu["history_key"] = "WOOD_CARVINGS.pages.INITIAL.options.BIRD.title";
+            run["map_point_history"]![0]![5]!["player_stats"]![0]!["event_choices"]![0]!["title"]!["key"] = menu["history_key"]!.DeepClone();
+            Transform(run)["items"]![0]!["value"]!["id"] = "CARD.PECK";
+        }
+        CheckTargets();
+        foreach (var run in runs)
+        {
+            var unrelated = Transform(run);
+            unrelated["address"] = """["card occurrence","OTHER",0,0]""";
+            unrelated["items"]![0]!["entry"] = unrelated["address"]!.DeepClone();
+        }
+        var separate = Compare(runs[0], runs[1]);
+        Assert.Equal(Difference.Match, Carving(separate).Difference);
+        Assert.Contains(separate, r => r.Section == Section.Rewards && r.LeftFloor == 6);
+    }
+
+    [Fact]
     public void DifferentClawsTargetsAreAPartialChoiceWithOnlyChangedMappingsShown()
     {
         var runs = Runs("candy-gem");
