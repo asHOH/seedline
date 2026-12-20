@@ -3,6 +3,9 @@ using System.Text.Json.Serialization;
 
 namespace Seedline;
 
+// Pending grants are gameplay decisions even if acquisition later fails. Forecasts leave no trace.
+internal enum DrawMode { Live, PendingGrant, Forecast }
+
 internal sealed class RewardState
 {
     [JsonRequired] public SortedDictionary<string, ResultSupply> Supplies { get; set; } = new(StringComparer.Ordinal);
@@ -18,7 +21,8 @@ internal sealed class RewardState
         return supply;
     }
 
-    internal SupplyEntry Draw(string seed, RandomAddress address, IEnumerable<string> pool, IEnumerable<string> eligible, bool preview = false)
+    internal SupplyEntry Draw(string seed, RandomAddress address, IEnumerable<string> pool, IEnumerable<string> eligible,
+        DrawMode mode = DrawMode.Live)
     {
         var identities = pool.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         var allowed = eligible.ToHashSet(StringComparer.Ordinal);
@@ -30,11 +34,12 @@ internal sealed class RewardState
         var entry = supply.Draw(allowed, index => new(
             identities[AddressRandom.IntInclusive(seed, address.At(index), 0, identities.Length - 1)],
             address.At(index).Key), remove: allowed.SetEquals(identities))!;
+        if (mode == DrawMode.Forecast) return entry;
         DecisionTrace.Record("identity-draw", () => new
         {
             seed,
             supply = address.Key,
-            preview,
+            preview = mode == DrawMode.PendingGrant,
             generatedBefore = before,
             generatedAfter = supply.Generated,
             entry.Identity,

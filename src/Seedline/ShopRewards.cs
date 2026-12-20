@@ -134,6 +134,15 @@ internal static class ShopRewards
         }
     }
 
+    internal static double PriceRoll(string seed, SupplyEntry entry) =>
+        AddressRandom.Unit(AddressRandom.UInt64(seed, RandomAddress.For("base price").With(entry.Address)));
+
+    internal static int PotionPrice(PotionRarity rarity, double unit)
+    {
+        var cost = rarity switch { PotionRarity.Rare => 100, PotionRarity.Uncommon => 75, _ => 50 };
+        return Mathf.RoundToInt(cost * (float)(0.95 + 0.10 * unit));
+    }
+
     [HarmonyPatch]
     private static class Prices
     {
@@ -155,12 +164,11 @@ internal static class ShopRewards
             if (entry == null && fakePrices == null)
                 return true;
             var state = RunCheckpoints.Require((RunState)____player.RunState);
-            var unit = entry != null ? AddressRandom.Unit(AddressRandom.UInt64(state.Seed, RandomAddress.For("base price").With(entry.Address)))
-                : fakePrices!.NextFloat();
+            var unit = entry != null ? PriceRoll(state.Seed, entry) : fakePrices!.NextFloat();
             if (model is RelicModel relic)
                 ____cost = (int)Math.Round(relic.MerchantCost * (float)(0.85 + 0.30 * unit));
             else if (model is PotionModel potion)
-                ____cost = Mathf.RoundToInt((potion.Rarity == PotionRarity.Rare ? 100 : potion.Rarity == PotionRarity.Uncommon ? 75 : 50) * (float)(0.95 + 0.10 * unit));
+                ____cost = PotionPrice(potion.Rarity, unit);
             else if (model is CardModel card)
             {
                 var cost = card.Rarity == CardRarity.Rare ? 150 : card.Rarity == CardRarity.Uncommon ? 75 : 50;

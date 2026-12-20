@@ -3,7 +3,6 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Creatures;
-using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Runs;
 using RandomForeseer.Api;
 
@@ -89,9 +88,7 @@ internal static class ForeseerProviders
 
     private sealed class Potions(int attempt, CheckpointState state) : RunDecisionProvider
     {
-        private readonly string seed = state.Seed;
-        private readonly RandomState random = state.Random.Copy();
-        private readonly RewardState rewards = state.Rewards.Copy();
+        private readonly PotionRewards.CourierPreview preview = new(state);
 
         public override Decision<PotionRestockResult> RestockPotion(PotionRestockContext context)
         {
@@ -99,23 +96,9 @@ internal static class ForeseerProviders
             if (Mode == Answer.Omit) return Decision<PotionRestockResult>.Unsupported;
             if (Mode == Answer.Forced) return Decision.Handled(new PotionRestockResult(context.Candidates[0], 250));
 
-            // Courier has no blacklist. Use the copied supply directly because RewardState.Draw emits a live trace.
-            var roll = random.NextUnit(RandomAddress.For("potion rarity", "Courier", "standard"));
-            var rarity = roll < 0.1 ? PotionRarity.Rare : roll < 0.35 ? PotionRarity.Uncommon : PotionRarity.Common;
-            var pool = context.Candidates.Where(p => p.Rarity == rarity).ToDictionary(p => p.Id.Entry, StringComparer.Ordinal);
-            if (pool.Count == 0) return Decision<PotionRestockResult>.Unsupported;
-            var ids = pool.Keys.Order(StringComparer.Ordinal).ToArray();
-            var address = RandomAddress.For("potion identity", "Courier", rarity.ToString());
-            var draw = rewards.Supply(address).Draw(ids.ToHashSet(StringComparer.Ordinal), index =>
-            {
-                var slot = address.At(index);
-                return new(ids[AddressRandom.IntInclusive(seed, slot, 0, ids.Length - 1)], slot.Key);
-            }, remove: true)!;
-            var unit = AddressRandom.Unit(AddressRandom.UInt64(seed, RandomAddress.For("base price").With(draw.Address)));
-            int baseCost = rarity switch { PotionRarity.Rare => 100, PotionRarity.Uncommon => 75, _ => 50 };
-            var price = Mathf.RoundToInt(baseCost * (float)(0.95 + 0.10 * unit));
-            Offers.Add(new(attempt, draw.Identity, price, context.Entry.Player.RunState != RunManager.Instance.DebugOnlyGetState()));
-            return Decision.Handled(new PotionRestockResult(pool[draw.Identity], price));
+            if (preview.Restock(context.Candidates) is not { } offer) return Decision<PotionRestockResult>.Unsupported;
+            Offers.Add(new(attempt, offer.Potion.Id.Entry, offer.Price, context.Entry.Player.RunState != RunManager.Instance.DebugOnlyGetState()));
+            return Decision.Handled(new PotionRestockResult(offer.Potion, offer.Price));
         }
     }
 }

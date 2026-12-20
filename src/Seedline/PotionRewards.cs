@@ -20,19 +20,46 @@ namespace Seedline;
 
 internal static class PotionRewards
 {
-    private sealed record Pending(CheckpointState Preview, string Source, string? Origin);
+    private readonly record struct PotionSupply(string Seed, RandomState Random, RewardState Rewards);
+    private sealed record Pending(PotionSupply Preview, string Source, string? Origin);
     private static readonly ConditionalWeakTable<PotionModel, Pending> pending = new();
     internal static string? GrantOrigin(PotionModel potion) => pending.TryGetValue(potion, out var grant) ? grant.Origin : null;
 
-    internal static RewardDraw<PotionModel> Draw(Player player, string source, IEnumerable<PotionModel> eligible,
-        PotionRarity? fixedRarity = null, bool uniform = false, CheckpointState? preview = null)
+    private static RandomAddress RarityAddress(string source, bool uniform = false) =>
+        RandomAddress.For("potion rarity", source, uniform ? "uniform" : "standard");
+
+    private static RandomAddress IdentityAddress(string source, PotionRarity rarity) =>
+        RandomAddress.For("potion identity", source, rarity.ToString());
+
+    private static PotionSupply CopyStandardSupply(CheckpointState state, string source)
     {
-        var state = preview ?? RunCheckpoints.Require((RunState)player.RunState);
-        var options = eligible.ToArray();
-        if (options.Length == 0)
+        var random = new RandomState(state.Seed);
+        random.Commit(RarityAddress(source), state.Random);
+        var rewards = new RewardState();
+        foreach (var rarity in new[] { PotionRarity.Common, PotionRarity.Uncommon, PotionRarity.Rare })
+        {
+            var key = IdentityAddress(source, rarity).Key;
+            if (state.Rewards.Supplies.TryGetValue(key, out var supply))
+                rewards.Supplies.Add(key, supply.Copy());
+        }
+        return new(state.Seed, random, rewards);
+    }
+
+    internal static RewardDraw<PotionModel> Draw(Player player, string source, IEnumerable<PotionModel> eligible,
+        PotionRarity? fixedRarity = null, bool uniform = false)
+    {
+        var state = RunCheckpoints.Require((RunState)player.RunState);
+        return DrawFrom(new(state.Seed, state.Random, state.Rewards), source, eligible.ToArray(),
+            PotionFactory.GetPotionOptions(player), DrawMode.Live, fixedRarity, uniform)!.Value;
+    }
+
+    private static RewardDraw<PotionModel>? DrawFrom(PotionSupply state, string source, IReadOnlyList<PotionModel> options,
+        IEnumerable<PotionModel> all, DrawMode mode, PotionRarity? fixedRarity = null, bool uniform = false)
+    {
+        if (options.Count == 0 && mode != DrawMode.Forecast)
             throw new InvalidOperationException("Cannot generate a potion from an empty pool.");
         var rarity = fixedRarity;
-        var rarityAddress = RandomAddress.For("potion rarity", source, uniform ? "uniform" : "standard");
+        var rarityAddress = RarityAddress(source, uniform);
         var before = state.Random.Position(rarityAddress);
         double? rarityRoll = null;
         if (rarity == null)
@@ -41,21 +68,23 @@ internal static class PotionRewards
             rarityRoll = roll;
             if (uniform)
             {
-                var index = (int)(roll * options.Length);
+                var index = (int)(roll * options.Count);
                 rarity = options.OrderBy(p => p.Rarity).ElementAt(index).Rarity;
             }
             else
                 rarity = roll < 0.1 ? PotionRarity.Rare : roll < 0.35 ? PotionRarity.Uncommon : PotionRarity.Common;
         }
-        var pool = PotionFactory.GetPotionOptions(player).Where(p => p.Rarity == rarity).ToArray();
-        var entry = state.Rewards.Draw(state.Seed, RandomAddress.For("potion identity", source, rarity.ToString()!),
-            pool.Select(p => p.Id.Entry), options.Where(p => p.Rarity == rarity).Select(p => p.Id.Entry), preview: preview != null);
+        var pool = all.Where(p => p.Rarity == rarity).ToArray();
+        if (mode == DrawMode.Forecast && pool.Length == 0) return null;
+        var entry = state.Rewards.Draw(state.Seed, IdentityAddress(source, rarity.Value),
+            pool.Select(p => p.Id.Entry), options.Where(p => p.Rarity == rarity).Select(p => p.Id.Entry), mode);
         var potion = pool.Single(p => p.Id.Entry == entry.Identity);
+        if (mode == DrawMode.Forecast) return new(potion, entry);
         DecisionTrace.Record("potion-generation", () => new
         {
             seed = state.Seed,
             source,
-            preview = preview != null,
+            preview = mode == DrawMode.PendingGrant,
             rarity = rarity.ToString(),
             fixedRarity = fixedRarity?.ToString(),
             rarityAddress = rarityAddress.Key,
@@ -69,21 +98,27 @@ internal static class PotionRewards
         return new(potion, entry);
     }
 
+    internal sealed class CourierPreview(CheckpointState state)
+    {
+        private readonly PotionSupply supply = CopyStandardSupply(state, "Courier");
+
+        internal (PotionModel Potion, int Price)? Restock(IReadOnlyList<PotionModel> candidates)
+        {
+            // RestockAfterPurchase passes an empty blacklist, so the candidates are the full pool.
+            if (DrawFrom(supply, "Courier", candidates, candidates, DrawMode.Forecast) is not { } draw) return null;
+            return (draw.Model, ShopRewards.PotionPrice(draw.Model.Rarity, ShopRewards.PriceRoll(supply.Seed, draw.Entry!)));
+        }
+    }
+
     private static async Task<PotionProcureResult> Grant(Player player, string source, bool combat,
         HashSet<string>? excluded = null, int slot = -1, string? origin = null)
     {
         var state = RunCheckpoints.Require((RunState)player.RunState);
-        var rewards = new RewardState();
-        foreach (var rarity in new[] { PotionRarity.Common, PotionRarity.Uncommon, PotionRarity.Rare })
-        {
-            var key = RandomAddress.For("potion identity", source, rarity.ToString()).Key;
-            if (state.Rewards.Supplies.TryGetValue(key, out var supply))
-                rewards.Supplies.Add(key, supply.Copy());
-        }
-        var preview = state with { Random = state.Random.Copy(), Rewards = rewards };
-        var eligible = PotionFactory.GetPotionOptions(player).Where(p => (!combat || p.CanBeGeneratedInCombat) &&
-            (excluded == null || !excluded.Contains(p.Id.Entry)));
-        var potion = Draw(player, source, eligible, preview: preview).Materialize();
+        var preview = CopyStandardSupply(state, source);
+        var all = PotionFactory.GetPotionOptions(player);
+        var eligible = all.Where(p => (!combat || p.CanBeGeneratedInCombat) &&
+            (excluded == null || !excluded.Contains(p.Id.Entry))).ToArray();
+        var potion = DrawFrom(preview, source, eligible, all, DrawMode.PendingGrant)!.Value.Materialize();
         pending.Add(potion, new(preview, source, origin));
         try
         {
@@ -104,15 +139,15 @@ internal static class PotionRewards
             if (!__result.success || !pending.TryGetValue(potion, out var grant))
                 return;
             var live = RunCheckpoints.Require((RunState)__instance.RunState);
-            live.Random.Commit(RandomAddress.For("potion rarity", grant.Source, "standard"), grant.Preview.Random);
-            var key = RandomAddress.For("potion identity", grant.Source, potion.Rarity.ToString()).Key;
+            live.Random.Commit(RarityAddress(grant.Source), grant.Preview.Random);
+            var key = IdentityAddress(grant.Source, potion.Rarity).Key;
             live.Rewards.Supplies[key] = grant.Preview.Rewards.Supplies[key];
             DecisionTrace.Record("potion-grant-commit", () => new
             {
                 seed = live.Seed,
                 source = grant.Source,
                 identity = potion.Id.Entry,
-                rarityPosition = live.Random.Position(RandomAddress.For("potion rarity", grant.Source, "standard")),
+                rarityPosition = live.Random.Position(RarityAddress(grant.Source)),
                 supply = key
             });
         }
