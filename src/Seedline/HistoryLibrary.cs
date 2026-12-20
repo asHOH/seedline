@@ -34,30 +34,31 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
 {
     internal sealed record Reader(Func<IEnumerable<string>> Names, Func<string, RunHistory?> Read);
 
-    private static (SaveManager Saves, int Profile, HistoryLibrary Library)? current;
+    private static (SaveManager Saves, ProfileSlots Slots, HistoryLibrary Library)? current;
 
     internal static HistoryLibrary Current
     {
         get
         {
             var saves = SaveManager.Instance;
-            if (current is { } cached && cached.Saves == saves && cached.Profile == saves.CurrentProfileId)
+            var slots = ProfileSlots.Current;
+            if (current is { } cached && cached.Saves == saves && cached.Slots == slots)
                 return cached.Library;
-            var library = Open(saves);
-            current = (saves, saves.CurrentProfileId, library);
+            var library = Open(saves, slots);
+            current = (saves, slots, library);
             return library;
         }
     }
 
-    private static HistoryLibrary Open(SaveManager saves)
+    private static HistoryLibrary Open(SaveManager saves, ProfileSlots slots)
     {
         var active = new Reader(saves.GetAllRunHistoryNames,
             name => saves.LoadRunHistory(name) is { Success: true } result ? result.SaveData : null);
         if (ProfileReadStore.For(saves) is not { } readOnly) return new(active);
         var others = new Dictionary<int, Reader>();
-        for (int profile = 1; profile <= ProfileSaveManager.maxProfileCount; profile++)
+        foreach (var profile in slots.Numbers)
         {
-            if (profile == saves.CurrentProfileId) continue;
+            if (profile == slots.Active) continue;
             var directory = RunHistorySaveManager.GetHistoryPath(profile);
             var manager = new RunHistorySaveManager(profile, readOnly, readOnly.Migrations);
             others.Add(profile, new Reader(
@@ -94,8 +95,9 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
         var store = AccessTools.Field(typeof(SaveManager), "_saveStore")?.GetValue(saves);
         if (store?.GetType() == typeof(CloudSaveStore)) store = ((CloudSaveStore)store).LocalStore;
         if (store is not GodotFileIo local || local.GetType() != typeof(GodotFileIo)) return null;
-        var directories = Enumerable.Range(1, ProfileSaveManager.maxProfileCount).ToDictionary(
-            id => id == saves.CurrentProfileId ? 0 : id,
+        var slots = ProfileSlots.Current;
+        var directories = slots.Numbers.ToDictionary(
+            id => id == slots.Active ? 0 : id,
             id => ProjectSettings.GlobalizePath(local.GetFullPath(RunHistorySaveManager.GetHistoryPath(id))));
         return file => file.Source == HistorySource.Personal && directories.TryGetValue(file.Profile, out var directory)
             ? ReadHint(Path.Combine(directory, file.Name)) : null;

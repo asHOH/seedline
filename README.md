@@ -28,7 +28,7 @@ Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails
 
 ## Run history
 
-- **Inspect / compare** — Open a completed Seedline run past floor 1 in **Run History**. Seedline finds the newest matching run across all three profiles. Choose either run to change it, or select **Single run**.
+- **Inspect / compare** — Open a completed Seedline run past floor 1 in **Run History**. Seedline finds the newest matching run across all available profiles. Choose either run to change it, or select **Single run**.
 - **Room details:** Left-click a room to see your deck and relics on entry. Right-click a room to pin its details.
 - **Play again** — Pick another profile or an empty slot to keep replay history and statistics separate. Check **Remember** to skip the chooser next time you replay from this profile. Use the profile icon to change or clear that choice.
 - **Live map** — Follow the original route during a replay. **Full route** shows the rest of the act.

@@ -7,7 +7,7 @@ namespace Seedline.Compatibility;
 internal static class ModBridge
 {
     // The loader notifies after each mod's initializers run. Wait for both in either order.
-    internal static void WhenLoaded(string id, Action<Mod> ready)
+    internal static void WhenLoaded(string id, Action<Mod> install)
     {
         if (ModManager.Mods.Any(m => m.manifest?.id == id && m.state is ModLoadState.None or ModLoadState.Loaded))
             ModManager.OnModDetected += OnLoaded;
@@ -19,7 +19,7 @@ internal static class ModBridge
                 ModManager.GetLoadedMods().FirstOrDefault(m => m.manifest?.id == id) is not { } partner) return;
 
             ModManager.OnModDetected -= OnLoaded;
-            if (ModEntry.GameBuild != "") ready(partner);
+            if (ModEntry.GameBuild != "") install(partner);
         }
     }
 

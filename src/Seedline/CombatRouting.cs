@@ -110,13 +110,11 @@ internal static class CombatRouting
     private static bool RouteChoices(Player player) => !CombatCards.UseVanilla(player) &&
         RunManager.Instance.CardSelectorStack.GetSelector(player)?.GetType().Name != "VakuuCardSelector";
 
-    private static async Task<IEnumerable<CardModel>> Complete(Task<IEnumerable<CardModel>> task, Choice choice, AbstractModel source)
-    {
-        var clicked = (await task).ToArray();
-        if (clicked.Length > 0)
-            choice.Commit(clicked, Operation(source, clicked[0].Type));
-        return clicked;
-    }
+    // Turn hooks can change a pile before a selector opens or while it's open.
+    // Keep eligibility live until confirmation, before the source moves any cards.
+    private static IEnumerable<CardModel> Eligible(CardPile pile, Func<CardModel, bool>? filter) =>
+        filter == null ? pile.Cards : pile.Cards.Where(filter);
+
     private static async Task<CardModel?> CompleteOne(Task<CardModel?> task, Choice? choice)
     {
         var clicked = await task;
@@ -135,12 +133,20 @@ internal static class CombatRouting
     [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromHand))]
     private static class HandChoice
     {
-        private static void Prefix(Player player, Func<CardModel, bool>? filter, AbstractModel? source, out Choice? __state) =>
-            __state = source != null && RouteChoices(player) ? new(player.PlayerCombatState!.Hand.Cards.Where(c => filter?.Invoke(c) ?? true)) : null;
-        private static void Postfix(AbstractModel? source, Choice? __state, ref Task<IEnumerable<CardModel>> __result)
+        private static void Prefix(Player player, Func<CardModel, bool>? filter, AbstractModel? source, out IEnumerable<CardModel>? __state) =>
+            __state = source != null && RouteChoices(player) ? Eligible(player.PlayerCombatState!.Hand, filter) : null;
+        private static void Postfix(AbstractModel? source, IEnumerable<CardModel>? __state, ref Task<IEnumerable<CardModel>> __result)
         {
             if (__state != null && source != null)
-                __result = Complete(__result, __state, source);
+                __result = Finish(__result, __state, source);
+        }
+
+        private static async Task<IEnumerable<CardModel>> Finish(Task<IEnumerable<CardModel>> task, IEnumerable<CardModel> eligible, AbstractModel source)
+        {
+            var clicked = (await task).ToArray();
+            if (clicked.Length > 0)
+                new Choice(eligible).Commit(clicked, Operation(source, clicked[0].Type));
+            return clicked;
         }
     }
 
@@ -153,10 +159,10 @@ internal static class CombatRouting
     }
 
     // The grid and scripted selectors can present different orders for the same draw pile.
-    internal sealed class PileSelection(string operation, CardModel[] pileOrder)
+    internal sealed class PileSelection(string operation, IEnumerable<CardModel> eligible)
     {
-        private Choice? presented;
-        internal void Present(IEnumerable<CardModel> shown) => presented = new(shown);
+        private IReadOnlyList<CardModel>? presented;
+        internal void Present(IReadOnlyList<CardModel> shown) => presented = shown;
         internal Task<IEnumerable<CardModel>> SelectGrid(NCombatPileCardSelectScreen screen)
         {
             Present(screen.GetNode<NCardGrid>("%CardGrid").SortedCards);
@@ -166,7 +172,11 @@ internal static class CombatRouting
         {
             var clicked = (await task).ToArray();
             if (clicked.Length > 0)
-                (presented ?? new Choice(pileOrder)).Commit(clicked, operation);
+            {
+                // The grid refreshes SortedCards in place, but can auto-confirm a shrinking pile before refreshing.
+                var shown = presented?.Intersect(eligible) ?? eligible;
+                new Choice(shown).Commit(clicked, operation);
+            }
             return clicked;
         }
     }
@@ -180,7 +190,7 @@ internal static class CombatRouting
         private static void Prefix(CardPile pile, Player player, Func<CardModel, bool>? filter, out (PileSelection? Previous, PileSelection? Current) __state)
         {
             var current = RouteChoices(player) ? new PileSelection(Operation(source.Value
-                ?? throw new InvalidOperationException("Missing combat pile choice source.")), pile.Cards.Where(c => filter?.Invoke(c) ?? true).ToArray()) : null;
+                ?? throw new InvalidOperationException("Missing combat pile choice source.")), Eligible(pile, filter)) : null;
             __state = (pendingChoice.Value, current);
             pendingChoice.Value = current;
         }

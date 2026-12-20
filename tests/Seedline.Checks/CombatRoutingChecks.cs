@@ -5,12 +5,15 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
+using MegaCrit.Sts2.Core.Entities.Multiplayer;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Actions;
 using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Enchantments;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -66,6 +69,10 @@ public static partial class Checks
                 pending.SetResult([]);
                 await task;
                 Assert(scope.Selection.Clocks.Count == 0, "cancelling a combat choice leaves routing clocks untouched");
+                var only = (await CardSelectCmd.FromHand(context, player, new(CardSelectorPrefs.ExhaustSelectionPrompt, 1),
+                    c => c == strikes[0], ModelDb.Card<Purity>())).Single();
+                Assert(only == strikes[0] && scope.Selection.Clocks.Count == 1,
+                    "automatic hand selection excludes filtered-out equivalent copies from routing");
                 var clicked = strikes[branch == 0 ? 0 : 3];
                 var entries = strikes.ToDictionary(c => CombatCards.Info(c).Key, HandEntries.Info);
                 selector.PrepareToSelect([clicked]);
@@ -200,11 +207,168 @@ public static partial class Checks
             Assert(CombatRouting.Protected(a), "a live Hopper protects all permanent deck links before its theft");
             RunManager.Instance.CleanUp();
         }
+        await CheckOpeningHandRouting();
+        await CheckOverlappingTurnEndDraws();
         await CheckCombatPlayRouting();
         await CheckPendingCombatRouting();
         await CheckHermitRouting();
         await CheckFlorescenceRouting();
         await CheckWahKiRouting();
+    }
+
+    private static async Task CheckOpeningHandRouting()
+    {
+        var regent = ModelDb.Character<Regent>();
+        var dough = ModelDb.Relic<OrangeDough>();
+        var chip = ModelDb.Relic<GamblingChip>();
+        var generated = await Check(regent, dough, chip, [5]);
+        var original = await Check(regent, dough, chip, [0]);
+        Assert(generated == original, "selecting either Rend routes the same logical copy with identical clocks");
+        await Check(regent, dough, chip, [6, 0]);
+        await Check(regent, dough, chip, []);
+        // The last slot holds the generated Rend with one slot free, or its deck copy with none.
+        await Check(regent, dough, chip, [9], openingDraw: 9);
+        await Check(regent, dough, chip, [9], openingDraw: 10);
+        await Check(regent, dough, ModelDb.Relic<ToastyMittens>(), [5]);
+        await Check(ModelDb.Character<Necrobinder>(), ModelDb.Relic<BigHat>(), chip, [5]);
+
+        static async Task<string> Check(CharacterModel character, RelicModel generator, RelicModel source, int[] indices, int openingDraw = 5)
+        {
+            var run = StartNeowRelicRun(character, 7, "GOLDCHECK");
+            var player = run.Players[0];
+            player.AddRelicInternal(generator.ToMutable());
+            player.AddRelicInternal(source.ToMutable());
+            // This seed's first Orange Dough card is Rend. Give it an equivalent opening copy.
+            if (generator is OrangeDough)
+                await CardPileCmd.Add(run.CreateCard(ModelDb.Card<Rend>(), player), PileType.Deck);
+            var combat = CombatFixture.CreateActiveCombat(run);
+            var scope = CombatStateScope.Require(combat);
+            var pcs = player.PlayerCombatState!;
+            if (generator is OrangeDough)
+                pcs.DrawPile.MoveToTopInternal(pcs.DrawPile.Cards.OfType<Rend>().Single());
+            if (openingDraw > 5)
+                foreach (var card in pcs.DrawPile.Cards.Take(openingDraw))
+                    card.AddKeyword(CardKeyword.Innate);
+            var manager = RunManager.Instance;
+            // A global test selector would skip the choice pause that lets the side-start relic run.
+            var selector = new TestCardSelector();
+            using var local = manager.CardSelectorStack.UseLocalSelector(selector);
+            var pending = selector.SetupForAsyncCardSelection();
+            var started = new TaskCompletionSource<HookPlayerChoiceContext>();
+            manager.ActionExecutor.BeforeActionExecuted += action =>
+            {
+                if (action is GenericHookGameAction hook) started.TrySetResult(hook.ChoiceContext!);
+            };
+            manager.ActionQueueSynchronizer.SetCombatState(ActionSynchronizerCombatState.PreCombatSetup);
+            manager.ActionQueueSynchronizer.SetCombatState(ActionSynchronizerCombatState.NotPlayPhase);
+            await CombatFixture.StartTurn();
+            var context = await started.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var hand = pcs.Hand.Cards.ToArray();
+            var label = $"{source.Id.Entry} with {generator.Id.Entry} after drawing {openingDraw} [{string.Join(",", indices)}]";
+            var overflow = pcs.DiscardPile.Cards.ToArray();
+            var additions = hand.Skip(openingDraw).Concat(overflow).ToArray();
+            Assert(hand.Length == Math.Min(openingDraw + 2, CardPile.MaxCardsInHand) && hand.Take(openingDraw).All(c => c.DeckVersion != null) &&
+                additions.Length == 2 && additions.All(c => c.DeckVersion == null) && overflow.All(c => HandEntries.Find(c) == null) &&
+                scope.Selection.Clocks.Count == 0, $"{label}: generated cards fill free slots and overflow directly to discard");
+            if (generator is OrangeDough)
+                Assert(CombatRouting.Equivalent(hand.Take(openingDraw).OfType<Rend>().Single(), additions[0]),
+                    $"{label}: both Rend copies are equivalent");
+            var clicked = indices.Select(i => hand[i]).ToArray();
+            var discard = source is GamblingChip;
+            var replacements = pcs.DrawPile.Cards.Take(discard ? clicked.Length : 0).ToArray();
+            var eligibleRends = hand.OfType<Rend>().Select(c => scope.For("combat routing", "discard", c.Id.Entry)
+                .With(CombatCards.Info(c).Key).Key).ToHashSet();
+            pending.SetResult(clicked);
+            await context.WaitForCompletion().WaitAsync(TimeSpan.FromSeconds(15));
+
+            var destination = discard ? pcs.DiscardPile : pcs.ExhaustPile;
+            Assert(pcs.Phase == PlayerTurnPhase.Play && destination.Cards.ToHashSet().SetEquals(discard ? overflow.Concat(clicked) : clicked) &&
+                pcs.Hand.Cards.ToHashSet().SetEquals(hand.Except(clicked).Concat(replacements)),
+                $"{label}: moves the selected cards, replaces discards and completes the opening turn setup");
+            if (overflow.Length > 0)
+                Assert(clicked.Single() is Rend && eligibleRends.SetEquals(scope.Selection.Clocks.Keys),
+                    $"{label}: only Rend copies in the hand participate in routing");
+            Assert(scope.Selection.Clocks.Values.Sum(c => c.Renewals) == clicked.Length && clicked.All(c =>
+                scope.Selection.Get(scope.Seed, scope.For("combat routing", discard ? "discard" : "exhaust", c.Id.Entry),
+                    CombatCards.Info(c).Key).Renewals == 1),
+                $"{label}: renews each selected routing clock exactly once");
+            var result = JsonSerializer.Serialize(new { Keys = clicked.Select(c => CombatCards.Info(c).Key), scope.Selection });
+            manager.CleanUp();
+            return result;
+        }
+    }
+
+    private static async Task CheckOverlappingTurnEndDraws()
+    {
+        foreach (var handChoice in new[] { false, true })
+        {
+            var run = StartGoldRun();
+            var player = run.Players[0];
+            var paper = (JossPaper)ModelDb.Relic<JossPaper>().ToMutable();
+            player.AddRelicInternal(paper);
+            paper.CardsExhausted = 4;
+            var combat = CombatFixture.CreateActiveCombat(run);
+            var pcs = player.PlayerCombatState!;
+            var scope = CombatStateScope.Require(combat);
+            var manager = RunManager.Instance;
+            manager.ActionQueueSynchronizer.SetCombatState(ActionSynchronizerCombatState.PreCombatSetup);
+            manager.ActionQueueSynchronizer.SetCombatState(ActionSynchronizerCombatState.NotPlayPhase);
+            manager.ActionExecutor.Unpause();
+            var context = new ThrowingPlayerChoiceContext();
+            await PowerCmd.Apply<DarkEmbracePower>(context, player.Creature, 1, player.Creature, null);
+            await PowerCmd.Apply<HellraiserPower>(context, player.Creature, 1, player.Creature, null);
+            var ethereal = combat.CreateCard<Dazed>(player);
+            pcs.Hand.AddInternal(ethereal);
+            await CardCmd.Exhaust(context, ethereal, causedByEthereal: true);
+            // Dark Embrace and Joss Paper each draw one after the flush. Hellraiser plays the first draw.
+            var defends = pcs.DrawPile.Cards.OfType<DefendIronclad>().Take(2).ToArray();
+            foreach (var card in pcs.DrawPile.Cards.ToArray()) card.RemoveFromCurrentPile();
+            var a = defends[0];
+            var b = defends[1];
+            var operation = handChoice ? "choice:" + ModelDb.Card<SculptingStrike>().Id.Entry : "retrieval";
+            var address = scope.For("combat routing", operation, a.Id.Entry);
+            if (handChoice)
+            {
+                // Two retained cards make Sculpting Strike prompt rather than auto-select.
+                pcs.Hand.AddInternal(a);
+                pcs.Hand.AddInternal(combat.CreateCard<Bash>(player));
+                pcs.DrawPile.AddInternal(combat.CreateCard<SculptingStrike>(player));
+            }
+            else
+            {
+                pcs.DrawPile.AddInternal(combat.CreateCard<SeekerStrike>(player));
+                pcs.DrawPile.AddInternal(combat.CreateCard<SeekerStrike>(player));
+                pcs.DrawPile.AddInternal(a);
+                // If the second choice still includes A, its renewed clock will beat B again.
+                scope.Selection.Get(scope.Seed, address, CombatCards.Info(a).Key).Remaining = 1;
+                scope.Selection.Get(scope.Seed, address, CombatCards.Info(b).Key).Remaining = 1000;
+            }
+            pcs.DrawPile.AddInternal(b);
+
+            var answer = new TaskCompletionSource<CardModel>();
+            CardModel[]? offered = null;
+            using var local = manager.CardSelectorStack.UseLocalSelector(new PendingRoutingSelector(options =>
+            {
+                offered = options;
+                return answer.Task;
+            }));
+            var end = Hook.AfterSideTurnEnd(combat, CombatSide.Player, [player.Creature]);
+            Assert(offered != null && !end.IsCompleted && offered.Contains(a) && offered.Contains(b) != handChoice &&
+                (handChoice ? b.Pile == pcs.Hand : manager.ActionQueueSynchronizer.NextHookId == 2),
+                $"Dark Embrace opens a choice before Joss Paper draws (hand={handChoice})");
+            // The native hand refreshes as cards arrive. The first Seeker Strike instead takes A before the second resolves.
+            answer.SetResult(handChoice ? b : a);
+            await end.WaitAsync(TimeSpan.FromSeconds(15));
+            if (handChoice)
+                Assert(b.Keywords.Contains(CardKeyword.Ethereal) &&
+                    scope.Selection.Get(scope.Seed, address, CombatCards.Info(b).Key).Renewals == 1,
+                    "Sculpting Strike routes the newly drawn hand card once and makes it Ethereal");
+            else
+                Assert(a.Pile == pcs.Hand && b.Pile == pcs.Hand &&
+                    new[] { a, b }.All(c => scope.Selection.Get(scope.Seed, address, CombatCards.Info(c).Key).Renewals == 1),
+                    "the second Seeker Strike automatically takes the remaining Defend without routing the first again");
+            manager.CleanUp();
+        }
     }
 
     private static async Task CheckHermitRouting()
@@ -351,7 +515,7 @@ public static partial class Checks
     private static async Task CheckDrawGridRouting(CombatState combat, Player player)
     {
         var pile = player.PlayerCombatState!.DrawPile;
-        var rows = Enumerable.Range(0, 18).Select(i => i % 2 == 0 ? (CardModel)combat.CreateCard<StrikeIronclad>(player) :
+        var rows = Enumerable.Range(0, 19).Select(i => i % 2 == 1 ? (CardModel)combat.CreateCard<StrikeIronclad>(player) :
             combat.CreateCard<DefendIronclad>(player)).ToArray();
         foreach (var card in rows) pile.AddInternal(card);
         var strikes = rows.OfType<StrikeIronclad>().ToArray();
@@ -362,18 +526,33 @@ public static partial class Checks
             // Exercise vanilla sorting off-tree, without starting a layout animation.
             AccessTools.Field(typeof(NCardGrid), "_cardsAnimatingOutForSetCards").SetValue(grid, true);
             grid.SetCards(rows, PileType.Draw, [SortingOrders.RarityAscending, SortingOrders.AlphabetAscending]);
+            var selection = new CombatRouting.PileSelection("retrieval", pile.Cards.Where(rows.Contains));
+            var pending = selection.Finish(selection.SelectGrid(screen));
+            var initial = grid.SortedCards.OfType<StrikeIronclad>().ToArray();
+            rows[0].RemoveFromCurrentPile();
+            grid.SetCards(rows[1..], PileType.Draw, [SortingOrders.RarityAscending, SortingOrders.AlphabetAscending]);
             var shown = grid.SortedCards.OfType<StrikeIronclad>().Cast<CardModel>().ToArray();
-            Assert(!shown.SequenceEqual(strikes), "draw grid reorders tied Strikes in the presentation fixture");
+            Assert(!shown.SequenceEqual(strikes) && !shown.SequenceEqual(initial), "a draw while the grid is open reorders tied Strikes");
             var state = CombatStateScope.Require(combat);
             var keys = state.Selection.Copy().Select(state.Seed, state.For("combat routing", "retrieval", shown[0].Id.Entry),
                 shown.Select(c => CombatCards.Info(c).Key), shown.Length);
-            var selection = new CombatRouting.PileSelection("retrieval", rows);
-            var pending = selection.Finish(selection.SelectGrid(screen));
             var result = (TaskCompletionSource<IEnumerable<CardModel>>)AccessTools.Field(typeof(NCardGridSelectionScreen), "_completionSource").GetValue(screen)!;
             result.SetResult(shown.Reverse());
             var clicked = await pending;
             Assert(clicked.SequenceEqual(shown.Reverse()) && shown.Select(c => CombatCards.Info(c).Key).SequenceEqual(keys),
                 "the real draw grid assigns routing keys in displayed order and preserves click order");
+
+            // When only selected cards remain the grid completes without another SetCards call.
+            var pair = rows.OfType<DefendIronclad>().Skip(1).Take(2).ToArray();
+            var shrinking = new CombatRouting.PileSelection("retrieval", pile.Cards.Where(pair.Contains));
+            shrinking.Present(pair);
+            var address = state.For("combat routing", "retrieval", pair[0].Id.Entry);
+            var departed = address.With(CombatCards.Info(pair[0]).Key);
+            pair[0].RemoveFromCurrentPile();
+            await shrinking.Finish(Task.FromResult<IEnumerable<CardModel>>([pair[1]]));
+            Assert(!state.Selection.Clocks.ContainsKey(departed.Key) &&
+                state.Selection.Get(state.Seed, address, CombatCards.Info(pair[1]).Key).Renewals == 1,
+                "auto-confirming a shrinking grid excludes the departed copy from routing");
         }
         finally { screen.Free(); }
     }
@@ -502,10 +681,11 @@ public static partial class Checks
         }
     }
 
-    private sealed class PendingRoutingSelector(Func<CardModel[], CardModel> choose) : ICardSelector
+    private sealed class PendingRoutingSelector(Func<CardModel[], Task<CardModel>> choose) : ICardSelector
     {
-        public Task<IEnumerable<CardModel>> GetSelectedCards(IEnumerable<CardModel> options, int minSelect, int maxSelect) =>
-            Task.FromResult<IEnumerable<CardModel>>([choose(options.ToArray())]);
+        internal PendingRoutingSelector(Func<CardModel[], CardModel> choose) : this(cards => Task.FromResult(choose(cards))) { }
+        public async Task<IEnumerable<CardModel>> GetSelectedCards(IEnumerable<CardModel> options, int minSelect, int maxSelect) =>
+            [await choose(options.ToArray())];
         public CardRewardSelection GetSelectedCardReward(IReadOnlyList<CardCreationResult> options,
             IReadOnlyList<CardRewardAlternative> alternatives) => throw new InvalidOperationException("Unexpected reward choice.");
     }

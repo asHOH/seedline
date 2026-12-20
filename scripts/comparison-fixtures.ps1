@@ -8,7 +8,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         'inspection' { 'Host', "$replays/branch", 'candy-gem/histories'; break }
         { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile' } { 'Host', $replays; break }
         # These probes open specific recordings by filename, including with -FixtureDir.
-        { $_ -like 'run-end-*' } {
+        { $_ -like 'run-end-*' -or $_ -eq 'extended-profiles' } {
             $requiredNames = '1797361345.run'
             'Host', $replays; break
         }

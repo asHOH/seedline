@@ -8,7 +8,8 @@ Select a floor or pin the rooms you want to compare, then choose **Export diagno
 
 ## Partner selection
 
-- **Profiles** — Run History lists the active profile’s runs. Both comparison selectors and the live map partner picker include runs from all three profiles. A profile icon marks runs from another profile. Selecting one leaves your active profile and the other profile’s history unchanged.
+- **Profiles** — Run History lists the active profile’s runs. Both comparison selectors and the live map partner picker include runs from all available profiles. A profile icon marks runs from another profile. Selecting one leaves your active profile and the other profile’s history unchanged.
+- **[Better Save Slots](https://steamcommunity.com/sharedfiles/filedetails/?id=3747533700)** — Comparison and **Play again** include the extra slots you enable. Numbered icons identify profiles above 3.
 - **Pairing** — Opening a run selects the newest eligible partner across all profiles. Changing the left run keeps the current partner if eligible, otherwise Seedline repeats the search. If no partner qualifies, the left run appears alone. You can also choose **Single run** on the right.
 - **Recency** — Seedline sorts histories by filename, so renaming a history can change its position.
 - **Loading** — The selected run opens immediately. Inspecting a room or item, scrolling, or opening a selector stops automatic pairing. Selectors load remaining runs on demand.
