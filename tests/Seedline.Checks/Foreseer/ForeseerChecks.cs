@@ -58,6 +58,7 @@ public static partial class Checks
             Assert(await ForeseerShop("responses") == control, "routing probes leave later gameplay unchanged");
             Assert(await ForeseerShop("runtime") == control, "copyable encounter lists preserve both restocks and next potion");
             Assert(await ForeseerShop("reload") == control, "restocks and next potion match after checkpoint reload");
+            await CheckForeseerRareRestocks();
             CheckForeseerShopOptOut();
         }
 
@@ -180,21 +181,22 @@ public static partial class Checks
         return description;
     }
 
+    private static MerchantInventory OpenForeseerShop(RunState run)
+    {
+        run.PushRoom(new MerchantRoom());
+        run.AppendToMapPointHistory(MapPointType.Shop, RoomType.Shop, null);
+        var sync = RunManager.Instance.MerchantSynchronizer;
+        sync.OnMerchantEntered();
+        return sync.GetInventoryFor(run.Players[0]);
+    }
+
     private static async Task<string> ForeseerShop(string preview)
     {
         var run = StartGoldRun(seed: "FORESEER");
         var player = run.Players[0];
         player.Gold = 1000;
         player.AddRelicInternal(ModelDb.Relic<TheCourier>().ToMutable());
-        MerchantInventory Shop()
-        {
-            run.PushRoom(new MerchantRoom());
-            run.AppendToMapPointHistory(MapPointType.Shop, RoomType.Shop, null);
-            var sync = RunManager.Instance.MerchantSynchronizer;
-            sync.OnMerchantEntered();
-            return sync.GetInventoryFor(player);
-        }
-        var shop = Shop();
+        var shop = OpenForeseerShop(run);
         if (preview == "runtime")
         {
             // The normal fixture has a deferred iterator here. RF rejects it before consulting a provider.
@@ -208,7 +210,7 @@ public static partial class Checks
             {
                 run = await ReloadForeseerRun(run);
                 player = run.Players[0];
-                shop = Shop();
+                shop = OpenForeseerShop(run);
             }
             var entry = shop.PotionEntries[0];
             var state = ForeseerState(run);
@@ -237,6 +239,8 @@ public static partial class Checks
             if (Enabled && description != null)
             {
                 var offer = Offers[^1];
+                Assert((offer.Id, offer.Price) == (i == 0 ? ("REGEN_POTION", 76) : ("VULNERABLE_POTION", 48)),
+                    "FORESEER retains the original Uncommon and Common offers before discounts");
                 Assert(offer.Id == entry.Model!.Id.Entry && offer.Price == (int)AccessTools.Field(entry.GetType(), "_cost").GetValue(entry)! &&
                     description.Contains($"[gold]{entry.Model.Title.GetFormattedText()}[/gold]", StringComparison.Ordinal) &&
                     description.Contains($"[blue]{entry.Cost}[/blue]", StringComparison.Ordinal),
