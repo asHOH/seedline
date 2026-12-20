@@ -1080,8 +1080,7 @@ internal sealed partial class RunComparisonScreen
         var actionLeft = line.LeftDetail.RelicAction;
         var actionRight = line.RightDetail.RelicAction;
         var reserveRelicAction = targets?.ReserveRelicAction == true || actionLeft != null || actionRight != null;
-        bool split = left != null && right != null && (line.Difference == Difference.Unknown ||
-            line.Difference == Difference.Offer && slots.Any(s => !s.Shared));
+        bool split = left != null && right != null && (line.Difference == Difference.Unknown || slots.Any(s => !s.Shared));
         void Visit(Container visits, int? a, int? b)
         {
             var row = Row(8);

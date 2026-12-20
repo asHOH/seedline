@@ -302,7 +302,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         return parts.ToArray();
     }
 
-    private static Detail Details(Observation row, string text, Value[]? extraOptions = null, Value[]? order = null,
+    private static Detail Details(Observation row, string text, Value[]? extraOptions = null,
         Value[]? shown = null, Value[]? changedOutcomes = null)
     {
         if (IsPotion(row.Section))
@@ -338,7 +338,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
         var picks = row.Picks.ToList();
         var options = new List<CardOption>();
-        foreach (var option in order ?? row.Menu!)
+        foreach (var option in row.Menu!)
         {
             var index = picks.FindIndex(p => p.Key == option.Key);
             if (index >= 0) picks.RemoveAt(index);
@@ -349,7 +349,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         return new(row.Room, Cards: options.ToArray(), Status: row.Results?.Single().Text) { CardOffer = row.CardOffer };
     }
 
-    // Reserve exact matches before pairing changed versions or filling gaps with replacements.
+    // Keep the left menu's order and reserve exact copies before pairing changed versions or filling gaps.
     // Relic actions and Skip have fixed columns outside the card grid.
     internal static CardSlot[] CardSlots(Line line)
     {
@@ -404,18 +404,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             var sameChoice = x.Length + y.Length == 0 || MatchesSkip(a, b) || MatchesSkip(b, a);
             var kind = a.Unknown || b.Unknown ? Difference.Unknown : changedOffer ? Difference.Offer :
                 sameChoice ? Difference.Match : shared ? Difference.Partial : Difference.Choice;
-            // Preserve the first run's presentation order. Match selections by saved state and count.
-            var sameMenu = m.Length + n.Length == 0;
-            var order = a.Menu!;
-            if (sameMenu && kind != Difference.Unknown)
-            {
-                foreach (var side in new[] { a, b })
-                    order = [.. order, .. Changes(side.Picks, order).Left];
-            }
-            var left = Describe(a);
-            var right = Describe(b);
-            rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right,
-                Details(a, left, order: order), Details(b, right, order: sameMenu ? order : null)));
+            Add(kind, Describe(a), Describe(b));
             return;
         }
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;

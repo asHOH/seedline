@@ -174,8 +174,10 @@ public class DecisionComparisonTests
         Assert.Equal("CARD.EVIL_EYE", Assert.Single(different.RightDetail.Cards!, c => c.Picked).Text);
         var reordered = Assert.Single(cards, r => r.LeftFloor == 13 && r.RightFloor == 15);
         Assert.Equal(Difference.Match, reordered.Difference);
-        Assert.Equal(reordered.LeftDetail.Cards, reordered.RightDetail.Cards);
-        Assert.Equal("CARD.IMPERVIOUS", Assert.Single(reordered.RightDetail.Cards!, c => c.Picked).Text);
+        Assert.True(CardSlots(reordered) is [
+            { Shared: true, Left.Text: "CARD.THUNDERCLAP" },
+            { Shared: true, Left: { Text: "CARD.IMPERVIOUS", Picked: true }, Right.Picked: true },
+            { Shared: true, Left.Text: "CARD.PERFECTED_STRIKE" }]);
         var upgraded = Assert.Single(cards, r => r.RightFloor == 19);
         Assert.Contains(upgraded.LeftDetail.Cards!, o => o.Skip && o.Picked);
         Assert.True(CardSlots(upgraded) is [
@@ -605,18 +607,22 @@ public class DecisionComparisonTests
         var shared = RerollLinks(cards).First();
         Assert.True(shared is { Left: true, Right: true, Separate: false } && shared.From + 1 == shared.To);
         Assert.Empty(RerollLinks([cards[shared.To]]));
-        var replacement = cards[shared.To].RightDetail.CardOffer!;
-        replacement["address"] = """["card triple","IRONCLAD_CARD_POOL","rare-bearing",98]""";
-        foreach (var rows in new[] { Compare(run, other), Compare(other, run) })
+        // A different replacement branches the arrows. A different original makes them converge.
+        foreach (var change in new[] { shared.To, shared.From })
         {
-            var links = RerollLinks(rows).Where(l => rows[l.From].LeftFloor == 19).ToArray();
+            var offer = cards[change].RightDetail.CardOffer!;
+            var address = (string)offer["address"]!;
+            offer["address"] = """["card triple","IRONCLAD_CARD_POOL","rare-bearing",98]""";
+            var rows = Compare(run, other).Where(r => r.Section == Section.Cards && (r.LeftFloor ?? r.RightFloor) >= 19)
+                .Take(3).ToArray();
+            offer["address"] = address;
+            var links = RerollLinks(rows).ToArray();
+            Assert.All(rows, row => Assert.Equal(19, row.LeftFloor ?? row.RightFloor));
             Assert.Equal(2, links.Length);
-            Assert.All(links, link => Assert.True(link.Separate && link.Left != link.Right &&
-                (rows[link.To].LeftFloor ?? rows[link.To].RightFloor) == 19));
-            Assert.Equal(links[0].From, links[1].From);
-            Assert.NotEqual(links[0].To, links[1].To);
-            Assert.Equal([19, 19, 19], rows.Where(r => r.Section == Section.Cards && (r.LeftFloor ?? r.RightFloor) >= 19)
-                .Take(3).Select(r => r.LeftFloor ?? r.RightFloor));
+            Assert.All(links, link => Assert.True(link.Separate && link.Left != link.Right));
+            Assert.NotEqual(links[0].Left, links[1].Left);
+            Assert.Equal(change == shared.To, links[0].From == links[1].From);
+            Assert.Equal(change == shared.From, links[0].To == links[1].To);
         }
     }
 
@@ -627,9 +633,9 @@ public class DecisionComparisonTests
         var offers = runs[0]["seedline_comparison"]!["offers"]!.AsArray();
         var parent = offers.First(o => (string?)o!["state"] == "rerolled")!;
         var replacement = offers.First(o => (int?)o!["parent"]?["offer"] == offers.IndexOf(parent))!;
-        var other = parent.DeepClone().AsObject();
+        var other = replacement.DeepClone().AsObject();
         other["address"] = """["card triple","IRONCLAD_CARD_POOL","Rare",99]""";
-        other["state"] = "closed";
+        other.Remove("parent");
         offers.Insert(offers.IndexOf(replacement), other);
         foreach (var o in offers.Skip(offers.IndexOf(replacement) + 1))
             if (o!["parent"]?["offer"] is { } index) o["parent"]!["offer"] = (int)index + 1;
@@ -670,7 +676,9 @@ public class DecisionComparisonTests
         var bundle = Assert.Single(row.LeftDetail.Cards!, c => c.Picked);
         Assert.Equal("CARD.RAMPAGE · CARD.RUPTURE", bundle.Text);
         Assert.Equal(["CARD.RAMPAGE", "CARD.RUPTURE"], bundle.Faces!.Select(f => (string)f["id"]!));
-        Assert.Equal(row.LeftDetail.Cards, row.RightDetail.Cards);
+        Assert.True(CardSlots(row) is [
+            { Shared: true, Left.Picked: true, Right.Picked: true },
+            { Shared: true, Left.Picked: false, Right.Picked: false }]);
     }
 
     [Fact]
@@ -846,35 +854,9 @@ public class DecisionComparisonTests
     }
 
     [Theory]
-    [InlineData("SACRIFICE")]
-    [InlineData("REROLL")]
-    public void UnusedRelicActionStaysVisibleOnlyForItsOwnerWithoutChangingTheComparison(string action)
-    {
-        var runs = Runs("routes");
-        foreach (var offer in runs[1]["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>())
-            if ((int)offer["at"]![0]! > 0 && offer["alternatives"] is JsonArray { Count: > 0 } alternatives)
-                alternatives.Add(action);
-
-        foreach (var swapped in new[] { false, true })
-        {
-            var rows = swapped ? Compare(runs[1], runs[0]) : Compare(runs[0], runs[1]);
-            Line Floor(int floor) => Assert.Single(rows, r => r.Section == Section.Cards &&
-                (swapped ? r.LeftFloor : r.RightFloor) == floor);
-            var skip = Floor(23);
-            Assert.True(skip is { Difference: Difference.Match, Left: "Skipped", Right: "Skipped" });
-            Assert.True((swapped ? skip.LeftDetail : skip.RightDetail).RelicAction is { Picked: false });
-            Assert.Null((swapped ? skip.RightDetail : skip.LeftDetail).RelicAction);
-            Assert.True(CardSlots(skip) is [{ Shared: true }, { Shared: true }, { Shared: true }]);
-            Assert.Equal(Difference.Match, Floor(24).Difference);
-            Assert.Equal(Difference.Choice, Floor(35).Difference);
-            Assert.Equal(Difference.Offer, Floor(21).Difference);
-        }
-    }
-
-    [Theory]
     [InlineData("SACRIFICE", "Sacrificed")]
     [InlineData("REROLL", "Rerolled")]
-    public void RelicActionMatchesOnlyAnExplicitSkipWithoutEitherRelic(string action, string text)
+    public void RelicActionsNeverChangeTheOfferAndMatchOnlyPlainSkips(string action, string text)
     {
         var a = Fire(6, "HEAL");
         var offer = Runs("branch")[0]["seedline_comparison"]!["offers"]![2]!.DeepClone();
@@ -883,6 +865,8 @@ public class DecisionComparisonTests
         var special = b["seedline_comparison"]!["offers"]![0]!;
         special["alternatives"]!.AsArray().Add(action);
         Line Cards() => Assert.Single(Compare(a, b), r => r.Section == Section.Cards);
+        Assert.True(Cards() is { Difference: Difference.Match, LeftDetail.RelicAction: null, RightDetail.RelicAction.Picked: false });
+
         special["actions"] = JsonNode.Parse($$"""[{"items":[],"result":"success","order":1,"alternative":"{{action}}"}]""");
         if (action == "REROLL") special["state"] = "rerolled";
         Assert.Equal(Difference.Choice, Cards().Difference);
@@ -895,6 +879,11 @@ public class DecisionComparisonTests
         Assert.False(Assert.Single(row.RightDetail.Cards!, c => c.Skip).Picked);
         Assert.Equal(action == "REROLL", row.RightDetail.Rerolled);
 
+        // An action omitted from both menus still belongs only to the player who used it.
+        special["alternatives"] = offer["alternatives"]!.DeepClone();
+        Assert.True(Cards() is { LeftDetail.RelicAction: null, RightDetail.RelicAction.Picked: true });
+        special["alternatives"]!.AsArray().Add(action);
+
         special["items"]![0]!["value"]!["current_upgrade_level"] = 2;
         Assert.Equal(Difference.Offer, Cards().Difference);
         special["items"] = offer["items"]!.DeepClone();
@@ -903,9 +892,7 @@ public class DecisionComparisonTests
 
         offer["actions"] = special["actions"]!.DeepClone();
         offer["state"] = special["state"]!.DeepClone();
-        row = Cards();
-        Assert.Equal(Difference.Match, row.Difference);
-        Assert.Equal(row.LeftDetail.Cards, row.RightDetail.Cards);
+        Assert.True(Cards() is { Difference: Difference.Match, LeftDetail.RelicAction.Picked: true, RightDetail.RelicAction.Picked: true });
     }
 
     [Fact]
