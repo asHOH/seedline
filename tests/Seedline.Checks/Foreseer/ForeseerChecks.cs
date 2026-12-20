@@ -56,7 +56,7 @@ public static partial class Checks
         if (Enabled)
         {
             Assert(await ForeseerShop(ShopPreview.Responses) == control, "routing probes leave later gameplay unchanged");
-            Assert(await ForeseerShop(ShopPreview.Runtime) == control, "copyable encounter lists preserve both restocks and next potion");
+            Assert(await ForeseerShop(ShopPreview.Retry) == control, "backend retry preserves both restocks and next potion");
             Assert(await ForeseerShop(ShopPreview.Reload) == control, "restocks and next potion match after checkpoint reload");
             await CheckForeseerRareRestocks();
             CheckForeseerShopOptOut();
@@ -91,8 +91,7 @@ public static partial class Checks
         return !RunManager.Instance.IsCleaningUp;
     }
 
-    private static void RequestForeseerRetry(object __0) =>
-        AccessTools.Method(__0.GetType(), "Unsupported").Invoke(__0, ["Seedline test retry after provider draw"]);
+    private static void RequestForeseerRetry(ref bool __result) => __result = false;
 
     private static int foreseerDefaultDraws;
     private static void CountForeseerDraw() => foreseerDefaultDraws++;
@@ -110,7 +109,7 @@ public static partial class Checks
                 foreseerDefaultDraws == 0, "RF uses the forced base price of 250 with the Courier discount once and no default draw");
             Mode = Answer.Omit;
             var attempts = Attempts;
-            Assert(tips().Count == 0 && Attempts > attempts && foreseerDefaultDraws == 0, "Unsupported omits the offer without a draw");
+            Assert(tips().Count == 0 && Attempts == attempts + 1 && foreseerDefaultDraws == 0, "Unsupported omits the offer without retry or default draw");
             Mode = Answer.Pass;
             attempts = Attempts;
             Assert(tips() is [HoverTip, HoverTip] && Attempts > attempts && foreseerDefaultDraws == 1, "NotHandled allows one RF draw");
@@ -161,7 +160,7 @@ public static partial class Checks
         var description = ForeseerOffer(entry);
         Assert(Offers[^1].Copied && Offers.Count == offersBefore + 1, "RF completed a copied-inventory prediction");
         var retry = new Harmony("Seedline.Checks.ForeseerRetry");
-        retry.Patch(AccessTools.Method(ForeseerType("OutOfCombat.MerchantRestockPrediction"), "PredictPotionWithRuntime"),
+        retry.Patch(AccessTools.Method(ForeseerType("OutOfCombat.MerchantRestockPrediction"), "TryPredictWithRuntime"),
             postfix: new HarmonyMethod(typeof(Checks), nameof(RequestForeseerRetry)));
         try
         {
@@ -174,7 +173,7 @@ public static partial class Checks
         finally { retry.UnpatchAll(retry.Id); }
     }
 
-    private enum ShopPreview { Control, Once, Twice, Brew, Responses, Runtime, Reload }
+    private enum ShopPreview { Control, Once, Twice, Brew, Responses, Retry, Reload }
 
     private static string? PreviewForeseerShop(ShopPreview preview, MerchantPotionEntry entry, bool first)
     {
@@ -195,7 +194,7 @@ public static partial class Checks
                     CheckForeseerResponses(() => ForeseerTips(entry));
                 }
                 return ForeseerOffer(entry);
-            case ShopPreview.Runtime:
+            case ShopPreview.Retry:
                 return first ? CheckForeseerRetry(entry) : ForeseerOffer(entry);
             case ShopPreview.Twice:
                 var description = ForeseerOffer(entry);
@@ -225,12 +224,6 @@ public static partial class Checks
         player.Gold = 1000;
         player.AddRelicInternal(ModelDb.Relic<TheCourier>().ToMutable());
         var shop = OpenForeseerShop(run);
-        if (preview == ShopPreview.Runtime)
-        {
-            // The normal fixture has a deferred iterator here. RF rejects it before consulting a provider.
-            foreach (var act in run.Acts)
-                AccessTools.Field(typeof(ActModel), "_allEncounters").SetValue(act, act.AllEncounters.ToArray());
-        }
         var restocks = new List<string>();
         for (var i = 0; i < 2; i++)
         {

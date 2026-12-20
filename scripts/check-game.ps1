@@ -13,6 +13,7 @@ param(
     [string[]]$DependencyDirs = @(),
     [string]$IntelMacGameAssembly,
     [string]$ForeseerDir,
+    [string]$ForeseerWorkshopDir,
     [switch]$ForeseerAbsent,
     [string]$ForeseerLegacyDir,
     [switch]$ForeseerFirst,
@@ -23,8 +24,8 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $foreseerSmoke = if ($ForeseerAbsent) { 'absent' } elseif ($ForeseerLegacyDir) { 'legacy' } else { '' }
-if (($ForeseerFirst -or $ForeseerBaseline -or $ForeseerUi -or $foreseerSmoke) -and !$ForeseerDir) { throw 'Foreseer options require -ForeseerDir.' }
-if (($foreseerSmoke -and ($ForeseerBaseline -or $ForeseerUi)) -or ($ForeseerAbsent -and ($ForeseerFirst -or $ForeseerLegacyDir))) {
+if (($ForeseerFirst -or $ForeseerBaseline -or $ForeseerUi -or $ForeseerWorkshopDir -or $foreseerSmoke) -and !$ForeseerDir) { throw 'Foreseer options require -ForeseerDir.' }
+if (($foreseerSmoke -and ($ForeseerBaseline -or $ForeseerUi -or $ForeseerWorkshopDir)) -or ($ForeseerAbsent -and ($ForeseerFirst -or $ForeseerLegacyDir))) {
     throw 'Run each Foreseer startup check separately.'
 }
 if ($ForeseerUi -and $ForeseerBaseline) { throw 'The UI checks require the Foreseer providers.' }
@@ -33,8 +34,9 @@ if ($ForeseerDir) {
         throw 'Foreseer checks require -RitsuLibDir and run separately from other suites. Use -ForeseerFirst to switch load order.'
     }
     $ForeseerDir = (Resolve-Path -LiteralPath $ForeseerDir).Path
-    $runtime = if ($ForeseerLegacyDir) { (Resolve-Path -LiteralPath $ForeseerLegacyDir).Path } else { $ForeseerDir }
-    foreach ($file in 'RandomForeseer.json', 'RandomForeseer.dll', 'RandomForeseer.pck') {
+    $runtime = $ForeseerWorkshopDir ? $ForeseerWorkshopDir : ($ForeseerLegacyDir ? $ForeseerLegacyDir : $ForeseerDir)
+    $resources = $ForeseerWorkshopDir ? 'mod-variants.manifest' : 'RandomForeseer.pck'
+    foreach ($file in 'RandomForeseer.json', 'RandomForeseer.dll', $resources) {
         if (!(Test-Path -LiteralPath (Join-Path $runtime $file) -PathType Leaf)) { throw "Missing $runtime/$file" }
     }
     $RitsuFirst = $ForeseerFirst
