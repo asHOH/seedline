@@ -2672,10 +2672,23 @@ public static partial class Probe
                 "only selected cards have outlines, and inline results never use selection frames");
         }
         CheckDecisionLayout(rows);
+        void CheckTotals(string tab, int total, int matches)
+        {
+            var items = PageRows(tab);
+            Check(items.Length == total && items.Count(r => Is(r, "Match")) == matches,
+                $"{tab} shows {total} rows with {matches} matches");
+        }
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 22, 36]) &&
-                PageRows("Cards").All(r => r.Size.X / list.Size.X is > .47f and < .5f),
-                "the three tabs show 84 groups once, with card offers taking one of two equal columns");
+        {
+            CheckTotals("Cards", 26, 14);
+            CheckTotals("Potions", 22, 4);
+            CheckTotals("Rooms", 36, 17);
+            var content = list.GetChild<HBoxContainer>(0);
+            var columnWidth = (content.Size.X - content.GetThemeConstant("separation")) / 2;
+            Check(PageRows("Cards").All(r => Math.Abs(r.Size.X - columnWidth) <= 1),
+                "card offers take one of two equal columns");
+        }
+        else if (scenario == "decisions-branch") CheckTotals("Cards", 23, 13);
         var ordinary = PageRows("Rooms").Concat(PageRows("Potions")).Where(row =>
             row.FindChild("DropShift", true, false) == null);
         Check(ordinary.All(row =>
@@ -2770,12 +2783,10 @@ public static partial class Probe
                 "each plus uses the run color of its sole floor");
         }
         CheckExtraColors();
-        string[] marks = longPair ? ["Match", "Choice", "Partial", "Result", "Extra"] :
-            ["Match", "Choice", "Partial", "Offer", "Result", "Extra"];
-        Check(marks.All(kind => rows.Any(r => Is(r, kind))) &&
-            rows.Select(r => Mark(r)!.Texture).Distinct().Count() == marks.Length, "comparison marks have distinct icons");
-        if (longPair)
-            Check(!rows.Any(r => Is(r, "Offer")), "Frozen Egg does not create a shop offer difference on floors 14 and 4");
+        var marks = rows.Select(r => Mark(r)!).ToLookup(m => m.AccessibilityName, m => m.Texture);
+        Check(marks.All(group => group.Distinct().Count() == 1) &&
+            marks.Select(group => group.First()).Distinct().Count() == marks.Count,
+            "each comparison mark has one distinct icon");
         using var partial = Mark(rows.First(r => Is(r, "Partial")))!.Texture.GetImage();
         var stroke = Enumerable.Range(0, partial.GetWidth()).SelectMany(x =>
             Enumerable.Range(0, partial.GetHeight()).Select(y => partial.GetPixel(x, y))).First(c => c.A > .9f);
@@ -2835,11 +2846,10 @@ public static partial class Probe
             Check(Values(card) is ["7", "5", _, _, _, _] && Is(card, "Choice") && Values(card).Contains(stampede) &&
                 Framed(card, eye, leftPick) && Framed(card, headbutt, rightPick) && Framed(card, stampede, null),
                 "one shared offer outlines both picks and dims the unpicked card on floors 7 and 5");
-            var menus = rows.Where(r => Descendants(r).Any(n => n.Name == "CardOption")).ToArray();
+            var menus = PageRows("Cards");
             var skip = NoticeText.Comparison("Skip");
-            var (offers, matches) = scenario == "decisions" ? (26, 14) : (23, 13);
-            Check(menus.Length == offers && menus.All(r => Values(r).Count(v => v == skip) == 1),
-                $"all {offers} offers show Skip once, even without a skip");
+            Check(menus.All(r => r.FindChild("CardOption", true, false) != null && Values(r).Count(v => v == skip) == 1),
+                "every card offer shows Skip once, even without a skip");
             Check(menus.All(r =>
             {
                 var label = Descendants(r).OfType<Label>().Single(l => l.Text == skip);
@@ -2849,7 +2859,6 @@ public static partial class Probe
                     Math.Abs(frame.GetGlobalRect().GetCenter().Y - r.GetGlobalRect().GetCenter().Y) <= 1;
             }), "only selected skips have a matching rounded outline, centered with a gap before the symbol");
             Check(Tinted(card, skip, new Color("92a1b3")), "Skip stays quiet when both runs picked a card");
-            Check(menus.Count(r => Is(r, "Match")) == matches, $"all {matches} matching choices are checked at the right edge");
             Check(rows.Any(r => Values(r) is ["15", "13", ..] && Is(r, "Match") && Framed(r, impervious, Colors.White)),
                 "the same reordered choice has a shared white outline and a check");
             Check(rows.Any(r => Values(r) is ["12", "7", ..] && Tinted(r, skip, leftPick)) &&
@@ -3323,8 +3332,8 @@ public static partial class Probe
                 var extras = PageRows("Rooms").Where(r => Is(r, "Extra")).ToArray();
                 var mantle = SaveUtil.CardOrDeprecated(new("CARD", "CRIMSON_MANTLE")).Title;
                 var holes = PageRows("Rooms").Single(r => Values(r) is ["22", "20", ..]);
-                Check(Values(holes).Count(v => v == mantle) == 1 && Outlined(Choices(holes)[^1], Colors.White),
-                    "the same enchanted target shares one white outline despite different acquisition orders");
+                Check(Is(holes, "Match") && Values(holes).Count(v => v == mantle) == 1 && Outlined(Choices(holes)[^1], Colors.White),
+                    "the same enchanted target matches and shares one white outline despite different acquisition orders");
                 var reflections = extras.Single(r => Values(r)[0] == "39" && Values(r).Contains("↑"));
                 var gold = " " + NoticeText.Comparison("Gold");
                 Check(!PageRows("Rooms").SelectMany(Values).Any(text => text.EndsWith(gold, StringComparison.Ordinal)),
@@ -3618,10 +3627,11 @@ public static partial class Probe
                 list.ScrollVertical = 0;
                 await Screenshot(filtered ? "decisions-ancient-filtered" : "decisions-ancient-target");
                 var pillow = SaveUtil.RelicOrDeprecated(new("RELIC", "REGAL_PILLOW")).Title.GetFormattedText();
-                var rests = list.GetChild(0).GetChild(0).GetChildren().OfType<PanelContainer>().ToArray();
-                var shops = list.GetChild(0).GetChild(0).GetChildren().OfType<HBoxContainer>()
+                var left = list.GetChild(0).GetChild(0).GetChildren();
+                var shops = left.OfType<HBoxContainer>()
                     .Single(h => h.GetChild<Label>(0).Text == NoticeText.Comparison("Shops")).GetIndex();
-                Check(rests.Where(r => r.GetIndex() < shops).All(r => r.FindChild("DecisionRoom", true, false) == null),
+                var rests = left.OfType<PanelContainer>().Where(r => r.GetIndex() < shops).ToArray();
+                Check(rests.All(r => r.FindChild("DecisionRoom", true, false) == null),
                     "rest sites do not repeat the fire icon");
                 foreach (var key in new[] { "rest/HEAL", "rest/SMITH" })
                 {
@@ -3640,6 +3650,8 @@ public static partial class Probe
                     "Rest groups the Pillow in parentheses without arrows or dots on floor 16 and matches on floor 43");
                 if (!filtered)
                 {
+                    var shop = left.OfType<PanelContainer>().Single(r => r.GetIndex() > shops && Values(r) is ["14", "4", ..]);
+                    Check(Is(shop, "Choice"), "the Frozen Egg shop on floors 14 and 4 shows a purchase difference");
                     Move(Mark(heal)!.GetGlobalRect().GetCenter());
                     await Screenshot("decisions-symbol-result");
                     var resultTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
@@ -3731,28 +3743,27 @@ public static partial class Probe
             $"restoring the final inventory retains its scroll offset ({inventoryOffset})");
         Toggle();
         await Delay(.3);
-        // A shared floor moves back to its own row when its partner is filtered out.
-        (string, string) RowKey(Control row)
-        {
-            var values = longPair && row.FindChild("CardOption", true, false) != null
-                ? Descendants(row).OfType<Label>().Where(l => !l.Name.ToString().StartsWith("DecisionFloor")).Select(l => l.Text)
-                : Values(row);
-            return (Mark(row)!.AccessibilityName, string.Join("/", values));
-        }
-        var expected = rows.Where(r => !Is(r, "Match")).Select(RowKey).ToArray();
-        var total = rows.Length;
+        (string Tab, int Column, string Mark, string Values)[] Snapshot(bool filtering = false) =>
+            pages.SelectMany(id => PageRows(id).Select(row =>
+            {
+                // A shared reroll floor returns to its own row when its partner is hidden.
+                var values = filtering && longPair && id == "Cards"
+                    ? Descendants(row).OfType<Label>().Where(l => !l.Name.ToString().StartsWith("DecisionFloor")).Select(l => l.Text)
+                    : Values(row);
+                return (id, row.GetParent().GetIndex(), Mark(row)!.AccessibilityName, string.Join("/", values));
+            })).ToArray();
+        var unfiltered = Snapshot();
+        var expected = Snapshot(filtering: true).Where(r => r.Mark != NoticeText.Comparison("Match")).ToArray();
         void Filter() => Click(At("DecisionFilter").GetGlobalRect().GetCenter());
         Filter();
         await Screenshot("decisions-filtered");
-        CheckDecisionLayout(PageRows("Cards"));
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 18, 19]) &&
-                !Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
-                "filtering keeps all differences and hides the empty Ancients section");
+            Check(!Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
+                "filtering hides the empty Ancients section");
         Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && pages.All(id => Page(id).ScrollVertical == 0) &&
-            Rows().Select(RowKey).SequenceEqual(expected) &&
-            total > expected.Length && At("FrozenRoutes").GetGlobalRect() == route,
-            "Differences only hides exactly the matches across all sections and leaves the route fixed");
+            Snapshot(filtering: true).SequenceEqual(expected) && unfiltered.Length > expected.Length &&
+            At("FrozenRoutes").GetGlobalRect() == route,
+            "Differences only keeps each difference in its tab, column and order and leaves the route fixed");
         if (longPair)
             Check(Values(PageRows("Cards")[0]) is ["19", "19", ..] &&
                 !PageRows("Cards").Any(r => Values(r)[0] == "29") &&
@@ -3760,6 +3771,7 @@ public static partial class Probe
                 PageRows("Cards").Count(r => r.FindChild("RerollArrow", true, false) != null) == 3,
                 "filtering hides used and unused reroll matches, restores floor markers and links only visible pairs");
         await SwitchTo("Rooms");
+        CheckDecisionLayout([.. PageRows("Cards"), .. PageRows("Rooms")]);
         await CheckRewardSections(true);
         await SwitchTo("Cards");
         if (!longPair)
@@ -3780,9 +3792,8 @@ public static partial class Probe
         }
         Filter();
         await Delay(.3);
-        Check(!((Button)At("DecisionFilter")).ButtonPressed && Rows().Length == total &&
-            Rows().Any(r => Is(r, "Match") && r.FindChild("CardOption", true, false) == null),
-            "turning off the filter restores non-card matches too");
+        Check(!((Button)At("DecisionFilter")).ButtonPressed && Snapshot().SequenceEqual(unfiltered),
+            "turning off the filter restores all rows in their original tabs, columns and order");
         if (longPair)
         {
             Click(At("SwapRuns").GetGlobalRect().GetCenter());
