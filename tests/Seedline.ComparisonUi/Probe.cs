@@ -2661,10 +2661,10 @@ public static partial class Probe
             return labels.Length >= 2 && labels[0].Name == "DecisionFloorLeft" && labels[1].Name == "DecisionFloorRight" &&
                 labels.All(l => l.GetGlobalRect().End.X < row.GlobalPosition.X + 125);
         }), "both floor slots lead ordinary potion and room rows");
-        Check(PageRows("Potions").SelectMany(Descendants).OfType<Label>()
+        static bool HasVisitIcons(IEnumerable<PanelContainer> rows) => rows.SelectMany(Descendants).OfType<Label>()
             .Where(l => l.Name.ToString().StartsWith("DecisionFloor") && l.Text != "")
-            .All(l => l.GetParent().FindChild("DecisionRoom", true, false) != null),
-            "each potion visit keeps its source beside its own floor");
+            .All(l => l.GetParent().GetChildCount() == 2 && l.GetParent().GetChild(1).Name == "DecisionRoom");
+        Check(HasVisitIcons(PageRows("Potions")), "each potion visit keeps its source beside its own floor");
         Check(rows.All(r => Descendants(r).OfType<Control>().Where(ItemIcon).All(icon =>
                 !string.IsNullOrEmpty(icon.AccessibilityName) && !Descendants(r).OfType<Label>().Any(l => l.Text == icon.AccessibilityName))),
             "relic and potion icons keep accessible names without repeating them in the row");
@@ -2859,9 +2859,9 @@ public static partial class Probe
             var anchor = SaveUtil.RelicOrDeprecated(new("RELIC", "ANCHOR")).Title.GetFormattedText();
             var book = SaveUtil.RelicOrDeprecated(new("RELIC", "BOOK_OF_FIVE_RINGS")).Title.GetFormattedText();
             Check(new[] { anchor, book }.All(relic => rows.Any(r => Is(r, "Match") && Values(r).Count(v => v == relic) == 1 &&
-                FloorIcons(r) is [_, ..] && FloorIcons(r).Select(icon => icon.Texture).Distinct().Count() == FloorIcons(r).Length &&
+                FloorIcons(r).Length == 2 &&
                 Choices(r) is [var pick] && Outlined(pick, Colors.White))),
-                "matching relic claims keep each distinct chest or elite source once");
+                "matching relic claims show one relic and both visits");
             var pact = SaveUtil.CardOrDeprecated(new("CARD", "BURNING_PACT")).Title;
             var changed = menus.Single(r => Values(r).Contains(pact));
             if (scenario == "decisions-branch")
@@ -3323,8 +3323,9 @@ public static partial class Probe
                     var mapIcon = At($"Map0_{act}_0").GetNode<TextureRect>("%Icon").Texture;
                     var ancientIcons = Descendants(ancientRows[act]).OfType<TextureRect>().Where(RoomIcon).ToArray();
                     Check(ancientIcons is [var portrait] && portrait.Texture == mapIcon && portrait.AccessibilityName == ancient &&
-                        portrait.GlobalPosition.X > ancientRows[act].FindChild("DecisionFloorRight", true, false).GetParent<Control>().GetGlobalRect().End.X,
-                        $"both floors share one {ancient} portrait");
+                        portrait.GlobalPosition.X > ancientRows[act].FindChild("DecisionFloorRight", true, false).GetParent<Control>().GetGlobalRect().End.X &&
+                        Choices(ancientRows[act]).First().GlobalPosition.X - portrait.GetGlobalRect().End.X >= 16,
+                        $"both floors share one {ancient} portrait with a gap before the offers");
                     if (act == 0)
                     {
                         Move(ancientIcons[0].GetGlobalRect().GetCenter());
@@ -3554,17 +3555,18 @@ public static partial class Probe
             if (relics != null)
             {
                 var items = lane.GetChildren().OfType<PanelContainer>().Where(row => row.GetIndex() > relics.GetIndex()).ToArray();
-                Check(events.GetIndex() < relics.GetIndex() && items.Length == count && items.All(row =>
-                    row.FindChild("DecisionRelicIcon", true, false) != null && row.FindChild("DecisionRoom", true, false) != null),
-                    $"{count} standalone relics follow Events with their room icons");
+                Check(events.GetIndex() < relics.GetIndex() && items.Length == count && HasVisitIcons(items) &&
+                    items.All(row => row.FindChild("DecisionRelicIcon", true, false) != null),
+                    $"{count} standalone relics follow Events with a room icon beside each floor");
                 if (longPair && !filtered)
                 {
                     Texture2D[] Sources(string floor) => Descendants(items.Single(r => Values(r)[0] == floor))
                         .OfType<TextureRect>().Where(RoomIcon).Select(t => t.Texture).ToArray();
-                    var chest = Sources("10").Single();
-                    var elite = Sources("11").Single();
-                    Check(chest != elite && Sources("41").SequenceEqual([chest, elite]) &&
-                        Sources("42").SequenceEqual([elite, chest]), "different reward sources stay in run order");
+                    var chest = Sources("10").First();
+                    var elite = Sources("11").First();
+                    Check(chest != elite && Sources("10").SequenceEqual([chest, chest]) && Sources("11").SequenceEqual([elite, elite]) &&
+                        Sources("41").SequenceEqual([chest, elite]) && Sources("42").SequenceEqual([elite, chest]),
+                        "each relic source stays with its run even when both rooms have the same icon");
                 }
             }
             if (longPair)

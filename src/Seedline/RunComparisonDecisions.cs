@@ -855,7 +855,7 @@ internal sealed partial class RunComparisonScreen
             row.MouseFilter = Control.MouseFilterEnum.Ignore;
             row.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
             visits.AddChild(row);
-            var perRun = line.Section is Section.Cards or Section.PotionRewards or Section.PotionUse;
+            var perRun = line.Section is Section.Cards or Section.Relics || DecisionComparison.IsPotion(line.Section);
             DecisionFloor(row, a, line.LeftDetail, leftFloors, true, targets, perRun);
             DecisionFloor(row, b, line.RightDetail, rightFloors, false, targets, perRun);
             var status = a != null ? line.LeftDetail.Status : line.RightDetail.Status;
@@ -881,6 +881,9 @@ internal sealed partial class RunComparisonScreen
         }
         if (x != null) Add(x, true, x == y);
         if (y != null && y != x) Add(y, false, true);
+        // Separate the Ancient portrait from the adjacent row of relic icons.
+        if (line.Section == Section.Ancients)
+            strip.AddChild(new Control { CustomMinimumSize = new(4, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
     }
 
     private static void DecisionFloor(Container row, int? floor, DecisionComparison.Detail detail,
@@ -1484,7 +1487,7 @@ internal sealed partial class RunComparisonScreen
     private static (RoomSource? Left, RoomSource? Right) RoomSources(DecisionComparison.Line line,
         MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors)
     {
-        if (line.Section is not (Section.Ancients or Section.Shops or Section.Relics or Section.Rewards)) return default;
+        if (line.Section is not (Section.Ancients or Section.Shops or Section.Rewards)) return default;
         var a = line.LeftFloor is int left ? leftFloors.ElementAtOrDefault(left - 1) : null;
         var b = line.RightFloor is int right ? rightFloors.ElementAtOrDefault(right - 1) : null;
         static bool Ordinary(MapPointHistoryEntry? point) => point == null || point.MapPointType == MapPointType.Shop;
