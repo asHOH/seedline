@@ -287,10 +287,28 @@ internal sealed partial class RunComparisonScreen
         internal Control Owner => owner;
         internal AbstractModel Model => model ??= read();
         internal DecisionComparison.PotionTrace? Trace { get; init; }
+        internal DecisionComparison.PotionTrace? RightTrace { get; init; }
         internal bool Left { get; init; }
         internal int? Floor { get; init; }
         internal Control? Highlight { get; set; }
-        internal DecisionTarget? Peer { get; set; }
+        internal HashSet<DecisionTarget>? Peers { get; private set; }
+
+        internal void Link(DecisionTarget other)
+        {
+            (Peers ??= []).Add(other);
+            (other.Peers ??= []).Add(this);
+        }
+
+        internal string TraceText()
+        {
+            static string Description(DecisionComparison.PotionTrace trace, Color tint) =>
+                $"\n[color=#{tint.ToHtml(false)}]{trace.Gained} {Comparison("Gained")} → {trace.Spent} {Comparison(trace.Action)}[/color]";
+            if (Trace != null && RightTrace != null && Trace.Gained == RightTrace.Gained &&
+                Trace.Spent == RightTrace.Spent && Trace.Action == RightTrace.Action)
+                return Description(Trace, Colors.White);
+            return (Trace == null ? "" : Description(Trace, Left ? Gold : Blue)) +
+                (RightTrace == null ? "" : Description(RightTrace, Blue));
+        }
 
         internal void Magnify(bool focused)
         {
@@ -314,6 +332,8 @@ internal sealed partial class RunComparisonScreen
         internal Dictionary<Control, Difference> Marks { get; } = [];
         internal List<(Control Owner, int Side, int Floor)> Floors { get; } = [];
         internal bool ReserveRelicAction { get; init; }
+        internal float SubjectWidth { get; init; }
+        internal Dictionary<string, float>? RestWidths { get; init; }
         internal Control? RelicActionColumn { get; set; }
         internal Label? RerollLabel { get; set; }
         internal List<DropBand> DropBands { get; } = [];
@@ -353,6 +373,37 @@ internal sealed partial class RunComparisonScreen
         return heading;
     }
 
+    // Measure the unfiltered section so hiding matches can't move the remaining choices.
+    private static float EventNameWidth(IEnumerable<DecisionComparison.Line> lines)
+    {
+        var label = Text("", 20, Neutral);
+        var font = label.GetThemeFont("font");
+        float width = 0;
+        foreach (var line in lines)
+        {
+            var name = line.LeftDetail.Subject ?? line.RightDetail.Subject ?? "";
+            width = Math.Max(width, font.GetStringSize(name, fontSize: 20).X);
+        }
+        label.Free();
+        return Math.Min(Mathf.Ceil(width) + 2, 156);
+    }
+
+    private static Dictionary<string, float> RestWidths(IEnumerable<DecisionComparison.Line> lines)
+    {
+        var actions = lines.SelectMany(l => new[] { l.LeftDetail.Menus, l.RightDetail.Menus })
+            .Where(m => m != null).Select(m => m![0][0]).DistinctBy(o => o.Key).ToArray();
+        var widths = new Dictionary<string, float>();
+        foreach (var id in new[] { "rest/HEAL", "rest/SMITH" })
+        {
+            if (actions.FirstOrDefault(o => o.Key == id) is not { } action) continue;
+            var label = Text(action.Parts[0].Text, 20, Neutral);
+            // Leave room for label shaping and the rounded outline.
+            widths[id] = Mathf.Ceil(label.GetThemeFont("font").GetStringSize(label.Text, fontSize: 20).X) + 2 * ChoicePadding + 2;
+            label.Free();
+        }
+        return widths;
+    }
+
     private Control DecisionRows(DecisionPage page, ILookup<Section, DecisionComparison.Line> sections, SavedRun a, SavedRun b)
     {
         var content = Row(32);
@@ -372,25 +423,33 @@ internal sealed partial class RunComparisonScreen
             foreach (var section in column)
             {
                 var first = true;
+                var subjectWidth = section == Section.Events ? EventNameWidth(sections[section]) : 0;
+                var restWidths = section == Section.Campfires ? RestWidths(sections[section]) : null;
                 var visible = sections[section].Where(line => !differencesOnly || line.Difference != Difference.Match);
                 foreach (var line in section == Section.Events ? DecisionComparison.EventRows(visible) : visible)
                 {
                     if (first && section != Section.Cards) lane.AddChild(DecisionHeading(section));
                     first = false;
-                    var target = new DecisionTargets(a, b, line) { ReserveRelicAction = reserveRelicAction };
+                    var target = new DecisionTargets(a, b, line)
+                    {
+                        ReserveRelicAction = reserveRelicAction,
+                        SubjectWidth = subjectWidth,
+                        RestWidths = restWidths
+                    };
                     var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target);
                     lane.AddChild(row);
                     page.Entries.Add(new(line, row, target));
                     foreach (var cell in target.Cells)
                     {
-                        if (cell.Trace is not { } trace) continue;
+                        if (cell.Trace == null && cell.RightTrace == null) continue;
                         cell.Highlight = target.DropBands.Find(b => (cell.Left ? b.Left : b.Right) == cell.Floor)?.Fill ?? row;
-                        if (endpoints.TryGetValue(trace, out var peer))
+                        // Two independent traces may meet again at the same displayed peer.
+                        void Connect(DecisionComparison.PotionTrace? trace)
                         {
-                            peer.Peer = cell;
-                            cell.Peer = peer;
+                            if (trace != null && !endpoints.TryAdd(trace, cell)) cell.Link(endpoints[trace]);
                         }
-                        else endpoints.Add(trace, cell);
+                        Connect(cell.Trace);
+                        Connect(cell.RightTrace);
                     }
                 }
             }
@@ -409,19 +468,20 @@ internal sealed partial class RunComparisonScreen
         // so the highlighted visit always follows the visible row, even between mouse events.
         DecisionEntry? active = null;
         DropBand? highlighted = null;
-        Control? related = null;
-        void HighlightRow(DecisionEntry? entry, Vector2 mouse = default, Control? peer = null)
+        DecisionTarget? related = null;
+        void HighlightRow(DecisionEntry? entry, Vector2 mouse = default, DecisionTarget? linked = null)
         {
             var band = entry?.Targets.DropBands.Find(b => b.Shape.Length > 0 &&
                 Geometry2D.IsPointInPolygon(mouse - b.Fill.GlobalPosition, b.Shape));
-            if (entry == active && band == highlighted && peer == related) return;
+            if (entry == active && band == highlighted && linked == related) return;
             ResetHighlights();
             active = entry;
             highlighted = band;
-            related = peer;
+            related = linked;
             if (entry == null || band is { Left: null, Right: null }) return;
             LightDecision(band?.Fill ?? entry.Row);
-            if (peer != null) LightDecision(peer);
+            if (linked?.Peers != null)
+                foreach (var peer in linked.Peers) LightDecision(peer.Highlight!);
             // A miss still belongs to the horizontal check. The reverse map hover
             // lights only the side that actually owns the miss.
             var check = entry.Line.Shift is { } shift && mouse.Y > entry.Row.GetGlobalRect().GetCenter().Y
@@ -438,13 +498,15 @@ internal sealed partial class RunComparisonScreen
             if (owner == hovered) return;
             if (hovered != null) NHoverTipSet.Remove(hovered);
             item?.Magnify(false);
-            item?.Peer?.Magnify(false);
+            if (item?.Peers != null)
+                foreach (var peer in item.Peers) peer.Magnify(false);
             pressed = null;
             hovered = owner;
             item = target;
             content.MouseDefaultCursorShape = item == null ? Control.CursorShape.Arrow : Control.CursorShape.Help;
             item?.Magnify(true);
-            item?.Peer?.Magnify(true);
+            if (item?.Peers != null)
+                foreach (var peer in item.Peers) peer.Magnify(true);
             if (owner != null && active != null) ShowDecisionTip(active, owner, item);
         }
         Control? floorOwner = null;
@@ -453,7 +515,7 @@ internal sealed partial class RunComparisonScreen
             var mouse = content.GetGlobalMousePosition();
             var entry = page.Entries.Find(e => e.Row.GetGlobalRect().HasPoint(mouse));
             var target = entry?.Targets.Cells.Find(t => t.Owner.GetGlobalRect().HasPoint(mouse));
-            HighlightRow(entry, mouse, target?.Peer?.Highlight);
+            HighlightRow(entry, mouse, target?.Peers == null ? null : target);
             var tip = target?.Owner ?? active?.Targets.Marks.Keys.FirstOrDefault(mark => mark.GetGlobalRect().HasPoint(mouse));
             var floor = active == null ? default : active.Targets.Floors.Find(f => f.Owner.GetGlobalRect().HasPoint(mouse));
             if (floor.Owner != floorOwner)
@@ -536,8 +598,7 @@ internal sealed partial class RunComparisonScreen
         var tip = model switch
         {
             RelicModel relic => new HoverTip(relic.Title, relic.HoverTip.Description, relic.Icon),
-            PotionModel potion => new HoverTip(potion.Title, potion.HoverTip.Description + (item?.Trace is { } trace
-                ? $"\n[gold]{trace.Gained} {Comparison("Gained")} → {trace.Spent} {Comparison(trace.Action)}[/gold]" : ""), potion.Image),
+            PotionModel potion => new HoverTip(potion.Title, potion.HoverTip.Description + item!.TraceText(), potion.Image),
             _ => new HoverTip(TipTitle([owner.AccessibilityName]), Comparison(DecisionSymbols[entry.Targets.Marks[owner]].Meaning))
         };
         ShowDecisionText(owner, row, [tip]);
@@ -589,9 +650,10 @@ internal sealed partial class RunComparisonScreen
         });
         var cells = Row(8);
         cells.MouseFilter = Control.MouseFilterEnum.Ignore;
-        void Side(HBoxContainer pair, int? floor, string value, DecisionComparison.Detail detail, MapPointHistoryEntry[] floors, bool left)
+        void Side(HBoxContainer pair, int? floor, string value, DecisionComparison.Detail detail, MapPointHistoryEntry[] floors,
+            bool left, bool shared = false)
         {
-            var tint = left ? Gold : Blue;
+            var tint = shared ? Colors.White : left ? Gold : Blue;
             const int potionVerbSize = 17;
             var side = Row(9);
             side.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -625,22 +687,24 @@ internal sealed partial class RunComparisonScreen
                     return label;
                 }
                 var verbWidth = LocManager.Instance.Language is "zhs" or "zht" ? 36 : 88;
-                foreach (var action in detail.Potions)
+                for (int i = 0; i < detail.Potions.Length; i++)
                 {
-                    var line = Row(4);
-                    line.MouseFilter = Control.MouseFilterEnum.Ignore;
+                    var action = detail.Potions[i];
+                    var other = shared ? line.RightDetail.Potions![i] : null;
+                    var actionRow = Row(4);
+                    actionRow.MouseFilter = Control.MouseFilterEnum.Ignore;
                     var verb = Verb(Comparison(action.Verb));
                     verb.CustomMinimumSize = new(verbWidth, DecisionItemSize);
-                    line.AddChild(verb);
-                    if (action.Parts == null) line.AddChild(Item(action.Text));
+                    actionRow.AddChild(verb);
+                    if (action.Parts == null) actionRow.AddChild(Item(action.Text));
                     else
                     {
-                        var flow = Inline(action.Parts);
+                        var flow = Inline(action.Parts, other?.Parts);
                         if (action.Replaced != null)
                         {
                             flow.AddChild(Text("←", 20, tint));
                             flow.AddChild(Verb(Comparison("Discarded")));
-                            Append(flow, action.Replaced);
+                            Append(flow, action.Replaced, other?.Replaced);
                         }
                         if (action.Early)
                         {
@@ -648,22 +712,22 @@ internal sealed partial class RunComparisonScreen
                             suffix.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                             flow.AddChild(suffix);
                         }
-                        line.AddChild(flow);
+                        actionRow.AddChild(flow);
                     }
-                    text.AddChild(line);
+                    text.AddChild(actionRow);
                 }
                 return;
             }
-            HFlowContainer Inline(DecisionComparison.Part[] parts)
+            HFlowContainer Inline(DecisionComparison.Part[] parts, DecisionComparison.Part[]? other = null)
             {
                 var flow = DecisionFlow(6);
-                Append(flow, parts);
+                Append(flow, parts, other);
                 return flow;
             }
-            void Append(HFlowContainer flow, DecisionComparison.Part[] parts)
+            void Append(HFlowContainer flow, DecisionComparison.Part[] parts, DecisionComparison.Part[]? other)
             {
-                foreach (var part in parts)
-                    flow.AddChild(DecisionPart(part, left, targets, tint, floor));
+                for (int i = 0; i < parts.Length; i++)
+                    flow.AddChild(DecisionPart(parts[i], left, targets, tint, floor, other?[i].Trace));
             }
             text.AddChild(detail.Parts == null ? Item(value) : Inline(detail.Parts));
         }
@@ -699,7 +763,9 @@ internal sealed partial class RunComparisonScreen
         else
         {
             DecisionVisits(cells, line, leftFloors, rightFloors, targets);
-            Pair(cells, line);
+            if (DecisionComparison.SharedActivity(line))
+                Side(cells, line.LeftFloor, line.Left, line.LeftDetail, leftFloors, true, shared: true);
+            else Pair(cells, line);
         }
         if (line.Shift == null) cells.AddChild(DecisionMark(line, targets));
         row.AddChild(cells);
@@ -831,15 +897,30 @@ internal sealed partial class RunComparisonScreen
         var split = line.Section != Section.Campfires && left.Length > 0 && right.Length > 0 &&
             steps.Any(step => step.Any(slot => !slot.Shared));
         DecisionVisits(cells, line, leftFloors, rightFloors, targets, split);
-        var flow = DecisionFlow(5);
+        if ((a.Subject ?? b.Subject) is { } subject)
+        {
+            var title = Text(subject, 20, a.Subject == null ? Blue : b.Subject == null ? Gold : Neutral);
+            title.Name = "DecisionSubject";
+            if (targets is { SubjectWidth: > 0 })
+            {
+                var font = title.GetThemeFont("font");
+                var size = 20;
+                while (size > 17 && font.GetStringSize(subject, fontSize: size).X > targets.SubjectWidth) size--;
+                title.AddThemeFontSizeOverride("font_size", size);
+                title.CustomMinimumSize = new(targets.SubjectWidth, 0);
+                title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            }
+            cells.AddChild(title);
+        }
+
+        var sequence = steps.Length > 1;
+        var flow = DecisionFlow(sequence ? 3 : 5);
         cells.AddChild(flow);
         void Add(Control item)
         {
             item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             flow.AddChild(item);
         }
-        if ((a.Subject ?? b.Subject) is { } subject)
-            Add(InlineLabel(Text(subject, 20, a.Subject == null ? Blue : b.Subject == null ? Gold : Neutral)));
 
         int optionIndex = 0;
         Control Choice(DecisionComparison.Part[] parts, bool pickedLeft, bool pickedRight, bool onLeft)
@@ -849,49 +930,88 @@ internal sealed partial class RunComparisonScreen
             var content = Row(3);
             content.MouseFilter = Control.MouseFilterEnum.Ignore;
             foreach (var part in parts)
-                content.AddChild(DecisionPart(part, onLeft, targets, picked ? color : Neutral, onLeft ? line.LeftFloor : line.RightFloor));
+                content.AddChild(DecisionPart(part, onLeft, targets, picked ? color : Neutral,
+                    onLeft ? line.LeftFloor : line.RightFloor, fontSize: sequence ? 18 : 20));
             if (!picked) content.Modulate = new Color(1, 1, 1, .65f);
-            return DecisionChoiceFrame(content, picked ? color : null, $"DecisionChoice{optionIndex++}");
+            return DecisionChoiceFrame(content, picked ? color : null, $"DecisionChoice{optionIndex++}", sequence ? 3 : ChoicePadding);
         }
 
-        void Options(DecisionComparison.MenuSlot[] slots, bool stack)
+        IEnumerable<Control> Options(DecisionComparison.MenuSlot[] slots, bool stack)
         {
             foreach (var slot in slots)
             {
                 if (slot.Shared)
                 {
-                    Add(Choice(slot.Left!.Parts, slot.Left.Picked, slot.Right!.Picked, slot.Left.Picked || !slot.Right.Picked));
+                    yield return Choice(slot.Left!.Parts, slot.Left.Picked, slot.Right!.Picked, slot.Left.Picked || !slot.Right.Picked);
                     continue;
                 }
-                var versions = stack ? Column(2) : null;
-                if (versions != null)
+                Control Version(DecisionComparison.MenuOption? option, bool onLeft)
                 {
-                    versions.MouseFilter = Control.MouseFilterEnum.Ignore;
-                    Add(versions);
-                }
-                void Version(DecisionComparison.MenuOption? option, bool onLeft)
-                {
-                    if (option == null && versions == null) return;
                     var item = option != null ? Choice(option.Parts, onLeft && option.Picked, !onLeft && option.Picked, onLeft)
                         : new Control { CustomMinimumSize = new(0, DecisionItemSize), MouseFilter = Control.MouseFilterEnum.Ignore };
-                    if (versions == null) Add(item);
-                    else
-                    {
-                        item.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
-                        versions.AddChild(item);
-                    }
+                    item.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+                    return item;
                 }
-                Version(slot.Left, true);
-                Version(slot.Right, false);
+                if (stack)
+                {
+                    var versions = Column(2);
+                    versions.MouseFilter = Control.MouseFilterEnum.Ignore;
+                    versions.AddChild(Version(slot.Left, true));
+                    versions.AddChild(Version(slot.Right, false));
+                    yield return versions;
+                }
+                else
+                {
+                    if (slot.Left != null) yield return Version(slot.Left, true);
+                    if (slot.Right != null) yield return Version(slot.Right, false);
+                }
             }
         }
 
-        for (int i = 0; i < steps.Length; i++)
+        if (targets?.RestWidths is { } widths)
         {
-            if (i > 0) Add(Text("/", 20, Muted));
-            Options(steps[i], split);
+            // Reserve only observed button positions. An empty slot is not an unchosen option.
+            var first = a.Menus?[0][0];
+            var second = b.Menus?[0][0];
+            foreach (var (key, width) in widths)
+            {
+                var slot = Row(0);
+                slot.MouseFilter = Control.MouseFilterEnum.Ignore;
+                slot.CustomMinimumSize = new(width, 0);
+                var onLeft = first?.Key == key;
+                var onRight = second?.Key == key;
+                if (onLeft || onRight)
+                {
+                    slot.AddChild(Choice((onLeft ? first : second)!.Parts, onLeft, onRight, onLeft));
+                    if (onLeft) first = null;
+                    if (onRight) second = null;
+                }
+                Add(slot);
+            }
+            foreach (var action in Options([new(first, second)], false)) Add(action);
         }
-        Options(DecisionComparison.TargetSlots(line), false);
+        else
+        {
+            for (int i = 0; i < steps.Length; i++)
+            {
+                var options = Options(steps[i], split).ToArray();
+                if (!sequence || options.Length == 0)
+                {
+                    foreach (var option in options) Add(option);
+                    continue;
+                }
+                // Keep short prompts together and attach the slash to the following option
+                // even when a longer menu must wrap within the step.
+                var group = Row(2);
+                group.MouseFilter = Control.MouseFilterEnum.Ignore;
+                if (i > 0) group.AddChild(Text("/", 18, Muted));
+                var count = options.Sum(o => o.GetCombinedMinimumSize().X) <= 420 ? options.Length : 1;
+                foreach (var option in options.Take(count)) group.AddChild(option);
+                Add(group);
+                foreach (var option in options.Skip(count)) Add(option);
+            }
+        }
+        foreach (var target in Options(DecisionComparison.TargetSlots(line), false)) Add(target);
 
         void Details(DecisionComparison.Detail detail, bool onLeft, int? floor, string value)
         {
@@ -926,11 +1046,11 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static Control DecisionPart(DecisionComparison.Part part, bool left, DecisionTargets? targets, Color tint,
-        int? floor)
+        int? floor, DecisionComparison.PotionTrace? rightTrace = null, int fontSize = 20)
     {
         var item = part.Item != null
-            ? Decorate(DecisionItem(part.Item, left, targets, false, trace: part.Trace, floor: floor), part, tint)
-            : InlineLabel(Text(part.Text, 20, tint));
+            ? Decorate(DecisionItem(part.Item, left, targets, false, trace: part.Trace, floor: floor, rightTrace: rightTrace), part, tint)
+            : InlineLabel(Text(part.Text, fontSize, tint));
         item.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         return item;
@@ -958,11 +1078,12 @@ internal sealed partial class RunComparisonScreen
         return group;
     }
 
-    private static PanelContainer DecisionChoiceFrame(Control content, Color? edge, string name)
+    private const int ChoicePadding = 6;
+    private static PanelContainer DecisionChoiceFrame(Control content, Color? edge, string name, int padding = ChoicePadding)
     {
         var frame = new PanelContainer { Name = name, MouseFilter = Control.MouseFilterEnum.Ignore };
         var style = ItemStyle(edge);
-        style.ContentMarginLeft = style.ContentMarginRight = 6;
+        style.ContentMarginLeft = style.ContentMarginRight = padding;
         style.ContentMarginTop = style.ContentMarginBottom = 2;
         frame.AddThemeStyleboxOverride("panel", style);
         frame.AddChild(content);
@@ -970,7 +1091,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static Control DecisionItem(JsonNode state, bool left, DecisionTargets? targets, bool dimmed, Color? choiceColor = null,
-        DecisionComparison.PotionTrace? trace = null, int? floor = null)
+        DecisionComparison.PotionTrace? trace = null, int? floor = null, DecisionComparison.PotionTrace? rightTrace = null)
     {
         var cell = Row(5);
         cell.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -1021,7 +1142,7 @@ internal sealed partial class RunComparisonScreen
         }
         if (label == null || inline)
         {
-            targets?.Cells.Add(new(cell, icon, read) { Trace = trace, Left = left, Floor = floor });
+            targets?.Cells.Add(new(cell, icon, read) { Trace = trace, RightTrace = rightTrace, Left = left, Floor = floor });
             return cell;
         }
         var frame = DecisionChoiceFrame(cell, dimmed ? null : choiceColor, "DecisionCardFrame");

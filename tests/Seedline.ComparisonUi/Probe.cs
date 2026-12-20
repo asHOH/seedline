@@ -2911,6 +2911,12 @@ public static partial class Probe
                 removal.FindChild("DecisionCardFrame", true, false) == null,
                 "a removed dagger has no outline and keeps its saved tier name and price");
             removal.Free();
+            var daggerReceipt = new DecisionComparison.Detail(0, Parts: [new("Dingy Dagger", dagger, "−", " (75)")]);
+            var sharedReceipt = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Match,
+                3, "", 4, "", daggerReceipt, daggerReceipt), 0, [], []);
+            Check(Values(sharedReceipt) is ["3", "4", "−", var title, "(75)"] && title == HistoryCards.Read(dagger).Title &&
+                Tinted(sharedReceipt, "(75)", Colors.White), "a shared removal keeps both floors with one card and one neutral price");
+            sharedReceipt.Free();
             var defend = new JsonObject { ["id"] = "CARD.DEFEND_IRONCLAD" };
             var bridge = new DecisionComparison.Line(DecisionComparison.Section.Events, DecisionComparison.Difference.Offer,
                 22, "Hold on", 22, "Hold on",
@@ -2951,6 +2957,16 @@ public static partial class Probe
             var cure = PotionName("CURE_ALL");
             var powerPotion = PotionName("POWER_POTION");
             var acquired = NoticeText.Comparison("Gained");
+            DecisionComparison.Detail SamePickup() => new(0, Potions: [new("Gained", cure,
+                [new(cure, new JsonObject { ["id"] = "POTION.CURE_ALL" }, Trace: new(7, 14, "Used"))])]);
+            var twin = new DecisionComparison.Line(DecisionComparison.Section.PotionRewards, DecisionComparison.Difference.Match,
+                7, cure, 7, cure, SamePickup(), SamePickup());
+            var twinTargets = new RunComparisonScreen.DecisionTargets(histories[0], histories[1], twin);
+            var twinRow = RunComparisonScreen.DecisionRow(twin, 0, [], [], twinTargets);
+            Check(twinTargets.Cells is [var sharedIcon] &&
+                sharedIcon.TraceText() == $"\n[color=#{Colors.White.ToHtml(false)}]7 {acquired} → 14 {used}[/color]",
+                "two identical pickup and use links share one neutral line in the potion tip");
+            twinRow.Free();
             if (scenario == "decisions-branch")
                 Check(potions.Any(r => Values(r).SequenceEqual(["37", "37", acquired, powerPotion,
                     acquired, powerPotion, cure, discard, PotionName("BLOCK_POTION")]) && Is(r, "Partial")),
@@ -2994,8 +3010,9 @@ public static partial class Probe
             Check(PageRows("Potions").All(row => !Values(row).Contains("·")),
                 "potion usage and acquisition show adjacent icons without separator dots");
             Check(PageRows("Potions").All(row => Descendants(row).OfType<Label>().Where(l => l.Name == "PotionVerb").All(l =>
-                l.GetThemeColor("font_color") == (l.GlobalPosition.X < row.GetGlobalRect().GetCenter().X + 24 ? leftColor : rightColor))),
-                "potion verbs use the gold or blue of their run");
+                l.GetThemeColor("font_color") == (Is(row, "Match") ? Colors.White :
+                    l.GlobalPosition.X < row.GetGlobalRect().GetCenter().X + 24 ? leftColor : rightColor))),
+                "potion verbs use the run color or white for shared actions");
             Check(potions.Except([shifted]).All(r => Positions(r).SequenceEqual(Values(r) switch
             {
                 [_, _, "—", ..] => columns.Where((_, i) => i != 3),
@@ -3094,6 +3111,32 @@ public static partial class Probe
             list.ScrollVertical = 0;
             await Delay(.2);
             await Screenshot("decisions-potions");
+            if (scenario == "decisions")
+            {
+                var sharedPickup = PageRows("Potions").Single(r => Is(r, "Match") && Values(r) is ["7", "5", ..]);
+                var flask = Descendants(sharedPickup).OfType<TextureRect>().Single(ItemIcon);
+                var firstUse = potions.Single(r => Values(r) is ["14", "14", ..] && Values(r).Contains(used));
+                var firstIcon = Descendants(firstUse).OfType<TextureRect>().First(ItemIcon);
+                var secondIcon = Descendants(potion).OfType<TextureRect>().Single(ItemIcon);
+                Move(flask.GetGlobalRect().GetCenter());
+                await Screenshot("decisions-shared-pickup");
+                Check(Values(sharedPickup) is [_, _, var gain, _] && gain == acquired &&
+                    HasTrace(7, 14, "Used") && HasTrace(5, 7, "Used") && firstIcon.Scale.X > 1 && secondIcon.Scale.X > 1 &&
+                    firstUse.SelfModulate != Colors.White && potion.SelfModulate != Colors.White,
+                    "one shared pickup shows both traces and highlights both uses");
+                Move(firstIcon.GetGlobalRect().GetCenter());
+                await WaitForIconReset(secondIcon);
+                Check(flask.Scale.X > 1 && sharedPickup.SelfModulate != Colors.White && potion.SelfModulate == Colors.White &&
+                    HasTrace(7, 14, "Used") && !HasTrace(5, 7, "Used"),
+                    "a single use leads back to the shared pickup without highlighting the other run’s use");
+                var curePickup = PageRows("Potions").Single(r => Is(r, "Match") && Values(r) is ["12", "7", ..]);
+                Move(Descendants(curePickup).OfType<TextureRect>().Single(ItemIcon).GetGlobalRect().GetCenter());
+                await Delay(.25);
+                Check(HasTrace(12, 37, "Discarded") &&
+                    Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0)
+                        .GetNode<RichTextLabel>("%Description").GetParsedText().Count(c => c == '→') == 1,
+                    "a shared pickup with one uncertain history shows only the known trace");
+            }
             Control LitBand() => shifted.GetChildren().OfType<Control>().Single(c => c.SelfModulate != Colors.White);
             var firstChoice = bands.GetChild(0).GetNode<Control>("DropChoiceMark");
             Move(firstChoice.GetGlobalRect().GetCenter());
@@ -3415,6 +3458,10 @@ public static partial class Probe
             var events = Heading("Events")!;
             var relics = Heading("Relics");
             var other = Heading("Other rewards");
+            var subjects = Descendants(lane).OfType<Label>().Where(l => l.Name == "DecisionSubject").ToArray();
+            var starts = subjects.Select(s => Choices(s.GetParent<Control>()).First().GlobalPosition.X).ToArray();
+            Check(starts.Length > 0 && starts.Max() - starts.Min() <= 1 &&
+                subjects.All(s => s.GetGlobalRect().End.X <= starts.Min()), "event options align after a separate name column");
             var count = scenario switch
             {
                 "decisions" => filtered ? 2 : 10,
@@ -3436,6 +3483,13 @@ public static partial class Probe
                 await Screenshot(filtered ? "decisions-ancient-filtered" : "decisions-ancient-target");
                 var pillow = SaveUtil.RelicOrDeprecated(new("RELIC", "REGAL_PILLOW")).Title.GetFormattedText();
                 var rests = list.GetChild(0).GetChild(0).GetChildren().OfType<PanelContainer>().ToArray();
+                foreach (var key in new[] { "rest/HEAL", "rest/SMITH" })
+                {
+                    var label = RunComparisonScreen.DecisionName(key);
+                    var buttons = rests.SelectMany(Choices).Where(c => Values(c) is [var text] && text == label).ToArray();
+                    Check(buttons.Length > 0 && buttons.Select(c => c.GlobalPosition.X).Distinct().Count() == 1,
+                        $"{key} keeps its column across shared, different and extra actions");
+                }
                 var heal = rests.Single(r => Values(r)[0] == "16");
                 Check(Is(heal, "Result") && Values(heal).Count(v => v == pillow) == 1 &&
                     rests.Any(r => Values(r)[0] == "43" && Is(r, "Match")) == !filtered,
@@ -3455,7 +3509,9 @@ public static partial class Probe
                     Check(flower != null && Is(flower, "Match") && Values(flower).Count(v => v == "/") == 2 && Choices(flower).Length == 6 &&
                         Choices(flower).Count(f => Outlined(f, Colors.White)) == 3 &&
                         Tinted(flower, "/", new Color("aeb7c4")) &&
-                        (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language != "zhs" || flower.Size.Y < 50),
+                        Descendants(flower).OfType<Label>().Where(l => l.Text == "/").All(l =>
+                            l.GetParent().GetChildCount() > 1 && l.GetParent().GetChild(1) is PanelContainer) &&
+                        flower.Size.Y < (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language == "zhs" ? 50 : 80),
                         "Colossal Flower shows all three shared menus with muted separators");
                     list.ScrollVertical = 0;
                     await Delay(.2);

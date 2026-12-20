@@ -267,9 +267,66 @@ public class DecisionComparisonTests
         var same = Assert.Single(Compare(a, b), r => r.Section == Section.Shops);
         Assert.Equal(Difference.Match, same.Difference);
         Assert.Same(card, Assert.Single(same.RightDetail.Parts!).Item);
+        Assert.False(SharedActivity(same));
         Assert.Equal(1, (int?)card["current_upgrade_level"]);
         card["id"] = "CARD.ANGER";
         Assert.Contains(Differences(a, b), r => r.Section == Section.Shops && r.Difference == Difference.Offer);
+    }
+
+    [Fact]
+    public void OnlyIdenticalOrderedShopReceiptsCanShareOneDisplay()
+    {
+        var run = ShopRun(77);
+        var other = run.DeepClone().AsObject();
+        var offer = other["seedline_comparison"]!["offers"]![0]!;
+        Line Shop() => Assert.Single(Compare(run, other), row => row.Section == Section.Shops);
+        offer["items"]![0]!["value"]!["floor_added_to_deck"] = 2;
+        Assert.True(SharedActivity(Shop()));
+        offer["items"]![0]!["value"]!["current_upgrade_level"] = 1;
+        Assert.False(SharedActivity(Shop()));
+        offer["items"]![0]!["value"]!.AsObject().Remove("current_upgrade_level");
+        offer["items"]![0]!["value"]!["enchantment"] = JsonNode.Parse("""{"id":"ENCHANTMENT.NIMBLE","amount":1}""");
+        Assert.False(SharedActivity(Shop()));
+        offer["items"]![0]!["value"]!.AsObject().Remove("enchantment");
+
+        foreach (var history in new[] { run, other })
+        {
+            var shelf = history["seedline_comparison"]!["offers"]![0]!;
+            shelf["items"]!.AsArray().Add(JsonNode.Parse("""
+                {"type":"card","value":{"id":"CARD.BASH"},"slot":1,"initial_price":32}
+                """));
+            shelf["actions"]!.AsArray().Add(JsonNode.Parse("""{"order":3,"result":"bought","items":[1],"paid":32}"""));
+        }
+        Assert.True(SharedActivity(Shop()));
+        offer["actions"]![0]!["order"] = 4;
+        Assert.Equal(Difference.Match, Shop().Difference);
+        Assert.False(SharedActivity(Shop()));
+
+        var pair = Runs("natural-drift");
+        var removal = Assert.Single(Compare(pair[0], pair[1]), r => r.Section == Section.Shops && r.Difference == Difference.Match &&
+            r.LeftDetail.Parts is [{ Prefix: "−" }] && r.Left != r.Right);
+        Assert.False(SharedActivity(removal));
+    }
+
+    [Fact]
+    public void SharedPotionActionsRequireTheSameVerbOrderAndExchange()
+    {
+        var pair = Runs("routes");
+        var pickup = Assert.Single(Compare(pair[1], pair[0]), r =>
+            r.Section == Section.PotionRewards && r.LeftFloor == 7 && r.RightFloor == 5);
+        Assert.True(SharedActivity(pickup));
+        var gain = Assert.Single(pickup.RightDetail.Potions!);
+        var other = new Part("Cure All", new JsonObject { ["id"] = "POTION.CURE_ALL" });
+        bool Shared(PotionAction a, PotionAction b) => SharedActivity(pickup with
+        {
+            LeftDetail = new(0, Potions: [a]),
+            RightDetail = new(0, Potions: [b])
+        });
+        Assert.False(Shared(gain, gain with { Verb = "Skip" }));
+        Assert.False(Shared(gain, gain with { Replaced = [other] }));
+        Assert.False(Shared(gain with { Parts = [.. gain.Parts!, other] }, gain with { Parts = [other, .. gain.Parts!] }));
+        Assert.True(Shared(gain with { Replaced = [other] }, gain with { Replaced = [other] }));
+        Assert.False(SharedActivity(pickup with { Difference = Difference.Unknown }));
     }
 
     private static void EntryRelics(JsonObject run, int floor, params string[] relics) =>
@@ -1509,6 +1566,7 @@ public class DecisionComparisonTests
         if (reason == "incomplete") records["complete"] = false;
         var rows = Compare(a, b);
         var use = Assert.Single(rows, r => r.Section == Section.PotionUse && r.LeftFloor == 44);
+        Assert.True(SharedActivity(use));
         Assert.Null(use.LeftDetail.Potions![0].Parts![0].Trace);
         Assert.True(use.RightDetail.Potions![0].Parts![0].Trace is { Gained: 40, Spent: 44 });
     }

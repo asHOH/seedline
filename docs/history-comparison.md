@@ -66,13 +66,13 @@ When both runs have Driftwood, follow the amber and blue arrows for each run. A 
 
 Card names are white for base cards and green for upgrades. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
 
-Shop receipts and automatic results have no selection outlines. Shop prices and result arrows use gold for the left run and blue for the right. A dash means there’s nothing to list on that side. On a trade or a row with several items, inspect each one separately. If the history records only the card name, as with Smith, the preview shows the base card.
+Shop receipts and automatic results have no selection outlines. On checkmarked rows, purchases appear once with white prices if their order, prices and item versions match. Separate prices and result arrows use gold for the left run and blue for the right. A dash means there’s nothing to list on that side. On a trade or a row with several items, inspect each one separately. If the history records only the card name, as with Smith, the preview shows the base card.
 
 Shops compare stock and purchases before Egg upgrades and Fresnel Lens enchantments. Previews keep the versions each player saw. When both entry inventories are known, an icon shows any Membership Card or The Courier held by only one player. Prices that differ only because of discounts are omitted. Buying Membership Card there counts as a purchase, not a different offer.
 
-**Ancients** and **Events** show all recorded options for each decision, including Relic Trader exchanges and prices at Wongos. Event names appear once before the options. Consecutive matching steps or consecutive extra steps share a row unless they have separate details. Slashes separate the steps in order.
+**Ancients** and **Events** show all recorded options for each decision, including Relic Trader exchanges and prices at Wongos. Event names form a column before the options. Consecutive matching steps or consecutive extra steps share a row unless they have separate details. Slashes separate the steps in order.
 
-**Rest sites** show the actions taken and any recorded targets. The history doesn’t list the other buttons. Rest matches even when the HP amounts differ. A result mark appears when the histories confirm a Rest bonus in only one run. Regal Pillow counts only if it added HP beyond ordinary healing. Stone Humidifier’s max HP gain counts too. Healing on arrival from Eternal Feather doesn’t count.
+**Rest sites** keep Rest and Smith in consistent positions before the targets. Only recorded actions appear. An empty space doesn’t tell you whether a button was available. Rest matches even when the HP amounts differ. A result mark appears when the histories confirm a Rest bonus in only one run. Regal Pillow counts only if it added HP beyond ordinary healing. Stone Humidifier’s max HP gain counts too. Healing on arrival from Eternal Feather doesn’t count.
 
 When the history identifies the targets, event and Ancient decisions include the cards you select, such as the card you upgrade at Spirit Grafter or imbue with Electric Shrymp. With matching offers, choosing the same option but different cards counts as a partial match. For transformations, the choice is which cards you select, even when their replacements are random.
 
@@ -80,9 +80,9 @@ Confirmed rewards and automatic card changes follow the Ancient or event choice 
 
 **Relics** lists standalone relic rewards, including those from elites, chests and Dig. Outlines show who claimed an offered relic or gold reward. Unclaimed rewards keep their label. Purchases stay with the shop, and event trades and confirmed grants stay with the choice. **Other rewards** includes gold differences, separate card changes and the recovery of stolen cards.
 
-In **Potions**, action labels use the run’s color. **Gained ← Discarded** shows a replacement, with the new potion first. Taking the same potion but giving up different potions is a partial match. Hover each icon to inspect it.
+In **Potions**, a matching row shows one list with white labels if all actions, potions and replacements match in order. Separate lists use each run’s color. **Gained ← Discarded** shows a replacement, with the new potion first. Taking the same potion but giving up different potions is a partial match. Hover each icon to inspect it.
 
-For a run with complete history, hover a potion’s pickup to highlight its use or discard, or hover either to find the pickup. Both actions must be in the unfiltered list and clearly refer to the same copy. The tip shows both floors even if the other row is offscreen or hidden by **Differences only**. In a replacement, hover the discarded potion to find where you got it, or the new potion to see where it went.
+For a run with complete history, hover a potion’s pickup to highlight its use or discard, or hover either to find the pickup. Both actions must be in the unfiltered list and clearly refer to the same copy. The tip shows both floors even if the other row is offscreen or hidden by **Differences only**. A shared icon highlights both runs’ known links. The tip lists identical links once and different links in each run’s color. In a replacement, hover the discarded potion to find where you got it, or the new potion to see where it went.
 
 Shop purchases appear in purchase order. Purchases and discards appear on separate lines unless the history confirms an exchange. They’re grouped when you entered with a full belt, used no potions and bought just enough to replace the discards.
 
