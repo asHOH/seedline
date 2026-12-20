@@ -226,10 +226,13 @@ public static partial class Checks
         Assert(generated == original, "selecting either Rend routes the same logical copy with identical clocks");
         await Check(regent, dough, chip, [6, 0]);
         await Check(regent, dough, chip, []);
+        // The last slot holds the generated Rend with one slot free, or its deck copy with none.
+        await Check(regent, dough, chip, [9], openingDraw: 9);
+        await Check(regent, dough, chip, [9], openingDraw: 10);
         await Check(regent, dough, ModelDb.Relic<ToastyMittens>(), [5]);
         await Check(ModelDb.Character<Necrobinder>(), ModelDb.Relic<BigHat>(), chip, [5]);
 
-        static async Task<string> Check(CharacterModel character, RelicModel generator, RelicModel source, int[] indices)
+        static async Task<string> Check(CharacterModel character, RelicModel generator, RelicModel source, int[] indices, int openingDraw = 5)
         {
             var run = StartNeowRelicRun(character, 7, "GOLDCHECK");
             var player = run.Players[0];
@@ -243,6 +246,9 @@ public static partial class Checks
             var pcs = player.PlayerCombatState!;
             if (generator is OrangeDough)
                 pcs.DrawPile.MoveToTopInternal(pcs.DrawPile.Cards.OfType<Rend>().Single());
+            if (openingDraw > 5)
+                foreach (var card in pcs.DrawPile.Cards.Take(openingDraw))
+                    card.AddKeyword(CardKeyword.Innate);
             var manager = RunManager.Instance;
             // A global test selector would skip the choice pause that lets the side-start relic run.
             var selector = new TestCardSelector();
@@ -258,21 +264,30 @@ public static partial class Checks
             await CombatFixture.StartTurn();
             var context = await started.Task.WaitAsync(TimeSpan.FromSeconds(15));
             var hand = pcs.Hand.Cards.ToArray();
-            var label = $"{source.Id.Entry} with {generator.Id.Entry} [{string.Join(",", indices)}]";
-            Assert(hand.Length == 7 && hand.Skip(5).All(c => c.DeckVersion == null) && scope.Selection.Clocks.Count == 0,
-                $"{label}: two generated cards join the opening hand before commitment");
+            var label = $"{source.Id.Entry} with {generator.Id.Entry} after drawing {openingDraw} [{string.Join(",", indices)}]";
+            var overflow = pcs.DiscardPile.Cards.ToArray();
+            var additions = hand.Skip(openingDraw).Concat(overflow).ToArray();
+            Assert(hand.Length == Math.Min(openingDraw + 2, CardPile.MaxCardsInHand) && hand.Take(openingDraw).All(c => c.DeckVersion != null) &&
+                additions.Length == 2 && additions.All(c => c.DeckVersion == null) && overflow.All(c => HandEntries.Find(c) == null) &&
+                scope.Selection.Clocks.Count == 0, $"{label}: generated cards fill free slots and overflow directly to discard");
             if (generator is OrangeDough)
-                Assert(hand[0] is Rend && CombatRouting.Equivalent(hand[0], hand[5]), $"{label}: both Rend copies are equivalent");
+                Assert(CombatRouting.Equivalent(hand.Take(openingDraw).OfType<Rend>().Single(), additions[0]),
+                    $"{label}: both Rend copies are equivalent");
             var clicked = indices.Select(i => hand[i]).ToArray();
+            var discard = source is GamblingChip;
+            var replacements = pcs.DrawPile.Cards.Take(discard ? clicked.Length : 0).ToArray();
+            var eligibleRends = hand.OfType<Rend>().Select(c => scope.For("combat routing", "discard", c.Id.Entry)
+                .With(CombatCards.Info(c).Key).Key).ToHashSet();
             pending.SetResult(clicked);
             await context.WaitForCompletion().WaitAsync(TimeSpan.FromSeconds(15));
 
-            var discard = source is GamblingChip;
             var destination = discard ? pcs.DiscardPile : pcs.ExhaustPile;
-            Assert(pcs.Phase == PlayerTurnPhase.Play && destination.Cards.ToHashSet().SetEquals(clicked) &&
-                pcs.Hand.Cards.Count == (discard ? hand.Length : hand.Length - clicked.Length) &&
-                hand.Except(clicked).All(pcs.Hand.Cards.Contains),
+            Assert(pcs.Phase == PlayerTurnPhase.Play && destination.Cards.ToHashSet().SetEquals(discard ? overflow.Concat(clicked) : clicked) &&
+                pcs.Hand.Cards.ToHashSet().SetEquals(hand.Except(clicked).Concat(replacements)),
                 $"{label}: moves the selected cards, replaces discards and completes the opening turn setup");
+            if (overflow.Length > 0)
+                Assert(clicked.Single() is Rend && eligibleRends.SetEquals(scope.Selection.Clocks.Keys),
+                    $"{label}: only Rend copies in the hand participate in routing");
             Assert(scope.Selection.Clocks.Values.Sum(c => c.Renewals) == clicked.Length && clicked.All(c =>
                 scope.Selection.Get(scope.Seed, scope.For("combat routing", discard ? "discard" : "exhaust", c.Id.Entry),
                     CombatCards.Info(c).Key).Renewals == 1),
