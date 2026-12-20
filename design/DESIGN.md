@@ -513,7 +513,12 @@ Equivalence requires the same identity and gameplay-relevant status. Hidden sele
 
 #### Out-of-combat card routing
 
-**Out-of-combat equivalence:** compare card identity, upgrade level, enchantment identity/amount, and applicable persistent progress: Genetic Algorithm's `IncreasedBlock`, The Scythe's `IncreasedDamage`, Show Off's `IncreasedAim`, Dowsing's `RoomsEntered`, and Guilty's `CombatsSeen`. Omit redundant current-value fields, change history, acquisition metadata, Spoils Map's additional fields and Mad Science's type/rider configuration within the supported scope. Baseline: [persistent card state](#card-state-and-selection).
+**Equivalence.** Compare card identity, upgrade level, enchantment identity and amount, and the following progress per copy.
+
+- Permanent increases to Genetic Algorithm's Block, The Scythe's damage or Show Off's Aim.
+- `?` map points entered for Dowsing or combats completed for Guilty.
+
+Ignore redundant totals, change history, acquisition details, Spoils Map's extra fields and Mad Science's type and rider within the supported scope.
 
 For the out-of-combat operations below, sources share [routing clocks](#routing) by operation and card identity:
 
@@ -524,6 +529,8 @@ For the out-of-combat operations below, sources share [routing clocks](#routing)
 | Permanent removal | Removal, transformation and Amalgamator's combining. |
 
 Sharing the removal scope aligns surviving originals after [input retirement](#out-of-combat-card-lifetime).
+
+Baseline: [persistent card state](#card-state-and-selection).
 
 #### Combat-card routing
 
@@ -1005,7 +1012,7 @@ Each condition tracks both remaining selection attempts and its position in the 
 
 **Vanilla deviation — NoSL 2:** after wrapping, refreshed condition priorities can change each event's chance of appearing. **Frequency:** rare (qualitative judgment).
 
-**Fallback:** if the act has no eligible unvisited event, return `list[(n - 1) % list.Count]` from vanilla's original shuffled act list, where `n` is the 1-based act-local ordinary-event ordinal. Bypass eligibility and visited exclusions for this draw.
+**Fallback.** If no eligible unvisited event remains, the act's *n*th ordinary event uses the *n*th entry in vanilla's original shuffled act list, wrapping at the end. Ignore eligibility and prior visits for this draw.
 
 **Vanilla deviation — NoSL 2:** ordinal indexing changes each event's chance of appearing on fallback, conditioned on prior visits and eligibility. **Frequency:** effectively impossible (qualitative judgment).
 
@@ -1208,7 +1215,7 @@ Use [combat-local sequences](#combat-addresses), partitioned by enemy identity e
 | Summoned opening | Combat-local summoned-rat ordinal in creation order. Consume at its first random intent selection. |
 | After opening, any rat | Combat round + round-local selection ordinal, shared by all rats in vanilla selection order. Advance only when at least two non-Summon moves have positive effective weight. |
 
-Use `CombatState.RoundNumber` at selection: starts at 1 and advances after the enemy turn.
+Use the round at intent selection. Count from 1 and advance after the enemy side finishes its turn.
 
 **Limit:** different selection counts can shift choices within a round.
 
@@ -1784,9 +1791,11 @@ Front bias can affect several later positions, depending on bag composition.
 
 **Deck-selection operations:** upgrade (Smith), enchant (Gnarled Hammer), remove (Empty Cage), transform (Astrolabe, Claws, Wood Carvings), replace multiple cards with one (Amalgamator), store for return (Pael's Tooth), or copy (Dolly's Mirror). Wongos and Reflections downgrade randomly; reward selections acquire new occurrences.
 
-**Persistent card state:** `SerializableCard.Equals` compares identity, upgrade level and enchantment while omitting card-specific saved properties.
+**Persistent card state.** Vanilla compares saved cards by identity, upgrade level and enchantment, ignoring card-specific saved properties.
 
-Genetic Algorithm maintains `CurrentBlock = 1 + IncreasedBlock`; The Scythe maintains `CurrentDamage = 13 + IncreasedDamage`. Show Off's power retains the played copy until the next Shot resolves. A qualifying kill increases `IncreasedAim` on its linked deck card.
+Genetic Algorithm starts at 1 Block, The Scythe at 13 damage and Show Off at 5 Aim. Each stores both the accumulated increase and the resulting total. Show Off's power retains the played copy until the next Shot resolves. A qualifying kill increases Aim on its linked deck card.
+
+While in the deck, Dowsing counts visits to `?` map points and Guilty counts completed combats.
 
 **Tinker Time** grants one configured Mad Science; later copies inherit its type/rider configuration.
 
