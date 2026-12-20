@@ -76,23 +76,6 @@ Policy category and RNG ownership are separate: a reward can use event RNG.
 
 Source policies combine local decisions with applicable global and shared rules and may use mechanisms directly. Exceptions remain explicit in the rules that authorize them.
 
-A source policy may cover:
-
-| Component | Describes |
-|---|---|
-| Intent | Policy-specific priority or tradeoff. |
-| Scope | Covered operations. |
-| Purpose | What the randomness determines. |
-| Generation | How outcomes are produced. |
-| Selection | How eligible candidates are chosen. |
-| Sharing scope | Which operations share randomness. |
-| Addressing | How corresponding opportunities or entries are identified. |
-| State | What information is retained, reset or saved. |
-| Consumption | When opportunities or entries are consumed. |
-| Deviations | Gameplay changes from the baseline. |
-| Rationale | Why these choices were made. |
-| Baseline | Existing mechanics. |
-
 ### Game context
 
 - **Identity:** which card, item, enemy or event it is. For example, Bash and Bash+ share an identity.
@@ -113,7 +96,7 @@ A source policy may cover:
 
 - **RNG:** random number generator.
 - **[Random state](#rng-derivation-and-addressing):** internal information tracking random processes across operations.
-- **Purpose:** what the randomness determines, such as selection, ordering or upgrading.
+- **Purpose** specifies what the randomness determines, such as selection, ordering or upgrading. **Sharing scope** specifies which operations share it.
 - **Roll:** sampling a random number, or the resulting number.
 - **Renewal:** replacement of a clock or Rare threshold with a fresh value.
 - **Pool / sequence:** a pool defines candidate identities; a sequence is an ordered collection of entries, such as random values or item identities. Repeated values or identities are distinct entries.
