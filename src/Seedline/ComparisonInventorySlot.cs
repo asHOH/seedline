@@ -45,6 +45,7 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
     protected static TextureRect Sprite(Texture2D texture, int size) => new()
     {
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
         Texture = texture,
         Size = new(size, size),
         MouseFilter = MouseFilterEnum.Ignore,

@@ -332,6 +332,7 @@ internal sealed partial class RunComparisonScreen
         internal Dictionary<Control, Difference> Marks { get; } = [];
         internal List<(Control Owner, int Side, int Floor)> Floors { get; } = [];
         internal bool ReserveRelicAction { get; init; }
+        internal int SourceSlots { get; init; }
         internal float SubjectWidth { get; init; }
         internal Dictionary<string, float>? RestWidths { get; init; }
         internal Control? RelicActionColumn { get; set; }
@@ -423,6 +424,11 @@ internal sealed partial class RunComparisonScreen
             foreach (var section in column)
             {
                 var first = true;
+                var sourceSlots = sections[section].Select(l =>
+                {
+                    var (x, y) = RoomSources(l, leftFloors, rightFloors);
+                    return x == null && y == null ? 0 : x == null || y == null || x == y ? 1 : 2;
+                }).DefaultIfEmpty().Max();
                 var subjectWidth = section == Section.Events ? EventNameWidth(sections[section]) : 0;
                 var restWidths = section == Section.Campfires ? RestWidths(sections[section]) : null;
                 var visible = sections[section].Where(line => !differencesOnly || line.Difference != Difference.Match);
@@ -433,6 +439,7 @@ internal sealed partial class RunComparisonScreen
                     var target = new DecisionTargets(a, b, line)
                     {
                         ReserveRelicAction = reserveRelicAction,
+                        SourceSlots = sourceSlots,
                         SubjectWidth = subjectWidth,
                         RestWidths = restWidths
                     };
@@ -522,8 +529,13 @@ internal sealed partial class RunComparisonScreen
             {
                 if (floorOwner != null) LeaveRoomDetails(floorOwner, page.Scroll);
                 floorOwner = floor.Owner;
-                if (floorOwner != null && maps.Find(m => m.Side == floor.Side && m.Floor == floor.Floor) is { } node)
-                    QueueRoomDetails(floorOwner, [node.Visit], fromList: true);
+                if (floorOwner != null)
+                {
+                    var visits = active!.Targets.Floors.Where(f => f.Owner == floorOwner)
+                        .Select(f => maps.Find(m => m.Side == f.Side && m.Floor == f.Floor)?.Visit)
+                        .OfType<Visit>().ToArray();
+                    if (visits.Length > 0) QueueRoomDetails(floorOwner, visits, fromList: true);
+                }
             }
             if (tip != null && roomOwner != null) ClearRoomDetails();
             Hover(tip, target);
@@ -858,17 +870,36 @@ internal sealed partial class RunComparisonScreen
             row.MouseFilter = Control.MouseFilterEnum.Ignore;
             row.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
             visits.AddChild(row);
-            DecisionFloor(row, a, line.LeftDetail, leftFloors, true, targets);
-            DecisionFloor(row, b, line.RightDetail, rightFloors, false, targets);
+            var perRun = line.Section is Section.Cards or Section.PotionRewards or Section.PotionUse;
+            DecisionFloor(row, a, line.LeftDetail, leftFloors, true, targets, perRun);
+            DecisionFloor(row, b, line.RightDetail, rightFloors, false, targets, perRun);
             var status = a != null ? line.LeftDetail.Status : line.RightDetail.Status;
             if (line.Section == Section.Cards && status != null) row.AddChild(Text(status, 17, Muted));
         }
         Visit(line.LeftFloor, split ? null : line.RightFloor);
         if (split) Visit(null, line.RightFloor);
+
+        if (targets is not { SourceSlots: > 0 }) return;
+        var (x, y) = RoomSources(line, leftFloors, rightFloors);
+        var sources = Row(4);
+        sources.Name = "DecisionSources";
+        sources.Alignment = BoxContainer.AlignmentMode.Center;
+        sources.CustomMinimumSize = new(targets.SourceSlots == 1 ? RoomSize : 2 * RoomSize + 4, 0);
+        sources.MouseFilter = Control.MouseFilterEnum.Ignore;
+        strip.AddChild(sources);
+        void Add(RoomSource source, bool left, bool right)
+        {
+            var icon = source.Icon();
+            sources.AddChild(icon);
+            if (left) targets.Floors.Add((icon, 0, line.LeftFloor!.Value));
+            if (right) targets.Floors.Add((icon, 1, line.RightFloor!.Value));
+        }
+        if (x != null) Add(x, true, x == y);
+        if (y != null && y != x) Add(y, false, true);
     }
 
     private static void DecisionFloor(Container row, int? floor, DecisionComparison.Detail detail,
-        MapPointHistoryEntry[] floors, bool left, DecisionTargets? targets)
+        MapPointHistoryEntry[] floors, bool left, DecisionTargets? targets, bool withIcon = true)
     {
         var number = Text(floor?.ToString() ?? "", 20, left ? Gold : Blue);
         number.Name = left ? "DecisionFloorLeft" : "DecisionFloorRight";
@@ -878,8 +909,12 @@ internal sealed partial class RunComparisonScreen
         var visit = Row(row.GetThemeConstant("separation"));
         visit.MouseFilter = Control.MouseFilterEnum.Ignore;
         visit.AddChild(number);
-        var point = floor is int n ? floors.ElementAtOrDefault(n - 1) : null;
-        visit.AddChild(DecisionRoomIcon(point, detail.Room));
+        if (withIcon)
+        {
+            var point = floor is int n ? floors.ElementAtOrDefault(n - 1) : null;
+            visit.AddChild(Source(point, detail.Room)?.Icon() ??
+                new Control { CustomMinimumSize = new(RoomSize, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
+        }
         row.AddChild(visit);
         if (floor is int value) targets?.Floors.Add((visit, left ? 0 : 1, value));
     }
@@ -933,7 +968,11 @@ internal sealed partial class RunComparisonScreen
                 content.AddChild(DecisionPart(part, onLeft, targets, picked ? color : Neutral,
                     onLeft ? line.LeftFloor : line.RightFloor, fontSize: sequence ? 18 : 20));
             if (!picked) content.Modulate = new Color(1, 1, 1, .65f);
-            return DecisionChoiceFrame(content, picked ? color : null, $"DecisionChoice{optionIndex++}", sequence ? 3 : ChoicePadding);
+            // A lone icon needs the same inset on all sides, selected or not.
+            var iconOnly = parts is [{ Item: { } item, Prefix: null, Suffix: null }] &&
+                !((string)item["id"]!).StartsWith("CARD.", StringComparison.Ordinal);
+            return DecisionChoiceFrame(content, picked ? color : null, $"DecisionChoice{optionIndex++}",
+                iconOnly ? 2 : sequence ? 3 : ChoicePadding);
         }
 
         IEnumerable<Control> Options(DecisionComparison.MenuSlot[] slots, bool stack)
@@ -1404,30 +1443,47 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private static Control DecisionRoomIcon(MapPointHistoryEntry? point, int roomIndex)
+    private const int RoomSize = 26;
+    private sealed record RoomSource(string Path, string Title)
     {
-        if (point?.Rooms.ElementAtOrDefault(roomIndex) is { } room)
+        internal TextureRect Icon()
         {
-            // Keep the route's ? variant for a resolved node. Later rooms are reached inside it.
-            var type = roomIndex == 0 ? point.MapPointType : room.RoomType switch
-            {
-                RoomType.Monster => MapPointType.Monster,
-                RoomType.Elite => MapPointType.Elite,
-                RoomType.Treasure => MapPointType.Treasure,
-                _ => point.MapPointType
-            };
-            var special = type is MapPointType.Ancient or MapPointType.Boss;
-            if (ImageHelper.GetRoomIconPath(type, room.RoomType, special ? room.ModelId : null) is { } path)
-            {
-                var title = type == MapPointType.Ancient && room.ModelId != null
-                    ? SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText() : Comparison(room.RoomType.ToString());
-                var icon = RoomIcon(GD.Load<Texture2D>(path), title, 26);
-                icon.Name = "DecisionRoom";
-                icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-                icon.MouseFilter = Control.MouseFilterEnum.Ignore;
-                return icon;
-            }
+            var icon = RoomIcon(GD.Load<Texture2D>(Path), Title, RoomSize);
+            icon.Name = "DecisionRoom";
+            icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            icon.MouseFilter = Control.MouseFilterEnum.Ignore;
+            return icon;
         }
-        return new Control { CustomMinimumSize = new(26, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+    }
+
+    private static RoomSource? Source(MapPointHistoryEntry? point, int roomIndex)
+    {
+        if (point?.Rooms.ElementAtOrDefault(roomIndex) is not { } room) return null;
+        // Keep the route's ? variant for a resolved node. Later rooms are reached inside it.
+        var type = roomIndex == 0 ? point.MapPointType : room.RoomType switch
+        {
+            RoomType.Monster => MapPointType.Monster,
+            RoomType.Elite => MapPointType.Elite,
+            RoomType.Treasure => MapPointType.Treasure,
+            _ => point.MapPointType
+        };
+        var special = type is MapPointType.Ancient or MapPointType.Boss;
+        if (ImageHelper.GetRoomIconPath(type, room.RoomType, special ? room.ModelId : null) is not { } path) return null;
+        var title = type == MapPointType.Ancient && room.ModelId != null
+            ? SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText() : Comparison(room.RoomType.ToString());
+        return new(path, title);
+    }
+
+    // The heading supplies the ordinary room type. A ? shop or Fake Merchant still
+    // needs its source, as does the specific Ancient or a reward from a mixed section.
+    private static (RoomSource? Left, RoomSource? Right) RoomSources(DecisionComparison.Line line,
+        MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors)
+    {
+        if (line.Section is not (Section.Ancients or Section.Shops or Section.Relics or Section.Rewards)) return default;
+        var a = line.LeftFloor is int left ? leftFloors.ElementAtOrDefault(left - 1) : null;
+        var b = line.RightFloor is int right ? rightFloors.ElementAtOrDefault(right - 1) : null;
+        static bool Ordinary(MapPointHistoryEntry? point) => point == null || point.MapPointType == MapPointType.Shop;
+        if (line.Section == Section.Shops && Ordinary(a) && Ordinary(b)) return default;
+        return (Source(a, line.LeftDetail.Room), Source(b, line.RightDetail.Room));
     }
 }
