@@ -657,7 +657,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 }
             }
             yield return new Observation(Section.Campfires, $"{key}/{i}", visit.Floor, picks.ToArray(), Unknown: unknown)
-                { Rest = action == "HEAL" ? RestHealing(run, visit, actions) : null };
+            { Rest = action == "HEAL" ? RestHealing(run, visit, actions) : null };
         }
     }
 
@@ -812,6 +812,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
         return new(Section.Shops, visit.Source, visit.Floor, receipt.ToArray(), stock.ToArray(),
             Unknown: shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed"))
-            { Discounts = discounts?.Select(Label).ToArray() };
+        { Discounts = discounts?.Select(Label).ToArray() };
     }
 }

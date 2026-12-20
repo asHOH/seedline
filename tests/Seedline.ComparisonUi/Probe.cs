@@ -3079,7 +3079,7 @@ public static partial class Probe
             await Delay(.4);
             var choiceTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             Check(choiceTip.GetNode<Label>("%Title").Text == NoticeText.Comparison("Choice") &&
-                choiceTip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("The runs chose different actions or items.")),
+                choiceTip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("Decisions or results differ.")),
                 "the band symbol explains the pickup choice rather than the timing difference");
             await InspectFloor(shifted, 0, 19);
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_1_1", "dfb35c", ("Map1_0_13", "67c7d8"));
@@ -3320,6 +3320,13 @@ public static partial class Probe
             await Delay(.2);
             await InspectFloor(shared, 0, 16);
             await InspectFloor(shared, 1, 16);
+            var sameRest = PageRows("Rooms").Single(r => Is(r, "Match") && Values(r) is ["9", _, "9", _]);
+            Move(Mark(sameRest)!.GetGlobalRect().GetCenter());
+            await Screenshot("decisions-symbol-match");
+            var matchTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+            Check(matchTip.GetNode<Label>("%Title").Text == NoticeText.Comparison("Match") &&
+                matchTip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("Decisions and results match.")),
+                "a matching Rest explains the decision and result together");
             Move(Mark(shared)!.GetGlobalRect().GetCenter());
             await Screenshot("decisions-symbol");
             var originalTip = Tips().Single();
@@ -3329,7 +3336,7 @@ public static partial class Probe
                 (Math.Abs(tip.GetGlobalRect().End.X - symbol.Position.X) < 20 ||
                     Math.Abs(tip.GlobalPosition.X - symbol.End.X) < 20) &&
                 tip.GetNode<Label>("%Title").Text == NoticeText.Comparison("Choice") &&
-                tip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("The runs chose different actions or items.")),
+                tip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("Decisions or results differ.")),
                 "the localized native tip explains the symbol without covering either choice");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_15", "ffffff");
             Click(Mark(shared)!.GetGlobalRect().GetCenter(), MouseButton.WheelDown);

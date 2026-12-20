@@ -98,8 +98,8 @@ Hover a symbol at the right edge for its meaning.
 
 | Symbol | What it means |
 |---|---|
-| ✓ Match | The recorded choices match. A different result can appear separately. |
-| × Choice | The runs chose different actions or items. |
+| ✓ Match | Decisions and results on this row match. Independent rewards can differ. |
+| × Choice | The decisions differ with no shared pick. The results can still match. |
 | ≈ Partial | They share part of a decision, such as Smith on different cards or some of the same purchases. A partial shop receipt lists only the differences. |
 | Overlapping squares · Offer | The options, prices or rewards differed. Card rows stack the changed options. Other choices can show additional changed options on a smaller **Offered** line. A pick from a different menu isn’t a separate disagreement. |
 | Split arrow · Result | The result differed, even if the decision matched. |
