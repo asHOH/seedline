@@ -1070,6 +1070,78 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void RestMenusUseEntryButtonsWithoutChangingTheDecision()
+    {
+        var plain = Fire(6, "HEAL");
+        var midas = Fire(6, "HEAL");
+        midas["modifiers"] = new JsonArray(new JsonObject { ["id"] = "MODIFIER.MIDAS" });
+        var noSmith = Assert.Single(Compare(midas, midas.DeepClone().AsObject()));
+        Assert.Equal("rest/HEAL", Assert.Single(noSmith.LeftDetail.Menus![0]).Key);
+
+        JsonObject WithCounters(int lifts, int swoops)
+        {
+            var run = Fire(6, "HEAL");
+            var deck = JsonNode.Parse("""
+                [{"id":"CARD.BYRDONIS_EGG"},{"id":"CARD.BASH","enchantment":{"id":"ENCHANTMENT.CLONE"}},
+                 {"id":"CARD.BASH","enchantment":{"id":"ENCHANTMENT.CLONE"}}]
+                """)!.AsArray();
+            var relics = JsonNode.Parse($$$"""
+                [{"id":"RELIC.GIRYA","props":{"ints":[{"name":"TimesLifted","value":{{{lifts}}}}]}},
+                 {"id":"RELIC.BYRDPIP","props":{"ints":[{"name":"SwoopsPlayed","value":{{{swoops}}}}]}},
+                 {"id":"RELIC.SHOVEL"},{"id":"RELIC.MEAT_CLEAVER"},{"id":"RELIC.PUMPKIN_CANDLE"},{"id":"RELIC.WUPPY"}]
+                """)!.AsArray();
+            new CheckpointInventories(run["seedline_comparison"]!.AsObject()).Record(6, "entry",
+                deck.Select(c => c!.DeepClone().AsObject()), relics.Select(r => r!.DeepClone().AsObject()), new());
+            return run;
+        }
+
+        var match = Assert.Single(Compare(WithCounters(2, 5), plain));
+        Assert.Equal(Difference.Match, match.Difference);
+        Assert.Equal(["rest/HEAL", "rest/SMITH"], match.RightDetail.Menus![0].Select(o => o.Key));
+        Assert.Equal(["rest/HEAL", "rest/SMITH", "rest/HATCH", "rest/CLONE", "rest/LIFT", "rest/DIG", "rest/COOK",
+            "rest/KINDLE", "rest/RESTORE"], match.LeftDetail.Menus![0].Select(o => o.Key));
+        Assert.Equal("rest/HEAL", Picked(match.LeftDetail).Key);
+        var later = Assert.Single(Compare(WithCounters(3, 6), plain)).LeftDetail.Menus![0];
+        Assert.DoesNotContain(later, o => o.Key == "rest/LIFT");
+        Assert.Contains(later, o => o.Key == "rest/EVOLVE" && !o.Picked);
+    }
+
+    [Fact]
+    public void MeltedRelicsStayInHistoryWithoutAddingButtonsBonusesOrDiscounts()
+    {
+        static void Melt(JsonObject run)
+        {
+            foreach (var relic in run["seedline_comparison"]!["inventories"]!["states"]!.AsArray())
+                relic!["props"] = JsonNode.Parse("""{"bools":[{"name":"IsWax","value":true},{"name":"IsMelted","value":true}]}""");
+        }
+        var wax = Fire(6, "HEAL", 35);
+        var plain = Fire(6, "HEAL", 24);
+        foreach (var run in new[] { wax, plain }) run["map_point_history"]![0]![5]!["player_stats"]![0]!["max_hp"] = 80;
+        EntryRelics(wax, 6, "RELIC.SHOVEL", "RELIC.REGAL_PILLOW");
+        EntryRelics(plain, 6);
+        Melt(wax);
+        var row = Assert.Single(Compare(wax, plain));
+        Assert.Equal(Difference.Match, row.Difference);
+        Assert.DoesNotContain(row.LeftDetail.Menus![0], o => o.Key == "rest/DIG");
+
+        var shop = ShopRun(77, "RELIC.THE_COURIER");
+        Melt(shop);
+        Assert.Empty(Differences(shop, ShopRun(77)));
+    }
+
+    [Fact]
+    public void ASecondRestActionConfirmsAnEarlierButtonAndConsumesTheFirst()
+    {
+        var run = Fire(6, "HEAL");
+        run["map_point_history"]![0]![5]!["player_stats"]![0]!["rest_site_choices"] = new JsonArray("HEAL", "DIG");
+        var rows = Compare(run, run.DeepClone().AsObject()).Where(r => r.Section == Section.Campfires).ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(["rest/HEAL", "rest/SMITH", "rest/DIG"], rows[0].LeftDetail.Menus![0].Select(o => o.Key));
+        Assert.Equal(["rest/SMITH", "rest/DIG"], rows[1].LeftDetail.Menus![0].Select(o => o.Key));
+        Assert.Equal("rest/DIG", Picked(rows[1].LeftDetail).Key);
+    }
+
+    [Fact]
     public void RestComparesEffectiveBonusesInsteadOfFloorTotals()
     {
         var runs = Runs("natural-drift");

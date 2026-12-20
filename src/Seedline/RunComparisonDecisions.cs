@@ -334,7 +334,6 @@ internal sealed partial class RunComparisonScreen
         internal bool ReserveRelicAction { get; init; }
         internal int SourceSlots { get; init; }
         internal float SubjectWidth { get; init; }
-        internal Dictionary<string, float>? RestWidths { get; init; }
         internal Control? RelicActionColumn { get; set; }
         internal Label? RerollLabel { get; set; }
         internal List<DropBand> DropBands { get; } = [];
@@ -389,22 +388,6 @@ internal sealed partial class RunComparisonScreen
         return Math.Min(Mathf.Ceil(width) + 2, 156);
     }
 
-    private static Dictionary<string, float> RestWidths(IEnumerable<DecisionComparison.Line> lines)
-    {
-        var actions = lines.SelectMany(l => new[] { l.LeftDetail.Menus, l.RightDetail.Menus })
-            .Where(m => m != null).Select(m => m![0][0]).DistinctBy(o => o.Key).ToArray();
-        var widths = new Dictionary<string, float>();
-        foreach (var id in new[] { "rest/HEAL", "rest/SMITH" })
-        {
-            if (actions.FirstOrDefault(o => o.Key == id) is not { } action) continue;
-            var label = Text(action.Parts[0].Text, 20, Neutral);
-            // Leave room for label shaping and the rounded outline.
-            widths[id] = Mathf.Ceil(label.GetThemeFont("font").GetStringSize(label.Text, fontSize: 20).X) + 2 * ChoicePadding + 2;
-            label.Free();
-        }
-        return widths;
-    }
-
     private Control DecisionRows(DecisionPage page, ILookup<Section, DecisionComparison.Line> sections, SavedRun a, SavedRun b)
     {
         var content = Row(32);
@@ -430,7 +413,6 @@ internal sealed partial class RunComparisonScreen
                     return x == null && y == null ? 0 : x == null || y == null || x == y ? 1 : 2;
                 }).DefaultIfEmpty().Max();
                 var subjectWidth = section == Section.Events ? EventNameWidth(sections[section]) : 0;
-                var restWidths = section == Section.Campfires ? RestWidths(sections[section]) : null;
                 var visible = sections[section].Where(line => !differencesOnly || line.Difference != Difference.Match);
                 foreach (var line in section == Section.Events ? DecisionComparison.EventRows(visible) : visible)
                 {
@@ -440,8 +422,7 @@ internal sealed partial class RunComparisonScreen
                     {
                         ReserveRelicAction = reserveRelicAction,
                         SourceSlots = sourceSlots,
-                        SubjectWidth = subjectWidth,
-                        RestWidths = restWidths
+                        SubjectWidth = subjectWidth
                     };
                     var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target);
                     lane.AddChild(row);
@@ -928,8 +909,7 @@ internal sealed partial class RunComparisonScreen
         var right = b.Menus ?? [];
         var steps = Enumerable.Range(0, Math.Max(left.Length, right.Length))
             .Select(i => DecisionComparison.MenuSlots(left.ElementAtOrDefault(i) ?? [], right.ElementAtOrDefault(i) ?? [])).ToArray();
-        // Rest histories identify the actions taken, not which other buttons were available.
-        var split = line.Section != Section.Campfires && left.Length > 0 && right.Length > 0 &&
+        var split = left.Length > 0 && right.Length > 0 &&
             steps.Any(step => step.Any(slot => !slot.Shared));
         DecisionVisits(cells, line, leftFloors, rightFloors, targets, split);
         if ((a.Subject ?? b.Subject) is { } subject)
@@ -1007,48 +987,23 @@ internal sealed partial class RunComparisonScreen
             }
         }
 
-        if (targets?.RestWidths is { } widths)
+        for (int i = 0; i < steps.Length; i++)
         {
-            // Reserve only observed button positions. An empty slot is not an unchosen option.
-            var first = a.Menus?[0][0];
-            var second = b.Menus?[0][0];
-            foreach (var (key, width) in widths)
+            var options = Options(steps[i], split).ToArray();
+            if (!sequence || options.Length == 0)
             {
-                var slot = Row(0);
-                slot.MouseFilter = Control.MouseFilterEnum.Ignore;
-                slot.CustomMinimumSize = new(width, 0);
-                var onLeft = first?.Key == key;
-                var onRight = second?.Key == key;
-                if (onLeft || onRight)
-                {
-                    slot.AddChild(Choice((onLeft ? first : second)!.Parts, onLeft, onRight, onLeft));
-                    if (onLeft) first = null;
-                    if (onRight) second = null;
-                }
-                Add(slot);
+                foreach (var option in options) Add(option);
+                continue;
             }
-            foreach (var action in Options([new(first, second)], false)) Add(action);
-        }
-        else
-        {
-            for (int i = 0; i < steps.Length; i++)
-            {
-                var options = Options(steps[i], split).ToArray();
-                if (!sequence || options.Length == 0)
-                {
-                    foreach (var option in options) Add(option);
-                    continue;
-                }
-                // Keep short prompts together and attach the slash to the following option
-                // even when a longer menu must wrap within the step.
-                var group = Row(2);
-                group.MouseFilter = Control.MouseFilterEnum.Ignore;
-                if (i > 0) group.AddChild(Text("/", 18, Muted));
-                var count = options.Sum(o => o.GetCombinedMinimumSize().X) <= 420 ? options.Length : 1;
-                foreach (var option in options.Take(count)) group.AddChild(option);
-                Add(group);
-                foreach (var option in options.Skip(count)) Add(option);
-            }
+            // Keep short prompts together and attach the slash to the following option
+            // even when a longer menu must wrap within the step.
+            var group = Row(2);
+            group.MouseFilter = Control.MouseFilterEnum.Ignore;
+            if (i > 0) group.AddChild(Text("/", 18, Muted));
+            var count = options.Sum(o => o.GetCombinedMinimumSize().X) <= 420 ? options.Length : 1;
+            foreach (var option in options.Take(count)) group.AddChild(option);
+            Add(group);
+            foreach (var option in options.Skip(count)) Add(option);
         }
         foreach (var target in Options(DecisionComparison.TargetSlots(line), false)) Add(target);
 

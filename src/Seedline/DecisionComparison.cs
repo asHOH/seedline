@@ -90,6 +90,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal bool HasCardRelic { get; init; }
         internal Value[]? Discounts { get; init; }
         internal RestEffect? Rest { get; init; }
+        // Reconstructed buttons are display context, not recorded offers to compare.
+        internal MenuOption[]? RestMenu { get; init; }
         internal string? ClaimStatus { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
@@ -108,7 +110,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal int HopperRoom { get; } = Rooms.ToList().FindIndex(r => (r?["monster_ids"] as JsonArray)?
             .Any(id => (string?)id == "MONSTER.THIEVING_HOPPER") == true);
     }
-    private sealed record History(Visit[] Visits, JsonObject? Records, bool NightTerrors)
+    private sealed record History(Visit[] Visits, JsonObject? Records, bool NightTerrors, bool Midas)
     {
         internal bool Complete => (bool?)Records?["complete"] == true && Records["offers"] is JsonArray;
         internal Dictionary<int, CheckpointInventory> Entries { get; } = CheckpointInventories.Entries(Records);
@@ -153,8 +155,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 }
                 act++;
             }
-            return new(visits.ToArray(), records, (history["modifiers"] as JsonArray ?? [])
-                .Any(m => (string?)m?["id"] == "MODIFIER.NIGHT_TERRORS"));
+            bool Modifier(string id) => (history["modifiers"] as JsonArray ?? []).Any(m => (string?)m?["id"] == id);
+            return new(visits.ToArray(), records, Modifier("MODIFIER.NIGHT_TERRORS"), Modifier("MODIFIER.MIDAS"));
         }
     }
 
@@ -389,8 +391,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             return new(row.Room, Potions: [new(row.Subject, text, PotionParts(shown ?? row.Actions))]);
         }
         if (IsEvent(row.Section) && row.Menu != null) return EventDetails(row, changedOutcomes);
-        if (row.Section == Section.Campfires && row.Picks is [var action, ..])
-            return new(row.Room, Menus: [[new(action.Id, true, [action.Inline])]],
+        if (row.RestMenu != null)
+            return new(row.Room, Menus: [row.RestMenu],
                 Parts: row.Picks is [_, { Faces: not null } target] ? [target.Inline] : null,
                 Status: row.Unknown ? name("Unknown") : null, Outcomes: shown == null ? null : InlineParts(shown[1..]));
         if (IsReward(row.Section) && !row.ResultOnly && row.Menu is [var prize] && row.Picks is [var claim])
@@ -675,11 +677,15 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         return details.ToArray();
     }
 
+    // RunState.IterateHookListeners skips melted wax relics still present in the inventory.
+    private static bool ActiveRelic(JsonObject relic) =>
+        (relic["props"]?["bools"] as JsonArray)?.Any(p => (string?)p?["name"] == "IsMelted" && (bool?)p?["value"] == true) != true;
+
     private static RestEffect? RestHealing(History run, Visit visit, JsonArray actions)
     {
         var stats = visit.Stats;
         if (run.Entries.GetValueOrDefault(visit.Floor) is not { } entry) return null;
-        bool Held(string id) => entry.Relics.Any(r => (string?)r["id"] == id);
+        bool Held(string id) => entry.Relics.Any(r => (string?)r["id"] == id && ActiveRelic(r));
         var gained = (int?)stats["max_hp_gained"] ?? 0;
         var humidifier = gained > 0 && Held("RELIC.STONE_HUMIDIFIER");
         var dig = actions.Any(a => (string?)a == "DIG");
@@ -701,10 +707,49 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         return new(rest, pillow && rest - gained > (max - gained) * 3 / 10, humidifier);
     }
 
+    // RestSiteOption.Generate builds a single menu on entry. A second
+    // action uses the remaining buttons, even if the first changed the inventory.
+    private static IEnumerable<string> RestButtons(History run, int floor)
+    {
+        yield return "HEAL";
+        if (!run.Midas) yield return "SMITH";
+        if (!run.Entries.TryGetValue(floor, out var entry)) yield break;
+
+        foreach (var card in entry.Deck)
+        {
+            if ((string?)card["id"] == "CARD.BYRDONIS_EGG") yield return "HATCH";
+            if ((string?)card["enchantment"]?["id"] == "ENCHANTMENT.CLONE") yield return "CLONE";
+        }
+        foreach (var relic in entry.Relics.Where(ActiveRelic))
+        {
+            int Counter(string key) => (int?)(relic["props"]?["ints"] as JsonArray)?
+                .FirstOrDefault(p => (string?)p?["name"] == key)?["value"] ?? 0;
+            var button = (string?)relic["id"] switch
+            {
+                "RELIC.SHOVEL" => "DIG",
+                "RELIC.MEAT_CLEAVER" => "COOK",
+                "RELIC.PUMPKIN_CANDLE" => "KINDLE",
+                "RELIC.WUPPY" => "RESTORE",
+                "RELIC.GIRYA" when Counter("TimesLifted") < 3 => "LIFT",
+                "RELIC.BYRDPIP" when Counter("SwoopsPlayed") >= 6 => "EVOLVE",
+                _ => null
+            };
+            if (button != null) yield return button;
+        }
+    }
+
     private IEnumerable<Observation> RestActions(History run, Visit visit, string key)
     {
         var actions = visit.Stats["rest_site_choices"] as JsonArray ?? [];
-        if (actions.Count == 0) yield return new(Section.Campfires, key + "/0", visit.Floor, [], Unknown: true);
+        // A later recorded pick is also evidence of its button in an older history.
+        var buttons = RestButtons(run, visit.Floor).Union(actions.Select(a => (string)a!)).ToList();
+        MenuOption[] Menu(string? picked) => buttons.Select(id =>
+        {
+            var option = Label("rest/" + id);
+            return new MenuOption(option.Id, picked == id, [option.Inline]);
+        }).ToArray();
+        if (actions.Count == 0)
+            yield return new Observation(Section.Campfires, key + "/0", visit.Floor, [], Unknown: true) { RestMenu = Menu(null) };
         for (var i = 0; i < actions.Count; i++)
         {
             var action = (string)actions[i]!;
@@ -727,7 +772,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 }
             }
             yield return new Observation(Section.Campfires, $"{key}/{i}", visit.Floor, picks.ToArray(), Unknown: unknown)
-            { Rest = action == "HEAL" ? RestHealing(run, visit, actions) : null };
+            {
+                RestMenu = Menu(action),
+                Rest = action == "HEAL" ? RestHealing(run, visit, actions) : null
+            };
+            buttons.Remove(action);
         }
     }
 
@@ -846,7 +895,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // Only a regular merchant applies discounts. Buying Membership Card changes
         // later payments and restocks, never the terms of the initial offer.
         const string membership = "RELIC.MEMBERSHIP_CARD", courier = "RELIC.THE_COURIER";
-        var discounts = visit.Type == "shop" ? entry?.Relics.Select(r => (string)r["id"]!)
+        var discounts = visit.Type == "shop" ? entry?.Relics.Where(ActiveRelic).Select(r => (string)r["id"]!)
             .Where(id => id is membership or courier).ToArray() : null;
         decimal? factor = discounts == null ? null :
             (discounts.Contains(membership) ? .5m : 1m) * (discounts.Contains(courier) ? .8m : 1m);

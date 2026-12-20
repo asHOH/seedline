@@ -3384,14 +3384,17 @@ public static partial class Probe
             Check(seenPotions.SetEquals(SaveManager.Instance.Progress.DiscoveredPotions) &&
                 seenRelics.SetEquals(SaveManager.Instance.Progress.DiscoveredRelics), "item previews leave both discovery lists unchanged");
             await SwitchTo("Rooms");
-            var extra = rows.Single(r => Values(r) is ["6", "", _, _] && Choices(r).Length == 2 && Is(r, "Extra"));
+            var restName = RunComparisonScreen.DecisionName("rest/HEAL");
+            var smithName = RunComparisonScreen.DecisionName("rest/SMITH");
+            var extra = rows.Single(r => Values(r) is ["6", "", ..] && Values(r).Contains(smithName) && Is(r, "Extra"));
             list.ScrollVertical += Mathf.RoundToInt(extra.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
             await Delay(.2);
             var smith = (Label)extra.FindChild("DecisionCardName", true, false)!;
             Move(smith.GetGlobalRect().GetCenter());
             await Delay(.3);
-            Check(Choices(extra).All(c => Outlined(c, leftPick)) && Preview().Model?.Title == smith.Text,
-                "the selected Smith target has the left outline and previews its named card");
+            Check(Framed(extra, restName, null) && Framed(extra, smithName, leftPick) &&
+                Outlined(Choices(extra)[^1], leftPick) && Preview().Model?.Title == smith.Text,
+                "an unpaired Smith dims Rest and previews the selected target beside the outlined action");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_5", "dfb35c");
             var shared = rows.Single(r => Values(r) is ["16", "16", _, _, _] && Is(r, "Choice"));
             Hover("SharedMap_0_15");
@@ -3406,7 +3409,8 @@ public static partial class Probe
             await Delay(.2);
             await InspectFloor(shared, 0, 16);
             await InspectFloor(shared, 1, 16);
-            var sameRest = PageRows("Rooms").Single(r => Is(r, "Match") && Values(r) is ["9", "9", _] && Choices(r) is [var rest] && Outlined(rest, Colors.White));
+            var sameRest = PageRows("Rooms").Single(r => Is(r, "Match") && Values(r) is ["9", "9", ..] &&
+                Framed(r, restName, Colors.White) && Framed(r, smithName, null));
             Move(Mark(sameRest)!.GetGlobalRect().GetCenter());
             await Screenshot("decisions-symbol-match");
             var matchTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
@@ -3532,6 +3536,7 @@ public static partial class Probe
                 }
                 var heal = rests.Single(r => Values(r)[0] == "16");
                 Check(Is(heal, "Result") && Values(heal).Count(v => v == pillow) == 1 &&
+                    Framed(heal, RunComparisonScreen.DecisionName("rest/SMITH"), null) &&
                     rests.Any(r => Values(r)[0] == "43" && Is(r, "Match")) == !filtered,
                     "only one effective Pillow appears on floor 16 while different healing with two Pillows matches on floor 43");
                 var eventRows = lane.GetChildren().OfType<PanelContainer>().Where(r => r.GetIndex() > events.GetIndex() &&
