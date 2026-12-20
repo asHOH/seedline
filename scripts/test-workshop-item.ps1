@@ -55,7 +55,7 @@ using System;
 using System.Collections.Generic;
 namespace Steamworks {
     public enum ESteamAPIInitResult { k_ESteamAPIInitResult_OK }
-    public enum EResult { k_EResultOK = 1, k_EResultFail = 2 }
+    public enum EResult { k_EResultOK = 1, k_EResultFail = 2, k_EResultTimeout = 16 }
     public enum EItemPreviewType { k_EItemPreviewType_Image = 0 }
     public struct AppId_t {
         public uint m_AppId;
@@ -132,6 +132,7 @@ namespace Steamworks {
         public static readonly List<string> ExistingPreviews = new List<string>();
         public static string InstalledFolder;
         public static bool RejectCover;
+        public static EResult QueryResult = EResult.k_EResultOK, SubmitResult = EResult.k_EResultOK;
         public static ulong NextCallKind; // 1 = query, 2 = submit
         public static UGCQueryHandle_t CreateQueryUGCDetailsRequest(PublishedFileId_t[] ids, uint count) {
             SteamAPI.Calls.Add($"query-create:{ids[0].m_PublishedFileId}:{count}");
@@ -203,9 +204,9 @@ namespace Steamworks {
         public static CallResult<T> Create(Action<T, bool> callback) => new CallResult<T> { callback = callback };
         public void Set(SteamAPICall_t call, object unused) {
             if (typeof(T) == typeof(SteamUGCQueryCompleted_t)) {
-                callback((T)(object)new SteamUGCQueryCompleted_t { m_eResult = EResult.k_EResultOK, m_unNumResultsReturned = 1 }, false);
+                callback((T)(object)new SteamUGCQueryCompleted_t { m_eResult = SteamUGC.QueryResult, m_unNumResultsReturned = 1 }, false);
             } else {
-                callback((T)(object)new SubmitItemUpdateResult_t { m_eResult = EResult.k_EResultOK }, false);
+                callback((T)(object)new SubmitItemUpdateResult_t { m_eResult = SteamUGC.SubmitResult }, false);
             }
         }
         public void Dispose() { SteamAPI.Calls.Add("dispose"); }
@@ -222,16 +223,17 @@ namespace Steamworks {
 }
 '@
 
-    function Invoke-Checked([string]$ScriptName, [hashtable]$Params, [string]$ExpectedError) {
+    function Invoke-Checked([string]$ScriptName, [hashtable]$Params, [string]$ExpectedError, [string]$ExpectedOutput) {
         [Steamworks.SteamAPI]::Calls.Clear()
         $previousAppId = $env:SteamAppId
         $failure = $null
-        try { & "$fixture/scripts/$ScriptName" @Params | Out-Null }
+        try { $output = & "$fixture/scripts/$ScriptName" @Params }
         catch { $failure = $_.Exception.Message }
         if ($env:SteamAppId -cne $previousAppId) { throw "$ScriptName did not restore SteamAppId." }
         if ($ExpectedError) {
             if ($failure -notlike $ExpectedError) { throw "Expected '$ExpectedError', got '$failure'." }
         } elseif ($failure) { throw $failure }
+        if ($ExpectedOutput -and ($output -join "`n") -notlike $ExpectedOutput) { throw "Expected '$ExpectedOutput', got '$output'." }
     }
 
     # 1. Requires at least one action flag (before Steam init).
@@ -241,7 +243,7 @@ namespace Steamworks {
     # 2. Combined Cover + Tags + Gallery uploads only missing gallery image.
     [Steamworks.SteamUGC]::ExistingPreviews.Clear()
     [Steamworks.SteamUGC]::ExistingPreviews.Add('01-existing.png')
-    Invoke-Checked 'update-workshop-item.ps1' @{ GameDir = "$fixture/game"; Cover = $true; Tags = $true; Gallery = $true }
+    Invoke-Checked 'update-workshop-item.ps1' @{ GameDir = "$fixture/game"; Cover = $true; Tags = $true; Gallery = $true } -ExpectedOutput '*Submitted changes*'
     $expected = @(
         'init', 'query-create:1234567890:1', 'query-previews:True', 'query-send', 'dispose', 'query-release',
         'start:2868840:1234567890', 'cover:image.png', 'tags:QoL,Utility', 'gallery-add:02-new.jpg', 'submit', 'dispose', 'shutdown'
@@ -260,6 +262,16 @@ namespace Steamworks {
     Invoke-Checked 'update-workshop-item.ps1' @{ GameDir = "$fixture/game"; Cover = $true } 'Steam rejected the cover image.'
     [Steamworks.SteamUGC]::RejectCover = $false
     if ([Steamworks.SteamAPI]::Calls[-1] -ne 'shutdown') { throw 'Steam was not shut down on cover failure.' }
+
+    # A failed preview lookup precedes submission. A timed-out write may already have been accepted.
+    [Steamworks.SteamUGC]::QueryResult = 'k_EResultTimeout'
+    Invoke-Checked 'update-workshop-item.ps1' @{ GameDir = "$fixture/game"; Gallery = $true } 'Steam query*timeout*'
+    if ([Steamworks.SteamAPI]::Calls.Contains('submit')) { throw 'Submitted after a failed preview lookup.' }
+    [Steamworks.SteamUGC]::QueryResult = 'k_EResultOK'
+    [Steamworks.SteamUGC]::SubmitResult = 'k_EResultTimeout'
+    Invoke-Checked 'update-workshop-item.ps1' @{ GameDir = "$fixture/game"; Cover = $true } 'Workshop metadata submission unconfirmed*timeout*'
+    if (@([Steamworks.SteamAPI]::Calls -eq 'submit').Count -ne 1) { throw 'Expected one metadata submission.' }
+    [Steamworks.SteamUGC]::SubmitResult = 'k_EResultOK'
 
     # 5. Verify downloaded Workshop files match release archive.
     [Steamworks.SteamUGC]::InstalledFolder = "$fixture/installed"
@@ -297,6 +309,7 @@ if ($mode -eq 'early') {
     Write-Output 'Late warning from uploader'
 }
 if ($mode -eq 'success') { exit 0 }
+if ($mode -eq 'simultaneous') { Write-Output 'Status: k_EItemUpdateStatusCommittingChanges'; exit 0 }
 if ($mode -eq 'fail') { Write-Output 'k_EResultFail'; exit 1 }
 Write-Output 'k_EResultTimeout'
 exit 1
@@ -343,7 +356,7 @@ exit 1
     }
     $response = Invoke-RestMethod
 '@) | Set-Content "$fixture/scripts/get-workshop-manifest.ps1"
-    function Test-Upload([string]$Mode, [string]$ExpectedError, [int]$Stale = 1, [switch]$Offline) {
+    function Test-Upload([string]$Mode, [string]$ExpectedError, [int]$Stale = 1, [switch]$Offline, [string]$ExpectedOutput) {
         $Mode | Set-Content "$fixture/mode"
         $polls = [hashtable]::Synchronized(@{
             count = 0; notes = 0; downloads = 0; mode = $Mode; stale = $Stale; offline = $Offline; late = $Mode -eq 'late-publication'
@@ -352,7 +365,7 @@ exit 1
         $update.RecoverySeconds = if ($ExpectedError) { 1 } else { 8 }
         $attempts = @(Get-Content "$fixture/attempts").Count
         $global:LASTEXITCODE = 42
-        Invoke-Checked 'upload-workshop-update.ps1' $update $ExpectedError
+        Invoke-Checked 'upload-workshop-update.ps1' $update $ExpectedError $ExpectedOutput
         if (!$ExpectedError -and $LASTEXITCODE) { throw "Stale success exit code: $LASTEXITCODE" }
         if (@(Get-Content "$fixture/attempts").Count -ne $attempts + 1) { throw 'Expected exactly one submission.' }
         $polls.count
@@ -382,7 +395,7 @@ exit 1
     # Conversely, the uploader can finish first. It must not wait for a 60-second download callback.
     [Steamworks.SteamAPI]::StallDownload = $true
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    Test-Upload slow-download | Out-Null
+    Test-Upload slow-download -ExpectedOutput '*Workshop update submitted*' | Out-Null
     [Steamworks.SteamAPI]::StallDownload = $false
     if ($timer.Elapsed.TotalSeconds -gt 12 -or !(Test-Path "$fixture/installed/pending") -or
         [Steamworks.SteamAPI]::Calls[-1] -ne 'shutdown') { throw 'Slow verification blocked uploader success or leaked Steam.' }
@@ -390,6 +403,15 @@ exit 1
     function Start-Process {
         & "$fixture/scripts/run-workshop-uploader.ps1" -Workspace $update.Workspace -Log $log
         $completed = [pscustomobject]@{ HasExited = $true; ExitCode = $LASTEXITCODE }
+        if ($Mode -eq 'simultaneous') {
+            # Let all three checks finish between the first and second process polls.
+            $completed | Add-Member -NotePropertyName Polled -NotePropertyValue $false
+            $completed | Add-Member -Force -MemberType ScriptProperty -Name HasExited -Value {
+                if (!$this.Polled) { $this.Polled = $true; return $false }
+                Get-Job | Wait-Job -Timeout 5 | Out-Null
+                return $true
+            }
+        }
         $completed | Add-Member -MemberType ScriptMethod -Name Dispose -Value {}
         $completed
     }
@@ -399,7 +421,7 @@ exit 1
     }
     $timing = (Get-ChildItem "$fixture/stage/verification-*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1)
     $events = Get-Content -Raw -LiteralPath $timing.FullName
-    foreach ($event in 'Uploader timed out', 'Mock manifest request timed out', 'Download \(\d+ ms\)', 'Notes \(\d+ ms\)', 'Workshop update verified') {
+    foreach ($event in 'Uploader timed out', 'Mock manifest request timed out', 'Download \(\d+ ms\)', 'Notes \(\d+ ms\)', 'Workshop release files and notes match public revision 456') {
         if ($events -notmatch $event) { throw "Missing verification timing: $event" }
     }
     if ((Test-Upload old-note) -ne 2 -or [Steamworks.SteamAPI]::Polls.notes -ne 2 -or
@@ -410,7 +432,7 @@ exit 1
         ([Steamworks.SteamAPI]::Calls -join ',') -cne (($expectedDownload * 2) -join ',')) {
         throw 'A stale install should retry only the download, shutting down Steam between attempts.'
     }
-    Test-Upload timeout -Offline | Out-Null
+    Test-Upload timeout -Offline -ExpectedOutput '*No previous revision was available*' | Out-Null
     if (![Steamworks.SteamAPI]::Calls.Contains('download:1234567890:True')) { throw 'Timeout recovery failed.' }
     Test-Upload timeout '*unconfirmed*previous public Workshop revision*' -Stale 100 | Out-Null
     [Steamworks.SteamAPI]::StallDownload = $true
@@ -425,7 +447,8 @@ exit 1
     $publicItem.file_size = 123
     Test-Upload fail 'Workshop upload failed*' | Out-Null
     if ([Steamworks.SteamAPI]::Calls.Count) { throw 'Unexpected verification on upload failure.' }
-    Test-Upload success | Out-Null
+    Test-Upload success -ExpectedOutput '*Workshop update submitted*Independent file and note checks did not complete*' | Out-Null
+    Test-Upload simultaneous -ExpectedOutput '*Workshop update submitted*release files and notes match public revision 456*' | Out-Null
 
     # Exercise permanent mismatches without waiting through a recovery window for each.
     $direct = @{

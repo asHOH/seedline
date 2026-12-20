@@ -146,11 +146,12 @@ try {
         $changes.Add("gallery (+$($pendingGallery.Count): $(($pendingGallery.Name) -join ', '))")
     }
 
-    $result = Wait-SteamCall ([Steamworks.SteamUGC]::SubmitItemUpdate($update, $null)) ([Steamworks.CallResult[Steamworks.SubmitItemUpdateResult_t]])
+    $call = [Steamworks.SteamUGC]::SubmitItemUpdate($update, $null)
+    $result = Wait-SteamCall $call ([Steamworks.CallResult[Steamworks.SubmitItemUpdateResult_t]]) -Submission 'Workshop metadata submission'
     if ($result.m_bUserNeedsToAcceptWorkshopLegalAgreement) {
         throw 'Accept the Workshop agreement in Steam before retrying.'
     }
-    Write-Output "Updated Workshop item ${itemId}: $($changes -join '; ')."
+    Write-Output "Submitted changes to Workshop item $itemId ($($changes -join ', '))."
 }
 finally {
     if ($initialized) { [Steamworks.SteamAPI]::Shutdown() }
