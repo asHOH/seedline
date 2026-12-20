@@ -445,13 +445,15 @@ internal sealed partial class DecisionComparison
     private Observation Claim(Visit visit, JsonObject offer, string key, Value value)
     {
         var state = RunComparisonOffer.ForItem(offer, 0);
-        var suffix = state.Taken ? null : $" · {name(state.State == "skipped" ? "Unclaimed" : state.State)}";
+        var status = state.Taken ? null : name(state.State == "skipped" ? "Unclaimed" : state.State);
+        var suffix = status == null ? null : $" · {status}";
         var choice = new Value(state.Taken ? "take" : "pass", value.Text, Faces: value.Faces, Suffix: suffix);
         var gold = (string?)offer["items"]![0]!["type"] == "gold";
         return new(gold ? Section.Rewards : Section.Relics, key, visit.Floor, [choice], [value],
             Unknown: state.State is "failed" or "unresolved",
             GoldTaken: gold ? state.Taken : null,
-            Room: (int)offer["at"]![2]!);
+            Room: (int)offer["at"]![2]!)
+        { ClaimStatus = status };
     }
 
     private (Observation Row, Value[] Bought) ShopPotions(Visit visit, List<string> discards, bool used,

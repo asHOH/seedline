@@ -26,9 +26,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
     internal sealed record PotionAction(string Verb, string Text, Part[]? Parts = null, Part[]? Replaced = null, bool Early = false);
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null,
-        PotionTrace? Trace = null);
-    internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null,
-        PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null, Part[]? Outcomes = null)
+        PotionTrace? Trace = null, string? Key = null);
+    internal sealed record MenuOption(string Key, bool Picked, Part[] Parts);
+    internal readonly record struct Detail(int Room, string? Subject = null, CardOption[]? Cards = null, string? Status = null,
+        PotionAction[]? Potions = null, Part[]? Parts = null, MenuOption[][]? Menus = null, Part[]? Outcomes = null)
     {
         internal JsonObject? CardOffer { get; init; }
         internal CardOption? RelicAction => Cards?.FirstOrDefault(o => IsRelicAction(o.Id));
@@ -70,7 +71,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         private string? Tail => Price == null ? Suffix : $"{Suffix} ({Price})";
         internal string Text => (Prefix == null ? "" : Prefix + " ") + Caption + Tail;
         internal Part[]? Parts { get; init; }
-        internal Part Inline => new(Text, Faces?.Single(), Prefix, Tail);
+        internal Part Inline => new(Text, Faces?.Single(), Prefix, Tail, Key: Key);
     }
 
     private static Value Change(string key, Value before, Value after, string state = "") =>
@@ -89,6 +90,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal bool HasCardRelic { get; init; }
         internal Value[]? Discounts { get; init; }
         internal RestEffect? Rest { get; init; }
+        internal string? ClaimStatus { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
         internal Value[] Choices => TransformTargets == null ? Picks : [.. Picks, .. TransformTargets];
@@ -304,11 +306,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private static Part[]? PotionParts(Value[] values) =>
         values.Any(v => v.Faces != null) ? values.Select(v => v.Inline).ToArray() : null;
 
-    private static Part[]? InlineParts(Value[]? values, string? subject = null)
+    private static Part[]? InlineParts(Value[]? values)
     {
-        if (values is not { Length: > 0 } || subject == null && !values.Any(v => v.Faces != null || v.Parts != null)) return null;
+        if (values is not { Length: > 0 }) return null;
         var parts = new List<Part>();
-        if (subject != null) parts.Add(new(subject));
         foreach (var value in values)
         {
             if (parts.Count > 0) parts.Add(new("·"));
@@ -323,9 +324,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     internal static IEnumerable<Line> EventRows(IEnumerable<Line> steps)
     {
         static bool Simple(Detail side) => side == default ||
-            side is { Options: null, Outcomes: null, Parts: [_, { Text: "·" }, ..] };
-        static Detail Append(Detail first, Detail next) => next.Parts is [_, { Text: "·" }, .. var action]
-            ? first with { Parts = [.. first.Parts!, new("/"), .. action] } : first;
+            side is { Menus: not null, Status: null, Outcomes: null, Parts: null };
+        static Detail Append(Detail first, Detail next) => next.Menus == null
+            ? first : first with { Menus = [.. first.Menus!, .. next.Menus] };
 
         Line? pending = null;
         foreach (var step in steps)
@@ -348,7 +349,37 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         if (pending != null) yield return pending;
     }
 
-    private static Detail Details(Observation row, string text, Value[]? extraOptions = null,
+    private Detail EventDetails(Observation row, Value[]? changedOutcomes)
+    {
+        var outcomes = (changedOutcomes ?? row.Results ?? []).ToList();
+        MenuOption Option(Value value)
+        {
+            // Event picks point into this exact menu. Equal labels or keys can occur more than once.
+            var picked = row.Picks.Any(p => ReferenceEquals(p, value));
+            Part[] parts = value.Parts?.ToArray() ?? [value.Inline];
+            if (picked && row.Results != null)
+            {
+                // Keep a revealed relic or removed card in its original option, with its recorded state.
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    if ((string?)parts[i].Item?["id"] is not { } id) continue;
+                    var match = Array.Find(row.Results, v => v.Faces is [var face] && (string?)face["id"] == id &&
+                        (id.StartsWith("RELIC.", StringComparison.Ordinal) || v.Id.StartsWith("remove/", StringComparison.Ordinal)));
+                    if (match == null) continue;
+                    parts[i] = match.Inline with { Suffix = parts[i].Suffix ?? match.Inline.Suffix };
+                    outcomes.Remove(match);
+                }
+            }
+            return new(value.Key, picked, parts);
+        }
+        var menu = row.Menu!.Select(Option).ToArray();
+        var unresolved = !menu.Any(o => o.Picked);
+        var targets = row.Picks.Where(p => !row.Menu!.Any(v => ReferenceEquals(v, p))).Select(p => p.Inline).ToArray();
+        return new(row.Room, row.Subject, Menus: [menu], Status: unresolved ? name("Unresolved") : null,
+            Parts: unresolved || targets.Length == 0 ? null : targets, Outcomes: InlineParts(outcomes.ToArray()));
+    }
+
+    private Detail Details(Observation row, string text,
         Value[]? shown = null, Value[]? changedOutcomes = null)
     {
         if (IsPotion(row.Section))
@@ -357,30 +388,17 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             if (row.Subject == null || text == "—") return new(row.Room);
             return new(row.Room, Potions: [new(row.Subject, text, PotionParts(shown ?? row.Actions))]);
         }
+        if (IsEvent(row.Section) && row.Menu != null) return EventDetails(row, changedOutcomes);
+        if (row.Section == Section.Campfires && row.Picks is [var action, ..])
+            return new(row.Room, Menus: [[new(action.Key, true, [action.Inline])]],
+                Parts: row.Picks is [_, { Faces: not null } target] ? [target.Inline] : null,
+                Status: row.Unknown ? name("Unknown") : null, Outcomes: shown == null ? null : InlineParts(shown[1..]));
+        if (IsReward(row.Section) && !row.ResultOnly && row.Menu is [var prize] && row.Picks is [var claim])
+            return new(row.Room, Menus: [[new(prize.Key, claim.Id == "take", [prize.Inline])]], Status: row.ClaimStatus);
         if (row.Section != Section.Cards)
         {
-            // Preserve item targets alongside the displayed actions, including only the changed
-            // entries on a receipt or result row. Never parse the localized caption for names.
-            var parts = InlineParts(shown ?? row.Actions, shown == null ? row.Subject : null);
-            var outcomes = IsEvent(row.Section) ? changedOutcomes ?? row.Results : null;
-            // Compare the full outcome first. If the option already names the item, use
-            // its recorded snapshot there, including the removal mark and saved upgrades.
-            if (parts != null && IsEvent(row.Section) && row.Results is { Length: > 0 })
-            {
-                var remaining = outcomes!.ToList();
-                for (int i = 0; i < parts.Length; i++)
-                {
-                    if ((string?)parts[i].Item?["id"] is not { } id) continue;
-                    var match = Array.Find(row.Results, v => v.Faces is [var face] && (string?)face["id"] == id &&
-                        (id.StartsWith("RELIC.", StringComparison.Ordinal) || v.Id.StartsWith("remove/", StringComparison.Ordinal)));
-                    if (match == null) continue;
-                    parts[i] = match.Inline;
-                    remaining.Remove(match);
-                }
-                outcomes = remaining.ToArray();
-            }
-            return new(row.Room, extraOptions == null ? null : Join(extraOptions),
-                Parts: parts, OptionParts: InlineParts(extraOptions), Outcomes: InlineParts(outcomes));
+            var values = shown ?? row.Actions;
+            return new(row.Room, Parts: values.Any(v => v.Faces != null || v.Parts != null) ? InlineParts(values) : null);
         }
         var picks = row.Picks.ToList();
         var options = new List<CardOption>();
@@ -393,6 +411,40 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // Older menus may omit alternatives. Keep an observed action visible.
         options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true, p.Faces)));
         return new(row.Room, Cards: options.ToArray(), Status: row.Results?.Single().Text) { CardOffer = row.CardOffer };
+    }
+
+    internal readonly record struct MenuSlot(MenuOption? Left, MenuOption? Right)
+    {
+        // A selected option can reveal a different card snapshot, such as an upgraded removal.
+        internal bool Shared => Left != null && Right != null && Left.Key == Right.Key &&
+            Left.Parts.Select(p => p.Key).SequenceEqual(Right.Parts.Select(p => p.Key));
+    }
+
+    // Targets are chosen copies, not additional alternatives. Match each one once,
+    // independently of selection order, just like the underlying choice comparison.
+    internal static MenuSlot[] TargetSlots(Line line)
+    {
+        static MenuOption[] Targets(Detail side) => side.Menus == null || side.Parts == null ? [] :
+            side.Parts.Select(p => new MenuOption(p.Key!, true, [p])).ToArray();
+        return MenuSlots(Targets(line.LeftDetail), Targets(line.RightDetail));
+    }
+
+    internal static MenuSlot[] MenuSlots(MenuOption[] left, MenuOption[] right)
+    {
+        var remaining = right.ToList();
+        var slots = left.Select(option =>
+        {
+            var i = remaining.FindIndex(other => new MenuSlot(option, other).Shared);
+            if (i < 0) return new MenuSlot(option, null);
+            var slot = new MenuSlot(option, remaining[i]);
+            remaining.RemoveAt(i);
+            return slot;
+        }).ToArray();
+        // Stack unmatched versions only after reserving all exact copies.
+        var next = 0;
+        for (int i = 0; i < slots.Length && next < remaining.Count; i++)
+            if (slots[i].Right == null) slots[i] = slots[i] with { Right = remaining[next++] };
+        return [.. slots, .. remaining.Skip(next).Select(option => new MenuSlot(null, option))];
     }
 
     // Keep the left menu's order and reserve exact copies before pairing changed versions or filling gaps.
@@ -429,11 +481,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private void ComparePair(List<Line> rows, Observation a, Observation b)
     {
         Value[]? leftOutcomes = null, rightOutcomes = null;
-        void Add(Difference kind, string left, string right, Value[]? leftOptions = null, Value[]? rightOptions = null,
-            Value[]? showLeft = null, Value[]? showRight = null) =>
+        void Add(Difference kind, string left, string right, Value[]? showLeft = null, Value[]? showRight = null) =>
             rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right,
-                Details(a, left, leftOptions, shown: showLeft, changedOutcomes: leftOutcomes),
-                Details(b, right, rightOptions, shown: showRight, changedOutcomes: rightOutcomes)));
+                Details(a, left, showLeft, leftOutcomes), Details(b, right, showRight, rightOutcomes)));
         void Delta(Difference kind, Value[] left, Value[] right) =>
             Add(kind, left.Length == 0 ? "—" : Join(left), right.Length == 0 ? "—" : Join(right), showLeft: left, showRight: right);
         var (m, n) = Changes(a.Menu ?? [], b.Menu ?? []);
@@ -485,19 +535,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             else Add(changedOutcome ? Difference.Result : Difference.Match, Describe(a), Describe(b));
         }
         if (m.Length + n.Length > 0 && a.Section == Section.Shops) Delta(Difference.Offer, m, n);
-        else if (m.Length + n.Length > 0)
-        {
-            (string Text, Value[]? Options) WithMenu(Observation row, Value[] changes)
-            {
-                // A claim already names the reward, whether collected or left behind.
-                if (IsReward(row.Section)) return (Describe(row), null);
-                var other = changes.Where(c => !row.Picks.Any(p => p.Key == c.Key)).ToArray();
-                return (Describe(row), other.Length == 0 ? null : other);
-            }
-            var left = WithMenu(a, m);
-            var right = WithMenu(b, n);
-            Add(Difference.Offer, left.Text, right.Text, left.Options, right.Options);
-        }
+        else if (m.Length + n.Length > 0) Add(Difference.Offer, Describe(a), Describe(b));
         if (x.Length + y.Length > 0 && (m.Length + n.Length == 0 || a.Section == Section.Shops))
         {
             var costOnly = a.Section == Section.Shops &&
@@ -718,7 +756,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         if (value["option_id"] is JsonValue option)
         {
             var choice = value["relic"] is JsonObject relic ? Item(relic) : Label((string)option!);
-            return choice with { State = $"{option}/{choice.State}/{item["initial_price"]}" };
+            return choice with
+            {
+                State = $"{option}/{choice.State}/{item["initial_price"]}",
+                Suffix = item["initial_price"] is { } price ? $" ({price})" : null
+            };
         }
         var selected = Item(value);
         if (item["original"] is not { } original) return selected;

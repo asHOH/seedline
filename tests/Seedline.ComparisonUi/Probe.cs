@@ -2629,8 +2629,14 @@ public static partial class Probe
         Control CardRow() => Rows().Single(row => Values(row).Contains(headbutt) && Values(row).Contains(eye));
         var bottom = list.GetGlobalRect().End.Y;
         var rows = Rows();
+        static PanelContainer[] Choices(Control row) => Descendants(row).OfType<PanelContainer>()
+            .Where(p => p.Name.ToString().StartsWith("DecisionChoice")).ToArray();
         void CheckSelectionFrames()
         {
+            var frames = Choices(Page("Rooms"));
+            Check(frames.Any(f => Outlined(f, null)) && frames.All(f =>
+                Outlined(f, null) == (f.GetChild<Control>(0).Modulate.A < 1)) &&
+                !Choices(Page("Potions")).Any(), "room menus dim only unselected options and potion traces stay unframed");
             Check(pages.Where(id => id != "Cards").All(id => Page(id).FindChild("DecisionCardFrame", true, false) == null) &&
                 Descendants(Page("Cards")).OfType<Label>().Where(l => l.Name == "CardOption").All(l =>
                     l.GetParent().GetParent() is PanelContainer frame && frame.Name == "DecisionCardFrame" &&
@@ -2643,12 +2649,15 @@ public static partial class Probe
             Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 22, 36]) &&
                 PageRows("Cards").All(r => r.Size.X / list.Size.X is > .47f and < .5f),
                 "the three tabs show 84 groups once, with card offers taking one of two equal columns");
-        var sectionIcons = Descendants(Page("Rooms")).OfType<TextureRect>().Where(t => t.Name == "DecisionSectionIcon").ToArray();
-        Check(sectionIcons.All(t => t.Texture != null && t.GetParent().GetChild(0) is Label title &&
-                title.Text == t.AccessibilityName && t.GlobalPosition.X > title.GetGlobalRect().End.X) &&
-            (longPair || new[] { "Rest sites", "Events", "Shops" }.All(key =>
-                sectionIcons.Any(t => t.AccessibilityName == NoticeText.Comparison(key)))),
-            "rest sites, events and shops show their map icons just after the section titles");
+        var ordinary = PageRows("Rooms").Concat(PageRows("Potions")).Where(row =>
+            row.FindChild("DropShift", true, false) == null);
+        Check(ordinary.All(row =>
+        {
+            var labels = Descendants(row).OfType<Label>().Where(l => l.Name.ToString().StartsWith("DecisionFloor")).ToArray();
+            return labels.Length >= 2 && labels[0].Name == "DecisionFloorLeft" && labels[1].Name == "DecisionFloorRight" &&
+                labels.All(l => l.GetGlobalRect().End.X < row.GlobalPosition.X + 125 &&
+                    (l.Text == "" || l.GetParent().FindChild("DecisionRoom", true, false) != null));
+        }), "both floor slots and every recorded map icon lead ordinary potion and room rows");
         Check(rows.All(r => Descendants(r).OfType<Control>().Where(ItemIcon).All(icon =>
                 !string.IsNullOrEmpty(icon.AccessibilityName) && !Descendants(r).OfType<Label>().Any(l => l.Text == icon.AccessibilityName))),
             "relic and potion icons keep accessible names without repeating them in the row");
@@ -2842,8 +2851,9 @@ public static partial class Probe
                 "floor 5 keeps the route's question-mark fight beside the ordinary floor 3 fight");
             var anchor = SaveUtil.RelicOrDeprecated(new("RELIC", "ANCHOR")).Title.GetFormattedText();
             var book = SaveUtil.RelicOrDeprecated(new("RELIC", "BOOK_OF_FIVE_RINGS")).Title.GetFormattedText();
-            Check(new[] { anchor, book }.All(relic => rows.Any(r => Is(r, "Match") && Values(r).Count(v => v == relic) == 2)),
-                "matching relic claims show both visits even across chests and elites");
+            Check(new[] { anchor, book }.All(relic => rows.Any(r => Is(r, "Match") && Values(r).Count(v => v == relic) == 1 &&
+                FloorIcons(r).Length == 2 && Choices(r) is [var pick] && Outlined(pick, Colors.White))),
+                "matching relic claims show one shared selection beside both visits across chests and elites");
             var pact = SaveUtil.CardOrDeprecated(new("CARD", "BURNING_PACT")).Title;
             var changed = menus.Single(r => Values(r).Contains(pact));
             if (scenario == "decisions-branch")
@@ -2897,33 +2907,44 @@ public static partial class Probe
             var dagger = new JsonObject { ["id"] = "CARD.DINGY_DAGGER", ["current_upgrade_level"] = 3 };
             var removal = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Extra,
                 1, "", null, "", new(0, Parts: [new("Dingy Dagger", dagger, "−", " (75)")])), 0, [], []);
-            Check(Values(removal) is [_, "−", var daggerName, "(75)", ..] && daggerName == HistoryCards.Read(dagger).Title &&
+            Check(Values(removal) is [_, "", "−", var daggerName, "(75)", "—"] && daggerName == HistoryCards.Read(dagger).Title &&
                 removal.FindChild("DecisionCardFrame", true, false) == null,
                 "a removed dagger has no outline and keeps its saved tier name and price");
             removal.Free();
             var defend = new JsonObject { ["id"] = "CARD.DEFEND_IRONCLAD" };
             var bridge = new DecisionComparison.Line(DecisionComparison.Section.Events, DecisionComparison.Difference.Offer,
-                22, "Hold on", 22, "Hold on", RightDetail: new(0, "Overcome · Defend",
-                    OptionParts: [new("Overcome"), new("·"), new("Defend", defend)]));
+                22, "Hold on", 22, "Hold on",
+                new(0, Menus: [[new("hold", true, [new("Hold on")])]]),
+                new(0, Menus: [[new("overcome", false, [new("Overcome"), new("·"), new("Defend", defend)]),
+                    new("hold", true, [new("Hold on")])]]));
             var histories = RunComparisonScreen.LocalHistories().Take(2).ToArray();
             var targets = new RunComparisonScreen.DecisionTargets(histories[0], histories[1], bridge);
             var offered = RunComparisonScreen.DecisionRow(bridge, 0, [], [], targets);
             Check(targets.Cells is [var unchosen] && unchosen.Model is CardModel { Id.Entry: "DEFEND_IRONCLAD" } unchosenCard &&
                 unchosenCard.Owner == histories[1].InventoryOwner &&
                 unchosen.Owner.FindChild("DecisionCardIcon", true, false)!.GetChild(0) is ComparisonCardFace &&
-                unchosen.Owner.Modulate.A < 1 && offered.FindChild("DecisionCardFrame", true, false) == null,
+                Choices(offered) is [var held, var declined] && Outlined(held, Colors.White) && Outlined(declined, null) &&
+                declined.IsAncestorOf(unchosen.Owner) && declined.GetChild<Control>(0).Modulate.A < 1,
                 "an unchosen event card stays dim and unoutlined with its own deck icon and hover target");
             offered.Free();
+            var missing = RunComparisonScreen.DecisionRow(bridge with
+            {
+                LeftDetail = bridge.LeftDetail with { Subject = "Bridge" }, Right = "Bridge", RightDetail = default,
+                Difference = DecisionComparison.Difference.Unknown
+            }, 0, [], []);
+            Check(Values(missing).Count(t => t == "Bridge") == 1 && Tinted(missing, NoticeText.Comparison("Unknown"), rightColor),
+                "a missing event menu shows Unknown for that run without repeating the event title");
+            missing.Free();
             var potions = PageRows("Potions").Where(r => !Is(r, "Match") && r.FindChild("PotionVerb", true, false) != null).ToArray();
-            var potion = potions.Single(r => Values(r) is ["12", _, "7", _, _]);
+            var potion = potions.Single(r => Values(r) is ["12", "7", _, _, _]);
             var used = NoticeText.Comparison("Used");
             var discard = NoticeText.Comparison("Discarded");
             Check(potions.All(r => Descendants(r).OfType<TextureRect>().All(t =>
                     t.Name == "DecisionRoom" || t.Name == "DecisionPotionIcon" || t.Name == "DropChoiceMark" || t == Mark(r))),
                 "potion rows keep room, potion and comparison icons without a separate combat marker");
             var miss = NoticeText.Comparison("No drop");
-            Check(Values(potion) is ["12", "—", "7", var verb, _] && verb == used &&
-                potions.Any(r => Values(r) is [_, var a, _, _, "—"] && a == used) &&
+            Check(Values(potion) is ["12", "7", "—", var verb, _] && verb == used &&
+                potions.Any(r => Values(r) is [_, _, var a, _, "—"] && a == used) &&
                 potions.All(r => !Values(r).Contains(NoticeText.Comparison("None"))),
                 "absent uses show a dash alone on either side");
             string PotionName(string id) => SaveUtil.PotionOrDeprecated(new("POTION", id)).Title.GetFormattedText();
@@ -2931,24 +2952,24 @@ public static partial class Probe
             var powerPotion = PotionName("POWER_POTION");
             var acquired = NoticeText.Comparison("Gained");
             if (scenario == "decisions-branch")
-                Check(potions.Any(r => Values(r).SequenceEqual(["37", acquired, powerPotion,
-                    "37", acquired, powerPotion, cure, discard, PotionName("BLOCK_POTION")]) && Is(r, "Partial")),
+                Check(potions.Any(r => Values(r).SequenceEqual(["37", "37", acquired, powerPotion,
+                    acquired, powerPotion, cure, discard, PotionName("BLOCK_POTION")]) && Is(r, "Partial")),
                     "a spare slot leaves the discard separate from the recorded purchases");
             else
             {
                 var shop = potions.Single(r => Values(r) is ["37", ..] && Values(r).Contains("36"));
-                Check(potions.Count(r => Values(r).SequenceEqual(["20", "—", "21", acquired, PotionName("DEXTERITY_POTION")]) &&
+                Check(potions.Count(r => Values(r).SequenceEqual(["20", "21", "—", acquired, PotionName("DEXTERITY_POTION")]) &&
                         Is(r, "Choice")) == 1, "the second shop shows the Dexterity Potion purchase once without a replacement arrow");
                 Check(potions.Where(r => Is(r, "Extra") && Values(r).Contains(used)).SelectMany(Values).SequenceEqual([
-                        "", "—", "11", used, PotionName("BLOCK_POTION"),
-                        "", "—", "44", used, PotionName("FIRE_POTION")]),
+                        "", "11", "—", used, PotionName("BLOCK_POTION"),
+                        "", "44", "—", used, PotionName("FIRE_POTION")]),
                     "uses in fights unique to the route keep the recorded potion and floor");
                 Check(potions.Where(r => Is(r, "Extra") && Values(r).Contains(acquired)).SelectMany(Values).SequenceEqual([
-                        "", "—", "40", acquired, PotionName("FIRE_POTION"),
-                        "", "—", "45", acquired, PotionName("COLORLESS_POTION")]),
+                        "", "40", "—", acquired, PotionName("FIRE_POTION"),
+                        "", "45", "—", acquired, PotionName("COLORLESS_POTION")]),
                     "the two extra pickups show their own floors and no invented miss in the other run");
-                Check(Values(shop).SequenceEqual(["37", acquired, powerPotion, "←", discard, cure,
-                    "36", acquired, cure, powerPotion, "←", discard, PotionName("DUPLICATOR"), cure]) && Is(shop, "Partial"),
+                Check(Values(shop).SequenceEqual(["37", "36", acquired, powerPotion, "←", discard, cure,
+                    acquired, cure, powerPotion, "←", discard, PotionName("DUPLICATOR"), cure]) && Is(shop, "Partial"),
                     "the third shop groups all replacements once per run in purchase order");
             }
             var shifted = potions.Single(r => r.FindChild("DropShift", true, false) != null);
@@ -2959,7 +2980,7 @@ public static partial class Probe
                     Tinted(shifted, miss, new Color("aeb7c4")) && Values(shifted).Count(v => v == early) == 1 &&
                     bands.GetChild(0).FindChild("DropChoiceMark", true, false) is TextureRect choice &&
                     choice.AccessibilityName == NoticeText.Comparison("Choice") &&
-                    !potions.Any(r => Values(r) is ["21", _, _, "14", _, _]),
+                    !potions.Any(r => Values(r) is ["21", "14", _, _, _, _]),
                 "the early pickup and subsequent skip share one band, with an early suffix and one choice symbol");
             var verbs = potions.SelectMany(r => Descendants(r).OfType<Label>()).Where(l => l.Name == "PotionVerb" || l.Text == miss);
             Check(verbs.Select(l => l.GetThemeFontSize("font_size")).Distinct().Count() == 1,
@@ -2967,18 +2988,18 @@ public static partial class Probe
             float[] Positions(Control r) => Descendants(r).OfType<Control>()
                 .Where(c => c is Label && c.GetParent() is not HFlowContainer || ItemIcon(c) && c.GetParent().GetIndex() == 0)
                 .Select(c => c.GetGlobalRect().Position.X - r.GlobalPosition.X).Distinct().ToArray();
-            var columns = Positions(potions.Single(r => Values(r) is ["14", _, _, "14", _, _]));
+            var columns = Positions(potions.Single(r => Values(r) is ["14", "14", _, _, _, _]));
             Check(potions.All(r => Values(r).Contains(used) == (r.GlobalPosition.X < screen.Size.X / 2)),
                 "only uses sit on the left, with discards, drops and skips under acquisition");
             Check(PageRows("Potions").All(row => !Values(row).Contains("·")),
                 "potion usage and acquisition show adjacent icons without separator dots");
             Check(PageRows("Potions").All(row => Descendants(row).OfType<Label>().Where(l => l.Name == "PotionVerb").All(l =>
-                l.GetThemeColor("font_color") == (l.GlobalPosition.X < row.GetGlobalRect().GetCenter().X ? leftColor : rightColor))),
+                l.GetThemeColor("font_color") == (l.GlobalPosition.X < row.GetGlobalRect().GetCenter().X + 24 ? leftColor : rightColor))),
                 "potion verbs use the gold or blue of their run");
             Check(potions.Except([shifted]).All(r => Positions(r).SequenceEqual(Values(r) switch
             {
-                [_, "—", ..] => columns.Where((_, i) => i != 2),
-                [_, var label, ..] when label == miss => columns.Where((_, i) => i != 2),
+                [_, _, "—", ..] => columns.Where((_, i) => i != 3),
+                [_, _, var label, ..] when label == miss => columns.Where((_, i) => i != 3),
                 [.., "—"] => columns.Take(5),
                 _ => columns
             })), "potion actions, icons and empty states line up across rooms");
@@ -3179,6 +3200,10 @@ public static partial class Probe
                 await SwitchTo("Rooms");
                 await Screenshot("decisions-rooms");
                 var extras = PageRows("Rooms").Where(r => Is(r, "Extra")).ToArray();
+                var mantle = SaveUtil.CardOrDeprecated(new("CARD", "CRIMSON_MANTLE")).Title;
+                var holes = PageRows("Rooms").Single(r => Values(r) is ["22", "20", ..]);
+                Check(Values(holes).Count(v => v == mantle) == 1 && Outlined(Choices(holes)[^1], Colors.White),
+                    "the same enchanted target shares one white outline despite different acquisition orders");
                 var reflections = extras.Single(r => Values(r)[0] == "39" && Values(r).Contains("↑"));
                 var gold = " " + NoticeText.Comparison("Gold");
                 Check(!PageRows("Rooms").SelectMany(Values).Any(text => text.EndsWith(gold, StringComparison.Ordinal)),
@@ -3204,7 +3229,7 @@ public static partial class Probe
                 list.ScrollVertical = 0;
                 await Delay(.2);
                 var ancientHeading = Descendants(list).OfType<Label>().Single(l => l.Text == NoticeText.Comparison("Ancients")).GetParent();
-                var eventHeading = sectionIcons.Single(i => i.AccessibilityName == NoticeText.Comparison("Events")).GetParent();
+                var eventHeading = Descendants(list).OfType<Label>().Single(l => l.Text == NoticeText.Comparison("Events")).GetParent();
                 var ancientRows = PageRows("Rooms").Where(r => r.GetParent() == ancientHeading.GetParent() &&
                     r.GetIndex() > ancientHeading.GetIndex() && r.GetIndex() < eventHeading.GetIndex()).ToArray();
                 Check(ancientRows.Select(r => Values(r)[0]).SequenceEqual(["1", "18", "34"]) &&
@@ -3265,20 +3290,23 @@ public static partial class Probe
                 }
                 var trade = rows.Single(r => Is(r, "Extra") && Values(r).Contains("31") && Values(r).Contains("→"));
                 var traderName = SaveUtil.EventOrDeprecated(new("EVENT", "RELIC_TRADER")).Title.GetFormattedText();
-                Check(Values(trade) is ["", "—", "31", var eventName, "·", _, "→", _] &&
+                Check(Values(trade) is ["", "31", var eventName, ..] &&
                     eventName == traderName && Tinted(trade, traderName, rightColor),
                     "Relic Trader shows the localized event name before the exchange in the visiting run’s color");
                 var relics = Descendants(trade).OfType<TextureRect>().Where(i => i.Name == "DecisionRelicIcon").ToArray();
-                Check(relics.Length == 2 && relics[0].Texture != relics[1].Texture, "the traded relics have distinct icons");
+                var exchanges = Choices(trade);
+                Check(relics.Length == 6 && exchanges.Length == 3 && Outlined(exchanges[2], rightPick) &&
+                    exchanges.Take(2).All(f => Outlined(f, null)) && relics[4].Texture != relics[5].Texture,
+                    "all three exchanges appear in menu order and only the selected pair has a blue outline");
                 await CheckAdjacentItems(trade, relics);
-                Click(relics[1].GetGlobalRect().GetCenter());
+                Click(relics[5].GetGlobalRect().GetCenter());
                 await Screenshot("decisions-relic-inspect");
                 var relicInspector = NGame.Instance!.GetInspectRelicScreen();
                 var inspected = Traverse.Create(relicInspector).Field("_relics").GetValue<IReadOnlyList<RelicModel>>();
-                Check(relicInspector.IsVisibleInTree() && relicInspector.Get("_index").AsInt32() == 1 &&
-                    relicInspector.GetNode<Label>("%RelicName").Text == relics[1].AccessibilityName &&
+                Check(relicInspector.IsVisibleInTree() && relicInspector.Get("_index").AsInt32() == 5 &&
+                    relicInspector.GetNode<Label>("%RelicName").Text == relics[5].AccessibilityName &&
                     inspected.Select(r => r.Icon).SequenceEqual(relics.Select(i => i.Texture)),
-                    "the second trade icon opens the native inspector on the received relic with both trade items in order");
+                    "the selected exchange opens on the received relic with the entire menu in order");
                 relicInspector.Close();
                 await Delay(.5);
                 var orobas = (MegaCrit.Sts2.Core.Models.Relics.TouchOfOrobas)SaveUtil.RelicOrDeprecated(new("RELIC", "TOUCH_OF_OROBAS")).ToMutable();
@@ -3298,29 +3326,29 @@ public static partial class Probe
             Check(seenPotions.SetEquals(SaveManager.Instance.Progress.DiscoveredPotions) &&
                 seenRelics.SetEquals(SaveManager.Instance.Progress.DiscoveredRelics), "item previews leave both discovery lists unchanged");
             await SwitchTo("Rooms");
-            var extra = rows.Single(r => Values(r) is ["6", _, "·", _, "", _] && Is(r, "Extra"));
+            var extra = rows.Single(r => Values(r) is ["6", "", _, _] && Choices(r).Length == 2 && Is(r, "Extra"));
             list.ScrollVertical += Mathf.RoundToInt(extra.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
             await Delay(.2);
             var smith = (Label)extra.FindChild("DecisionCardName", true, false)!;
             Move(smith.GetGlobalRect().GetCenter());
             await Delay(.3);
-            Check(extra.FindChild("DecisionCardFrame", true, false) == null && Preview().Model?.Title == smith.Text,
-                "the unoutlined Smith target previews the named card");
+            Check(Choices(extra).All(c => Outlined(c, leftPick)) && Preview().Model?.Title == smith.Text,
+                "the selected Smith target has the left outline and previews its named card");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_5", "dfb35c");
-            var shared = rows.Single(r => Values(r) is ["16", _, "16", _, "·", _] && Is(r, "Choice"));
+            var shared = rows.Single(r => Values(r) is ["16", "16", _, _, _] && Is(r, "Choice"));
             Hover("SharedMap_0_15");
             await Delay(.1);
             Check(shared.SelfModulate != Colors.White, "a shared map node highlights the paired rest-site decision");
             Move(new(20, 20));
             await Delay(.1);
-            Check(Tinted(shared, Values(shared)[1], leftColor) && Tinted(shared, Values(shared)[3], rightColor) &&
+            Check(Framed(shared, Values(shared)[2], leftPick) && Framed(shared, Values(shared)[3], rightPick) &&
                 Tinted(potion, "—", new Color("aeb7c4")) && Tinted(potion, "7", rightColor),
                 "campfire actions and potion floors use the run colors and leave an empty side quiet");
             list.ScrollVertical = Math.Max(0, list.ScrollVertical + Mathf.CeilToInt(shared.GetGlobalRect().End.Y - bottom) + 8);
             await Delay(.2);
             await InspectFloor(shared, 0, 16);
             await InspectFloor(shared, 1, 16);
-            var sameRest = PageRows("Rooms").Single(r => Is(r, "Match") && Values(r) is ["9", _, "9", _]);
+            var sameRest = PageRows("Rooms").Single(r => Is(r, "Match") && Values(r) is ["9", "9", _] && Choices(r) is [var rest] && Outlined(rest, Colors.White));
             Move(Mark(sameRest)!.GetGlobalRect().GetCenter());
             await Screenshot("decisions-symbol-match");
             var matchTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
@@ -3424,10 +3452,11 @@ public static partial class Probe
                 {
                     list.ScrollVertical += Mathf.RoundToInt(grafter.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
                     await Screenshot("decisions-event-steps");
-                    Check(flower != null && Is(flower, "Match") && Values(flower).Count(v => v == "/") == 4 &&
+                    Check(flower != null && Is(flower, "Match") && Values(flower).Count(v => v == "/") == 2 && Choices(flower).Length == 6 &&
+                        Choices(flower).Count(f => Outlined(f, Colors.White)) == 3 &&
                         Tinted(flower, "/", new Color("aeb7c4")) &&
                         (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language != "zhs" || flower.Size.Y < 50),
-                        "Colossal Flower shows all three choices once per run with muted separators");
+                        "Colossal Flower shows all three shared menus with muted separators");
                     list.ScrollVertical = 0;
                     await Delay(.2);
                 }
