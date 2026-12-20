@@ -3999,17 +3999,36 @@ public static partial class Probe
         var lines = new DecisionComparison(RunComparisonScreen.DecisionName).Compare(drift.Json, drift.Json, new(Side(true), Side(false)), columns)
             .Where(l => l.Section == DecisionComparison.Section.Cards).ToArray();
         var floors = drift.Room.MapPointHistory.SelectMany(act => act).ToArray();
-        var sample = new VBoxContainer { Size = new(first.Size.X, 0), Position = first.GlobalPosition };
-        sample.AddThemeConstantOverride("separation", 0);
-        var entries = lines.Select((line, i) =>
+        VBoxContainer Sample(float x)
+        {
+            var column = new VBoxContainer { Size = new(first.Size.X, 0), Position = new(x, first.GlobalPosition.Y) };
+            column.AddThemeConstantOverride("separation", 0);
+            return column;
+        }
+        RunComparisonScreen.DecisionEntry Entry(VBoxContainer column, DecisionComparison.Line line, int i)
         {
             var targets = new RunComparisonScreen.DecisionTargets(drift, drift, line) { ReserveRelicAction = true };
             var row = RunComparisonScreen.DecisionRow(line, i, floors, floors, targets);
-            sample.AddChild(row);
-            return new RunComparisonScreen.DecisionEntry(line, row, targets);
-        }).ToArray();
+            column.AddChild(row);
+            return new(line, row, targets);
+        }
+        var sample = Sample(first.GlobalPosition.X);
+        var entries = lines.Select((line, i) => Entry(sample, line, i)).ToArray();
         var links = DecisionComparison.RerollLinks(lines).ToArray();
         foreach (var link in links) RunComparisonScreen.LinkReroll(entries[link.From], entries[link.To], link);
+
+        // Mirror only the linked pair whose replacement stacks two card versions.
+        var split = links.Single(link => link.Right && !link.Left && !link.Separate &&
+            Is(entries[link.To].Row, "Offer") && entries[link.To].Targets.RerollLabel is { Modulate.A: < 1 });
+        var mirror = Sample(first.GetGlobalRect().End.X + 12);
+        var reversed = new[] { lines[split.From], lines[split.To] }.Select(line => line with
+        {
+            LeftFloor = line.RightFloor, RightFloor = line.LeftFloor, Left = line.Right, Right = line.Left,
+            LeftDetail = line.RightDetail, RightDetail = line.LeftDetail
+        }).ToArray();
+        var pair = reversed.Select((line, i) => Entry(mirror, line, i)).ToArray();
+        RunComparisonScreen.LinkReroll(pair[0], pair[1], DecisionComparison.RerollLinks(reversed).Single());
+        screen.AddChild(mirror);
         screen.AddChild(sample);
         first.GetParent<Control>().Hide();
         await Screenshot("decisions-two-driftwoods");
@@ -4021,12 +4040,16 @@ public static partial class Probe
             "two Driftwoods alternate rerolls, share a reroll and then receive distinct replacement offers");
         Check(links[0].To == links[1].From && Is(entries[links[0].To].Row, "Choice"),
             "skipping a replacement with Driftwood differs from rerolling the same cards");
-        var original = entries[links[2].From].Row;
-        var split = entries[links[2].To];
-        var marker = split.Targets.Floors.Single(f => f.Side == 1).Owner;
-        Check(Is(split.Row, "Offer") && split.Targets.RerollLabel is { Modulate.A: < 1 } && split.Row.Size.Y > original.Size.Y &&
-            Math.Abs(marker.GetGlobalRect().GetCenter().Y - (original.GlobalPosition.Y + split.Row.GetGlobalRect().End.Y) / 2) < 1,
-            "a split replacement centers the rerolling visit across both complete rows");
+        void CheckCenter(Control original, RunComparisonScreen.DecisionEntry replacement, int side)
+        {
+            var marker = replacement.Targets.Floors.Single(f => f.Side == side).Owner;
+            var center = (original.GlobalPosition.Y + replacement.Row.GetGlobalRect().End.Y) / 2;
+            Check(replacement.Row.Size.Y > original.Size.Y && Math.Abs(marker.GetGlobalRect().GetCenter().Y - center) < 1,
+                $"the rerolling visit on side {side} centers across both unequal-height rows");
+        }
+        CheckCenter(entries[split.From].Row, entries[split.To], 1);
+        CheckCenter(pair[0].Row, pair[1], 0);
+        mirror.QueueFree();
         sample.QueueFree();
     }
 
