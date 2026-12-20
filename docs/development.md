@@ -45,11 +45,14 @@ To update the [event workbook](StS2_Events.xlsx), run `scripts/build-events.mjs`
 
 ### Random Foreseer API pilot
 
-Passing `ForeseerDir` embeds the [targeting](../src/Seedline.Foreseer/Targets.cs) and [Courier potion](../src/Seedline.Foreseer/Potions.cs) providers in Seedline.dll. The adapter loads only after both mods initialize and RF exposes the combat and run provider APIs. Ordinary builds omit it. RF controls when to show predictions. Bypassed runs keep RF's own predictions.
+Passing `ForeseerDir` embeds the [combat](../src/Seedline.Foreseer/Targets.cs) and [potion](../src/Seedline.Foreseer/Potions.cs) providers in Seedline.dll. Ordinary builds omit them. The adapter loads after both mods initialize and only if RF has the required APIs. RF controls visibility and handles bypassed runs.
 
 The targeting provider handles all 15 random enemy targeting paths RF sends to providers on this revision. It snapshots [four targeting sequences](../design/DESIGN.md#random-enemy-targets) and matches candidates by combat ID. A choice between enemies with an unknown ID returns `Unsupported`. Allies and modded characters retain RF targeting. Countdown is tested on the Seedline side only. RF does not simulate its trigger. A correct target does not guarantee an earlier random decision was correct, such as which attack Beat Down selected.
 
-For `RestockPotion`, each prediction attempt copies [Courier's rarity and identity sequences](../design/DESIGN.md#generation) and uses the gameplay draw and base price calculation without recording decisions. Existing stock can reappear. RF applies price modifiers once. A missing rolled rarity returns `Unsupported`. This also covers shops for modded characters, where Seedline still controls potion stock. Other potion predictions and card and relic restocks remain with RF.
+Potion forecasts use private copies of [gameplay sequences](../design/DESIGN.md#generation), including for modded characters. Other potion predictions and card and relic restocks remain with RF.
+
+- `RestockPotion` draws from Courier stock and returns the base price. Existing stock can reappear. RF applies discounts. A missing rolled rarity returns `Unsupported`.
+- `PickUniformPotion` covers [six events](../tests/Seedline.Checks/Foreseer/ForeseerEvents.cs). They share generic potion identities with standard rewards but use a separate rarity sequence. Potion Courier's Ransack takes an Uncommon identity without a rarity roll.
 
 Use [RF commit 913b6d1](https://github.com/hotwords123/StS2.RandomForeseer/tree/913b6d1d7149f2874929cc60e75eae0dd8c909f5) in a separate checkout. Set the game paths in `local.props` following [RF's build instructions](https://github.com/hotwords123/StS2.RandomForeseer/blob/913b6d1d7149f2874929cc60e75eae0dd8c909f5/README.en.md#build-from-source). From that checkout run `dotnet build .\RandomForeseer.csproj -c Release -o .\artifacts\build`. Stage the resulting DLL, the checkout's manifest and only the PCK from [v0.20.1](https://github.com/hotwords123/StS2.RandomForeseer/releases/tag/v0.20.1) together in a separate folder. The release DLL has the same version number but lacks the API. To export a new PCK with Godot, give `dotnet publish` an explicit output directory outside the installed game.
 
@@ -66,11 +69,13 @@ foreach ($first in $false, $true) {
 }
 ```
 
-Each invocation builds the checks and starts a fresh Steam-disabled process. The first two confirm the adapter stays unloaded. The baseline removes both registered factories and logs unadapted forecasts. The provider run checks [RF's target sources](../tests/Seedline.Checks/Foreseer/ForeseerTargets.cs) against an independent calculation and compares Sword Boomerang and Juggernaut through Parrying Shield with actual play. Search `game.log` for `RF targeting per forecast` for paired timings and allocations without test instrumentation.
+Each invocation starts a fresh Steam-disabled process. The adapter must stay unloaded with RF absent or outdated. Repeat `-ForeseerLegacyDir` with the earlier `dc9c6f1` prototype to check that a partial API also skips both providers.
+
+The baseline removes both registered factories and logs unadapted forecasts. The provider run checks [RF's target sources](../tests/Seedline.Checks/Foreseer/ForeseerTargets.cs) against an independent calculation and compares Sword Boomerang and Juggernaut through Parrying Shield with actual play. Search `game.log` for `RF targeting per forecast` for paired timings and allocations without test instrumentation.
 
 Shop checks reload between purchases and force a backend retry after a successful draw. The retry must reproduce the potion and price with a fresh provider. `Unsupported` must omit the offer without retrying.
 
-The UI run drives native focus events in a Simplified Chinese game window. It reopens the same shop from a serialized save, compares visible tips, purchases a potion and checks the damage indicators against the queued attack. It saves screenshots beside `result.json` and exits.
+The Simplified Chinese UI run checks native hover tips at the shop and Wellspring, reloads and buys a potion, and compares damage indicators with actual hits. Screenshots appear beside `result.json`.
 
 For [Workshop loading](https://github.com/hotwords123/StS2.RandomForeseer/blob/913b6d1d7149f2874929cc60e75eae0dd8c909f5/docs/workshop-variant-distribution.md#workshop-package-structure), rerun the provider checks in both orders with `-ForeseerWorkshopDir` pointing to the bundle root. Use the dispatcher built from the same revision and put the prototype DLL and PCK in `lib/0.20.1/`. Keep `ForeseerDir` pointed at the matching standalone package for compilation.
 

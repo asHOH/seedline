@@ -12,10 +12,12 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Encounters;
+using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Combat;
+using MegaCrit.Sts2.Core.Nodes.Events;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
@@ -77,6 +79,8 @@ public static partial class Checks
         }
         string[] VisibleTips() => Children(game.HoverTipsContainer!).OfType<RichTextLabel>()
             .Where(label => label.IsVisibleInTree()).Select(label => label.GetParsedText()).ToArray();
+        IEnumerable<string> TipTitles() => Children(game.HoverTipsContainer!).OfType<Label>()
+            .Where(label => label.Name == "Title" && label.IsVisibleInTree()).Select(label => label.Text);
 
         SaveManager.Instance.SetFtuesEnabled(false);
         var player = Player.CreateForNewRun<Ironclad>(UnlockState.all, 1);
@@ -129,6 +133,20 @@ public static partial class Checks
         slot.EmitSignal(Control.SignalName.FocusExited);
         NMerchantRoom.Instance!.Inventory.Close();
         await Wait(1);
+
+        var wellspring = ModelDb.Event<Wellspring>();
+        run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, wellspring.Id);
+        await RunManager.Instance.EnterRoom(new EventRoom(wellspring));
+        await Wait(1);
+        var bottle = Children(game).OfType<NEventOptionButton>().Single(b => b.Option.TextKey.EndsWith(".BOTTLE", StringComparison.Ordinal));
+        CheckDisabledFocus(bottle, "EventOptionPredictionEnabled");
+        before = ForeseerState(run);
+        count = EventPotions.Count;
+        bottle.EmitSignal(Control.SignalName.FocusEntered);
+        await Capture("wellspring");
+        Assert(EventPotions.Count > count && before.SequenceEqual(ForeseerState(run)), "Wellspring previews without spending a potion draw");
+        Assert(TipTitles().Contains(EventPotions[^1].Title.GetFormattedText()), "Wellspring shows the predicted potion");
+        bottle.EmitSignal(Control.SignalName.FocusExited);
 
         var encounter = ModelDb.Encounter<SlimesWeak>().ToMutable();
         run.AddVisitedMapCoord(run.Map.GetPointsInRow(1).First(p => p.PointType == MapPointType.Monster).coord);

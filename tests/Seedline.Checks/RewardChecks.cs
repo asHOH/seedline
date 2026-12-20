@@ -116,13 +116,13 @@ public static partial class Checks
                 entry.CalcCost();
             Assert(costs.SequenceEqual(shop.AllEntries.Select(e => e.Cost)), "recalculating prices preserves entry-addressed base prices and sale");
             var candidates = PotionFactory.GetPotionOptions(player).ToArray();
-            var preview = new PotionRewards.CourierPreview(state);
+            var preview = new PotionRewards.Preview(state);
             var firstOffer = preview.Restock(candidates);
             var secondOffer = preview.Restock(candidates);
             AccessTools.Method(typeof(MerchantPotionEntry), "RestockAfterPurchase").Invoke(shop.PotionEntries[0], [shop]);
             var restocked = shop.PotionEntries[0].Model!;
             Assert(firstOffer == (restocked.CanonicalInstance, shop.PotionEntries[0].Cost) &&
-                secondOffer == new PotionRewards.CourierPreview(state).Restock(candidates),
+                secondOffer == new PotionRewards.Preview(state).Restock(candidates),
                 "private Courier draws match the first restock and a fresh preview after it");
             var firstCourier = RandomAddress.For("potion identity", "Courier", restocked.Rarity.ToString()).At(0);
             var courierPool = candidates.Where(p => p.Rarity == restocked.Rarity).OrderBy(p => p.Id.Entry, StringComparer.Ordinal).ToArray();
@@ -422,6 +422,24 @@ public static partial class Checks
             }
     }
 
+    private static async Task<PotionModel> SkipPotionOffer(Func<Task> choose)
+    {
+        PotionModel? offered = null;
+        var previous = RewardsSet.testSelector;
+        try
+        {
+            RewardsSet.testSelector = set =>
+            {
+                offered = set.Rewards.OfType<PotionReward>().Single().Potion;
+                RunManager.Instance.RewardsSetSynchronizer.SkipLocalRewardsSet();
+                return Task.CompletedTask;
+            };
+            await choose();
+            return offered ?? throw new InvalidOperationException("Expected a potion offer.");
+        }
+        finally { RewardsSet.testSelector = previous; }
+    }
+
     private static async Task CheckUniformPotionEvents()
     {
         string? expected = null;
@@ -437,27 +455,18 @@ public static partial class Checks
             var source = canonical.ToMutable();
             run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, source.Id);
             await source.BeginEvent(player, null, false);
-            PotionModel? offered = null;
-            var previous = RewardsSet.testSelector;
-            try
-            {
-                RewardsSet.testSelector = set =>
-                {
-                    offered = set.Rewards.OfType<PotionReward>().Single().Potion;
-                    RunManager.Instance.RewardsSetSynchronizer.SkipLocalRewardsSet();
-                    return Task.CompletedTask;
-                };
-                await (Task)AccessTools.Method(source.GetType(), method).Invoke(source, [])!;
-            }
-            finally { RewardsSet.testSelector = previous; }
             var state = RunCheckpoints.Require(run);
-            Assert(offered != null && RewardEntries.Find(offered) != null && !player.Potions.Any() &&
+            var preview = new PotionRewards.Preview(state);
+            var pool = PotionFactory.GetPotionOptions(player).ToArray();
+            var offered = await SkipPotionOffer(() => (Task)AccessTools.Method(source.GetType(), method).Invoke(source, [])!);
+            Assert(offered.CanonicalInstance == preview.PickUniform(pool) && RewardEntries.Find(offered) != null && !player.Potions.Any() &&
                 state.Random.Position(RandomAddress.For("potion rarity", "generic", "uniform")) == 1 &&
                 state.Random.Position(RandomAddress.For("potion rarity", "generic", "standard")) == 0 &&
                 vanilla.Equals(player.PlayerRng.Rewards.ToSerializable()),
                 $"{source.Id.Entry}: a skipped potion offer commits uniform generic generation and preserves vanilla reward RNG");
-            var first = RewardEntries.Find(offered!);
-            var next = PotionRewards.Draw(player, "generic", PotionFactory.GetPotionOptions(player), uniform: true);
+            var first = RewardEntries.Find(offered);
+            var next = PotionRewards.Draw(player, "generic", pool, uniform: true);
+            Assert(preview.PickUniform(pool) == next.Model, "private event sequence advances on each offer");
             var actual = first + ":" + next.Entry + JsonSerializer.Serialize(state.Rewards);
             if (expected == null)
                 expected = actual;

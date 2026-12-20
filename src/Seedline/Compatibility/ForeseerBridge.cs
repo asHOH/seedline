@@ -17,17 +17,22 @@ internal static class ForeseerBridge
         RunScope.Bypasses(combat.RunState) || CharacterCompatibility.IsModdedRun
             ? null : new EnemyTargetPreview(combat).Pick;
 
-    private static Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?>? CreatePotions(IRunState run) =>
-        run is RunState live && !RunScope.Bypasses(live) && RunCheckpoints.Find(live) is { } state
-            ? new PotionRewards.CourierPreview(state).Restock : null;
+    private static (Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> Restock,
+        Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform)? CreatePotions(IRunState run)
+    {
+        if (run is not RunState live || RunScope.Bypasses(live) || RunCheckpoints.Find(live) is not { } state) return null;
+        var preview = new PotionRewards.Preview(state);
+        return (preview.Restock, preview.PickUniform);
+    }
 
     private static void Install(Mod mod)
     {
         try
         {
-            // The prototype and pre-API release both report 0.20.1.
+            // The release and both API prototypes report 0.20.1.
             if (!mod.assemblies.Any(a => a.GetType("RandomForeseer.Api.PredictionApi") is { } api &&
-                api.GetMethod("RegisterCombatProvider") != null && api.GetMethod("RegisterRunProvider") != null))
+                api.GetMethod("RegisterCombatProvider") != null && api.GetMethod("RegisterRunProvider") != null &&
+                a.GetType("RandomForeseer.Api.RunDecisionProvider")?.GetMethod("PickUniformPotion") != null))
                 return;
 
             var assembly = typeof(ForeseerBridge).Assembly;
@@ -37,7 +42,7 @@ internal static class ForeseerBridge
                 adapter.GetType("Seedline.Foreseer." + type, throwOnError: true)!.GetMethod("Register")!.Invoke(null, [factory]);
             Register("Targets", CreateTargets);
             Register("Potions", CreatePotions);
-            Log.Info("Seedline: enabled Random Foreseer enemy targeting and Courier potion restocks.");
+            Log.Info("Seedline: enabled Random Foreseer enemy targeting, event potions and Courier potion restocks.");
         }
         catch (Exception error)
         {

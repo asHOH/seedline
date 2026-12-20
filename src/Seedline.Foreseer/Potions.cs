@@ -4,13 +4,20 @@ using RandomForeseer.Api;
 
 namespace Seedline.Foreseer;
 
-internal sealed class Potions(Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> restock) : RunDecisionProvider
+using Preview = (Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> Restock,
+    Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform);
+
+internal sealed class Potions(Preview preview) : RunDecisionProvider
 {
-    public static void Register(Func<IRunState, Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?>?> create) =>
-        PredictionApi.RegisterRunProvider(run => create(run) is { } preview ? new Potions(preview) : null);
+    public static void Register(Func<IRunState, Preview?> create) =>
+        PredictionApi.RegisterRunProvider(run => create(run) is { } picker ? new Potions(picker) : null);
 
     public override Decision<PotionRestockResult> RestockPotion(PotionRestockContext context) =>
-        restock(context.Candidates) is { } offer
+        preview.Restock(context.Candidates) is { } offer
             ? Decision.Handled(new PotionRestockResult(offer.Potion, offer.Price))
             : Decision<PotionRestockResult>.Unsupported;
+
+    public override Decision<PotionModel> PickUniformPotion(UniformPotionContext context) =>
+        preview.PickUniform(context.Candidates) is { } potion
+            ? Decision.Handled(potion) : Decision<PotionModel>.Unsupported;
 }

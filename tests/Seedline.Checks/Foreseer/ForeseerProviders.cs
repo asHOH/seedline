@@ -3,6 +3,7 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
 using RandomForeseer.Api;
 
@@ -21,6 +22,7 @@ internal static class ForeseerProviders
     internal sealed record Offer(int Attempt, string Id, int Price, bool Copied);
     internal static List<Hit> Hits { get; } = [];
     internal static List<Offer> Offers { get; } = [];
+    internal static List<PotionModel> EventPotions { get; } = [];
 
     private static List<Func<CombatState, CombatDecisionProvider?>> Factories =>
         (List<Func<CombatState, CombatDecisionProvider?>>)AccessTools.Field(typeof(PredictionApi), "CombatFactories").GetValue(null)!;
@@ -91,6 +93,13 @@ internal static class ForeseerProviders
 
     private sealed class RecordingPotions(int attempt, RunDecisionProvider provider) : RunDecisionProvider
     {
+        public override Decision<PotionModel> PickUniformPotion(UniformPotionContext context)
+        {
+            var result = provider.PickUniformPotion(context);
+            if (result.Kind == DecisionKind.Handled) EventPotions.Add(result.Value);
+            return result;
+        }
+
         public override Decision<PotionRestockResult> RestockPotion(PotionRestockContext context)
         {
             if (Mode == Answer.Pass) return Decision<PotionRestockResult>.NotHandled;

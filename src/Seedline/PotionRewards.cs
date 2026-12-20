@@ -32,10 +32,10 @@ internal static class PotionRewards
     private static RandomAddress IdentityAddress(string source, PotionRarity rarity) =>
         RandomAddress.For("potion identity", source, rarity.ToString());
 
-    private static PotionSupply CopyStandardSupply(CheckpointState state, string source)
+    private static PotionSupply CopySupply(CheckpointState state, string source, bool uniform = false)
     {
         var random = new RandomState(state.Seed);
-        random.Commit(RarityAddress(source), state.Random);
+        random.Commit(RarityAddress(source, uniform), state.Random);
         var rewards = new RewardState();
         foreach (var rarity in new[] { PotionRarity.Common, PotionRarity.Uncommon, PotionRarity.Rare })
         {
@@ -99,23 +99,31 @@ internal static class PotionRewards
         return new(potion, entry);
     }
 
-    internal sealed class CourierPreview(CheckpointState state)
+    private static PotionRarity? FixedRarity(IReadOnlyList<PotionModel> options) =>
+        options.All(p => p.Rarity == options[0].Rarity) ? options[0].Rarity : null;
+
+    internal sealed class Preview(CheckpointState state)
     {
-        private readonly PotionSupply supply = CopyStandardSupply(state, Courier);
+        private readonly PotionSupply courier = CopySupply(state, Courier);
+        private readonly PotionSupply events = CopySupply(state, "generic", uniform: true);
 
         internal (PotionModel Potion, int Price)? Restock(IReadOnlyList<PotionModel> candidates)
         {
             // RestockAfterPurchase passes an empty blacklist, so the candidates are the full pool.
-            if (DrawFrom(supply, Courier, candidates, candidates, DrawMode.Forecast) is not { } draw) return null;
-            return (draw.Model, ShopRewards.PotionPrice(draw.Model.Rarity, ShopRewards.PriceRoll(supply.Seed, draw.Entry!)));
+            if (DrawFrom(courier, Courier, candidates, candidates, DrawMode.Forecast) is not { } draw) return null;
+            return (draw.Model, ShopRewards.PotionPrice(draw.Model.Rarity, ShopRewards.PriceRoll(courier.Seed, draw.Entry!)));
         }
+
+        // The six events pass the full pool or all potions of one rarity.
+        internal PotionModel? PickUniform(IReadOnlyList<PotionModel> candidates) =>
+            DrawFrom(events, "generic", candidates, candidates, DrawMode.Forecast, FixedRarity(candidates), uniform: true)?.Model;
     }
 
     private static async Task<PotionProcureResult> Grant(Player player, string source, bool combat,
         HashSet<string>? excluded = null, int slot = -1, string? origin = null)
     {
         var state = RunCheckpoints.Require((RunState)player.RunState);
-        var preview = CopyStandardSupply(state, source);
+        var preview = CopySupply(state, source);
         var all = PotionFactory.GetPotionOptions(player);
         var eligible = all.Where(p => (!combat || p.CanBeGeneratedInCombat) &&
             (excluded == null || !excluded.Contains(p.Id.Entry))).ToArray();
@@ -430,9 +438,8 @@ internal static class PotionRewards
             var options = candidates.ToArray();
             if (options.Length == 0)
                 return null;
-            var rarities = options.Select(p => p.Rarity).Distinct().ToArray();
             var player = RunManager.Instance.DebugOnlyGetState()!.Players[0];
-            return Draw(player, "generic", options, rarities.Length == 1 ? rarities[0] : null, uniform: true).Materialize();
+            return Draw(player, "generic", options, FixedRarity(options), uniform: true).Materialize();
         }
     }
 }
