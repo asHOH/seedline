@@ -432,8 +432,7 @@ internal sealed partial class DecisionComparison
 
         // Both the special reward and CardsGained are saved before on-add modifiers such as Molten Egg.
         // Entry inventories omit occurrence IDs, so same-floor copies must agree on the return state.
-        var entry = CheckpointInventories.ReadHistory(run.Records)
-            .FirstOrDefault(row => row.Floor == visit.Floor + 1 && row.Kind == "entry");
+        var entry = run.Entries.GetValueOrDefault(visit.Floor + 1);
         var copies = entry?.Deck.Where(c => (string?)c["id"] == stolen.Id && (int?)c["floor_added_to_deck"] == visit.Floor)
             .DistinctBy(c => Item(c).Key).ToArray();
         if (copies is not [var after]) return Unknown();

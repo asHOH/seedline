@@ -66,6 +66,8 @@ Card names are white for base cards and green for upgrades. When the cards diffe
 
 Other sections show cards without outlines. Actions and results use gold for the left run and blue for the right. Shop prices use the run’s color. A dash means there’s nothing to list on that side. On a trade or a row with several items, inspect each one separately. If the history records only the card name, as with Smith, the preview shows the base card.
 
+Shops compare stock and purchases before Egg upgrades and Fresnel Lens enchantments. Previews keep the versions each player saw. When both entry inventories are known, an icon shows any Membership Card or The Courier held by only one player. Prices that differ only because of discounts are omitted. Buying Membership Card there counts as a purchase, not a different offer.
+
 Rest sites, shops and events show their map icon beside the section title. Each Ancient choice shows that Ancient’s map icon beside the floor. Event choices start with the event name, including Relic Trader exchanges and purchases at Wongos.
 
 Consecutive matching steps or consecutive extra steps in one event share a row unless they have separate details. Slashes preserve their order and repetitions.

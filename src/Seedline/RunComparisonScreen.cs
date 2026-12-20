@@ -123,8 +123,7 @@ internal sealed partial class RunComparisonScreen
         internal CheckpointInventory? Entry(int? floor)
         {
             if (floor == null) return null;
-            entries ??= CheckpointInventories.ReadHistory(Json["seedline_comparison"] as JsonObject)
-                .Where(row => row.Kind == "entry").GroupBy(row => row.Floor).ToDictionary(g => g.Key, g => g.Last());
+            entries ??= CheckpointInventories.Entries(Json["seedline_comparison"] as JsonObject);
             return entries.GetValueOrDefault(floor.Value);
         }
     }

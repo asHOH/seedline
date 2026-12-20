@@ -2735,8 +2735,12 @@ public static partial class Probe
             !string.IsNullOrEmpty(mark.AccessibilityName) && Math.Abs(mark.GetGlobalRect().End.X - r.GetGlobalRect().End.X + 8) < 1 &&
             Math.Abs(mark.GetGlobalRect().GetCenter().Y - mark.GetParent<Control>().GetGlobalRect().GetCenter().Y) <= 1),
             "named symbols are centered vertically in the rightmost column");
-        Check(new[] { "Match", "Choice", "Partial", "Offer", "Result", "Extra" }.All(kind => rows.Any(r => Is(r, kind))) &&
-            rows.Select(r => Mark(r)!.Texture).Distinct().Count() >= 6, "choices, partial matches, offers, results, extras and matches have distinct icons");
+        string[] marks = longPair ? ["Match", "Choice", "Partial", "Result", "Extra"] :
+            ["Match", "Choice", "Partial", "Offer", "Result", "Extra"];
+        Check(marks.All(kind => rows.Any(r => Is(r, kind))) &&
+            rows.Select(r => Mark(r)!.Texture).Distinct().Count() == marks.Length, "comparison marks have distinct icons");
+        if (longPair)
+            Check(!rows.Any(r => Is(r, "Offer")), "Frozen Egg does not create a shop offer difference on floors 14 and 4");
         using var partial = Mark(rows.First(r => Is(r, "Partial")))!.Texture.GetImage();
         var stroke = Enumerable.Range(0, partial.GetWidth()).SelectMany(x =>
             Enumerable.Range(0, partial.GetHeight()).Select(y => partial.GetPixel(x, y))).First(c => c.A > .9f);

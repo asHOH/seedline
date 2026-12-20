@@ -55,6 +55,18 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // The removal fee depends on earlier visits. Show it on a differing removal,
         // but compare the service and its target independently of the fee.
         internal string Key => $"{Id}|{State}|{(Id == "Removal" ? null : Price)}";
+        internal decimal? PriceFactor { get; init; }
+        internal bool Matches(Value other)
+        {
+            if (Id != other.Id || State != other.State) return false;
+            if (Id == "Removal") return true;
+            if (Price is not int p || other.Price is not int q ||
+                PriceFactor is not decimal a || other.PriceFactor is not decimal b || a == b) return Price == other.Price;
+            // MerchantEntry truncates once, after both discounts. Require a possible
+            // common integer base price so a different sale slot still compares unequal.
+            var price = decimal.Ceiling(Math.Max(p / a, q / b));
+            return decimal.Truncate(price * a) == p && decimal.Truncate(price * b) == q;
+        }
         private string? Tail => Price == null ? Suffix : $"{Suffix} ({Price})";
         internal string Text => (Prefix == null ? "" : Prefix + " ") + Caption + Tail;
         internal Part[]? Parts { get; init; }
@@ -75,6 +87,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
         internal JsonObject? CardOffer { get; init; }
         internal bool HasCardRelic { get; init; }
+        internal Value[]? Discounts { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
         internal Value[] Choices => TransformTargets == null ? Picks : [.. Picks, .. TransformTargets];
@@ -95,6 +108,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private sealed record History(Visit[] Visits, JsonObject? Records)
     {
         internal bool Complete => (bool?)Records?["complete"] == true && Records["offers"] is JsonArray;
+        internal Dictionary<int, CheckpointInventory> Entries { get; } = CheckpointInventories.Entries(Records);
         internal Dictionary<JsonObject, PotionAction> PotionActions { get; } = [];
         internal PotionTracker Potions { get; } = new();
         internal ILookup<(int Act, int Point), JsonArray> DropChecks { get; } =
@@ -276,7 +290,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         var remaining = right.ToList();
         foreach (var value in left)
         {
-            var i = remaining.FindIndex(r => r.Key == value.Key);
+            var i = remaining.FindIndex(value.Matches);
             if (i < 0) extra.Add(value);
             else remaining.RemoveAt(i);
         }
@@ -421,6 +435,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         void Delta(Difference kind, Value[] left, Value[] right) =>
             Add(kind, left.Length == 0 ? "—" : Join(left), right.Length == 0 ? "—" : Join(right), showLeft: left, showRight: right);
         var (m, n) = Changes(a.Menu ?? [], b.Menu ?? []);
+        if (a.Discounts != null && b.Discounts != null)
+        {
+            var (left, right) = Changes(a.Discounts, b.Discounts);
+            m = [.. left, .. m];
+            n = [.. right, .. n];
+        }
         var (x, y) = Changes(a.Choices, b.Choices);
         var shared = a.Picks.Any(l => b.Picks.Any(r => r.Id == l.Id));
         if (a.Section == Section.Cards)
@@ -492,12 +512,19 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         id.StartsWith("RELIC.", StringComparison.Ordinal) || id.StartsWith("POTION.", StringComparison.Ordinal);
 
     private Value Label(string id) => new(id, name(id), Faces: Previewable(id) ? [new JsonObject { ["id"] = id }] : null);
-    private Value Item(JsonNode value)
+    private Value Item(JsonNode value, bool shopCard = false)
     {
         var id = (string)value["id"]!;
         var state = value.AsObject().DeepClone().AsObject();
         RunComparisonInventory.RemoveCardProvenance(state);
         state.Remove("slot_index");
+        // Shop cards have no natural upgrades or enchantments. Eggs and Fresnel Lens
+        // can also refresh unsold cards mid-visit. Keep the actual face for inspection.
+        if (shopCard)
+        {
+            if ((int?)state["current_upgrade_level"] == 1) state.Remove("current_upgrade_level");
+            if ((string?)state["enchantment"]?["id"] == "ENCHANTMENT.NIMBLE") state.Remove("enchantment");
+        }
         var upgrades = (int?)value["current_upgrade_level"] ?? 0;
         var text = name(id) + (upgrades > 0 ? "+" + (upgrades > 1 ? upgrades.ToString() : "") : "");
         var suffix = value["enchantment"]?["id"] is JsonValue enchantment ? " · " + name((string)enchantment!) : null;
@@ -516,7 +543,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             if (visit.Type == "rest_site")
                 foreach (var row in RestActions(visit, campfires[visit])) yield return row;
             if (visit.Type == "shop" || visit.Offers.Any(o => (string?)o["kind"] == "fake_merchant"))
-                yield return Shop(visit);
+                yield return Shop(visit, run.Entries.GetValueOrDefault(visit.Floor));
             foreach (var offer in visit.Offers)
             {
                 if ((string?)offer["kind"] != "reward" || offer["items"] is not JsonArray { Count: > 0 } items ||
@@ -692,36 +719,54 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
     }
 
-    private Observation Shop(Visit visit)
+    private Observation Shop(Visit visit, CheckpointInventory? entry)
     {
         var receipt = new List<Value>();
         var stock = new List<Value>();
         var shelves = visit.Offers.Where(RunComparisonOffer.IsStock).ToArray();
+        // Only a regular merchant applies discounts. Buying Membership Card changes
+        // later payments and restocks, never the terms of the initial offer.
+        const string membership = "RELIC.MEMBERSHIP_CARD", courier = "RELIC.THE_COURIER";
+        var discounts = visit.Type == "shop" ? entry?.Relics.Select(r => (string)r["id"]!)
+            .Where(id => id is membership or courier).ToArray() : null;
+        decimal? factor = discounts == null ? null :
+            (discounts.Contains(membership) ? .5m : 1m) * (discounts.Contains(courier) ? .8m : 1m);
+        var boughtCard = shelves.SelectMany(s => RunComparisonOffer.AcquiredItems(s)
+            .Where(a => (string?)s["items"]![a.Position]!["value"]?["id"] == membership)
+            .Select(a => (int?)a.Order)).FirstOrDefault();
+        Value StockItem(JsonNode item) => Item(item["value"]!, (string?)item["type"] == "card");
         foreach (var shelf in shelves)
         {
             var items = shelf["items"]!.AsArray();
-            foreach (var (i, _) in RunComparisonOffer.AcquiredItems(shelf))
+            foreach (var (i, order) in RunComparisonOffer.AcquiredItems(shelf))
             {
                 var item = items[i]!;
                 var outcome = RunComparisonOffer.ForItem(shelf, i);
-                var value = Item(item["value"]!);
+                var value = StockItem(item);
                 var removal = (string?)item["type"] == "removal";
                 receipt.Add(value with
                 {
                     Id = removal ? "Removal" : value.Id,
                     State = $"{item["type"]}/{value.Key}/{outcome.State}",
                     Price = outcome.Paid,
+                    PriceFactor = boughtCard < order ? factor * .5m : factor,
                     Prefix = removal ? "−" : null
                 });
             }
+            var shelfFactor = factor;
+            if (boughtCard != null && shelf["parent"] is { } parent && parent["item"] is JsonValue slot &&
+                shelf.Parent![(int)parent["offer"]!] is JsonObject previous &&
+                RunComparisonOffer.ForItem(previous, (int)slot).AcquisitionOrder >= boughtCard)
+                shelfFactor *= .5m;
             foreach (var item in items.OfType<JsonObject>())
             {
-                var value = (string?)item["type"] == "removal" ? Label("Removal") : Item(item["value"]!);
+                var value = (string?)item["type"] == "removal" ? Label("Removal") : StockItem(item);
                 var price = (int?)item["initial_price"];
-                stock.Add(value with { State = $"{value.State}/{item["slot"]}", Price = price });
+                stock.Add(value with { State = $"{value.State}/{item["slot"]}", Price = price, PriceFactor = shelfFactor });
             }
         }
         return new(Section.Shops, visit.Source, visit.Floor, receipt.ToArray(), stock.ToArray(),
-            Unknown: shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed"));
+            Unknown: shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed"))
+            { Discounts = discounts?.Select(Label).ToArray() };
     }
 }

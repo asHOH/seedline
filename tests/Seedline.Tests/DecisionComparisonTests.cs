@@ -214,6 +214,83 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void ShopModifiersDoNotChangeStockOrPurchasesAndKeepTheActualFaces()
+    {
+        var runs = Runs("natural-drift");
+        var first = Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Shops && r.LeftFloor == 4);
+        Assert.NotEqual(Difference.Offer, first.Difference);
+
+        var a = ShopRun(77);
+        var b = a.DeepClone().AsObject();
+        var card = b["seedline_comparison"]!["offers"]![0]!["items"]![0]!["value"]!;
+        card["current_upgrade_level"] = 1;
+        card["enchantment"] = JsonNode.Parse("""{"id":"ENCHANTMENT.NIMBLE","amount":2}""");
+        var same = Assert.Single(Compare(a, b), r => r.Section == Section.Shops);
+        Assert.Equal(Difference.Match, same.Difference);
+        Assert.Same(card, Assert.Single(same.RightDetail.Parts!).Item);
+        Assert.Equal(1, (int?)card["current_upgrade_level"]);
+        card["id"] = "CARD.ANGER";
+        Assert.Contains(Differences(a, b), r => r.Section == Section.Shops && r.Difference == Difference.Offer);
+    }
+
+    private static void EntryRelics(JsonObject run, int floor, params string[] relics) =>
+        new CheckpointInventories(run["seedline_comparison"]!.AsObject()).Record(floor, "entry", [],
+            relics.Select(id => new JsonObject { ["id"] = id }), new());
+
+    private static JsonObject ShopRun(int price, params string[] relics)
+    {
+        var run = Fire(6, "HEAL");
+        run["map_point_history"]![0]![1]!["rooms"]![0]!["room_type"] = "shop";
+        EntryRelics(run, 2, relics);
+        run["seedline_comparison"]!["offers"] = JsonNode.Parse($$"""
+            [{"kind":"shop","at":[0,1,0],"address":"A","state":"closed","source":"MerchantInventory.Setup",
+              "items":[{"type":"card","value":{"id":"CARD.FLAME_BARRIER"},"slot":0,"initial_price":{{price}}}],
+              "actions":[{"order":2,"result":"bought","items":[0],"paid":{{price}}}]}]
+            """);
+        return run;
+    }
+
+    [Theory]
+    [InlineData("RELIC.MEMBERSHIP_CARD", 38)]
+    [InlineData("RELIC.THE_COURIER", 61)]
+    public void CarriedDiscountsShowTheirIconOnceAndKeepUnrelatedSaleDifferences(string relic, int price)
+    {
+        var normal = ShopRun(77);
+        var discounted = ShopRun(price, relic);
+        foreach (var swap in new[] { false, true })
+        {
+            var row = Assert.Single(swap ? Differences(discounted, normal) : Differences(normal, discounted));
+            Assert.Equal(Difference.Offer, row.Difference);
+            Assert.Equal("—", swap ? row.Right : row.Left);
+            Assert.Equal(relic, (string?)Assert.Single((swap ? row.LeftDetail : row.RightDetail).Parts!).Item!["id"]);
+        }
+        var sale = Assert.Single(Differences(ShopRun(38), discounted), r => r.Difference == Difference.Offer);
+        Assert.Contains("CARD.FLAME_BARRIER", sale.Left);
+        Assert.Contains(relic, sale.Right);
+    }
+
+    [Fact]
+    public void BuyingMembershipChangesTheReceiptButNotTheOfferOrLaterSharedPurchases()
+    {
+        var a = ShopRun(61, "RELIC.THE_COURIER");
+        var stock = a["seedline_comparison"]!["offers"]![0]!;
+        stock["items"]!.AsArray().Add(JsonNode.Parse("""
+            {"type":"relic","value":{"id":"RELIC.MEMBERSHIP_CARD"},"slot":9,"initial_price":160}
+            """));
+        var b = a.DeepClone().AsObject();
+        stock["actions"]![0]!["paid"] = 30;
+        stock["actions"]!.AsArray().Add(JsonNode.Parse("""{"order":1,"items":[1],"result":"bought","paid":160}"""));
+        foreach (var (run, price) in new[] { (a, 30), (b, 61) })
+            run["seedline_comparison"]!["offers"]!.AsArray().Add(JsonNode.Parse($$"""
+                {"kind":"shop","at":[0,1,0],"address":"B","state":"closed","source":"MerchantEntry.RestockAfterPurchase",
+                 "parent":{"offer":0,"item":0},"actions":[],
+                 "items":[{"type":"card","value":{"id":"CARD.BURNING_PACT"},"slot":0,"initial_price":{{price}}}]}
+                """));
+        var row = Assert.Single(Differences(a, b));
+        Assert.Equal((Difference.Partial, "RELIC.MEMBERSHIP_CARD (160)", "—"), (row.Difference, row.Left, row.Right));
+    }
+
+    [Fact]
     public void RemovalFeesDoNotChangeShopDecisionsOrStock()
     {
         var a = Runs("branch")[0];
