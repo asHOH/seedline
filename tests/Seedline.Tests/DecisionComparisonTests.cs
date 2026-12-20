@@ -1597,11 +1597,6 @@ public class DecisionComparisonTests
             { LeftFloor: 40, RightFloor: null, LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.FIRE_POTION", Early: false }] },
             { LeftFloor: 45, RightFloor: null, LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.COLORLESS_POTION", Early: false }] }
         ]);
-        // Every successful pickup and purchase, including the final drop in the shifted group.
-        var checks = rewards.SelectMany(r => (r.Shift?.Following ?? []).Prepend(r));
-        Assert.Equal(new int?[] { 5, 7, 8, 13, 14, 17, 21, 25, 27, 33, 35, 36, 36, 40, 45 },
-            checks.SelectMany(r => (r.LeftDetail.Potions ?? []).Where(p => p.Verb == "Gained")
-                .SelectMany(p => p.Parts!.Select(_ => r.LeftFloor))).Order());
         Assert.True(Assert.Single(rewards, r => r.LeftFloor == 21) is
             { Difference: Difference.Choice, RightFloor: 20, Right: "—",
               LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.DEXTERITY_POTION", Replaced: null }] });
@@ -2279,7 +2274,7 @@ public class DecisionComparisonTests
     {
         var runs = Runs(set);
         var rows = Compare(runs[0], runs[1]);
-        var uses = rows.Where(r => r.Section == Section.PotionUse).ToArray();
+        var potions = rows.Where(r => IsPotion(r.Section)).SelectMany(r => (r.Shift?.Following ?? []).Prepend(r)).ToArray();
         var end = runs.Take(2).Min(run => run["map_point_history"]!.AsArray().Sum(a => a!.AsArray().Count));
         Assert.DoesNotContain(rows, r => r.Difference == Difference.Extra && (IsReward(r.Section) || IsPotion(r.Section)) &&
             (r.LeftFloor != null ? r.Left : r.Right) is "" or "None" or "—");
@@ -2292,23 +2287,32 @@ public class DecisionComparisonTests
             (r.LeftDetail.Outcomes != null || r.RightDetail.Outcomes != null));
         foreach (var (run, left) in new[] { (runs[0], true), (runs[1], false) })
         {
-            var visits = run["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()).Take(end).ToArray();
-            var recorded = visits
-                .SelectMany((visit, i) => (visit!["player_stats"]![0]!["potion_used"] as JsonArray ?? [])
-                    .Select(id => (Floor: i + 1, Id: (string)id!)));
-            var displayed = uses.Where(row => (left ? row.LeftFloor : row.RightFloor) <= end)
-                .SelectMany(row => ((left ? row.LeftDetail : row.RightDetail).Potions ?? [])
-                .SelectMany(action => action.Parts!.Select(p =>
-                    (Floor: (left ? row.LeftFloor : row.RightFloor)!.Value, Id: (string)p.Item!["id"]!))));
-            Assert.Equal(recorded, displayed.OrderBy(p => p.Floor));
-            var fires = visits.SelectMany((visit, i) => (visit!["player_stats"]![0]!["rest_site_choices"] as JsonArray ?? [])
+            var acts = run["map_point_history"]!.AsArray();
+            var stats = acts.SelectMany(act => act!.AsArray()).Take(end).Select(v => v!["player_stats"]![0]!).ToArray();
+            IEnumerable<(int Floor, string Id)> Displayed(Section section, string verb) =>
+                from row in potions
+                let floor = left ? row.LeftFloor : row.RightFloor
+                where row.Section == section && floor <= end
+                from action in (left ? row.LeftDetail : row.RightDetail).Potions ?? []
+                where action.Verb == verb
+                from part in action.Parts!
+                select (floor!.Value, (string)part.Item!["id"]!);
+
+            var uses = stats.SelectMany((s, i) => (s["potion_used"] as JsonArray ?? [])
+                .Select(id => (Floor: i + 1, Id: (string)id!)));
+            Assert.Equal(uses, Displayed(Section.PotionUse, "Used").OrderBy(p => p.Floor));
+            // These histories include shop purchases in potion_choices and no transient free pickups.
+            var gains = stats.SelectMany((s, i) => (s["potion_choices"] as JsonArray ?? [])
+                .Where(p => (bool?)p!["was_picked"] == true).Select(p => (Floor: i + 1, Id: (string)p!["choice"]!)));
+            Assert.Equal(gains.Order(), Displayed(Section.PotionRewards, "Gained").Order());
+
+            var fires = stats.SelectMany((s, i) => (s["rest_site_choices"] as JsonArray ?? [])
                 .Select(choice => (Floor: i + 1, Action: "rest/" + (string)choice!)));
             var actions = rows.Where(r => r.Section == Section.Campfires)
                 .Select(r => (Floor: left ? r.LeftFloor : r.RightFloor, Text: left ? r.Left : r.Right))
                 .Where(r => r.Floor <= end && r.Text.StartsWith("rest/"))
                 .Select(r => (Floor: r.Floor!.Value, Action: r.Text.Split(" · ")[0]));
             Assert.Equal(fires, actions.OrderBy(p => p.Floor));
-            var acts = run["map_point_history"]!.AsArray();
             static string Menu(IEnumerable<JsonNode> cards) => string.Join("/", cards.Select(c =>
                 $"{c["id"]}:{(int?)c["current_upgrade_level"] ?? 0}").Order());
             var offers = run["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>()
