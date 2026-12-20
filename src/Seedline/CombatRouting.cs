@@ -110,13 +110,6 @@ internal static class CombatRouting
     private static bool RouteChoices(Player player) => !CombatCards.UseVanilla(player) &&
         RunManager.Instance.CardSelectorStack.GetSelector(player)?.GetType().Name != "VakuuCardSelector";
 
-    private static async Task<IEnumerable<CardModel>> Complete(Task<IEnumerable<CardModel>> task, Choice choice, AbstractModel source)
-    {
-        var clicked = (await task).ToArray();
-        if (clicked.Length > 0)
-            choice.Commit(clicked, Operation(source, clicked[0].Type));
-        return clicked;
-    }
     private static async Task<CardModel?> CompleteOne(Task<CardModel?> task, Choice? choice)
     {
         var clicked = await task;
@@ -135,12 +128,52 @@ internal static class CombatRouting
     [HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromHand))]
     private static class HandChoice
     {
-        private static void Prefix(Player player, Func<CardModel, bool>? filter, AbstractModel? source, out Choice? __state) =>
-            __state = source != null && RouteChoices(player) ? new(player.PlayerCombatState!.Hand.Cards.Where(c => filter?.Invoke(c) ?? true)) : null;
-        private static void Postfix(AbstractModel? source, Choice? __state, ref Task<IEnumerable<CardModel>> __result)
+        private sealed class Selection(AbstractModel source)
         {
-            if (__state != null && source != null)
-                __result = Complete(__result, __state, source);
+            internal Choice? Presented;
+
+            internal async Task<IEnumerable<CardModel>> Finish(Task<IEnumerable<CardModel>> task)
+            {
+                var clicked = (await task).ToArray();
+                if (clicked.Length > 0)
+                    (Presented ?? throw new InvalidOperationException("Missing hand selection."))
+                        .Commit(clicked, Operation(source, clicked[0].Type));
+                return clicked;
+            }
+        }
+
+        private static readonly AsyncLocal<Selection?> pending = new();
+
+        private static void Prefix(Player player, AbstractModel? source, out (Selection? Previous, Selection? Current) __state)
+        {
+            __state = (pending.Value, source != null && RouteChoices(player) ? new Selection(source) : null);
+            pending.Value = __state.Current;
+        }
+
+        private static void Postfix((Selection? Previous, Selection? Current) __state, ref Task<IEnumerable<CardModel>> __result)
+        {
+            pending.Value = __state.Previous;
+            if (__state.Current is { } current)
+                __result = current.Finish(__result);
+        }
+
+        // Turn setup can add cards while FromHand awaits SignalPlayerChoiceBegun.
+        [HarmonyPatch]
+        private static class Presentation
+        {
+            private static MethodBase TargetMethod() => RewardPatches.AsyncMethod(typeof(CardSelectCmd), nameof(CardSelectCmd.FromHand));
+
+            private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
+                RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(Enumerable) && m.Name == nameof(Enumerable.ToList) &&
+                    m.ReturnType == typeof(List<CardModel>), AccessTools.Method(typeof(Presentation), nameof(Capture)));
+
+            private static List<CardModel> Capture(IEnumerable<CardModel> eligible)
+            {
+                var cards = eligible.ToList();
+                if (pending.Value is { } current)
+                    current.Presented = new Choice(cards);
+                return cards;
+            }
         }
     }
 

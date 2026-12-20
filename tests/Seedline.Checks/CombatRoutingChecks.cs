@@ -5,12 +5,14 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
+using MegaCrit.Sts2.Core.Entities.Multiplayer;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Actions;
 using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Enchantments;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -66,6 +68,10 @@ public static partial class Checks
                 pending.SetResult([]);
                 await task;
                 Assert(scope.Selection.Clocks.Count == 0, "cancelling a combat choice leaves routing clocks untouched");
+                var only = (await CardSelectCmd.FromHand(context, player, new(CardSelectorPrefs.ExhaustSelectionPrompt, 1),
+                    c => c == strikes[0], ModelDb.Card<Purity>())).Single();
+                Assert(only == strikes[0] && scope.Selection.Clocks.Count == 1,
+                    "automatic hand selection excludes filtered-out equivalent copies from routing");
                 var clicked = strikes[branch == 0 ? 0 : 3];
                 var entries = strikes.ToDictionary(c => CombatCards.Info(c).Key, HandEntries.Info);
                 selector.PrepareToSelect([clicked]);
@@ -200,11 +206,79 @@ public static partial class Checks
             Assert(CombatRouting.Protected(a), "a live Hopper protects all permanent deck links before its theft");
             RunManager.Instance.CleanUp();
         }
+        await CheckOpeningHandRouting();
         await CheckCombatPlayRouting();
         await CheckPendingCombatRouting();
         await CheckHermitRouting();
         await CheckFlorescenceRouting();
         await CheckWahKiRouting();
+    }
+
+    private static async Task CheckOpeningHandRouting()
+    {
+        var regent = ModelDb.Character<Regent>();
+        var dough = ModelDb.Relic<OrangeDough>();
+        var chip = ModelDb.Relic<GamblingChip>();
+        var generated = await Check(regent, dough, chip, [5]);
+        var original = await Check(regent, dough, chip, [0]);
+        Assert(generated == original, "selecting either Rend routes the same logical copy with identical clocks");
+        await Check(regent, dough, chip, [6, 0]);
+        await Check(regent, dough, chip, []);
+        await Check(regent, dough, ModelDb.Relic<ToastyMittens>(), [5]);
+        await Check(ModelDb.Character<Necrobinder>(), ModelDb.Relic<BigHat>(), chip, [5]);
+
+        static async Task<string> Check(CharacterModel character, RelicModel generator, RelicModel source, int[] indices)
+        {
+            var run = StartNeowRelicRun(character, 7, "GOLDCHECK");
+            var player = run.Players[0];
+            player.AddRelicInternal(generator.ToMutable());
+            player.AddRelicInternal(source.ToMutable());
+            // This seed's first Orange Dough card is Rend. Give it an equivalent opening copy.
+            if (generator is OrangeDough)
+                await CardPileCmd.Add(run.CreateCard(ModelDb.Card<Rend>(), player), PileType.Deck);
+            var combat = CombatFixture.CreateActiveCombat(run);
+            var scope = CombatStateScope.Require(combat);
+            var pcs = player.PlayerCombatState!;
+            if (generator is OrangeDough)
+                pcs.DrawPile.MoveToTopInternal(pcs.DrawPile.Cards.OfType<Rend>().Single());
+            var manager = RunManager.Instance;
+            // A global test selector would skip the choice pause that lets the side-start relic run.
+            var selector = new TestCardSelector();
+            using var local = manager.CardSelectorStack.UseLocalSelector(selector);
+            var pending = selector.SetupForAsyncCardSelection();
+            var started = new TaskCompletionSource<HookPlayerChoiceContext>();
+            manager.ActionExecutor.BeforeActionExecuted += action =>
+            {
+                if (action is GenericHookGameAction hook) started.TrySetResult(hook.ChoiceContext!);
+            };
+            manager.ActionQueueSynchronizer.SetCombatState(ActionSynchronizerCombatState.PreCombatSetup);
+            manager.ActionQueueSynchronizer.SetCombatState(ActionSynchronizerCombatState.NotPlayPhase);
+            await CombatFixture.StartTurn();
+            var context = await started.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var hand = pcs.Hand.Cards.ToArray();
+            var label = $"{source.Id.Entry} with {generator.Id.Entry} [{string.Join(",", indices)}]";
+            Assert(hand.Length == 7 && hand.Skip(5).All(c => c.DeckVersion == null) && scope.Selection.Clocks.Count == 0,
+                $"{label}: two generated cards join the opening hand before commitment");
+            if (generator is OrangeDough)
+                Assert(hand[0] is Rend && CombatRouting.Equivalent(hand[0], hand[5]), $"{label}: both Rend copies are equivalent");
+            var clicked = indices.Select(i => hand[i]).ToArray();
+            pending.SetResult(clicked);
+            await context.WaitForCompletion().WaitAsync(TimeSpan.FromSeconds(15));
+
+            var discard = source is GamblingChip;
+            var destination = discard ? pcs.DiscardPile : pcs.ExhaustPile;
+            Assert(pcs.Phase == PlayerTurnPhase.Play && destination.Cards.ToHashSet().SetEquals(clicked) &&
+                pcs.Hand.Cards.Count == (discard ? hand.Length : hand.Length - clicked.Length) &&
+                hand.Except(clicked).All(pcs.Hand.Cards.Contains),
+                $"{label}: moves the selected cards, replaces discards and completes the opening turn setup");
+            Assert(scope.Selection.Clocks.Values.Sum(c => c.Renewals) == clicked.Length && clicked.All(c =>
+                scope.Selection.Get(scope.Seed, scope.For("combat routing", discard ? "discard" : "exhaust", c.Id.Entry),
+                    CombatCards.Info(c).Key).Renewals == 1),
+                $"{label}: renews each selected routing clock exactly once");
+            var result = JsonSerializer.Serialize(new { Keys = clicked.Select(c => CombatCards.Info(c).Key), scope.Selection });
+            manager.CleanUp();
+            return result;
+        }
     }
 
     private static async Task CheckHermitRouting()
