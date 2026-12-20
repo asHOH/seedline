@@ -9,7 +9,7 @@ Store copy and release notes for Steam Workshop. See [Releasing](../docs/releasi
 
 ## Rebuilding the artwork
 
-Use the private `seedline-thumbnail-editor` repository at `850f068e0271` for both the cover and the gallery. It includes the source art and a matching copy of the cover settings.
+Use the private `seedline-thumbnail-editor` repository at `9d6a016fe969` for the cover, gallery stills and animations. It includes the source art and a matching copy of the cover settings.
 
 ### Cover
 
@@ -23,3 +23,14 @@ Select each size from the menu beside **Export PNG**, then click **Export PNG** 
 ### Gallery stills
 
 Run `uv run --python 3.14.2 gallery/build.py` in the artwork repository. Verify the printed hashes against its README, then copy both PNGs from `output/workshop-stills/` into [`artwork/gallery/`](artwork/gallery/).
+
+### Gallery animations
+
+With FFmpeg and ffprobe 8.1.1 on PATH, run both commands from the artwork repository root.
+
+```sh
+uv run --python 3.14.2 gallery/animations/render.py build
+uv run --python 3.14.2 gallery/animations/render.py check
+```
+
+The check compares both GIFs and both silent MP4 masters with the approved hashes. Copy [`01-shuffle.gif`](artwork/gallery/01-shuffle.gif) and [`03-route.gif`](artwork/gallery/03-route.gif) from `output/workshop-animations/upload/` into [`artwork/gallery/`](artwork/gallery/). Keep the MP4 masters in the artwork repository’s `output/workshop-animations/review/` folder.
