@@ -187,16 +187,16 @@ internal sealed partial class DecisionComparison
             var gains = new List<Value>();
             var outcomes = new List<Value>();
             var events = visit.Type == "event" ? Events(visit).ToArray() : [];
-            // Only a resolved, independent prompt can own a direct event grant.
-            // Keep multi-step visits, combat rewards and other producers separate.
-            var eventChoice = events is [{ Forced: false, Unknown: false, Picks.Length: > 0 } prompt] &&
-                visit.Rooms.Count == 1 ? prompt : null;
+            // A single prompt or a known terminal step can own a direct event grant.
+            // Even a locked-out alternative can leave a real card picker.
+            var eventChoice = visit.Rooms.Count == 1 && events is [.., { Unknown: false, Picks: [var pick, ..] } last] &&
+                (events.Length == 1 || pick.Id is "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME"
+                    or "TRIAL.pages.MERCHANT.options.INNOCENT" or "TRIAL.pages.NONDESCRIPT.options.INNOCENT") &&
+                (!last.Forced || PromptCardChange(pick.Id).Chosen) ? last : null;
             var ancientRelic = eventChoice is { Section: Section.Ancients, Picks: [var relic] } ? relic.Id : null;
+            var option = ancientRelic ?? eventChoice?.Picks[0].Id;
+            var effect = PromptCardChange(option);
             List<Value>? transformTargets = null;
-            // Overcome ends Slippery Bridge, even after several Hold On prompts.
-            if (visit.Source == "EVENT.SLIPPERY_BRIDGE" && events.LastOrDefault() is
-                { Forced: false, Picks: [{ Id: "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" }] } bridge)
-                eventChoice = bridge;
             var relicGrants = new List<Value>();
             var potionGrants = new List<Value>();
             if (visit.HopperRoom >= 0 && Recovery(run, visit) is { } recovery) yield return recovery;
@@ -211,7 +211,7 @@ internal sealed partial class DecisionComparison
                 Value Transformation(JsonNode item, string? pairedDraw = null)
                 {
                     var original = Item(item["original"]!);
-                    if (tiedToChoice && ancientRelic is "RELIC.CLAWS" or "RELIC.NEW_LEAF" or "RELIC.ASTROLABE")
+                    if (tiedToChoice && effect.Operation == "transform")
                         (transformTargets ??= []).Add(original);
                     // A shared draw already compares its result, even against a direct grant.
                     if (pairedDraw != null)
@@ -299,38 +299,20 @@ internal sealed partial class DecisionComparison
             if (visit.Type == "event")
             {
                 // Native card changes have no source. Attribute only the operation of a known option.
-                var option = eventChoice?.Picks[0].Id;
-                var ancient = AncientCardChange(ancientRelic);
                 var affected = new List<Value>();
-                void Record(string? operation, Value card, bool fromEvent)
+                void Record(string? operation, Value card, bool fromEvent = false)
                 {
-                    if (operation != null && operation == ancient.Operation) affected.Add(card);
+                    if (operation != null && operation == effect.Operation) affected.Add(card);
                     else (fromEvent ? outcomes : gains).Add(card);
                 }
-                var changes = option switch
-                {
-                    "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR" => "mirror",
-                    "AROMA_OF_CHAOS.pages.INITIAL.options.MAINTAIN_CONTROL" or "DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT"
-                        or "SAPPHIRE_SEED.pages.INITIAL.options.EAT" or "SPIRIT_GRAFTER.pages.INITIAL.options.REJECTION" => "upgraded_cards",
-                    "FIELD_OF_MAN_SIZED_HOLES.pages.INITIAL.options.RESIST" or "DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.DARK"
-                        or "LUMINOUS_CHOIR.pages.INITIAL.options.REACH_INTO_THE_FLESH"
-                        or "WELLSPRING.pages.INITIAL.options.BATHE" => "cards_removed",
-                    "GRAVE_OF_THE_FORGOTTEN.pages.INITIAL.options.CONFRONT" or "SAPPHIRE_SEED.pages.INITIAL.options.PLANT"
-                        or "SPIRALING_WHIRLPOOL.pages.INITIAL.options.OBSERVE" or "SYMBIOTE.pages.INITIAL.options.APPROACH"
-                        or "WOOD_CARVINGS.pages.INITIAL.options.SNAKE" or "STONE_OF_ALL_TIME.pages.INITIAL.options.PUSH"
-                        or "WATERLOGGED_SCRIPTORIUM.pages.INITIAL.options.PRICKLY_SPONGE"
-                        or "WATERLOGGED_SCRIPTORIUM.pages.INITIAL.options.TENTACLE_QUILL" => "cards_enchanted",
-                    _ => null
-                };
-                if (visit.Source != "EVENT.FIELD_OF_MAN_SIZED_HOLES")
-                    foreach (var change in visit.Stats["cards_enchanted"] as JsonArray ?? [])
-                        Record((string?)change!["card"]!["enchantment"]?["id"], Item(change["card"]!), changes == "cards_enchanted");
+                foreach (var change in visit.Stats["cards_enchanted"] as JsonArray ?? [])
+                    Record((string?)change!["card"]!["enchantment"]?["id"], Item(change["card"]!));
                 foreach (var op in new[] { "upgraded_cards", "downgraded_cards" })
                     foreach (var card in visit.Stats[op] as JsonArray ?? [])
                     {
                         var target = Label((string)card!);
                         Record(op, new(op + card, target.Text, Faces: target.Faces, Prefix: op == "upgraded_cards" ? "↑" : "↓"),
-                            changes == op || changes == "mirror");
+                            option == "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR");
                     }
                 foreach (var card in visit.Stats["cards_removed"] as JsonArray ?? [])
                     if (card is JsonObject value)
@@ -339,20 +321,20 @@ internal sealed partial class DecisionComparison
                         var chosenRemoval = option == "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" &&
                             eventChoice!.Picks[0].Parts?.Any(p => (string?)p.Item?["id"] == removed.Id) == true;
                         Record("cards_removed", new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces,
-                            Prefix: "−", Suffix: removed.Suffix), changes == "cards_removed" || chosenRemoval);
+                            Prefix: "−", Suffix: removed.Suffix), chosenRemoval);
                     }
                 // A floor log does not identify which of several possible targets was chosen.
-                if (affected.Count > ancient.Limit) gains.AddRange(affected);
-                else if (!ancient.Chosen) outcomes.AddRange(affected);
+                if (affected.Count > effect.Limit) gains.AddRange(affected);
+                else if (!effect.Chosen) outcomes.AddRange(affected);
                 foreach (var row in events)
                 {
                     if (row != eventChoice) { yield return row; continue; }
-                    var choice = row;
-                    if (ancient.Chosen && affected.Count > 0 && affected.Count <= ancient.Limit)
-                        choice = row with { Picks = [.. row.Picks, .. affected.Select(v => v with { Id = $"{ancientRelic}/{v.Id}" })] };
-                    yield return outcomes.Count > 0
-                        ? choice with { Results = outcomes.ToArray(), TransformTargets = transformTargets?.ToArray() }
-                        : choice;
+                    var choice = transformTargets == null ? row : row with { TransformTargets = transformTargets.ToArray(), Forced = false };
+                    if (effect.Chosen && affected.Count > 0 && affected.Count <= effect.Limit)
+                        choice = row with { Forced = false, Picks = [.. row.Picks, .. affected.Select(v => v with { Id = $"{option}/{v.Id}" })] };
+                    else if (effect.Chosen && affected.Count > effect.Limit)
+                        choice = row with { Unknown = true };
+                    yield return outcomes.Count > 0 ? choice with { Results = outcomes.ToArray() } : choice;
                 }
             }
             yield return new(Section.PotionRewards, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
@@ -381,10 +363,34 @@ internal sealed partial class DecisionComparison
         }
     }
 
-    // Only immediate deck changes from the chosen Ancient relic belong to this prompt.
+    // Only immediate deck changes from the chosen option belong to this prompt.
     // Selected cards are part of the decision. Random and blanket effects are results.
-    private static (string? Operation, int Limit, bool Chosen) AncientCardChange(string? relic) => relic switch
+    private static (string? Operation, int Limit, bool Chosen) PromptCardChange(string? option) => option switch
     {
+        "RELIC.CLAWS" or "RELIC.NEW_LEAF" or "RELIC.ASTROLABE" or "AROMA_OF_CHAOS.pages.INITIAL.options.LET_GO"
+            or "MORPHIC_GROVE.pages.INITIAL.options.GROUP" or "SYMBIOTE.pages.INITIAL.options.KILL_WITH_FIRE"
+            or "WHISPERING_HOLLOW.pages.INITIAL.options.HUG" or "WOOD_CARVINGS.pages.INITIAL.options.BIRD"
+            or "WOOD_CARVINGS.pages.INITIAL.options.TORUS" or "TRIAL.pages.NONDESCRIPT.options.INNOCENT" => ("transform", 0, true),
+        "TRIAL.pages.MERCHANT.options.INNOCENT" => ("upgraded_cards", 2, true),
+        "AROMA_OF_CHAOS.pages.INITIAL.options.MAINTAIN_CONTROL" or "DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT"
+            or "SAPPHIRE_SEED.pages.INITIAL.options.EAT" or "SPIRIT_GRAFTER.pages.INITIAL.options.REJECTION" => ("upgraded_cards", 1, true),
+        "DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.DARK" or "WELLSPRING.pages.INITIAL.options.BATHE"
+            or "ZEN_WEAVER.pages.INITIAL.options.EMOTIONAL_AWARENESS" => ("cards_removed", 1, true),
+        "FIELD_OF_MAN_SIZED_HOLES.pages.INITIAL.options.RESIST" or "LUMINOUS_CHOIR.pages.INITIAL.options.REACH_INTO_THE_FLESH"
+            or "ZEN_WEAVER.pages.INITIAL.options.ARACHNID_ACUPUNCTURE" or "AMALGAMATOR.pages.INITIAL.options.COMBINE_STRIKES"
+            or "AMALGAMATOR.pages.INITIAL.options.COMBINE_DEFENDS" => ("cards_removed", 2, true),
+        "FIELD_OF_MAN_SIZED_HOLES.pages.INITIAL.options.ENTER_YOUR_HOLE" => ("ENCHANTMENT.PERFECT_FIT", 1, true),
+        "GRAVE_OF_THE_FORGOTTEN.pages.INITIAL.options.CONFRONT" => ("ENCHANTMENT.SOULS_POWER", 1, true),
+        "SAPPHIRE_SEED.pages.INITIAL.options.PLANT" => ("ENCHANTMENT.SOWN", 1, true),
+        "SPIRALING_WHIRLPOOL.pages.INITIAL.options.OBSERVE" => ("ENCHANTMENT.SPIRAL", 1, true),
+        "SYMBIOTE.pages.INITIAL.options.APPROACH" => ("ENCHANTMENT.CORRUPTED", 1, true),
+        "WOOD_CARVINGS.pages.INITIAL.options.SNAKE" => ("ENCHANTMENT.SLITHER", 1, true),
+        "STONE_OF_ALL_TIME.pages.INITIAL.options.PUSH" => ("ENCHANTMENT.VIGOROUS", 1, true),
+        "WATERLOGGED_SCRIPTORIUM.pages.INITIAL.options.PRICKLY_SPONGE" => ("ENCHANTMENT.STEADY", 2, true),
+        "WATERLOGGED_SCRIPTORIUM.pages.INITIAL.options.TENTACLE_QUILL" => ("ENCHANTMENT.STEADY", 1, true),
+        "SELF_HELP_BOOK.pages.INITIAL.options.READ_THE_BACK" => ("ENCHANTMENT.SHARP", 1, true),
+        "SELF_HELP_BOOK.pages.INITIAL.options.READ_PASSAGE" => ("ENCHANTMENT.NIMBLE", 1, true),
+        "SELF_HELP_BOOK.pages.INITIAL.options.READ_ENTIRE_BOOK" => ("ENCHANTMENT.SWIFT", 1, true),
         "RELIC.ELECTRIC_SHRYMP" => ("ENCHANTMENT.IMBUED", 1, true),
         "RELIC.PAELS_GROWTH" => ("ENCHANTMENT.CLONE", 1, true),
         "RELIC.TRI_BOOMERANG" => ("ENCHANTMENT.INSTINCT", 3, true),

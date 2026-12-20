@@ -3395,6 +3395,25 @@ public static partial class Probe
             {
                 list.ScrollVertical = 0;
                 await Screenshot(filtered ? "decisions-ancient-filtered" : "decisions-ancient-target");
+                var eventRows = lane.GetChildren().OfType<PanelContainer>().Where(r => r.GetIndex() > events.GetIndex() &&
+                    r.GetIndex() < relics!.GetIndex()).ToArray();
+                var grafter = eventRows.Single(r => Values(r)[0] == "20");
+                Check(Is(grafter, "Partial") && Values(grafter).Count(v => v == "↑") == 2 &&
+                    (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language != "zhs" || grafter.Size.Y < 50),
+                    "Spirit Grafter shows both selected targets inline and marks a partial match");
+                var flower = eventRows.SingleOrDefault(r => Values(r)[0] == "21");
+                if (filtered) Check(flower == null, "the shared Colossal Flower path disappears under Differences only");
+                else
+                {
+                    list.ScrollVertical += Mathf.RoundToInt(grafter.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
+                    await Screenshot("decisions-event-steps");
+                    Check(flower != null && Is(flower, "Match") && Values(flower).Count(v => v == "/") == 4 &&
+                        Tinted(flower, "/", new Color("aeb7c4")) &&
+                        (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language != "zhs" || flower.Size.Y < 50),
+                        "Colossal Flower shows all three choices once per run with muted separators");
+                    list.ScrollVertical = 0;
+                    await Delay(.2);
+                }
                 var shrymp = SaveUtil.RelicOrDeprecated(new("RELIC", "ELECTRIC_SHRYMP")).Title.GetFormattedText();
                 var row = lane.GetChildren().OfType<PanelContainer>().Single(r => Values(r).Contains(shrymp));
                 var card = (Label)row.FindChild("DecisionCardName", true, false)!;

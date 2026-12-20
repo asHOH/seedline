@@ -152,7 +152,7 @@ public class DecisionComparisonTests
         var leave = Assert.Single(Compare(wongos, wongos.DeepClone().AsObject()), r => r.Section == Section.Events);
         Assert.Equal("EVENT.WELCOME_TO_WONGOS · WELCOME_TO_WONGOS.pages.INITIAL.options.LEAVE", leave.Left);
         Assert.Equal(leave.Left, leave.Right);
-        Assert.Null(leave.LeftDetail.Parts);
+        Assert.DoesNotContain(leave.LeftDetail.Parts!, p => p.Item != null);
     }
 
     [Fact]
@@ -276,10 +276,10 @@ public class DecisionComparisonTests
         var rows = Compare(a, b).Where(r => r.Section == Section.Events && r.Difference == Difference.Offer).ToArray();
         static string? Target(Part[]? parts) => (string?)Assert.Single(parts!, p => p.Item != null).Item!["id"];
         var unpicked = Assert.Single(rows, r => r.LeftDetail.OptionParts != null);
-        Assert.Null(unpicked.LeftDetail.Parts);
+        Assert.DoesNotContain(unpicked.LeftDetail.Parts!, p => p.Item != null);
         Assert.Equal("CARD.EXPECT_A_FIGHT", Target(unpicked.LeftDetail.OptionParts));
         Assert.Equal("CARD.BASH", Target(unpicked.RightDetail.OptionParts));
-        var picked = Assert.Single(rows, r => r.LeftDetail.Parts != null);
+        var picked = Assert.Single(rows, r => r.LeftDetail.OptionParts == null);
         Assert.Null(picked.LeftDetail.OptionParts);
         Assert.Equal("CARD.DEFEND_IRONCLAD", Target(picked.LeftDetail.Parts));
         Assert.Equal("CARD.ANGER", Target(picked.RightDetail.Parts));
@@ -752,12 +752,72 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void EventPickersCompareTheTargetAndKeepAmbiguousChangesSeparate()
+    {
+        var runs = Runs("natural-drift");
+        var row = Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Events && r.LeftFloor == 20);
+        Assert.Equal(Difference.Partial, row.Difference);
+        Assert.Null(row.LeftDetail.Outcomes);
+        Assert.Equal("↑ CARD.FLAME_BARRIER", row.LeftDetail.Parts![^1].Text);
+        Assert.Equal("↑ CARD.TAUNT", row.RightDetail.Parts![^1].Text);
+
+        var other = runs[0].DeepClone().AsObject();
+        other["map_point_history"]![1]![2]!["player_stats"]![0]!["upgraded_cards"]!.AsArray().Add("CARD.BASH");
+        var changes = Assert.Single(Compare(runs[0], other), r => r.Section == Section.Rewards && r.RightFloor == 20);
+        Assert.Equal("↑ CARD.FLAME_BARRIER · ↑ CARD.BASH", changes.Right);
+    }
+
+    [Fact]
+    public void AForcedOptionOrALaterPromptCanStillHaveAChosenTarget()
+    {
+        var run = Fire(6, "HEAL");
+        var point = run["map_point_history"]![0]![0]!;
+        var stats = point["player_stats"]![0]!;
+        point["rooms"]![0] = JsonNode.Parse("""{"room_type":"event","model_id":"EVENT.LUMINOUS_CHOIR"}""");
+        run["seedline_comparison"]!["event_menus"] = JsonNode.Parse("""
+            [{"at":[0,0,0],"options":["LUMINOUS_CHOIR.pages.INITIAL.options.REACH_INTO_THE_FLESH","LOCKED"],"locked":[1],"chosen":0}]
+            """);
+        stats["cards_removed"] = JsonNode.Parse("""[{"id":"CARD.STRIKE_IRONCLAD"},{"id":"CARD.STRIKE_IRONCLAD"}]""");
+        var other = run.DeepClone().AsObject();
+        stats["cards_removed"]![0]!["current_upgrade_level"] = 1;
+        var removal = Assert.Single(Differences(run, other));
+        Assert.Equal(Difference.Partial, removal.Difference);
+        Assert.Contains("− CARD.STRIKE_IRONCLAD+", removal.Left);
+
+        stats.AsObject().Remove("cards_removed");
+        point["rooms"]![0]!["model_id"] = "EVENT.TRIAL";
+        run["seedline_comparison"]!["event_menus"] = JsonNode.Parse("""
+            [{"at":[0,0,0],"options":["TRIAL.pages.INITIAL.options.ACCEPT","REJECT"],"chosen":0},
+             {"at":[0,0,0],"options":["TRIAL.pages.MERCHANT.options.INNOCENT","GUILTY"],"chosen":0}]
+            """);
+        stats["upgraded_cards"] = new JsonArray("CARD.ANGER", "CARD.BASH");
+        other = run.DeepClone().AsObject();
+        stats["upgraded_cards"]![0] = "CARD.TAUNT";
+        Assert.Equal(Difference.Partial, Assert.Single(Differences(run, other)).Difference);
+    }
+
+    [Fact]
+    public void RepeatedStepsShareAHeadingWithoutHidingALaterFork()
+    {
+        var runs = Runs("natural-drift");
+        Line[] Flower() => EventRows(Compare(runs[0], runs[1]).Where(r => r.Section == Section.Events && r.LeftFloor == 21)).ToArray();
+        var same = Assert.Single(Flower());
+        Assert.Equal(2, same.LeftDetail.Parts!.Count(p => p.Text == "/"));
+        var last = runs[1]["seedline_comparison"]!["event_menus"]!.AsArray().Last(p =>
+            p!["options"]![0]!.ToString() == "COLOSSAL_FLOWER.pages.REACH_DEEPER_2.options.EXTRACT_INSTEAD")!;
+        last["chosen"] = 0;
+        Assert.True(Flower() is [{ Difference: Difference.Match }, { Difference: Difference.Choice }]);
+    }
+
+    [Fact]
     public void ConveyorComparesTheForkOnlyOnce()
     {
         var r = Runs("conveyor");
         var events = Compare(r[0], r[1]).Where(l => l.Section == Section.Events && l.LeftFloor == 4).ToArray();
         Assert.Single(events, l => l.Difference == Difference.Choice);
         Assert.Equal(5, events.Count(l => l.Difference == Difference.Extra));
+        var extra = Assert.Single(EventRows(events), l => l.Difference == Difference.Extra);
+        Assert.Equal(4, (extra.LeftDetail.Parts ?? extra.RightDetail.Parts)!.Count(p => p.Text == "/"));
     }
 
     private static JsonObject Fire(int floor, string action, int hp = 0, string? target = null, bool boss = false)

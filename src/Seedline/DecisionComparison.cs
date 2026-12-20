@@ -290,7 +290,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 
     private static Part[]? InlineParts(Value[]? values, string? subject = null)
     {
-        if (values == null || !values.Any(v => v.Faces != null || v.Parts != null)) return null;
+        if (values is not { Length: > 0 } || subject == null && !values.Any(v => v.Faces != null || v.Parts != null)) return null;
         var parts = new List<Part>();
         if (subject != null) parts.Add(new(subject));
         foreach (var value in values)
@@ -300,6 +300,36 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             else parts.Add(value.Inline);
         }
         return parts.ToArray();
+    }
+
+    // Keep branch pairing and filtering per prompt. Only adjacent steps with one common
+    // mark and no separate explanation can share an event heading in the list.
+    internal static IEnumerable<Line> EventRows(IEnumerable<Line> steps)
+    {
+        static bool Simple(Detail side) => side == default ||
+            side is { Options: null, Outcomes: null, Parts: [_, { Text: "·" }, ..] };
+        static Detail Append(Detail first, Detail next) => next.Parts is [_, { Text: "·" }, .. var action]
+            ? first with { Parts = [.. first.Parts!, new("/"), .. action] } : first;
+
+        Line? pending = null;
+        foreach (var step in steps)
+        {
+            if (pending != null && pending.Difference == step.Difference &&
+                pending.LeftFloor == step.LeftFloor && pending.RightFloor == step.RightFloor &&
+                step.Difference is Difference.Match or Difference.Extra &&
+                Simple(pending.LeftDetail) && Simple(pending.RightDetail) && Simple(step.LeftDetail) && Simple(step.RightDetail))
+            {
+                pending = pending with
+                {
+                    LeftDetail = Append(pending.LeftDetail, step.LeftDetail),
+                    RightDetail = Append(pending.RightDetail, step.RightDetail)
+                };
+                continue;
+            }
+            if (pending != null) yield return pending;
+            pending = step;
+        }
+        if (pending != null) yield return pending;
     }
 
     private static Detail Details(Observation row, string text, Value[]? extraOptions = null,
@@ -656,11 +686,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             int? index = (int?)page["chosen"];
             var picked = index is int n ? menu[n] : Label("Unresolved");
             var forced = options.Count - locked.Count <= 1;
-            var picks = new List<Value> { picked };
-            if (picked.Id == "FIELD_OF_MAN_SIZED_HOLES.pages.INITIAL.options.ENTER_YOUR_HOLE" &&
-                visit.Stats["cards_enchanted"] is JsonArray { Count: 1 } enchantments)
-                picks.Add(Item(enchantments[0]!["card"]!));
-            yield return new(section, branch, visit.Floor, picks.ToArray(), menu, Unknown: index == null,
+            yield return new(section, branch, visit.Floor, [picked], menu, Unknown: index == null,
                 Subject: subject, Forced: forced);
             branch += "/" + picked.Key;
         }

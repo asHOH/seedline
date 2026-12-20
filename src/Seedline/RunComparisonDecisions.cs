@@ -387,9 +387,9 @@ internal sealed partial class RunComparisonScreen
             foreach (var section in column)
             {
                 var first = true;
-                foreach (var line in sections[section])
+                var visible = sections[section].Where(line => !differencesOnly || line.Difference != Difference.Match);
+                foreach (var line in section == Section.Events ? DecisionComparison.EventRows(visible) : visible)
                 {
-                    if (differencesOnly && line.Difference == Difference.Match) continue;
                     if (first && section != Section.Cards) lane.AddChild(DecisionHeading(section));
                     first = false;
                     var target = new DecisionTargets(a, b, line) { ReserveRelicAction = reserveRelicAction };
@@ -677,7 +677,7 @@ internal sealed partial class RunComparisonScreen
                     MouseFilter = Control.MouseFilterEnum.Ignore,
                     SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
                 };
-                flow.AddThemeConstantOverride("h_separation", 6);
+                flow.AddThemeConstantOverride("h_separation", line.Section == Section.Events ? 2 : 6);
                 flow.AddThemeConstantOverride("v_separation", 2);
                 if (offered) flow.AddChild(Text(Comparison("Offered · {0}", "").TrimEnd(), 17, Muted));
                 Append(flow, parts, offered);
@@ -690,7 +690,7 @@ internal sealed partial class RunComparisonScreen
                 {
                     var item = part.Item != null
                         ? Decorate(DecisionItem(part.Item, left, targets, dimmed: offered, trace: part.Trace, floor: floor), part, color)
-                        : InlineLabel(Text(part.Text, offered ? 17 : 20, color));
+                        : InlineLabel(Text(part.Text, offered ? 17 : 20, part.Text == "/" ? Muted : color));
                     item.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
                     item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                     flow.AddChild(item);
