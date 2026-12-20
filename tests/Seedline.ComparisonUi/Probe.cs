@@ -2517,8 +2517,16 @@ public static partial class Probe
         Control CardRow() => Rows().Single(row => Values(row).Contains(headbutt) && Values(row).Contains(eye));
         var bottom = list.GetGlobalRect().End.Y;
         var rows = Rows();
-        Check(pages.Where(id => id != "Cards").All(id => Page(id).FindChild("DecisionCardFrame", true, false) == null),
-            "only card offers use selection frames, never inline cards in room or reward rows");
+        void CheckSelectionFrames()
+        {
+            Check(pages.Where(id => id != "Cards").All(id => Page(id).FindChild("DecisionCardFrame", true, false) == null) &&
+                Descendants(Page("Cards")).OfType<Label>().Where(l => l.Name == "CardOption").All(l =>
+                    l.GetParent().GetParent() is PanelContainer frame && frame.Name == "DecisionCardFrame" &&
+                    frame.GetThemeStylebox("panel") is StyleBoxFlat style &&
+                    (style.BorderWidthLeft > 0) == (l.GetParent<Control>().Modulate.A == 1)),
+                "only selected cards have outlines, and inline results never use selection frames");
+        }
+        CheckSelectionFrames();
         if (scenario == "decisions")
             Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 22, 36]) &&
                 PageRows("Cards").All(r => r.Size.X / list.Size.X is > .47f and < .5f),
@@ -2694,6 +2702,13 @@ public static partial class Probe
                 $"an extra Power and reroll stay above the centered options beside the gold floor " +
                 $"({RelativeY(wind)}, {RelativeY(thunder)}, {RelativeY(pact)}, {RelativeY(power)}, {RelativeY(reroll)})");
             wide.QueueFree();
+            var bundle = new DecisionComparison.CardOption("bundle", "bundle", "", true,
+                [common[0].Faces![0], common[1].Faces![0]]);
+            var bundled = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Cards, DecisionComparison.Difference.Extra,
+                1, "", null, "", new(0, Cards: [bundle, common[2]])), 0, [], []);
+            Check(Framed(bundled, wind, leftPick) && Framed(bundled, thunder, leftPick) && Framed(bundled, pact, null),
+                "each card in the selected bundle has the picking run's outline");
+            bundled.Free();
             var dagger = new JsonObject { ["id"] = "CARD.DINGY_DAGGER", ["current_upgrade_level"] = 3 };
             var removal = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Extra,
                 1, "", null, "", new(0, Parts: [new("Dingy Dagger", dagger, "−", " (75)")])), 0, [], []);
@@ -3207,6 +3222,7 @@ public static partial class Probe
         void Filter() => Click(At("DecisionFilter").GetGlobalRect().GetCenter());
         Filter();
         await Screenshot("decisions-filtered");
+        CheckSelectionFrames();
         if (scenario == "decisions")
             Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 18, 19]) &&
                 !Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
@@ -3254,6 +3270,7 @@ public static partial class Probe
         Click(At("SwapRuns").GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         await Screenshot("decisions-swapped");
+        CheckSelectionFrames();
         CheckExtraColors();
         if (scenario == "decisions")
         {

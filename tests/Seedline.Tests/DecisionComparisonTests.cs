@@ -223,7 +223,8 @@ public class DecisionComparisonTests
         static string Side(int? floor, string text, Detail detail) =>
             $"{floor}/{text}/{detail.Room}/{detail.Options}/{detail.Status}/{string.Join(",", (detail.Cards ?? []).Select(c => c.ToString()).Order())}" +
             $"/{string.Join(",", (detail.Potions ?? []).Select(p => p.ToString()))}" +
-            $"/{string.Join(",", (detail.Parts ?? []).Select(p => p.ToString()))}";
+            $"/{string.Join(",", (detail.Parts ?? []).Select(p => p.ToString()))}" +
+            $"/{string.Join(",", (detail.Outcomes ?? []).Select(p => p.ToString()))}";
         static string Summary(Line r, bool swap)
         {
             var a = Side(r.LeftFloor, r.Left, r.LeftDetail);
@@ -809,6 +810,8 @@ public class DecisionComparisonTests
         offer["actions"] = new JsonArray();
         Assert.Equal(new Line(Section.Rewards, Difference.Choice, 2, "14 Gold", 2, "14 Gold · Unclaimed"),
             Assert.Single(Differences(run, other)));
+        Assert.DoesNotContain(Compare(other, other.DeepClone().AsObject()), r => r.Section == Section.Rewards &&
+            r.Left.Contains(" Gold"));
         offer["state"] = "unresolved";
         Assert.Equal(Difference.Unknown, Assert.Single(Differences(run, other)).Difference);
         offer["state"] = "closed";
@@ -1473,21 +1476,61 @@ public class DecisionComparisonTests
         Assert.True(Assert.Single(Differences(b, a)) is { LeftDetail.Potions: [{ Verb: "Used", Text: "POTION.A" }] });
     }
 
-    [Fact]
-    public void EveryRecordedPotionUseAppearsOnceEvenWithoutAMatchingEncounter()
+    [Theory]
+    [InlineData("branch")]
+    [InlineData("routes")]
+    [InlineData("conveyor")]
+    [InlineData("natural-drift")]
+    public void RecordedActionsAppearOnceAcrossDifferentRoutes(string set)
     {
-        var runs = Runs("routes");
-        var uses = Compare(runs[0], runs[1]).Where(r => r.Section == Section.PotionUse).ToArray();
+        var runs = Runs(set);
+        var rows = Compare(runs[0], runs[1]);
+        var uses = rows.Where(r => r.Section == Section.PotionUse).ToArray();
+        var end = runs.Take(2).Min(run => run["map_point_history"]!.AsArray().Sum(a => a!.AsArray().Count));
+        Assert.DoesNotContain(rows, r => r is { Difference: Difference.Extra, Section: Section.Rewards or Section.PotionRewards or Section.PotionUse }
+            && (r.LeftFloor != null ? r.Left : r.Right) is "" or "None" or "—");
+        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.Difference is Difference.Match or Difference.Extra &&
+            (r.Left.EndsWith(" Gold") || r.Right.EndsWith(" Gold")));
+        Assert.DoesNotContain(rows, r => r.Section != Section.Events &&
+            (r.LeftDetail.Outcomes != null || r.RightDetail.Outcomes != null));
         foreach (var (run, left) in new[] { (runs[0], true), (runs[1], false) })
         {
-            var recorded = run["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray())
+            var visits = run["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()).Take(end).ToArray();
+            var recorded = visits
                 .SelectMany((visit, i) => (visit!["player_stats"]![0]!["potion_used"] as JsonArray ?? [])
                     .Select(id => (Floor: i + 1, Id: (string)id!)));
-            var displayed = uses.SelectMany(row => ((left ? row.LeftDetail : row.RightDetail).Potions ?? [])
+            var displayed = uses.Where(row => (left ? row.LeftFloor : row.RightFloor) <= end)
+                .SelectMany(row => ((left ? row.LeftDetail : row.RightDetail).Potions ?? [])
                 .SelectMany(action => action.Parts!.Select(p =>
                     (Floor: (left ? row.LeftFloor : row.RightFloor)!.Value, Id: (string)p.Item!["id"]!))));
             Assert.Equal(recorded, displayed.OrderBy(p => p.Floor));
+            var fires = visits.SelectMany((visit, i) => (visit!["player_stats"]![0]!["rest_site_choices"] as JsonArray ?? [])
+                .Select(choice => (Floor: i + 1, Action: "rest/" + (string)choice!)));
+            var actions = rows.Where(r => r.Section == Section.Campfires)
+                .Select(r => (Floor: left ? r.LeftFloor : r.RightFloor, Text: left ? r.Left : r.Right))
+                .Where(r => r.Floor <= end && r.Text.StartsWith("rest/"))
+                .Select(r => (Floor: r.Floor!.Value, Action: r.Text.Split(" · ")[0]));
+            Assert.Equal(fires, actions.OrderBy(p => p.Floor));
+            var acts = run["map_point_history"]!.AsArray();
+            static string Menu(IEnumerable<JsonNode> cards) => string.Join("/", cards.Select(c =>
+                $"{c["id"]}:{(int?)c["current_upgrade_level"] ?? 0}").Order());
+            var offers = run["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>()
+                .Where(o => (string?)o["kind"] == "reward" && (string?)o["items"]?[0]?["type"] == "card" &&
+                    !RunComparisonOffer.IsReturnedCard(o))
+                .Select(o => (Floor: acts.Take((int)o["at"]![0]!).Sum(a => a!.AsArray().Count) + (int)o["at"]![1]! + 1,
+                    Cards: Menu(o["items"]!.AsArray().Select(i => i!["value"]!))));
+            var menus = rows.Where(r => r.Section == Section.Cards && (left ? r.LeftDetail : r.RightDetail).Cards != null)
+                .Select(r => (Floor: (left ? r.LeftFloor : r.RightFloor)!.Value,
+                    Cards: Menu((left ? r.LeftDetail : r.RightDetail).Cards!.SelectMany(o => o.Faces ?? []))));
+            Assert.Equal(offers.Where(o => o.Floor <= end).Order(), menus.Where(o => o.Floor <= end).Order());
         }
+    }
+
+    [Fact]
+    public void UnmatchedEncountersKeepTheirRecordedUses()
+    {
+        var runs = Runs("routes");
+        var uses = Compare(runs[0], runs[1]).Where(r => r.Section == Section.PotionUse);
         Assert.True(uses.Where(r => r.Difference == Difference.Extra).ToArray() is [
             { LeftFloor: 11, RightFloor: null, LeftDetail.Potions: [{ Verb: "Used", Text: "POTION.BLOCK_POTION" }] },
             { LeftFloor: 44, RightFloor: null, LeftDetail.Potions: [{ Verb: "Used", Text: "POTION.FIRE_POTION" }] }

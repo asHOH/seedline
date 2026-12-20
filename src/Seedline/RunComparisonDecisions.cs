@@ -653,7 +653,7 @@ internal sealed partial class RunComparisonScreen
                 foreach (var part in parts)
                 {
                     var item = part.Item != null
-                        ? Decorate(DecisionItem(part.Item, color, left, targets, !offered, line.Section), part, color)
+                        ? Decorate(DecisionItem(part.Item, left, targets, dimmed: offered), part, color)
                         : InlineLabel(Text(part.Text, offered ? 17 : 20, color));
                     item.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
                     item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
@@ -832,8 +832,7 @@ internal sealed partial class RunComparisonScreen
         return frame;
     }
 
-    private static Control DecisionItem(JsonNode state, Color color, bool left, DecisionTargets? targets,
-        bool picked, DecisionComparison.Section section = DecisionComparison.Section.Cards)
+    private static Control DecisionItem(JsonNode state, bool left, DecisionTargets? targets, bool dimmed, Color? choiceColor = null)
     {
         var cell = Row(5);
         cell.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -870,10 +869,10 @@ internal sealed partial class RunComparisonScreen
             icon.CustomMinimumSize = icon.Size;
         }
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
-        if (!picked) cell.Modulate = new Color(1, 1, 1, .6f);
+        if (dimmed) cell.Modulate = new Color(1, 1, 1, .6f);
         icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         cell.AddChild(icon);
-        var inline = section != DecisionComparison.Section.Cards;
+        var inline = choiceColor == null;
         if (label != null)
         {
             label.Name = inline ? "DecisionCardName" : "CardOption";
@@ -887,7 +886,7 @@ internal sealed partial class RunComparisonScreen
             targets?.Cells.Add(new(cell, icon, read));
             return cell;
         }
-        var frame = DecisionChoiceFrame(cell, picked ? color : null, "DecisionCardFrame");
+        var frame = DecisionChoiceFrame(cell, dimmed ? null : choiceColor, "DecisionCardFrame");
         targets?.Cells.Add(new(frame, icon, read));
 
         // Equal-width menu columns, but keep the outline and hover area close to the card.
@@ -991,14 +990,14 @@ internal sealed partial class RunComparisonScreen
         Control Option(DecisionComparison.CardOption? option, bool a, bool b, bool onLeft)
         {
             var color = PickColor(a, b);
-            if (option?.Faces is [var state]) return DecisionItem(state, color, onLeft, targets, a || b);
+            if (option?.Faces is [var state]) return DecisionItem(state, onLeft, targets, !a && !b, color);
             if (option?.Faces is { } bundle)
             {
                 var group = Column(2);
                 group.MouseFilter = Control.MouseFilterEnum.Ignore;
                 group.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 group.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-                foreach (var face in bundle) group.AddChild(DecisionItem(face, color, onLeft, targets, a || b));
+                foreach (var face in bundle) group.AddChild(DecisionItem(face, onLeft, targets, !a && !b, color));
                 return group;
             }
             var label = Text(option?.Text ?? "", 19, color);

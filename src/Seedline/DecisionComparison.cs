@@ -45,15 +45,17 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         };
     private sealed record Observation(Section Section, string Address, int Floor, Value[] Picks,
         Value[]? Menu = null, Value[]? Results = null, bool Unknown = false, string? Subject = null,
-        bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0,
+        bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0, bool? GoldTaken = null,
         PotionAction[]? Potions = null, string? PickupPhase = null, bool? PickupResolved = null, JsonObject? PotionItem = null,
         JsonObject[]? BeltItems = null, Observation[]? Standalone = null)
     {
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
-        // Empty visit records let us compare an action to no action. Alone they say nothing.
-        internal bool ShowUnpaired => !PairedOnly &&
+        // Empty activity is useful opposite a real action. A card menu or shop is an
+        // opportunity in its own right, even when the player took nothing.
+        internal bool ShowUnpaired => !PairedOnly && !Forced && GoldTaken != true &&
             (Section != Section.Rewards && !IsPotion(Section) || Actions.Length != 0 || Potions is { Length: > 0 });
-        internal bool HasChoice => !ResultOnly && (PickupResolved ?? (Picks.Length > 0 || Section == Section.Shops));
+        internal bool ShowMatch => !ResultOnly && GoldTaken == null &&
+            (PickupResolved ?? (Picks.Length > 0 || Section == Section.Shops));
     }
 
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
@@ -349,8 +351,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
         // A matching choice can still have a different result, such as Rest healing less.
         // Ignore identical automatic results and the empty activity records on every floor.
-        if (m.Length + n.Length == 0 && x.Length + y.Length == 0 && a.HasChoice && b.HasChoice &&
-            !a.Address.StartsWith("gold/", StringComparison.Ordinal))
+        if (m.Length + n.Length == 0 && x.Length + y.Length == 0 && a.ShowMatch && b.ShowMatch)
             Add(changedOutcome ? Difference.Result : Difference.Match, Describe(a), Describe(b));
         if (m.Length + n.Length > 0 && a.Section == Section.Shops) Delta(Difference.Offer, m, n);
         else if (m.Length + n.Length > 0)
@@ -579,7 +580,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 visit.Stats["cards_enchanted"] is JsonArray { Count: 1 } enchantments)
                 picks.Add(Item(enchantments[0]!["card"]!));
             yield return new(section, branch, visit.Floor, picks.ToArray(), menu, Unknown: index == null,
-                Subject: subject, PairedOnly: forced, Forced: forced);
+                Subject: subject, Forced: forced);
             branch += "/" + picked.Key;
         }
     }

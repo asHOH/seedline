@@ -258,7 +258,7 @@ internal sealed partial class DecisionComparison
                     {
                         var taken = RunComparisonOffer.ForItem(offer, 0).Taken;
                         yield return new(Section.Rewards, $"gold/{key}", floor, [], Results: [gold],
-                            Unknown: !taken, PairedOnly: taken, Room: (int)offer["at"]![2]!);
+                            Unknown: !taken, GoldTaken: taken, Room: (int)offer["at"]![2]!);
                     }
                     else yield return Claim(visit, offer, $"gold/{key}", gold);
                 }
@@ -392,7 +392,7 @@ internal sealed partial class DecisionComparison
         var choice = new Value(state.Taken ? "take" : "pass", value.Text, Faces: value.Faces, Suffix: suffix);
         return new(Section.Rewards, key, visit.Floor, [choice], [value],
             Unknown: state.State is "failed" or "unresolved",
-            PairedOnly: state.Taken && key.StartsWith("gold/", StringComparison.Ordinal),
+            GoldTaken: (string?)offer["items"]![0]!["type"] == "gold" ? state.Taken : null,
             Room: (int)offer["at"]![2]!);
     }
 
