@@ -1,7 +1,6 @@
 """Record Seedline's current-subscriber rank among Chinese Workshop listings."""
 
 import csv
-import json
 import re
 import sys
 import time
@@ -11,9 +10,10 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
+from workshop_browse import listings
+
 URL = ("https://steamcommunity.com/workshop/browse/?appid=2868840"
        "&browsesort=mostrecent&section=readytouseitems&l=schinese&p=")
-STATE = re.compile(r'<script\b[^>]*\bid="valve-ssr-data"[^>]*>(.*?)</script>', re.S)
 HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 KANA_OR_HANGUL = re.compile(r"[\u3040-\u30ff\uac00-\ud7af]")
 HEADER = ["observed_at", "subscribers", "rank", "total"]
@@ -31,23 +31,17 @@ def page(number):
     for attempt in range(3):
         try:
             with urlopen(URL + str(number), timeout=30) as response:
-                state = STATE.search(response.read().decode())
+                html = response.read().decode()
             break
         except (URLError, TimeoutError) as error:
             if attempt == 2 or (isinstance(error, HTTPError) and error.code < 500 and error.code != 429):
                 raise
             delay = error.headers.get("Retry-After", "") if isinstance(error, HTTPError) else ""
             time.sleep(int(delay) if delay.isdigit() else 3 ** (attempt + 1))
-    if not state:
-        raise ValueError(f"No Workshop state on page {number}")
-    queries = json.loads(state[1])["renderContext"]["queryData"]
-    if isinstance(queries, str):
-        queries = json.loads(queries)
-    for query in queries["queries"]:
-        data = query["state"].get("data")
-        if isinstance(data, dict) and data.get("current_page") == number and data.get("results"):
-            return data
-    raise ValueError(f"No listings returned for page {number}")
+    data = listings(html, number)
+    if not data["results"]:
+        raise ValueError(f"No listings returned for page {number}")
+    return data
 
 
 def record(path, now):

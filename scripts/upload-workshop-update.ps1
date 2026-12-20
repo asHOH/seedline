@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Workspace,
     [Parameter(Mandatory)][string]$GameDir,
-    [string]$Archive
+    [string]$Archive,
+    [ValidateRange(1, 120)][int]$RecoverySeconds = 25
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -12,83 +13,135 @@ if ($id -notmatch '^[1-9]\d*$' -or (Get-Content -Raw -LiteralPath "$Workspace/mo
 $note = (Get-Content -Raw -LiteralPath "$Workspace/workshop.json" | ConvertFrom-Json).changeNote
 if (!$note) { throw 'Missing Workshop change notes.' }
 
+$Workspace = [IO.Path]::TrimEndingDirectorySeparator((Resolve-Path -LiteralPath $Workspace).Path)
+$run = [guid]::NewGuid()
+$log = Join-Path $Workspace "upload-$run.log"
+$verification = Join-Path $Workspace "verification-$run.log"
+$clock = [Diagnostics.Stopwatch]::StartNew()
+function Write-Verification([string]$Message) {
+    $line = "[$(Get-Date -Format o)] [+$($clock.ElapsedMilliseconds) ms] $Message"
+    Add-Content -LiteralPath $verification -Value $line
+    Write-Output $line
+}
+
 # Same-content submissions can update just the notes. Compare publication times, not file IDs.
 $previous = $null
+Write-Verification "Checking previous Workshop revision. Verification log: $verification"
 try {
     $previous = & "$PSScriptRoot/get-workshop-manifest.ps1" -ItemId $id -TimeoutSec 3
+    Write-Verification "Previous public revision: $($previous.time_updated)"
 } catch {
-    Write-Warning "Cannot establish the previous revision. Using normal uploader completion. $_"
+    Write-Verification "Cannot establish the previous revision. Waiting for uploader completion. $_"
 }
-$Workspace = [IO.Path]::TrimEndingDirectorySeparator((Resolve-Path -LiteralPath $Workspace).Path)
-$log = Join-Path $Workspace "upload-$([guid]::NewGuid()).log"
-Write-Output "[$(Get-Date -Format o)] Starting Workshop update. Uploader log: $log"
+
+$checks = [ordered]@{
+    Manifest = @{ Script = 'get-workshop-manifest.ps1'; Parameters = @{ ItemId = $id; TimeoutSec = 10 } }
+    Notes = @{ Script = 'get-workshop-note.ps1'; Parameters = @{ ItemId = $id; ChangeNote = $note } }
+    Download = @{ Script = 'verify-workshop-download.ps1'; Parameters = @{
+        GameDir = $GameDir; Archive = $Archive; StagedContent = "$Workspace/content"; PassThru = $true
+    } }
+}
+
+Write-Verification "Starting Workshop update. Uploader log: $log"
 $worker = "$PSScriptRoot/run-workshop-uploader.ps1"
 $process = Start-Process -FilePath "$PSHOME/pwsh.exe" -WindowStyle Hidden -PassThru -ArgumentList (
     '-NoProfile -NonInteractive -File "{0}" -Workspace "{1}" -Log "{2}"' -f $worker, $Workspace, $log
 )
-$verify = @{
-    GameDir = $GameDir
-    Archive = $Archive
-    ChangeNote = $note
-    StagedContent = "$Workspace/content"
-    PublishedAfter = [long]$previous.time_updated
-}
 $printed = 0
-$probe = $null
-$nextCheck = [datetime]::MinValue
+$retryDelayMs = 1500
+$deadline = $null
+$revision = [long]$previous.time_updated
 try {
     while ($true) {
         $finished = $process.HasExited
         $lines = @(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log })
         while ($printed -lt $lines.Count) { Write-Output $lines[$printed++] }
-        if ($finished -and $process.ExitCode -ne 0 -and !($lines -match 'k_EResultTimeout')) {
-            throw "Workshop upload failed ($($process.ExitCode)). See $log"
+        if ($finished -and !$deadline) {
+            if ($process.ExitCode -ne 0 -and !($lines -match 'k_EResultTimeout')) {
+                Write-Verification "Workshop upload failed ($($process.ExitCode))."
+                throw "Workshop upload failed ($($process.ExitCode)). See $log"
+            }
+            if ($process.ExitCode -ne 0) {
+                $deadline = $clock.ElapsedMilliseconds + 1000 * $RecoverySeconds
+                Write-Verification "Uploader timed out. Continuing read-only checks for up to $RecoverySeconds s."
+            }
         }
-        $timedOut = $finished -and $process.ExitCode -ne 0
-        if ($probe -and ($timedOut -or $probe.State -in 'Completed', 'Failed', 'Stopped')) {
+
+        # Each source can lag the others. Retain matching results, retry only missing or older ones.
+        foreach ($name in $checks.Keys) {
+            $check = $checks[$name]
+            if (!$check.Job -or $check.Job.State -notin 'Completed', 'Failed', 'Stopped') { continue }
+            $duration = $clock.ElapsedMilliseconds - $check.Started
             try {
-                Receive-Job -Job $probe -Wait -ErrorAction Stop
-                if ($probe.State -ne 'Completed') { throw 'Workshop verification stopped.' }
-                Write-Output "[$(Get-Date -Format o)] Workshop update verified. Check $log for late uploader warnings."
-                exit 0
-            } catch {
-                # Receive-Job wraps the callback timeout. Do not start a second 60-second download.
-                if ($timedOut -and $_.Exception.GetBaseException() -is [TimeoutException]) {
-                    throw "Workshop upload timed out. Check publication and moderation before retrying. $_"
+                $result = Receive-Job -Job $check.Job -ErrorAction Stop
+                if ([long]$result.time_updated -le [long]$previous.time_updated) {
+                    throw 'Still seeing the previous public Workshop revision.'
                 }
-                Write-Output "[$(Get-Date -Format o)] Verification pending: $_"
-                $nextCheck = (Get-Date).AddSeconds(1.5)
+                $revision = [Math]::Max($revision, [long]$result.time_updated)
+                $check.Result = $result
+                Write-Verification "$name ($duration ms) reported revision $($result.time_updated)."
+            } catch {
+                $check.Error = $_.Exception.Message
+                Write-Verification "$name ($duration ms) pending: $($check.Error)"
             } finally {
-                Remove-Job -Job $probe -Force
-                $probe = $null
+                Remove-Job -Job $check.Job -Force
+                $check.Job = $null
+                $check.Next = $clock.ElapsedMilliseconds + $retryDelayMs
             }
         }
-        if ($finished) {
-            if ($process.ExitCode -eq 0) {
-                Write-Output 'Uploader succeeded. Independent verification did not complete.'
-                exit 0
+        foreach ($name in $checks.Keys) {
+            $check = $checks[$name]
+            if ($check.Result -and $check.Result.time_updated -ne $revision) {
+                $check.Error = "Revision $($check.Result.time_updated) is behind $revision."
+                Write-Verification "$name pending: $($check.Error)"
+                $check.Result = $null
             }
-            # A request started before timeout can still return the old revision. Read again, never resubmit.
-            try {
-                & "$PSScriptRoot/verify-workshop-download.ps1" @verify
-            } catch {
-                throw "Workshop upload timed out. Check publication and moderation before retrying. $_"
+        }
+        if ($checks.Manifest.Result -and $checks.Download.Result -and
+            $checks.Manifest.Result.file_size -ne $checks.Download.Result.file_size) {
+            foreach ($check in $checks.Manifest, $checks.Download) {
+                $check.Result = $null
+                $check.Error = 'Public Workshop manifest size does not match the download.'
             }
-            Write-Output "[$(Get-Date -Format o)] Workshop update verified after timeout."
+            Write-Verification $checks.Manifest.Error
+        }
+        if ($checks.Manifest.Result -and $checks.Notes.Result -and $checks.Download.Result) {
+            Write-Verification "Workshop update verified (revision $revision). Check $log for late uploader warnings."
             exit 0
         }
-        if (!$probe -and $previous -and $lines -match 'k_EItemUpdateStatusCommittingChanges' -and (Get-Date) -ge $nextCheck) {
-            # Do not hold up a normal uploader result if the download callback is slow.
-            $probe = Start-ThreadJob -ArgumentList $PSScriptRoot, $verify -ScriptBlock {
-                param($scripts, $parameters)
-                $ErrorActionPreference = 'Stop'
-                & "$scripts/verify-workshop-download.ps1" @parameters
+        if ($finished -and !$deadline) {
+            Write-Verification 'Uploader succeeded. Independent verification did not complete.'
+            exit 0
+        }
+        if ($deadline -and $clock.ElapsedMilliseconds -ge $deadline) {
+            $missing = foreach ($name in $checks.Keys) {
+                $check = $checks[$name]
+                if (!$check.Result) { "${name}: $($check.Error ?? 'still pending')" }
+            }
+            $message = "Workshop publication unconfirmed after timeout. Check publication and moderation before retrying. $($missing -join ' / ')"
+            Write-Verification $message
+            throw "$message See $verification"
+        }
+
+        if ($deadline -or ($previous -and $lines -match 'k_EItemUpdateStatusCommittingChanges')) {
+            foreach ($name in $checks.Keys) {
+                $check = $checks[$name]
+                if ($check.Job -or $check.Result -or $clock.ElapsedMilliseconds -lt $check.Next) { continue }
+                $check.Started = $clock.ElapsedMilliseconds
+                Write-Verification "Starting $name check."
+                $check.Job = Start-ThreadJob -ArgumentList "$PSScriptRoot/$($check.Script)", $check.Parameters -ScriptBlock {
+                    param($path, $parameters)
+                    $ErrorActionPreference = 'Stop'
+                    & $path @parameters
+                }
             }
         }
         Start-Sleep -Milliseconds 150
     }
 } finally {
-    # Only cancel our read-only probe, never the uploader.
-    if ($probe) { Remove-Job -Job $probe -Force }
+    # Never stop or restart the uploader. It writes late warnings to its own log.
+    foreach ($check in $checks.Values) {
+        if ($check.Job) { Remove-Job -Job $check.Job -Force }
+    }
     $process.Dispose()
 }

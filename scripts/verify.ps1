@@ -14,20 +14,32 @@ $env:DOTNET_CLI_HOME = Join-Path $repo '.cache/dotnet-home'
 $env:NUGET_PACKAGES = Join-Path $repo '.cache/nuget'
 
 & (Join-Path $PSScriptRoot 'test-minimum-game-version.ps1')
-& (Join-Path $PSScriptRoot 'test-release-package.ps1')
-& (Join-Path $PSScriptRoot 'test-workshop-package.ps1')
-& (Join-Path $PSScriptRoot 'test-workshop-descriptions.ps1')
-& (Join-Path $PSScriptRoot 'test-workshop-item.ps1')
-& (Join-Path $PSScriptRoot 'test-copy-game-files.ps1')
-& (Join-Path $PSScriptRoot 'test-game-host.ps1')
-& (Join-Path $PSScriptRoot 'test-comparison-desktop.ps1')
-& (Join-Path $PSScriptRoot 'test-comparison-fixtures.ps1')
-& (Join-Path $PSScriptRoot 'test-verify-deploy.ps1')
+# Workshop timeout tests run in a separate PowerShell process with a fake SDK and private files.
+$workshopJob = Start-ThreadJob -ArgumentList $PSScriptRoot -ScriptBlock {
+    param($scripts)
+    $ErrorActionPreference = 'Stop'
+    # Forward all child diagnostics. The wrapper throws on nonzero exit.
+    & (Join-Path $scripts 'test-workshop-item.ps1') 2>&1
+}
+try {
+    & (Join-Path $PSScriptRoot 'test-release-package.ps1')
+    & (Join-Path $PSScriptRoot 'test-workshop-package.ps1')
+    & (Join-Path $PSScriptRoot 'test-workshop-descriptions.ps1')
+    & (Join-Path $PSScriptRoot 'test-copy-game-files.ps1')
+    & (Join-Path $PSScriptRoot 'test-game-host.ps1')
+    & (Join-Path $PSScriptRoot 'test-comparison-desktop.ps1')
+    & (Join-Path $PSScriptRoot 'test-comparison-fixtures.ps1')
+    & (Join-Path $PSScriptRoot 'test-verify-deploy.ps1')
 
-& $Dotnet restore Seedline.slnx --nologo -m:1
-if ($LASTEXITCODE) { throw 'Restore failed.' }
-& $Dotnet build Seedline.slnx -c Release --no-restore --nologo -m:1
-if ($LASTEXITCODE) { throw 'Build failed.' }
+    & $Dotnet restore Seedline.slnx --nologo -m:1
+    if ($LASTEXITCODE) { throw 'Restore failed.' }
+    & $Dotnet build Seedline.slnx -c Release --no-restore --nologo -m:1
+    if ($LASTEXITCODE) { throw 'Build failed.' }
+    $workshopJob | Receive-Job -Wait -ErrorAction Stop
+}
+finally {
+    $workshopJob | Remove-Job -Force
+}
 
 $formatJob = Start-ThreadJob -ArgumentList $Dotnet, $repo -ScriptBlock {
     param($Dotnet, $repo)

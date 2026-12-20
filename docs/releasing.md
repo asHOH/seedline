@@ -45,10 +45,24 @@ Sources live in [workshop/](../workshop/README.md); upload workspaces stay in ig
 2. With Steam running, upload updates with `./scripts/upload-workshop-update.ps1 -Workspace <workspace> -GameDir 'D:/Games/Slay the Spire 2'`. If staged with `-Archive`, pass the same argument here. For initial publication use `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe upload -w <workspace>` and save the new `mod_id.txt` in `workshop/`.
 3. Verify published files (optional): `./scripts/verify-workshop-download.ps1 -GameDir 'D:/Games/Slay the Spire 2'` downloads the Workshop item via Steam and checks SHA-256 hashes against `artifacts/Seedline-<version>.zip` (or `-Archive <zip>`).
 
-- **Early verification (Windows, PowerShell 7).** The script records the public revision before submission. When ModUploader starts committing, the script checks for a newer public timestamp, waiting 1.5 seconds between attempts. It fetches the latest bilingual notes while downloading the files. Verification requires matching public and installed timestamps and sizes, matching notes, and file hashes matching both the staged content and release ZIP.
-- **After early verification.** ModUploader can still be running when the command returns. Keep the workspace intact and check the printed `upload-*.log` there for late errors or branch warnings. The log timestamps uploader progress and exit. The command prints timestamps for verification milestones.
-- **Fallback.** Without an initial public revision or commit status, the script waits for ModUploader. If ModUploader succeeds first, the script reports that independent verification did not complete. On timeout it finishes any check in progress and rechecks stale results without resubmitting. If verification fails, check publication and moderation before retrying.
-- **Review:** Steam may hold updates for moderator approval (report "submitted, awaiting moderator approval"); check status before retrying on error.
+#### Workshop verification (Windows, PowerShell 7)
+
+`upload-workshop-update.ps1` submits once. It records the public revision before submission and starts three independent checks when ModUploader starts committing. If the initial revision or commit signal is unavailable, it waits for the uploader result first.
+
+- **Verified.** The public manifest, latest bilingual change note and Steam download have the same timestamp, newer than the initial revision when known. The public and installed sizes match, the notes match the staged text and the downloaded hashes match both the staged files and release ZIP. The script can return before ModUploader exits.
+- **Uploader succeeded without independent verification.** Steam reported success first. The script stops unfinished checks. Use the optional download check above to confirm the files.
+- **Uploader timed out.** Checks continue for up to 25 more seconds (override with `-RecoverySeconds`). The script keeps matching results and retries failed or outdated checks after 1.5 seconds. If publication remains unconfirmed, check the [public change notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3843171761), download and moderation status before considering another submission. If Steam is holding the update, report "submitted, awaiting moderator approval".
+- **Upload failed.** For other uploader errors, inspect the failure before retrying. The script never resubmits.
+
+Keep the workspace intact. Compare `verification-<id>.log` (check timings, retries and outcome) with `upload-<id>.log` (uploader progress and exit). Check the latter for late warnings even after early verification.
+
+`verify-workshop-download.ps1` never submits. Step 3 checks files only. To recheck the staged update, including the public manifest and notes, set `$workspace` to the original workspace path and run the following. Use the original `-Archive` if specified. To require a newer revision, pass `-PublishedAfter` with the previous timestamp from the verification log.
+
+```powershell
+$note = (Get-Content -Raw -LiteralPath "$workspace/workshop.json" | ConvertFrom-Json).changeNote
+./scripts/verify-workshop-download.ps1 -GameDir 'D:/Games/Slay the Spire 2' -StagedContent "$workspace/content" -ChangeNote $note
+```
+
 - **Branch bounds:** `workshop.json` targets `public-beta` via `minBranch`/`maxBranch`. On `Failed to set required game versions!`, the upload still succeeds — set bounds in Workshop Change Notes.
 - **Languages:** Uploader v0.2.0 writes English page text only; change notes are bilingual.
 
@@ -63,3 +77,11 @@ Edit `workshop/titles.json`, `workshop/descriptions/{english,schinese}.bbcode`, 
 
 - `update-workshop-descriptions.ps1` uploads both languages unconditionally without changing binaries, visibility, or notes. Keep local text synced with online edits; QQ placeholders are fine privately; keep the Bilibili link in Chinese only.
 - `update-workshop-item.ps1` updates only the requested metadata (`-Cover`, `-Tags`, `-Gallery` for missing gallery images, or `-ListGallery` to inspect current previews) without changing binaries, descriptions, visibility, or notes.
+
+#### Search after a title change
+
+The description updater runs one search check only when Steam confirms a localized title changed. It compares the title before and after submission. A confirmed English rename still triggers the check if the Chinese update fails. Description-only edits, repeated uploads, artwork changes and release uploads skip it.
+
+The check uses Python 3 (via `uv python find` or `python3`) and Steam Workshop search relevance. It looks for the ID in `workshop/mod_id.txt`. Expect first place for `不歪种神器` in Simplified Chinese and `seedline` in both languages, and page one for `复盘` in Simplified Chinese. Results still showing an old title do not count. Missing, stale or unavailable results retry for five minutes plus request time. Unconfirmed changes, unavailable searches and missed targets produce warnings. The check never resubmits or rolls back an update.
+
+Run the offline search tests with `python3 -B scripts/test-workshop-search.py`.
