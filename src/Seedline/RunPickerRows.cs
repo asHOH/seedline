@@ -21,8 +21,28 @@ internal sealed class RunPickerRows
 
     internal static string ProfileName(int profile) => NoticeText.Comparison("Profile {0}", profile);
 
-    internal static Texture2D ProfileIcon(int profile) =>
-        GD.Load<Texture2D>(ImageHelper.GetImagePath($"ui/profile/profile_icon_{profile}.png"));
+    internal static TextureRect ProfileBadge(int profile, int size = 28)
+    {
+        var icon = (profile - 1) % ProfileSlots.NativeCount + 1;
+        var badge = Icon(GD.Load<Texture2D>(ImageHelper.GetImagePath($"ui/profile/profile_icon_{icon}.png")), ProfileName(profile));
+        badge.Name = "ProfileBadge";
+        badge.MouseFilter = Control.MouseFilterEnum.Ignore;
+        badge.Size = new(size, size);
+        if (profile > ProfileSlots.NativeCount)
+        {
+            // Cover the native icon's Roman numeral with the actual slot number.
+            var number = Text(profile.ToString(CultureInfo.InvariantCulture), size * 3 / 5, Colors.White, localizeFont: false);
+            number.HorizontalAlignment = HorizontalAlignment.Center;
+            number.VerticalAlignment = VerticalAlignment.Center;
+            var plate = new StyleBoxFlat { BgColor = new Color("101624") };
+            plate.SetCornerRadiusAll(size / 7);
+            number.AddThemeStyleboxOverride("normal", plate);
+            badge.AddChild(number);
+            number.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            number.OffsetLeft = number.OffsetTop = size / 4;
+        }
+        return badge;
+    }
 
     internal static string AccessibleName(string name, SavedRun run)
     {
@@ -34,10 +54,7 @@ internal sealed class RunPickerRows
     {
         var profile = run.HistoryId.Profile;
         if (profile == 0) return;
-        var badge = Icon(ProfileIcon(profile), ProfileName(profile));
-        badge.Name = "ProfileBadge";
-        badge.MouseFilter = Control.MouseFilterEnum.Ignore;
-        row.AddChild(badge);
+        row.AddChild(ProfileBadge(profile));
     }
 
     private void AddYear(Label prefix, DateTime start)

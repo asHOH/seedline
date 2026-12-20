@@ -13,6 +13,7 @@ With [modded characters](implementation.md#modded-characters), rewards, shops, c
 ### StS2 v0.115.0
 
 - [Auto-Anthonyology (东尼算法)](https://steamcommunity.com/sharedfiles/filedetails/?id=3786611028) 0.3.190 — fully compatible in either load order, including **Replace Starting Cards** and **Biweekly (?) Balance Adjustments**. Auto-Anthonyology controls its own randomness, so its adjustments and reward replacements can differ between runs. Pandora's Box leaves temporary Deprecated Cards alone. Keep Auto-Anthonyology on the same version throughout a run. Older balance runs that started without Seedline remain inactive.
+- [Better Save Slots](https://steamcommunity.com/sharedfiles/filedetails/?id=3747533700) 1.2.2 — tested with 12 slots in both load orders for **Play again**, run comparison and live map partners.
 - [Rewind (皮皮倒带)](https://steamcommunity.com/sharedfiles/filedetails/?id=3747557762) 0.26.21
 - [Spirebird Stats](https://spirebird.com/archive.html#mod) 1.3.0
 

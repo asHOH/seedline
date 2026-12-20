@@ -81,7 +81,13 @@ internal static class HistoryReplay
                     // SwitchProfileId sets the active ID before saving it or notifying listeners.
                     try { saves.SwitchProfileId(origin); }
                     catch (Exception restore) { Log.Warn($"Seedline: restoring the replay source failed: {restore}"); }
-                    saves.Progress = progress;
+                    // A disabled origin can refuse the switch. Never assign its progress to another profile.
+                    if (saves.CurrentProfileId == origin) saves.Progress = progress;
+                    else if (saves.Progress == progress)
+                    {
+                        try { saves.InitProgressData(); }
+                        catch (Exception load) { Log.Warn($"Seedline: loading the active profile failed: {load}"); }
+                    }
                     try { saves.InitPrefsData(); }
                     catch (Exception prefs) { Log.Warn($"Seedline: restoring preferences failed: {prefs}"); }
                 }

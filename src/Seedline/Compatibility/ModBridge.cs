@@ -7,7 +7,7 @@ namespace Seedline.Compatibility;
 internal static class ModBridge
 {
     // The loader notifies after each mod's initializers run. Wait for both in either order.
-    internal static void Register(string id, string version, string warning, Action<Mod, Harmony> install)
+    internal static void WhenLoaded(string id, Action<Mod> install)
     {
         if (ModManager.Mods.Any(m => m.manifest?.id == id && m.state is ModLoadState.None or ModLoadState.Loaded))
             ModManager.OnModDetected += OnLoaded;
@@ -19,7 +19,13 @@ internal static class ModBridge
                 ModManager.GetLoadedMods().FirstOrDefault(m => m.manifest?.id == id) is not { } partner) return;
 
             ModManager.OnModDetected -= OnLoaded;
-            if (ModEntry.GameBuild == "") return;
+            if (ModEntry.GameBuild != "") install(partner);
+        }
+    }
+
+    internal static void Register(string id, string version, string warning, Action<Mod, Harmony> install) =>
+        WhenLoaded(id, partner =>
+        {
             if (partner.manifest!.version != version)
             {
                 Log.Warn($"Seedline: unsupported {id} {partner.manifest.version}. {warning}");
@@ -37,6 +43,5 @@ internal static class ModBridge
                 harmony.UnpatchAll(harmony.Id);
                 Log.Warn($"Seedline: {id} bridge unavailable. {warning} {error}");
             }
-        }
-    }
+        });
 }
