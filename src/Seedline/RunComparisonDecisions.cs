@@ -507,6 +507,20 @@ internal sealed partial class RunComparisonScreen
             if (owner != null && active != null) ShowDecisionTip(active, owner, item);
         }
         Control? floorOwner = null;
+        Rect2 PreviewBounds(Control owner)
+        {
+            // A shared reroll marker belongs to both rows. Inside a curved group
+            // the visit already spans its own strip, not the other drop checks.
+            var anchor = owner.GetGlobalRect();
+            var bounds = anchor;
+            foreach (var entry in page.Entries)
+                if (entry.Line.Shift == null && entry.Targets.Floors.Any(f => f.Owner == owner))
+                    bounds = bounds.Merge(entry.Row.GetGlobalRect());
+            var clip = page.Scroll.GetGlobalRect();
+            var top = Math.Max(bounds.Position.Y, clip.Position.Y);
+            var bottom = Math.Min(bounds.End.Y, clip.End.Y);
+            return new(anchor.Position.X, top, anchor.Size.X, bottom - top);
+        }
         void Locate()
         {
             var mouse = content.GetGlobalMousePosition();
@@ -524,7 +538,7 @@ internal sealed partial class RunComparisonScreen
                     var visits = active!.Targets.Floors.Where(f => f.Owner == floorOwner)
                         .Select(f => maps.Find(m => m.Side == f.Side && m.Floor == f.Floor)?.Visit)
                         .OfType<Visit>().ToArray();
-                    if (visits.Length > 0) QueueRoomDetails(floorOwner, visits, fromList: true);
+                    if (visits.Length > 0) QueueRoomDetails(floorOwner, visits, listBounds: () => PreviewBounds(floor.Owner));
                 }
             }
             if (tip != null && roomOwner != null) ClearRoomDetails();

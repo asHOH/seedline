@@ -999,17 +999,17 @@ internal sealed partial class RunComparisonScreen
         roomOwner = null;
     }
 
-    private void QueueRoomDetails(Control owner, Visit[] visits, bool besideOwner = false, bool fromList = false)
+    private void QueueRoomDetails(Control owner, Visit[] visits, bool besideOwner = false, Func<Rect2>? listBounds = null)
     {
         if (roomOwner == owner || pins[0] != null && pins[1] != null) return;
         ClearRoomDetails();
         roomOwner = owner;
         pendingRoom = pinnedBox != null ? () => PreviewBesidePin(visits) :
-            () => ShowRoomDetails(owner, visits, besideOwner, fromList);
+            () => ShowRoomDetails(owner, visits, besideOwner, listBounds);
         hoverDelay.Start();
     }
 
-    private void ShowRoomDetails(Control owner, Visit[] visits, bool besideOwner, bool fromList)
+    private void ShowRoomDetails(Control owner, Visit[] visits, bool besideOwner, Func<Rect2>? listBounds)
     {
         NHoverTipSet.Clear();
         autoPair = false;
@@ -1020,7 +1020,9 @@ internal sealed partial class RunComparisonScreen
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         // Keep both floors and the choice itself accessible while inspecting a list row.
         var height = root.GetViewportRect().Size.Y;
-        var bounds = owner.GetGlobalRect();
+        Rect2 Bounds() => listBounds?.Invoke() ?? owner.GetGlobalRect();
+        var bounds = Bounds();
+        var fromList = listBounds != null;
         var above = fromList && bounds.Position.Y > height - bounds.End.Y;
         float? tabsTop = !fromList && decisionHeader.Visible ? decisionHeader.GlobalPosition.Y : null;
         var maxHeight = height * RoomHeightFraction;
@@ -1035,7 +1037,7 @@ internal sealed partial class RunComparisonScreen
         void Place()
         {
             if (tabsTop is { } top) tip.PlaceAboveTabs(owner.GetGlobalRect(), top, litNodes);
-            else tip.Place(owner.GetGlobalRect(), besideOwner, above);
+            else tip.Place(Bounds(), besideOwner, above);
         }
         tip.Resized += Place;
         Place();

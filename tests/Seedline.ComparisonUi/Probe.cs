@@ -2811,7 +2811,9 @@ public static partial class Probe
             Move(position + new Vector2(0, 5));
             await Delay(.2);
             Check(NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails") == preview &&
-                RoomFloorLabel(preview.GetChild(0)).Text == "19" && replacement.SelfModulate != Colors.White &&
+                RoomFloorLabel(preview.GetChild(0)).Text == "19" &&
+                !preview.GetGlobalRect().Intersects(first.GetGlobalRect().Merge(replacement.GetGlobalRect())) &&
+                replacement.SelfModulate != Colors.White &&
                 first.SelfModulate == Colors.White, "both halves of the centered marker inspect one room while the row highlight moves");
             Move(new(20, 20));
             list.ScrollVertical = 0;
@@ -3160,9 +3162,14 @@ public static partial class Probe
                 await Delay(.35);
                 var box = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
                 var backgrounds = row == shifted ? row.GetChildren().OfType<Control>().Where(c => c.Name.ToString().StartsWith("DropBand")) : [row];
+                var strip = row == shifted ? bands.GetChildren().OfType<Control>().Single(c => c.IsAncestorOf(trigger)) : row;
+                var visible = strip.GetGlobalRect();
+                var panel = box.GetGlobalRect();
                 Check(box.GetChildCount() == 1 && RoomFloorLabel(box.GetNode($"RoomPanel{side}")).Text == floor.ToString() &&
-                    !box.GetGlobalRect().Intersects(trigger.GetGlobalRect()) && backgrounds.Count(c => c.SelfModulate == new Color(2, 2, 2)) == 1 && !Tips().Any(),
-                    $"{trigger.Name} opens just run {side} floor {floor} without covering its trigger");
+                    screen.GetGlobalRect().Encloses(panel) && (panel.End.Y <= Math.Max(visible.Position.Y, list.GlobalPosition.Y) ||
+                        panel.Position.Y >= Math.Min(visible.End.Y, list.GetGlobalRect().End.Y)) &&
+                    backgrounds.Count(c => c.SelfModulate == new Color(2, 2, 2)) == 1 && !Tips().Any(),
+                    $"{trigger.Name} inspects run {side} floor {floor} on screen and clear of both sides of the visible row");
             }
             await InspectFloor(card, 0, 7, sources[0]);
             var fromIcon = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails");
@@ -3171,7 +3178,33 @@ public static partial class Probe
                 "moving from the icon to its floor keeps the same room preview");
             await InspectFloor(card, 1, 5);
             await Screenshot("decisions-floor");
+            await InspectFloor(changed, 1, 11);
+            await Screenshot("decisions-stacked-floor");
+            var room = NGame.Instance.HoverTipsContainer.GetNode<Control>("RoomDetails");
+            Move(room.GetGlobalRect().GetCenter());
+            await Delay(.35);
+            Check(NGame.Instance.HoverTipsContainer.GetNodeOrNull<Control>("RoomDetails") == room,
+                "the stacked offer's preview stays open when entered");
             await DismissRoom("card hover");
+            var secondStack = menus.Single(r => r != changed && Is(r, "Offer"));
+            await InspectFloor(secondStack, 1, 14);
+            await Screenshot("decisions-second-stack");
+            await DismissRoom("stacked offer");
+            if (scenario == "decisions")
+            {
+                // Simulate a wrapped offer taller than the visible list.
+                var minimum = secondStack.CustomMinimumSize;
+                secondStack.CustomMinimumSize = new(minimum.X, list.Size.Y * 1.5f);
+                await Delay(.2);
+                var lower = Descendants(secondStack).OfType<Label>().Single(l => l.Text == "14");
+                list.ScrollVertical += Mathf.RoundToInt(lower.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
+                await Delay(.2);
+                await InspectFloor(secondStack, 1, 14);
+                await DismissRoom("scrolled offer");
+                secondStack.CustomMinimumSize = minimum;
+                list.ScrollVertical = 0;
+                await Delay(.25);
+            }
             var discovered = SaveManager.Instance.Progress.DiscoveredCards.ToHashSet();
             NCard Preview() => Descendants(Tips().Single()).OfType<NCard>().Single();
             Move(Center(pact + "+"));
