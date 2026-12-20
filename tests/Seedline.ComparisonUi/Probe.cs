@@ -2384,6 +2384,16 @@ public static partial class Probe
     {
         var longPair = scenario == "decisions-long";
         await WaitForComparison(screen);
+        static async Task WaitForIconReset(params Control[] icons)
+        {
+            var deadline = Stopwatch.StartNew();
+            while (icons.FirstOrDefault(icon => icon.Scale != Vector2.One) is { } pending)
+            {
+                if (deadline.Elapsed > TimeSpan.FromSeconds(2))
+                    throw new TimeoutException($"{pending.AccessibilityName} did not return to normal size (scale {pending.Scale})");
+                await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+            }
+        }
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
         void Hover(string name) => Move(At(name).GetGlobalRect().GetCenter());
         var button = (Button)At("DecisionToggle");
@@ -2907,8 +2917,8 @@ public static partial class Probe
                 "the card icon magnifies and previews its card without changing discoveries");
             var skipLabel = Descendants(changed).OfType<Label>().Single(l => l.Text == skip);
             Move(new(skipLabel.GlobalPosition.X + 10, Center(skip).Y));
-            await Delay(.55);
-            Check(!Tips().Any() && icon.Scale == Vector2.One &&
+            await WaitForIconReset(icon);
+            Check(!Tips().Any() &&
                 PointerViewport.GuiGetHoveredControl()?.MouseDefaultCursorShape == Control.CursorShape.Arrow,
                 "moving to Skip resets the icon and cursor and clears the card preview");
             await SwitchTo("Potions");
@@ -2995,7 +3005,8 @@ public static partial class Probe
                 Check(HasTrace(38, 49, "Used"), "the replacement Blood Potion leads to its final fight");
                 await Screenshot("decisions-replacement-gained");
                 await CheckItem(icons[1], "Potion", attack.Image);
-                Check(HasTrace(17, 38, "Discarded") && icons[0].Scale.X == 1,
+                await WaitForIconReset(icons[0]);
+                Check(HasTrace(17, 38, "Discarded"),
                     "moving to the discarded Attack Potion follows only its pickup");
                 await Screenshot("decisions-replacement-discarded");
                 // Exercise a taller Potion Lab preview at the same lower-row anchor.
@@ -3330,8 +3341,8 @@ public static partial class Probe
                 "the use on floor 44 also highlights the floor 40 pickup");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_2_10", "dfb35c");
             Move(((Control)use.FindChild("PotionVerb", true, false)!).GetGlobalRect().GetCenter());
-            await Delay(.65);
-            Check(use.SelfModulate != Colors.White && fire.SelfModulate == Colors.White && flask.Scale.X == 1 && usedFlask.Scale.X == 1,
+            await WaitForIconReset(flask, usedFlask);
+            Check(use.SelfModulate != Colors.White && fire.SelfModulate == Colors.White,
                 "moving off the icon inside the same row clears the link and leaves the row highlighted");
         }
         Check(On() && Tab("Potions").ButtonPressed && ((Button)At("DecisionFilter")).ButtonPressed && !Rows().Any(r => Is(r, "Match")) &&
