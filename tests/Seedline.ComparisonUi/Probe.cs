@@ -1066,6 +1066,7 @@ public static partial class Probe
                     var headers = CardHeading(shopTip, stock.Select(c => c.Model!.Title).ToArray());
                     Check(headers.All(l => l.GetLineCount() == 1) && shopTip.GetNode<RichTextLabel>("%Description").GetParsedText() ==
                         NoticeText.Comparison("Source: {0}", NoticeText.Comparison("Shop {0}", 3)), "long names stay on one line at the third shop");
+                    await CheckCofferDraws(screen);
                     await Finish(history); return;
                 }
                 async Task CheckPanelCard(string name, string expected)
@@ -2340,6 +2341,48 @@ public static partial class Probe
         Check(label.HorizontalAlignment == HorizontalAlignment.Center && Math.Abs(center.X - room.GetCenter().X) < 1 &&
             gap >= clearance && center.Y >= row.Position.Y + clearance && center.Y <= row.End.Y - clearance,
             $"{valueName} is centered {(above ? "above" : "below")} {roomName} within its act");
+    }
+
+    private static async Task CheckCofferDraws(Control screen)
+    {
+        async Task Press(string name)
+        {
+            Click(((Control)screen.FindChild(name, true, false)!).GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await Delay(.35);
+        }
+        await Press("DecisionToggle");
+        await Press("DecisionTabPotions");
+        foreach (var swapped in new[] { false, true })
+        {
+            if (swapped)
+            {
+                await Press("DecisionFilter");
+                await Press("SwapRuns");
+                await WaitForComparison(screen);
+            }
+            var page = (ScrollContainer)screen.FindChild("DecisionScrollPotions", true, false)!;
+            var rows = Descendants(page).OfType<PanelContainer>().Where(r => Is(r, "Offer") &&
+                Descendants(r).OfType<Label>().Any(l => l.Name == "PotionVerb")).ToArray();
+            string[] verbs = [NoticeText.Comparison("Gained"), NoticeText.Comparison("Auto")];
+            Check(rows.Length == 4 && rows.All(r => Descendants(r).OfType<Label>().Where(l => l.Name == "PotionVerb")
+                .Select(l => l.Text).SequenceEqual(swapped ? verbs.Reverse() : verbs)),
+                "each Coffer draw distinguishes the pickup from the automatic grant");
+            var row = rows.Single(r => Descendants(r).OfType<Label>().Any(l => l.Text == (swapped ? "20" : "19")));
+            page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
+            await Screenshot(swapped ? "coffer-swapped-filtered" : "coffer-pickups");
+            Move(Mark(row)!.GetGlobalRect().GetCenter());
+            await Delay(.35);
+            string Description() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+                .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion()).GetNode("textHoverTipContainer")
+                .GetChild<Control>(0).GetNode<RichTextLabel>("%Description").GetParsedText();
+            Check(Description() == NoticeText.Comparison("Options, prices or rewards differ."), "the mark explains the offer difference");
+            var icon = Descendants(row).OfType<TextureRect>().First(t => t.Name == "DecisionPotionIcon");
+            Move(icon.GetGlobalRect().GetCenter());
+            await Screenshot(swapped ? "coffer-dexterity" : "coffer-cure");
+            Check(Description().Contains($"{(swapped ? 18 : 19)} {NoticeText.Comparison("Gained")} → {(swapped ? 19 : 20)} {NoticeText.Comparison("Used")}"),
+                "the first potion links to its later use on the same run");
+        }
     }
 
     private static async Task CheckDecisionNotices(Control screen, string scenario)

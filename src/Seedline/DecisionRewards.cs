@@ -6,6 +6,19 @@ internal sealed partial class DecisionComparison
 {
     private sealed record DropCheck(int Floor, int Room, bool Dropped, JsonObject? Item);
 
+    private static Line ComparePickup(Observation a, Observation b)
+    {
+        var left = a.Potions![0];
+        var right = b.Potions![0];
+        var same = Changes(a.Picks, b.Picks) is ([], []);
+        var automatic = left.Automatic || right.Automatic;
+        var kind = a.Unknown || b.Unknown || automatic && (left.Verb == "Left" || right.Verb == "Left") ? Difference.Unknown :
+            automatic ? same ? Difference.Offer : Difference.Result :
+            same ? Difference.Match : left.Verb == right.Verb ? Difference.Partial : Difference.Choice;
+        return new(Section.PotionRewards, kind, a.Floor, left.Text, b.Floor, right.Text,
+            new(a.Room, Potions: a.Potions), new(b.Room, Potions: b.Potions));
+    }
+
     private void MergeDrops(List<Line> rows, History left, History right, RewardCorrespondence links,
         Dictionary<(JsonObject, JsonObject), Line> pickups, HashSet<JsonObject> shownPotions)
     {
@@ -77,6 +90,18 @@ internal sealed partial class DecisionComparison
             rows.Add(following.Count == 0 ? Row(a, b) :
                 Row(a, b, early: true) with { Shift = new(a.Dropped, following.ToArray()) });
         }
+        // A check can show just one half of a paired draw. Preserve the other action
+        // and both floor references without repeating the item opposite the miss.
+        foreach (var ((a, b), pickup) in pickups)
+        {
+            var firstShown = shownPotions.Contains(a);
+            var secondShown = shownPotions.Contains(b);
+            static bool Recorded(Detail side) => side.Potions is [{ Verb: "Gained" or "Discarded" or "Skip" or "Blocked" }];
+            if ((firstShown || !Recorded(pickup.LeftDetail)) && (secondShown || !Recorded(pickup.RightDetail))) continue;
+            if (firstShown) rows.Add(pickup with { Left = "—", LeftDetail = new(pickup.LeftDetail.Room) });
+            else if (secondShown) rows.Add(pickup with { Right = "—", RightDetail = new(pickup.RightDetail.Room) });
+            else rows.Add(pickup);
+        }
     }
 
     private IEnumerable<Observation> Rewards(History run, RewardCorrespondence links, Dictionary<Visit, string> campfires,
@@ -146,6 +171,7 @@ internal sealed partial class DecisionComparison
             Observation Discards(Value[] items) => new(Section.PotionRewards, $"retain/{phase}", floor,
                 items, Subject: "Discarded");
             if (potions.Length == 0 && visit.Type != "shop") yield return Discards(discards.Select(Label).ToArray());
+            Value[]? pickup = null;
             if (potions.Length > 0)
             {
                 var menu = potions.Select(p => Item(p["items"]![0]!["value"]!)).ToArray();
@@ -174,16 +200,9 @@ internal sealed partial class DecisionComparison
                     Unknown: unknown, Subject: "Change", Standalone: [Discards(belt.StandaloneDiscards)], ResultOnly: uncertainUses,
                     Room: room, Potions: belt.Actions, PickupResolved: belt.Claim != null,
                     PotionItem: belt.OnlyOffer ? singleItem : null, BeltItems: belt.Shown);
-                if (!unknown && potions is [var single] && Draw(single) is { } pickup &&
-                    links.UniqueDraw(single["items"]![0]!.AsObject()) && belt.Claim is { } claim)
-                {
-                    // A shared draw can move between fights. Carry its replacement, not unrelated belt changes.
-                    var replacement = belt.Actions is [{ Replaced: not null }];
-                    var choice = new Value(claim == "Gained" ? "+" + menu[0].Id : "pass", menu[0].Text, Faces: menu[0].Faces);
-                    yield return new(Section.PotionRewards, $"pickup/{pickup}/{menu[0].Id}", floor,
-                        replacement ? belt.Delta : [choice], Subject: claim, PairedOnly: true,
-                        Room: room, Potions: replacement ? belt.Actions : null, PickupPhase: phase, PotionItem: singleItem);
-                }
+                if (!unknown && singleItem != null && belt.Claim is { } claim)
+                    pickup = belt.Actions is [{ Replaced: not null }] ? belt.Delta :
+                        [new(claim == "Gained" ? "+" + menu[0].Id : "pass", menu[0].Text)];
             }
 
             var gains = new List<Value>();
@@ -248,6 +267,19 @@ internal sealed partial class DecisionComparison
                     {
                         yield return kind == "reward" ? PotionReward(offer, key) :
                             new(section, key, floor, [], Results: [result], Subject: "Gained", Room: (int)offer["at"]![2]!);
+                        continue;
+                    }
+                    // A shared identity can be a choice on one side and an automatic grant on the other.
+                    if (section == Section.PotionRewards && links.Item(item.AsObject()) is { Other: var other } &&
+                        (string?)other.Item["value"]!["id"] == result.Id &&
+                        (kind == "reward" || (string?)other.Offer.Record["kind"] == "reward"))
+                    {
+                        var automatic = kind == "grant";
+                        var action = automatic ? new PotionAction("Gained", result.Text, PotionParts([result]), Automatic: true)
+                            : run.PotionActions[item.AsObject()];
+                        Value[] picks = automatic ? [new("+" + result.Id, result.Text)] : pickup ?? [result];
+                        yield return new(section, key, floor, picks, Unknown: !automatic && pickup == null,
+                            PairedOnly: true, Room: (int)offer["at"]![2]!, Potions: [action], PotionItem: item.AsObject());
                         continue;
                     }
                     yield return new(section, key, floor, [], Results: [result], Unknown: ambiguous, PairedOnly: !ambiguous,

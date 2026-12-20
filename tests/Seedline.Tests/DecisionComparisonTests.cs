@@ -734,7 +734,8 @@ public class DecisionComparisonTests
             LeftDetail.Potions: [{ Verb: "Gained" }], RightDetail.Potions: [{ Verb: "Skip" }]
         });
         stats["potion_choices"] = null;
-        Assert.Empty(Differences(keep, pass));
+        Assert.True(Assert.Single(Differences(keep, pass)) is { Difference: Difference.Unknown,
+            LeftDetail.Potions: [{ Verb: "Gained" }], RightDetail.Potions: [{ Verb: "Failed" }] });
         var failed = keep.DeepClone().AsObject();
         failed["seedline_comparison"]!["offers"]![0]!["actions"]![0]!["result"] = "failed";
         failed["seedline_comparison"]!["potion_belts"] = JsonNode.Parse("""[[1,"victory",["POTION.A"]],[2,"entry",["POTION.A"]]]""");
@@ -1914,6 +1915,9 @@ public class DecisionComparisonTests
         other["offers"]![0]!["items"]![0]!["entry"] = """["potion identity","generic","Common",0]""";
         other["potion_drops"]![1]![1] = null;
         Assert.True(Differences(early, late) is [{ Shift: null, Right: "No drop" }]);
+        other["offers"]![0]!["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"success"}]""");
+        Assert.True(Differences(early, late) is [{ Right: "No drop" },
+            { Difference: Difference.Unknown, LeftDetail.Potions: null, RightDetail.Potions: [{ Verb: "Gained" }] }]);
     }
 
     [Theory]
@@ -2129,6 +2133,39 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void SharedPotionDrawsDistinguishPickingUpFromReceivingAutomatically()
+    {
+        var runs = Runs("candy-gem");
+        var run = runs[0];
+        var coffer = runs[1];
+        foreach (var reverse in new[] { false, true })
+        {
+            var rows = reverse ? Differences(coffer, run) : Differences(run, coffer);
+            var offers = rows.Where(r => r.Section == Section.PotionRewards && r.Difference == Difference.Offer &&
+                (reverse ? r.LeftFloor : r.RightFloor) == 18).ToArray();
+            Assert.Equal([19, 20, 27, 30], offers.Select(r => reverse ? r.RightFloor : r.LeftFloor).Order());
+            var cure = offers.Single(r => (reverse ? r.RightFloor : r.LeftFloor) == 19);
+            var dexterity = offers.Single(r => (reverse ? r.RightFloor : r.LeftFloor) == 20);
+            Assert.True((reverse ? cure.RightDetail : cure.LeftDetail).Potions is
+                [{ Verb: "Gained", Parts: [{ Trace: { Gained: 19, Spent: 20 } }] }]);
+            Assert.True((reverse ? dexterity.LeftDetail : dexterity.RightDetail).Potions is
+                [{ Verb: "Gained", Parts: [{ Trace: { Gained: 18, Spent: 19 } }] }]);
+        }
+
+        // Decline Cure All instead and remove its later use.
+        var records = run["seedline_comparison"]!;
+        var offer = records["offers"]!.AsArray().Single(o => (string?)o!["items"]?[0]?["type"] == "potion" &&
+            (string?)o["items"]![0]!["value"]!["id"] == "POTION.CURE_ALL");
+        offer!["actions"] = new JsonArray();
+        run["map_point_history"]![1]![1]!["player_stats"]![0]!["potion_choices"]![0]!["was_picked"] = false;
+        run["map_point_history"]![1]![2]!["player_stats"]![0]!["potion_used"] = new JsonArray();
+        records["combat_hp_loss"]!.AsArray().Single(f => (int)f!["at"]![0]! == 1 && (int)f["at"]![1]! == 2)!["potion_uses"] = new JsonArray();
+        records["potion_belts"]!.AsArray().Single(b => (int)b![0]! == 20 && (string)b[1]! == "entry")![2]![0] = null;
+        Assert.Contains(Differences(run, coffer), r => r is { LeftFloor: 19, RightFloor: 18, Difference: Difference.Result,
+            ResultAfterMatch: false, LeftDetail.Potions: [{ Verb: "Skip" }], RightDetail.Potions: [{ Verb: "Gained" }] });
+    }
+
+    [Fact]
     public void FailedPotionGrantDoesNotConsumeTheNextDraw()
     {
         var run = Runs("branch")[0];
@@ -2297,6 +2334,7 @@ public class DecisionComparisonTests
     [InlineData("routes")]
     [InlineData("conveyor")]
     [InlineData("natural-drift")]
+    [InlineData("candy-gem")]
     public void RecordedActionsAppearOnceAcrossDifferentRoutes(string set)
     {
         var runs = Runs(set);

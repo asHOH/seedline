@@ -120,6 +120,7 @@
   "Lost": "失去",
   "Stolen": "被偷走",
   "Gained": "获得",
+  "Auto": "自动",
   "Both runs used {0} to reach this floor.": "两局均使用{0}抵达本层。",
   "{0} used to reach this floor.": "使用{0}抵达本层。",
   "Discard / remove": "丢弃或移除",

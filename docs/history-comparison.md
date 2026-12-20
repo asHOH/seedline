@@ -112,6 +112,8 @@ For Thieving Hopper, compare each stolen card with what came back. Two unchanged
 
 Optional campfires pair in visit order within each act between aligned fires. The pre-boss fire stays separate. Shops pair by visit number. A different card removal fee alone still counts as a match. If the runs removed different cards or only one removed a card, the list shows the fee paid. Free potion pickups compare what changed in the belt, ignoring slot numbers. Drinking a new potion right away still counts as a pickup and a use. If belt records are missing, a **?** can accompany a known pickup or skip because the history can’t confirm what each player kept. Taking and discarding a potion before keeping another can match leaving the first potion behind. If the same lone potion reward turns up in different fights, you can still see when one player kept it and the other skipped it.
 
+If one run offered a potion and the other granted the same potion automatically (**Auto**), taking it counts as an **Offer** difference. Skipping it or giving up another potion to take it counts as a **Result** difference.
+
 An unmatched visit can show its rewards and card changes, including upgrades, downgrades, removals and transformations. The list omits matching automatic rewards and forced steps. Some event targets and special rewards aren’t covered. Inspect the rooms for the sequence of changes, including combat timing when recorded. The list doesn’t change live-map agreement or how route nodes match.
 
 ## Route correspondence

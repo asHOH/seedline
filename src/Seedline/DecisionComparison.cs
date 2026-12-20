@@ -24,7 +24,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         internal bool Shared => Left != null && Left.Key == Right?.Key;
     }
-    internal sealed record PotionAction(string Verb, string Text, Part[]? Parts = null, Part[]? Replaced = null, bool Early = false);
+    internal sealed record PotionAction(string Verb, string Text, Part[]? Parts = null, Part[]? Replaced = null, bool Early = false,
+        bool Automatic = false);
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null,
         PotionTrace? Trace = null, string? Key = null, bool Removed = false);
     internal sealed record MenuOption(string Key, bool Picked, Part[] Parts);
@@ -86,7 +87,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private sealed record Observation(Section Section, string Address, int Floor, Value[] Picks,
         Value[]? Menu = null, Value[]? Results = null, bool Unknown = false, string? Subject = null,
         bool PairedOnly = false, bool Forced = false, bool ResultOnly = false, int Room = 0, bool? GoldTaken = null,
-        PotionAction[]? Potions = null, string? PickupPhase = null, bool? PickupResolved = null, JsonObject? PotionItem = null,
+        PotionAction[]? Potions = null, bool? PickupResolved = null, JsonObject? PotionItem = null,
         JsonObject[]? BeltItems = null, Observation[]? Standalone = null)
     {
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
@@ -205,6 +206,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                         r = r.Standalone?.Single() ?? r;
                     }
                     else if (shifted) continue;
+                    // Defer individual draws until belts and drop checks have claimed their items.
+                    if (l.PairedOnly && l.PotionItem != null && r.PotionItem != null)
+                    {
+                        pickups.TryAdd((l.PotionItem, r.PotionItem), ComparePickup(l, r));
+                        continue;
+                    }
                     var before = rows.Count;
                     ComparePair(rows, l, r);
                     if (rows.Count == before) continue;
@@ -450,7 +457,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         if (line.Section == Section.Shops) return SameParts(line.LeftDetail.Parts, line.RightDetail.Parts);
         if (line.LeftDetail.Potions is not { } left || line.RightDetail.Potions is not { } right) return false;
         return left.Length == right.Length && left.Zip(right).All(pair =>
-            pair.First.Verb == pair.Second.Verb && pair.First.Early == pair.Second.Early &&
+            pair.First.Automatic == pair.Second.Automatic && pair.First.Verb == pair.Second.Verb && pair.First.Early == pair.Second.Early &&
             pair.First.Parts != null && SameParts(pair.First.Parts, pair.Second.Parts) &&
             SameParts(pair.First.Replaced, pair.Second.Replaced));
     }
@@ -564,8 +571,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // Missing stock or belt checkpoints alone aren't evidence of activity.
         if (a.Section == Section.PotionRewards && a.Actions.Length == 0 && b.Actions.Length == 0 &&
             (a.Address.StartsWith("shop/", StringComparison.Ordinal) || a.Address.StartsWith("capacity/", StringComparison.Ordinal))) return;
-        // Same-phase pickups are already covered by the full belt comparison.
-        if (a.PickupPhase != null && a.PickupPhase == b.PickupPhase) return;
         if (a.Unknown || b.Unknown)
         {
             Add(Difference.Unknown, Describe(a), Describe(b));

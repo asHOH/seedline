@@ -709,7 +709,7 @@ internal sealed partial class RunComparisonScreen
                     }
                     else
                     {
-                        var label = Text(Comparison(action.Verb), potionVerbSize, tint);
+                        var label = Text(Comparison(action.Automatic ? "Auto" : action.Verb), potionVerbSize, tint);
                         label.VerticalAlignment = VerticalAlignment.Center;
                         verb = label;
                     }
