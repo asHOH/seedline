@@ -7,6 +7,7 @@
   <ItemGroup>
     <None Include="../comparison-fixtures/boots-branch/1796588684.run" Link="live-room.run" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../comparison-fixtures/natural-drift/histories/*.run" Link="natural-drift/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../comparison-fixtures/candy-gem/histories/*.run" Link="candy-gem/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../inspection-histories/branch/*.run" Link="branch/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../inspection-histories/routes/*.run" Link="routes/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../comparison-fixtures/conveyor/histories/*.run" Link="conveyor/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

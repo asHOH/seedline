@@ -8,6 +8,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 {
     internal enum Section { Cards, Campfires, Ancients, Events, Shops, Relics, Rewards, PotionUse, PotionRewards, Coverage }
     internal static bool IsReward(Section section) => section is Section.Relics or Section.Rewards;
+    private static bool IsEvent(Section section) => section is Section.Events or Section.Ancients;
     internal static bool IsPotion(Section section) => section is Section.PotionUse or Section.PotionRewards;
     internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown, End }
     internal sealed record CardOption(string Id, string Key, string Text, bool Picked, JsonNode[]? Faces = null)
@@ -52,6 +53,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         JsonObject[]? BeltItems = null, Observation[]? Standalone = null)
     {
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
+        // Compare selected originals as choices, but display them once in the original → result mappings.
+        internal Value[]? TransformTargets { get; init; }
+        internal Value[] Choices => TransformTargets == null ? Picks : [.. Picks, .. TransformTargets];
         // Empty activity is useful opposite a real action. A card menu or shop is an
         // opportunity in its own right, even when the player took nothing.
         internal bool ShowUnpaired => !PairedOnly && !Forced && GoldTaken != true &&
@@ -241,10 +245,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             // Preserve item targets alongside the displayed actions, including only the changed
             // entries on a receipt or result row. Never parse the localized caption for names.
             var parts = InlineParts(shown ?? row.Actions, shown == null ? row.Subject : null);
-            var outcomes = row.Section == Section.Events ? changedOutcomes ?? row.Results : null;
+            var outcomes = IsEvent(row.Section) ? changedOutcomes ?? row.Results : null;
             // Compare the full outcome first. If the option already names the item, use
             // its recorded snapshot there, including the removal mark and saved upgrades.
-            if (parts != null && row.Section == Section.Events && row.Results is { Length: > 0 })
+            if (parts != null && IsEvent(row.Section) && row.Results is { Length: > 0 })
             {
                 var remaining = outcomes!.ToList();
                 for (int i = 0; i < parts.Length; i++)
@@ -316,7 +320,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         void Delta(Difference kind, Value[] left, Value[] right) =>
             Add(kind, left.Length == 0 ? "—" : Join(left), right.Length == 0 ? "—" : Join(right), showLeft: left, showRight: right);
         var (m, n) = Changes(a.Menu ?? [], b.Menu ?? []);
-        var (x, y) = Changes(a.Picks, b.Picks);
+        var (x, y) = Changes(a.Choices, b.Choices);
         var shared = a.Picks.Any(l => b.Picks.Any(r => r.Id == l.Id));
         if (a.Section == Section.Cards)
         {
@@ -339,7 +343,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
         // Keep the prompt with its consequences, including when only the outcome differs.
         var changedOutcome = false;
-        if (a.Section == Section.Events && (a.Results != null || b.Results != null))
+        if (IsEvent(a.Section) && (a.Results != null || b.Results != null))
         {
             (leftOutcomes, rightOutcomes) = Changes(a.Results ?? [], b.Results ?? []);
             changedOutcome = leftOutcomes.Length + rightOutcomes.Length > 0;
@@ -382,7 +386,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             else Add(kind, Describe(a), Describe(b));
             if (a.Section == Section.Campfires || IsPotion(a.Section)) return;
         }
-        if (a.Section == Section.Events) return;
+        if (IsEvent(a.Section)) return;
         var (u, v) = Changes(a.Results ?? [], b.Results ?? []);
         if (u.Length + v.Length > 0) Delta(Difference.Result, u, v);
     }

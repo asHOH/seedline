@@ -189,8 +189,10 @@ internal sealed partial class DecisionComparison
             var events = visit.Type == "event" ? Events(visit).ToArray() : [];
             // Only a resolved, independent prompt can own a direct event grant.
             // Keep multi-step visits, combat rewards and other producers separate.
-            var eventChoice = events is [{ Section: Section.Events, Forced: false, Unknown: false, Picks.Length: > 0 } prompt] &&
+            var eventChoice = events is [{ Forced: false, Unknown: false, Picks.Length: > 0 } prompt] &&
                 visit.Rooms.Count == 1 ? prompt : null;
+            var ancientRelic = eventChoice is { Section: Section.Ancients, Picks: [var relic] } ? relic.Id : null;
+            List<Value>? transformTargets = null;
             // Overcome ends Slippery Bridge, even after several Hold On prompts.
             if (visit.Source == "EVENT.SLIPPERY_BRIDGE" && events.LastOrDefault() is
                 { Forced: false, Picks: [{ Id: "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" }] } bridge)
@@ -203,8 +205,21 @@ internal sealed partial class DecisionComparison
                 var kind = (string?)offer["kind"];
                 if (kind is not ("reward" or "grant" or "transform") ||
                     offer["items"] is not JsonArray { Count: > 0 } items || RunComparisonOffer.IsReturnedCard(offer)) continue;
-                var tiedToChoice = eventChoice != null && (string?)offer["source"] == visit.Source;
+                // Ancient pickup effects record the chosen relic as their source, not the room.
+                var tiedToChoice = eventChoice != null && (string?)offer["source"] == (ancientRelic ?? visit.Source);
                 var results = tiedToChoice ? outcomes : gains;
+                Value Transformation(JsonNode item, string? pairedDraw = null)
+                {
+                    var original = Item(item["original"]!);
+                    if (tiedToChoice && ancientRelic is "RELIC.CLAWS" or "RELIC.NEW_LEAF" or "RELIC.ASTROLABE")
+                        (transformTargets ??= []).Add(original);
+                    // A shared draw already compares its result, even against a direct grant.
+                    if (pairedDraw != null)
+                        return new($"transform/{original.Key}/{pairedDraw}", original.Caption, Faces: original.Faces,
+                            Prefix: $"{name("Transform")} ·", Suffix: original.Suffix);
+                    var replacement = Item(item["value"]!);
+                    return Change(original.Key + replacement.Key, original, replacement);
+                }
                 if (Draw(offer) is { } draw)
                 {
                     var item = items[0]!;
@@ -235,14 +250,7 @@ internal sealed partial class DecisionComparison
                     }
                     yield return new(section, key, floor, [], Results: [result], Unknown: ambiguous, PairedOnly: !ambiguous,
                         Room: (int)offer["at"]![2]!, Subject: section == Section.PotionRewards ? kind == "grant" ? "Gained" : "Offered" : null);
-                    if (kind == "transform")
-                    {
-                        // A transformation target belongs to its source, even when a direct grant
-                        // consumed the corresponding result in the other run.
-                        var target = Item(item["original"]!);
-                        results.Add(new($"transform/{target.Key}/{draw}", target.Caption, Faces: target.Faces,
-                            Prefix: $"{name("Transform")} ·", Suffix: target.Suffix));
-                    }
+                    if (kind == "transform") results.Add(Transformation(item, draw));
                     continue;
                 }
                 if (kind == "transform")
@@ -292,6 +300,13 @@ internal sealed partial class DecisionComparison
             {
                 // Native card changes have no source. Attribute only the operation of a known option.
                 var option = eventChoice?.Picks[0].Id;
+                var ancient = AncientCardChange(ancientRelic);
+                var affected = new List<Value>();
+                void Record(string? operation, Value card, bool fromEvent)
+                {
+                    if (operation != null && operation == ancient.Operation) affected.Add(card);
+                    else (fromEvent ? outcomes : gains).Add(card);
+                }
                 var changes = option switch
                 {
                     "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR" => "mirror",
@@ -309,13 +324,13 @@ internal sealed partial class DecisionComparison
                 };
                 if (visit.Source != "EVENT.FIELD_OF_MAN_SIZED_HOLES")
                     foreach (var change in visit.Stats["cards_enchanted"] as JsonArray ?? [])
-                        (changes == "cards_enchanted" ? outcomes : gains).Add(Item(change!["card"]!));
+                        Record((string?)change!["card"]!["enchantment"]?["id"], Item(change["card"]!), changes == "cards_enchanted");
                 foreach (var op in new[] { "upgraded_cards", "downgraded_cards" })
                     foreach (var card in visit.Stats[op] as JsonArray ?? [])
                     {
                         var target = Label((string)card!);
-                        (changes == op || changes == "mirror" ? outcomes : gains).Add(
-                            new(op + card, target.Text, Faces: target.Faces, Prefix: op == "upgraded_cards" ? "↑" : "↓"));
+                        Record(op, new(op + card, target.Text, Faces: target.Faces, Prefix: op == "upgraded_cards" ? "↑" : "↓"),
+                            changes == op || changes == "mirror");
                     }
                 foreach (var card in visit.Stats["cards_removed"] as JsonArray ?? [])
                     if (card is JsonObject value)
@@ -323,11 +338,22 @@ internal sealed partial class DecisionComparison
                         var removed = Item(value);
                         var chosenRemoval = option == "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" &&
                             eventChoice!.Picks[0].Parts?.Any(p => (string?)p.Item?["id"] == removed.Id) == true;
-                        (changes == "cards_removed" || chosenRemoval ? outcomes : gains).Add(
-                            new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces, Prefix: "−", Suffix: removed.Suffix));
+                        Record("cards_removed", new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces,
+                            Prefix: "−", Suffix: removed.Suffix), changes == "cards_removed" || chosenRemoval);
                     }
+                // A floor log does not identify which of several possible targets was chosen.
+                if (affected.Count > ancient.Limit) gains.AddRange(affected);
+                else if (!ancient.Chosen) outcomes.AddRange(affected);
                 foreach (var row in events)
-                    yield return row == eventChoice && outcomes.Count > 0 ? row with { Results = outcomes.ToArray() } : row;
+                {
+                    if (row != eventChoice) { yield return row; continue; }
+                    var choice = row;
+                    if (ancient.Chosen && affected.Count > 0 && affected.Count <= ancient.Limit)
+                        choice = row with { Picks = [.. row.Picks, .. affected.Select(v => v with { Id = $"{ancientRelic}/{v.Id}" })] };
+                    yield return outcomes.Count > 0
+                        ? choice with { Results = outcomes.ToArray(), TransformTargets = transformTargets?.ToArray() }
+                        : choice;
+                }
             }
             yield return new(Section.PotionRewards, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
                 Subject: "Gained");
@@ -343,13 +369,6 @@ internal sealed partial class DecisionComparison
             }
         }
 
-        Value Transformation(JsonNode item)
-        {
-            var original = Item(item["original"]!);
-            var replacement = Item(item["value"]!);
-            return Change(original.Key + replacement.Key, original, replacement);
-        }
-
         static string? Draw(JsonObject offer)
         {
             if (offer["items"] is not JsonArray { Count: 1 } items ||
@@ -361,6 +380,28 @@ internal sealed partial class DecisionComparison
             };
         }
     }
+
+    // Only immediate deck changes from the chosen Ancient relic belong to this prompt.
+    // Selected cards are part of the decision. Random and blanket effects are results.
+    private static (string? Operation, int Limit, bool Chosen) AncientCardChange(string? relic) => relic switch
+    {
+        "RELIC.ELECTRIC_SHRYMP" => ("ENCHANTMENT.IMBUED", 1, true),
+        "RELIC.PAELS_GROWTH" => ("ENCHANTMENT.CLONE", 1, true),
+        "RELIC.TRI_BOOMERANG" => ("ENCHANTMENT.INSTINCT", 3, true),
+        "RELIC.BEAUTIFUL_BRACELET" => ("ENCHANTMENT.SWIFT", 4, false),
+        "RELIC.PAELS_CLAW" => ("ENCHANTMENT.GOOPY", int.MaxValue, false),
+        "RELIC.NUTRITIOUS_SOUP" => ("ENCHANTMENT.TEZCATARAS_EMBER", int.MaxValue, false),
+        "RELIC.POMANDER" => ("upgraded_cards", 1, true),
+        "RELIC.YUMMY_COOKIE" => ("upgraded_cards", 4, true),
+        "RELIC.NEOWS_TALISMAN" => ("upgraded_cards", 2, false),
+        "RELIC.SAND_CASTLE" => ("upgraded_cards", 6, false),
+        "RELIC.PRECISE_SCISSORS" => ("cards_removed", 1, true),
+        "RELIC.EMPTY_CAGE" or "RELIC.PRECARIOUS_SHEARS" => ("cards_removed", 2, true),
+        "RELIC.PRESERVED_FOG" => ("cards_removed", 3, true),
+        "RELIC.BIIIG_HUG" => ("cards_removed", 4, true),
+        "RELIC.PAELS_TOOTH" => ("cards_removed", 5, true),
+        _ => default
+    };
 
     private Observation? Recovery(History run, Visit visit)
     {

@@ -59,6 +59,80 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void AncientEnchantmentStaysOnTheChosenRelicWithItsTarget()
+    {
+        var runs = Runs("natural-drift");
+        var rows = Compare(runs[0], runs[1]);
+        var choice = Assert.Single(rows, r => r.Section == Section.Ancients && r.LeftFloor == 18);
+        Assert.Equal(Difference.Choice, choice.Difference);
+        Assert.Equal("RELIC.DRIFTWOOD", choice.Left);
+        Assert.Equal("RELIC.ELECTRIC_SHRYMP · CARD.FLAME_BARRIER · ENCHANTMENT.IMBUED", choice.Right);
+        var card = Assert.Single(choice.RightDetail.Parts!, p => (string?)p.Item?["id"] == "CARD.FLAME_BARRIER");
+        Assert.Equal("ENCHANTMENT.IMBUED", (string?)card.Item!["enchantment"]!["id"]);
+        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards);
+
+        var other = runs[1].DeepClone().AsObject();
+        var change = other["map_point_history"]![1]![0]!["player_stats"]![0]!["cards_enchanted"]![0]!;
+        change["card"]!["id"] = "CARD.DEFEND_IRONCLAD";
+        var differentTarget = Assert.Single(Differences(runs[1], other));
+        Assert.True(differentTarget is { Section: Section.Ancients, Difference: Difference.Partial });
+        Assert.Contains("CARD.DEFEND_IRONCLAD", differentTarget.Right);
+    }
+
+    [Theory]
+    [InlineData("unresolved")]
+    [InlineData("other relic")]
+    [InlineData("too many")]
+    [InlineData("other enchantment")]
+    public void AncientDoesNotClaimUnrelatedOrAmbiguousChanges(string reason)
+    {
+        var runs = Runs("natural-drift");
+        var offer = runs[1]["seedline_comparison"]!["offers"]!.AsArray().Single(o => (string?)o!["source"] == "EVENT.OROBAS")!;
+        var changes = runs[1]["map_point_history"]![1]![0]!["player_stats"]![0]!["cards_enchanted"]!.AsArray();
+        if (reason == "unresolved") offer["state"] = "unresolved";
+        if (reason == "other relic") offer["actions"]![0]!["items"]![0] = 1;
+        if (reason == "too many") changes.Add(changes[0]!.DeepClone());
+        if (reason == "other enchantment")
+        {
+            changes[0]!["enchantment"] = "ENCHANTMENT.SWIFT";
+            changes[0]!["card"]!["enchantment"]!["id"] = "ENCHANTMENT.SWIFT";
+        }
+        var rows = Compare(runs[0], runs[1]);
+        var ancient = Assert.Single(rows, r => r.Section == Section.Ancients && r.RightFloor == 18);
+        Assert.DoesNotContain("CARD.FLAME_BARRIER", ancient.Right);
+        Assert.Null(ancient.RightDetail.Outcomes);
+        var effects = Assert.Single(rows, r => r.Section == Section.Rewards && r.RightFloor == 18);
+        Assert.Equal(changes.Count, effects.RightDetail.Parts!.Count(p => p.Item != null));
+    }
+
+    [Theory]
+    [InlineData("RELIC.POMANDER", "upgraded_cards", "↑", true)]
+    [InlineData("RELIC.PRECISE_SCISSORS", "cards_removed", "−", true)]
+    [InlineData("RELIC.NEOWS_TALISMAN", "upgraded_cards", "↑", false)]
+    public void AncientTargetsAreChoicesAndAutomaticChangesAreResults(string id, string operation, string mark, bool selected)
+    {
+        var run = Fire(6, "HEAL");
+        var point = run["map_point_history"]![0]![0]!;
+        point["map_point_type"] = "ancient";
+        point["rooms"]![0] = JsonNode.Parse("""{"room_type":"event","model_id":"EVENT.NEOW"}""");
+        run["seedline_comparison"]!["offers"] = JsonNode.Parse("""
+            [{"kind":"ancient","source":"EVENT.NEOW","at":[0,0,0],"state":"closed",
+              "items":[{"type":"option","value":{"option_id":"OPTION","relic":{"id":"RELIC.A"}}}],
+              "actions":[{"order":0,"items":[0],"result":"success"}]}]
+            """);
+        run["seedline_comparison"]!["offers"]![0]!["items"]![0]!["value"]!["relic"]!["id"] = id;
+        var other = run.DeepClone().AsObject();
+        foreach (var (history, card) in new[] { (run, "CARD.A"), (other, "CARD.B") })
+            history["map_point_history"]![0]![0]!["player_stats"]![0]![operation] = operation == "cards_removed"
+                ? new JsonArray(new JsonObject { ["id"] = card }) : new JsonArray(card);
+        var row = Assert.Single(Differences(run, other));
+        Assert.Equal(Section.Ancients, row.Section);
+        Assert.Equal(selected ? Difference.Partial : Difference.Result, row.Difference);
+        Assert.Contains((selected ? row.LeftDetail.Parts : row.LeftDetail.Outcomes)!,
+            p => p.Prefix == mark && (string?)p.Item?["id"] == "CARD.A");
+    }
+
+    [Fact]
     public void EventDealsKeepTheirNameWithIconsAndTextChoices()
     {
         var runs = Runs("routes");
@@ -1502,14 +1576,28 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void DifferentClawsTargetsAreAPartialChoiceWithOnlyChangedMappingsShown()
+    {
+        var runs = Runs("candy-gem");
+        var row = Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Ancients && r.LeftFloor == 34);
+        Assert.Equal(Difference.Partial, row.Difference);
+        Assert.Equal("RELIC.CLAWS", row.Left);
+        Assert.Equal(row.Left, row.Right);
+        Assert.Equal(["CARD.STRIKE_IRONCLAD", "→", "CARD.MAUL"], row.LeftDetail.Outcomes!.Select(p => p.Text));
+        Assert.Equal(["CARD.DEFEND_IRONCLAD", "→", "CARD.MAUL"], row.RightDetail.Outcomes!.Select(p => p.Text));
+    }
+
+    [Fact]
     public void OnlyTheUnpairedLeafyPoulticeDrawShowsItsResult()
     {
         var runs = Runs("leaf-draw");
-        var effects = Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Rewards && r.LeftFloor == 1);
-        Assert.Contains("Transform · CARD.STRIKE_IRONCLAD", effects.Left);
-        Assert.Contains(effects.LeftDetail.Parts!, p => (string?)p.Item?["id"] == "CARD.STRIKE_IRONCLAD");
-        Assert.Contains("CARD.DEFEND_IRONCLAD → CARD.ANGER", effects.Left);
-        Assert.DoesNotContain("PYRE", effects.Left + effects.Right);
+        var rows = Compare(runs[0], runs[1]);
+        var ancient = Assert.Single(rows, r => r.Section == Section.Ancients && r.LeftFloor == 1);
+        Assert.Equal("RELIC.LEAFY_POULTICE", ancient.Left);
+        Assert.Equal(["Transform · CARD.STRIKE_IRONCLAD", "·", "CARD.DEFEND_IRONCLAD", "→", "CARD.ANGER"],
+            ancient.LeftDetail.Outcomes!.Select(p => p.Text));
+        Assert.Null(ancient.RightDetail.Outcomes);
+        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 1);
     }
 
     [Fact]
@@ -1623,7 +1711,7 @@ public class DecisionComparisonTests
             Assert.Equal(row.Section == Section.Relics, ((string)part.Item!["id"]!).StartsWith("RELIC.", StringComparison.Ordinal));
         Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.Difference is Difference.Match or Difference.Extra &&
             (r.Left.EndsWith(" Gold") || r.Right.EndsWith(" Gold")));
-        Assert.DoesNotContain(rows, r => r.Section != Section.Events &&
+        Assert.DoesNotContain(rows, r => r.Section is not (Section.Events or Section.Ancients) &&
             (r.LeftDetail.Outcomes != null || r.RightDetail.Outcomes != null));
         foreach (var (run, left) in new[] { (runs[0], true), (runs[1], false) })
         {

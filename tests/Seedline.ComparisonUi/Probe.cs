@@ -1672,6 +1672,25 @@ public static partial class Probe
                     "floor 25 centers damage and healing under 74 HP without a full change-group indent after the heart");
                 await Finish(history); return;
             }
+            if (scenario == "standard")
+            {
+                var toggle = (Control)screen.FindChild("DecisionToggle", true, false)!;
+                Click(toggle.GetGlobalRect().GetCenter());
+                await Delay(.4);
+                Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
+                await Delay(.3);
+                var rooms = (ScrollContainer)screen.FindChild("DecisionScrollRooms", true, false)!;
+                var lane = rooms.GetChild(0).GetChild<Control>(1);
+                var headings = lane.GetChildren().OfType<HBoxContainer>().ToArray();
+                Check(rooms.Visible && headings[^2].GetChild<Label>(0).Text == "Relics" &&
+                    headings[^1].GetChild<Label>(0).Text == "Other rewards" &&
+                    lane.GetChild(-1).FindChild("DecisionCardName", true, false) != null,
+                    "independent card changes stay in Other rewards after Relics");
+                rooms.ScrollVertical = Mathf.CeilToInt(lane.Size.Y);
+                await Screenshot("decisions-other-rewards");
+                Click(toggle.GetGlobalRect().GetCenter());
+                await Delay(.3);
+            }
             var swap = Descendants(screen).OfType<Button>().Single(c => c.Name == "SwapRuns");
             Check(swap.Text == "" && swap.Icon != null, "swap button is icon only");
             Check(swap.TooltipText == "" && swap.IconAlignment == HorizontalAlignment.Center, "swap arrows centered without a tooltip");
@@ -3238,20 +3257,31 @@ public static partial class Probe
                 "decisions-branch" => filtered ? 0 : 11,
                 _ => filtered ? 1 : 15
             };
-            Check((relics != null) == (count > 0) && (other != null) == longPair,
+            Check((relics != null) == (count > 0) && other == null,
                 "only nonempty reward sections have headings");
             if (relics != null)
             {
-                var items = lane.GetChildren().OfType<PanelContainer>().Where(row => row.GetIndex() > relics.GetIndex() &&
-                    (other == null || row.GetIndex() < other.GetIndex())).ToArray();
+                var items = lane.GetChildren().OfType<PanelContainer>().Where(row => row.GetIndex() > relics.GetIndex()).ToArray();
                 Check(events.GetIndex() < relics.GetIndex() && items.Length == count && items.All(row =>
                     row.FindChild("DecisionRelicIcon", true, false) != null && row.FindChild("DecisionRoom", true, false) != null),
                     $"{count} standalone relics follow Events with their room icons");
             }
-            if (other != null)
-                Check(other.GetIndex() > relics!.GetIndex() && other.GetIndex() == lane.GetChildCount() - 2 &&
-                    lane.GetChild(-1).FindChild("DecisionCardName", true, false) != null,
-                    "the independent card effect stays in Other rewards after Relics");
+            if (longPair)
+            {
+                list.ScrollVertical = 0;
+                await Screenshot(filtered ? "decisions-ancient-filtered" : "decisions-ancient-target");
+                var shrymp = SaveUtil.RelicOrDeprecated(new("RELIC", "ELECTRIC_SHRYMP")).Title.GetFormattedText();
+                var row = lane.GetChildren().OfType<PanelContainer>().Single(r => Values(r).Contains(shrymp));
+                var card = (Label)row.FindChild("DecisionCardName", true, false)!;
+                Check(row.GetIndex() < events.GetIndex() && Values(row).Contains("18") &&
+                    card.Text == SaveUtil.CardOrDeprecated(new("CARD", "FLAME_BARRIER")).Title,
+                    "Orobas shows the selected Flame Barrier beside Electric Shrymp");
+                Move(card.GetGlobalRect().GetCenter());
+                await Delay(.3);
+                Check(Descendants(Tips().Single()).OfType<NCard>().Single().Model is
+                    { Id.Entry: "FLAME_BARRIER", Enchantment.Id.Entry: "IMBUED" }, "the Ancient target previews the saved Imbued card");
+                Move(new(20, 20));
+            }
             list.ScrollVertical = Mathf.CeilToInt(lane.Size.Y);
             await Screenshot(filtered ? "decisions-relics-filtered" : "decisions-relics");
         }

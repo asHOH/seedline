@@ -62,7 +62,9 @@ Other sections show cards without outlines. Actions and results use gold for the
 
 Rest sites, shops and events show their map icon beside the section title. Each Ancient choice shows that Ancient’s map icon beside the floor. Event choices start with the event name, including Relic Trader exchanges and purchases at Wongos.
 
-Confirmed rewards and card changes appear below the event choice without repeating a relic named in the choice. Paired events show only the differences in those outcomes. If only the outcome differs, the row stays visible under **Differences only** with the result symbol. Independent rewards and changes that can’t be tied to one choice stay separate.
+An Ancient choice includes the cards you select for its effect, such as the card you imbue with Electric Shrymp. With matching offers, choosing the same option but different cards counts as a partial match. For transformations, the choice is which cards you select, even when their replacements are random.
+
+Confirmed rewards and automatic card changes appear below the Ancient or event choice without repeating a relic named in the choice. Paired choices show only the differences in those outcomes. If only the outcome differs, the row stays visible under **Differences only** with the result symbol. Independent rewards and changes that can’t be tied to one choice stay separate.
 
 **Relics** lists standalone relic rewards, including those from elites, chests and Dig. Purchases stay with the shop, and event trades and confirmed grants stay with the choice. **Other rewards** includes gold differences, separate card changes and the recovery of stolen cards.
 
