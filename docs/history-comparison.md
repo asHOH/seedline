@@ -70,6 +70,8 @@ Shops compare stock and purchases before Egg upgrades and Fresnel Lens enchantme
 
 Rest sites, shops and events show their map icon beside the section title. Each Ancient choice shows that Ancient’s map icon beside the floor. Event choices start with the event name, including Relic Trader exchanges and purchases at Wongos.
 
+Rest matches even when the HP amounts differ. A result mark appears when the histories confirm a Rest bonus in only one run. Regal Pillow counts only if it added HP beyond ordinary healing. Stone Humidifier’s max HP gain counts too. Healing on arrival from Eternal Feather doesn’t count.
+
 Consecutive matching steps or consecutive extra steps in one event share a row unless they have separate details. Slashes preserve their order and repetitions.
 
 When the history identifies the targets, event and Ancient decisions include the cards you select, such as the card you upgrade at Spirit Grafter or imbue with Electric Shrymp. With matching offers, choosing the same option but different cards counts as a partial match. For transformations, the choice is which cards you select, even when their replacements are random.
@@ -100,7 +102,7 @@ Hover a symbol at the right edge for its meaning.
 | × Choice | The runs chose different actions or items. |
 | ≈ Partial | They share part of a decision, such as Smith on different cards or some of the same purchases. A partial shop receipt lists only the differences. |
 | Overlapping squares · Offer | The options, prices or rewards differed. Card rows stack the changed options. Other choices can show additional changed options on a smaller **Offered** line. A pick from a different menu isn’t a separate disagreement. |
-| Split arrow · Result | The outcome differed. Rest is the same choice even when the amounts healed differ. |
+| Split arrow · Result | The result differed, even if the decision matched. |
 | + Extra | Only one run had the opportunity. Gold identifies the left run and blue the right. |
 | ? Unknown | The record is incomplete or the match is ambiguous. An unclaimed reward alone doesn’t prove a deliberate skip. |
 

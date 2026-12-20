@@ -3399,6 +3399,12 @@ public static partial class Probe
             {
                 list.ScrollVertical = 0;
                 await Screenshot(filtered ? "decisions-ancient-filtered" : "decisions-ancient-target");
+                var pillow = SaveUtil.RelicOrDeprecated(new("RELIC", "REGAL_PILLOW")).Title.GetFormattedText();
+                var rests = list.GetChild(0).GetChild(0).GetChildren().OfType<PanelContainer>().ToArray();
+                var heal = rests.Single(r => Values(r)[0] == "16");
+                Check(Is(heal, "Result") && Values(heal).Count(v => v == pillow) == 1 &&
+                    rests.Any(r => Values(r)[0] == "43" && Is(r, "Match")) == !filtered,
+                    "only one effective Pillow appears on floor 16 while different healing with two Pillows matches on floor 43");
                 var eventRows = lane.GetChildren().OfType<PanelContainer>().Where(r => r.GetIndex() > events.GetIndex() &&
                     r.GetIndex() < relics!.GetIndex()).ToArray();
                 var grafter = eventRows.Single(r => Values(r)[0] == "20");

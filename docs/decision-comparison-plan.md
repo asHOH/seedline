@@ -81,12 +81,12 @@ Pair visits within each act, preserving route order.
 
 | Left | Right | Expected comparison |
 |---|---|---|
-| Floor 6, Rest +12 HP | Floor 8, Rest +24 HP | Pair the only optional fires. Equal decision, different healing. |
+| Floor 6, Rest +12 HP | Floor 8, Rest +24 HP | Pair the only optional fires. Rest matches unless a healing relic helped only one player. |
 | Floor 6, Smith Bash | Floor 8, Smith Strike | Partial. Both chose Smith. |
 | Optional fires on 9 and 12 | Optional fires on 6, 9, 11 and 13 | Pair 9 ↔ 9 and 12 ↔ 11. Floors 6 and 13 are unpaired. |
 | Optional fire on 8, pre-boss fire on 16 | Pre-boss fire on 16 only | Only 16 ↔ 16 pairs. |
 
-Compare Smith and Cook by action and selected card. If the floor records several possible targets, retain the action and leave the target unknown. Compare Lift, Dig, Hatch and other untargeted actions by action alone. Healing, relics and other effects remain results.
+Compare Smith and Cook by action and selected card. If the floor records several possible targets, retain the action and leave the target unknown. Compare Lift, Dig, Hatch and other untargeted actions by action alone. Compare [Rest bonuses](history-comparison.md#decisions-and-rewards) and other effects as results.
 
 ### Claims and results
 

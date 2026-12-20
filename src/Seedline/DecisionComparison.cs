@@ -88,6 +88,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal JsonObject? CardOffer { get; init; }
         internal bool HasCardRelic { get; init; }
         internal Value[]? Discounts { get; init; }
+        internal RestEffect? Rest { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
         internal Value[] Choices => TransformTargets == null ? Picks : [.. Picks, .. TransformTargets];
@@ -105,7 +106,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal int HopperRoom { get; } = Rooms.ToList().FindIndex(r => (r?["monster_ids"] as JsonArray)?
             .Any(id => (string?)id == "MONSTER.THIEVING_HOPPER") == true);
     }
-    private sealed record History(Visit[] Visits, JsonObject? Records)
+    private sealed record History(Visit[] Visits, JsonObject? Records, bool NightTerrors)
     {
         internal bool Complete => (bool?)Records?["complete"] == true && Records["offers"] is JsonArray;
         internal Dictionary<int, CheckpointInventory> Entries { get; } = CheckpointInventories.Entries(Records);
@@ -150,7 +151,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 }
                 act++;
             }
-            return new(visits.ToArray(), records);
+            return new(visits.ToArray(), records, (history["modifiers"] as JsonArray ?? [])
+                .Any(m => (string?)m?["id"] == "MODIFIER.NIGHT_TERRORS"));
         }
     }
 
@@ -475,10 +477,13 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             Add(Difference.Unknown, Describe(a), Describe(b));
             return;
         }
-        // A matching choice can still have a different result, such as Rest healing less.
-        // Ignore identical automatic results and the empty activity records on every floor.
+        // A confirmed Rest bonus replaces the checkmark, not the decision it explains.
         if (m.Length + n.Length == 0 && x.Length + y.Length == 0 && a.ShowMatch && b.ShowMatch)
-            Add(changedOutcome ? Difference.Result : Difference.Match, Describe(a), Describe(b));
+        {
+            if (a.Rest is { } restA && b.Rest is { } restB && restA.DiffersFrom(restB))
+                Delta(Difference.Result, RestDetails(restA), RestDetails(restB));
+            else Add(changedOutcome ? Difference.Result : Difference.Match, Describe(a), Describe(b));
+        }
         if (m.Length + n.Length > 0 && a.Section == Section.Shops) Delta(Difference.Offer, m, n);
         else if (m.Length + n.Length > 0)
         {
@@ -501,9 +506,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             var kind = resultOnly ? Difference.Result : shared ? Difference.Partial : Difference.Choice;
             if (a.Section == Section.Shops) Delta(kind, x, y);
             else Add(kind, Describe(a), Describe(b));
-            if (a.Section == Section.Campfires || IsPotion(a.Section)) return;
+            if (IsPotion(a.Section)) return;
         }
-        if (IsEvent(a.Section)) return;
+        if (IsEvent(a.Section) || a.Section == Section.Campfires) return;
         var (u, v) = Changes(a.Results ?? [], b.Results ?? []);
         if (u.Length + v.Length > 0) Delta(Difference.Result, u, v);
     }
@@ -541,7 +546,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             if (visit.Stats["relic_choices"] is JsonArray relics && relics.Any(r => (bool?)r!["was_picked"] == true &&
                 (string?)r["choice"] is "RELIC.DRIFTWOOD" or "RELIC.PAELS_WING")) hasCardRelic = true;
             if (visit.Type == "rest_site")
-                foreach (var row in RestActions(visit, campfires[visit])) yield return row;
+                foreach (var row in RestActions(run, visit, campfires[visit])) yield return row;
             if (visit.Type == "shop" || visit.Offers.Any(o => (string?)o["kind"] == "fake_merchant"))
                 yield return Shop(visit, run.Entries.GetValueOrDefault(visit.Floor));
             foreach (var offer in visit.Offers)
@@ -585,7 +590,48 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         return result;
     }
 
-    private IEnumerable<Observation> RestActions(Visit visit, string key)
+    private sealed record RestEffect(int? Hp, bool? Pillow, bool Humidifier)
+    {
+        internal bool DiffersFrom(RestEffect other) => Humidifier != other.Humidifier ||
+            Pillow != null && other.Pillow != null && Pillow != other.Pillow;
+    }
+
+    private Value[] RestDetails(RestEffect rest)
+    {
+        var details = new List<Value> { Label("rest/HEAL") };
+        if (rest.Hp != null) details.Add(new("rest/hp", $"+{rest.Hp} {name("HP")}"));
+        if (rest.Pillow == true) details.Add(Label("RELIC.REGAL_PILLOW"));
+        if (rest.Humidifier) details.Add(Label("RELIC.STONE_HUMIDIFIER"));
+        return details.ToArray();
+    }
+
+    private static RestEffect? RestHealing(History run, Visit visit, JsonArray actions)
+    {
+        var stats = visit.Stats;
+        if (run.Entries.GetValueOrDefault(visit.Floor) is not { } entry) return null;
+        bool Held(string id) => entry.Relics.Any(r => (string?)r["id"] == id);
+        var gained = (int?)stats["max_hp_gained"] ?? 0;
+        var humidifier = gained > 0 && Held("RELIC.STONE_HUMIDIFIER");
+        var dig = actions.Any(a => (string?)a == "DIG");
+        var pillow = !run.NightTerrors && (dig || Held("RELIC.REGAL_PILLOW"));
+        // A potion, Cook or a dug-up relic can mix other healing into the total.
+        // Smith and Lift do not. A known absence of Pillow still rules out its bonus.
+        if (dig || actions.Any(a => (string?)a == "COOK") ||
+            (int?)stats["hp_healed"] is not int healed || (int?)stats["max_hp"] is not int max ||
+            (stats["potion_used"] as JsonArray ?? []).Any(p => (string?)p is
+                "POTION.BLOOD_POTION" or "POTION.AMBERGRIS" or "POTION.FRUIT_JUICE"))
+            return new(null, pillow ? null : false, humidifier);
+
+        // The floor total includes Eternal Feather on entry and the HP gained with
+        // Stone Humidifier after Rest. Only the latter depends on choosing Rest.
+        var feather = Held("RELIC.ETERNAL_FEATHER") ? entry.Deck.Length / 5 * 3 : 0;
+        var rest = Math.Max(gained, healed - feather);
+        // Night Terrors already heals to full. A capped Pillow only counts if
+        // at least one point exceeded the ordinary (truncated) 30% heal.
+        return new(rest, pillow && rest - gained > (max - gained) * 3 / 10, humidifier);
+    }
+
+    private IEnumerable<Observation> RestActions(History run, Visit visit, string key)
     {
         var actions = visit.Stats["rest_site_choices"] as JsonArray ?? [];
         if (actions.Count == 0) yield return new(Section.Campfires, key + "/0", visit.Floor, [], Unknown: true);
@@ -610,9 +656,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                     unknown = true;
                 }
             }
-            Value[]? healing = action == "HEAL" && actions.Count == 1 && visit.Stats["hp_healed"] is JsonValue amount
-                ? [new(amount.ToString(), $"+{amount} {name("HP")}")] : null;
-            yield return new(Section.Campfires, $"{key}/{i}", visit.Floor, picks.ToArray(), Results: healing, Unknown: unknown);
+            yield return new Observation(Section.Campfires, $"{key}/{i}", visit.Floor, picks.ToArray(), Unknown: unknown)
+                { Rest = action == "HEAL" ? RestHealing(run, visit, actions) : null };
         }
     }
 

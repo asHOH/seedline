@@ -928,10 +928,7 @@ public class DecisionComparisonTests
     {
         var a = Fire(6, "HEAL", 12);
         var b = Fire(8, "HEAL", 24);
-        var rows = Compare(a, b);
-        var row = Assert.Single(rows, r => r.Difference != Difference.Match);
-        Assert.Equal(new Line(Section.Campfires, Difference.Result, 6, "+12 HP", 8, "+24 HP"), row);
-        var match = Assert.Single(rows, r => r.Difference == Difference.Match);
+        var match = Assert.Single(Compare(a, b));
         Assert.Equal(new Line(Section.Campfires, Difference.Match, 6, "rest/HEAL", 8, "rest/HEAL"), match);
         Assert.Equal(match, Assert.Single(Compare(a, Fire(8, "HEAL", 12))));
         Assert.Equal(Difference.Partial, Assert.Single(Compare(Fire(6, "SMITH", target: "CARD.A"), Fire(8, "SMITH", target: "CARD.B"))).Difference);
@@ -939,6 +936,73 @@ public class DecisionComparisonTests
         Assert.Equal(2, boss.Length);
         Assert.All(boss, r => Assert.Equal(Difference.Extra, r.Difference));
         Assert.Equal(Difference.Unknown, Assert.Single(Compare(Fire(6, "SMITH"), Fire(8, "SMITH", target: "CARD.B"))).Difference);
+    }
+
+    [Fact]
+    public void RestComparesEffectiveBonusesInsteadOfFloorTotals()
+    {
+        var runs = Runs("natural-drift");
+        var fires = Compare(runs[0], runs[1]).Where(r => r.Section == Section.Campfires).ToArray();
+        var capped = Assert.Single(fires, r => r.LeftFloor == 16);
+        Assert.Equal(Difference.Result, capped.Difference);
+        Assert.Equal("rest/HEAL · +34 HP · RELIC.REGAL_PILLOW", capped.Left);
+        Assert.Equal("rest/HEAL · +28 HP", capped.Right);
+        Assert.Equal(Difference.Match, Assert.Single(fires, r => r.LeftFloor == 43).Difference);
+
+        JsonObject Rest(int amount, params string[] relics)
+        {
+            var run = Fire(6, "HEAL", amount);
+            EntryRelics(run, 6, relics);
+            run["map_point_history"]![0]![5]!["player_stats"]![0]!["max_hp"] = 83;
+            return run;
+        }
+        Difference CompareRest(JsonObject a, JsonObject b) =>
+            Assert.Single(Compare(a, b), r => r.Section == Section.Campfires).Difference;
+        var ordinary = Rest(12);
+        var pillow = Rest(24, "RELIC.REGAL_PILLOW");
+        Assert.Equal(Difference.Match, CompareRest(ordinary, pillow));
+        var bonus = Rest(25, "RELIC.REGAL_PILLOW");
+        Assert.Equal(Difference.Result, CompareRest(pillow, bonus));
+        foreach (var run in new[] { pillow, bonus })
+        {
+            var stats = run["map_point_history"]![0]![5]!["player_stats"]![0]!;
+            stats["rest_site_choices"]!.AsArray().Add("SMITH");
+            stats["upgraded_cards"] = new JsonArray("CARD.BASH");
+        }
+        Assert.Equal(Difference.Result, Assert.Single(Differences(pillow, bonus)).Difference);
+        foreach (var run in new[] { pillow, bonus })
+            run["modifiers"] = JsonNode.Parse("""[{"id":"MODIFIER.NIGHT_TERRORS"}]""");
+        Assert.Empty(Differences(pillow, bonus));
+
+        var humidifier = Rest(28, "RELIC.STONE_HUMIDIFIER", "RELIC.REGAL_PILLOW");
+        humidifier["map_point_history"]![0]![5]!["player_stats"]![0]!["max_hp_gained"] = 5;
+        var row = Assert.Single(Differences(ordinary, humidifier));
+        Assert.Equal("rest/HEAL · +28 HP · RELIC.STONE_HUMIDIFIER", row.Right);
+    }
+
+    [Fact]
+    public void HealingOnEntryAndFromPotionsDoesNotProveAPillowBonus()
+    {
+        var run = Fire(6, "HEAL", 30);
+        var stats = run["map_point_history"]![0]![5]!["player_stats"]![0]!;
+        stats["max_hp"] = 80;
+        var other = run.DeepClone().AsObject();
+        EntryRelics(other, 6);
+        new CheckpointInventories(run["seedline_comparison"]!.AsObject()).Record(6, "entry",
+            Enumerable.Repeat(new JsonObject { ["id"] = "CARD.BASH" }, 10),
+            [new JsonObject { ["id"] = "RELIC.REGAL_PILLOW" }, new JsonObject { ["id"] = "RELIC.ETERNAL_FEATHER" }], new());
+        Assert.Empty(Differences(run, other));
+        stats["hp_healed"] = 40;
+        stats["potion_used"] = new JsonArray("POTION.BLOOD_POTION");
+        Assert.DoesNotContain(Differences(run, other), r => r.Section == Section.Campfires);
+        var states = run["seedline_comparison"]!["inventories"]!["states"]!.AsArray();
+        states.Single(s => (string?)s!["id"] == "RELIC.REGAL_PILLOW")!["id"] = "RELIC.STONE_HUMIDIFIER";
+        stats["max_hp_gained"] = 5;
+        var mixed = Assert.Single(Differences(run, other), r => r.Section == Section.Campfires);
+        Assert.Equal("rest/HEAL · RELIC.STONE_HUMIDIFIER", mixed.Left);
+        stats.AsObject().Remove("potion_used");
+        stats["hp_healed"] = 7;
+        Assert.Equal("rest/HEAL · +5 HP · RELIC.STONE_HUMIDIFIER", Assert.Single(Differences(run, other)).Left);
     }
 
     [Fact]
