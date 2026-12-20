@@ -171,41 +171,22 @@ The mod aligns corresponding opportunities across same-seed runs through address
 
 ### Generation sharing
 
-Sources sharing a sequence advance a common progression. Separate supplies limit that interference; finite relic allocations can still interact through [borrowing](#borrowing). Ordinal addressing gives opportunities their own randomness, as with initial shop cards.
-
-"Shared" spans each row's named sources or offer category, within the stated partitions. Source policies supply local exceptions.
-
-Rules: [rarity and identity sequences](#rarity-and-identity-sequences).
-
-#### Relics, potions and event-specific rewards
+Sources sharing a [sequence](#rarity-and-identity-sequences) advance it for one another. Source policies cover exceptions, including [Prismatic Gem and Dingy Rug](#prismatic-gem-and-dingy-rug).
 
 | Sources | Rarity | Identity supply |
 |---|---|---|
-| [Ordinary relics](#allocation): generic rewards / shop / Courier | Separate source sequences. | Disjoint finite allocations. |
-| [Relic Trader](#replacement-relics) | By event ID and reward slot. | Courier allocation. |
-| [Potions](#generation): generic rewards / shop / Courier / generating effects | Per-source sequences; generic rewards split standard-weight and uniform-identity modes. | Per-source, per-rarity sequences. |
-| [Event-specific rewards](#event-specific-rewards) | Event RNG. | Event RNG. |
+| [Ordinary relics](#allocation) — generic rewards, shop, Courier | Separate sequences by source. | Separate finite allocations with [borrowing](#borrowing). |
+| [Relic Trader](#replacement-relics) | Independent rolls. | Courier allocation. |
+| [Potions](#generation) — generic rewards, shop, Courier, generating effects | Separate by source. Generic rewards split standard and uniform-identity rolls. | By source and rarity, shared across both generic modes. |
+| [Own-character random-rarity offers](#offer-groups) | Shared luck and thresholds at source odds. | Shared sequences for [non-Rare and rare-bearing triples](#offer-sequences) and [A0–6 extra Rares](#a06-multiple-rares). |
+| [Own-character fixed-rarity offers](#other-offer-groups) | Fixed. | One triple sequence per rarity. |
+| [Lasting Candy and The Future of Potions](#type-specific-offers) | Source-specific. | Shared own-character Power sequences by rarity (Uncommon and Rare). |
+| [Colorless offers](#other-offer-groups) | Shared sequence. | Shared by rarity. |
+| [Other-character offers](#other-offer-groups) | Source-specific. | Shared by character and rarity. |
+| [Permanent transformations and direct additions](#permanent-transformations-and-direct-card-additions) | No roll for transformations. Addition rarities are fixed or rolled separately by source. | One shared sequence per pool. |
+| [Combat card generation and Entropy](#combat-card-generation-and-transformations) | No roll. | Shared by cost group and pool within each combat. Entropy uses ordinary costs. |
 
-#### Card offers and shop cards
-
-| Sources | Rarity | Identity supply |
-|---|---|---|
-| [Initial shop cards](#stock-and-prices) | Shop ordinal; fixed colorless rarities. | Shop ordinal. |
-| [Courier cards](#stock-and-prices) | Per-type sequences; fixed colorless rarities. | Character: per-type, per-rarity sequences. Colorless: per-rarity sequences. |
-| [Own-character random-rarity offers](#offer-groups), such as fight rewards and Orrery | Shared luck and thresholds; source Rare odds. | Shared triple sequences, split by offers with or without a Rare; shared extra-Rare sequence for A0–6 replacements. |
-| [Own-character fixed-rarity offers](#other-offer-groups) | Requested rarity. | Separate triples per rarity. |
-| [Lasting Candy / The Future of Potions](#type-specific-offers) | Candy: source sequences or fixed Rare. Future of Potions: fixed rarity. | Shared own-character Power sequences per rarity (Uncommon/Rare); Future of Potions derives Attack/Skill draws from the vanilla event seed. |
-| [Colorless offers: Lead Paperweight / Brain Leech's Rip](#other-offer-groups) | Shared sequence at source odds. | Shared Uncommon/Rare identity sequences. |
-| [Other-character offers: Kaleidoscope / Colorful Philosophers / Sea Glass](#other-offer-groups) | Kaleidoscope: event RNG. Others: fixed rarity. | Shared sequences per character and rarity. |
-| [Prismatic Gem / Dingy Rug](#prismatic-gem-and-dingy-rug) | Source state. | Gem: separate expanded-pool sequences. Rug: colorless replacements by original entry. Candy: separate colorless Power sequences. |
-
-#### Other card generation
-
-| Sources | Rarity | Identity supply |
-|---|---|---|
-| [Permanent transformations / direct additions](#permanent-transformations-and-direct-card-additions) | Transformations: no rarity roll. Fried Eel: own sequence; Infested Automaton: event RNG. | One shared uniform identity sequence per pool. |
-| [Potion-generated cards](#potion-generated-cards) | No rarity roll. | Uniform draws per potion-type effect batch. |
-| [Combat generation / Entropy](#combat-card-generation-and-transformations) | No rarity roll. | Uniform combat-local sequences by group and pool. |
+[Event-specific rewards](#event-specific-rewards) use event RNG, [initial shop cards and Courier cards](#stock-and-prices) share no sequences with each other or with card offers, and [potion-generated cards](#potion-generated-cards) share none with combat generation.
 
 ## Global rules
 
@@ -494,7 +475,7 @@ Each potion type has its own run-wide effect ordinal:
 
 **Scope:** relics, potions, cards, permanent transformations and covered direct additions.
 
-When a source rolls rarity, consume one value from its **rarity-roll sequence**; fixed-rarity requests consume identity only. Source policies specify sharing and RNG exceptions; [generation sharing](#generation-sharing) summarizes them.
+When a source rolls rarity, consume one value from its **rarity-roll sequence**; fixed-rarity requests consume identity only. [Generation sharing](#generation-sharing) compares sources. Source policies specify RNG exceptions.
 
 Use the per-rarity **identity sequence** when available. Otherwise, use the pool's sequence, filtering by rarity when requested.
 
