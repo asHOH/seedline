@@ -2635,8 +2635,31 @@ public static partial class Probe
         var rows = Rows();
         static PanelContainer[] Choices(Control row) => Descendants(row).OfType<PanelContainer>()
             .Where(p => p.Name.ToString().StartsWith("DecisionChoice")).ToArray();
-        void CheckSelectionFrames()
+        void CheckDecisionLayout(PanelContainer[] laidOutRows)
         {
+            var icons = pages.SelectMany(id => Descendants(Page(id))).OfType<TextureRect>()
+                .Where(t => ItemIcon(t) || RoomIcon(t) || t.Name == "DecisionSectionIcon" || t.Name == "DecisionCardIcon")
+                .GroupBy(t => RoomIcon(t) || t.Name == "DecisionSectionIcon" ? "room" : t.Name.ToString());
+            foreach (var group in icons)
+            {
+                var size = group.First().Size;
+                Check(size.X > 0 && size.X == size.Y && group.All(t => t.Size == size && t.Scale.X == t.Scale.Y &&
+                    t.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered),
+                    $"{group.Key} icons preserve proportions and share one square size across tabs");
+            }
+            // Rebuilt tabs have no reliable positions until first displayed.
+            Check(laidOutRows.All(row =>
+            {
+                var symbols = Descendants(row).OfType<TextureRect>()
+                    .Where(t => t.Name == "DecisionMark" || t.Name == "DropChoiceMark").ToArray();
+                var right = row.GetGlobalRect().End.X - row.GetThemeStylebox("panel").ContentMarginRight;
+                var strips = row.FindChild("DropShift", true, false)?.GetChildCount() ?? 1;
+                return symbols.Count(t => t.Name == "DecisionMark") == 1 && symbols.Length == strips &&
+                    symbols.Select(t => t.GetParent()).Distinct().Count() == strips &&
+                    symbols.All(t => t.Texture != null && !string.IsNullOrEmpty(t.AccessibilityName) &&
+                        Math.Abs(t.GetGlobalRect().End.X - right) < 1 &&
+                        Math.Abs(t.GetGlobalRect().GetCenter().Y - t.GetParent<Control>().GetGlobalRect().GetCenter().Y) <= 1);
+            }), "each row and shifted potion strip has a named symbol centered at its right edge");
             var frames = Choices(Page("Rooms"));
             Check(frames.Any(f => Outlined(f, null)) && frames.All(f =>
                 Outlined(f, null) == (f.GetChild<Control>(0).Modulate.A < 1)) &&
@@ -2648,7 +2671,7 @@ public static partial class Probe
                     (style.BorderWidthLeft > 0) == (l.GetParent<Control>().Modulate.A == 1)),
                 "only selected cards have outlines, and inline results never use selection frames");
         }
-        CheckSelectionFrames();
+        CheckDecisionLayout(rows);
         if (scenario == "decisions")
             Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 22, 36]) &&
                 PageRows("Cards").All(r => r.Size.X / list.Size.X is > .47f and < .5f),
@@ -2747,10 +2770,6 @@ public static partial class Probe
                 "each plus uses the run color of its sole floor");
         }
         CheckExtraColors();
-        Check(rows.Length > 0 && rows.All(r => Mark(r) is { Texture: not null } mark &&
-            !string.IsNullOrEmpty(mark.AccessibilityName) && Math.Abs(mark.GetGlobalRect().End.X - r.GetGlobalRect().End.X + 8) < 1 &&
-            Math.Abs(mark.GetGlobalRect().GetCenter().Y - mark.GetParent<Control>().GetGlobalRect().GetCenter().Y) <= 1),
-            "named symbols are centered vertically in the rightmost column");
         string[] marks = longPair ? ["Match", "Choice", "Partial", "Result", "Extra"] :
             ["Match", "Choice", "Partial", "Offer", "Result", "Extra"];
         Check(marks.All(kind => rows.Any(r => Is(r, kind))) &&
@@ -2845,7 +2864,7 @@ public static partial class Probe
                 l.GetLineCount() == 1 && l.GetParent().GetParent() is Control frame &&
                 frame.GetGlobalRect().End.X - l.GetGlobalRect().End.X is >= 4 and <= 10 &&
                 l.GetParent().GetNode<TextureRect>("DecisionCardIcon") is { } icon &&
-                icon.GetChild(0) is ComparisonCardFace && icon.Size == new Vector2(26, 26) &&
+                icon.GetChild(0) is ComparisonCardFace &&
                 icon.GetGlobalRect().End.X < l.GlobalPosition.X &&
                 Math.Abs(icon.GetGlobalRect().GetCenter().Y - l.GetGlobalRect().GetCenter().Y) <= 1),
                 "all three card names have a centered deck icon and the inventory font and color");
@@ -3225,7 +3244,7 @@ public static partial class Probe
             var seenRelics = SaveManager.Instance.Progress.DiscoveredRelics.ToHashSet();
             async Task CheckItem(TextureRect image, string kind, Texture2D texture)
             {
-                Check(image.Texture == texture && image.Size == new Vector2(30, 30), $"{kind} uses its room icon");
+                Check(image.Texture == texture, $"{kind} uses its room icon");
                 Move(image.GetGlobalRect().GetCenter());
                 await Screenshot($"decisions-{kind.ToLowerInvariant()}");
                 var set = Tips().Single();
@@ -3547,7 +3566,7 @@ public static partial class Probe
                 var icons = h.GetChildren().OfType<TextureRect>().ToArray();
                 return fixedTitles.TryGetValue(title.Text, out var path)
                     ? icons is [var icon] && icon.GetIndex() == 1 && icon.Texture == GD.Load<Texture2D>(path) &&
-                        icon.Size == Vector2.One * 26 && icon.GlobalPosition.X >= title.GetGlobalRect().End.X
+                        icon.GlobalPosition.X >= title.GetGlobalRect().End.X
                     : icons.Length == 0;
             }), "only rest sites, shops and events have a map icon after the section title");
             var lane = list.GetChild(0).GetChild<Control>(1);
@@ -3562,14 +3581,9 @@ public static partial class Probe
                 "event headings and names replace generic question marks");
             var frames = PageRows("Rooms").SelectMany(Choices)
                 .Where(f => Descendants(f).OfType<TextureRect>().Count(ItemIcon) == 1 && !Descendants(f).OfType<Label>().Any()).ToArray();
-            Check((filtered || frames.Length > 0) && frames.All(f => f.Size == new Vector2(34, 34) &&
-                Descendants(f).OfType<TextureRect>().Single(ItemIcon).Size == new Vector2(30, 30)),
+            Check((filtered || frames.Length > 0) && frames.All(f => f.Size == frames[0].Size && f.Size.X == f.Size.Y &&
+                f.Size.X > Descendants(f).OfType<TextureRect>().Single(ItemIcon).Size.X),
                 "selected and muted single icons have the same square frame and size");
-            Check(PageRows("Rooms").SelectMany(Descendants).OfType<TextureRect>()
-                .Where(t => ItemIcon(t) || RoomIcon(t) || t.Name == "DecisionCardIcon")
-                .All(t => t.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered &&
-                    t.Size == Vector2.One * (ItemIcon(t) ? 30 : 26) && t.Scale.X == t.Scale.Y),
-                "item and source icons use a fixed square per type and preserve proportions");
             var starts = subjects.Select(s => Choices(s.GetParent<Control>()).First().GlobalPosition.X).ToArray();
             Check(starts.Length > 0 && starts.Max() - starts.Min() <= 1 &&
                 subjects.All(s => s.GetGlobalRect().End.X <= starts.Min()), "event options align after a separate name column");
@@ -3730,7 +3744,7 @@ public static partial class Probe
         void Filter() => Click(At("DecisionFilter").GetGlobalRect().GetCenter());
         Filter();
         await Screenshot("decisions-filtered");
-        CheckSelectionFrames();
+        CheckDecisionLayout(PageRows("Cards"));
         if (scenario == "decisions")
             Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 18, 19]) &&
                 !Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
@@ -3795,7 +3809,7 @@ public static partial class Probe
         Click(At("SwapRuns").GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         await Screenshot("decisions-swapped");
-        CheckSelectionFrames();
+        CheckDecisionLayout(PageRows("Potions"));
         CheckExtraColors();
         bool HasTrace(int from, int to, string action) =>
             Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<RichTextLabel>("%Description")
