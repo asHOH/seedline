@@ -15,6 +15,8 @@ The default check runs `standard` in English. Add `-WithStandard` to run it befo
 
 Automated checks print the directory under `.cache/comparison-ui-checks/` containing logs, `result.json` and any screenshots. Keep screenshots out of Git.
 
+The disposable renderer writes its result after the scenario returns, then exits directly to avoid a crash during Godot shutdown. The launcher requires both a passing result and exit code zero. Automated checks cover closing the comparison in the game, but not quitting the game itself. Use the manual window to check normal game shutdown.
+
 ## Manual inspection window
 
 Use `-KeepOpen` to open the selected scenario after checks pass, or `-InspectionOnly` to skip automated checks. The window starts minimized and defaults to Simplified Chinese. Use `-Language eng` for English. Once ready, it replaces the previous inspection window across worktrees and leaves your regular game alone.

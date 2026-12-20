@@ -111,11 +111,7 @@ public static partial class Probe
         if (manual)
             File.WriteAllText(Path.Combine(root, "inspection.ready"), "Confirmed inactive seeded run; vanilla HUD.");
         else
-        {
             await Screenshot("inactive-hud");
-            Write("passed");
-            Tree.Quit();
-        }
     }
 
     private static async Task CheckVanillaSeedNotice(NCustomRunScreen setup, NConfirmButton start, bool manual)

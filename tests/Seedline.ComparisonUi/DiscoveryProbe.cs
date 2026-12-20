@@ -272,8 +272,6 @@ public static partial class Probe
                 first.GetChild(0).GetNode<Label>("RunDate/Year").Visible,
                 "the last page adds the old run, reveals years, and removes Show more");
         }
-        Write("passed");
-        Tree.Quit();
     }
 
     private static async Task CheckAppendedSelection(Control screen)

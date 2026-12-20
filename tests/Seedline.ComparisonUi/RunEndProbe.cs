@@ -105,8 +105,6 @@ public static partial class Probe
                     "reopened comparison draws card faces with live textures and frame materials");
             }
         }
-        Write("passed");
-        Tree.Quit();
     }
 
     private static async Task CheckFloorOneHistory(RunHistory source, bool manual)
@@ -166,8 +164,6 @@ public static partial class Probe
             Check(LiveMapComparison.ActivePartner?.HistoryId.File.Name is "1797361345.run" or "1797362837.run",
                 "only eligible histories can be selected as live partners");
         }
-        Write("passed");
-        Tree.Quit();
     }
 
     private static async Task CheckFloorOneHistoryPickers(NRunHistory history, NConfirmButton inspect, RunHistory source)

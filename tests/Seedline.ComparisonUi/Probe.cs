@@ -80,7 +80,8 @@ public static partial class Probe
     {
         await Delay(delay);
         await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        Check(Tree.Root.GetTexture().GetImage().SavePng(Path.Combine(root, name + ".png")) == Error.Ok, name + " screenshot");
+        using var image = Tree.Root.GetTexture().GetImage();
+        Check(image.SavePng(Path.Combine(root, name + ".png")) == Error.Ok, name + " screenshot");
     }
     private static async Task Pad(JoyButton button)
     {
@@ -198,6 +199,7 @@ public static partial class Probe
     {
         bool manual = ManualInspection;
         string? scenario = System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO");
+        string? failure = null;
         try
         {
             await NGame.Instance!.GameStartupComplete;
@@ -233,7 +235,7 @@ public static partial class Probe
             if (scenario == "portrait-retry")
             {
                 await CheckPortraitRetry(RunComparisonScreen.LoadInspectable(HistoryFile.Personal(Path.GetFileName(files[0])))!);
-                Write("passed"); Tree.Quit(); return;
+                return;
             }
             if (scenario == "content-notice") { await CheckContentNotice(); return; }
             if (scenario == "reset-prompts") { await CheckResetPrompts(false); return; }
@@ -673,7 +675,7 @@ public static partial class Probe
                 await Delay(.5);
                 Check(secondary.Rows.GetChildCount() == 1 && secondary.Rows.GetChild<Button>(0).AccessibilityName == NoticeText.Comparison("Single run"),
                     "switching the primary to an unmatched seed leaves only Single run in the second selector");
-                Write("passed"); Tree.Quit(); return;
+                return;
             }
             if (scenario == "run-years")
             {
@@ -1417,7 +1419,7 @@ public static partial class Probe
                 Check(SpansBranches(), "one rectangle spans both branches at the selected floor");
                 Move(new(20, 20)); await Delay(.5);
                 await Screenshot("entry-floor-seven");
-                var pixels = Tree.Root.GetTexture().GetImage();
+                using var pixels = Tree.Root.GetTexture().GetImage();
                 var scale = pixels.GetWidth() / Tree.Root.GetVisibleRect().Size.X;
                 var rect = marker.GetGlobalRect();
                 bool Edge(float y, string color) => Enumerable.Range(-2, 5).Any(dy =>
@@ -1798,8 +1800,9 @@ public static partial class Probe
                 rewardCells[0].Position.Y == rewardCells[1].Position.Y,
                 "real elite relic and potion share one row with equal frames and relic first");
             var portrait = Descendants(elite).OfType<TextureRect>().Single(t => t.Name == "MonsterPortrait");
-            Check(portrait.CustomMinimumSize == new Vector2(97.5f, 80) && portrait.Texture is ImageTexture && !portrait.Texture.GetImage().IsInvisible() &&
-                !Descendants(elite).OfType<NCreatureVisuals>().Any(), "Phrog is a visible still; its summoned Wriggler is not displayed");
+            using (var still = portrait.Texture?.GetImage())
+                Check(portrait.CustomMinimumSize == new Vector2(97.5f, 80) && portrait.Texture is ImageTexture && still?.IsInvisible() == false &&
+                    !Descendants(elite).OfType<NCreatureVisuals>().Any(), "Phrog is a visible still; its summoned Wriggler is not displayed");
             Check(((StyleBoxFlat)rewardCells[0].GetThemeStylebox("panel")).BorderColor == new Color("99df9e"), "ordinary taken relic has the green reward outline");
             var bashEvent = RunComparisonData.RouteColumns(recorded[0], recorded[1], 0).Single(c => c.A == 2);
             await Hover(all.OfType<Control>().Single(c => c.Name == (bashEvent.Shared ? $"SharedMap_0_{bashEvent.Index}" : "MapHover0_0_2")), "event-upgrade-hover");
@@ -1926,11 +1929,37 @@ public static partial class Probe
         }
         catch (Exception e)
         {
-            if (manual) GD.PushError(e.ToString());
-            else Write("failed", e.ToString());
-            Tree.Quit(1);
+            failure = e.ToString();
+            if (manual)
+            {
+                GD.PushError(failure);
+                Tree.Quit(1);
+            }
+        }
+        finally
+        {
+            if (!manual) ExitRenderer(failure);
         }
     }
+
+    // Only the disposable renderer ends here, after scenario cleanup. SceneTree.Quit
+    // can tear down Godot while .NET is still finalizing GodotObject wrappers.
+    private static void ExitRenderer(string? error)
+    {
+        var status = error == null ? "passed" : "failed";
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "result.json"),
+                JsonSerializer.Serialize(new { status, error, checks }, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception e)
+        {
+            GD.PushError(e.ToString());
+            System.Environment.Exit(1);
+        }
+        System.Environment.Exit(error == null ? 0 : 1);
+    }
+
     private static async Task Finish(NRunHistory history, Control? inspect = null)
     {
         if (System.Environment.GetEnvironmentVariable("COMPARISON_KEEP_OPEN") == "1")
@@ -1949,8 +1978,6 @@ public static partial class Probe
             Check(history.GetNode<Control>("SeedlineComparison").IsVisibleInTree(), "comparison left open for manual inspection");
             await Screenshot("interactive");
         }
-        Write("passed");
-        Tree.Quit();
     }
     private static async Task CheckRoomDrag(bool pinned = false)
     {
@@ -4254,15 +4281,14 @@ public static partial class Probe
             Check(label.GetThemeFontSize("font_size") == 26, title + " heading enlarged");
             Check(countA.GetThemeColor("font_color") == new Color("dfbb72") && countB.GetThemeColor("font_color") == new Color("82cbd8"), title + " counts preserve run colors");
         }
-        var capture = Tree.Root.GetTexture().GetImage();
+        using var capture = Tree.Root.GetTexture().GetImage();
         Check(all.OfType<GridContainer>().Where(c => c.Name.ToString().StartsWith("CardSlots") || c.Name.ToString().StartsWith("RelicSlots")).All(c => c.GetParent() is MarginContainer m && m.GetThemeConstant("margin_left") == 40), "both inventories shift right equally inside their comparison halves");
         var scale = capture.GetWidth() / Tree.Root.GetVisibleRect().Size.X;
         var gapY = (relicHeading.GetGlobalRect().End.Y + deckHeading.GlobalPosition.Y) / 2;
         Check(Enumerable.Range(-2, 5).Any(dx => capture.GetPixel((int)(middle * scale) + dx, (int)(gapY * scale)).IsEqualApprox(new Color("35414e"))), "separator continues through the section gap");
         Check(all.OfType<RunPicker>().All(p => !p.GetParent().GetChildren().OfType<Label>().Any(l => l.Text is "A" or "B")), "selector-side A/B labels removed");
-        var icon = all.OfType<Button>().Single(c => c.Name == "SwapRuns").Icon.GetImage();
+        using var icon = all.OfType<Button>().Single(c => c.Name == "SwapRuns").Icon.GetImage();
         var pixels = Enumerable.Range(0, icon.GetWidth()).SelectMany(x => Enumerable.Range(0, icon.GetHeight()).Select(y => icon.GetPixel(x, y))).Where(c => c.A > .8f).ToArray();
         Check(pixels.Any(c => c.R > .8f && c.B < .6f) && pixels.Any(c => c.R < .6f && c.B > .7f), "swap arrows use A gold and B blue");
     }
-    private static void Write(string status, string? error = null) => File.WriteAllText(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new { status, error, checks }, new JsonSerializerOptions { WriteIndented = true }));
 }

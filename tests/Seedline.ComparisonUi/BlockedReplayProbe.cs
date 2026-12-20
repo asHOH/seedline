@@ -121,8 +121,6 @@ public static partial class Probe
         finally { File.WriteAllText(file, saved); }
         await select(1);
         Check(inspect.Visible && inspect.IsEnabled && hint.IsVisibleInTree(), "a valid selection restores both actions");
-        Write("passed");
-        Tree.Quit();
     }
 
     private static async Task CheckBlockedReplay(bool manual)
@@ -218,8 +216,6 @@ public static partial class Probe
         panel.YesButton.ForceClick();
         await WaitForReplay(2);
         Check(File.ReadAllText(original) == saved, "replaying elsewhere preserves the unfinished source run byte for byte");
-        Write("passed");
-        Tree.Quit();
     }
 
     private static async Task CheckReplayRecovery(RunComparisonScreen.SavedRun source, NRunHistory history, string original, string saved)
