@@ -8,11 +8,11 @@ Put three fixed tabs below the route. Start on **Cards**. Each row compares both
 
 | Page | Layout |
 |---|---|
-| **Cards** | One list of card offers, as wide as a column on the other tabs. Keep each menu, picks, Skip and any reroll together. The replacement is its own offer. |
+| **Cards** | One list of card offers, as wide as a column on the other tabs. Align Reroll just before Skip, outside the card grid. Keep matching cards on one line even if only one run could reroll. |
 | **Potions** | **Usage** on the left for potions used by visit. **Acquisition** on the right for checks, offers, grants, pickups, skips, discards, replacements and capacity changes. |
 | **Rooms & Rewards** | **Rest sites** above **Shops** on the left. **Ancients**, **Events**, **Relics** and **Other rewards** in that order on the right. |
 
-Place each comparison once, after pairing by the [category rules](#category-rules). Within each section keep the current order by the earlier recorded floor. An offer or draw can pair across acts. Never split a section between columns to balance their heights.
+Place each comparison once, after pairing by the [category rules](#category-rules). Within each section order by the earlier recorded floor, keeping one-to-one reroll replacements directly below their original offers. An offer or draw can pair across acts. Never split a section between columns to balance their heights.
 
 - Start each **Events** choice with the event name, including exchanges and special merchant options.
 - Show **Gained ← Discarded** as one decision in **Acquisition**. Keep each potion inspectable. A potion purchase stays on the shop receipt and a trade stays with its event.
@@ -62,7 +62,7 @@ Show different selections from unequal menus alongside the changed offer. Only c
 | Unit | Pair by | Show in the list | Agreement |
 |---|---|---|---|
 | Permanent card offer, including event, relic and boss pickers | Unique [whole offer address](../design/DESIGN.md#reward-offer-addresses) across the run. Include extra cards in their parent menu. | All pairs, including shared picks and skips. Show unpaired offers only through the earlier run end. | Same card state, bundle, selected collection with counts or final alternative. On equivalent menus, choosing different versions of one card or overlapping sets of cards is a partial match. Take, skip, sacrifice and reroll differ. |
-| Reroll on a card offer | Compare the action on the old group. Pair the replacement by its own address, even against an ordinary later offer. | Link the two groups and show when only one player could reroll. | Two rerolls agree even if the replacements differ. Reroll then skip differs from skipping the original. |
+| Reroll on a card offer | Compare the action on the old group. Pair the replacement by its own address, even against an ordinary later offer. | Connect visible pairs with a curved arrow and center the rerolling run’s floor and room icon across the pair. Where the links branch or converge, mark each replacement with its run’s arrow instead. Keep separate comparison marks and hover targets. | Two rerolls agree even if the replacements differ. Reroll then skip differs from skipping the original. |
 | Rest-site action and required target | [Campfires within the act](#campfires). | Paired actions and targets, plus any different results. | Rest equals Rest. Smith on different cards is partial. Smith vs Rest differs. |
 | Ancient choice, including Neow | Same act and Ancient. Different Ancients provide context only. | Choices, including matching picks, and changed options, costs or results. | Same option and chosen targets. Different targets for the same option are a partial match. Random and blanket card changes are results. Two different options can grant the same relic. |
 | Event fork and required targets | Same event and corresponding prompt on the same branch. Pair repeated prompts by step within the branch. | Choices and changed visible terms. Collapse forced pages and summarize extra steps after one side leaves. | Same option and targets. A shared operation with different targets is partial. Entering combat is separate from its rewards. |
@@ -117,7 +117,7 @@ Compare the victory belt with the next entry belt. Outside combat, use entry to 
 
 ## Implementation and checks
 
-The [prototype](history-comparison.md#decisions-and-rewards) covers the checked items below. Remaining work includes linking rerolls to replacements, grouping extra steps on a branch, and covering more event targets, trades and delayed effects.
+The [prototype](history-comparison.md#decisions-and-rewards) covers the checked items below. Remaining work includes grouping extra steps on a branch and covering more event targets, trades and delayed effects.
 
 - [x] Reuse the existing comparison rows. Assign potion rows to columns by what was compared, before translating action labels. Verify a replacement stays together in both run orders. Leave pairing, recording and live-map agreement unchanged.
 - [x] In the [three-act split](../tests/inspection-histories/routes/), verify all 84 rows appear exactly once across the tabs. Expect 26, 22 and 36 rows in tab order, or 12, 18 and 19 with **Differences only**. With the older run on the left, floor 14 pairs with 14 for potion use, 19 for the drop check and 21 for keeping or skipping Stable Serum. The Blood Potion pickup on floors 27 and 38 partially matches because only the second run discarded an Attack Potion.

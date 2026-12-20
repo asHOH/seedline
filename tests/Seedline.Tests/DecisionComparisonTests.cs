@@ -560,11 +560,66 @@ public class DecisionComparisonTests
         var row = Assert.Single(cards, r => r.LeftFloor == 19 && r.RightFloor == 19);
         Assert.Equal(Difference.Offer, row.Difference);
         Assert.Contains("Rerolled", row.Left);
-        Assert.True(CardSlots(row) is [{ Shared: true }, { Shared: true }, { Shared: true },
-        { Left: { Text: "Rerolled", Picked: true }, Right: null }]);
+        Assert.True(CardSlots(row) is [{ Shared: true }, { Shared: true }, { Shared: true }]);
+        Assert.True(row.LeftDetail.Reroll is { Text: "Rerolled", Picked: true });
+        Assert.Null(row.RightDetail.Reroll);
         Assert.Contains("TAUNT", row.Right);
         var replacement = Assert.Single(cards, r => r.RightFloor == 23);
         Assert.True(replacement is { LeftFloor: 19, Difference: Difference.Match, Left: "Skipped", Right: "Skipped" });
+        Assert.Same(row.LeftDetail.CardOffer, replacement.LeftDetail.RerollParent);
+        Assert.Null(replacement.RightDetail.RerollParent);
+        Assert.True(Assert.Single(cards, r => r.LeftFloor == 33).LeftDetail.Reroll is { Picked: false });
+    }
+
+    [Fact]
+    public void BothRerollsShareOneLinkOnlyWhenTheirReplacementsPair()
+    {
+        var run = Runs("natural-drift")[0];
+        var other = run.DeepClone().AsObject();
+        var cards = Compare(run, other).Where(r => r.Section == Section.Cards).ToArray();
+        var shared = RerollLinks(cards).First();
+        Assert.True(shared is { Left: true, Right: true, Separate: false } && shared.From + 1 == shared.To);
+        Assert.Empty(RerollLinks([cards[shared.To]]));
+        var replacement = cards[shared.To].RightDetail.CardOffer!;
+        replacement["address"] = """["card triple","IRONCLAD_CARD_POOL","rare-bearing",98]""";
+        foreach (var rows in new[] { Compare(run, other), Compare(other, run) })
+        {
+            var links = RerollLinks(rows).Where(l => rows[l.From].LeftFloor == 19).ToArray();
+            Assert.Equal(2, links.Length);
+            Assert.All(links, link => Assert.True(link.Separate && link.Left != link.Right &&
+                (rows[link.To].LeftFloor ?? rows[link.To].RightFloor) == 19));
+            Assert.Equal(links[0].From, links[1].From);
+            Assert.NotEqual(links[0].To, links[1].To);
+            Assert.Equal([19, 19, 19], rows.Where(r => r.Section == Section.Cards && (r.LeftFloor ?? r.RightFloor) >= 19)
+                .Take(3).Select(r => r.LeftFloor ?? r.RightFloor));
+        }
+    }
+
+    [Fact]
+    public void RerollKeepsItsOwnReplacementWhenOtherOffersIntervene()
+    {
+        var runs = Runs("natural-drift");
+        var offers = runs[0]["seedline_comparison"]!["offers"]!.AsArray();
+        var parent = offers.First(o => (string?)o!["state"] == "rerolled")!;
+        var replacement = offers.First(o => (int?)o!["parent"]?["offer"] == offers.IndexOf(parent))!;
+        var other = parent.DeepClone().AsObject();
+        other["address"] = """["card triple","IRONCLAD_CARD_POOL","Rare",99]""";
+        other["state"] = "closed";
+        offers.Insert(offers.IndexOf(replacement), other);
+        foreach (var o in offers.Skip(offers.IndexOf(replacement) + 1))
+            if (o!["parent"]?["offer"] is { } index) o["parent"]!["offer"] = (int)index + 1;
+        foreach (var swap in new[] { false, true })
+        {
+            var rows = swap ? Compare(runs[1], runs[0]) : Compare(runs[0], runs[1]);
+            var details = rows.Where(r => r.Section == Section.Cards).Select(r => swap ? r.RightDetail : r.LeftDetail).ToArray();
+            int i = Array.FindIndex(details, d => d.CardOffer == parent);
+            Assert.True(i >= 0);
+            Assert.Same(replacement, details[i + 1].CardOffer);
+            Assert.Same(parent, details[i + 1].RerollParent);
+            Assert.Null(Assert.Single(details, d => d.CardOffer == other).RerollParent);
+        }
+        replacement.AsObject().Remove("parent");
+        Assert.Null(Assert.Single(Compare(runs[0], runs[1]), r => r.RightFloor == 23 && r.Section == Section.Cards).LeftDetail.RerollParent);
     }
 
     [Fact]

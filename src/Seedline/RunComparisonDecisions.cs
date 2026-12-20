@@ -37,7 +37,7 @@ internal sealed partial class RunComparisonScreen
         return key.Contains('.') ? ModelName(key) : Comparison(key);
     }
 
-    private sealed record DecisionEntry(DecisionComparison.Line Line, PanelContainer Row, DecisionTargets Targets);
+    internal sealed record DecisionEntry(DecisionComparison.Line Line, PanelContainer Row, DecisionTargets Targets);
 
     private sealed class DecisionPage(string id, string title, params Section[][] columns)
     {
@@ -312,6 +312,9 @@ internal sealed partial class RunComparisonScreen
         internal List<DecisionTarget> Cells { get; } = [];
         internal Dictionary<Control, Difference> Marks { get; } = [];
         internal List<(Control Owner, int Side, int Floor)> Floors { get; } = [];
+        internal bool ReserveReroll { get; init; }
+        internal Control? RerollColumn { get; set; }
+        internal Label? RerollLabel { get; set; }
         internal List<DropBand> DropBands { get; } = [];
         internal bool Contains(int side, int floor) => Floors.Any(f => f.Side == side && f.Floor == floor);
 
@@ -372,6 +375,8 @@ internal sealed partial class RunComparisonScreen
         var leftFloors = a.Room.MapPointHistory.SelectMany(act => act).ToArray();
         var rightFloors = b.Room.MapPointHistory.SelectMany(act => act).ToArray();
         var endpoints = new Dictionary<DecisionComparison.PotionTrace, DecisionTarget>();
+        var rerolls = page.Columns.Any(c => c.Contains(Section.Cards)) &&
+            sections[Section.Cards].Any(l => l.LeftDetail.Reroll != null || l.RightDetail.Reroll != null);
         foreach (var column in page.Columns)
         {
             var lane = Column(0);
@@ -386,7 +391,7 @@ internal sealed partial class RunComparisonScreen
                     if (differencesOnly && line.Difference == Difference.Match) continue;
                     if (first && section != Section.Cards) lane.AddChild(DecisionHeading(section));
                     first = false;
-                    var target = new DecisionTargets(a, b, line);
+                    var target = new DecisionTargets(a, b, line) { ReserveReroll = rerolls };
                     var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target);
                     lane.AddChild(row);
                     page.Entries.Add(new(line, row, target));
@@ -404,6 +409,9 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
+        if (rerolls)
+            foreach (var link in DecisionComparison.RerollLinks(page.Entries.Select(e => e.Line).ToArray()))
+                LinkReroll(page.Entries[link.From], page.Entries[link.To], link);
         if (page.Entries.Count == 0)
         {
             var filtered = page.Columns.SelectMany(c => c).Any(sections.Contains);
@@ -928,10 +936,20 @@ internal sealed partial class RunComparisonScreen
         slot.Ready += () =>
         {
             var width = frame.GetCombinedMinimumSize().X;
+            var chrome = width - label.GetCombinedMinimumSize().X;
             void Fit()
             {
-                label.AutowrapMode = slot.Size.X < width ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
-                frame.Size = new(Math.Min(width, slot.Size.X), 0);
+                // Reclaim the space reserved for Reroll from long titles before wrapping.
+                var size = 20;
+                var fitted = width;
+                if (targets?.ReserveReroll == true)
+                {
+                    while (fitted > slot.Size.X && size > 16)
+                        fitted = chrome + label.GetThemeFont("font").GetStringSize(label.Text, fontSize: --size).X;
+                    if (size != label.GetThemeFontSize("font_size")) label.AddThemeFontSizeOverride("font_size", size);
+                }
+                label.AutowrapMode = slot.Size.X < fitted ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
+                frame.Size = new(Math.Min(fitted, slot.Size.X), 0);
                 frame.Position = new(0, (slot.Size.Y - frame.Size.Y) / 2);
                 slot.CustomMinimumSize = new(0, frame.Size.Y);
             }
@@ -942,14 +960,122 @@ internal sealed partial class RunComparisonScreen
         return slot;
     }
 
+    internal static void LinkReroll(DecisionEntry original, DecisionEntry replacement, DecisionComparison.RerollLink link)
+    {
+        var label = original.Targets.RerollLabel!;
+        var column = replacement.Targets.RerollColumn!;
+        var connected = !link.Separate && link.From + 1 == link.To;
+
+        // The rows keep independent hover and filter behavior. Share just the rerolling
+        // visit, drawing it on the second row so its stripe cannot cover the marker.
+        void CenterVisit(int side)
+        {
+            var before = original.Targets.Floors;
+            var after = replacement.Targets.Floors;
+            var i = before.FindIndex(f => f.Side == side);
+            var j = after.FindIndex(f => f.Side == side);
+            var visit = before[i].Owner;
+            Control Space(Control owner)
+            {
+                var parent = owner.GetParent();
+                var slot = new Control { CustomMinimumSize = owner.GetCombinedMinimumSize(), MouseFilter = Control.MouseFilterEnum.Ignore };
+                parent.AddChild(slot);
+                parent.MoveChild(slot, owner.GetIndex());
+                parent.RemoveChild(owner);
+                return slot;
+            }
+            var first = Space(visit);
+            var slot = Space(after[j].Owner);
+            after[j].Owner.Free();
+            after[j] = before[i];
+            slot.AddChild(visit);
+            slot.Ready += () =>
+            {
+                first.CustomMinimumSize = slot.CustomMinimumSize = visit.Size = visit.GetCombinedMinimumSize();
+            };
+            // A differing upgrade can split either menu. Use the bounds of both
+            // complete rows after layout, not the height of a single version.
+            original.Row.Resized += slot.QueueRedraw;
+            replacement.Row.Resized += slot.QueueRedraw;
+            slot.Draw += () =>
+            {
+                var top = original.Row.GlobalPosition.Y - slot.GlobalPosition.Y;
+                var bottom = replacement.Row.GetGlobalRect().End.Y - slot.GlobalPosition.Y;
+                visit.Position = new(0, (top + bottom - visit.Size.Y) / 2);
+                // Adjacent pairs share one edge. Preblend the tint so overdrawing
+                // that edge doesn't double its opacity.
+                var rule = DecisionStripe(0).Lerp(side == 0 ? Gold : Blue, .34f);
+                slot.DrawLine(new(6, top), new(slot.Size.X - 2, top), rule, 1);
+                slot.DrawLine(new(6, bottom), new(slot.Size.X - 2, bottom), rule, 1);
+            };
+        }
+        if (connected && link.Left) CenterVisit(0);
+        if (connected && link.Right) CenterVisit(1);
+
+        var arrow = new Control { Name = "RerollArrow", MouseFilter = Control.MouseFilterEnum.Ignore };
+        column.AddChild(arrow);
+        original.Row.Resized += arrow.QueueRedraw;
+        column.Resized += arrow.QueueRedraw;
+        arrow.Draw += () =>
+        {
+            var middle = column.GetGlobalRect().GetCenter().Y - arrow.GlobalPosition.Y;
+            var start = label.GetGlobalRect().End.X - arrow.GlobalPosition.X + 4;
+            var top = label.GetGlobalRect().GetCenter().Y - arrow.GlobalPosition.Y;
+            // Leave space for an outgoing arrow. An unused reroll on the other
+            // run's half of a split menu must not pull this arrow toward it.
+            var bottom = middle;
+            if (replacement.Line.LeftDetail.Reroll?.Picked == true || replacement.Line.RightDetail.Reroll?.Picked == true)
+                bottom = Math.Min(middle, replacement.Targets.RerollLabel!.GetGlobalRect().GetCenter().Y - arrow.GlobalPosition.Y - 6);
+            // Where the runs branch, mark each replacement locally in its own
+            // run's color instead of drawing a shared arrow across unrelated rows.
+            if (!connected)
+            {
+                start = column.GlobalPosition.X - arrow.GlobalPosition.X +
+                    (replacement.Targets.RerollLabel != null ? 59 : link.Left ? 14 : 47);
+                top = middle - 9;
+                bottom = middle + 9;
+            }
+            DrawRerollArrow(arrow, start, top, bottom, PickColor(link.Left, link.Right));
+        };
+    }
+
+    private static void DrawRerollArrow(Control arrow, float x, float top, float bottom, Color ink)
+    {
+        // The last Bézier handle and the arrowhead share a tangent, pointing down and left.
+        var back = new Vector2(.8f, -.6f);
+        var tip = new Vector2(x + 2, bottom);
+        var start = new Vector2(x, top);
+        var reach = Math.Min(19, (bottom - top) * .7f);
+        var first = start + new Vector2(reach, 0);
+        var last = tip + back * reach;
+        var curve = new Vector2[25];
+        for (var i = 0; i < curve.Length; i++)
+        {
+            var t = i / (float)(curve.Length - 1);
+            var u = 1 - t;
+            curve[i] = start * (u * u * u) + first * (3 * u * u * t) + last * (3 * u * t * t) + tip * (t * t * t);
+        }
+        var head = tip + back * 7;
+        var wing = new Vector2(-back.Y, back.X) * 6;
+        arrow.DrawPolyline(curve, ink, 1.8f, true);
+        arrow.DrawPolyline([head - wing, tip, head + wing], ink, 1.8f, true);
+    }
+
+    private static Color PickColor(bool a, bool b) => a && b ? Colors.White : a ? new Color("ff9d32") :
+        b ? new Color("36baff") : new Color("92a1b3");
+
     private static void CardMenu(HBoxContainer cells, DecisionComparison.Line line,
         MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors, DecisionTargets? targets)
     {
         var left = line.LeftDetail.Cards;
         var right = line.RightDetail.Cards;
         var idle = new Color("92a1b3");
-        bool split = left != null && right != null &&
-            line.Difference is Difference.Offer or Difference.Unknown;
+        var slots = DecisionComparison.CardSlots(line);
+        var rerollLeft = line.LeftDetail.Reroll;
+        var rerollRight = line.RightDetail.Reroll;
+        var reserveReroll = targets?.ReserveReroll == true || rerollLeft != null || rerollRight != null;
+        bool split = left != null && right != null && (line.Difference == Difference.Unknown ||
+            line.Difference == Difference.Offer && slots.Any(s => !s.Shared));
         void Visit(Container visits, int? a, int? b)
         {
             var row = Row(8);
@@ -966,7 +1092,6 @@ internal sealed partial class RunComparisonScreen
         bands.MouseFilter = Control.MouseFilterEnum.Ignore;
         bands.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         cells.AddChild(bands);
-        var slots = DecisionComparison.CardSlots(line);
         foreach (var band in slots.Chunk(split ? 5 : slots.Length))
         {
             var strip = Row(8);
@@ -1001,6 +1126,36 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
+        if (reserveReroll)
+        {
+            var column = Row(0);
+            column.MouseFilter = Control.MouseFilterEnum.Ignore;
+            column.CustomMinimumSize = new(84, 0);
+            cells.AddChild(column);
+            if (targets != null) targets.RerollColumn = column;
+            if (rerollLeft != null || rerollRight != null)
+            {
+                var chosen = rerollLeft?.Picked == true || rerollRight?.Picked == true;
+                var color = chosen ? PickColor(rerollLeft?.Picked == true, rerollRight?.Picked == true)
+                    : rerollLeft == null ? Blue : rerollRight == null ? Gold : idle;
+                var label = Text(Comparison("Reroll"), 19, color);
+                label.Name = "DecisionReroll";
+                if (!chosen) label.Modulate = new Color(1, 1, 1, .65f);
+                if (split && (rerollLeft == null || rerollRight == null))
+                {
+                    var versions = Column(2);
+                    versions.MouseFilter = Control.MouseFilterEnum.Ignore;
+                    label.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+                    label.VerticalAlignment = VerticalAlignment.Center;
+                    var blank = new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+                    versions.AddChild(rerollLeft == null ? blank : label);
+                    versions.AddChild(rerollRight == null ? blank : label);
+                    column.AddChild(versions);
+                }
+                else column.AddChild(label);
+                if (targets != null) targets.RerollLabel = label;
+            }
+        }
         static bool Skipped(DecisionComparison.CardOption[]? options) => options?.Any(o => o.Skip && o.Picked) == true;
         var leftSkip = Skipped(left);
         var rightSkip = Skipped(right);
@@ -1010,11 +1165,10 @@ internal sealed partial class RunComparisonScreen
         var skipColumn = Row(0);
         skipColumn.MouseFilter = Control.MouseFilterEnum.Ignore;
         skipColumn.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        skipColumn.CustomMinimumSize = new(100, 0);
+        skipColumn.CustomMinimumSize = new(reserveReroll ? 64 : 100, 0);
         skipColumn.AddChild(skip);
         cells.AddChild(skipColumn);
 
-        Color PickColor(bool a, bool b) => a && b ? Colors.White : a ? new Color("ff9d32") : b ? new Color("36baff") : idle;
         Control Option(DecisionComparison.CardOption? option, bool a, bool b, bool onLeft)
         {
             var color = PickColor(a, b);

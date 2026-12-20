@@ -56,7 +56,11 @@ Every row in **Cards** shows **Skip**. Picked cards and selected skips have an a
 
 Throughout the list, hover a card name or item icon to enlarge the icon and preview the item. Click a card or relic to open the game’s detail view. The arrows step through cards or relics in that row. Hovering shows a relic’s name and description even if the detail view hides them because the active profile hasn’t unlocked or discovered it. Click a potion to see a larger image, its rarity and any related tips.
 
-Card names are white for base cards and green for upgrades. When offers differ, read the gold run on top and the blue run below. Shared options appear once, halfway between them. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
+**Reroll** sits just before **Skip**. A curved arrow points from the chosen reroll to its replacement below. Thin lines in the run’s color mark the two rows that share a floor number and room icon. The other run can reach those offers on different floors. Each offer keeps its own comparison mark. If the filter hides one offer, the other keeps its floor without the lines or arrow.
+
+When both runs have Driftwood, follow the amber and blue arrows for each run. A white arrow links a shared reroll to a shared replacement. When the runs reroll into different rows or reach the same row from different offers, short arrows in the runs’ colors mark the replacements.
+
+Card names are white for base cards and green for upgrades. When the cards differ, read the gold run on top and the blue run below. Shared options appear once, halfway between them. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
 
 Other sections show cards without outlines. Actions and results use gold for the left run and blue for the right. Shop prices use the run’s color. A dash means there’s nothing to list on that side. On a trade or a row with several items, inspect each one separately. If the history records only the card name, as with Smith, the preview shows the base card.
 

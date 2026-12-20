@@ -2598,6 +2598,72 @@ public static partial class Probe
             "relic and potion icons keep accessible names without repeating them in the row");
         static TextureRect? Mark(Control row) => row.FindChild("DecisionMark", true, false) as TextureRect;
         static bool Is(Control row, string kind) => Mark(row)?.AccessibilityName == NoticeText.Comparison(kind);
+        async Task CheckRerolls(bool swapped)
+        {
+            var offers = PageRows("Cards");
+            var labels = Descendants(Page("Cards")).OfType<Label>().Where(l => l.Name == "DecisionReroll").ToArray();
+            var skip = NoticeText.Comparison("Skip");
+            var side = swapped ? "DecisionFloorLeft" : "DecisionFloorRight";
+            var other = swapped ? "DecisionFloorRight" : "DecisionFloorLeft";
+            var replacements = offers.Where(r => r.FindChild("RerollArrow", true, false) != null).ToArray();
+            Label? Floor(Control row, string name) => row.FindChild(name, true, false) as Label;
+            float[] CardPositions(Control row) => Descendants(row).OfType<Control>().Where(c => c.Name == "DecisionCardIcon")
+                .Select(c => c.GlobalPosition.X).ToArray();
+            Check(replacements.Length == 9 && labels.Length == 11 && labels.All(l =>
+                Math.Abs(l.GlobalPosition.X - labels[0].GlobalPosition.X) < 1 && l.Text == NoticeText.Comparison("Reroll")) &&
+                offers.All(r => Descendants(r).OfType<Label>().Single(l => l.Text == skip).GlobalPosition.X > labels[0].GetGlobalRect().End.X),
+                "all rerolls align before Skip and only the nine recorded replacements have arrows");
+            var replacement = replacements.First();
+            var first = offers[Array.IndexOf(offers, replacement) - 1];
+            var number = Floor(replacement, side)!;
+            var pair = number.GetParent<Control>();
+            Check(Floor(first, side) == null && number.Text == "19" &&
+                Floor(first, other)?.Text == "19" && Floor(replacement, other)?.Text == "23" &&
+                pair.FindChild("DecisionRoom", true, false) != null &&
+                Math.Abs(pair.GetGlobalRect().GetCenter().Y - (first.GlobalPosition.Y + replacement.GetGlobalRect().End.Y) / 2) < 1 &&
+                Is(first, "Offer") && Is(replacement, "Match") && Tinted(first, labels[0].Text, swapped ? leftPick : rightPick),
+                "one centered Driftwood visit spans the original and replacement opposite floors 19 and 23");
+            var normal = offers[0];
+            Check(CardPositions(first).Length == 3 && CardPositions(first).SequenceEqual(CardPositions(normal)) &&
+                CardPositions(replacement).SequenceEqual(CardPositions(normal)) &&
+                Math.Abs(first.Size.Y - normal.Size.Y) < 1 && Math.Abs(replacement.Size.Y - normal.Size.Y) < 1 &&
+                (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language != "zhs" || offers.All(r => Math.Abs(r.Size.Y - normal.Size.Y) < 1)),
+                $"aligned card columns and single-line menus (ordinary {string.Join(",", CardPositions(normal))}, " +
+                $"first {string.Join(",", CardPositions(first))}, next {string.Join(",", CardPositions(replacement))}, " +
+                $"heights {string.Join(",", offers.Select(r => r.Size.Y).Distinct())})");
+            list.ScrollVertical = Mathf.RoundToInt(first.GlobalPosition.Y - list.GlobalPosition.Y - 75);
+            await Screenshot(swapped ? "decisions-reroll-left" : "decisions-reroll-right");
+            using (var pixels = PointerViewport.GetTexture().GetImage())
+            {
+                var scale = pixels.GetSize() / PointerViewport.GetVisibleRect().Size;
+                float Peak(Control visit, float y)
+                {
+                    var center = (Vector2I)(new Vector2(visit.GetGlobalRect().GetCenter().X, y) * scale);
+                    return Enumerable.Range(-2, 5).Max(offset =>
+                    {
+                        var pixel = pixels.GetPixel(center.X, center.Y + offset);
+                        return swapped ? pixel.R : pixel.B;
+                    });
+                }
+                var otherVisit = Floor(first, other)!.GetParent<Control>();
+                foreach (var edge in new[] { first.GlobalPosition.Y, replacement.GetGlobalRect().End.Y })
+                    Check(Peak(pair, edge) is > .21f and < .55f && Peak(otherVisit, edge) < .21f,
+                        "a thin muted rule spans only the two-row visit at the pair boundary");
+            }
+            var position = pair.GetGlobalRect().GetCenter();
+            Move(position - new Vector2(0, 5));
+            await Delay(.5);
+            var preview = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
+            Move(position + new Vector2(0, 5));
+            await Delay(.2);
+            Check(NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails") == preview &&
+                RoomFloorLabel(preview.GetChild(0)).Text == "19" && replacement.SelfModulate != Colors.White &&
+                first.SelfModulate == Colors.White, "both halves of the centered marker inspect one room while the row highlight moves");
+            Move(new(20, 20));
+            list.ScrollVertical = 0;
+            await Delay(.3);
+        }
+        if (longPair) await CheckRerolls(false);
         void CheckExtraColors()
         {
             var extras = Rows().Where(r => Is(r, "Extra")).ToArray();
@@ -2747,7 +2813,7 @@ public static partial class Probe
             var reroll = NoticeText.Comparison("Reroll");
             var power = SaveUtil.CardOrDeprecated(new("CARD", "DEMON_FORM")).Title;
             var wide = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Cards, DecisionComparison.Difference.Offer,
-                19, "", 11, "", new(0, Cards: [.. common, Option(power, "DEMON_FORM"), new("REROLL", "REROLL", reroll, false)]),
+                19, "", 11, "", new(0, Cards: [.. common, Option(power, "DEMON_FORM"), new("alternative/REROLL", "REROLL", reroll, false)]),
                 new(0, Cards: common)), 0, [], []);
             wide.Size = new(card.Size.X, 0);
             screen.AddChild(wide);
@@ -3323,7 +3389,15 @@ public static partial class Probe
             $"restoring the final inventory retains its scroll offset ({inventoryOffset})");
         Toggle();
         await Delay(.3);
-        var expected = rows.Where(r => !Is(r, "Match")).Select(r => (Mark(r)!.AccessibilityName, string.Join("/", Values(r)))).ToArray();
+        // A shared floor moves back to its own row when its partner is filtered out.
+        (string, string) RowKey(Control row)
+        {
+            var values = longPair && row.FindChild("CardOption", true, false) != null
+                ? Descendants(row).OfType<Label>().Where(l => !l.Name.ToString().StartsWith("DecisionFloor")).Select(l => l.Text)
+                : Values(row);
+            return (Mark(row)!.AccessibilityName, string.Join("/", values));
+        }
+        var expected = rows.Where(r => !Is(r, "Match")).Select(RowKey).ToArray();
         var total = rows.Length;
         void Filter() => Click(At("DecisionFilter").GetGlobalRect().GetCenter());
         Filter();
@@ -3334,9 +3408,13 @@ public static partial class Probe
                 !Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
                 "filtering keeps all differences and hides the empty Ancients section");
         Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && pages.All(id => Page(id).ScrollVertical == 0) &&
-            Rows().Select(r => (Mark(r)!.AccessibilityName, string.Join("/", Values(r)))).SequenceEqual(expected) &&
+            Rows().Select(RowKey).SequenceEqual(expected) &&
             total > expected.Length && At("FrozenRoutes").GetGlobalRect() == route,
             "Differences only hides exactly the matches across all sections and leaves the route fixed");
+        if (longPair)
+            Check(Values(PageRows("Cards")[0]) is ["19", "19", ..] &&
+                PageRows("Cards").Count(r => r.FindChild("RerollArrow", true, false) != null) == 3,
+                "filtering restores both floor markers and links only the three still-visible reroll pairs");
         await SwitchTo("Rooms");
         await CheckRewardSections(true);
         await SwitchTo("Cards");
@@ -3361,7 +3439,53 @@ public static partial class Probe
         Check(!((Button)At("DecisionFilter")).ButtonPressed && Rows().Length == total &&
             Rows().Any(r => Is(r, "Match") && r.FindChild("CardOption", true, false) == null),
             "turning off the filter restores non-card matches too");
-        if (longPair) return;
+        if (longPair)
+        {
+            Click(At("SwapRuns").GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            list = Page("Cards");
+            await CheckRerolls(true);
+            // Split the replacement with a changed upgrade on a copy of the real offer.
+            var histories = RunComparisonScreen.LocalHistories().Take(2).ToArray();
+            var drift = histories.Single(r => r.Records!["offers"]!.AsArray().Any(o => (string?)o!["state"] == "rerolled"));
+            await CheckTwoDriftwoods(screen, PageRows("Cards")[0], drift);
+            var other = histories.Single(r => r != drift);
+            var changed = other.Records!.DeepClone().AsObject();
+            var reward = RunComparisonOffer.AtPoint(changed, 1, 5).Single(o => (string?)o["items"]?[0]?["type"] == "card");
+            reward["items"]![1]!["value"]!["current_upgrade_level"] = 1;
+            reward["alternatives"] = new JsonArray("Skip", "REROLL");
+            var modified = RunComparisonPair.Side.History(other.Json, changed);
+            foreach (var left in new[] { true, false })
+            {
+                var (a, b) = left ? (drift, other) : (other, drift);
+                var pair = left ? new RunComparisonPair(drift.ComparisonSide(), modified) : new RunComparisonPair(modified, drift.ComparisonSide());
+                var columns = Enumerable.Range(0, a.History.MapPointHistory.Count)
+                    .Select(act => RunComparisonData.RouteColumns(a.Json, b.Json, act)).ToArray();
+                var lines = new DecisionComparison(key => key).Compare(a.Json, b.Json, pair, columns);
+                var link = DecisionComparison.RerollLinks(lines).First();
+                var sample = new VBoxContainer { Size = new(PageRows("Cards")[0].Size.X, 0), Position = list.GlobalPosition };
+                sample.AddThemeConstantOverride("separation", 0);
+                RunComparisonScreen.DecisionEntry AddOffer(int index)
+                {
+                    var line = lines[index];
+                    var targets = new RunComparisonScreen.DecisionTargets(a, b, line) { ReserveReroll = true };
+                    var row = RunComparisonScreen.DecisionRow(line, index, [], [], targets);
+                    sample.AddChild(row);
+                    return new(line, row, targets);
+                }
+                var from = AddOffer(link.From);
+                var to = AddOffer(link.To);
+                RunComparisonScreen.LinkReroll(from, to, link);
+                screen.AddChild(sample);
+                await Delay(.25);
+                var marker = to.Targets.Floors.Single(f => f.Side == (left ? 0 : 1)).Owner;
+                Check(Is(to.Row, "Offer") && to.Targets.RerollLabel != null && to.Row.Size.Y > from.Row.Size.Y &&
+                    Math.Abs(marker.GetGlobalRect().GetCenter().Y - sample.GetGlobalRect().GetCenter().Y) < 1,
+                    $"a split replacement centers the {(left ? "left" : "right")} visit across both complete rows");
+                sample.QueueFree();
+            }
+            return;
+        }
         Click(At("MapHover0_0_6").GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_6", "dfb35c", ("Map1_0_4", "67c7d8"));
@@ -3420,6 +3544,86 @@ public static partial class Probe
         Check(screen.FindChild("DecisionToggle", true, false) == null && screen.FindChild("DecisionFilter", true, false) == null &&
             At("HpTrend").Visible && inventory.Visible && !list.Visible && !At("DecisionTabs").Visible,
             "solo inspection restores inventory and keeps only HP");
+    }
+
+    // Use two copies of the Driftwood run. Keep its actual menus and vary when
+    // they arrive, which are rerolled, and which cards are chosen.
+    private static async Task CheckTwoDriftwoods(Control screen, Control first, RunComparisonScreen.SavedRun drift)
+    {
+        var source = drift.Records!["offers"]!.AsArray().OfType<JsonObject>()
+            .Where(o => (string?)o["kind"] == "reward" && (string?)o["items"]?[0]?["type"] == "card")
+            .SkipWhile(o => (string?)o["state"] != "rerolled").Take(8).ToArray();
+        var rare = RunComparisonOffer.AtPoint(drift.Records, 2, 6).Single(o => (string?)o["items"]?[0]?["type"] == "card");
+        RunComparisonPair.Side Side(bool left)
+        {
+            var offers = new JsonArray();
+            void Visit(int act, int point, int menu, JsonObject? replacement, int? pick)
+            {
+                void Add(JsonObject template, bool reroll, bool child)
+                {
+                    var copy = template.DeepClone().AsObject();
+                    copy["at"] = new JsonArray(act, point, 0);
+                    copy["state"] = reroll ? "rerolled" : "closed";
+                    copy["alternatives"] = child ? new JsonArray("Skip") : new JsonArray("Skip", "REROLL");
+                    if (child) copy["parent"] = new JsonObject { ["offer"] = offers.Count - 1 };
+                    else copy.Remove("parent");
+                    var action = new JsonObject { ["order"] = offers.Count, ["result"] = "success", ["items"] = new JsonArray() };
+                    if (reroll || pick == null) action["alternative"] = reroll ? "REROLL" : "Skip";
+                    else action["items"] = new JsonArray(pick.Value);
+                    copy["actions"] = new JsonArray(action);
+                    offers.Add(copy);
+                }
+                Add(source[menu], replacement != null, false);
+                if (replacement != null) Add(replacement, false, true);
+            }
+            if (left)
+            {
+                Visit(1, 1, 0, source[1], null);
+                Visit(1, 9, 2, source[3], 1);
+                Visit(1, 11, 4, source[5], 0);
+                Visit(1, 13, 6, source[7], 1);
+            }
+            else
+            {
+                Visit(1, 1, 0, null, 1);
+                Visit(1, 9, 1, source[2], 2);
+                Visit(1, 11, 3, null, 0);
+                Visit(1, 13, 4, source[5], 2);
+                Visit(2, 1, 6, rare, 2);
+            }
+            var records = new JsonObject
+            {
+                ["schema_version"] = drift.Records!["schema_version"]!.DeepClone(), ["complete"] = true, ["offers"] = offers
+            };
+            return RunComparisonPair.Side.History(drift.Json, records);
+        }
+
+        var columns = Enumerable.Range(0, drift.History.MapPointHistory.Count)
+            .Select(act => RunComparisonData.RouteColumns(drift.Json, drift.Json, act)).ToArray();
+        var lines = new DecisionComparison(key => key).Compare(drift.Json, drift.Json, new(Side(true), Side(false)), columns)
+            .Where(l => l.Section == DecisionComparison.Section.Cards).ToArray();
+        var floors = drift.Room.MapPointHistory.SelectMany(act => act).ToArray();
+        var sample = new VBoxContainer { Size = new(first.Size.X, 0), Position = first.GlobalPosition };
+        sample.AddThemeConstantOverride("separation", 0);
+        var entries = lines.Select((line, i) =>
+        {
+            var targets = new RunComparisonScreen.DecisionTargets(drift, drift, line) { ReserveReroll = true };
+            var row = RunComparisonScreen.DecisionRow(line, i, floors, floors, targets);
+            sample.AddChild(row);
+            return new RunComparisonScreen.DecisionEntry(line, row, targets);
+        }).ToArray();
+        var links = DecisionComparison.RerollLinks(lines).ToArray();
+        foreach (var link in links) RunComparisonScreen.LinkReroll(entries[link.From], entries[link.To], link);
+        screen.AddChild(sample);
+        first.GetParent<Control>().Hide();
+        await Screenshot("decisions-two-driftwoods");
+        first.GetParent<Control>().Show();
+        Check(links is [{ Left: true, Right: false }, { Left: false, Right: true }, { Left: true, Right: false },
+                { Left: true, Right: true }, { Separate: true }, { Separate: true }] &&
+            entries.Length == 9 && lines.All(l => l.Difference != DecisionComparison.Difference.Unknown) &&
+            Descendants(sample).OfType<Control>().Count(c => c.Name == "RerollArrow") == 6,
+            "two Driftwoods alternate rerolls, share a reroll and then receive distinct replacement offers");
+        sample.QueueFree();
     }
 
     private static async Task CheckHpTrend(Control screen, RunPicker[] picks)

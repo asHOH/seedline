@@ -14,6 +14,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     internal sealed record CardOption(string Id, string Key, string Text, bool Picked, JsonNode[]? Faces = null)
     {
         internal bool Skip => Id == "alternative/Skip";
+        internal bool Reroll => Id == "alternative/REROLL";
     }
     internal readonly record struct CardSlot(CardOption? Left, CardOption? Right)
     {
@@ -23,7 +24,21 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null,
         PotionTrace? Trace = null);
     internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null,
-        PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null, Part[]? Outcomes = null);
+        PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null, Part[]? Outcomes = null)
+    {
+        internal JsonObject? CardOffer { get; init; }
+        internal CardOption? Reroll => Cards?.FirstOrDefault(o => o.Reroll);
+        internal JsonObject? RerollParent
+        {
+            get
+            {
+                if (CardOffer?["parent"] == null || CardOffer.Parent is not JsonArray offers ||
+                    RunComparisonOffer.RerollParent(offers, offers.IndexOf(CardOffer)) is not int index ||
+                    !JsonNode.DeepEquals(offers[index]!["at"], CardOffer["at"])) return null;
+                return offers[index]!.AsObject();
+            }
+        }
+    }
     internal sealed record DropShift(bool LeftEarly, Line[] Following);
     internal sealed record Line(Section Section, Difference Difference, int? LeftFloor, string Left, int? RightFloor, string Right,
         Detail LeftDetail = default, Detail RightDetail = default, DropShift? Shift = null);
@@ -53,6 +68,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         JsonObject[]? BeltItems = null, Observation[]? Standalone = null)
     {
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
+        internal JsonObject? CardOffer { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
         internal Value[] Choices => TransformTargets == null ? Picks : [.. Picks, .. TransformTargets];
@@ -190,13 +206,62 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             b.Potions.Link(rows, left: false);
             if (endA != endB)
                 rows.Add(new(Section.Coverage, Difference.End, endA, name("Run end"), endB, name("Run end")));
-            return rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
+            var ordered = rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
+            return KeepRerollsTogether(ordered);
         }
         catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException or
             ArgumentException or IndexOutOfRangeException or NullReferenceException or FormatException or OverflowException)
         {
             return [new(Section.Coverage, Difference.Unknown, null, name("Incomplete history"), null, name("Incomplete history"))];
         }
+    }
+
+    internal readonly record struct RerollLink(int From, int To, bool Left, bool Right, bool Separate);
+
+    // Only connect recorded parents that are still visible. If the two runs lead from
+    // one row to different replacements (or vice versa), neither link spans both runs.
+    internal static IEnumerable<RerollLink> RerollLinks(IReadOnlyList<Line> rows)
+    {
+        var originals = new Dictionary<JsonObject, int>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].LeftDetail is { Reroll.Picked: true, CardOffer: { } a }) originals[a] = i;
+            if (rows[i].RightDetail is { Reroll.Picked: true, CardOffer: { } b }) originals[b] = i;
+        }
+        if (originals.Count == 0) yield break;
+        var links = new List<(int From, int To, bool Left)>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].LeftDetail.RerollParent is { } a && originals.TryGetValue(a, out var left)) links.Add((left, i, true));
+            if (rows[i].RightDetail.RerollParent is { } b && originals.TryGetValue(b, out var right)) links.Add((right, i, false));
+        }
+        foreach (var pair in links.GroupBy(l => (l.From, l.To)))
+        {
+            var (from, to) = pair.Key;
+            var separate = links.Any(l => (l.From == from) != (l.To == to));
+            yield return new(from, to, pair.Any(l => l.Left), pair.Any(l => !l.Left), separate);
+        }
+    }
+
+    // A replacement can pair to an earlier floor than its parent, or another
+    // reward from the same room may have come between them.
+    private static Line[] KeepRerollsTogether(Line[] rows)
+    {
+        var next = RerollLinks(rows).Where(l => !l.Separate).ToDictionary(l => l.From, l => l.To);
+        if (next.Count == 0) return rows;
+        var children = next.Values.ToHashSet();
+        var placed = new HashSet<int>();
+        var ordered = new List<Line>(rows.Length);
+        foreach (var start in Enumerable.Range(0, rows.Length).OrderBy(children.Contains))
+        {
+            var row = start;
+            while (placed.Add(row))
+            {
+                ordered.Add(rows[row]);
+                if (!next.TryGetValue(row, out row)) break;
+            }
+        }
+        return ordered.ToArray();
     }
 
     private static (Value[] Left, Value[] Right) Changes(Value[] left, Value[] right)
@@ -275,15 +340,15 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
         // Older menus may omit alternatives. Keep an observed action visible.
         options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true, p.Faces)));
-        return new(row.Room, Cards: options.ToArray(), Status: row.Results?.Single().Text);
+        return new(row.Room, Cards: options.ToArray(), Status: row.Results?.Single().Text) { CardOffer = row.CardOffer };
     }
 
     // Reserve exact matches before pairing changed versions or filling gaps with replacements.
-    // Skip has its own fixed column outside the card grid.
+    // Reroll and Skip have fixed columns outside the card grid.
     internal static CardSlot[] CardSlots(Line line)
     {
-        var slots = (line.LeftDetail.Cards ?? []).Where(o => !o.Skip).Select(o => new CardSlot(o, null)).ToList();
-        var right = (line.RightDetail.Cards ?? []).Where(o => !o.Skip).ToList();
+        var slots = (line.LeftDetail.Cards ?? []).Where(o => !o.Skip && !o.Reroll).Select(o => new CardSlot(o, null)).ToList();
+        var right = (line.RightDetail.Cards ?? []).Where(o => !o.Skip && !o.Reroll).ToList();
         void Pair(Func<CardOption, CardOption, bool> matches)
         {
             for (int i = 0; i < slots.Count && right.Count > 0; i++)
@@ -535,7 +600,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         var unknown = status != null || linked != null && (string?)linked.Other.Record["kind"] != "reward" ||
             linked == null && !links.UniqueCardOffer(offer);
         return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
-            Room: (int)offer["at"]![2]!);
+            Room: (int)offer["at"]![2]!) { CardOffer = offer };
     }
 
     private Value Deal(JsonNode item)
