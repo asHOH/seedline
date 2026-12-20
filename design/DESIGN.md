@@ -1032,7 +1032,9 @@ Retain vanilla event RNG for random menus and branches in Tinker Time, Trial and
 
 ### Ancient offerings
 
-Use [fixed priorities](#fixed-selection-priorities) with vanilla weights, keyed by Ancient ID + option-pool ID + option ID, for Orobas's third pool, Pael's second/third, Tezcatara's first, and Tanx's and Nonupeipe's pools. Display each pool's selections in priority order.
+Use [fixed priorities](#fixed-selection-priorities) with vanilla weights for Orobas's third pool, Pael's second and third, Tezcatara's first and the pools of Tanx and Nonupeipe.
+
+Key each priority by `purpose = Ancient offering` + Ancient ID + option-pool ID + option ID. Display each pool's selections in priority order.
 
 Retain vanilla generation and RNG positions for other menu components.
 
@@ -1347,9 +1349,7 @@ Skip rarity rolls. Consume one entry per generated identity, including every off
 
 Entropy draws from the matching ordinary-cost sequence, filtering for the original card's [eligible replacements](#permanent-transformations-and-direct-additions). Follow [transformation batch rules](#transformation-batches) and apply replacements in vanilla execution order.
 
-**[Reroll loss](#within-room-reroll-loss):** other pools, cost groups or unrelated sources.
-
-**[Reroll loss](#within-room-reroll-loss):** reordering same-pool ordinary-cost generation and Entropy, or reordering Entropy's batch inputs.
+**[Reroll loss](#within-room-reroll-loss)** applies to other pools, cost groups or unrelated sources and to reordering Entropy's batch inputs. Reordering Entropy and same-pool ordinary-cost generation preserves the combined results unless their filters differ.
 
 Baseline: [combat generation and transformation mechanics](#combat-card-generation-and-transformations-1).
 
