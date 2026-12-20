@@ -26,7 +26,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
     internal sealed record PotionAction(string Verb, string Text, Part[]? Parts = null, Part[]? Replaced = null, bool Early = false);
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null,
-        PotionTrace? Trace = null, string? Key = null);
+        PotionTrace? Trace = null, string? Key = null, bool Removed = false);
     internal sealed record MenuOption(string Key, bool Picked, Part[] Parts);
     internal readonly record struct Detail(int Room, string? Subject = null, CardOption[]? Cards = null, string? Status = null,
         PotionAction[]? Potions = null, Part[]? Parts = null, MenuOption[][]? Menus = null, Part[]? Outcomes = null)
@@ -55,7 +55,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 
     // Compare saved values, never localized strings. An identity can be shared by two different states.
     private sealed record Value(string Id, string Caption, string State = "", int? Price = null,
-        JsonNode[]? Faces = null, string? Prefix = null, string? Suffix = null)
+        JsonNode[]? Faces = null, string? Prefix = null, string? Suffix = null, bool Removed = false)
     {
         // The removal fee depends on earlier visits. Show it on a differing removal,
         // but compare the service and its target independently of the fee.
@@ -73,9 +73,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             return decimal.Truncate(price * a) == p && decimal.Truncate(price * b) == q;
         }
         private string? Tail => Price == null ? Suffix : $"{Suffix} ({Price})";
-        internal string Text => (Prefix == null ? "" : Prefix + " ") + Caption + Tail;
+        internal string Text => (Removed ? "− " : Prefix == null ? "" : Prefix + " ") + Caption + Tail;
         internal Part[]? Parts { get; init; }
-        internal Part Inline => new(Text, Faces?.Single(), Prefix, Tail, Key: Key);
+        internal Part Inline => new(Text, Faces?.Single(), Prefix, Tail, Key: Key, Removed: Removed);
     }
 
     private static Value Change(string key, Value before, Value after, string state = "") =>
@@ -370,7 +370,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 {
                     if ((string?)parts[i].Item?["id"] is not { } id) continue;
                     var match = Array.Find(row.Results, v => v.Faces is [var face] && (string?)face["id"] == id &&
-                        (id.StartsWith("RELIC.", StringComparison.Ordinal) || v.Id.StartsWith("remove/", StringComparison.Ordinal)));
+                        (id.StartsWith("RELIC.", StringComparison.Ordinal) || v.Removed));
                     if (match == null) continue;
                     parts[i] = match.Inline with { Suffix = parts[i].Suffix ?? match.Inline.Suffix };
                     outcomes.Remove(match);
@@ -433,7 +433,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             {
                 var x = a[i];
                 var y = b[i];
-                if (x.Key != y.Key || x.Prefix != y.Prefix || x.Suffix != y.Suffix) return false;
+                if (x.Key != y.Key || x.Removed != y.Removed || x.Prefix != y.Prefix || x.Suffix != y.Suffix) return false;
                 if (JsonNode.DeepEquals(x.Item, y.Item)) continue;
                 if (x.Item is not JsonObject first || y.Item is not JsonObject second) return false;
                 var left = first.DeepClone().AsObject();
@@ -459,7 +459,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         // A selected option can reveal a different card snapshot, such as an upgraded removal.
         internal bool Shared => Left != null && Right != null && Left.Key == Right.Key &&
-            Left.Parts.Select(p => p.Key).SequenceEqual(Right.Parts.Select(p => p.Key));
+            Left.Parts.Select(p => (p.Key, p.Removed)).SequenceEqual(Right.Parts.Select(p => (p.Key, p.Removed)));
     }
 
     // Targets are chosen copies, not additional alternatives. Match each one once,
@@ -786,7 +786,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             if (targets != null)
             {
                 if (visit.Stats[targets] is JsonArray { Count: 1 } cards && actions.Count(v => (string?)v == action) == 1)
-                    picks.Add(cards[0] is JsonObject card ? Item(card) : Label((string)cards[0]!));
+                {
+                    var target = cards[0] is JsonObject card ? Item(card) : Label((string)cards[0]!);
+                    picks.Add(target with { Removed = action == "COOK" });
+                }
                 else
                 {
                     picks.Add(Label("Unknown"));
@@ -940,7 +943,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                     State = $"{item["type"]}/{value.Key}/{outcome.State}",
                     Price = outcome.Paid,
                     PriceFactor = boughtCard < order ? factor * .5m : factor,
-                    Prefix = removal ? "−" : null
+                    Removed = removal
                 }));
             }
             var shelfFactor = factor;

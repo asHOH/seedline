@@ -53,6 +53,7 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
     };
 
     protected static readonly Color Cream = new("fff6e2");
+    internal static readonly Color Lost = new("78828d");
     internal static Label ItemTitle(string text, Color color) => Caption(text, CaptionStyle.Title, color);
     protected enum CaptionStyle { Title, Loss, Counter }
     private static readonly Dictionary<(string Language, CaptionStyle Style), Theme> themes = [];
@@ -131,7 +132,6 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
     internal int Amount { get; private set; }
     internal Label Title { get; private set; } = null!;
     protected override float HoverScale => 1.5f;
-    private static readonly Color Lost = new("78828d");
 
     internal static Color TitleColor(int upgrade) => upgrade > 0 ? StsColors.green : Cream;
 

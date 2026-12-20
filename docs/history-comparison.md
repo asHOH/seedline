@@ -66,7 +66,7 @@ A curved arrow points from a chosen **Reroll** to its replacement below. Thin li
 
 When both runs have Driftwood, follow the amber and blue arrows for each run. A white arrow links a shared reroll to a shared replacement. When the runs reroll into different rows or reach the same row from different offers, short arrows in the runs’ colors mark the replacements.
 
-Card names are white for base cards and green for upgrades. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
+Card names are white for base cards and green for upgrades. Throughout the list, a gray trash can marks removed cards and discarded potions. Their icons and card names are muted. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
 
 Shop receipts and automatic results have no selection outlines. On checkmarked rows, purchases appear once with white prices if their order, prices and item versions match. Separate prices and result arrows use gold for the left run and blue for the right. A dash means there’s nothing to list on that side. On a trade or a row with several items, inspect each one separately. If the history records only the card name, as with Smith, the preview shows the base card.
 
@@ -82,7 +82,7 @@ Confirmed rewards and automatic card changes follow the Ancient or event choice 
 
 **Relics** lists standalone relic rewards, including those from elites, chests and Dig. These icons have no outlines. A shared relic appears once, with **Unclaimed** on the side that left it behind. One white label means both runs left it behind. Purchases stay with the shop, and event trades and confirmed grants stay with the choice. **Other rewards** includes gold differences, separate card changes and the recovery of stolen cards. Outlines show who claimed an offered gold reward.
 
-In **Potions**, a matching row shows one list with white labels if all actions, potions and replacements match in order. Separate lists use each run’s color. **Gained ← Discarded** shows a replacement, with the new potion first. Taking the same potion but giving up different potions is a partial match. Hover each icon to inspect it.
+In **Potions**, a matching row shows one list with white labels if all actions, potions and replacements match in order. Separate lists use each run’s color. A gray **←** points from the discarded potions to the new ones. Taking the same potion but giving up different potions is a partial match. Hover each potion to inspect it.
 
 For a run with complete history, hover a potion’s pickup to highlight its use or discard, or hover either to find the pickup. Both actions must be in the unfiltered list and clearly refer to the same copy. The tip shows both floors even if the other row is offscreen or hidden by **Differences only**. A shared icon highlights both runs’ known links. The tip lists identical links once and different links in each run’s color. In a replacement, hover the discarded potion to find where you got it, or the new potion to see where it went.
 

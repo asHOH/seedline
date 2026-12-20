@@ -690,15 +690,6 @@ internal sealed partial class RunComparisonScreen
             }
             if (detail.Potions != null)
             {
-                Label Verb(string caption)
-                {
-                    var label = Text(caption, potionVerbSize, tint);
-                    label.Name = "PotionVerb";
-                    label.VerticalAlignment = VerticalAlignment.Center;
-                    label.CustomMinimumSize = new(0, DecisionItemSize);
-                    label.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
-                    return label;
-                }
                 var verbWidth = LocManager.Instance.Language is "zhs" or "zht" ? 36 : 88;
                 for (int i = 0; i < detail.Potions.Length; i++)
                 {
@@ -706,17 +697,34 @@ internal sealed partial class RunComparisonScreen
                     var other = shared ? line.RightDetail.Potions![i] : null;
                     var actionRow = Row(4);
                     actionRow.MouseFilter = Control.MouseFilterEnum.Ignore;
-                    var verb = Verb(Comparison(action.Verb));
+                    var discarded = action.Verb == "Discarded";
+                    Control verb;
+                    if (discarded)
+                    {
+                        var slot = Row(0);
+                        slot.MouseFilter = Control.MouseFilterEnum.Ignore;
+                        slot.Alignment = BoxContainer.AlignmentMode.End;
+                        slot.AddChild(DecisionTrash(action.Verb));
+                        verb = slot;
+                    }
+                    else
+                    {
+                        var label = Text(Comparison(action.Verb), potionVerbSize, tint);
+                        label.VerticalAlignment = VerticalAlignment.Center;
+                        verb = label;
+                    }
+                    verb.Name = "PotionVerb";
+                    verb.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
                     verb.CustomMinimumSize = new(verbWidth, DecisionItemSize);
                     actionRow.AddChild(verb);
                     if (action.Parts == null) actionRow.AddChild(Item(action.Text));
                     else
                     {
-                        var flow = Inline(action.Parts, other?.Parts);
+                        var flow = Inline(action.Parts, other?.Parts, discarded);
                         if (action.Replaced != null)
                         {
                             AppendParts(flow, action.Replaced, left, targets, tint, floor, other?.Replaced,
-                                Text("←", 20, tint), Verb(Comparison("Discarded")));
+                                [Text("←", 20, Muted), DecisionTrash("Discarded")], discarded: true);
                         }
                         if (action.Early)
                         {
@@ -730,10 +738,10 @@ internal sealed partial class RunComparisonScreen
                 }
                 return;
             }
-            HFlowContainer Inline(DecisionComparison.Part[] parts, DecisionComparison.Part[]? other = null)
+            HFlowContainer Inline(DecisionComparison.Part[] parts, DecisionComparison.Part[]? other = null, bool discarded = false)
             {
                 var flow = DecisionFlow(6);
-                AppendParts(flow, parts, left, targets, tint, floor, other);
+                AppendParts(flow, parts, left, targets, tint, floor, other, discarded: discarded);
                 return flow;
             }
             text.AddChild(detail.Parts == null ? Item(value) : Inline(detail.Parts));
@@ -1044,7 +1052,7 @@ internal sealed partial class RunComparisonScreen
                 foreach (var part in outcomes) healing.AddChild(DecisionPart(part, onLeft, targets, tint, floor));
                 Add(healing);
             }
-            else AppendParts(flow, outcomes, onLeft, targets, tint, floor, null, Text("→", 20, tint));
+            else AppendParts(flow, outcomes, onLeft, targets, tint, floor, null, [Text("→", 20, tint)]);
         }
         Details(a, true, line.LeftFloor, line.Left);
         Details(b, false, line.RightFloor, line.Right);
@@ -1065,7 +1073,8 @@ internal sealed partial class RunComparisonScreen
 
     // Wrap separators with the item they introduce. Only the item owns the preview.
     private static void AppendParts(HFlowContainer flow, DecisionComparison.Part[] parts, bool left,
-        DecisionTargets? targets, Color tint, int? floor, DecisionComparison.Part[]? other, params Control[] prefix)
+        DecisionTargets? targets, Color tint, int? floor, DecisionComparison.Part[]? other,
+        Control[]? prefix = null, bool discarded = false)
     {
         HBoxContainer? group = null;
         void Attach(Control control)
@@ -1079,10 +1088,10 @@ internal sealed partial class RunComparisonScreen
             }
             group.AddChild(control);
         }
-        foreach (var control in prefix) Attach(control);
+        foreach (var control in prefix ?? []) Attach(control);
         for (int i = 0; i < parts.Length; i++)
         {
-            var item = DecisionPart(parts[i], left, targets, tint, floor, other?[i].Trace);
+            var item = DecisionPart(parts[i], left, targets, tint, floor, other?[i].Trace, discarded: discarded);
             if (parts[i] is { Item: null, Text: "·" or "→" }) Attach(item);
             else
             {
@@ -1094,10 +1103,11 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static Control DecisionPart(DecisionComparison.Part part, bool left, DecisionTargets? targets, Color tint,
-        int? floor, DecisionComparison.PotionTrace? rightTrace = null, int fontSize = 20)
+        int? floor, DecisionComparison.PotionTrace? rightTrace = null, int fontSize = 20, bool discarded = false)
     {
         var item = part.Item != null
-            ? Decorate(DecisionItem(part.Item, left, targets, false, trace: part.Trace, floor: floor, rightTrace: rightTrace), part, tint)
+            ? Decorate(DecisionItem(part.Item, left, targets, false, trace: part.Trace, floor: floor,
+                rightTrace: rightTrace, lost: part.Removed || discarded), part, tint)
             : InlineLabel(Text(part.Text, fontSize, tint));
         item.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
@@ -1114,13 +1124,24 @@ internal sealed partial class RunComparisonScreen
         return label;
     }
 
+    private static TextureRect DecisionTrash(string action)
+    {
+        var mark = TrashIcon();
+        mark.Name = "TrashMark";
+        mark.AccessibilityName = Comparison(action);
+        mark.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        mark.MouseFilter = Control.MouseFilterEnum.Ignore;
+        return mark;
+    }
+
     private static Control Decorate(Control item, DecisionComparison.Part part, Color color)
     {
-        if (part.Prefix == null && part.Suffix == null) return item;
+        if (!part.Removed && part.Prefix == null && part.Suffix == null) return item;
         // Keep prices and action labels with the item but outside its title style and hover target.
         var group = Row(5);
         group.MouseFilter = Control.MouseFilterEnum.Ignore;
-        if (part.Prefix != null) group.AddChild(Text(part.Prefix, 20, color));
+        if (part.Removed) group.AddChild(DecisionTrash("Removed from deck"));
+        else if (part.Prefix != null) group.AddChild(Text(part.Prefix, 20, color));
         group.AddChild(item);
         if (part.Suffix != null) group.AddChild(Text(part.Suffix.TrimStart(), 20, color));
         return group;
@@ -1139,7 +1160,8 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static Control DecisionItem(JsonNode state, bool left, DecisionTargets? targets, bool dimmed, Color? choiceColor = null,
-        DecisionComparison.PotionTrace? trace = null, int? floor = null, DecisionComparison.PotionTrace? rightTrace = null)
+        DecisionComparison.PotionTrace? trace = null, int? floor = null, DecisionComparison.PotionTrace? rightTrace = null,
+        bool lost = false)
     {
         var cell = Row(5);
         cell.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -1170,7 +1192,8 @@ internal sealed partial class RunComparisonScreen
             CardModel ReadCard() => targets?.ReadCard(state, left) ?? HistoryCards.Read(state);
             read = ReadCard;
             var display = ComparisonCardRow.Describe(state, ReadCard);
-            label = ComparisonInventorySlot.ItemTitle(display.Title, ComparisonCardRow.TitleColor(display.Upgrade));
+            label = ComparisonInventorySlot.ItemTitle(display.Title,
+                lost ? ComparisonInventorySlot.Lost : ComparisonCardRow.TitleColor(display.Upgrade));
             icon = ComparisonCardRow.CardIcon(display, 26);
             icon.Name = "DecisionCardIcon";
             icon.CustomMinimumSize = icon.Size;
@@ -1186,6 +1209,7 @@ internal sealed partial class RunComparisonScreen
             }
         }
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
+        if (lost) icon.Modulate = ComparisonInventorySlot.Lost;
         if (dimmed) cell.Modulate = new Color(1, 1, 1, .6f);
         icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         cell.AddChild(icon);

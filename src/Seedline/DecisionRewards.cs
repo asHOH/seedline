@@ -321,7 +321,7 @@ internal sealed partial class DecisionComparison
                         var chosenRemoval = option == "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" &&
                             eventChoice!.Picks[0].Parts?.Any(p => (string?)p.Item?["id"] == removed.Id) == true;
                         Record("cards_removed", new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces,
-                            Prefix: "−", Suffix: removed.Suffix), chosenRemoval);
+                            Removed: true, Suffix: removed.Suffix), chosenRemoval);
                     }
                 // A floor log does not identify which of several possible targets was chosen.
                 if (affected.Count > effect.Limit) gains.AddRange(affected);

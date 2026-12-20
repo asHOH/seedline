@@ -109,9 +109,9 @@ public class DecisionComparisonTests
 
     [Theory]
     [InlineData("RELIC.POMANDER", "upgraded_cards", "↑", true)]
-    [InlineData("RELIC.PRECISE_SCISSORS", "cards_removed", "−", true)]
+    [InlineData("RELIC.PRECISE_SCISSORS", "cards_removed", null, true)]
     [InlineData("RELIC.NEOWS_TALISMAN", "upgraded_cards", "↑", false)]
-    public void AncientTargetsAreChoicesAndAutomaticChangesAreResults(string id, string operation, string mark, bool selected)
+    public void AncientTargetsAreChoicesAndAutomaticChangesAreResults(string id, string operation, string? mark, bool selected)
     {
         var run = Fire(6, "HEAL");
         var point = run["map_point_history"]![0]![0]!;
@@ -131,7 +131,7 @@ public class DecisionComparisonTests
         Assert.Equal(Section.Ancients, row.Section);
         Assert.Equal(selected ? Difference.Partial : Difference.Result, row.Difference);
         Assert.Contains((selected ? row.LeftDetail.Parts : row.LeftDetail.Outcomes)!,
-            p => p.Prefix == mark && (string?)p.Item?["id"] == "CARD.A");
+            p => p.Prefix == mark && p.Removed == (operation == "cards_removed") && (string?)p.Item?["id"] == "CARD.A");
     }
 
     [Theory]
@@ -305,7 +305,7 @@ public class DecisionComparisonTests
 
         var pair = Runs("natural-drift");
         var removal = Assert.Single(Compare(pair[0], pair[1]), r => r.Section == Section.Shops && r.Difference == Difference.Match &&
-            r.LeftDetail.Parts is [{ Prefix: "−" }] && r.Left != r.Right);
+            r.LeftDetail.Parts is [{ Removed: true }] && r.Left != r.Right);
         Assert.False(SharedActivity(removal));
     }
 
@@ -440,6 +440,7 @@ public class DecisionComparisonTests
         Assert.Null(row.LeftDetail.Outcomes);
         var part = Assert.Single(Picked(row.LeftDetail).Parts, p => p.Item != null);
         Assert.Equal("− CARD.ANGER+", part.Text);
+        Assert.True(part.Removed);
         Assert.Equal(1, (int?)part.Item!["current_upgrade_level"]);
         var match = Assert.Single(Compare(run, run.DeepClone().AsObject()), r => r.Section == Section.Events);
         Assert.Equal(Difference.Match, match.Difference);
@@ -1057,6 +1058,17 @@ public class DecisionComparisonTests
             });
         }
         return run;
+    }
+
+    [Fact]
+    public void CookingAndSmithingTheSameCardKeepSeparateTargets()
+    {
+        var cook = Fire(6, "COOK");
+        cook["map_point_history"]![0]![5]!["player_stats"]![0]!["cards_removed"] = JsonNode.Parse("""[{"id":"CARD.BASH"}]""");
+        var row = Assert.Single(Compare(cook, Fire(6, "SMITH", target: "CARD.BASH")), r => r.Section == Section.Campfires);
+        Assert.True(Assert.Single(row.LeftDetail.Parts!).Removed);
+        Assert.False(Assert.Single(row.RightDetail.Parts!).Removed);
+        Assert.False(Assert.Single(TargetSlots(row)).Shared);
     }
 
     [Fact]

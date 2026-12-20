@@ -2612,7 +2612,7 @@ public static partial class Probe
         PanelContainer[] Rows() => pages.SelectMany(PageRows).ToArray();
         static bool RoomIcon(TextureRect t) => t.Name == "DecisionRoom" || t.GetParent().Name == "DecisionSources";
         static bool ItemIcon(Control c) => c.Name == "DecisionPotionIcon" || c.Name == "DecisionRelicIcon";
-        string[] Values(Control row) => Descendants(row).OfType<Control>().Where(c => c is Label || ItemIcon(c))
+        string[] Values(Control row) => Descendants(row).OfType<Control>().Where(c => c is Label || ItemIcon(c) || c.Name == "TrashMark")
             .Select(c => c is Label label ? label.Text : c.AccessibilityName).ToArray();
         var headbutt = SaveUtil.CardOrDeprecated(new("CARD", "HEADBUTT")).Title;
         var eye = SaveUtil.CardOrDeprecated(new("CARD", "EVIL_EYE")).Title;
@@ -2939,16 +2939,23 @@ public static partial class Probe
                 "each card in the selected bundle has the picking run's outline");
             bundled.Free();
             var dagger = new JsonObject { ["id"] = "CARD.DINGY_DAGGER", ["current_upgrade_level"] = 3 };
+            var removedTint = new Color("78828d");
+            var removalLabel = NoticeText.Comparison("Removed from deck");
+            var daggerReceipt = new DecisionComparison.Detail(0, Parts: [new("Dingy Dagger", dagger, Suffix: " (75)", Removed: true)]);
             var removal = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Extra,
-                1, "", null, "", new(0, Parts: [new("Dingy Dagger", dagger, "−", " (75)")])), 0, [], []);
-            Check(Values(removal) is [_, "", "−", var daggerName, "(75)", "—"] && daggerName == HistoryCards.Read(dagger).Title &&
+                1, "", null, "", daggerReceipt), 0, [], []);
+            Check(Values(removal) is [_, "", var trash, var daggerName, "(75)", "—"] && trash == removalLabel &&
+                daggerName == HistoryCards.Read(dagger).Title && Tinted(removal, daggerName, removedTint) &&
+                removal.FindChild("TrashMark", true, false) is TextureRect { MouseFilter: Control.MouseFilterEnum.Ignore } &&
+                removal.FindChild("DecisionCardIcon", true, false) is TextureRect removedCard && removedCard.Modulate == removedTint &&
+                Tinted(removal, "(75)", leftColor) &&
                 removal.FindChild("DecisionCardFrame", true, false) == null,
-                "a removed dagger has no outline and keeps its saved tier name and price");
+                "a trash mark precedes a muted dagger with its saved tier name, no outline and a run-colored price");
             removal.Free();
-            var daggerReceipt = new DecisionComparison.Detail(0, Parts: [new("Dingy Dagger", dagger, "−", " (75)")]);
             var sharedReceipt = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Match,
                 3, "", 4, "", daggerReceipt, daggerReceipt), 0, [], []);
-            Check(Values(sharedReceipt) is ["3", "4", "−", var title, "(75)"] && title == HistoryCards.Read(dagger).Title &&
+            Check(Values(sharedReceipt) is ["3", "4", var markText, var title, "(75)"] && markText == removalLabel &&
+                title == HistoryCards.Read(dagger).Title &&
                 Tinted(sharedReceipt, "(75)", Colors.White), "a shared removal keeps both floors with one card and one neutral price");
             sharedReceipt.Free();
             var defend = new JsonObject { ["id"] = "CARD.DEFEND_IRONCLAD" };
@@ -2961,6 +2968,7 @@ public static partial class Probe
             var offered = RunComparisonScreen.DecisionRow(bridge, 0, [], [], targets);
             Check(targets.Cells is [var unchosen] && unchosen.Model is CardModel { Id.Entry: "DEFEND_IRONCLAD" } unchosenCard &&
                 unchosenCard.Owner == histories[1].InventoryOwner &&
+                offered.FindChild("TrashMark", true, false) == null &&
                 unchosen.Owner.FindChild("DecisionCardIcon", true, false)!.GetChild(0) is ComparisonCardFace &&
                 Choices(offered) is [var held, var declined] && Outlined(held, Colors.White) && Outlined(declined, null) &&
                 declined.IsAncestorOf(unchosen.Owner) && declined.GetChild<Control>(0).Modulate.A < 1,
@@ -2979,7 +2987,8 @@ public static partial class Probe
             var used = NoticeText.Comparison("Used");
             var discard = NoticeText.Comparison("Discarded");
             Check(potions.All(r => Descendants(r).OfType<TextureRect>().All(t =>
-                    t.Name == "DecisionRoom" || t.Name == "DecisionPotionIcon" || t.Name == "DropChoiceMark" || t == Mark(r))),
+                    t.Name == "DecisionRoom" || t.Name == "DecisionPotionIcon" || t.Name == "DropChoiceMark" ||
+                    t.Name == "TrashMark" || t == Mark(r))),
                 "potion rows keep room, potion and comparison icons without a separate combat marker");
             var miss = NoticeText.Comparison("No drop");
             Check(Values(potion) is ["12", "7", "—", var verb, _] && verb == used &&
@@ -3000,10 +3009,13 @@ public static partial class Probe
                 sharedIcon.TraceText() == $"\n[color=#{Colors.White.ToHtml(false)}]7 {acquired} → 14 {used}[/color]",
                 "two identical pickup and use links share one neutral line in the potion tip");
             twinRow.Free();
+            bool[] MutedPotions(Control r) => Descendants(r).OfType<TextureRect>().Where(ItemIcon)
+                .Select(icon => icon.Modulate == removedTint).ToArray();
             if (scenario == "decisions-branch")
                 Check(potions.Any(r => Values(r).SequenceEqual(["37", "37", acquired, powerPotion,
-                    acquired, powerPotion, cure, discard, PotionName("BLOCK_POTION")]) && Is(r, "Partial")),
-                    "a spare slot leaves the discard separate from the recorded purchases");
+                    acquired, powerPotion, cure, discard, PotionName("BLOCK_POTION")]) && Is(r, "Partial") &&
+                    MutedPotions(r) is [false, false, false, true]),
+                    "a spare slot leaves the muted discard separate from the recorded purchases");
             else
             {
                 var shop = potions.Single(r => Values(r) is ["37", ..] && Values(r).Contains("36"));
@@ -3018,8 +3030,9 @@ public static partial class Probe
                         "", "45", "—", acquired, PotionName("COLORLESS_POTION")]),
                     "the two extra pickups show their own floors and no invented miss in the other run");
                 Check(Values(shop).SequenceEqual(["37", "36", acquired, powerPotion, "←", discard, cure,
-                    acquired, cure, powerPotion, "←", discard, PotionName("DUPLICATOR"), cure]) && Is(shop, "Partial"),
-                    "the third shop groups all replacements once per run in purchase order");
+                    acquired, cure, powerPotion, "←", discard, PotionName("DUPLICATOR"), cure]) && Is(shop, "Partial") &&
+                    MutedPotions(shop) is [false, true, false, false, true, true],
+                    "the third shop groups replacements once per run and mutes every discarded potion");
             }
             var shifted = potions.Single(r => r.FindChild("DropShift", true, false) != null);
             var early = $"({NoticeText.Comparison("Early drop")})";
@@ -3035,8 +3048,8 @@ public static partial class Probe
             Check(verbs.Select(l => l.GetThemeFontSize("font_size")).Distinct().Count() == 1,
                 "missed drops use the same font size as potion verbs");
             float[] Positions(Control r) => Descendants(r).OfType<Control>()
-                // Compare the action columns, not the inline label of a potion exchange.
-                .Where(c => c is Label && c.GetParent() is not HFlowContainer && c.GetParent().GetParent() is not HFlowContainer ||
+                // Compare the action columns, not the inline arrow of a potion exchange.
+                .Where(c => c.Name == "PotionVerb" || c is Label && c.GetParent() is not HFlowContainer && c.GetParent().GetParent() is not HFlowContainer ||
                     ItemIcon(c) && c.GetParent().GetParent() is HFlowContainer && c.GetParent().GetIndex() == 0)
                 .Select(c => c.GetGlobalRect().Position.X - r.GlobalPosition.X).Distinct().ToArray();
             var columns = Positions(potions.Single(r => Values(r) is ["14", "14", _, _, _, _]));
@@ -3255,8 +3268,10 @@ public static partial class Probe
                 var icons = Descendants(replacement).OfType<TextureRect>().Where(ItemIcon).ToArray();
                 var arrow = Descendants(replacement).OfType<Label>().Single(l => l.Text == "←");
                 Check(arrow.GetParent() is HBoxContainer exchange && exchange.IsAncestorOf(icons[1]) &&
-                    !exchange.IsAncestorOf(icons[0]) && exchange.GetChild<Label>(1).Text == discard,
-                    "the discard arrow, label and first discarded potion wrap together");
+                    !exchange.IsAncestorOf(icons[0]) && exchange.GetChild(1) is TextureRect bin && bin.Name == "TrashMark" &&
+                    bin.AccessibilityName == discard && arrow.GetThemeColor("font_color") == new Color("aeb7c4") &&
+                    icons[0].Modulate == Colors.White && icons[1].Modulate == removedTint,
+                    "the gray arrow, trash mark and muted discard wrap together after the full-color pickup");
                 await CheckItem(icons[0], "Potion", blood.Image);
                 Check(HasTrace(38, 49, "Used"), "the replacement Blood Potion leads to its final fight");
                 await Screenshot("decisions-replacement-gained");
