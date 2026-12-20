@@ -3580,10 +3580,13 @@ public static partial class Probe
                         $"{key} keeps its column across shared, different and extra actions");
                 }
                 var heal = rests.Single(r => Values(r)[0] == "16");
-                Check(Is(heal, "Result") && Values(heal).Count(v => v == pillow) == 1 &&
+                var pillowIcon = Descendants(heal).OfType<TextureRect>().Single(i => ItemIcon(i) && i.AccessibilityName == pillow);
+                var healing = Values(pillowIcon.GetParent().GetParent<Control>());
+                Check(Is(heal, "Result") && healing is [var hp, "(", var bonus, ")"] && bonus == pillow && hp.StartsWith("+34") &&
+                    !Values(heal).Any(v => v is "→" or "·") &&
                     Framed(heal, RunComparisonScreen.DecisionName("rest/SMITH"), null) &&
                     rests.Any(r => Values(r)[0] == "43" && Is(r, "Match")) == !filtered,
-                    "only one effective Pillow appears on floor 16 while different healing with two Pillows matches on floor 43");
+                    "Rest groups the Pillow in parentheses without arrows or dots on floor 16 and matches on floor 43");
                 var eventRows = lane.GetChildren().OfType<PanelContainer>().Where(r => r.GetIndex() > events.GetIndex() &&
                     r.GetIndex() < relics!.GetIndex()).ToArray();
                 var grafter = eventRows.Single(r => Values(r)[0] == "20");

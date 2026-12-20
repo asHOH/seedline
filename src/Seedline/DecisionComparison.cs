@@ -670,11 +670,23 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 
     private Value[] RestDetails(RestEffect rest)
     {
-        var details = new List<Value> { Label("rest/HEAL") };
-        if (rest.Hp != null) details.Add(new("rest/hp", $"+{rest.Hp} {name("HP")}"));
-        if (rest.Pillow == true) details.Add(Label("RELIC.REGAL_PILLOW"));
-        if (rest.Humidifier) details.Add(Label("RELIC.STONE_HUMIDIFIER"));
-        return details.ToArray();
+        var heal = Label("rest/HEAL");
+        var bonuses = new List<Value>();
+        if (rest.Pillow == true) bonuses.Add(Label("RELIC.REGAL_PILLOW"));
+        if (rest.Humidifier) bonuses.Add(Label("RELIC.STONE_HUMIDIFIER"));
+
+        // A bonus explains the healing, not a separate reward.
+        var parts = new List<Part>();
+        var text = rest.Hp == null ? "" : $"+{rest.Hp} {name("HP")}";
+        if (text.Length > 0) parts.Add(new(text));
+        if (bonuses.Count > 0)
+        {
+            text = $"{text} ({string.Join(" ", bonuses.Select(b => b.Text))})".TrimStart();
+            parts.Add(new("("));
+            parts.AddRange(bonuses.Select(b => b.Inline));
+            parts.Add(new(")"));
+        }
+        return parts.Count == 0 ? [heal] : [heal, new("rest/result", text) { Parts = parts.ToArray() }];
     }
 
     // RunState.IterateHookListeners skips melted wax relics still present in the inventory.

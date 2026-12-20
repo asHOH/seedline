@@ -1148,7 +1148,7 @@ public class DecisionComparisonTests
         var fires = Compare(runs[0], runs[1]).Where(r => r.Section == Section.Campfires).ToArray();
         var capped = Assert.Single(fires, r => r.LeftFloor == 16);
         Assert.Equal(Difference.Result, capped.Difference);
-        Assert.Equal("rest/HEAL · +34 HP · RELIC.REGAL_PILLOW", capped.Left);
+        Assert.Equal("rest/HEAL · +34 HP (RELIC.REGAL_PILLOW)", capped.Left);
         Assert.Equal("rest/HEAL · +28 HP", capped.Right);
         Assert.Equal(Difference.Match, Assert.Single(fires, r => r.LeftFloor == 43).Difference);
 
@@ -1180,7 +1180,11 @@ public class DecisionComparisonTests
         var humidifier = Rest(28, "RELIC.STONE_HUMIDIFIER", "RELIC.REGAL_PILLOW");
         humidifier["map_point_history"]![0]![5]!["player_stats"]![0]!["max_hp_gained"] = 5;
         var row = Assert.Single(Differences(ordinary, humidifier));
-        Assert.Equal("rest/HEAL · +28 HP · RELIC.STONE_HUMIDIFIER", row.Right);
+        Assert.Equal("rest/HEAL · +28 HP (RELIC.STONE_HUMIDIFIER)", row.Right);
+        humidifier["map_point_history"]![0]![5]!["player_stats"]![0]!["hp_healed"] = 35;
+        var both = Assert.Single(Differences(humidifier, ordinary));
+        Assert.Equal(["+35 HP", "(", "RELIC.REGAL_PILLOW", "RELIC.STONE_HUMIDIFIER", ")"],
+            both.LeftDetail.Outcomes!.Select(p => p.Text));
     }
 
     [Fact]
@@ -1202,10 +1206,10 @@ public class DecisionComparisonTests
         states.Single(s => (string?)s!["id"] == "RELIC.REGAL_PILLOW")!["id"] = "RELIC.STONE_HUMIDIFIER";
         stats["max_hp_gained"] = 5;
         var mixed = Assert.Single(Differences(run, other), r => r.Section == Section.Campfires);
-        Assert.Equal("rest/HEAL · RELIC.STONE_HUMIDIFIER", mixed.Left);
+        Assert.Equal("rest/HEAL · (RELIC.STONE_HUMIDIFIER)", mixed.Left);
         stats.AsObject().Remove("potion_used");
         stats["hp_healed"] = 7;
-        Assert.Equal("rest/HEAL · +5 HP · RELIC.STONE_HUMIDIFIER", Assert.Single(Differences(run, other)).Left);
+        Assert.Equal("rest/HEAL · +5 HP (RELIC.STONE_HUMIDIFIER)", Assert.Single(Differences(run, other)).Left);
     }
 
     [Fact]

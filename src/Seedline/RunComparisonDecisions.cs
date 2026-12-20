@@ -1022,7 +1022,14 @@ internal sealed partial class RunComparisonScreen
             if (detail.Status != null) Add(Text(detail.Status, 17, tint));
             var outcomes = detail.Menus == null ? detail.Parts : detail.Outcomes;
             if (outcomes == null) return;
-            AppendParts(flow, outcomes, onLeft, targets, tint, floor, null, Text("→", 20, tint));
+            if (line.Section == Section.Campfires)
+            {
+                var healing = Row(5);
+                healing.MouseFilter = Control.MouseFilterEnum.Ignore;
+                foreach (var part in outcomes) healing.AddChild(DecisionPart(part, onLeft, targets, tint, floor));
+                Add(healing);
+            }
+            else AppendParts(flow, outcomes, onLeft, targets, tint, floor, null, Text("→", 20, tint));
         }
         Details(a, true, line.LeftFloor, line.Left);
         Details(b, false, line.RightFloor, line.Right);
