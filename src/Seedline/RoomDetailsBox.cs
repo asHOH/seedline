@@ -30,10 +30,11 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
         PositionInsideViewport(moved ? GlobalPosition : anchor);
     }
 
-    internal void PlaceAboveTabs(Rect2 owner, float top, IEnumerable<Control> highlighted)
+    internal void PlaceBesideRoute(Rect2 owner, float tabsTop, IEnumerable<Control> highlighted)
     {
         var size = Size.Max(GetCombinedMinimumSize());
-        var y = Math.Min(owner.Position.Y, top - size.Y - HoverGap);
+        // The tabs guide placement, not height. Score linked visits at the actual on-screen position.
+        var y = Math.Max(ViewportMargin, Math.Min(owner.Position.Y, tabsTop - size.Y - HoverGap));
         var left = owner.Position.X - ViewportMargin;
         var right = GetViewportRect().Size.X - owner.End.X - ViewportMargin;
         float x;

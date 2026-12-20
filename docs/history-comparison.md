@@ -139,7 +139,7 @@ An unmatched visit can show its rewards and card changes, including upgrades, do
 
 ## Room inspection
 
-Hover a route node for a preview. Over the inventory, the background is translucent when nothing is pinned. In Decisions or with a room pinned, all room panels are nearly opaque to keep the text readable.
+Hover a route node for a preview. In Decisions, the preview stays above the tabs when it fits. Taller previews start at the top of the screen and can extend over the list. Over the inventory, the background is translucent when nothing is pinned. In Decisions or with a room pinned, all room panels are nearly opaque to keep the text readable.
 
 Hover a relic gained or lost in the room to highlight it in that run’s displayed inventory. Skipped relics and unbought stock do not highlight anything.
 

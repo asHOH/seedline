@@ -1018,25 +1018,23 @@ internal sealed partial class RunComparisonScreen
         roomDetails = tip;
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
-        // Keep both floors and the choice itself accessible while inspecting a list row.
         var height = root.GetViewportRect().Size.Y;
         Rect2 Bounds() => listBounds?.Invoke() ?? owner.GetGlobalRect();
         var bounds = Bounds();
         var fromList = listBounds != null;
         var above = fromList && bounds.Position.Y > height - bounds.End.Y;
-        float? tabsTop = !fromList && decisionHeader.Visible ? decisionHeader.GlobalPosition.Y : null;
         var maxHeight = height * RoomHeightFraction;
-        if (fromList || tabsTop.HasValue)
+        if (fromList)
         {
-            // RoomPanel limits the contents, leaving the frame, viewport margin and hover gap outside.
-            var space = tabsTop ?? (above ? bounds.Position.Y : height - bounds.End.Y);
+            // Only a preview opened from the list must leave the entire hovered row clear.
+            var space = above ? bounds.Position.Y : height - bounds.End.Y;
             maxHeight = Math.Min(maxHeight, space - RoomFrameTop - RoomFrameBottom - RoomDetailsBox.ViewportMargin - RoomDetailsBox.HoverGap);
         }
         foreach (var visit in visits)
             AddInspectionPanel(tip, visit, maxHeight, false);
         void Place()
         {
-            if (tabsTop is { } top) tip.PlaceAboveTabs(owner.GetGlobalRect(), top, litNodes);
+            if (!fromList && decisionHeader.Visible) tip.PlaceBesideRoute(owner.GetGlobalRect(), decisionHeader.GlobalPosition.Y, litNodes);
             else tip.Place(Bounds(), besideOwner, above);
         }
         tip.Resized += Place;

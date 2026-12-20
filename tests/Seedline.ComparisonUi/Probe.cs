@@ -2414,15 +2414,22 @@ public static partial class Probe
             var shops = box.GetChildren().Cast<Control>().ToArray();
             Check(shops.Length == 2 && shops.All(panel => RoomFloorLabel(panel).Text == "4" &&
                 !panel.GetGlobalRect().Intersects(shop.GetGlobalRect()) && screen.GetGlobalRect().Encloses(panel.GetGlobalRect())) &&
-                box.GetGlobalRect().End.Y <= At("DecisionTabs").GlobalPosition.Y && shop.GetViewport().GuiGetHoveredControl() == shop,
-                "both shop previews clear the tabs and leave their shared node clickable");
+                Mathf.IsEqualApprox(box.GlobalPosition.Y, RoomDetailsBox.ViewportMargin) &&
+                box.GetGlobalRect().End.Y > At("DecisionTabs").GlobalPosition.Y && shop.GetViewport().GuiGetHoveredControl() == shop,
+                "both shop previews start at the top on a short route and leave their shared node clickable");
             var stock = Descendants(shops[0]).OfType<ScrollContainer>().First();
+            Check(shops.All(panel => !Descendants(panel).OfType<ScrollContainer>().First().GetVScrollBar().Visible),
+                "stock that fits on screen needs no scrolling to clear the tabs");
+            // Simulate a receipt taller than the normal room preview limit.
+            stock.GetChild<Control>(0).CustomMinimumSize = new(0, screen.Size.Y);
+            await Delay(.2);
             var inside = stock.GetGlobalRect().GetCenter();
             Move(inside);
             await Delay(.2);
             Click(inside, MouseButton.WheelDown);
             await Delay(.2);
-            Check(stock.ScrollVertical > 0, "the shop stock still scrolls above the tabs");
+            Check(stock.ScrollVertical > 0 && screen.GetGlobalRect().Encloses(box.GetGlobalRect()),
+                "oversized shop stock can still scroll within the screen");
             await DismissRoom("Cards tab");
             await Press("DecisionTabCards");
             await Press("DecisionFilter");
@@ -2846,10 +2853,12 @@ public static partial class Probe
             var bounds = box.GetGlobalRect();
             foreach (var room in box.GetChildren().Cast<Control>())
                 CheckRoomFrame(room, room.Name == "RoomPanel0" ? 0 : 1, .98f);
+            var tabsTop = At("DecisionTabs").GlobalPosition.Y;
+            var fits = RoomDetailsBox.ViewportMargin + bounds.Size.Y + RoomDetailsBox.HoverGap <= tabsTop;
             Check(box.GetChildren().Select(panel => RoomFloorLabel(panel).Text).SequenceEqual(floors) &&
                 !bounds.Intersects(At(node).GetGlobalRect()) && screen.GetGlobalRect().Encloses(bounds) &&
-                bounds.End.Y <= At("DecisionTabs").GlobalPosition.Y,
-                $"{node} shows its rooms beside the trigger without covering the decision tabs or rows");
+                (fits ? bounds.End.Y <= tabsTop : Mathf.IsEqualApprox(bounds.Position.Y, RoomDetailsBox.ViewportMargin)),
+                $"{node} shows its rooms beside the trigger and clears the decision tabs when space permits");
         }
         if (!longPair)
         {
@@ -2884,6 +2893,9 @@ public static partial class Probe
             {
                 await DismissRoom("shared boss");
                 await CheckRoutePreview("SharedMap_0_16", "decisions-boss-visit", "17", "17");
+                var rooms = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
+                Check(rooms.GetChildren().All(panel => !Descendants(panel).OfType<ScrollContainer>().First().GetVScrollBar().Visible),
+                    "both boss rewards are fully visible without a scrollbar");
             }
             await DismissRoom("card options");
             await Delay(.1);
