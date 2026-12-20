@@ -11,7 +11,9 @@ $game = '<game directory>'
 ./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario live-map -Language zhs -WithStandard -KeepOpen
 ```
 
-The default check runs `standard` in English. Add `-WithStandard` to run it before a focused check such as the floor 7 split in `live-map`. Use `-Scenario localized -Language zhs` for Chinese layout. Simplified Chinese covers both Chinese locales for visual inspection.
+Choose a [scenario](#scenarios) covering the change. `-WithStandard` runs the default English check first. Check text or layout changes in English and Simplified Chinese (`zhs` covers both Chinese locales). Use `-Scenario localized -Language zhs` for general Chinese layout checks.
+
+Inspect the full view at normal size in current screenshots or the [manual window](#manual-inspection-window). Try the changed interaction. For shared behavior, check a related state too, such as run colors after swapping sides.
 
 Automated checks print the directory under `.cache/comparison-ui-checks/` containing logs, `result.json` and any screenshots. Keep screenshots out of Git.
 

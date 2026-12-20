@@ -3,7 +3,7 @@
 ## Workflow
 
 - Keep commit messages to one line.
-- For comparison UI changes, leave one manual inspection window running via the [inspection launcher](tests/comparison-fixtures/README.md#manual-inspection-window).
+- For comparison UI changes, [inspect the rendered result](tests/comparison-fixtures/README.md) and leave one manual inspection window running.
 - [Generating SpireAdvisor fixtures](tests/comparison-fixtures/generation.md)
 - **Releases** ([workflow](docs/releasing.md)): "Prepare a release commit" = update docs/versions without committing; "Publish" = commit, push, tag, GitHub release, and Workshop submission.
 
@@ -15,14 +15,14 @@ English is authoritative except Workshop pages (Chinese). Edit only authoritativ
 - [Gameplay design](design/DESIGN.md) defines gameplay rules and their rationale.
 - [Run comparison](docs/history-comparison.md) describes current comparison behavior. [History recording](docs/history-recording.md) defines the saved data and recording rules.
 - [README](README.md) covers setup and everyday use. [Workshop descriptions](workshop/descriptions/) cover public features, limitations and announced plans.
-- [Release notes](docs/releases/) summarize changes by version. Follow the [release workflow](docs/releasing.md) for translations and Workshop notes.
+- [Release notes](docs/releases/) summarize changes by version.
 
-## Design
+## Gameplay design
 
-- Read [DESIGN.md](design/DESIGN.md) (goals, scope, global rules, affected policies) first; keep UI out of `design/`. Judge tradeoffs by design goals and deviations against [preservation](design/DESIGN.md#goals-and-principles). Report policy conflicts; for ambiguities or surprising consequences of verified mechanics, show the smallest distinguishing example and ask before editing.
+- Read the [goals and principles](design/DESIGN.md#goals-and-principles), scope, global rules and affected policies first. Keep UI out of `design/`. Assess tradeoffs against goals and deviations against preservation. Report policy conflicts. For ambiguities or surprising consequences of verified mechanics, show the smallest distinguishing example and ask before editing.
 - Ground mechanics claims in code/references and check [mechanics clarifications](.agents/MECHANICS_CLARIFICATIONS.md).
-- Follow [Document hierarchy](design/DESIGN.md#document-hierarchy). Define common behavior once and state exceptions explicitly. Put requirements in policies (intent/scope first, baseline last, rationale beside rules) and explanations in notes.
-- Omit requirements implied by defaults, inherited policies or earlier rules. When trimming, ask what removing each sentence in the section would change or leave unclear.
+- Follow [Document hierarchy](design/DESIGN.md#document-hierarchy). Put requirements in policies (intent/scope first, baseline last, rationale beside rules) and explanations in notes.
+- Define shared behavior once, state exceptions and omit what defaults, inherited policies or earlier rules imply. When trimming, ask what removing each sentence would change or leave unclear.
 - Use brief gameplay wording (no untracked-file refs), established terms (define new names before use), edge cases/exceptional sources, and `purpose` before `sharing scope` in address expressions.
 
 ## Implementation
