@@ -13,9 +13,9 @@ internal static class ForeseerBridge
 {
     public static void Initialize() => ModBridge.WhenLoaded("RandomForeseer", Install);
 
-    private static Func<AbstractModel, IReadOnlyList<Creature>, Creature?>? CreateTargets(CombatState combat) =>
+    private static (Func<AbstractModel, IReadOnlyList<Creature>, Creature?> PickTarget, Func<int, ModelId> OrbAt)? CreateCombat(CombatState combat) =>
         RunScope.Bypasses(combat.RunState) || CharacterCompatibility.IsModdedRun
-            ? null : new EnemyTargetPreview(combat).Pick;
+            ? null : (new EnemyTargetPreview(combat).Pick, CombatOrbs.Preview(combat));
 
     private static (Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> Restock,
         Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform)? CreatePotions(IRunState run)
@@ -32,7 +32,9 @@ internal static class ForeseerBridge
             // The release and both API prototypes report 0.20.1.
             if (!mod.assemblies.Any(a => a.GetType("RandomForeseer.Api.PredictionApi") is { } api &&
                 api.GetMethod("RegisterCombatProvider") != null && api.GetMethod("RegisterRunProvider") != null &&
-                a.GetType("RandomForeseer.Api.RunDecisionProvider")?.GetMethod("PickUniformPotion") != null))
+                a.GetType("RandomForeseer.Api.RunDecisionProvider")?.GetMethod("PickUniformPotion") != null &&
+                a.GetType("RandomForeseer.Api.CombatDecisionProvider") is { } combat &&
+                combat.GetMethod("PickOrb") != null && combat.GetMethod("OnRandomOrbChanneled") != null))
                 return;
 
             var assembly = typeof(ForeseerBridge).Assembly;
@@ -40,9 +42,9 @@ internal static class ForeseerBridge
             var adapter = AssemblyLoadContext.GetLoadContext(assembly)!.LoadFromStream(stream);
             void Register(string type, Delegate factory) =>
                 adapter.GetType("Seedline.Foreseer." + type, throwOnError: true)!.GetMethod("Register")!.Invoke(null, [factory]);
-            Register("Targets", CreateTargets);
+            Register("CombatProvider", CreateCombat);
             Register("Potions", CreatePotions);
-            Log.Info("Seedline: enabled Random Foreseer enemy targeting, event potions and Courier potion restocks.");
+            Log.Info("Seedline: enabled Random Foreseer combat and potion providers.");
         }
         catch (Exception error)
         {

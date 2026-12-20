@@ -45,9 +45,12 @@ To update the [event workbook](StS2_Events.xlsx), run `scripts/build-events.mjs`
 
 ### Random Foreseer API pilot
 
-Passing `ForeseerDir` embeds the [combat](../src/Seedline.Foreseer/Targets.cs) and [potion](../src/Seedline.Foreseer/Potions.cs) providers in Seedline.dll. Ordinary builds omit them. The adapter loads after both mods initialize and only if RF has the required APIs. RF controls visibility and handles bypassed runs.
+Passing `ForeseerDir` embeds the [combat](../src/Seedline.Foreseer/CombatProvider.cs) and [potion](../src/Seedline.Foreseer/Potions.cs) providers in Seedline.dll. Ordinary builds omit them. The adapter loads after both mods initialize and only if RF has the required APIs. RF controls visibility and handles bypassed runs.
 
-The targeting provider handles all 15 random enemy targeting paths RF sends to providers on this revision. It snapshots [four targeting sequences](../design/DESIGN.md#random-enemy-targets) and matches candidates by combat ID. A choice between enemies with an unknown ID returns `Unsupported`. Allies and modded characters retain RF targeting. Countdown is tested on the Seedline side only. RF does not simulate its trigger. A correct target does not guarantee an earlier random decision was correct, such as which attack Beat Down selected.
+The combat provider snapshots Seedline's sequences for one prediction. Modded characters retain RF combat predictions.
+
+- `PickTarget` handles all 15 [random enemy targeting](../design/DESIGN.md#random-enemy-targets) paths RF models. Allies retain RF targeting. Unknown combat IDs in a choice between enemies return `Unsupported`. RF does not simulate Countdown or adapt earlier decisions such as Beat Down's attack selection.
+- `PickOrb` previews the next [random orb](../design/DESIGN.md#random-orb-types) for Chaos, The Magician and Trash to Treasure. Only `OnRandomOrbChanneled` advances the shared sequence. Fixed and failed channels consume nothing.
 
 Potion forecasts use private copies of [gameplay sequences](../design/DESIGN.md#generation), including for modded characters. Other potion predictions and card and relic restocks remain with RF.
 
@@ -75,7 +78,7 @@ The baseline removes both registered factories and logs unadapted forecasts. The
 
 Shop checks reload between purchases and force a backend retry after a successful draw. The retry must reproduce the potion and price with a fresh provider. `Unsupported` must omit the offer without retrying.
 
-The Simplified Chinese UI run checks native hover tips at the shop and Wellspring, reloads and buys a potion, and compares damage indicators with actual hits. Screenshots appear beside `result.json`.
+The Simplified Chinese UI run checks native hover tips at the shop and Wellspring, reloads and buys a potion, and compares predicted hits and orbs with actual play. Screenshots appear beside `result.json`.
 
 For [Workshop loading](https://github.com/hotwords123/StS2.RandomForeseer/blob/913b6d1d7149f2874929cc60e75eae0dd8c909f5/docs/workshop-variant-distribution.md#workshop-package-structure), rerun the provider checks in both orders with `-ForeseerWorkshopDir` pointing to the bundle root. Use the dispatcher built from the same revision and put the prototype DLL and PCK in `lib/0.20.1/`. Keep `ForeseerDir` pointed at the matching standalone package for compilation.
 

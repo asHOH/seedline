@@ -16,13 +16,25 @@ internal static class CombatOrbs
     private static readonly ConditionalWeakTable<OrbModel, CombatStateScope> pending = new();
     private static readonly string[] orbIds = ["LIGHTNING_ORB", "FROST_ORB", "DARK_ORB", "PLASMA_ORB", "GLASS_ORB"];
 
+    private static ModelId OrbAt(string seed, RandomAddress address, long index) =>
+        new("ORB", orbIds[AddressRandom.IntInclusive(seed, address.At(index), 0, orbIds.Length - 1)]);
+
+    internal static Func<int, ModelId> Preview(CombatState combat)
+    {
+        var scope = CombatStateScope.Require(combat);
+        var seed = scope.Seed;
+        var address = scope.For("orb type");
+        var start = scope.Random.Position(address);
+        return channeled => OrbAt(seed, address, start + channeled);
+    }
+
     private static OrbModel Choose(Rng rng)
     {
         if (RunScope.IsBypassed || CharacterCompatibility.IsModdedRun) return OrbModel.GetRandomOrb(rng);
         var scope = CombatStateScope.Require(CombatManager.Instance.DebugOnlyGetState()!);
         var address = scope.For("orb type");
         var before = scope.Random.Position(address);
-        var orb = ModelDb.GetById<OrbModel>(new("ORB", orbIds[AddressRandom.IntInclusive(scope.Seed, address.At(before), 0, orbIds.Length - 1)]));
+        var orb = ModelDb.GetById<OrbModel>(OrbAt(scope.Seed, address, before));
         DecisionTrace.Record("orb-type", () => new { address = address.Key, before, after = before, preview = true, identity = orb.Id.Entry });
         return orb;
     }

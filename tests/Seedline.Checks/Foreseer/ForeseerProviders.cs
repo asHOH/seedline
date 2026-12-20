@@ -23,6 +23,8 @@ internal static class ForeseerProviders
     internal static List<Hit> Hits { get; } = [];
     internal static List<Offer> Offers { get; } = [];
     internal static List<PotionModel> EventPotions { get; } = [];
+    internal static List<(string Source, ModelId Id)> OrbPicks { get; } = [];
+    internal static List<ModelId> Channels { get; } = [];
 
     private static List<Func<CombatState, CombatDecisionProvider?>> Factories =>
         (List<Func<CombatState, CombatDecisionProvider?>>)AccessTools.Field(typeof(PredictionApi), "CombatFactories").GetValue(null)!;
@@ -39,7 +41,7 @@ internal static class ForeseerProviders
             runs.Clear();
             return;
         }
-        factories[0] = combat => Installed(combat) is { } provider ? new RecordingTargets(++Attempts, provider) : null;
+        factories[0] = combat => Installed(combat) is { } provider ? new RecordingCombat(++Attempts, provider) : null;
         runs[0] = run => InstalledRun(run) is { } provider ? new RecordingPotions(++Attempts, provider) : null;
         Enabled = true;
     }
@@ -79,7 +81,7 @@ internal static class ForeseerProviders
         }
     }
 
-    private sealed class RecordingTargets(int attempt, CombatDecisionProvider provider) : CombatDecisionProvider
+    private sealed class RecordingCombat(int attempt, CombatDecisionProvider provider) : CombatDecisionProvider
     {
         public override Decision<Creature> PickTarget(RandomTargetContext context)
         {
@@ -88,6 +90,19 @@ internal static class ForeseerProviders
             if (result.Kind == DecisionKind.Handled)
                 Hits.Add(new(attempt, context.Source.Id.Entry, context.Candidates.Count, result.Value.CombatId));
             return result;
+        }
+
+        public override Decision<OrbModel> PickOrb(RandomOrbContext context)
+        {
+            var result = provider.PickOrb(context);
+            if (result.Kind == DecisionKind.Handled) OrbPicks.Add((context.Source.Id.Entry, result.Value.Id));
+            return result;
+        }
+
+        public override void OnRandomOrbChanneled(RandomOrbContext context, OrbModel orb)
+        {
+            Channels.Add(orb.Id);
+            provider.OnRandomOrbChanneled(context, orb);
         }
     }
 

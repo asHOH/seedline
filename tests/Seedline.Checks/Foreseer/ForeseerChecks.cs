@@ -81,6 +81,7 @@ public static partial class Checks
             await ForeseerAttack("FORESEER", 1, continuation: true);
             await ForeseerAttack("FORESEER2", 2, continuation: true, juggernaut: true);
             await CheckForeseerTargetSources();
+            await CheckForeseerOrbs();
             CheckForeseerModdedCharacter();
         }
     }

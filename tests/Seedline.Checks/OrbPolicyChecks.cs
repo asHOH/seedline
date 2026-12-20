@@ -43,6 +43,7 @@ public static partial class Checks
                 {
                     var history = CombatManager.Instance.History.Entries.Count();
                     var previous = queue.Orbs.ToList();
+                    var preview = CombatOrbs.Preview(combat);
                     await action();
                     var channeled = CombatManager.Instance.History.Entries.Skip(history).OfType<OrbChanneledEntry>().Select(e => e.Orb).ToArray();
                     var expected = Enumerable.Range(ordinal, count).Select(i =>
@@ -53,7 +54,8 @@ public static partial class Checks
                         if (previous.Count >= queue.Capacity) previous.RemoveAt(0);
                         previous.Add(orb);
                     }
-                    Assert(channeled.Select(o => o.Id).SequenceEqual(expected) && scope.Random.Position(address) == ordinal &&
+                    Assert(Enumerable.Range(0, count).Select(preview).SequenceEqual(expected) &&
+                        channeled.Select(o => o.Id).SequenceEqual(expected) && scope.Random.Position(address) == ordinal &&
                         queue.Orbs.SequenceEqual(previous),
                         $"{character.Id.Entry}, battle {battle + 1}: {source} preserves exact successful orb identities, queue order and consumption");
                 }

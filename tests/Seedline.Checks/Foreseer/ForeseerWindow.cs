@@ -194,5 +194,22 @@ public static partial class Checks
             $"damage indicators match actual HP loss {string.Join(",", hp.Select(p => p.Value - p.Key.CurrentHp))}");
         await Wait(1);
         await Capture("played");
+
+        var chaos = combat.CreateCard<Chaos>(player);
+        await CardPileCmd.AddGeneratedCardToCombat(chaos, PileType.Hand, player);
+        var channel = NPlayerHand.Instance!.GetCardHolder(chaos)!;
+        await Wait(1);
+        CheckDisabledFocus(channel, "CombatOrbGenerationPredictionEnabled");
+        state = ForeseerState(run, combat);
+        count = Channels.Count;
+        channel.EmitSignal(Control.SignalName.FocusEntered);
+        await Capture("chaos");
+        Assert(Channels.Count > count && TipTitles().Contains(ModelDb.GetById<OrbModel>(Channels[^1]).Title.GetFormattedText()) &&
+            state.SequenceEqual(ForeseerState(run, combat)), "Chaos shows the next orb without advancing live state");
+        channel.EmitSignal(Control.SignalName.FocusExited);
+        var predicted = Channels[^1];
+        RunManager.Instance.ActionQueueSynchronizer.RequestEnqueue(new PlayCardAction(chaos, null));
+        await Until(() => player.PlayerCombatState!.OrbQueue.Orbs.Any(o => o.Id == predicted),
+            "Ironclad gains a slot and channels the predicted orb");
     }
 }

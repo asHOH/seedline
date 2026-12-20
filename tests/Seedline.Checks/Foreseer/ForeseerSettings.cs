@@ -81,7 +81,7 @@ public static partial class Checks
             ForeseerTips(entry).Count == 2 && Attempts == attempts,
             "an opted-out run without a Seedline checkpoint leaves RF in charge");
         Assert(Installed(new CombatState(ModelDb.Encounter<SlimesWeak>().ToMutable(), run)) == null,
-            "opted-out combat skips the targeting provider before reading any combat state");
+            "opted-out combat skips the provider before reading any combat state");
         RunManager.Instance.CleanUp();
     }
 
@@ -94,8 +94,8 @@ public static partial class Checks
         RunManager.Instance.SetUpNewSingleplayer(run, true);
         Assert(!RunScope.IsBypassed && CharacterCompatibility.IsModdedRun &&
             Installed(new CombatState(ModelDb.Encounter<SlimesWeak>().ToMutable(), run)) == null,
-            "a modded character leaves enemy targeting to RF");
-        Assert(InstalledRun(run) != null, "Seedline still manages Courier potions for modded characters");
+            "a modded character leaves enemy targeting and random orbs to RF");
+        Assert(InstalledRun(run) != null, "Seedline still manages Courier and event potions for modded characters");
         RunManager.Instance.CleanUp();
     }
 
