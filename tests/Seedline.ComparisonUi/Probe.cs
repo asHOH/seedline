@@ -2520,9 +2520,9 @@ public static partial class Probe
         Check(pages.Where(id => id != "Cards").All(id => Page(id).FindChild("DecisionCardFrame", true, false) == null),
             "only card offers use selection frames, never inline cards in room or reward rows");
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 22, 39]) &&
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([26, 22, 36]) &&
                 PageRows("Cards").All(r => r.Size.X / list.Size.X is > .47f and < .5f),
-                "the three tabs show 87 groups once, with card offers taking one of two equal columns");
+                "the three tabs show 84 groups once, with card offers taking one of two equal columns");
         var sectionIcons = Descendants(Page("Rooms")).OfType<TextureRect>().Where(t => t.Name == "DecisionSectionIcon").ToArray();
         Check(sectionIcons.All(t => t.Texture != null && t.GetParent().GetChild(0) is Label title &&
                 title.Text == t.AccessibilityName && t.GlobalPosition.X > title.GetGlobalRect().End.X) &&
@@ -2977,8 +2977,15 @@ public static partial class Probe
                 var gold = " " + NoticeText.Comparison("Gold");
                 Check(!PageRows("Rooms").SelectMany(Values).Any(text => text.EndsWith(gold, StringComparison.Ordinal)),
                     "the extra fights and chest do not repeat collected gold in Other rewards");
+                var mirrorName = SaveUtil.EventOrDeprecated(new("EVENT", "REFLECTIONS")).Title.GetFormattedText();
+                var vice = SaveUtil.RelicOrDeprecated(new("RELIC", "OBSIDIAN_VICE")).Title.GetFormattedText();
+                var museum = extras.Single(r => Values(r).Contains(vice));
+                Check(Values(museum).Count(v => v == vice) == 1 &&
+                    Values(museum).Contains(SaveUtil.CardOrDeprecated(new("CARD", "INJURY")).Title),
+                    "the museum shows the selected relic once with its Injury");
                 Check(Descendants(reflections).OfType<Label>().Count(l => l.Name == "DecisionCardName") == 6 &&
-                    Values(reflections).Contains("↓"), "Reflections keeps its six card changes in Other rewards");
+                    Values(reflections).Contains("↓") && Values(reflections).Any(v => v.StartsWith(mirrorName, StringComparison.Ordinal)),
+                    "Reflections keeps its six card changes with the event choice");
                 list.ScrollVertical += Mathf.RoundToInt(reflections.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
                 await Screenshot("decisions-extra-rewards");
                 var moltenFist = SaveUtil.CardOrDeprecated(new("CARD", "MOLTEN_FIST")).Title;
@@ -3201,7 +3208,7 @@ public static partial class Probe
         Filter();
         await Screenshot("decisions-filtered");
         if (scenario == "decisions")
-            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 18, 22]) &&
+            Check(pages.Select(id => PageRows(id).Length).SequenceEqual([12, 18, 19]) &&
                 !Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
                 "filtering keeps all differences and hides the empty Ancients section");
         Check(On() && ((Button)At("DecisionFilter")).ButtonPressed && pages.All(id => Page(id).ScrollVertical == 0) &&

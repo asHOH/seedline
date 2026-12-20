@@ -182,6 +182,16 @@ internal sealed partial class DecisionComparison
             }
 
             var gains = new List<Value>();
+            var outcomes = new List<Value>();
+            var events = visit.Type == "event" ? Events(visit).ToArray() : [];
+            // Only a resolved, independent prompt can own a direct event grant.
+            // Keep multi-step visits, combat rewards and other producers separate.
+            var eventChoice = events is [{ Section: Section.Events, Forced: false, Unknown: false, Picks.Length: > 0 } prompt] &&
+                visit.Rooms.Count == 1 ? prompt : null;
+            // Overcome ends Slippery Bridge, even after several Hold On prompts.
+            if (visit.Source == "EVENT.SLIPPERY_BRIDGE" && events.LastOrDefault() is
+                { Forced: false, Picks: [{ Id: "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" }] } bridge)
+                eventChoice = bridge;
             var potionGrants = new List<Value>();
             if (visit.HopperRoom >= 0 && Recovery(run, visit) is { } recovery) yield return recovery;
             foreach (var offer in visit.Offers)
@@ -189,6 +199,7 @@ internal sealed partial class DecisionComparison
                 var kind = (string?)offer["kind"];
                 if (kind is not ("reward" or "grant" or "transform") ||
                     offer["items"] is not JsonArray { Count: > 0 } items || RunComparisonOffer.IsReturnedCard(offer)) continue;
+                var results = eventChoice != null && (string?)offer["source"] == visit.Source ? outcomes : gains;
                 if (Draw(offer) is { } draw)
                 {
                     var item = items[0]!;
@@ -205,8 +216,8 @@ internal sealed partial class DecisionComparison
                     var section = (string?)item["type"] == "potion" ? Section.PotionRewards : Section.Rewards;
                     if (section == Section.Rewards && links.Item(item.AsObject()) == null)
                     {
-                        if (kind == "transform") gains.Add(Transformation(item));
-                        else gains.Add(result);
+                        if (kind == "transform") results.Add(Transformation(item));
+                        else results.Add(result);
                         continue;
                     }
                     // The runs can reach the same floor count with different numbers of fights.
@@ -224,14 +235,14 @@ internal sealed partial class DecisionComparison
                         // A transformation target belongs to its source, even when a direct grant
                         // consumed the corresponding result in the other run.
                         var target = Item(item["original"]!);
-                        gains.Add(new($"transform/{target.Key}/{draw}", target.Caption, Faces: target.Faces,
+                        results.Add(new($"transform/{target.Key}/{draw}", target.Caption, Faces: target.Faces,
                             Prefix: $"{name("Transform")} ·", Suffix: target.Suffix));
                     }
                     continue;
                 }
                 if (kind == "transform")
                 {
-                    gains.Add(Transformation(items[0]!));
+                    results.Add(Transformation(items[0]!));
                     continue;
                 }
                 var type = (string?)items[0]!["type"];
@@ -255,7 +266,7 @@ internal sealed partial class DecisionComparison
                 {
                     foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
                     {
-                        var target = (string?)items[i]!["type"] == "potion" ? potionGrants : gains;
+                        var target = (string?)items[i]!["type"] == "potion" ? potionGrants : results;
                         target.Add(Item(items[i]!["value"]!));
                     }
                 }
@@ -269,21 +280,44 @@ internal sealed partial class DecisionComparison
             }
             if (visit.Type == "event")
             {
+                // Native card changes have no source. Attribute only the operation of a known option.
+                var option = eventChoice?.Picks[0].Id;
+                var changes = option switch
+                {
+                    "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR" => "mirror",
+                    "AROMA_OF_CHAOS.pages.INITIAL.options.MAINTAIN_CONTROL" or "DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT"
+                        or "SAPPHIRE_SEED.pages.INITIAL.options.EAT" or "SPIRIT_GRAFTER.pages.INITIAL.options.REJECTION" => "upgraded_cards",
+                    "FIELD_OF_MAN_SIZED_HOLES.pages.INITIAL.options.RESIST" or "DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.DARK"
+                        or "LUMINOUS_CHOIR.pages.INITIAL.options.REACH_INTO_THE_FLESH"
+                        or "WELLSPRING.pages.INITIAL.options.BATHE" => "cards_removed",
+                    "GRAVE_OF_THE_FORGOTTEN.pages.INITIAL.options.CONFRONT" or "SAPPHIRE_SEED.pages.INITIAL.options.PLANT"
+                        or "SPIRALING_WHIRLPOOL.pages.INITIAL.options.OBSERVE" or "SYMBIOTE.pages.INITIAL.options.APPROACH"
+                        or "WOOD_CARVINGS.pages.INITIAL.options.SNAKE" or "STONE_OF_ALL_TIME.pages.INITIAL.options.PUSH"
+                        or "WATERLOGGED_SCRIPTORIUM.pages.INITIAL.options.PRICKLY_SPONGE"
+                        or "WATERLOGGED_SCRIPTORIUM.pages.INITIAL.options.TENTACLE_QUILL" => "cards_enchanted",
+                    _ => null
+                };
                 if (visit.Source != "EVENT.FIELD_OF_MAN_SIZED_HOLES")
                     foreach (var change in visit.Stats["cards_enchanted"] as JsonArray ?? [])
-                        gains.Add(Item(change!["card"]!));
+                        (changes == "cards_enchanted" ? outcomes : gains).Add(Item(change!["card"]!));
                 foreach (var op in new[] { "upgraded_cards", "downgraded_cards" })
                     foreach (var card in visit.Stats[op] as JsonArray ?? [])
                     {
                         var target = Label((string)card!);
-                        gains.Add(new(op + card, target.Text, Faces: target.Faces, Prefix: op == "upgraded_cards" ? "↑" : "↓"));
+                        (changes == op || changes == "mirror" ? outcomes : gains).Add(
+                            new(op + card, target.Text, Faces: target.Faces, Prefix: op == "upgraded_cards" ? "↑" : "↓"));
                     }
                 foreach (var card in visit.Stats["cards_removed"] as JsonArray ?? [])
                     if (card is JsonObject value)
                     {
                         var removed = Item(value);
-                        gains.Add(new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces, Prefix: "−", Suffix: removed.Suffix));
+                        var chosenRemoval = option == "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" &&
+                            eventChoice!.Picks[0].Parts?.Any(p => (string?)p.Item?["id"] == removed.Id) == true;
+                        (changes == "cards_removed" || chosenRemoval ? outcomes : gains).Add(
+                            new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces, Prefix: "−", Suffix: removed.Suffix));
                     }
+                foreach (var row in events)
+                    yield return row == eventChoice && outcomes.Count > 0 ? row with { Results = outcomes.ToArray() } : row;
             }
             yield return new(Section.PotionRewards, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
                 Subject: name("Gained"));

@@ -661,6 +661,7 @@ internal sealed partial class RunComparisonScreen
                 }
             }
             text.AddChild(detail.Parts == null ? Item(value) : Inline(detail.Parts));
+            if (detail.Outcomes != null) text.AddChild(Inline(detail.Outcomes));
             if (detail.OptionParts != null) text.AddChild(Inline(detail.OptionParts, true));
             else if (detail.Options != null)
             {

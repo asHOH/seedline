@@ -120,8 +120,11 @@ public class DecisionComparisonTests
             LeftFloor: 7, RightFloor: 10, Left: "RELIC.BOOK_OF_FIVE_RINGS"
         });
         Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 19 && r.Difference != Difference.Match);
-        Assert.Contains(rows, r => r.Section == Section.Rewards && r.LeftFloor == 39 && r.Difference == Difference.Result);
-        Assert.DoesNotContain(rows, r => r.Section == Section.Events && r.LeftFloor == 39 && r.Difference != Difference.Match);
+        var mirrors = Assert.Single(rows, r => r.Section == Section.Events && r.LeftFloor == 39);
+        Assert.Equal(Difference.Result, mirrors.Difference);
+        Assert.Equal(mirrors.Left, mirrors.Right);
+        Assert.NotNull(mirrors.LeftDetail.Outcomes);
+        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 39);
         var fires = rows.Where(r => r.Section == Section.Campfires && (r.LeftFloor ?? r.RightFloor) <= 16).ToArray();
         Assert.Equal(4, fires.Count(r => r.Difference != Difference.Match));
         Assert.Single(fires, r => r.Difference == Difference.Match);
@@ -160,6 +163,29 @@ public class DecisionComparisonTests
         var stock = offers.Last(o => (string?)o["kind"] == "shop")["items"]![0]!;
         stock["initial_price"] = (int)stock["initial_price"]! + 1;
         Assert.Contains(Shops(), r => r.Difference == Difference.Offer);
+    }
+
+    [Fact]
+    public void OvercomeShowsOneRemovedCardWithItsRecordedUpgrade()
+    {
+        var run = Fire(6, "HEAL");
+        var other = run.DeepClone().AsObject();
+        var point = run["map_point_history"]![0]![0]!;
+        point["rooms"]![0] = JsonNode.Parse("""{"room_type":"event","model_id":"EVENT.SLIPPERY_BRIDGE"}""");
+        point["player_stats"]![0]!["cards_removed"] = JsonNode.Parse("""[{"id":"CARD.ANGER","current_upgrade_level":1}]""");
+        run["seedline_comparison"]!["event_menus"] = JsonNode.Parse("""
+            [{"at":[0,0,0],"options":[["SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME","CARD.ANGER"],
+             "SLIPPERY_BRIDGE.pages.INITIAL.options.HOLD_ON_0"],"chosen":0}]
+            """);
+        var row = Assert.Single(Differences(run, other));
+        Assert.Null(row.LeftDetail.Outcomes);
+        var part = Assert.Single(row.LeftDetail.Parts!, p => p.Item != null);
+        Assert.Equal("− CARD.ANGER+", part.Text);
+        Assert.Equal(1, (int?)part.Item!["current_upgrade_level"]);
+        var match = Assert.Single(Compare(run, run.DeepClone().AsObject()), r => r.Section == Section.Events);
+        Assert.Equal(Difference.Match, match.Difference);
+        Assert.Null(match.LeftDetail.Outcomes);
+        Assert.Equal(part.Text, Assert.Single(match.LeftDetail.Parts!, p => p.Item != null).Text);
     }
 
     [Fact]
@@ -684,19 +710,54 @@ public class DecisionComparisonTests
     }
 
     [Fact]
-    public void UnmatchedRewardsKeepEventResultsButOmitCollectedFightAndChestGold()
+    public void EventConsequencesStayWithTheChoiceAndDoNotRepeatTheSelectedRelic()
+    {
+        var runs = Runs("routes");
+        foreach (var reverse in new[] { false, true })
+        {
+            var rows = reverse ? Compare(runs[1], runs[0]) : Compare(runs[0], runs[1]);
+            Detail Choice(int floor, bool older)
+            {
+                var left = older != reverse;
+                var row = Assert.Single(rows, r => r.Section is Section.Events or Section.Rewards &&
+                    (left ? r.LeftFloor : r.RightFloor) == floor);
+                Assert.True(row is { Section: Section.Events, Difference: Difference.Extra });
+                return left ? row.LeftDetail : row.RightDetail;
+            }
+            var museum = Choice(30, true);
+            Assert.Single(museum.Parts!, p => (string?)p.Item?["id"] == "RELIC.OBSIDIAN_VICE");
+            Assert.Equal("CARD.INJURY", (string?)Assert.Single(museum.Outcomes!).Item!["id"]);
+            var mirrors = Choice(39, false);
+            Assert.Contains(mirrors.Outcomes!, p => p.Text == "↑ CARD.MOLTEN_FIST");
+            Assert.Contains(mirrors.Outcomes!, p => p.Text == "↓ CARD.AGGRESSION");
+            Assert.Equal(6, mirrors.Outcomes!.Count(p => p.Item != null));
+            Assert.Equal("RELIC.FORGOTTEN_SOUL", (string?)Assert.Single(Choice(42, false).Outcomes!).Item!["id"]);
+        }
+    }
+
+    [Fact]
+    public void EventGroupingNeedsAConfirmedChoiceAndDoesNotAbsorbOtherSources()
+    {
+        var runs = Runs("routes");
+        var records = runs[0]["seedline_comparison"]!;
+        var injury = records["offers"]!.AsArray().Single(o => (string?)o!["source"] == "EVENT.MUSEUM_OF_TORTURE" &&
+            (string?)o["items"]![0]!["type"] == "card")!;
+        injury["source"] = "RELIC.OTHER";
+        Assert.Contains(Differences(runs[0], runs[1]), r => r is { Section: Section.Rewards, LeftFloor: 30, Left: "CARD.INJURY" });
+        injury["source"] = "EVENT.MUSEUM_OF_TORTURE";
+        records["event_menus"]!.AsArray().Single(m => (string?)m!["history_key"] ==
+            "MUSEUM_OF_TORTURE.pages.DISPLAY.options.TAKE.title")!.AsObject().Remove("chosen");
+        Assert.Contains(Differences(runs[0], runs[1]), r => r is { Section: Section.Rewards, LeftFloor: 30 } &&
+            r.Left.Contains("RELIC.OBSIDIAN_VICE") && r.Left.Contains("CARD.INJURY"));
+    }
+
+    [Fact]
+    public void UnmatchedRewardsOmitCollectedFightAndChestGold()
     {
         var runs = Runs("routes");
         var rows = Compare(runs[0], runs[1]).Where(r => r.Section == Section.Rewards).ToArray();
         Assert.DoesNotContain(rows, r => r.Left.Contains(" Gold") || r.Right.Contains(" Gold"));
         var rewards = rows.Where(r => r.Difference == Difference.Extra).ToArray();
-        Assert.Contains(rewards, r => r is { LeftFloor: 30, RightFloor: null } &&
-            r.Left.Contains("RELIC.OBSIDIAN_VICE") && r.Left.Contains("CARD.INJURY"));
-        Assert.Contains(rewards, r => r is { RightFloor: 42, LeftFloor: null, Right: "RELIC.FORGOTTEN_SOUL" });
-        var mirrors = Assert.Single(rewards, r => r.RightFloor == 39);
-        Assert.Contains("↑ CARD.MOLTEN_FIST", mirrors.Right);
-        Assert.Contains("↓ CARD.AGGRESSION", mirrors.Right);
-        Assert.Equal(6, mirrors.RightDetail.Parts!.Count(p => p.Item != null));
         Assert.DoesNotContain(rewards, r => r.Left == "None" || r.Right == "None");
         var chest = runs[1]["seedline_comparison"]!["offers"]!.AsArray().Last(o =>
             (string?)o!["kind"] == "grant" && (string?)o["items"]![0]!["type"] == "gold")!;

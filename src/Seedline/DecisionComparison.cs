@@ -20,7 +20,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     internal sealed record PotionAction(string Verb, string Text, Part[]? Parts = null, Part[]? Replaced = null, bool Early = false);
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null);
     internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null,
-        PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null);
+        PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null, Part[]? Outcomes = null);
     internal sealed record DropShift(bool LeftEarly, Line[] Following);
     internal sealed record Line(Section Section, Difference Difference, int? LeftFloor, string Left, int? RightFloor, string Right,
         Detail LeftDetail = default, Detail RightDetail = default, DropShift? Shift = null);
@@ -220,7 +220,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         return parts.ToArray();
     }
 
-    private static Detail Details(Observation row, string text, Value[]? extraOptions = null, Value[]? order = null, Value[]? shown = null)
+    private static Detail Details(Observation row, string text, Value[]? extraOptions = null, Value[]? order = null,
+        Value[]? shown = null, Value[]? changedOutcomes = null)
     {
         if (IsPotion(row.Section))
         {
@@ -232,8 +233,26 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         {
             // Preserve item targets alongside the displayed actions, including only the changed
             // entries on a receipt or result row. Never parse the localized caption for names.
+            var parts = InlineParts(shown ?? row.Actions, shown == null ? row.Subject : null);
+            var outcomes = row.Section == Section.Events ? changedOutcomes ?? row.Results : null;
+            // Compare the full outcome first. If the option already names the item, use
+            // its recorded snapshot there, including the removal mark and saved upgrades.
+            if (parts != null && row.Section == Section.Events && row.Results is { Length: > 0 })
+            {
+                var remaining = outcomes!.ToList();
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    if ((string?)parts[i].Item?["id"] is not { } id) continue;
+                    var match = Array.Find(row.Results, v => v.Faces is [var face] && (string?)face["id"] == id &&
+                        (id.StartsWith("RELIC.", StringComparison.Ordinal) || v.Id.StartsWith("remove/", StringComparison.Ordinal)));
+                    if (match == null) continue;
+                    parts[i] = match.Inline;
+                    remaining.Remove(match);
+                }
+                outcomes = remaining.ToArray();
+            }
             return new(row.Room, extraOptions == null ? null : Join(extraOptions),
-                Parts: InlineParts(shown ?? row.Actions, shown == null ? row.Subject : null), OptionParts: InlineParts(extraOptions));
+                Parts: parts, OptionParts: InlineParts(extraOptions), Outcomes: InlineParts(outcomes));
         }
         var picks = row.Picks.ToList();
         var options = new List<CardOption>();
@@ -281,10 +300,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 
     private void ComparePair(List<Line> rows, Observation a, Observation b)
     {
+        Value[]? leftOutcomes = null, rightOutcomes = null;
         void Add(Difference kind, string left, string right, Value[]? leftOptions = null, Value[]? rightOptions = null,
             Value[]? showLeft = null, Value[]? showRight = null) =>
             rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right,
-                Details(a, left, leftOptions, shown: showLeft), Details(b, right, rightOptions, shown: showRight)));
+                Details(a, left, leftOptions, shown: showLeft, changedOutcomes: leftOutcomes),
+                Details(b, right, rightOptions, shown: showRight, changedOutcomes: rightOutcomes)));
         void Delta(Difference kind, Value[] left, Value[] right) =>
             Add(kind, left.Length == 0 ? "—" : Join(left), right.Length == 0 ? "—" : Join(right), showLeft: left, showRight: right);
         var (m, n) = Changes(a.Menu ?? [], b.Menu ?? []);
@@ -309,6 +330,13 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             return;
         }
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
+        // Keep the prompt with its consequences, including when only the outcome differs.
+        var changedOutcome = false;
+        if (a.Section == Section.Events && (a.Results != null || b.Results != null))
+        {
+            (leftOutcomes, rightOutcomes) = Changes(a.Results ?? [], b.Results ?? []);
+            changedOutcome = leftOutcomes.Length + rightOutcomes.Length > 0;
+        }
         // Missing stock or belt checkpoints alone aren't evidence of activity.
         if (a.Section == Section.PotionRewards && a.Actions.Length == 0 && b.Actions.Length == 0 &&
             (a.Address.StartsWith("shop/", StringComparison.Ordinal) || a.Address.StartsWith("capacity/", StringComparison.Ordinal))) return;
@@ -323,7 +351,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // Ignore identical automatic results and the empty activity records on every floor.
         if (m.Length + n.Length == 0 && x.Length + y.Length == 0 && a.HasChoice && b.HasChoice &&
             !a.Address.StartsWith("gold/", StringComparison.Ordinal))
-            Add(Difference.Match, Describe(a), Describe(b));
+            Add(changedOutcome ? Difference.Result : Difference.Match, Describe(a), Describe(b));
         if (m.Length + n.Length > 0 && a.Section == Section.Shops) Delta(Difference.Offer, m, n);
         else if (m.Length + n.Length > 0)
         {
@@ -348,6 +376,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             else Add(kind, Describe(a), Describe(b));
             if (a.Section == Section.Campfires || IsPotion(a.Section)) return;
         }
+        if (a.Section == Section.Events) return;
         var (u, v) = Changes(a.Results ?? [], b.Results ?? []);
         if (u.Length + v.Length > 0) Delta(Difference.Result, u, v);
     }
@@ -375,8 +404,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         {
             if (visit.Type == "rest_site")
                 foreach (var row in RestActions(visit, campfires[visit])) yield return row;
-            if (visit.Type == "event")
-                foreach (var row in Events(visit)) yield return row;
             if (visit.Type == "shop" || visit.Offers.Any(o => (string?)o["kind"] == "fake_merchant"))
                 yield return Shop(visit);
             foreach (var offer in visit.Offers)
