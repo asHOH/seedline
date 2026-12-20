@@ -98,7 +98,7 @@ Source policies combine local decisions with applicable global and shared rules 
 - **[Random state](#rng-derivation-and-addressing):** internal information tracking random processes across operations.
 - **Purpose** specifies what the randomness determines, such as selection, ordering or upgrading. **Sharing scope** specifies which operations share it.
 - **Roll:** sampling a random number, or the resulting number.
-- **Renewal:** replacement of a clock or Rare threshold with a fresh value.
+- **Renewal** replaces a [clock](#persistent-clocks) or [Rare threshold](#luck-and-rarity-offset) with a fresh value.
 - **Pool / sequence:** a pool defines candidate identities; a sequence is an ordered collection of entries, such as random values or item identities. Repeated values or identities are distinct entries.
 - **Filter:** conditions determining which candidates or entries are eligible.
 - **Draw:** retrieving an item or entry from a pool or sequence.
@@ -133,13 +133,13 @@ The mod aligns corresponding opportunities across same-seed runs through address
 
 - **Rooms and events:** correlate normal and Spoils Act 2 maps, align unforced `?` resolutions within each act and improve event agreement as eligible pools change.
 - **Selection:** selection keys and [persistent selection state](#persistent-clocks) retain alignment across choices. [Routing](#routing) makes clicks on equivalent copies select the same logical occurrence; eligibility histories and position-dependent effects still matter.
-- **Combat:** scope setup, enemy behavior and card randomness to each battle. Potion-generated cards and Oil costs use potion-effect ordinals across battles.
+- **Combat:** scope setup, enemy behavior and card randomness to each battle. Potion-generated cards and Snecko Oil costs use potion-effect ordinals across battles.
 
 #### Non-combat
 
 | Decision area | Policies |
 |---|---|
-| Rooms and events | [Spoils Map](#spoils-map); [unknown rooms](#unknown-room-resolution); [ordinary events](#ordinary-event-selection); [Lantern Key](#lantern-key); [Ancient offerings](#ancient-offerings). |
+| Rooms and events | [Spoils Map](#spoils-map); [unknown rooms](#unknown-room-resolution); [ordinary events](#ordinary-event-selection); [Lantern Key](#lantern-key); [event menus and branches](#event-menus-and-branches); [Ancient offerings](#ancient-offerings). |
 | Event selections and trades | [The Future of Potions](#the-future-of-potions-card-type-assignment); [Ranwid relic sacrifice](#ranwid-relic-sacrifice); [Relic Trader](#relic-trader); [Endless Conveyor](#endless-conveyor). |
 | Minigames | [Crystal Sphere](#crystal-sphere-minigame). |
 | Card and potion selection | [Wing Charm](#wing-charm); [persistent selection](#persistent-selection). |
@@ -442,7 +442,7 @@ Retain Thieving Hopper's stolen-card entry until recovery, then replace it with 
 
 Use [card keys](#card-keys) for:
 
-- Starting Basics, including Replay-promoted Strikes and Defends.
+- Starting Basics, including [replay-promoted Strikes and Defends](CARD_ORDER.md#1-category).
 - New reward cards, including supplementary cards and bundles.
 - Cards purchased from initial shop stock or Courier restocks.
 - [Transformations and direct additions](#permanent-transformations-and-direct-card-additions) with shared generation entries, allowing only unfiltered, rarity-only or transformation-filter-only generation.
@@ -481,7 +481,7 @@ Each potion type has its own run-wide effect ordinal:
 
 **Cauldron exception:** Each potion offered by Cauldron grants one exemption for its type. Each exemption prevents one advance of that type's effect ordinal. Unused exemptions expire at next-room entry.
 
-**Vanilla deviation — SL 4(↑):**  discarding, trading or skipping potions can reroll the next same-type potion's results. Preserving favorable randomness for later combats therefore requires picking up and keeping other same-type potions.
+**Vanilla deviation — SL 4(↑):** discarding, trading or skipping potions can reroll the next same-type potion's results. Preserving favorable randomness for later combats therefore requires picking up and keeping other same-type potions.
 
 ### Rarity and identity sequences
 
@@ -966,7 +966,6 @@ Baseline: [room restrictions and chance updates](#unknown-room-resolution-1).
 ### Ordinary-event selection
 
 **Scope:** ordinary events, excluding [Ancients](#ancient-offerings) and [Lantern Key's forced event](#lantern-key).
-
 
 **Conditions:** group event IDs by equivalent eligibility predicates, excluding act availability and [late eligibility checks](#event-eligibility), with one key per condition. Act availability determines participating IDs; evaluate late checks when selecting an ID.
 
@@ -1487,7 +1486,7 @@ Vanilla's [sequential placement](#crystal-sphere-minigame-1) can give the six ra
 
 #### Rat-sampling alternatives
 
-Alternatives to [non-Summon selection](#rat-sampling)
+Alternatives to [non-Summon selection](#rat-sampling).
 
 - **Percentile sampling** shifts retained moves' roll intervals when eligibility changes.
 - **Sequences per eligible move pair** lose cross-pair alignment without resolving selection-count differences.
