@@ -6,6 +6,6 @@
 
 **Borders** mark state. Distinguish hover and focus from selection. Keep the selected item’s outline, underline or native indicator visible when the pointer moves away. Never rely on color alone.
 
-**Layout** should stay stable as states change. Align related values. Keep previews clear of their triggers and the items being compared.
+**Layout** should stay stable as states change. Align related values. Omit redundant labels and icons. Keep previews clear of their triggers and the items being compared.
 
-**Icon buttons** need accessible names. Use only StS2’s native hover tips throughout the mod. Never use Godot text tooltips or custom tooltip popups.
+**Icons** retain their proportions. Match icon sizes by type within rows and columns. Give icon buttons accessible names. Use only StS2’s native hover tips. Never use Godot text tooltips or custom tooltip popups.
