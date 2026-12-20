@@ -62,7 +62,7 @@ public static partial class Checks
             before = ForeseerState(run);
             foreach (var entry in shop.PotionEntries)
             {
-                var text = ForeseerOffer(entry, "once", first: false);
+                var text = ForeseerOffer(entry);
                 Assert((Offers[^1].Id, Offers[^1].Price) == (potion.Id.Entry, price) &&
                     text.Contains($"[blue]{discounted}[/blue]", StringComparison.Ordinal),
                     "all three slots share the next Courier draw and apply both discounts once");
@@ -79,7 +79,7 @@ public static partial class Checks
                     purchase.Model == stocked && player.Gold == gold && before.SequenceEqual(ForeseerState(run)),
                     "a full belt blocks the purchase without consuming the forecast");
                 await PotionCmd.Discard(player.Potions.First());
-                ForeseerOffer(purchase, "once", first: false);
+                ForeseerOffer(purchase);
                 Assert((Offers[^1].Id, Offers[^1].Price) == (potion.Id.Entry, price), "freeing a slot preserves the forecast");
             }
             Assert(await purchase.OnTryPurchaseUnsynchronized(shop, ignoreCost: false) &&

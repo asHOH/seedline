@@ -115,10 +115,17 @@ public static partial class Checks
             foreach (var entry in shop.AllEntries.Where(e => e is not MerchantCardRemovalEntry))
                 entry.CalcCost();
             Assert(costs.SequenceEqual(shop.AllEntries.Select(e => e.Cost)), "recalculating prices preserves entry-addressed base prices and sale");
+            var candidates = PotionFactory.GetPotionOptions(player).ToArray();
+            var preview = new PotionRewards.CourierPreview(state);
+            var firstOffer = preview.Restock(candidates);
+            var secondOffer = preview.Restock(candidates);
             AccessTools.Method(typeof(MerchantPotionEntry), "RestockAfterPurchase").Invoke(shop.PotionEntries[0], [shop]);
             var restocked = shop.PotionEntries[0].Model!;
+            Assert(firstOffer == (restocked.CanonicalInstance, shop.PotionEntries[0].Cost) &&
+                secondOffer == new PotionRewards.CourierPreview(state).Restock(candidates),
+                "private Courier draws match the first restock and a fresh preview after it");
             var firstCourier = RandomAddress.For("potion identity", "Courier", restocked.Rarity.ToString()).At(0);
-            var courierPool = PotionFactory.GetPotionOptions(player).Where(p => p.Rarity == restocked.Rarity).OrderBy(p => p.Id.Entry, StringComparer.Ordinal).ToArray();
+            var courierPool = candidates.Where(p => p.Rarity == restocked.Rarity).OrderBy(p => p.Id.Entry, StringComparer.Ordinal).ToArray();
             var expectedId = courierPool[AddressRandom.IntInclusive(state.Seed, firstCourier, 0, courierPool.Length - 1)].Id.Entry;
             Assert(restocked.Id.Entry == expectedId && RewardEntries.Find(restocked)?.Address == firstCourier.Key &&
                 state.Random.Position(RandomAddress.For("potion rarity", "Courier", "standard")) == 1 &&
@@ -129,6 +136,7 @@ public static partial class Checks
             Assert(slot.Model != null && RewardEntries.Find(slot.Model) != null &&
                 state.Random.Position(RandomAddress.For("potion rarity", "Courier", "standard")) == 2 &&
                 shopRng.Equals(player.PlayerRng.Shops.ToSerializable()), "a random merchant slot uses the Courier draw outside initial setup");
+            Assert(secondOffer == (slot.Model!.CanonicalInstance, slot.Cost), "the next live slot matches the second private draw and price");
             var snapshot = RunManager.Instance.ToSave(null);
             var bytes = RunCheckpoints.Encode(snapshot);
             var vanillaRewards = player.PlayerRng.Rewards.ToSerializable();

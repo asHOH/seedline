@@ -50,14 +50,14 @@ public static partial class Checks
             return;
         }
 
-        var control = await ForeseerShop("control");
-        foreach (var preview in new[] { "once", "twice", "brew" })
+        var control = await ForeseerShop(ShopPreview.Control);
+        foreach (var preview in new[] { ShopPreview.Once, ShopPreview.Twice, ShopPreview.Brew })
             Assert(await ForeseerShop(preview) == control, $"{preview} preserves both restocks, costs and next ordinary potion");
         if (Enabled)
         {
-            Assert(await ForeseerShop("responses") == control, "routing probes leave later gameplay unchanged");
-            Assert(await ForeseerShop("runtime") == control, "copyable encounter lists preserve both restocks and next potion");
-            Assert(await ForeseerShop("reload") == control, "restocks and next potion match after checkpoint reload");
+            Assert(await ForeseerShop(ShopPreview.Responses) == control, "routing probes leave later gameplay unchanged");
+            Assert(await ForeseerShop(ShopPreview.Runtime) == control, "copyable encounter lists preserve both restocks and next potion");
+            Assert(await ForeseerShop(ShopPreview.Reload) == control, "restocks and next potion match after checkpoint reload");
             await CheckForeseerRareRestocks();
             CheckForeseerShopOptOut();
         }
@@ -143,42 +143,70 @@ public static partial class Checks
         return stream.ToArray();
     }
 
-    private static string ForeseerOffer(MerchantPotionEntry entry, string preview, bool first)
+    private static string ForeseerOffer(MerchantPotionEntry entry)
+    {
+        var attempts = Attempts;
+        var offersBefore = Offers.Count;
+        var tips = ForeseerTips(entry);
+        Assert(tips is [HoverTip, HoverTip], "Courier produced a restock description and potion tip");
+        if (Enabled)
+            Assert(Attempts > attempts && Offers.Count > offersBefore && Offers[^1].Attempt == Attempts,
+                "new provider handled the offer");
+        return ((HoverTip)tips[0]).Description;
+    }
+
+    private static string CheckForeseerRetry(MerchantPotionEntry entry)
     {
         var offersBefore = Offers.Count;
-        IReadOnlyList<IHoverTip> Tips() => ForeseerTips(entry);
-        string Preview()
+        var description = ForeseerOffer(entry);
+        Assert(Offers[^1].Copied && Offers.Count == offersBefore + 1, "RF completed a copied-inventory prediction");
+        var retry = new Harmony("Seedline.Checks.ForeseerRetry");
+        retry.Patch(AccessTools.Method(ForeseerType("OutOfCombat.MerchantRestockPrediction"), "PredictPotionWithRuntime"),
+            postfix: new HarmonyMethod(typeof(Checks), nameof(RequestForeseerRetry)));
+        try
         {
-            var attempts = Attempts;
-            var tips = Tips();
-            Assert(tips is [HoverTip, HoverTip], "Courier produced a restock description and potion tip");
-            if (Enabled)
-                Assert(Attempts > attempts && Offers.Count > offersBefore && Offers[^1].Attempt == Attempts,
-                    "new provider handled the offer");
-            return ((HoverTip)tips[0]).Description;
+            var count = Offers.Count;
+            Assert(ForeseerOffer(entry) == description && Offers.Count == count + 2 && Offers[^2].Copied && !Offers[^1].Copied &&
+                Offers[^2].Attempt != Offers[^1].Attempt && Offers[^2].Id == Offers[^1].Id && Offers[^2].Price == Offers[^1].Price,
+                "retry after a draw starts a fresh provider and reproduces the same potion and price");
+            return description;
         }
-        if (Enabled && preview == "responses" && first)
-            CheckForeseerResponses(Tips);
-        var description = Preview();
-        Godot.GD.Print($"Courier preview: {description}");
-        if (preview == "runtime" && first)
+        finally { retry.UnpatchAll(retry.Id); }
+    }
+
+    private enum ShopPreview { Control, Once, Twice, Brew, Responses, Runtime, Reload }
+
+    private static string? PreviewForeseerShop(ShopPreview preview, MerchantPotionEntry entry, bool first)
+    {
+        switch (preview)
         {
-            Assert(Offers[^1].Copied && Offers.Count == offersBefore + 1, "RF completed a copied-inventory prediction");
-            var retry = new Harmony("Seedline.Checks.ForeseerRetry");
-            retry.Patch(AccessTools.Method(ForeseerType("OutOfCombat.MerchantRestockPrediction"), "PredictPotionWithRuntime"),
-                postfix: new HarmonyMethod(typeof(Checks), nameof(RequestForeseerRetry)));
-            try
-            {
-                var count = Offers.Count;
-                Assert(Preview() == description && Offers.Count == count + 2 && Offers[^2].Copied && !Offers[^1].Copied &&
-                    Offers[^2].Attempt != Offers[^1].Attempt && Offers[^2].Id == Offers[^1].Id && Offers[^2].Price == Offers[^1].Price,
-                    "retry after a draw starts a fresh provider and reproduces the same potion and price");
-            }
-            finally { retry.UnpatchAll(retry.Id); }
+            case ShopPreview.Control:
+                return null;
+            case ShopPreview.Brew:
+                if (!first) return null;
+                var brew = AccessTools.Method(ForeseerType("Common.PotionPrediction"), "GetHoverTips", [typeof(Player), typeof(PotionModel)]);
+                var tips = (IReadOnlyList<IHoverTip>)brew.Invoke(null, [entry.Player, ModelDb.Potion<EntropicBrew>()])!;
+                Assert(tips.Count > 0, "Entropic Brew produced a preview");
+                return null;
+            case ShopPreview.Responses:
+                if (first)
+                {
+                    CheckForeseerShopSwitches(entry);
+                    CheckForeseerResponses(() => ForeseerTips(entry));
+                }
+                return ForeseerOffer(entry);
+            case ShopPreview.Runtime:
+                return first ? CheckForeseerRetry(entry) : ForeseerOffer(entry);
+            case ShopPreview.Twice:
+                var description = ForeseerOffer(entry);
+                Assert(ForeseerOffer(entry) == description, "reopening the same offer gives the same forecast");
+                return description;
+            case ShopPreview.Once:
+            case ShopPreview.Reload:
+                return ForeseerOffer(entry);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(preview));
         }
-        if (preview == "twice")
-            Assert(Preview() == description, "reopening the same offer gives the same forecast");
-        return description;
     }
 
     private static MerchantInventory OpenForeseerShop(RunState run)
@@ -190,14 +218,14 @@ public static partial class Checks
         return sync.GetInventoryFor(run.Players[0]);
     }
 
-    private static async Task<string> ForeseerShop(string preview)
+    private static async Task<string> ForeseerShop(ShopPreview preview)
     {
         var run = StartGoldRun(seed: "FORESEER");
         var player = run.Players[0];
         player.Gold = 1000;
         player.AddRelicInternal(ModelDb.Relic<TheCourier>().ToMutable());
         var shop = OpenForeseerShop(run);
-        if (preview == "runtime")
+        if (preview == ShopPreview.Runtime)
         {
             // The normal fixture has a deferred iterator here. RF rejects it before consulting a provider.
             foreach (var act in run.Acts)
@@ -206,7 +234,7 @@ public static partial class Checks
         var restocks = new List<string>();
         for (var i = 0; i < 2; i++)
         {
-            if (preview == "reload" && i == 1)
+            if (preview == ShopPreview.Reload && i == 1)
             {
                 run = await ReloadForeseerRun(run);
                 player = run.Players[0];
@@ -220,16 +248,8 @@ public static partial class Checks
             var shops = player.PlayerRng.Shops.ToSerializable();
             var rewards = player.PlayerRng.Rewards.ToSerializable();
             var generation = player.PlayerRng.NonCombatGeneration.ToSerializable();
-            string? description = null;
-            if (preview == "brew" && i == 0)
-            {
-                var brew = AccessTools.Method(ForeseerType("Common.PotionPrediction"), "GetHoverTips", [typeof(Player), typeof(PotionModel)]);
-                var tips = (IReadOnlyList<IHoverTip>)brew.Invoke(null, [player, ModelDb.Potion<EntropicBrew>()])!;
-                Assert(tips.Count > 0, "Entropic Brew produced a preview");
-            }
-            if (preview == "responses" && i == 0) CheckForeseerShopSwitches(entry);
-            if (preview is "once" or "twice" or "runtime" or "responses" or "reload")
-                description = ForeseerOffer(entry, preview, i == 0);
+            var description = PreviewForeseerShop(preview, entry, i == 0);
+            if (description != null) Godot.GD.Print($"Courier preview: {description}");
             Assert(state.SequenceEqual(ForeseerState(run)) && stock.SequenceEqual(shop.PotionEntries.Select(p => (p.Model, p.Cost))) &&
                 held.SequenceEqual(player.Potions) && gold == player.Gold && shops.Equals(player.PlayerRng.Shops.ToSerializable()) &&
                 rewards.Equals(player.PlayerRng.Rewards.ToSerializable()) && generation.Equals(player.PlayerRng.NonCombatGeneration.ToSerializable()),

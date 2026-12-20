@@ -20,6 +20,7 @@ namespace Seedline;
 
 internal static class PotionRewards
 {
+    private const string Courier = "Courier";
     private readonly record struct PotionSupply(string Seed, RandomState Random, RewardState Rewards);
     private sealed record Pending(PotionSupply Preview, string Source, string? Origin);
     private static readonly ConditionalWeakTable<PotionModel, Pending> pending = new();
@@ -100,12 +101,12 @@ internal static class PotionRewards
 
     internal sealed class CourierPreview(CheckpointState state)
     {
-        private readonly PotionSupply supply = CopyStandardSupply(state, "Courier");
+        private readonly PotionSupply supply = CopyStandardSupply(state, Courier);
 
         internal (PotionModel Potion, int Price)? Restock(IReadOnlyList<PotionModel> candidates)
         {
             // RestockAfterPurchase passes an empty blacklist, so the candidates are the full pool.
-            if (DrawFrom(supply, "Courier", candidates, candidates, DrawMode.Forecast) is not { } draw) return null;
+            if (DrawFrom(supply, Courier, candidates, candidates, DrawMode.Forecast) is not { } draw) return null;
             return (draw.Model, ShopRewards.PotionPrice(draw.Model.Rarity, ShopRewards.PriceRoll(supply.Seed, draw.Entry!)));
         }
     }
@@ -205,7 +206,7 @@ internal static class PotionRewards
         ref IEnumerable<PotionModel> __result)
     {
         if (RunScope.Bypasses(player.RunState)) return true;
-        var source = ReferenceEquals(rng, player.PlayerRng.Shops) ? (ShopRewards.IsInitial ? "shop" : "Courier") : "generic";
+        var source = ReferenceEquals(rng, player.PlayerRng.Shops) ? (ShopRewards.IsInitial ? "shop" : Courier) : "generic";
         var options = PotionFactory.GetPotionOptions(player).Except(blacklist ?? []).ToList();
         var result = new List<PotionModel>();
         for (var i = 0; i < count; i++)
