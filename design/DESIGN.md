@@ -54,6 +54,10 @@ Grant full content within new runs using this mod, preserving profile unlocks an
 
 **Discussion boundary:** describe base random outcomes and modifier interactions that affect random operations. Preserve modifiers, including eggs, Fresnel Lens and fixed discounts.
 
+### Custom-run modifiers
+
+Support any combination of Flight, Murderous, Terminal, Night Terrors, Midas, Big Game Hunter, Character Cards, Hoarder and Draft. See [modifier policies](#source-policies--custom-run-modifiers).
+
 ## Concepts and terms
 
 Random operations are grouped into:
@@ -163,6 +167,7 @@ The mod aligns corresponding opportunities across same-seed runs through address
 | Clock-based card selection | Permanent or combat card state above → [persistent clocks](#persistent-clocks) → [permanent selection](#persistent-selection) or [combat selection](#random-combat-card-selection). |
 | Player-selected cards | Permanent or combat card state above → [equivalence](#card-equivalence) → [persistent clocks](#persistent-clocks) → [routing](#routing) → [out-of-combat](#out-of-combat-card-routing) or [combat routing](#combat-card-routing). |
 | Card shuffling | [Card identifiers](#card-identifiers) → [card keys](#card-keys) → [processing order](#card-processing-order) → [key assignment](#combat-card-key-assignment) → [shuffling](#card-shuffling). |
+| Custom runs | [Supported modifiers](#custom-run-modifiers) → [modifier policies](#source-policies--custom-run-modifiers). |
 
 ### Generation sharing
 
@@ -1401,6 +1406,15 @@ Use one [identity sequence](#rarity-and-identity-sequences) per batch.
 
 Baseline: [potion card-generation mechanics](#potion-card-generation).
 
+## Source policies — Custom-run modifiers
+
+| Modifier | Strategy |
+|---|---|
+| Big Game Hunter | Qualifying elite offers use fixed-Rare triples without resetting the combat rarity offset. Rebuilds the Spoils map using its room-count targets for the reference normal map. |
+| Character Cards | Use Prismatic Gem's expanded-pool addressing for card rewards, sharing sequences for matching pools; shop and Courier character slots combine the player's and all enabled Character Cards pools. |
+| Hoarder | Copies follow [occurrence addressing](#card-occurrence-addresses) and [acquisition batches](#combat-card-key-assignment). |
+| Draft | Ten three-card offers consume shared base-odds reward sequences and [luck state](#luck-and-rarity-offset), leaving the combat rarity offset unchanged. |
+
 ## Reference
 
 ### Deviation grading
@@ -1419,17 +1433,6 @@ Consistency fixes with no gameplay impact are ungraded.
 - **SL:** explores action sequences from the current save before committing to the next saved state, subject to [retained observations](SL.md#retained-observations). Assess the best attainable room outcomes, upper-level decisions and within-room choices affecting later rooms, such as which potions to carry.
 
 Rare deviations include a **Frequency:** field.
-
-### Custom-run modifiers
-
-Support any combination of Flight, Murderous, Terminal, Night Terrors, Midas, Big Game Hunter, Character Cards, Hoarder and Draft.
-
-| Modifier | Strategy |
-|---|---|
-| Big Game Hunter | Qualifying elite offers use fixed-Rare triples without resetting the combat rarity offset. Rebuilds the Spoils map using its room-count targets for the reference normal map. |
-| Character Cards | Use Prismatic Gem's expanded-pool addressing for card rewards, sharing sequences for matching pools; shop and Courier character slots combine the player's and all enabled Character Cards pools. |
-| Hoarder | Copies follow [occurrence addressing](#card-occurrence-addresses) and [acquisition batches](#combat-card-key-assignment). |
-| Draft | Ten three-card offers consume shared base-odds reward sequences and [luck state](#luck-and-rarity-offset), leaving the combat rarity offset unchanged. |
 
 ### Rarity calibration
 
