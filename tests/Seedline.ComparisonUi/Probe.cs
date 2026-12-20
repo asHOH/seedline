@@ -2417,8 +2417,8 @@ public static partial class Probe
                 Mathf.IsEqualApprox(box.GlobalPosition.Y, RoomDetailsBox.ViewportMargin) &&
                 box.GetGlobalRect().End.Y > At("DecisionTabs").GlobalPosition.Y && shop.GetViewport().GuiGetHoveredControl() == shop,
                 "both shop previews start at the top on a short route and leave their shared node clickable");
-            var stock = Descendants(shops[0]).OfType<ScrollContainer>().First();
-            Check(shops.All(panel => !Descendants(panel).OfType<ScrollContainer>().First().GetVScrollBar().Visible),
+            var stock = RoomScroll(shops[0]);
+            Check(shops.All(RoomFitsWithoutScrolling),
                 "stock that fits on screen needs no scrolling to clear the tabs");
             // Simulate a receipt taller than the normal room preview limit.
             stock.GetChild<Control>(0).CustomMinimumSize = new(0, screen.Size.Y);
@@ -2894,8 +2894,20 @@ public static partial class Probe
                 await DismissRoom("shared boss");
                 await CheckRoutePreview("SharedMap_0_16", "decisions-boss-visit", "17", "17");
                 var rooms = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
-                Check(rooms.GetChildren().All(panel => !Descendants(panel).OfType<ScrollContainer>().First().GetVScrollBar().Visible),
-                    "both boss rewards are fully visible without a scrollbar");
+                var firstRoom = rooms.GetChild<Control>(0);
+                var collapsed = firstRoom.GetGlobalRect();
+                bool BothFit() => screen.GetGlobalRect().Encloses(rooms.GetGlobalRect()) &&
+                    rooms.GetChildren().All(RoomFitsWithoutScrolling);
+                Check(BothFit(), "both boss rewards are fully visible without a scrollbar");
+                var disclosure = (Button)firstRoom.FindChild("HpHistoryToggle", true, false)!;
+                Click(disclosure.GetGlobalRect().GetCenter());
+                await Screenshot("decisions-boss-hp");
+                Check(firstRoom.Size.Y > collapsed.Size.Y && Mathf.IsEqualApprox(rooms.GlobalPosition.Y, RoomDetailsBox.ViewportMargin) &&
+                    BothFit(), "expanding the boss HP history grows the preview down from the top and keeps both rewards visible");
+                Click(disclosure.GetGlobalRect().GetCenter());
+                await Delay(.3);
+                Check(firstRoom.GetGlobalRect() == collapsed && BothFit(),
+                    "collapsing the HP history restores the original reward panel");
             }
             await DismissRoom("card options");
             await Delay(.1);
@@ -4711,6 +4723,14 @@ public static partial class Probe
             }
             CheckRoomFrame(room, entry.Side, .7f);
         }
+    }
+
+    private static ScrollContainer RoomScroll(Node panel) => Descendants(panel).OfType<ScrollContainer>().First();
+
+    private static bool RoomFitsWithoutScrolling(Node panel)
+    {
+        var scroll = RoomScroll(panel);
+        return !scroll.GetVScrollBar().Visible && scroll.GetGlobalRect().Encloses(scroll.GetChild<Control>(0).GetGlobalRect());
     }
 
     private static void CheckRoomFrame(Control room, int side, float opacity)
