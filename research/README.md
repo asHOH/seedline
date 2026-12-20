@@ -10,7 +10,7 @@
 | [Multi-Rare offers](#multi-rare-offers) | v0.111.0: **65 / 33,022 runs (0.1968%)** confirmed (**0.1968–0.2150%** with 6 unresolved). | [Results](run-history/results.json), [cases](run-history/findings.json), [rejections](run-history/rejected.json) |
 | [Relic Trader](../design/DESIGN.md#outgoing-relic-assignment) | Maximizes expected outgoing overlap under one inventory substitution among symmetric rules. | [Results](relic-trader/results.json), [checks](relic-trader/validate.cjs) |
 | [Performance](#performance) | Median added time < **1.5 ms** (30 cards) and **11–25 ms** for whole-deck ops at 2,000 cards. | [Results](performance/results.json), [samples](performance/samples.jsonl.gz) |
-| [Comparison save size](comparison-save-size/README.md) | Full A7 run added **43.1 KiB** (+9.2 KiB inventory history); compacted histories still save **13.7%** vs. uncompacted vanilla. | [Full run](comparison-save-size/full-run-results.json), [fixtures](comparison-save-size/recorded-results.json) |
+| [Comparison save size](comparison-save-size/README.md) | Comparison added **42.1 KiB** to one A7 history. Inventory tracking added a further **8.9 KiB**. | [Full run](comparison-save-size/full-run-results.json), [inventory study](comparison-save-size/README.md#checkpoint-inventory-history) |
 
 ## Methods
 
