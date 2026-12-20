@@ -4,6 +4,8 @@ import json
 import unittest
 from http.client import IncompleteRead
 from io import BytesIO, StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -23,6 +25,29 @@ def page(items, term, sort="textsearch", encoded=True):
 
 class SearchTests(unittest.TestCase):
     titles = {"english": "Seedline", "schinese": "不歪种神器（Seedline）——同种复盘"}
+
+    def test_standalone_search_uses_local_item_and_selected_titles(self):
+        def hit(language, term, item_id):
+            self.assertEqual(item_id, "42")
+            return 1, self.titles[language]
+
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "workshop"
+            source.mkdir()
+            (source / "mod_id.txt").write_text("42\n")
+            (source / "titles.json").write_text(json.dumps(self.titles, ensure_ascii=False), encoding="utf-8")
+            for args, expected in (([], ["schinese", "english", "schinese", "schinese"]),
+                                   (["--language", "english"], ["english"]),
+                                   (["--language", "schinese"], ["schinese"] * 3)):
+                with (self.subTest(args=args),
+                      patch.object(workshop, "__file__", str(root / "scripts/workshop_search.py")),
+                      patch.object(workshop, "search", side_effect=hit) as search,
+                      patch.object(workshop.time, "sleep"),
+                      patch("sys.stdout", new_callable=StringIO) as output):
+                    workshop.main(args)
+                    self.assertEqual([call.args[0] for call in search.call_args_list], expected)
+                    self.assertNotIn("WARNING", output.getvalue())
 
     def run_check(self, fetch):
         def response(url, timeout):

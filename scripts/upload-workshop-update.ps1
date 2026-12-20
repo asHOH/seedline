@@ -64,6 +64,8 @@ try {
             if ($process.ExitCode -ne 0) {
                 $deadline = $clock.ElapsedMilliseconds + 1000 * $RecoverySeconds
                 Write-Verification "Uploader timed out. Continuing read-only checks for up to $RecoverySeconds s."
+            } else {
+                Write-Verification 'Workshop update submitted.'
             }
         }
 
@@ -106,11 +108,13 @@ try {
             Write-Verification $checks.Manifest.Error
         }
         if ($checks.Manifest.Result -and $checks.Notes.Result -and $checks.Download.Result) {
-            Write-Verification "Workshop update verified (revision $revision). Check $log for late uploader warnings."
+            Write-Verification "Workshop release files and notes match public revision $revision."
+            if (!$previous) { Write-Verification 'No previous revision was available to confirm a new submission.' }
+            if (!$finished) { Write-Verification "Uploader still running. Late warnings go to $log." }
             exit 0
         }
         if ($finished -and !$deadline) {
-            Write-Verification 'Uploader succeeded. Independent verification did not complete.'
+            Write-Verification 'Independent file and note checks did not complete.'
             exit 0
         }
         if ($deadline -and $clock.ElapsedMilliseconds -ge $deadline) {
@@ -118,7 +122,7 @@ try {
                 $check = $checks[$name]
                 if (!$check.Result) { "${name}: $($check.Error ?? 'still pending')" }
             }
-            $message = "Workshop publication unconfirmed after timeout. Check publication and moderation before retrying. $($missing -join ' / ')"
+            $message = "Workshop submission unconfirmed after timeout. Check publication and moderation before retrying. $($missing -join ' / ')"
             Write-Verification $message
             throw "$message See $verification"
         }
