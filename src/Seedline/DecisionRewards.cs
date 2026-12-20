@@ -195,6 +195,7 @@ internal sealed partial class DecisionComparison
             if (visit.Source == "EVENT.SLIPPERY_BRIDGE" && events.LastOrDefault() is
                 { Forced: false, Picks: [{ Id: "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" }] } bridge)
                 eventChoice = bridge;
+            var relicGrants = new List<Value>();
             var potionGrants = new List<Value>();
             if (visit.HopperRoom >= 0 && Recovery(run, visit) is { } recovery) yield return recovery;
             foreach (var offer in visit.Offers)
@@ -202,7 +203,8 @@ internal sealed partial class DecisionComparison
                 var kind = (string?)offer["kind"];
                 if (kind is not ("reward" or "grant" or "transform") ||
                     offer["items"] is not JsonArray { Count: > 0 } items || RunComparisonOffer.IsReturnedCard(offer)) continue;
-                var results = eventChoice != null && (string?)offer["source"] == visit.Source ? outcomes : gains;
+                var tiedToChoice = eventChoice != null && (string?)offer["source"] == visit.Source;
+                var results = tiedToChoice ? outcomes : gains;
                 if (Draw(offer) is { } draw)
                 {
                     var item = items[0]!;
@@ -269,7 +271,12 @@ internal sealed partial class DecisionComparison
                 {
                     foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
                     {
-                        var target = (string?)items[i]!["type"] == "potion" ? potionGrants : results;
+                        var target = (string?)items[i]!["type"] switch
+                        {
+                            "potion" => potionGrants,
+                            "relic" when !tiedToChoice => relicGrants,
+                            _ => results
+                        };
                         target.Add(Item(items[i]!["value"]!));
                     }
                 }
@@ -324,6 +331,7 @@ internal sealed partial class DecisionComparison
             }
             yield return new(Section.PotionRewards, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
                 Subject: "Gained");
+            yield return new(Section.Relics, "grants/" + source, floor, [], Results: relicGrants.ToArray());
             yield return new(Section.Rewards, "effects/" + source, floor, [], Results: gains.ToArray());
 
             Observation PotionReward(JsonObject offer, string key)
@@ -393,9 +401,10 @@ internal sealed partial class DecisionComparison
         var state = RunComparisonOffer.ForItem(offer, 0);
         var suffix = state.Taken ? null : $" · {name(state.State == "skipped" ? "Unclaimed" : state.State)}";
         var choice = new Value(state.Taken ? "take" : "pass", value.Text, Faces: value.Faces, Suffix: suffix);
-        return new(Section.Rewards, key, visit.Floor, [choice], [value],
+        var gold = (string?)offer["items"]![0]!["type"] == "gold";
+        return new(gold ? Section.Rewards : Section.Relics, key, visit.Floor, [choice], [value],
             Unknown: state.State is "failed" or "unresolved",
-            GoldTaken: (string?)offer["items"]![0]!["type"] == "gold" ? state.Taken : null,
+            GoldTaken: gold ? state.Taken : null,
             Room: (int)offer["at"]![2]!);
     }
 

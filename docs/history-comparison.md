@@ -46,7 +46,7 @@ Click the branching arrows beside the HP heart to switch between inventories and
 
 - **Cards** shows one offer per row in a single column, including picks, skips and rerolls.
 - **Potions** shows the potions used on each visit under **Usage** on the left. **Acquisition** on the right includes drops, grants, purchases, pickups, skips and discards.
-- **Rooms & Rewards** shows rest sites and shops on the left. On the right, **Ancients**, **Events** and **Other rewards** each have their own section. A purchase stays with its shop and a payment stays with its event.
+- **Rooms & Rewards** shows rest sites and shops on the left. The right column lists **Ancients**, **Events**, **Relics** and **Other rewards** in that order. Empty sections disappear, including after filtering.
 
 Each row compares the two runs. On **Potions** and **Rooms & Rewards**, read the two columns independently. The funnel beside the arrows (**Differences only**) hides checkmarked rows across all tabs and resets scrolling to the top. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Incomplete histories and different end floors appear beside the tabs. Later opportunities without a counterpart aren’t listed individually.
 
@@ -63,6 +63,8 @@ Other sections show cards without outlines. Actions and results use gold for the
 Rest sites, shops and events show their map icon beside the section title. Each Ancient choice shows that Ancient’s map icon beside the floor. Event choices start with the event name, including Relic Trader exchanges and purchases at Wongos.
 
 Confirmed rewards and card changes appear below the event choice without repeating a relic named in the choice. Paired events show only the differences in those outcomes. If only the outcome differs, the row stays visible under **Differences only** with the result symbol. Independent rewards and changes that can’t be tied to one choice stay separate.
+
+**Relics** lists standalone relic rewards, including those from elites, chests and Dig. Purchases stay with the shop, and event trades and confirmed grants stay with the choice. **Other rewards** includes gold differences, separate card changes and the recovery of stolen cards.
 
 On card, reward and potion rows, the icon beside each floor shows where the action happened. Fights and chests revealed by a **?** keep the route’s question-mark icon. A fight triggered inside an event uses the fight icon.
 

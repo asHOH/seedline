@@ -3223,6 +3223,39 @@ public static partial class Probe
             $"the hovered row follows scrolling under a stationary pointer ({wheel}, {target?.Name}, {hovered?.Name})");
         var offset = list.ScrollVertical;
         await SwitchTo("Rooms");
+        async Task CheckRewardSections(bool filtered)
+        {
+            var lane = list.GetChild(0).GetChild<Control>(1);
+            var headings = lane.GetChildren().OfType<HBoxContainer>().ToArray();
+            HBoxContainer? Heading(string key) => headings.SingleOrDefault(h =>
+                h.GetChild<Label>(0).Text == NoticeText.Comparison(key));
+            var events = Heading("Events")!;
+            var relics = Heading("Relics");
+            var other = Heading("Other rewards");
+            var count = scenario switch
+            {
+                "decisions" => filtered ? 2 : 10,
+                "decisions-branch" => filtered ? 0 : 11,
+                _ => filtered ? 1 : 15
+            };
+            Check((relics != null) == (count > 0) && (other != null) == longPair,
+                "only nonempty reward sections have headings");
+            if (relics != null)
+            {
+                var items = lane.GetChildren().OfType<PanelContainer>().Where(row => row.GetIndex() > relics.GetIndex() &&
+                    (other == null || row.GetIndex() < other.GetIndex())).ToArray();
+                Check(events.GetIndex() < relics.GetIndex() && items.Length == count && items.All(row =>
+                    row.FindChild("DecisionRelicIcon", true, false) != null && row.FindChild("DecisionRoom", true, false) != null),
+                    $"{count} standalone relics follow Events with their room icons");
+            }
+            if (other != null)
+                Check(other.GetIndex() > relics!.GetIndex() && other.GetIndex() == lane.GetChildCount() - 2 &&
+                    lane.GetChild(-1).FindChild("DecisionCardName", true, false) != null,
+                    "the independent card effect stays in Other rewards after Relics");
+            list.ScrollVertical = Mathf.CeilToInt(lane.Size.Y);
+            await Screenshot(filtered ? "decisions-relics-filtered" : "decisions-relics");
+        }
+        await CheckRewardSections(false);
         list.ScrollVertical = 90;
         await Delay(.2);
         var roomsOffset = list.ScrollVertical;
@@ -3274,6 +3307,9 @@ public static partial class Probe
             Rows().Select(r => (Mark(r)!.AccessibilityName, string.Join("/", Values(r)))).SequenceEqual(expected) &&
             total > expected.Length && At("FrozenRoutes").GetGlobalRect() == route,
             "Differences only hides exactly the matches across all sections and leaves the route fixed");
+        await SwitchTo("Rooms");
+        await CheckRewardSections(true);
+        await SwitchTo("Cards");
         if (!longPair)
         {
             Hover("MapHover1_0_4");

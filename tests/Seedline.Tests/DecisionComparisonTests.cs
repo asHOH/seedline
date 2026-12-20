@@ -31,12 +31,12 @@ public class DecisionComparisonTests
         Assert.Contains(matches, r => r.Section == Section.Ancients && r.LeftDetail.Parts != null);
         Assert.Contains(matches, r => r.Section == Section.Events);
         Assert.Contains(matches, r => r.Section == Section.Shops && r.Left.Contains("CARD.CLUMSY"));
-        Assert.Contains(matches, r => r.Section == Section.Rewards && r.Left == "RELIC.BOOK_OF_FIVE_RINGS");
+        Assert.Contains(matches, r => r.Section == Section.Relics && r.Left == "RELIC.BOOK_OF_FIVE_RINGS");
         Assert.Contains(matches, r => r.Section == Section.PotionUse && r.LeftDetail.Potions is [{ Verb: "Used" }]);
         Assert.Contains(matches, r => r.Section == Section.PotionRewards && r.LeftDetail.Potions is [{ Verb: "Gained" }]);
         Assert.DoesNotContain(matches, r => IsPotion(r.Section) && (r.LeftDetail.Potions == null ||
             r.LeftDetail.Potions.Any(p => p.Verb is "Drop" or "Offered" or "Capacity")));
-        Assert.DoesNotContain(matches, r => r.Section == Section.Rewards && r.Left.Contains("→"));
+        Assert.DoesNotContain(matches, r => IsReward(r.Section) && r.Left.Contains("→"));
         Assert.All(matches, r => Assert.Equal((r.LeftFloor, r.Left), (r.RightFloor, r.Right)));
     }
 
@@ -116,15 +116,15 @@ public class DecisionComparisonTests
         Assert.Equal(("POTION.CURE_ALL (36)", "CARD.BLOODLETTING (36)"), (third.Left, third.Right));
         Assert.Contains(rows, r => r is
         {
-            Section: Section.Rewards, Difference: Difference.Match,
+            Section: Section.Relics, Difference: Difference.Match,
             LeftFloor: 7, RightFloor: 10, Left: "RELIC.BOOK_OF_FIVE_RINGS"
         });
-        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 19 && r.Difference != Difference.Match);
+        Assert.DoesNotContain(rows, r => IsReward(r.Section) && r.LeftFloor == 19 && r.Difference != Difference.Match);
         var mirrors = Assert.Single(rows, r => r.Section == Section.Events && r.LeftFloor == 39);
         Assert.Equal(Difference.Result, mirrors.Difference);
         Assert.Equal(mirrors.Left, mirrors.Right);
         Assert.NotNull(mirrors.LeftDetail.Outcomes);
-        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 39);
+        Assert.DoesNotContain(rows, r => IsReward(r.Section) && r.LeftFloor == 39);
         var fires = rows.Where(r => r.Section == Section.Campfires && (r.LeftFloor ?? r.RightFloor) <= 16).ToArray();
         Assert.Equal(4, fires.Count(r => r.Difference != Difference.Match));
         Assert.Single(fires, r => r.Difference == Difference.Match);
@@ -720,7 +720,7 @@ public class DecisionComparisonTests
             Detail Choice(int floor, bool older)
             {
                 var left = older != reverse;
-                var row = Assert.Single(rows, r => r.Section is Section.Events or Section.Rewards &&
+                var row = Assert.Single(rows, r => (r.Section == Section.Events || IsReward(r.Section)) &&
                     (left ? r.LeftFloor : r.RightFloor) == floor);
                 Assert.True(row is { Section: Section.Events, Difference: Difference.Extra });
                 return left ? row.LeftDetail : row.RightDetail;
@@ -748,18 +748,24 @@ public class DecisionComparisonTests
         injury["source"] = "EVENT.MUSEUM_OF_TORTURE";
         records["event_menus"]!.AsArray().Single(m => (string?)m!["history_key"] ==
             "MUSEUM_OF_TORTURE.pages.DISPLAY.options.TAKE.title")!.AsObject().Remove("chosen");
-        Assert.Contains(Differences(runs[0], runs[1]), r => r is { Section: Section.Rewards, LeftFloor: 30 } &&
-            r.Left.Contains("RELIC.OBSIDIAN_VICE") && r.Left.Contains("CARD.INJURY"));
+        foreach (var reverse in new[] { true, false })
+        {
+            var rows = reverse ? Differences(runs[1], runs[0]) : Differences(runs[0], runs[1]);
+            var rewards = rows.Where(r => IsReward(r.Section) && (reverse ? r.RightFloor : r.LeftFloor) == 30);
+            Assert.Equal([(Section.Relics, "RELIC.OBSIDIAN_VICE"), (Section.Rewards, "CARD.INJURY")],
+                rewards.Select(r => (r.Section, reverse ? r.Right : r.Left)));
+        }
     }
 
     [Fact]
     public void UnmatchedRewardsOmitCollectedFightAndChestGold()
     {
         var runs = Runs("routes");
-        var rows = Compare(runs[0], runs[1]).Where(r => r.Section == Section.Rewards).ToArray();
-        Assert.DoesNotContain(rows, r => r.Left.Contains(" Gold") || r.Right.Contains(" Gold"));
-        var rewards = rows.Where(r => r.Difference == Difference.Extra).ToArray();
-        Assert.DoesNotContain(rewards, r => r.Left == "None" || r.Right == "None");
+        var rows = Compare(runs[0], runs[1]).Where(r => IsReward(r.Section)).ToArray();
+        Assert.Equal(10, rows.Length);
+        Assert.All(rows, row => Assert.Equal(Section.Relics, row.Section));
+        Assert.Equal(["RELIC.BRONZE_SCALES", "RELIC.STURDY_CLAMP"],
+            rows.Where(r => r.Difference == Difference.Extra).Select(r => r.Left));
         var chest = runs[1]["seedline_comparison"]!["offers"]!.AsArray().Last(o =>
             (string?)o!["kind"] == "grant" && (string?)o["items"]![0]!["type"] == "gold")!;
         var other = runs[1].DeepClone().AsObject();
@@ -910,7 +916,7 @@ public class DecisionComparisonTests
         var chest = runs[1]["seedline_comparison"]!["offers"]!.AsArray().Single(o => (string?)o!["address"] == """["chest",0]""")!;
         var elite = runs[0]["seedline_comparison"]!["offers"]!.AsArray().Single(o => (string?)o!["address"] ==
             """["relic identity","generic","Common",0]""")!;
-        Line[] Claims() => Differences(runs[0], runs[1]).Where(r => r.Section == Section.Rewards &&
+        Line[] Claims() => Differences(runs[0], runs[1]).Where(r => r.Section == Section.Relics &&
             (r.LeftFloor is 7 or 10 || r.RightFloor is 10 or 12)).ToArray();
         chest["actions"] = new JsonArray();
         var choice = Assert.Single(Claims());
@@ -1555,7 +1561,7 @@ public class DecisionComparisonTests
                 """.Replace("RELIC.X", relic));
         Assert.Contains(Compare(a, b), r => r is
         {
-            Section: Section.Rewards, Difference: Difference.Result,
+            Section: Section.Relics, Difference: Difference.Result,
             LeftFloor: 8, Left: "RELIC.A", RightFloor: 8, Right: "RELIC.B"
         });
     }
@@ -1610,8 +1616,11 @@ public class DecisionComparisonTests
         var rows = Compare(runs[0], runs[1]);
         var uses = rows.Where(r => r.Section == Section.PotionUse).ToArray();
         var end = runs.Take(2).Min(run => run["map_point_history"]!.AsArray().Sum(a => a!.AsArray().Count));
-        Assert.DoesNotContain(rows, r => r is { Difference: Difference.Extra, Section: Section.Rewards or Section.PotionRewards or Section.PotionUse }
-            && (r.LeftFloor != null ? r.Left : r.Right) is "" or "None" or "—");
+        Assert.DoesNotContain(rows, r => r.Difference == Difference.Extra && (IsReward(r.Section) || IsPotion(r.Section)) &&
+            (r.LeftFloor != null ? r.Left : r.Right) is "" or "None" or "—");
+        foreach (var row in rows.Where(r => IsReward(r.Section)))
+        foreach (var part in (row.LeftDetail.Parts ?? []).Concat(row.RightDetail.Parts ?? []).Where(p => p.Item != null))
+            Assert.Equal(row.Section == Section.Relics, ((string)part.Item!["id"]!).StartsWith("RELIC.", StringComparison.Ordinal));
         Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.Difference is Difference.Match or Difference.Extra &&
             (r.Left.EndsWith(" Gold") || r.Right.EndsWith(" Gold")));
         Assert.DoesNotContain(rows, r => r.Section != Section.Events &&

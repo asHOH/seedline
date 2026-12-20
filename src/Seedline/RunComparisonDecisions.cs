@@ -58,7 +58,8 @@ internal sealed partial class RunComparisonScreen
         // Keep the offer list the same width as a column on the other tabs.
         new("Cards", "Cards", [Section.Cards], []),
         new("Potions", "Potions", [Section.PotionUse], [Section.PotionRewards]),
-        new("Rooms", "Rooms & Rewards", [Section.Campfires, Section.Shops], [Section.Ancients, Section.Events, Section.Rewards])
+        new("Rooms", "Rooms & Rewards", [Section.Campfires, Section.Shops],
+            [Section.Ancients, Section.Events, Section.Relics, Section.Rewards])
     ];
     private readonly HBoxContainer decisionHeader = Row(8);
     private readonly HBoxContainer decisionNotices = Row(18);
@@ -337,6 +338,7 @@ internal sealed partial class RunComparisonScreen
             Section.PotionRewards => "Acquisition",
             Section.Ancients => "Ancients",
             Section.Events => "Events",
+            Section.Relics => "Relics",
             Section.Rewards => "Other rewards",
             Section.Campfires => "Rest sites",
             _ => "Shops"
@@ -603,7 +605,7 @@ internal sealed partial class RunComparisonScreen
             pair.AddChild(side);
             if (floor == null && line.Shift != null) return;
             DecisionFloor(side, floor, detail, floors, left, targets,
-                line.Section is Section.Ancients or Section.Rewards || DecisionComparison.IsPotion(line.Section));
+                line.Section == Section.Ancients || DecisionComparison.IsReward(line.Section) || DecisionComparison.IsPotion(line.Section));
             var text = Column(0);
             text.MouseFilter = Control.MouseFilterEnum.Ignore;
             text.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

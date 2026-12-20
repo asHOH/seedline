@@ -8,15 +8,16 @@ Put three fixed tabs below the route. Start on **Cards**. Each row compares both
 
 | Page | Layout |
 |---|---|
-| **Cards** | One full-width list of card offers. Keep each menu, picks, Skip and any reroll together. The replacement is its own offer. |
+| **Cards** | One list of card offers, as wide as a column on the other tabs. Keep each menu, picks, Skip and any reroll together. The replacement is its own offer. |
 | **Potions** | **Usage** on the left for potions used by visit. **Acquisition** on the right for checks, offers, grants, pickups, skips, discards, replacements and capacity changes. |
-| **Rooms & Rewards** | **Rest sites** above **Shops** on the left. **Ancients**, **Events** and **Other rewards** in separate sections on the right. |
+| **Rooms & Rewards** | **Rest sites** above **Shops** on the left. **Ancients**, **Events**, **Relics** and **Other rewards** in that order on the right. |
 
 Place each comparison once, after pairing by the [category rules](#category-rules). Within each section keep the current order by the earlier recorded floor. An offer or draw can pair across acts. Never split a section between columns to balance their heights.
 
 - Start each **Events** choice with the event name, including exchanges and special merchant options.
-- Show **Discarded → Gained** as one decision in **Acquisition**. Keep each potion inspectable. A potion purchase stays on the shop receipt and a trade stays with its event.
-- Leave targets and attached results with their actions. Show confirmed event outcomes under their choice without repeating the selected item. Keep a matching choice with a changed outcome visible as a result. Put separate non-potion claims and results in **Other rewards**, including relic draws, gold differences and changes known only at visit level. Dig stays at the rest site and its separate relic result goes in Other rewards. Sharing a floor alone cannot identify the action that caused a change.
+- Show **Gained ← Discarded** as one decision in **Acquisition**. Keep each potion inspectable. A potion purchase stays on the shop receipt and a trade stays with its event.
+- Leave targets and attached results with their actions. Show confirmed event outcomes under their choice without repeating the selected item. Keep a matching choice with a changed outcome visible as a result. Sharing a floor alone cannot identify the action that caused a change.
+- Put standalone relic claims and grants in **Relics**. Dig stays at the rest site and its relic result goes in **Relics**. Keep gold differences, separate card changes and stolen card recovery in **Other rewards**. Omit headings without visible rows.
 - Show incomplete histories and different run ends once in a shared notice visible on every page, even with no rows. Distinguish a page with nothing to compare from one where the filter hid every row.
 
 ## Pages and route

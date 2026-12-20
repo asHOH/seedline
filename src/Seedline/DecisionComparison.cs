@@ -6,7 +6,8 @@ namespace Seedline;
 // A read-only comparison of opportunities. Room agreement and route highlighting have different units.
 internal sealed partial class DecisionComparison(Func<string, string> name)
 {
-    internal enum Section { Cards, Campfires, Ancients, Events, Shops, Rewards, PotionUse, PotionRewards, Coverage }
+    internal enum Section { Cards, Campfires, Ancients, Events, Shops, Relics, Rewards, PotionUse, PotionRewards, Coverage }
+    internal static bool IsReward(Section section) => section is Section.Relics or Section.Rewards;
     internal static bool IsPotion(Section section) => section is Section.PotionUse or Section.PotionRewards;
     internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown, End }
     internal sealed record CardOption(string Id, string Key, string Text, bool Picked, JsonNode[]? Faces = null)
@@ -54,7 +55,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // Empty activity is useful opposite a real action. A card menu or shop is an
         // opportunity in its own right, even when the player took nothing.
         internal bool ShowUnpaired => !PairedOnly && !Forced && GoldTaken != true &&
-            (Section != Section.Rewards && !IsPotion(Section) || Actions.Length != 0 || Potions is { Length: > 0 });
+            (!IsReward(Section) && !IsPotion(Section) || Actions.Length != 0 || Potions is { Length: > 0 });
         internal bool ShowMatch => !ResultOnly && GoldTaken == null &&
             (PickupResolved ?? (Picks.Length > 0 || Section == Section.Shops));
     }
@@ -363,7 +364,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             (string Text, Value[]? Options) WithMenu(Observation row, Value[] changes)
             {
                 // A claim already names the reward, whether collected or left behind.
-                if (row.Section == Section.Rewards) return (Describe(row), null);
+                if (IsReward(row.Section)) return (Describe(row), null);
                 var other = changes.Where(c => !row.Picks.Any(p => p.Key == c.Key)).ToArray();
                 return (Describe(row), other.Length == 0 ? null : other);
             }
