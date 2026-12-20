@@ -18,9 +18,10 @@ internal static class VanillaSeedHistory
     internal static Task<bool> Matches(string seed, Func<bool>? superseded = null)
     {
         var account = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
-        var directories = (from profile in Enumerable.Range(1, 3)
-                           from modded in new[] { false, true }
-                           select Path.Combine(account, RunHistorySaveManager.GetHistoryPath(profile, modded))).ToArray();
+        string DirectoryFor(int profile, bool modded) =>
+            Path.Combine(account, RunHistorySaveManager.GetHistoryPath(profile, modded));
+        var directories = Enumerable.Range(1, ProfileSlots.NativeCount).Select(n => DirectoryFor(n, false))
+            .Concat(ProfileSlots.Current.Numbers.Select(n => DirectoryFor(n, true))).ToArray();
         return Task.Run(() => Matches(directories, SeedHelper.CanonicalizeSeed(seed), superseded));
     }
 

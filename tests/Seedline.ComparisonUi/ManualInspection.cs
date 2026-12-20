@@ -60,6 +60,7 @@ public static partial class Probe
         if (scenario == "seeded-opt-out") { await CheckSeededOptOut(true); return; }
         if (scenario == "blocked-replay") { await CheckBlockedReplay(true); return; }
         if (scenario == "replay-profiles") { await CheckReplayProfiles(true); return; }
+        if (scenario == "extended-profiles") { await CheckExtendedProfiles(true); return; }
         if (scenario == "active-replay") { await CheckActiveReplay(true); return; }
         if (scenario is "run-end-victory" or "run-end-defeat" or "run-end-floor-one") { await CheckRunEnd(scenario, true); return; }
         if (scenario == "live-partner-resume") { await CheckPartnerResume(true); return; }

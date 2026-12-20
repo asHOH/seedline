@@ -31,7 +31,7 @@ internal sealed class ReplayProfiles
         var saves = SaveManager.Instance;
         var store = ProfileReadStore.For(saves);
         Origin = new(saves.CurrentProfileId, saves.Progress.UniqueId, saves.Progress.TotalPlaytime, saves.HasRunSave);
-        Slots = Enumerable.Range(1, ProfileSaveManager.maxProfileCount)
+        Slots = ProfileSlots.Current.Numbers
             .Select(n => n == Origin.Number ? Origin : Inspect(store, n)).ToArray();
         try
         {
@@ -89,6 +89,8 @@ internal sealed class ReplayProfiles
             // Personal history names are relative to the active profile. Pin the original before switching.
             var original = new RunComparisonScreen.SavedRun(source.History, source.HistoryId.File with { Profile = Origin.Number });
             saves.SwitchProfileId(Destination.Number);
+            if (saves.CurrentProfileId != Destination.Number)
+                throw new InvalidOperationException("The selected replay profile could not be activated.");
             // Both initializers can write defaults. Reject a newly occupied slot before either runs.
             if (saves.HasRunSave) throw new InvalidOperationException("The selected replay profile has an unfinished run.");
             var prefs = saves.InitPrefsData();

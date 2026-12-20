@@ -54,6 +54,10 @@ Grant full content within new runs using this mod, preserving profile unlocks an
 
 **Discussion boundary:** describe base random outcomes and modifier interactions that affect random operations. Preserve modifiers, including eggs, Fresnel Lens and fixed discounts.
 
+### Custom-run modifiers
+
+Support any combination of Flight, Murderous, Terminal, Night Terrors, Midas, Big Game Hunter, Character Cards, Hoarder and Draft. See [modifier policies](#source-policies--custom-run-modifiers).
+
 ## Concepts and terms
 
 Random operations are grouped into:
@@ -76,23 +80,6 @@ Policy category and RNG ownership are separate: a reward can use event RNG.
 
 Source policies combine local decisions with applicable global and shared rules and may use mechanisms directly. Exceptions remain explicit in the rules that authorize them.
 
-A source policy may cover:
-
-| Component | Describes |
-|---|---|
-| Intent | Policy-specific priority or tradeoff. |
-| Scope | Covered operations. |
-| Purpose | What the randomness determines. |
-| Generation | How outcomes are produced. |
-| Selection | How eligible candidates are chosen. |
-| Sharing scope | Which operations share randomness. |
-| Addressing | How corresponding opportunities or entries are identified. |
-| State | What information is retained, reset or saved. |
-| Consumption | When opportunities or entries are consumed. |
-| Deviations | Gameplay changes from the baseline. |
-| Rationale | Why these choices were made. |
-| Baseline | Existing mechanics. |
-
 ### Game context
 
 - **Identity:** which card, item, enemy or event it is. For example, Bash and Bash+ share an identity.
@@ -113,9 +100,9 @@ A source policy may cover:
 
 - **RNG:** random number generator.
 - **[Random state](#rng-derivation-and-addressing):** internal information tracking random processes across operations.
-- **Purpose:** what the randomness determines, such as selection, ordering or upgrading.
+- **Purpose** specifies what the randomness determines, such as selection, ordering or upgrading. **Sharing scope** specifies which operations share it.
 - **Roll:** sampling a random number, or the resulting number.
-- **Renewal:** replacement of a clock or Rare threshold with a fresh value.
+- **Renewal** replaces a [clock](#persistent-clocks) or [Rare threshold](#luck-and-rarity-offset) with a fresh value.
 - **Pool / sequence:** a pool defines candidate identities; a sequence is an ordered collection of entries, such as random values or item identities. Repeated values or identities are distinct entries.
 - **Filter:** conditions determining which candidates or entries are eligible.
 - **Draw:** retrieving an item or entry from a pool or sequence.
@@ -150,13 +137,13 @@ The mod aligns corresponding opportunities across same-seed runs through address
 
 - **Rooms and events:** correlate normal and Spoils Act 2 maps, align unforced `?` resolutions within each act and improve event agreement as eligible pools change.
 - **Selection:** selection keys and [persistent selection state](#persistent-clocks) retain alignment across choices. [Routing](#routing) makes clicks on equivalent copies select the same logical occurrence; eligibility histories and position-dependent effects still matter.
-- **Combat:** scope setup, enemy behavior and card randomness to each battle. Potion-generated cards and Oil costs use potion-effect ordinals across battles.
+- **Combat:** scope setup, enemy behavior and card randomness to each battle. Potion-generated cards and Snecko Oil costs use potion-effect ordinals across battles.
 
 #### Non-combat
 
 | Decision area | Policies |
 |---|---|
-| Rooms and events | [Spoils Map](#spoils-map); [unknown rooms](#unknown-room-resolution); [ordinary events](#ordinary-event-selection); [Lantern Key](#lantern-key); [Ancient offerings](#ancient-offerings). |
+| Rooms and events | [Spoils Map](#spoils-map); [unknown rooms](#unknown-room-resolution); [ordinary events](#ordinary-event-selection); [Lantern Key](#lantern-key); [event menus and branches](#event-menus-and-branches); [Ancient offerings](#ancient-offerings). |
 | Event selections and trades | [The Future of Potions](#the-future-of-potions-card-type-assignment); [Ranwid relic sacrifice](#ranwid-relic-sacrifice); [Relic Trader](#relic-trader); [Endless Conveyor](#endless-conveyor). |
 | Minigames | [Crystal Sphere](#crystal-sphere-minigame). |
 | Card and potion selection | [Wing Charm](#wing-charm); [persistent selection](#persistent-selection). |
@@ -180,44 +167,26 @@ The mod aligns corresponding opportunities across same-seed runs through address
 | Clock-based card selection | Permanent or combat card state above → [persistent clocks](#persistent-clocks) → [permanent selection](#persistent-selection) or [combat selection](#random-combat-card-selection). |
 | Player-selected cards | Permanent or combat card state above → [equivalence](#card-equivalence) → [persistent clocks](#persistent-clocks) → [routing](#routing) → [out-of-combat](#out-of-combat-card-routing) or [combat routing](#combat-card-routing). |
 | Card shuffling | [Card identifiers](#card-identifiers) → [card keys](#card-keys) → [processing order](#card-processing-order) → [key assignment](#combat-card-key-assignment) → [shuffling](#card-shuffling). |
+| Custom runs | [Supported modifiers](#custom-run-modifiers) → [modifier policies](#source-policies--custom-run-modifiers). |
 
 ### Generation sharing
 
-Sources sharing a sequence advance a common progression. Separate supplies limit that interference; finite relic allocations can still interact through [borrowing](#borrowing). Ordinal addressing gives opportunities their own randomness, as with initial shop cards.
-
-"Shared" spans each row's named sources or offer category, within the stated partitions. Source policies supply local exceptions.
-
-Rules: [rarity and identity sequences](#rarity-and-identity-sequences).
-
-#### Relics, potions and event-specific rewards
+Sources sharing a [sequence](#rarity-and-identity-sequences) advance it for one another. Source policies cover exceptions, including [Prismatic Gem and Dingy Rug](#prismatic-gem-and-dingy-rug).
 
 | Sources | Rarity | Identity supply |
 |---|---|---|
-| [Ordinary relics](#allocation): generic rewards / shop / Courier | Separate source sequences. | Disjoint finite allocations. |
-| [Relic Trader](#replacement-relics) | By event ID and reward slot. | Courier allocation. |
-| [Potions](#generation): generic rewards / shop / Courier / generating effects | Per-source sequences; generic rewards split standard-weight and uniform-identity modes. | Per-source, per-rarity sequences. |
-| [Event-specific rewards](#event-specific-rewards) | Event RNG. | Event RNG. |
+| [Ordinary relics](#allocation) — generic rewards, shop, Courier | Separate sequences by source. | Separate finite allocations with [borrowing](#borrowing). |
+| [Relic Trader](#replacement-relics) | Independent rolls. | Courier allocation. |
+| [Potions](#generation) — generic rewards, shop, Courier, generating effects | Separate by source. Generic rewards split standard and uniform-identity rolls. | By source and rarity, shared across both generic modes. |
+| [Own-character random-rarity offers](#offer-groups) | Shared luck and thresholds at source odds. | Shared sequences for [non-Rare and rare-bearing triples](#offer-sequences) and [A0–6 extra Rares](#a06-multiple-rares). |
+| [Own-character fixed-rarity offers](#other-offer-groups) | Fixed. | One triple sequence per rarity. |
+| [Lasting Candy and The Future of Potions](#type-specific-offers) | Source-specific. | Shared own-character Power sequences by rarity (Uncommon and Rare). |
+| [Colorless offers](#other-offer-groups) | Shared sequence. | Shared by rarity. |
+| [Other-character offers](#other-offer-groups) | Source-specific. | Shared by character and rarity. |
+| [Permanent transformations and direct additions](#permanent-transformations-and-direct-card-additions) | No roll for transformations. Addition rarities are fixed or rolled separately by source. | One shared sequence per pool. |
+| [Combat card generation and Entropy](#combat-card-generation-and-transformations) | No roll. | Shared by cost group and pool within each combat. Entropy uses ordinary costs. |
 
-#### Card offers and shop cards
-
-| Sources | Rarity | Identity supply |
-|---|---|---|
-| [Initial shop cards](#stock-and-prices) | Shop ordinal; fixed colorless rarities. | Shop ordinal. |
-| [Courier cards](#stock-and-prices) | Per-type sequences; fixed colorless rarities. | Character: per-type, per-rarity sequences. Colorless: per-rarity sequences. |
-| [Own-character random-rarity offers](#offer-groups), such as fight rewards and Orrery | Shared luck and thresholds; source Rare odds. | Shared triple sequences, split by offers with or without a Rare; shared extra-Rare sequence for A0–6 replacements. |
-| [Own-character fixed-rarity offers](#other-offer-groups) | Requested rarity. | Separate triples per rarity. |
-| [Lasting Candy / The Future of Potions](#type-specific-offers) | Candy: source sequences or fixed Rare. Future of Potions: fixed rarity. | Shared own-character Power sequences per rarity (Uncommon/Rare); Future of Potions derives Attack/Skill draws from the vanilla event seed. |
-| [Colorless offers: Lead Paperweight / Brain Leech's Rip](#other-offer-groups) | Shared sequence at source odds. | Shared Uncommon/Rare identity sequences. |
-| [Other-character offers: Kaleidoscope / Colorful Philosophers / Sea Glass](#other-offer-groups) | Kaleidoscope: event RNG. Others: fixed rarity. | Shared sequences per character and rarity. |
-| [Prismatic Gem / Dingy Rug](#prismatic-gem-and-dingy-rug) | Source state. | Gem: separate expanded-pool sequences. Rug: colorless replacements by original entry. Candy: separate colorless Power sequences. |
-
-#### Other card generation
-
-| Sources | Rarity | Identity supply |
-|---|---|---|
-| [Permanent transformations / direct additions](#permanent-transformations-and-direct-card-additions) | Transformations: no rarity roll. Fried Eel: own sequence; Infested Automaton: event RNG. | One shared uniform identity sequence per pool. |
-| [Potion-generated cards](#potion-generated-cards) | No rarity roll. | Uniform draws per potion-type effect batch. |
-| [Combat generation / Entropy](#combat-card-generation-and-transformations) | No rarity roll. | Uniform combat-local sequences by group and pool. |
+[Event-specific rewards](#event-specific-rewards) use event RNG, [initial shop cards and Courier cards](#stock-and-prices) share no sequences with each other or with card offers, and [potion-generated cards](#potion-generated-cards) share none with combat generation.
 
 ## Global rules
 
@@ -459,7 +428,7 @@ Retain Thieving Hopper's stolen-card entry until recovery, then replace it with 
 
 Use [card keys](#card-keys) for:
 
-- Starting Basics, including Replay-promoted Strikes and Defends.
+- Starting Basics, including [replay-promoted Strikes and Defends](CARD_ORDER.md#1-category).
 - New reward cards, including supplementary cards and bundles.
 - Cards purchased from initial shop stock or Courier restocks.
 - [Transformations and direct additions](#permanent-transformations-and-direct-card-additions) with shared generation entries, allowing only unfiltered, rarity-only or transformation-filter-only generation.
@@ -498,7 +467,7 @@ Each potion type has its own run-wide effect ordinal:
 
 **Cauldron exception:** Each potion offered by Cauldron grants one exemption for its type. Each exemption prevents one advance of that type's effect ordinal. Unused exemptions expire at next-room entry.
 
-**Vanilla deviation — SL 4(↑):**  discarding, trading or skipping potions can reroll the next same-type potion's results. Preserving favorable randomness for later combats therefore requires picking up and keeping other same-type potions.
+**Vanilla deviation — SL 4(↑):** discarding, trading or skipping potions can reroll the next same-type potion's results. Preserving favorable randomness for later combats therefore requires picking up and keeping other same-type potions.
 
 ### Rarity and identity sequences
 
@@ -506,7 +475,7 @@ Each potion type has its own run-wide effect ordinal:
 
 **Scope:** relics, potions, cards, permanent transformations and covered direct additions.
 
-When a source rolls rarity, consume one value from its **rarity-roll sequence**; fixed-rarity requests consume identity only. Source policies specify sharing and RNG exceptions; [generation sharing](#generation-sharing) summarizes them.
+When a source rolls rarity, consume one value from its **rarity-roll sequence**; fixed-rarity requests consume identity only. [Generation sharing](#generation-sharing) compares sources. Source policies specify RNG exceptions.
 
 Use the per-rarity **identity sequence** when available. Otherwise, use the pool's sequence, filtering by rarity when requested.
 
@@ -530,7 +499,12 @@ Equivalence requires the same identity and gameplay-relevant status. Hidden sele
 
 #### Out-of-combat card routing
 
-**Out-of-combat equivalence:** compare card identity, upgrade level, enchantment identity/amount, and applicable persistent progress: Genetic Algorithm's `IncreasedBlock`, The Scythe's `IncreasedDamage`, Show Off's `IncreasedAim`, Dowsing's `RoomsEntered`, and Guilty's `CombatsSeen`. Omit redundant current-value fields, change history, acquisition metadata, Spoils Map's additional fields and Mad Science's type/rider configuration within the supported scope. Baseline: [persistent card state](#card-state-and-selection).
+**Equivalence.** Compare card identity, upgrade level, enchantment identity and amount, and the following progress per copy.
+
+- Permanent increases to Genetic Algorithm's Block, The Scythe's damage or Show Off's Aim.
+- `?` map points entered for Dowsing or combats completed for Guilty.
+
+Ignore redundant totals, change history, acquisition details, Spoils Map's extra fields and Mad Science's type and rider within the supported scope.
 
 For the out-of-combat operations below, sources share [routing clocks](#routing) by operation and card identity:
 
@@ -541,6 +515,8 @@ For the out-of-combat operations below, sources share [routing clocks](#routing)
 | Permanent removal | Removal, transformation and Amalgamator's combining. |
 
 Sharing the removal scope aligns surviving originals after [input retirement](#out-of-combat-card-lifetime).
+
+Baseline: [persistent card state](#card-state-and-selection).
 
 #### Combat-card routing
 
@@ -984,7 +960,6 @@ Baseline: [room restrictions and chance updates](#unknown-room-resolution-1).
 
 **Scope:** ordinary events, excluding [Ancients](#ancient-offerings) and [Lantern Key's forced event](#lantern-key).
 
-
 **Conditions:** group event IDs by equivalent eligibility predicates, excluding act availability and [late eligibility checks](#event-eligibility), with one key per condition. Act availability determines participating IDs; evaluate late checks when selecting an ID.
 
 In Overgrowth, Tea Master shares Luminous Choir's gold ≥ 149 condition but still requires gold ≥ 150 at ID selection.
@@ -1023,7 +998,7 @@ Each condition tracks both remaining selection attempts and its position in the 
 
 **Vanilla deviation — NoSL 2:** after wrapping, refreshed condition priorities can change each event's chance of appearing. **Frequency:** rare (qualitative judgment).
 
-**Fallback:** if the act has no eligible unvisited event, return `list[(n - 1) % list.Count]` from vanilla's original shuffled act list, where `n` is the 1-based act-local ordinary-event ordinal. Bypass eligibility and visited exclusions for this draw.
+**Fallback.** If no eligible unvisited event remains, the act's *n*th ordinary event uses the *n*th entry in vanilla's original shuffled act list, wrapping at the end. Ignore eligibility and prior visits for this draw.
 
 **Vanilla deviation — NoSL 2:** ordinal indexing changes each event's chance of appearing on fallback, conditioned on prior visits and eligibility. **Frequency:** effectively impossible (qualitative judgment).
 
@@ -1043,7 +1018,9 @@ Retain vanilla event RNG for random menus and branches in Tinker Time, Trial and
 
 ### Ancient offerings
 
-Use [fixed priorities](#fixed-selection-priorities) with vanilla weights, keyed by Ancient ID + option-pool ID + option ID, for Orobas's third pool, Pael's second/third, Tezcatara's first, and Tanx's and Nonupeipe's pools. Display each pool's selections in priority order.
+Use [fixed priorities](#fixed-selection-priorities) with vanilla weights for Orobas's third pool, Pael's second and third, Tezcatara's first and the pools of Tanx and Nonupeipe.
+
+Key each priority by `purpose = Ancient offering` + Ancient ID + option-pool ID + option ID. Display each pool's selections in priority order.
 
 Retain vanilla generation and RNG positions for other menu components.
 
@@ -1226,7 +1203,7 @@ Use [combat-local sequences](#combat-addresses), partitioned by enemy identity e
 | Summoned opening | Combat-local summoned-rat ordinal in creation order. Consume at its first random intent selection. |
 | After opening, any rat | Combat round + round-local selection ordinal, shared by all rats in vanilla selection order. Advance only when at least two non-Summon moves have positive effective weight. |
 
-Use `CombatState.RoundNumber` at selection: starts at 1 and advances after the enemy turn.
+Use the round at intent selection. Count from 1 and advance after the enemy side finishes its turn.
 
 **Limit:** different selection counts can shift choices within a round.
 
@@ -1358,9 +1335,7 @@ Skip rarity rolls. Consume one entry per generated identity, including every off
 
 Entropy draws from the matching ordinary-cost sequence, filtering for the original card's [eligible replacements](#permanent-transformations-and-direct-additions). Follow [transformation batch rules](#transformation-batches) and apply replacements in vanilla execution order.
 
-**[Reroll loss](#within-room-reroll-loss):** other pools, cost groups or unrelated sources.
-
-**[Reroll loss](#within-room-reroll-loss):** reordering same-pool ordinary-cost generation and Entropy, or reordering Entropy's batch inputs.
+**[Reroll loss](#within-room-reroll-loss)** applies to other pools, cost groups or unrelated sources and to reordering Entropy's batch inputs. Reordering Entropy and same-pool ordinary-cost generation preserves the combined results unless their filters differ.
 
 Baseline: [combat generation and transformation mechanics](#combat-card-generation-and-transformations-1).
 
@@ -1412,9 +1387,14 @@ Use one [identity sequence](#rarity-and-identity-sequences) per batch.
 
 Baseline: [potion card-generation mechanics](#potion-card-generation).
 
-## Deferred plans
+## Source policies — Custom-run modifiers
 
-Add a separate mode for players who want vanilla save/load (SL) behavior. Minimize SL deviations, accepting reduced same-seed consistency where needed.
+| Modifier | Strategy |
+|---|---|
+| Big Game Hunter | Qualifying elite offers use fixed-Rare triples without resetting the combat rarity offset. Rebuilds the Spoils map using its room-count targets for the reference normal map. |
+| Character Cards | Use Prismatic Gem's expanded-pool addressing for card rewards, sharing sequences for matching pools; shop and Courier character slots combine the player's and all enabled Character Cards pools. |
+| Hoarder | Copies follow [occurrence addressing](#card-occurrence-addresses) and [acquisition batches](#combat-card-key-assignment). |
+| Draft | Ten three-card offers consume shared base-odds reward sequences and [luck state](#luck-and-rarity-offset), leaving the combat rarity offset unchanged. |
 
 ## Reference
 
@@ -1434,17 +1414,6 @@ Consistency fixes with no gameplay impact are ungraded.
 - **SL:** explores action sequences from the current save before committing to the next saved state, subject to [retained observations](SL.md#retained-observations). Assess the best attainable room outcomes, upper-level decisions and within-room choices affecting later rooms, such as which potions to carry.
 
 Rare deviations include a **Frequency:** field.
-
-### Custom-run modifiers
-
-Support any combination of Flight, Murderous, Terminal, Night Terrors, Midas, Big Game Hunter, Character Cards, Hoarder and Draft.
-
-| Modifier | Strategy |
-|---|---|
-| Big Game Hunter | Qualifying elite offers use fixed-Rare triples without resetting the combat rarity offset. Rebuilds the Spoils map using its room-count targets for the reference normal map. |
-| Character Cards | Use Prismatic Gem's expanded-pool addressing for card rewards, sharing sequences for matching pools; shop and Courier character slots combine the player's and all enabled Character Cards pools. |
-| Hoarder | Copies follow [occurrence addressing](#card-occurrence-addresses) and [acquisition batches](#combat-card-key-assignment). |
-| Draft | Ten three-card offers consume shared base-odds reward sequences and [luck state](#luck-and-rarity-offset), leaving the combat rarity offset unchanged. |
 
 ### Rarity calibration
 
@@ -1508,7 +1477,7 @@ Vanilla's [sequential placement](#crystal-sphere-minigame-1) can give the six ra
 
 #### Rat-sampling alternatives
 
-Alternatives to [non-Summon selection](#rat-sampling)
+Alternatives to [non-Summon selection](#rat-sampling).
 
 - **Percentile sampling** shifts retained moves' roll intervals when eligibility changes.
 - **Sequences per eligible move pair** lose cross-pair alignment without resolving selection-count differences.
@@ -1806,9 +1775,11 @@ Front bias can affect several later positions, depending on bag composition.
 
 **Deck-selection operations:** upgrade (Smith), enchant (Gnarled Hammer), remove (Empty Cage), transform (Astrolabe, Claws, Wood Carvings), replace multiple cards with one (Amalgamator), store for return (Pael's Tooth), or copy (Dolly's Mirror). Wongos and Reflections downgrade randomly; reward selections acquire new occurrences.
 
-**Persistent card state:** `SerializableCard.Equals` compares identity, upgrade level and enchantment while omitting card-specific saved properties.
+**Persistent card state.** Vanilla compares saved cards by identity, upgrade level and enchantment, ignoring card-specific saved properties.
 
-Genetic Algorithm maintains `CurrentBlock = 1 + IncreasedBlock`; The Scythe maintains `CurrentDamage = 13 + IncreasedDamage`. Show Off's power retains the played copy until the next Shot resolves. A qualifying kill increases `IncreasedAim` on its linked deck card.
+Genetic Algorithm starts at 1 Block, The Scythe at 13 damage and Show Off at 5 Aim. Each stores both the accumulated increase and the resulting total. Show Off's power retains the played copy until the next Shot resolves. A qualifying kill increases Aim on its linked deck card.
+
+While in the deck, Dowsing counts visits to `?` map points and Guilty counts completed combats.
 
 **Tinker Time** grants one configured Mad Science; later copies inherit its type/rider configuration.
 

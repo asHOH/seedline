@@ -66,7 +66,7 @@ In `wide-hp`, expand the upper Act 2 elite’s HP history on floor 31. The room 
 | Decisions and rewards | `decisions`, `decisions-branch`, `decisions-long`, `decisions-wing` |
 | Rewards and cards | `reward-inspection`, `reward-ordinals`, `dish-ordinals`, `permanent-ordinals`, `transform-ordinals`, `ancient-cards`, `candy-gem` |
 | Potions | `potion-checks`, `potion-effects`, `potion-discard`, `potion-cards`, `potion-grants` |
-| Play again and prompts | `replay-entry`, `replay-profiles`, `blocked-replay`, `active-replay`, `reset-prompts`, `seeded-opt-out`, `vanilla-seed`, `content-notice` |
+| Play again and prompts | `replay-entry`, `replay-profiles`, `extended-profiles` (12 slots), `blocked-replay`, `active-replay`, `reset-prompts`, `seeded-opt-out`, `vanilla-seed`, `content-notice` |
 | Live routes and rewards | `live-map`, `live-landmarks`, `live-map-act2`, `live-route-colors`, `live-shop`, `live-grant` |
 | Live partners | `live-partner-modes`, `live-partner-resume`, `live-no-match`, `live-unseeded` |
 | Run end | `run-end-victory`, `run-end-defeat`, `run-end-disabled`, `run-end-floor-one` |

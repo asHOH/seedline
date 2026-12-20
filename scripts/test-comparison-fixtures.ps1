@@ -5,7 +5,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $compatibility = Get-Content -Raw -LiteralPath "$repo/src/Seedline/GameCompatibility.cs"
 if ($compatibility -notmatch 'ValidatedBuild\s*=\s*"([^"]+)"') { throw 'Missing validated game build.' }
 $gameBuild = $Matches[1]
-$hostScenarios = 'inspection','replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts',
+$hostScenarios = 'inspection','replay-entry','replay-profiles','extended-profiles','blocked-replay','active-replay','reset-prompts',
     'run-end-floor-one','run-end-victory','run-end-defeat','run-end-disabled','cross-profile',
     'live-partner-resume','live-route-colors','live-partner-modes','live-map','live-grant','live-landmarks','live-shop','live-map-act2'
 $layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-extra-boss','act-map-overlap',
@@ -42,6 +42,7 @@ Assert-ComparisonFixtureBuild (Get-ComparisonFixture fight-ordinals -GameBuild $
 $legacyDir = 'tests/comparison-fixtures/histories'
 Assert-FixtureRejected (Get-ComparisonFixture live-map $legacyDir $gameBuild) "*live-map*running game build $gameBuild*v0.114.0*"
 Assert-FixtureRejected (Get-ComparisonFixture live-map 'tests/inspection-histories' $gameBuild) '*live-map requires 1797661074.run*'
+Assert-FixtureRejected (Get-ComparisonFixture extended-profiles 'tests/inspection-histories/branch' $gameBuild) '*extended-profiles requires 1797361345.run*'
 Assert-FixtureRejected (Get-ComparisonFixture fight-ordinals $legacyDir) '*fight-ordinals*v0.115.0*v0.114.0*'
 
 $manual = (Get-ComparisonFixture inspection -GameBuild $gameBuild).Files

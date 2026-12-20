@@ -23,12 +23,12 @@ For each cell, add the three vanilla coverage probabilities and divide by three 
 
 ## Reproduce
 
-Run from the repository root with .NET 10, Python 3.12 and Node.js. The last two commands use uv and Pillow on Windows with Calibri, Georgia, Segoe UI and Microsoft YaHei fonts. No game installation is needed.
+Run from the repository root with .NET 10, Node.js and uv. Drawing maps requires Windows with Calibri, Georgia, Segoe UI and Microsoft YaHei. No game installation is needed.
 
 ```powershell
 Set-Location research/crystal-sphere/calculation
 dotnet run --project Board.csproj -c Release
-python3.12 values.py
+uv run --python 3.12 python values.py
 node check.cjs
 uv run --python 3.12 --with pillow python plot.py
 uv run --python 3.12 --with pillow python verify.py

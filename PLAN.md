@@ -36,4 +36,4 @@ These checks require hardware or environments unavailable to the maintainer. Com
 - [ ] Compare more than two runs of a seed.
 - [ ] Support controller navigation in run comparison.
 - [ ] Support non-standard aspect ratios in run comparison.
-- [ ] Add a [vanilla-style save/load mode](design/DESIGN.md#deferred-plans).
+- [ ] Add a separate mode that minimizes deviations from vanilla save/load behavior, accepting reduced same-seed consistency where needed.

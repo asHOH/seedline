@@ -1,8 +1,6 @@
 # Seedline
 
-A Slay the Spire 2 mod that keeps same-seed rewards, choices, and combat challenges consistent across different routes and decisions — covering all randomness so shared seeds, win-streak reviews, and same-seed competitions stay fair.
-
-Seedline isolates unrelated randomness: e.g., an extra reshuffle in one fight no longer changes your opening hand in the next.
+Seedline is a Slay the Spire 2 mod that keeps rewards, choices and combat challenges similar on the same seed, even along different routes. An extra shuffle in one fight no longer changes your opening hand in the next.
 
 ## Gameplay changes
 
@@ -28,7 +26,7 @@ Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails
 
 ## Run history
 
-- **Inspect / compare** — Open a completed Seedline run past floor 1 in **Run History**. Seedline finds the newest matching run across all three profiles. Choose either run to change it, or select **Single run**.
+- **Inspect / compare** — Open a completed Seedline run past floor 1 in **Run History**. Seedline finds the newest matching run across all available profiles. Choose either run to change it, or select **Single run**.
 - **Room details:** Left-click a room to see your deck and relics on entry. Right-click a room to pin its details.
 - **Play again** — Pick another profile or an empty slot to keep replay history and statistics separate. Check **Remember** to skip the chooser next time you replay from this profile. Use the profile icon to change or clear that choice.
 - **Live map** — Follow the original route during a replay. **Full route** shows the rest of the act.
@@ -37,7 +35,9 @@ Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails
 ## Saves & issues
 
 - Keep game version, Seedline, and RitsuLib fixed mid-run ([compatibility and saves](docs/compatibility.md#saves)).
-- Report bugs in Steam Workshop discussions (preferred) or QQ group **609823795** with repro steps. Send the ZIP privately. For comparison issues, select the floor or pin rooms and choose **Export diagnostics** above the two runs. This includes a screenshot. For other issues use **Settings → Seedline → Export diagnostics**.
+- Report bugs with steps to reproduce in Steam Workshop discussions (preferred) or QQ group **609823795**. **Send the ZIP privately to the maintainer.** Comparison and mid-run exports include a screenshot.
+  - **Comparison issues** — Select a floor or pin rooms, then choose **Export diagnostics** above the two runs.
+  - **Other issues** — Use **Settings → General → Seedline → Export diagnostics**.
 
 ## Learn more
 

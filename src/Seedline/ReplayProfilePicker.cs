@@ -18,7 +18,8 @@ internal sealed partial class RunComparisonScreen
 {
     private sealed partial class ReplayProfileButton : NButton
     {
-        private readonly TextureRect badge = Icon(DisclosureOpenIcon, "");
+        private int displayed;
+        private TextureRect? badge;
 
         public override void _Ready()
         {
@@ -26,10 +27,6 @@ internal sealed partial class RunComparisonScreen
             Size = new(88, 68);
             MouseFilter = MouseFilterEnum.Stop;
             FocusMode = FocusModeEnum.All;
-            badge.Size = new(48, 48);
-            badge.Position = new(8, 10);
-            badge.MouseFilter = MouseFilterEnum.Ignore;
-            AddChild(badge);
             var arrow = Icon(DisclosureOpenIcon, "");
             arrow.Position = new(54, 20);
             arrow.Modulate = new(1.7f, 1.6f, 1.4f);
@@ -39,7 +36,16 @@ internal sealed partial class RunComparisonScreen
 
         internal void SetProfile(int number)
         {
-            badge.Texture = ProfileIcon(number);
+            if (displayed == number) return;
+            displayed = number;
+            if (badge != null)
+            {
+                RemoveChild(badge);
+                badge.QueueFree();
+            }
+            badge = ProfileBadge(number, 48);
+            badge.Position = new(8, 10);
+            AddChild(badge);
             AccessibilityName = Comparison("Replay in {0}", ProfileName(number));
         }
 
@@ -120,7 +126,26 @@ internal sealed partial class RunComparisonScreen
         body.OffsetTop = 126;
         body.OffsetBottom = body.OffsetTop + Math.Max(36, body.GetContentHeight());
         var top = body.OffsetBottom + 12;
-        var bottom = top + profiles.Slots.Length * 68;
+        const int rowStep = 68, maxRows = 6;
+        var bottom = top + Math.Min(profiles.Slots.Length, maxRows) * rowStep;
+        var rowOrigin = new Vector2(68, top);
+        var rowWidth = panel.Size.X - 136;
+        Control rowParent = panel;
+        ScrollContainer? scroll = null;
+        if (profiles.Slots.Length > maxRows)
+        {
+            scroll = new ScrollContainer
+            {
+                Position = rowOrigin,
+                Size = new(rowWidth + 28, bottom - top - 8),
+                HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+                FollowFocus = true
+            };
+            panel.AddChild(scroll);
+            rowParent = new Control { CustomMinimumSize = new(rowWidth, profiles.Slots.Length * rowStep - 8) };
+            scroll.AddChild(rowParent);
+            rowOrigin = Vector2.Zero;
+        }
         LabeledTickbox? remember = null;
         if (available && !once)
         {
@@ -182,9 +207,9 @@ internal sealed partial class RunComparisonScreen
             row.Disabled = !slot.CanStart;
             row.AddThemeStyleboxOverride("disabled", Panel(new("212c37"), new("424d58")));
             if (row.Disabled) row.FocusMode = Control.FocusModeEnum.None;
-            row.Position = new(68, top + rows.Count * 68);
-            row.Size = new(panel.Size.X - 136, 60);
-            panel.AddChild(row);
+            row.Position = rowOrigin + new Vector2(0, rows.Count * rowStep);
+            row.Size = new(rowWidth, 60);
+            rowParent.AddChild(row);
             rows.Add(slot, row);
             if (!row.Disabled) navigation.Add(row);
             var mark = Icon(Radio.Unselected, "");
@@ -192,9 +217,8 @@ internal sealed partial class RunComparisonScreen
             mark.Position = new(14, 16);
             mark.Visible = slot.CanStart;
             row.AddChild(mark);
-            var icon = Icon(ProfileIcon(slot.Number), "");
+            var icon = ProfileBadge(slot.Number, 44);
             icon.Position = new(56, 8);
-            icon.Size = new(44, 44);
             row.AddChild(icon);
             var title = Text(name, 23, slot.CanStart ? Colors.White : Muted);
             title.Position = new(112, 0);
@@ -211,6 +235,8 @@ internal sealed partial class RunComparisonScreen
         }
         if (remember != null) navigation.Add(remember);
         Refresh();
+        // Mouse users don't grab focus on open. Reveal the destination after the scroll range is laid out.
+        if (selected != null) scroll?.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, rows[selected]);
         PopupNavigation.Bind(popup, panel, () => selected != null ? rows[selected] : navigation.FirstOrDefault() ?? panel.NoButton);
     }
 }
