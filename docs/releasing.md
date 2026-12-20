@@ -4,6 +4,8 @@ Package and publish Seedline to GitHub and Steam Workshop. See [Development](dev
 
 ## 1. Prepare
 
+Follow the preparation steps below, including package verification. Repeat a completed feature-specific check, such as [comparison UI inspection](../tests/comparison-fixtures/README.md), only if later changes could affect its result or new evidence calls it into question.
+
 1. Bump matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`; sync relevant translations.
 2. Review the net diff against the previous release tag for [comparison compatibility](history-comparison.md#partner-selection). If the update can change same-seed outcomes or how recorded rewards correspond across runs, add the new version to `comparisonBoundaries` in [RunComparisonData.cs](../src/Seedline/RunComparisonData.cs) with a brief reason. UI changes and extra history details alone need no boundary. Check the previous and new versions in [RunComparisonDataTests.cs](../tests/Seedline.Tests/RunComparisonDataTests.cs) and verify the expected warning behavior.
 3. Write [release notes](#release-notes) in `workshop/release-notes/<version>.zh-CN.txt`. Translate each change into one plain-text bullet in `docs/releases/<version>.md`, preserving the Chinese order and level of detail. Run `./scripts/generate-workshop-notes.ps1`.
@@ -84,4 +86,4 @@ The description updater runs one search check only when Steam confirms a localiz
 
 The check uses Python 3 (via `uv python find` or `python3`) and Steam Workshop search relevance. It looks for the ID in `workshop/mod_id.txt`. Expect first place for `不歪种神器` in Simplified Chinese and `seedline` in both languages, and page one for `复盘` in Simplified Chinese. Results still showing an old title do not count. Missing, stale or unavailable results retry for five minutes plus request time. Unconfirmed changes, unavailable searches and missed targets produce warnings. The check never resubmits or rolls back an update.
 
-Run the offline search tests with `python3 -B scripts/test-workshop-search.py`.
+When changing the Workshop search logic, run the offline tests with `python3 -B scripts/test-workshop-search.py`.

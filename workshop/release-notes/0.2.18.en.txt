@@ -1,0 +1,5 @@
+[b]v0.2.18[/b]
+
+Added support for Better Save Slots.
+Gambling Chip and Toasty Mittens can now discard or exhaust cards generated at the start of combat.
+Fixed a bug that could occur when drawing a card during an end-of-turn choice. (For example, Hellraiser automatically plays a Sculpting Strike drawn by Dark Embrace, and Joss Paper draws another card while you’re still choosing.)
