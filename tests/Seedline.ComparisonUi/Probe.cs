@@ -2858,10 +2858,24 @@ public static partial class Probe
                 "floor 5 keeps the route's question-mark fight beside the ordinary floor 3 fight");
             var anchor = SaveUtil.RelicOrDeprecated(new("RELIC", "ANCHOR")).Title.GetFormattedText();
             var book = SaveUtil.RelicOrDeprecated(new("RELIC", "BOOK_OF_FIVE_RINGS")).Title.GetFormattedText();
-            Check(new[] { anchor, book }.All(relic => rows.Any(r => Is(r, "Match") && Values(r).Count(v => v == relic) == 1 &&
-                FloorIcons(r).Length == 2 &&
-                Choices(r) is [var pick] && Outlined(pick, Colors.White))),
-                "matching relic claims show one relic and both visits");
+            Check(new[] { anchor, book }.All(relic => rows.Any(r => Is(r, "Match") && Values(r) is [_, _, var item] &&
+                item == relic && FloorIcons(r).Length == 2 && Choices(r).Length == 0)),
+                "matching claims show both visits and one unframed relic with no extra label");
+            var unclaimed = NoticeText.Comparison("Unclaimed");
+            var prize = new DecisionComparison.Detail(0, Parts: [new(anchor, new JsonObject { ["id"] = "RELIC.ANCHOR" })]);
+            var unresolved = NoticeText.Comparison("unresolved");
+            foreach (var (a, b) in new[] { (unclaimed, null), (null, unclaimed), (unclaimed, unclaimed), (unresolved, unclaimed) })
+            {
+                var reward = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Relics,
+                    a == b ? DecisionComparison.Difference.Match : DecisionComparison.Difference.Choice, 10, "", 12, "",
+                    prize with { Status = a }, prize with { Status = b }), 0, [], []);
+                var claimLabels = new[] { "10", "12", a == b ? null : a, anchor, b }.OfType<string>();
+                Check(Values(reward).SequenceEqual(claimLabels) && Choices(reward).Length == 0 &&
+                    (a == null || Tinted(reward, a, a == b ? Colors.White : leftColor)) &&
+                    (b == null || Tinted(reward, b, a == b ? Colors.White : rightColor)),
+                    "a shared relic shows different statuses on their own sides and a common status once");
+                reward.Free();
+            }
             var pact = SaveUtil.CardOrDeprecated(new("CARD", "BURNING_PACT")).Title;
             var changed = menus.Single(r => Values(r).Contains(pact));
             if (scenario == "decisions-branch")
@@ -3556,8 +3570,9 @@ public static partial class Probe
             {
                 var items = lane.GetChildren().OfType<PanelContainer>().Where(row => row.GetIndex() > relics.GetIndex()).ToArray();
                 Check(events.GetIndex() < relics.GetIndex() && items.Length == count && HasVisitIcons(items) &&
-                    items.All(row => row.FindChild("DecisionRelicIcon", true, false) != null),
-                    $"{count} standalone relics follow Events with a room icon beside each floor");
+                    items.All(row => row.FindChild("DecisionRelicIcon", true, false) != null && Choices(row).Length == 0 &&
+                        !Values(row).Contains("—")),
+                    $"{count} unframed standalone relics follow Events with a room icon beside each floor and no placeholder");
                 if (longPair && !filtered)
                 {
                     Texture2D[] Sources(string floor) => Descendants(items.Single(r => Values(r)[0] == floor))

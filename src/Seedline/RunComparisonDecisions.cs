@@ -655,6 +655,7 @@ internal sealed partial class RunComparisonScreen
         void Side(HBoxContainer pair, int? floor, string value, DecisionComparison.Detail detail, MapPointHistoryEntry[] floors,
             bool left, bool shared = false)
         {
+            if (line.Section == Section.Relics && floor == null) return;
             var tint = shared ? Colors.White : left ? Gold : Blue;
             const int potionVerbSize = 17;
             var side = Row(9);
@@ -663,6 +664,16 @@ internal sealed partial class RunComparisonScreen
             pair.AddChild(side);
             if (floor == null && line.Shift != null) return;
             if (line.Shift != null) DecisionFloor(side, floor, detail, floors, left, targets);
+            if (line.Section == Section.Relics && detail.Parts is [var relic])
+            {
+                // Place differing claim labels on their run's side of the shared icon.
+                var split = shared && detail.Status != line.RightDetail.Status;
+                if (split && detail.Status != null) side.AddChild(Text(detail.Status, 17, Gold));
+                side.AddChild(DecisionPart(relic, left, targets, tint, floor));
+                var status = split ? line.RightDetail.Status : detail.Status;
+                if (status != null) side.AddChild(Text(status, 17, split ? Blue : tint));
+                return;
+            }
             var text = Column(0);
             text.MouseFilter = Control.MouseFilterEnum.Ignore;
             text.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

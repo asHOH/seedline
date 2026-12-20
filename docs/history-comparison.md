@@ -80,7 +80,7 @@ When the history identifies the targets, event and Ancient decisions include the
 
 Confirmed rewards and automatic card changes follow the Ancient or event choice without repeating a relic named in the choice. Paired choices show only the differences in those outcomes. If only the outcome differs, the row stays visible under **Differences only** with the result symbol. Independent rewards and changes that can’t be tied to one choice stay separate.
 
-**Relics** lists standalone relic rewards, including those from elites, chests and Dig. Outlines show who claimed an offered relic or gold reward. Unclaimed rewards keep their label. Purchases stay with the shop, and event trades and confirmed grants stay with the choice. **Other rewards** includes gold differences, separate card changes and the recovery of stolen cards.
+**Relics** lists standalone relic rewards, including those from elites, chests and Dig. These icons have no outlines. A shared relic appears once, with **Unclaimed** on the side that left it behind. One white label means both runs left it behind. Purchases stay with the shop, and event trades and confirmed grants stay with the choice. **Other rewards** includes gold differences, separate card changes and the recovery of stolen cards. Outlines show who claimed an offered gold reward.
 
 In **Potions**, a matching row shows one list with white labels if all actions, potions and replacements match in order. Separate lists use each run’s color. **Gained ← Discarded** shows a replacement, with the new potion first. Taking the same potion but giving up different potions is a partial match. Hover each icon to inspect it.
 

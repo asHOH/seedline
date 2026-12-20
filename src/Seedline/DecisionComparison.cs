@@ -399,7 +399,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             return new(row.Room, Menus: [row.RestMenu],
                 Parts: row.Picks is [_, { Faces: not null } target] ? [target.Inline] : null,
                 Status: row.Unknown ? name("Unknown") : null, Outcomes: shown == null ? null : InlineParts(shown[1..]));
-        if (IsReward(row.Section) && !row.ResultOnly && row.Menu is [var prize] && row.Picks is [var claim])
+        if (row.Section == Section.Relics && row.Menu is [var relic])
+            return new(row.Room, Parts: [relic.Inline], Status: row.ClaimStatus);
+        if (row.Section == Section.Rewards && row.Menu is [var prize] && row.Picks is [var claim])
             return new(row.Room, Menus: [[new(prize.Key, claim.Id == "take", [prize.Inline])]], Status: row.ClaimStatus);
         if (row.Section != Section.Cards)
         {
@@ -423,7 +425,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     // Share a display only when it preserves every icon, preview and action in order.
     internal static bool SharedActivity(Line line)
     {
-        if (line.Difference != Difference.Match || line.Shift != null) return false;
         static bool SameParts(Part[]? a, Part[]? b)
         {
             if (a == null || b == null) return a == b;
@@ -443,6 +444,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             }
             return true;
         }
+        // One relic can explain two different claims. The status labels stay per run.
+        if (line.Section == Section.Relics) return SameParts(line.LeftDetail.Parts, line.RightDetail.Parts);
+        if (line.Difference != Difference.Match || line.Shift != null) return false;
         if (line.Section == Section.Shops) return SameParts(line.LeftDetail.Parts, line.RightDetail.Parts);
         if (line.LeftDetail.Potions is not { } left || line.RightDetail.Potions is not { } right) return false;
         return left.Length == right.Length && left.Zip(right).All(pair =>

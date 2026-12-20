@@ -1557,20 +1557,22 @@ public class DecisionComparisonTests
             Difference: Difference.Choice, LeftFloor: 7, Left: "RELIC.BOOK_OF_FIVE_RINGS",
             RightFloor: 10, Right: "RELIC.BOOK_OF_FIVE_RINGS · Unclaimed"
         });
-        Assert.Equal(choice.Left, (string?)Assert.Single(Picked(choice.LeftDetail).Parts).Item!["id"]);
-        var slot = Assert.Single(MenuSlots(choice.LeftDetail.Menus![0], choice.RightDetail.Menus![0]));
-        Assert.True(slot.Shared && !slot.Right!.Picked);
+        Assert.Equal(choice.Left, (string?)Assert.Single(choice.LeftDetail.Parts!).Item!["id"]);
+        Assert.True(SharedActivity(choice));
+        Assert.Null(choice.LeftDetail.Status);
         Assert.Equal("Unclaimed", choice.RightDetail.Status);
         elite["kind"] = "grant";
         elite["source"] = "RelicCmd.Obtain";
         var grant = Assert.Single(Claims());
         Assert.Equal(Difference.Result, grant.Difference);
         Assert.False(grant.ResultAfterMatch);
-        Assert.Null(grant.LeftDetail.Menus);
+        Assert.True(SharedActivity(grant));
         chest["actions"] = elite["actions"]!.DeepClone();
         Assert.Empty(Claims());
         chest["items"]![0]!["value"]!["id"] = "RELIC.OTHER";
-        Assert.True(Assert.Single(Claims()) is { LeftFloor: 7, RightFloor: 10, Right: "RELIC.OTHER" });
+        var different = Assert.Single(Claims());
+        Assert.True(different is { LeftFloor: 7, RightFloor: 10, Right: "RELIC.OTHER" });
+        Assert.False(SharedActivity(different));
     }
 
     [Fact]
