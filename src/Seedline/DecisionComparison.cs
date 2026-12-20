@@ -179,9 +179,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
                     null, b.Complete ? "" : name("Incomplete history")));
             var fires = Campfires(a, b, columns);
-            var pickups = new Dictionary<(JsonObject, JsonObject), (Line Row, bool Belt)>();
-            var extraPotions = new List<(JsonObject Item, Line Row)>();
-            var shownPotions = new HashSet<JsonObject>();
+            var potions = new PotionRows(this, pair.Rewards, rows);
             var totalsOnly = a.Visits.Concat(b.Visits).Where(v => v.Rooms.Count(room =>
                 (string?)room!["room_type"] is "monster" or "elite" or "boss") != v.Fights.Count(f => f["potion_uses"] != null))
                 .Select(v => v.Source).ToHashSet();
@@ -195,56 +193,25 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 var second = y[key].ToArray();
                 if (first is [var l] && second is [var r])
                 {
-                    // A repeated potion can occupy the same fight but belong to
-                    // different draws. Prefer its recorded counterpart in another fight.
-                    var shifted = l.PotionItem is { } li && r.PotionItem is { } ri &&
-                        (pair.Rewards.Item(li) is { } lm && lm.Other.Item != ri ||
-                         pair.Rewards.Item(ri) is { } rm && rm.Other.Item != li);
-                    // Compare carried discards by visit even when the offered potions cannot pair.
-                    if ((l.BeltItems != null || r.BeltItems != null) &&
-                        (shifted || Changes(l.Menu ?? [], r.Menu ?? []) is not ([], [])))
-                    {
-                        l = l.Standalone?.Single() ?? l;
-                        r = r.Standalone?.Single() ?? r;
-                    }
-                    else if (shifted) continue;
-                    // When the belt comparison stands, only compare discards it didn't cover.
-                    if (l.IndependentDiscards != null && r.IndependentDiscards != null)
-                        ComparePair(rows.Add, l.IndependentDiscards, r.IndependentDiscards);
-                    // Defer both kinds of single pickup until checks have claimed their items.
-                    // Prefer the complete belt comparison over the individual draw.
-                    if (l.PotionItem != null && r.PotionItem != null)
-                    {
-                        var items = (l.PotionItem, r.PotionItem);
-                        if (l.PairedOnly) pickups.TryAdd(items, (ComparePickup(l, r), false));
-                        else ComparePair(row => pickups[items] = (row, true), l, r);
-                        continue;
-                    }
-                    var before = rows.Count;
-                    ComparePair(rows.Add, l, r);
-                    if (rows.Count == before) continue;
-                    if (l.BeltItems != null) shownPotions.UnionWith(l.BeltItems);
-                    if (r.BeltItems != null) shownPotions.UnionWith(r.BeltItems);
+                    if (key.Section == Section.PotionRewards) potions.Compare(l, r);
+                    else ComparePair(rows.Add, l, r);
                     continue;
                 }
                 // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
                 var unknown = first.Length > 1 || second.Length > 1 || !a.Complete || !b.Complete;
                 foreach (var (observation, onLeft) in first.Select(o => (o, true)).Concat(second.Select(o => (o, false))))
-                foreach (var side in observation.Standalone ?? [observation])
-                {
-                    if (!side.ShowUnpaired || side.Floor > (onLeft ? endB : endA)) continue;
-                    var text = Describe(side);
-                    var row = new Line(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
-                        onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
-                        onLeft ? Details(side, text) : default, onLeft ? default : Details(side, text));
-                    if (side.PotionItem != null) extraPotions.Add((side.PotionItem, row));
-                    else rows.Add(row);
-                }
+                    foreach (var side in observation.Standalone ?? [observation])
+                    {
+                        if (!side.ShowUnpaired || side.Floor > (onLeft ? endB : endA)) continue;
+                        var text = Describe(side);
+                        var row = new Line(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
+                            onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
+                            onLeft ? Details(side, text) : default, onLeft ? default : Details(side, text));
+                        if (side.Section == Section.PotionRewards) potions.AddUnpaired(side, row);
+                        else rows.Add(row);
+                    }
             }
-            MergeDrops(rows, a, b, pair.Rewards, pickups, shownPotions);
-            // Draws without a partner can still be visible on a belt row or opposite a miss.
-            foreach (var (item, row) in extraPotions)
-                if (!shownPotions.Contains(item)) rows.Add(row);
+            potions.Resolve(a, b, name);
             a.Potions.Link(rows, left: true);
             b.Potions.Link(rows, left: false);
             if (endA != endB)
