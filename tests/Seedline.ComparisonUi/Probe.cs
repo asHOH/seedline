@@ -3159,12 +3159,17 @@ public static partial class Probe
                     "a shared pickup with one uncertain history shows only the known trace");
             }
             Control LitBand() => shifted.GetChildren().OfType<Control>().Single(c => c.SelfModulate != Colors.White);
+            Move(Mark(shifted)!.GetGlobalRect().GetCenter());
+            await Delay(.3);
+            var dropTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+            Check(dropTip.GetNode<RichTextLabel>("%Description").GetParsedText() == NoticeText.Comparison("Results differ."),
+                "an automatic drop difference does not claim the pickup decisions match");
             var firstChoice = bands.GetChild(0).GetNode<Control>("DropChoiceMark");
             Move(firstChoice.GetGlobalRect().GetCenter());
             await Delay(.4);
             var choiceTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             Check(choiceTip.GetNode<Label>("%Title").Text == NoticeText.Comparison("Choice") &&
-                choiceTip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("Decisions or results differ.")),
+                choiceTip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("Decisions differ. Results may match.")),
                 "the band symbol explains the pickup choice rather than the timing difference");
             await InspectFloor(shifted, 0, 19);
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_1_1", "dfb35c", ("Map1_0_13", "67c7d8"));
@@ -3454,7 +3459,7 @@ public static partial class Probe
                 (Math.Abs(tip.GetGlobalRect().End.X - symbol.Position.X) < 20 ||
                     Math.Abs(tip.GlobalPosition.X - symbol.End.X) < 20) &&
                 tip.GetNode<Label>("%Title").Text == NoticeText.Comparison("Choice") &&
-                tip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("Decisions or results differ.")),
+                tip.GetNode<RichTextLabel>("%Description").GetParsedText().Contains(NoticeText.Comparison("Decisions differ. Results may match.")),
                 "the localized native tip explains the symbol without covering either choice");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_15", "ffffff");
             Click(Mark(shared)!.GetGlobalRect().GetCenter(), MouseButton.WheelDown);
@@ -3587,6 +3592,16 @@ public static partial class Probe
                     Framed(heal, RunComparisonScreen.DecisionName("rest/SMITH"), null) &&
                     rests.Any(r => Values(r)[0] == "43" && Is(r, "Match")) == !filtered,
                     "Rest groups the Pillow in parentheses without arrows or dots on floor 16 and matches on floor 43");
+                if (!filtered)
+                {
+                    Move(Mark(heal)!.GetGlobalRect().GetCenter());
+                    await Screenshot("decisions-symbol-result");
+                    var resultTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+                    Check(resultTip.GetNode<RichTextLabel>("%Description").GetParsedText() ==
+                        NoticeText.Comparison("Decisions match, but results differ."),
+                        "the Rest tip explains the matching decision before the different result");
+                    Move(new(20, 20));
+                }
                 var eventRows = lane.GetChildren().OfType<PanelContainer>().Where(r => r.GetIndex() > events.GetIndex() &&
                     r.GetIndex() < relics!.GetIndex()).ToArray();
                 var grafter = eventRows.Single(r => Values(r)[0] == "20");

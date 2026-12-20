@@ -237,6 +237,7 @@ public class DecisionComparisonTests
         Assert.DoesNotContain(rows, r => IsReward(r.Section) && r.LeftFloor == 19 && r.Difference != Difference.Match);
         var mirrors = Assert.Single(rows, r => r.Section == Section.Events && r.LeftFloor == 39);
         Assert.Equal(Difference.Result, mirrors.Difference);
+        Assert.True(mirrors.ResultAfterMatch);
         Assert.Equal(mirrors.Left, mirrors.Right);
         Assert.NotNull(mirrors.LeftDetail.Outcomes);
         Assert.DoesNotContain(rows, r => IsReward(r.Section) && r.LeftFloor == 39);
@@ -363,6 +364,15 @@ public class DecisionComparisonTests
         var sale = Assert.Single(Differences(ShopRun(38), discounted), r => r.Difference == Difference.Offer);
         Assert.Contains("CARD.FLAME_BARRIER", sale.Left);
         Assert.Contains(relic, sale.Right);
+    }
+
+    [Fact]
+    public void APriceDifferenceAloneKeepsTheMatchingPurchase()
+    {
+        var rows = Differences(ShopRun(77), ShopRun(38));
+        var payment = Assert.Single(rows, r => r.Difference == Difference.Result);
+        Assert.True(payment.ResultAfterMatch);
+        Assert.False(Assert.Single(rows, r => r.Difference == Difference.Offer).ResultAfterMatch);
     }
 
     [Fact]
@@ -1148,6 +1158,7 @@ public class DecisionComparisonTests
         var fires = Compare(runs[0], runs[1]).Where(r => r.Section == Section.Campfires).ToArray();
         var capped = Assert.Single(fires, r => r.LeftFloor == 16);
         Assert.Equal(Difference.Result, capped.Difference);
+        Assert.True(capped.ResultAfterMatch);
         Assert.Equal("rest/HEAL · +34 HP (RELIC.REGAL_PILLOW)", capped.Left);
         Assert.Equal("rest/HEAL · +28 HP", capped.Right);
         Assert.Equal(Difference.Match, Assert.Single(fires, r => r.LeftFloor == 43).Difference);
@@ -1554,6 +1565,7 @@ public class DecisionComparisonTests
         elite["source"] = "RelicCmd.Obtain";
         var grant = Assert.Single(Claims());
         Assert.Equal(Difference.Result, grant.Difference);
+        Assert.False(grant.ResultAfterMatch);
         Assert.Null(grant.LeftDetail.Menus);
         chest["actions"] = elite["actions"]!.DeepClone();
         Assert.Empty(Claims());

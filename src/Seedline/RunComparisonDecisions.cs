@@ -330,7 +330,7 @@ internal sealed partial class RunComparisonScreen
     internal sealed class DecisionTargets(SavedRun a, SavedRun b, DecisionComparison.Line line)
     {
         internal List<DecisionTarget> Cells { get; } = [];
-        internal Dictionary<Control, Difference> Marks { get; } = [];
+        internal Dictionary<Control, string> Marks { get; } = [];
         internal List<(Control Owner, int Side, int Floor)> Floors { get; } = [];
         internal bool ReserveRelicAction { get; init; }
         internal int SourceSlots { get; init; }
@@ -601,7 +601,7 @@ internal sealed partial class RunComparisonScreen
         {
             RelicModel relic => new HoverTip(relic.Title, relic.HoverTip.Description, relic.Icon),
             PotionModel potion => new HoverTip(potion.Title, potion.HoverTip.Description + item!.TraceText(), potion.Image),
-            _ => new HoverTip(TipTitle([owner.AccessibilityName]), Comparison(DecisionSymbols[entry.Targets.Marks[owner]].Meaning))
+            _ => new HoverTip(TipTitle([owner.AccessibilityName]), Comparison(entry.Targets.Marks[owner]))
         };
         ShowDecisionText(owner, row, [tip]);
     }
@@ -816,7 +816,7 @@ internal sealed partial class RunComparisonScreen
     private static readonly Dictionary<Difference, (Texture2D Icon, string Meaning)> DecisionSymbols = new()
     {
         [Difference.Match] = (Symbol("M5 17l7 7L27 7", "99df9e"), "Decisions and results match."),
-        [Difference.Choice] = (Symbol("M7 7l18 18M25 7L7 25", "f09b8d"), "Decisions or results differ."),
+        [Difference.Choice] = (Symbol("M7 7l18 18M25 7L7 25", "f09b8d"), "Decisions differ. Results may match."),
         [Difference.Partial] = (Symbol("M4 12q6-6 12-1t12-1M4 22q6-6 12-1t12-1", "d6d6d6"), "Decisions partly match."),
         [Difference.Offer] = (Symbol("M4 21V4h17M10 10h18v18H10Z", "c8b8ef"), "Options, prices or rewards differ."),
         [Difference.Result] = (Symbol("M3 16h5c6 0 6-9 12-9h8m-5-5 5 5-5 5M8 16c6 0 6 9 12 9h8m-5-5 5 5-5 5", "87d8c2"),
@@ -831,11 +831,12 @@ internal sealed partial class RunComparisonScreen
 
     private static Control DecisionMark(DecisionComparison.Line line, DecisionTargets? targets, bool pickup = false)
     {
-        var icon = Icon(DecisionSymbols[line.Difference].Icon, Comparison(line.Difference.ToString()));
+        var symbol = DecisionSymbols[line.Difference];
+        var icon = Icon(symbol.Icon, Comparison(line.Difference.ToString()));
         if (line.Difference == Difference.Extra)
             icon.SelfModulate = line.LeftFloor != null ? Gold : Blue;
         icon.Name = pickup ? "DropChoiceMark" : "DecisionMark";
-        targets?.Marks.Add(icon, line.Difference);
+        targets?.Marks.Add(icon, line.ResultAfterMatch ? "Decisions match, but results differ." : symbol.Meaning);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         icon.CustomMinimumSize = new(32, 25);

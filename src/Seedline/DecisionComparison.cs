@@ -47,7 +47,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     }
     internal sealed record DropShift(bool LeftEarly, Line[] Following);
     internal sealed record Line(Section Section, Difference Difference, int? LeftFloor, string Left, int? RightFloor, string Right,
-        Detail LeftDetail = default, Detail RightDetail = default, DropShift? Shift = null);
+        Detail LeftDetail = default, Detail RightDetail = default, DropShift? Shift = null)
+    {
+        // Automatic results such as a missed potion drop have no decision to compare.
+        internal bool ResultAfterMatch { get; init; }
+    }
 
     // Compare saved values, never localized strings. An identity can be shared by two different states.
     private sealed record Value(string Id, string Caption, string State = "", int? Price = null,
@@ -515,11 +519,13 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     private void ComparePair(List<Line> rows, Observation a, Observation b)
     {
         Value[]? leftOutcomes = null, rightOutcomes = null;
-        void Add(Difference kind, string left, string right, Value[]? showLeft = null, Value[]? showRight = null) =>
+        void Add(Difference kind, string left, string right, Value[]? showLeft = null, Value[]? showRight = null,
+            bool resultAfterMatch = false) =>
             rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right,
-                Details(a, left, showLeft, leftOutcomes), Details(b, right, showRight, rightOutcomes)));
-        void Delta(Difference kind, Value[] left, Value[] right) =>
-            Add(kind, left.Length == 0 ? "—" : Join(left), right.Length == 0 ? "—" : Join(right), showLeft: left, showRight: right);
+                Details(a, left, showLeft, leftOutcomes), Details(b, right, showRight, rightOutcomes))
+            { ResultAfterMatch = resultAfterMatch });
+        void Delta(Difference kind, Value[] left, Value[] right, bool resultAfterMatch = false) =>
+            Add(kind, left.Length == 0 ? "—" : Join(left), right.Length == 0 ? "—" : Join(right), left, right, resultAfterMatch);
         var (m, n) = Changes(a.Menu ?? [], b.Menu ?? []);
         if (a.Discounts != null && b.Discounts != null)
         {
@@ -565,8 +571,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         if (m.Length + n.Length == 0 && x.Length + y.Length == 0 && a.ShowMatch && b.ShowMatch)
         {
             if (a.Rest is { } restA && b.Rest is { } restB && restA.DiffersFrom(restB))
-                Delta(Difference.Result, RestDetails(restA), RestDetails(restB));
-            else Add(changedOutcome ? Difference.Result : Difference.Match, Describe(a), Describe(b));
+                Delta(Difference.Result, RestDetails(restA), RestDetails(restB), resultAfterMatch: true);
+            else Add(changedOutcome ? Difference.Result : Difference.Match, Describe(a), Describe(b), resultAfterMatch: changedOutcome);
         }
         if (m.Length + n.Length > 0 && a.Section == Section.Shops) Delta(Difference.Offer, m, n);
         else if (m.Length + n.Length > 0) Add(Difference.Offer, Describe(a), Describe(b));
@@ -576,7 +582,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 x.Select(v => v.State).Order().SequenceEqual(y.Select(v => v.State).Order());
             var resultOnly = costOnly || a.ResultOnly || b.ResultOnly;
             var kind = resultOnly ? Difference.Result : shared ? Difference.Partial : Difference.Choice;
-            if (a.Section == Section.Shops) Delta(kind, x, y);
+            if (a.Section == Section.Shops) Delta(kind, x, y, resultAfterMatch: costOnly);
             else Add(kind, Describe(a), Describe(b));
             if (IsPotion(a.Section)) return;
         }
