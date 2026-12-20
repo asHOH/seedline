@@ -270,6 +270,12 @@ public class DecisionComparisonTests
         Assert.Same(card, Assert.Single(same.RightDetail.Parts!).Item);
         Assert.False(SharedActivity(same));
         Assert.Equal(1, (int?)card["current_upgrade_level"]);
+        var items = b["seedline_comparison"]!["offers"]![0]!["items"]!.AsArray();
+        items.Add(JsonNode.Parse("""{"type":"card","value":{"id":"CARD.ANGER"},"slot":1,"initial_price":50}"""));
+        var changed = Compare(a, b).Where(r => r.Section == Section.Shops).ToArray();
+        Assert.Equal("CARD.ANGER (50)", Assert.Single(changed, r => r.Difference == Difference.Offer).Right);
+        Assert.Same(card, Assert.Single(changed, r => r.Difference == Difference.Match).RightDetail.Parts!.Single().Item);
+        items.RemoveAt(1);
         card["id"] = "CARD.ANGER";
         Assert.Contains(Differences(a, b), r => r.Section == Section.Shops && r.Difference == Difference.Offer);
     }
@@ -356,7 +362,13 @@ public class DecisionComparisonTests
         var discounted = ShopRun(price, relic);
         foreach (var swap in new[] { false, true })
         {
-            var row = Assert.Single(swap ? Differences(discounted, normal) : Differences(normal, discounted));
+            var rows = swap ? Compare(discounted, normal) : Compare(normal, discounted);
+            var receipt = Assert.Single(rows, r => r.Section == Section.Shops && r.Difference == Difference.Match);
+            var full = Assert.Single((swap ? receipt.RightDetail : receipt.LeftDetail).Parts!);
+            var reduced = Assert.Single((swap ? receipt.LeftDetail : receipt.RightDetail).Parts!);
+            Assert.Equal(("CARD.FLAME_BARRIER", " (77)"), ((string?)full.Item!["id"], full.Suffix));
+            Assert.Equal(("CARD.FLAME_BARRIER", $" ({price})"), ((string?)reduced.Item!["id"], reduced.Suffix));
+            var row = Assert.Single(rows, r => r.Difference != Difference.Match);
             Assert.Equal(Difference.Offer, row.Difference);
             Assert.Equal("—", swap ? row.Right : row.Left);
             Assert.Equal(relic, (string?)Assert.Single((swap ? row.LeftDetail : row.RightDetail).Parts!).Item!["id"]);
@@ -369,7 +381,8 @@ public class DecisionComparisonTests
     [Fact]
     public void APriceDifferenceAloneKeepsTheMatchingPurchase()
     {
-        var rows = Differences(ShopRun(77), ShopRun(38));
+        var rows = Compare(ShopRun(77), ShopRun(38)).Where(r => r.Section == Section.Shops).ToArray();
+        Assert.DoesNotContain(rows, r => r.Difference == Difference.Match);
         var payment = Assert.Single(rows, r => r.Difference == Difference.Result);
         Assert.True(payment.ResultAfterMatch);
         Assert.False(Assert.Single(rows, r => r.Difference == Difference.Offer).ResultAfterMatch);

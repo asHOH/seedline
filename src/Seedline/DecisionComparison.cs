@@ -583,7 +583,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 Delta(Difference.Result, RestDetails(restA), RestDetails(restB), resultAfterMatch: true);
             else Add(changedOutcome ? Difference.Result : Difference.Match, Describe(a), Describe(b), resultAfterMatch: changedOutcome);
         }
-        if (m.Length + n.Length > 0 && a.Section == Section.Shops) Delta(Difference.Offer, m, n);
+        if (m.Length + n.Length > 0 && a.Section == Section.Shops)
+        {
+            Delta(Difference.Offer, m, n);
+            if (x.Length + y.Length == 0 && a.Picks.Length > 0)
+                Add(Difference.Match, Describe(a), Describe(b));
+        }
         else if (m.Length + n.Length > 0) Add(Difference.Offer, Describe(a), Describe(b));
         if (x.Length + y.Length > 0 && (m.Length + n.Length == 0 || a.Section == Section.Shops))
         {
