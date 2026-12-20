@@ -91,6 +91,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         PotionAction[]? Potions = null, bool? PickupResolved = null, JsonObject? PotionItem = null,
         JsonObject[]? BeltItems = null, Observation[]? Standalone = null)
     {
+        internal Observation? IndependentDiscards { get; init; }
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
         internal JsonObject? CardOffer { get; init; }
         internal bool HasCardRelic { get; init; }
@@ -178,7 +179,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
                     null, b.Complete ? "" : name("Incomplete history")));
             var fires = Campfires(a, b, columns);
-            var pickups = new Dictionary<(JsonObject, JsonObject), Line>();
+            var pickups = new Dictionary<(JsonObject, JsonObject), (Line Row, bool Belt)>();
             var extraPotions = new List<(JsonObject Item, Line Row)>();
             var shownPotions = new HashSet<JsonObject>();
             var totalsOnly = a.Visits.Concat(b.Visits).Where(v => v.Rooms.Count(room =>
@@ -207,19 +208,23 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                         r = r.Standalone?.Single() ?? r;
                     }
                     else if (shifted) continue;
-                    // Defer individual draws until belts and drop checks have claimed their items.
-                    if (l.PairedOnly && l.PotionItem != null && r.PotionItem != null)
+                    // When the belt comparison stands, only compare discards it didn't cover.
+                    if (l.IndependentDiscards != null && r.IndependentDiscards != null)
+                        ComparePair(rows.Add, l.IndependentDiscards, r.IndependentDiscards);
+                    // Defer both kinds of single pickup until checks have claimed their items.
+                    // Prefer the complete belt comparison over the individual draw.
+                    if (l.PotionItem != null && r.PotionItem != null)
                     {
-                        pickups.TryAdd((l.PotionItem, r.PotionItem), ComparePickup(l, r));
+                        var items = (l.PotionItem, r.PotionItem);
+                        if (l.PairedOnly) pickups.TryAdd(items, (ComparePickup(l, r), false));
+                        else ComparePair(row => pickups[items] = (row, true), l, r);
                         continue;
                     }
                     var before = rows.Count;
-                    ComparePair(rows, l, r);
+                    ComparePair(rows.Add, l, r);
                     if (rows.Count == before) continue;
                     if (l.BeltItems != null) shownPotions.UnionWith(l.BeltItems);
                     if (r.BeltItems != null) shownPotions.UnionWith(r.BeltItems);
-                    if (l.PotionItem != null && r.PotionItem != null)
-                        pickups[(l.PotionItem, r.PotionItem)] = rows[^1];
                     continue;
                 }
                 // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
@@ -532,12 +537,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         return row.Subject == null || IsPotion(row.Section) ? text : $"{row.Subject} · {text}";
     }
 
-    private void ComparePair(List<Line> rows, Observation a, Observation b)
+    private void ComparePair(Action<Line> emit, Observation a, Observation b)
     {
         Value[]? leftOutcomes = null, rightOutcomes = null;
         void Add(Difference kind, string left, string right, Value[]? showLeft = null, Value[]? showRight = null,
             bool resultAfterMatch = false) =>
-            rows.Add(new(a.Section, kind, a.Floor, left, b.Floor, right,
+            emit(new(a.Section, kind, a.Floor, left, b.Floor, right,
                 Details(a, left, showLeft, leftOutcomes), Details(b, right, showRight, rightOutcomes))
             { ResultAfterMatch = resultAfterMatch });
         void Delta(Difference kind, Value[] left, Value[] right, bool resultAfterMatch = false) =>

@@ -20,7 +20,7 @@ internal sealed partial class DecisionComparison
     }
 
     private void MergeDrops(List<Line> rows, History left, History right, RewardCorrespondence links,
-        Dictionary<(JsonObject, JsonObject), Line> pickups, HashSet<JsonObject> shownPotions)
+        Dictionary<(JsonObject, JsonObject), (Line Row, bool Belt)> pickups, HashSet<JsonObject> shownPotions)
     {
         // Guaranteed drops consume a draw but not a check. They cannot start or close a shift.
         static Dictionary<long, DropCheck> Checks(History run) =>
@@ -79,9 +79,7 @@ internal sealed partial class DecisionComparison
                 // Each later check closes a band. The symbol compares the choices
                 // for that draw, not the two checks on the same horizontal row.
                 var items = a.Dropped ? (pending.Item, later.Item) : (later.Item, pending.Item);
-                var pickup = pickups.GetValueOrDefault(items);
-                if (pickup != null) rows.Remove(pickup);
-                var kind = pickup?.Difference ?? Difference.Unknown;
+                var kind = pickups.TryGetValue(items, out var pickup) ? pickup.Row.Difference : Difference.Unknown;
                 following.Add(a.Dropped ? Row(next, later, kind) : Row(later, next, kind));
                 through = i;
                 if (next?.Dropped != true) break;
@@ -92,12 +90,16 @@ internal sealed partial class DecisionComparison
         }
         // A check can show just one half of a paired draw. Preserve the other action
         // and both floor references without repeating the item opposite the miss.
-        foreach (var ((a, b), pickup) in pickups)
+        foreach (var ((a, b), (pickup, belt)) in pickups)
         {
             var firstShown = shownPotions.Contains(a);
             var secondShown = shownPotions.Contains(b);
             static bool Recorded(Detail side) => side.Potions is [{ Verb: "Gained" or "Discarded" or "Skip" or "Blocked" }];
-            if ((firstShown || !Recorded(pickup.LeftDetail)) && (secondShown || !Recorded(pickup.RightDetail))) continue;
+            var wholeBelt = belt && !firstShown && !secondShown;
+            var unseenAction = !firstShown && Recorded(pickup.LeftDetail) || !secondShown && Recorded(pickup.RightDetail);
+            if (!wholeBelt && !unseenAction) continue;
+            shownPotions.Add(a);
+            shownPotions.Add(b);
             if (firstShown) rows.Add(pickup with { Left = "—", LeftDetail = new(pickup.LeftDetail.Room) });
             else if (secondShown) rows.Add(pickup with { Right = "—", RightDetail = new(pickup.RightDetail.Room) });
             else rows.Add(pickup);
@@ -183,10 +185,13 @@ internal sealed partial class DecisionComparison
                 // compare the observed belt changes without assigning a floor use to either phase.
                 var steps = RoomSequenceStep.AtFloor(run.Records, floor);
                 var uncertainUses = totalsOnlyHere && totals.Count > 0;
+                var remaining = discards.ToList();
                 var belt = Pickup(run, visit, potions, purchases, before, after, totalsOnlyHere ? [] : outside,
-                    discards, steps, unknown, uncertainUses);
-                // Discards outside the reward interval are independent of a matching pickup.
-                yield return new(Section.PotionRewards, $"discard/{phase}", floor, discards.Select(Label).ToArray(), Subject: "Discarded");
+                    remaining, steps, unknown, uncertainUses);
+                var independent = Discards(remaining.Select(Label).ToArray());
+                // A loss may stand for a discard only when this belt row is actually displayed.
+                var standalone = uncertainUses ? Discards(discards.Select(Label).ToArray()) :
+                    Discards([.. independent.Picks, .. belt.StandaloneDiscards]);
                 var fixedOffers = potions.Where(p => Draw(p) == null).ToArray();
                 if (fixedOffers.Length > 0)
                 {
@@ -197,9 +202,10 @@ internal sealed partial class DecisionComparison
                 }
                 var singleItem = potions.Length == 1 ? potions[0]["items"]![0]!.AsObject() : null;
                 yield return new(Section.PotionRewards, $"retain/{phase}", floor, belt.Delta, menu,
-                    Unknown: unknown, Subject: "Change", Standalone: [Discards(belt.StandaloneDiscards)], ResultOnly: uncertainUses,
+                    Unknown: unknown, Subject: "Change", Standalone: [standalone], ResultOnly: uncertainUses,
                     Room: room, Potions: belt.Actions, PickupResolved: belt.Claim != null,
-                    PotionItem: belt.OnlyOffer ? singleItem : null, BeltItems: belt.Shown);
+                    PotionItem: belt.OnlyOffer ? singleItem : null, BeltItems: belt.Shown)
+                { IndependentDiscards = independent };
                 if (!unknown && singleItem != null && belt.Claim is { } claim)
                     pickup = belt.Actions is [{ Replaced: not null }] ? belt.Delta :
                         [new(claim == "Gained" ? "+" + menu[0].Id : "pass", menu[0].Text)];
@@ -230,7 +236,7 @@ internal sealed partial class DecisionComparison
                     kind == "transform" && (string?)offer["source"] == "CardCmd.Transform" &&
                     visit.Source == "EVENT.WOOD_CARVINGS" && effect.Operation == "transform" &&
                     RewardAddress.Parse((string?)items[0]!["entry"], draw: false) is
-                        { Purpose: "card occurrence", Parts: [_, var origin, _, _] } && (string?)origin == "WOOD_CARVINGS");
+                    { Purpose: "card occurrence", Parts: [_, var origin, _, _] } && (string?)origin == "WOOD_CARVINGS");
                 var results = tiedToChoice ? outcomes : gains;
                 Value Transformation(JsonNode item, string? pairedDraw = null)
                 {
@@ -239,7 +245,8 @@ internal sealed partial class DecisionComparison
                     // A shared draw already compares its result, even against a direct grant.
                     if (pairedDraw != null)
                         return new($"transform/{original.Key}/{pairedDraw}", original.Caption, Faces: original.Faces,
-                            Prefix: $"{name("Transform")} ·", Suffix: original.Suffix) { TransformTarget = target };
+                            Prefix: $"{name("Transform")} ·", Suffix: original.Suffix)
+                        { TransformTarget = target };
                     var replacement = Item(item["value"]!);
                     return Change(original.Key + replacement.Key, original, replacement) with { TransformTarget = target };
                 }

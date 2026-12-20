@@ -747,8 +747,11 @@ public class DecisionComparisonTests
             LeftDetail.Potions: [{ Verb: "Gained" }], RightDetail.Potions: [{ Verb: "Skip" }]
         });
         stats["potion_choices"] = null;
-        Assert.True(Assert.Single(Differences(keep, pass)) is { Difference: Difference.Unknown,
-            LeftDetail.Potions: [{ Verb: "Gained" }], RightDetail.Potions: [{ Verb: "Failed" }] });
+        Assert.True(Assert.Single(Differences(keep, pass)) is
+        {
+            Difference: Difference.Unknown,
+            LeftDetail.Potions: [{ Verb: "Gained" }], RightDetail.Potions: [{ Verb: "Failed" }]
+        });
         var failed = keep.DeepClone().AsObject();
         failed["seedline_comparison"]!["offers"]![0]!["actions"]![0]!["result"] = "failed";
         failed["seedline_comparison"]!["potion_belts"] = JsonNode.Parse("""[[1,"victory",["POTION.A"]],[2,"entry",["POTION.A"]]]""");
@@ -1851,10 +1854,18 @@ public class DecisionComparisonTests
         Check();
         b["map_point_history"]![0]![0] = visit.DeepClone();
         b["seedline_comparison"]!["potion_belts"] = records["potion_belts"]!.DeepClone();
-        var paired = Compare(a, b).Where(r => r.Section == Section.PotionRewards).ToArray();
-        Assert.Equal(2, paired.Length);
-        Assert.Contains(paired, r => r.Right == "No drop");
-        Assert.Contains(paired, r => r is { Difference: Difference.Match, Left: "POTION.B", Right: "POTION.B" });
+        void CheckSharedDiscard()
+        {
+            var paired = Compare(a, b).Where(r => r.Section == Section.PotionRewards).ToArray();
+            Assert.Equal(2, paired.Length);
+            Assert.Contains(paired, r => r.Right == "No drop");
+            Assert.Contains(paired, r => r is { Difference: Difference.Match, Left: "POTION.B", Right: "POTION.B" });
+        }
+        CheckSharedDiscard();
+        // The same discard can happen before victory instead.
+        foreach (var run in new[] { a, b })
+            run["seedline_comparison"]!["potion_belts"]![0]![2]![0] = null;
+        CheckSharedDiscard();
     }
 
     [Fact]
@@ -1929,8 +1940,26 @@ public class DecisionComparisonTests
         other["potion_drops"]![1]![1] = null;
         Assert.True(Differences(early, late) is [{ Shift: null, Right: "No drop" }]);
         other["offers"]![0]!["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"success"}]""");
-        Assert.True(Differences(early, late) is [{ Right: "No drop" },
-            { Difference: Difference.Unknown, LeftDetail.Potions: null, RightDetail.Potions: [{ Verb: "Gained" }] }]);
+        var forced = Differences(early, late);
+        Assert.Equal(2, forced.Length);
+        Assert.Contains(forced, r => r.Right == "No drop");
+        Assert.Contains(forced, r => r is
+        {
+            Difference: Difference.Unknown, LeftDetail.Potions: null, RightDetail.Potions: [{ Verb: "Gained" }]
+        });
+
+        // Even if both pickups pair by fight, only the rolled drop appears opposite the miss.
+        foreach (var (run, floor) in new[] { (early, 1), (late, 2) })
+        {
+            run["map_point_history"]![0]![floor - 1]!["rooms"]![0]!["room_type"] = "elite";
+            var records = run["seedline_comparison"]!;
+            records["offers"]![0]!["actions"] = other["offers"]![0]!["actions"]!.DeepClone();
+            records["potion_belts"] = JsonNode.Parse($$"""[[{{floor}},"victory",[null]],[{{floor + 1}},"entry",["POTION.A"]]]""");
+        }
+        var pickups = Compare(early, late).Where(r => r.Section == Section.PotionRewards).ToArray();
+        Assert.True(Assert.Single(pickups, r => r.Right == "No drop").LeftDetail.Potions is [{ Verb: "Gained" }]);
+        var match = Assert.Single(pickups, r => r.Difference == Difference.Match);
+        Assert.True(match is { LeftDetail.Potions: null, RightDetail.Potions: [{ Verb: "Gained" }] });
     }
 
     [Theory]
@@ -2174,8 +2203,11 @@ public class DecisionComparisonTests
         run["map_point_history"]![1]![2]!["player_stats"]![0]!["potion_used"] = new JsonArray();
         records["combat_hp_loss"]!.AsArray().Single(f => (int)f!["at"]![0]! == 1 && (int)f["at"]![1]! == 2)!["potion_uses"] = new JsonArray();
         records["potion_belts"]!.AsArray().Single(b => (int)b![0]! == 20 && (string)b[1]! == "entry")![2]![0] = null;
-        Assert.Contains(Differences(run, coffer), r => r is { LeftFloor: 19, RightFloor: 18, Difference: Difference.Result,
-            ResultAfterMatch: false, LeftDetail.Potions: [{ Verb: "Skip" }], RightDetail.Potions: [{ Verb: "Gained" }] });
+        Assert.Contains(Differences(run, coffer), r => r is
+        {
+            LeftFloor: 19, RightFloor: 18, Difference: Difference.Result, ResultAfterMatch: false,
+            LeftDetail.Potions: [{ Verb: "Skip" }], RightDetail.Potions: [{ Verb: "Gained" }]
+        });
     }
 
     [Fact]
@@ -2359,10 +2391,11 @@ public class DecisionComparisonTests
         stats["potion_discarded"] = null;
         stats["potion_used"] = new JsonArray(blood);
         var rows = Differences(a, b);
-        Assert.True(rows is [{ Section: Section.PotionUse, LeftDetail.Potions: [{ Verb: "Used", Text: blood }] },
-            { Section: Section.PotionRewards }]);
-        Assert.Equal([("Gained", "POTION.B · " + blood)], Actions(rows[1].LeftDetail.Potions!));
-        Assert.Equal([("Gained", "POTION.B"), ("Skip", blood)], Actions(rows[1].RightDetail.Potions!));
+        var use = Assert.Single(rows, r => r.Section == Section.PotionUse);
+        Assert.True(use.LeftDetail.Potions is [{ Verb: "Used", Text: blood }]);
+        var gain = Assert.Single(rows, r => r.Section == Section.PotionRewards);
+        Assert.Equal([("Gained", "POTION.B · " + blood)], Actions(gain.LeftDetail.Potions!));
+        Assert.Equal([("Gained", "POTION.B"), ("Skip", blood)], Actions(gain.RightDetail.Potions!));
         other["potion_used"] = new JsonArray(blood);
         b["seedline_comparison"]!["combat_hp_loss"]![0]!["potion_uses"] = new JsonArray(blood);
         Assert.Equal(Section.PotionRewards, Assert.Single(Differences(a, b)).Section);
@@ -2386,8 +2419,11 @@ public class DecisionComparisonTests
         run["map_point_history"]![0]![4]!["player_stats"]![0]!["potion_choices"]![0]!["was_picked"] = false;
         run["seedline_comparison"]!["offers"]!.AsArray().Single(o => (int)o!["at"]![1]! == 4 &&
             (string?)o["items"]?[0]?["type"] == "potion")!["actions"] = new JsonArray();
-        Assert.Contains(Differences(runs[0], run), r => r is { LeftFloor: 7, RightFloor: 5, Difference: Difference.Unknown,
-            RightDetail.Potions: [{ Verb: "Skip", Text: "POTION.RADIANT_TINCTURE" }] });
+        Assert.Contains(Differences(runs[0], run), r => r is
+        {
+            LeftFloor: 7, RightFloor: 5, Difference: Difference.Unknown,
+            RightDetail.Potions: [{ Verb: "Skip", Text: "POTION.RADIANT_TINCTURE" }]
+        });
     }
 
     [Theory]
@@ -2657,6 +2693,15 @@ public class DecisionComparisonTests
         Assert.Empty(Differences(run, legacy));
         Assert.Empty(Differences(legacy, run));
 
+        // If only one fight offers B, no belt comparison covers the second A.
+        var miss = legacy.DeepClone().AsObject();
+        miss["seedline_comparison"]!["offers"] = new JsonArray();
+        miss["seedline_comparison"]!["potion_belts"]![2]![2]![1] = null;
+        Assert.Contains(Compare(run, miss), r => r is
+        {
+            Difference: Difference.Match, LeftDetail.Potions: [{ Verb: "Discarded", Text: "POTION.A" }]
+        });
+
         // B occupies the same slot in both runs. Only the second A was kept in one of them.
         legacy["seedline_comparison"]!["potion_belts"]![2]![2]![0] = "POTION.A";
         legacy["map_point_history"]![0]![0]!["player_stats"]![0]!["potion_discarded"] = null;
@@ -2698,9 +2743,9 @@ public class DecisionComparisonTests
         foreach (var i in new[] { 1, 2 }) b["seedline_comparison"]!["potion_belts"]![i]![2]![0] = "POTION.FIRE_POTION";
         a["map_point_history"]![0]![0]!["player_stats"]![0]!["potion_discarded"] = new JsonArray("POTION.FIRE_POTION");
         var rows = Compare(a, b).Where(r => r.Section == Section.PotionRewards).ToArray();
-        Assert.True(Assert.Single(rows, r => r.Difference == Difference.Match) is
-            { LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.BLOOD_POTION", Replaced: null }] });
-        Assert.True(Assert.Single(rows, r => r.Difference != Difference.Match) is
-            { LeftDetail.Potions: [{ Verb: "Discarded", Text: "POTION.FIRE_POTION" }], Right: "—" });
+        var pickup = Assert.Single(rows, r => r.Difference == Difference.Match);
+        var discard = Assert.Single(rows, r => r.Difference != Difference.Match);
+        Assert.True(pickup.LeftDetail.Potions is [{ Verb: "Gained", Text: "POTION.BLOOD_POTION", Replaced: null }]);
+        Assert.True(discard is { LeftDetail.Potions: [{ Verb: "Discarded", Text: "POTION.FIRE_POTION" }], Right: "—" });
     }
 }
