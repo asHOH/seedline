@@ -844,6 +844,19 @@ internal sealed partial class RunComparisonScreen
         Add(0);
         Add(checks.Length);
         for (int i = 1; i < checks.Length; i++) Add(i);
+
+        // Draw each shared edge once above the fills, independent of hover tint.
+        block.Draw += () =>
+        {
+            foreach (var strip in block.GetChildren().OfType<Control>())
+            {
+                var bounds = strip.GetRect();
+                var top = bounds.Position.Y - 3;
+                var bottom = bounds.End.Y + 3;
+                var edge = leftEarly ? Edge(block.Size.X, top, bottom) : Edge(block.Size.X, bottom, top);
+                block.DrawPolyline(edge, new Color("65707e"), 1.25f, true);
+            }
+        };
     }
 
     private static readonly Dictionary<Difference, (Texture2D Icon, string Meaning)> DecisionSymbols = new()
