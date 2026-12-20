@@ -1,10 +1,10 @@
 # Run comparison behavior
 
-[Comparison recording](history-recording.md) began in 0.1.10. Show available observations only; never use missing data to establish a match. Eligibility does not imply [gameplay alignment](../design/DESIGN.md#scope).
+Only [recorded observations](history-recording.md) can establish a match. Eligibility does not imply [gameplay alignment](../design/DESIGN.md#scope).
 
 ## Reporting a difference
 
-Select a floor or pin the rooms you want to compare, then choose **Export diagnostics** in the comparison header. The ZIP contains a screenshot, both displayed histories in left/right order, the selected and pinned floors for each side, and available decision records for those runs. You can also export without selecting a floor. A missing trace does not mean a check failed. Older records may have expired.
+Choose **Export diagnostics** above the two runs. To flag a difference, select a floor or pin rooms first. The ZIP includes a screenshot, both histories, selected and pinned floors and available decision records. Missing records may have expired and do not prove a check failed.
 
 ## Partner selection
 
@@ -14,7 +14,8 @@ Select a floor or pin the rooms you want to compare, then choose **Export diagno
 - **Recency** — Seedline sorts histories by filename, so renaming a history can change its position.
 - **Loading** — The selected run opens immediately. Inspecting a room or item, scrolling, or opening a selector stops automatic pairing. Selectors load remaining runs on demand.
 - **Floor-1 runs:** Excluded from **Inspect / compare** and partner selection; **Play again** follows usual rules.
-- **Eligibility:** Two single-player Seedline runs matching seed, character, custom modifier settings, and Ascension group (`A0`, `A1–6`, `A7–10`). Standard and Dread pair (Dread labeled); Daily and Blitz are excluded.
+- **Eligibility** — Single-player Seedline runs must match seed, character, custom modifier settings and Ascension group (`A0`, `A1–6`, `A7–10`). Standard and Dread can pair. Dread is labeled. Daily and Blitz are excluded.
+- **[Auto-Anthonyology](compatibility.md#tested-mods)** — The balance adjustment setting must match. The adjusted cards can differ.
 - **Game builds** — Compare played builds by version **and commit**. Any known conflict rejects the pair even with missing data. Incomplete build evidence shows a warning. Main-menu abandonment adds no build. Report differing exact Ascension.
 - **Seedline versions** — Check all versions recorded across both runs, including reloads. Different versions warn without blocking comparison if an update could change same-seed outcomes or how rewards match. Different versions also warn if any predates 0.2.0, is newer than the installed release or is unrecognized.
 - **Dates:** Show years on runs from a prior year ≥11 months ago (consistent format across selected dates and within each dropdown).
@@ -23,6 +24,7 @@ Select a floor or pin the rooms you want to compare, then choose **Export diagno
 
 Start a fresh Custom Run with the original seed, character, acts, mode, Ascension and modifiers. The profile you choose gets the save, run history and some statistics. Replays leave win streaks and Ascension progress unchanged.
 
+- **Auto-Anthonyology** — Enable the mod to replay a run with balance adjustments. Seedline restores the recorded switch with a fresh card pool. Match other mod settings yourself.
 - **Choose a profile** — Pick the current profile, another profile or an empty slot. The game switches only when you confirm and leaves that profile active for **Continue**. Canceling changes nothing.
 - **Remember** — Leave the box unchecked to choose each time. Check it to start future replays from this profile in one click. Select the profile icon to change the destination. To choose each time again, uncheck **Remember** and start a replay. If either profile was deleted or replaced, Seedline asks again.
 - **Reset prompts** — To forget the destination without starting a replay, open **Settings → General → Seedline → Reset prompts** on the profile you replay from. This also restores that profile’s hidden Seedline notices.
@@ -31,7 +33,6 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 ## Live map comparison
 
 - **Play again** — The original run starts as **Partner** even across profiles or outside the most recent 10 runs. **Continue** on the same device restores it while the history remains available. Floor-1 replays start with **Compare** off.
-- **Auto-Anthonyology 0.3.190:** Compare runs with the same balance adjustment setting, even if the adjusted cards differ. **Play again** uses the recorded balance switch and starts a fresh card pool. Enable Auto-Anthonyology to replay a run with balance adjustments. Match the other mod settings yourself.
 - **Compare toggle** — For manual seeds or floor-1 replays, pick a matching partner from the 10 most recent runs across all profiles combined. Toggling off/on and continuing on the same device preserve your chosen partner and route settings. At victory/defeat (past floor 1) with **Compare** on, offer **Compare** beside return.
 - **Node matching:** Partner visits show **green** when both runs finished the node with matching encounters, offers, decisions, and net changes to HP, max HP, gold, and potion belt (starting totals, timing, turn count, intermediate HP swings, and unchosen Lasting Candy need not match; potion use/discard counts; regular shops compare visit ordinal, purchases, prices paid, and removals, not unbought stock); otherwise **blue**.
 - **Visibility:** Show partner visits below the current row by default, or the whole act with **Full route**. Hover left rooms or visible partner visits for panels (both panels when both runs left the node, including differing `?` outcomes).
@@ -124,7 +125,8 @@ Across room tips, green names mark cards that entered the deck, including purcha
 
 - **HP & gold:** Show entry, signed changes, and changed exit values (preserving turn hit/heal order; starting monsters only; separate room-only healing on older histories). Larger hearts mean higher max HP. The red portion shows the fraction of HP remaining.
 - **Potions:** Repeat entry/victory belts when capacity, contents, or slot order changed or combat use/grant occurred; show combat uses/grants between them without altering snapshots or rewards. Without phase records, move only net-loss-backed uses out of floor actions.
-- **Time & reloads:** Pick one timeline per run (ms → tenths → vanilla seconds; no per-floor fallback). Measure entry to next entry or run end, splitting combat at victory (display ≤ tenths; omit missing boundaries). Combine combat entry/victory reloads after turn count; show other nonzero counts at checkpoints; unlocated reloads count toward run total only.
+- **Time** — Use one timeline per run (milliseconds → tenths → vanilla seconds). Measure from entry to the next entry or run end. Split only at a recorded victory time and stop at final boss victory. Omit spans with missing boundaries. Show at most one decimal place.
+- **Reloads** — Combine combat entry and victory counts after the turn count. Show other nonzero counts at checkpoints. Unlocated reloads count only toward the run total.
 - **Choices & rewards:** Preserve native choices absent from offers; show event/campfire choices before rewards in menu order (chosen, skipped, unresolved, rerolled, alternatives); hide forced pages; without a recorded menu, reconstruct fixed initial choices only. Pair Relic Trader exchanges; treat Future of Potions as a trade; separate initial shop shelves and unused removal from Courier restocks; show successful purchases only.
 
 Follows the game's Simplified/Traditional Chinese setting. See the [roadmap](../PLAN.md) for planned improvements. Presentation details and checks live in [Probe.cs](../tests/Seedline.ComparisonUi/Probe.cs) and [comparison fixtures](../tests/comparison-fixtures/README.md).
