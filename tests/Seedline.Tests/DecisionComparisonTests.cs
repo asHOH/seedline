@@ -952,6 +952,129 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void PotionLinksFollowConfirmedCopiesIncludingShiftedDropsAndBothEndsOfAReplacement()
+    {
+        var runs = Runs("routes");
+        foreach (var olderOnLeft in new[] { true, false })
+        {
+            var rows = Compare(runs[olderOnLeft ? 0 : 1], runs[olderOnLeft ? 1 : 0])
+                .SelectMany(r => (r.Shift?.Following ?? []).Prepend(r)).ToArray();
+            IEnumerable<(int? Floor, string Verb, Part Item)> Endpoints(bool older)
+            {
+                var left = older == olderOnLeft;
+                foreach (var row in rows)
+                foreach (var action in (left ? row.LeftDetail : row.RightDetail).Potions ?? [])
+                {
+                    var floor = left ? row.LeftFloor : row.RightFloor;
+                    foreach (var item in action.Parts ?? []) yield return (floor, action.Verb, item);
+                    foreach (var item in action.Replaced ?? []) yield return (floor, "Discarded", item);
+                }
+            }
+            void Check(bool older, string id, int from, int to, string verb = "Used")
+            {
+                var parts = Endpoints(older).Where(e => (string?)e.Item.Item?["id"] == "POTION." + id).ToArray();
+                var a = Assert.Single(parts, e => e.Floor == from && e.Verb == "Gained");
+                var b = Assert.Single(parts, e => e.Floor == to && e.Verb == verb);
+                var trace = Assert.IsType<PotionTrace>(a.Item.Trace);
+                Assert.Equal((from, to, verb), (trace.Gained, trace.Spent, trace.Action));
+                Assert.Same(trace, b.Item.Trace);
+                Assert.Equal(2, Endpoints(older).Concat(Endpoints(!older)).Count(e => e.Item.Trace == trace));
+            }
+            Check(true, "FIRE_POTION", 40, 44);
+            Check(true, "STABLE_SERUM", 14, 17);
+            Check(true, "DEXTERITY_POTION", 21, 22);
+            Check(true, "DEXTERITY_POTION", 25, 27);
+            Check(true, "DUPLICATOR", 35, 36, "Discarded");
+            Check(true, "POWER_POTION", 36, 40);
+            Check(false, "CURE_ALL", 12, 37, "Discarded");
+            Check(false, "ATTACK_POTION", 17, 38, "Discarded");
+            Check(false, "BLOOD_POTION", 38, 49);
+            // Two slots changed and either copy of Cure All could have been discarded.
+            Assert.All(Endpoints(true).Where(e => e.Item.Text == "POTION.CURE_ALL"), e => Assert.Null(e.Item.Trace));
+        }
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("duplicate")]
+    [InlineData("disappeared")]
+    [InlineData("incomplete")]
+    public void UncertainBeltContinuityBreaksOnlyThatRunsLink(string reason)
+    {
+        var a = Runs("routes")[0];
+        var b = a.DeepClone().AsObject();
+        var records = a["seedline_comparison"]!;
+        var belts = records["potion_belts"]!.AsArray();
+        var entry = belts.Single(belt => (int)belt![0]! == 42 && (string?)belt[1] == "entry")!.AsArray();
+        if (reason == "missing") belts.Remove(entry);
+        if (reason == "duplicate") entry.Add(new JsonArray("POTION.FIRE_POTION", "POTION.FIRE_POTION"));
+        if (reason == "disappeared") entry.Add(new JsonArray(null, "POTION.CURE_ALL"));
+        if (reason == "incomplete") records["complete"] = false;
+        var rows = Compare(a, b);
+        var use = Assert.Single(rows, r => r.Section == Section.PotionUse && r.LeftFloor == 44);
+        Assert.Null(use.LeftDetail.Potions![0].Parts![0].Trace);
+        Assert.True(use.RightDetail.Potions![0].Parts![0].Trace is { Gained: 40, Spent: 44 });
+    }
+
+    [Fact]
+    public void PotionUsedInTheLosingFightNeedsNoVictoryCheckpoint()
+    {
+        var runs = Runs("routes");
+        var run = runs[1];
+        var records = run["seedline_comparison"]!;
+        var belts = records["potion_belts"]!.AsArray();
+        belts.Remove(belts.Single(b => (int)b![0]! == 49 && (string?)b[1] == "victory"));
+        run["win"] = false;
+        run["map_point_history"]![2]![15]!["player_stats"]![0]!["potion_used"] = null;
+        var row = Assert.Single(Compare(runs[0], run), r => r.Section == Section.PotionUse && r.RightFloor == 49);
+        Assert.True(row.RightDetail.Potions![0].Parts![0].Trace is { Gained: 38, Spent: 49, Action: "Used" });
+    }
+
+    [Fact]
+    public void FullBeltSwapTracesEachIdenticalCopyToItsOwnDestination()
+    {
+        var run = Fire(6, "HEAL");
+        var records = run["seedline_comparison"]!;
+        records["potion_belts"] = JsonNode.Parse("""
+            [[1,"entry",[null]],[1,"victory"],[2,"entry",["POTION.A"]],[2,"victory"],[3,"entry"],[3,"victory",[null]]]
+            """);
+        records["offers"] = JsonNode.Parse("""
+            [{"kind":"reward","source":"PotionReward.OnSelect","address":"A","at":[0,0,0],"state":"closed",
+              "items":[{"type":"potion","value":{"id":"POTION.A"}}],"actions":[{"order":1,"items":[0],"result":"success"}]},
+             {"kind":"reward","source":"PotionReward.OnSelect","address":"B","at":[0,1,0],"state":"closed",
+              "items":[{"type":"potion","value":{"id":"POTION.A"}}],"actions":[{"order":2,"items":[0],"result":"success"}]}]
+            """);
+        run["map_point_history"]![0]![1]!["player_stats"]![0]!["potion_discarded"] = new JsonArray("POTION.A");
+        run["map_point_history"]![0]![2]!["player_stats"]![0]!["potion_used"] = new JsonArray("POTION.A");
+        var rows = Compare(run, run.DeepClone().AsObject());
+        var swap = Assert.Single(rows, r => r.LeftDetail.Potions is [{ Replaced: [_] }]);
+        var action = swap.LeftDetail.Potions![0];
+        Assert.True(action.Replaced![0].Trace is { Gained: 1, Spent: 2, Action: "Discarded" });
+        Assert.True(action.Parts![0].Trace is { Gained: 2, Spent: 3, Action: "Used" });
+        Assert.NotSame(action.Parts[0].Trace, swap.RightDetail.Potions![0].Parts![0].Trace);
+    }
+
+    [Fact]
+    public void PotionGrantedAndUsedInOneFightCanBeTraced()
+    {
+        var run = Fire(6, "HEAL");
+        var records = run["seedline_comparison"]!;
+        records["potion_belts"] = JsonNode.Parse("""[[1,"entry",["POTION.ENTROPIC_BREW"]],[1,"victory",[null]],[2,"entry"]]""");
+        records["combat_hp_loss"] = JsonNode.Parse("""[{"at":[0,0,0],"potion_uses":["POTION.ENTROPIC_BREW","POTION.A"]}]""");
+        records["offers"] = JsonNode.Parse("""
+            [{"kind":"grant","source":"POTION.ENTROPIC_BREW","address":"A","at":[0,0,0],"state":"closed",
+              "items":[{"type":"potion","in_combat":true,"value":{"id":"POTION.A"}}],
+              "actions":[{"order":1,"items":[0],"result":"success"}]}]
+            """);
+        var rows = Compare(run, Fire(6, "HEAL"));
+        var grant = Assert.Single(rows, r => r.LeftDetail.Potions is [{ Verb: "Gained", Text: "POTION.A" }]);
+        var use = Assert.Single(rows, r => r.Section == Section.PotionUse);
+        var trace = grant.LeftDetail.Potions![0].Parts![0].Trace;
+        Assert.True(trace is { Gained: 1, Spent: 1, Action: "Used" });
+        Assert.Same(trace, use.LeftDetail.Potions![0].Parts![1].Trace);
+    }
+
+    [Fact]
     public void FixedEventRewardsKeepTheirOwnActionWhenOnlyOneRunReceivesTheOffer()
     {
         var a = Fire(6, "HEAL");

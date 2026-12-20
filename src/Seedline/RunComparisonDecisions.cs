@@ -284,6 +284,11 @@ internal sealed partial class RunComparisonScreen
         private Tween? hover;
         internal Control Owner => owner;
         internal AbstractModel Model => model ??= read();
+        internal DecisionComparison.PotionTrace? Trace { get; init; }
+        internal bool Left { get; init; }
+        internal int? Floor { get; init; }
+        internal Control? Highlight { get; set; }
+        internal DecisionTarget? Peer { get; set; }
 
         internal void Magnify(bool focused)
         {
@@ -364,6 +369,7 @@ internal sealed partial class RunComparisonScreen
         content.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         var leftFloors = a.Room.MapPointHistory.SelectMany(act => act).ToArray();
         var rightFloors = b.Room.MapPointHistory.SelectMany(act => act).ToArray();
+        var endpoints = new Dictionary<DecisionComparison.PotionTrace, DecisionTarget>();
         foreach (var column in page.Columns)
         {
             var lane = Column(0);
@@ -382,6 +388,17 @@ internal sealed partial class RunComparisonScreen
                     var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target);
                     lane.AddChild(row);
                     page.Entries.Add(new(line, row, target));
+                    foreach (var cell in target.Cells)
+                    {
+                        if (cell.Trace is not { } trace) continue;
+                        cell.Highlight = target.DropBands.Find(b => (cell.Left ? b.Left : b.Right) == cell.Floor)?.Fill ?? row;
+                        if (endpoints.TryGetValue(trace, out var peer))
+                        {
+                            peer.Peer = cell;
+                            cell.Peer = peer;
+                        }
+                        else endpoints.Add(trace, cell);
+                    }
                 }
             }
         }
@@ -396,16 +413,19 @@ internal sealed partial class RunComparisonScreen
         // so the highlighted visit always follows the visible row, even between mouse events.
         DecisionEntry? active = null;
         DropBand? highlighted = null;
-        void HighlightRow(DecisionEntry? entry, Vector2 mouse = default)
+        Control? related = null;
+        void HighlightRow(DecisionEntry? entry, Vector2 mouse = default, Control? peer = null)
         {
             var band = entry?.Targets.DropBands.Find(b => b.Shape.Length > 0 &&
                 Geometry2D.IsPointInPolygon(mouse - b.Fill.GlobalPosition, b.Shape));
-            if (entry == active && band == highlighted) return;
+            if (entry == active && band == highlighted && peer == related) return;
             ResetHighlights();
             active = entry;
             highlighted = band;
+            related = peer;
             if (entry == null || band is { Left: null, Right: null }) return;
             LightDecision(band?.Fill ?? entry.Row);
+            if (peer != null) LightDecision(peer);
             // A miss still belongs to the horizontal check. The reverse map hover
             // lights only the side that actually owns the miss.
             var check = entry.Line.Shift is { } shift && mouse.Y > entry.Row.GetGlobalRect().GetCenter().Y
@@ -422,19 +442,22 @@ internal sealed partial class RunComparisonScreen
             if (owner == hovered) return;
             if (hovered != null) NHoverTipSet.Remove(hovered);
             item?.Magnify(false);
+            item?.Peer?.Magnify(false);
             pressed = null;
             hovered = owner;
             item = target;
             content.MouseDefaultCursorShape = item == null ? Control.CursorShape.Arrow : Control.CursorShape.Help;
             item?.Magnify(true);
-            if (owner != null && active != null) ShowDecisionTip(active, owner, item?.Model);
+            item?.Peer?.Magnify(true);
+            if (owner != null && active != null) ShowDecisionTip(active, owner, item);
         }
         Control? floorOwner = null;
         void Locate()
         {
             var mouse = content.GetGlobalMousePosition();
-            HighlightRow(page.Entries.Find(entry => entry.Row.GetGlobalRect().HasPoint(mouse)), mouse);
-            var target = active?.Targets.Cells.Find(t => t.Owner.GetGlobalRect().HasPoint(mouse));
+            var entry = page.Entries.Find(e => e.Row.GetGlobalRect().HasPoint(mouse));
+            var target = entry?.Targets.Cells.Find(t => t.Owner.GetGlobalRect().HasPoint(mouse));
+            HighlightRow(entry, mouse, target?.Peer?.Highlight);
             var tip = target?.Owner ?? active?.Targets.Marks.Keys.FirstOrDefault(mark => mark.GetGlobalRect().HasPoint(mouse));
             var floor = active == null ? default : active.Targets.Floors.Find(f => f.Owner.GetGlobalRect().HasPoint(mouse));
             if (floor.Owner != floorOwner)
@@ -496,8 +519,9 @@ internal sealed partial class RunComparisonScreen
     private static float DecisionTipTop(Rect2 row, float height, float bottom) =>
         row.End.Y + 4 + height <= bottom ? row.End.Y + 4 : Math.Max(0, row.Position.Y - height - 4);
 
-    private static void ShowDecisionTip(DecisionEntry entry, Control owner, AbstractModel? model)
+    private static void ShowDecisionTip(DecisionEntry entry, Control owner, DecisionTarget? item)
     {
+        var model = item?.Model;
         var row = entry.Row.GetGlobalRect();
         // Native tips carrying a canonical model mark it as discovered on the active profile.
         // Keep the native containers but supply only read-only artwork and text.
@@ -516,7 +540,8 @@ internal sealed partial class RunComparisonScreen
         var tip = model switch
         {
             RelicModel relic => new HoverTip(relic.Title, relic.HoverTip.Description, relic.Icon),
-            PotionModel potion => new HoverTip(potion.Title, potion.HoverTip.Description, potion.Image),
+            PotionModel potion => new HoverTip(potion.Title, potion.HoverTip.Description + (item?.Trace is { } trace
+                ? $"\n[gold]{trace.Gained} {Comparison("Gained")} → {trace.Spent} {Comparison(trace.Action)}[/gold]" : ""), potion.Image),
             _ => new HoverTip(TipTitle([owner.AccessibilityName]), Comparison(DecisionSymbols[entry.Targets.Marks[owner]].Meaning))
         };
         ShowDecisionText(owner, row, [tip]);
@@ -609,7 +634,7 @@ internal sealed partial class RunComparisonScreen
                 {
                     var line = Row(4);
                     line.MouseFilter = Control.MouseFilterEnum.Ignore;
-                    var verb = Verb(action.Verb);
+                    var verb = Verb(Comparison(action.Verb));
                     verb.CustomMinimumSize = new(verbWidth, DecisionItemSize);
                     line.AddChild(verb);
                     if (action.Parts == null) line.AddChild(Item(action.Text));
@@ -653,7 +678,7 @@ internal sealed partial class RunComparisonScreen
                 foreach (var part in parts)
                 {
                     var item = part.Item != null
-                        ? Decorate(DecisionItem(part.Item, left, targets, dimmed: offered), part, color)
+                        ? Decorate(DecisionItem(part.Item, left, targets, dimmed: offered, trace: part.Trace, floor: floor), part, color)
                         : InlineLabel(Text(part.Text, offered ? 17 : 20, color));
                     item.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
                     item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
@@ -832,7 +857,8 @@ internal sealed partial class RunComparisonScreen
         return frame;
     }
 
-    private static Control DecisionItem(JsonNode state, bool left, DecisionTargets? targets, bool dimmed, Color? choiceColor = null)
+    private static Control DecisionItem(JsonNode state, bool left, DecisionTargets? targets, bool dimmed, Color? choiceColor = null,
+        DecisionComparison.PotionTrace? trace = null, int? floor = null)
     {
         var cell = Row(5);
         cell.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -883,7 +909,7 @@ internal sealed partial class RunComparisonScreen
         }
         if (label == null || inline)
         {
-            targets?.Cells.Add(new(cell, icon, read));
+            targets?.Cells.Add(new(cell, icon, read) { Trace = trace, Left = left, Floor = floor });
             return cell;
         }
         var frame = DecisionChoiceFrame(cell, dimmed ? null : choiceColor, "DecisionCardFrame");

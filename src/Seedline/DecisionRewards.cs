@@ -119,29 +119,32 @@ internal sealed partial class DecisionComparison
             }
             var totalsOnlyHere = totalsOnly.Contains(visit.Source);
             yield return new(Section.PotionUse, $"uses/{source}", floor,
-                totals.Select((id, i) => Label(id) with { Id = $"{i}/{id}" }).ToArray(), Subject: name("Used"),
+                totals.Select((id, i) => Label(id) with { Id = $"{i}/{id}" }).ToArray(), Subject: "Used",
                 Room: !totalsOnlyHere && battles.Count == 1 && outside.Count == 0 ? fightRoom : 0);
             // These events lock manual discards and record their payment as a discard.
             List<string> discards = visit.Source is "EVENT.RANWID_THE_ELDER" or "EVENT.STONE_OF_ALL_TIME" or "EVENT.THE_FUTURE_OF_POTIONS"
                 ? [] : (visit.Stats["potion_discarded"] as JsonArray ?? []).Select(id => (string)id!).ToList();
+            var after = belts.GetValueOrDefault((floor + 1, "first"));
+            if (run.Complete)
+                run.Potions.Observe(visit, belts.GetValueOrDefault((floor, "entry")), belts.GetValueOrDefault((floor, "victory")),
+                    after, totals, discards, visit == run.Visits[^1]);
             Value[] purchases = [];
             if (visit.Type == "shop" || visit.Offers.Any(RunComparisonOffer.IsStock))
             {
                 // A reward on the same visit has its own belt comparison.
                 var shop = ShopPotions(visit, visit.Type == "shop" && potions.Length == 0 ? discards : [], totals.Count > 0,
-                    belts.GetValueOrDefault((floor, "entry")), belts.GetValueOrDefault((floor + 1, "first")));
+                    belts.GetValueOrDefault((floor, "entry")), after);
                 purchases = shop.Bought;
                 yield return shop.Row;
             }
             var before = belts.GetValueOrDefault((floor, battles.Count > 0 ? "victory" : "entry"));
-            var after = belts.GetValueOrDefault((floor + 1, "first"));
             var phase = battles.FirstOrDefault() ?? source;
             var capacityKnown = before != null && after != null && battles.Count <= 1;
             Value[] capacity = capacityKnown && before!.Count != after!.Count ? [new($"capacity/{after.Count}", $"×{after.Count}")] : [];
             yield return new(Section.PotionRewards, $"capacity/{phase}", floor, [], Results: capacity,
-                Unknown: !capacityKnown, Subject: name("Capacity"), Room: fightRoom);
+                Unknown: !capacityKnown, Subject: "Capacity", Room: fightRoom);
             Observation Discards() => new(Section.PotionRewards, $"retain/{phase}", floor,
-                discards.Select(Label).ToArray(), Subject: name("Discarded"));
+                discards.Select(Label).ToArray(), Subject: "Discarded");
             if (potions.Length == 0 && visit.Type != "shop") yield return Discards();
             if (potions.Length > 0)
             {
@@ -162,11 +165,11 @@ internal sealed partial class DecisionComparison
                     var key = $"offers/{source}";
                     yield return new(Section.PotionRewards, key, floor, [],
                         Results: fixedOffers.Select(p => Item(p["items"]![0]!["value"]!)).ToArray(),
-                        Standalone: fixedOffers.Select(p => PotionReward(p, key)).ToArray(), Subject: name("Offered"), Room: room);
+                        Standalone: fixedOffers.Select(p => PotionReward(p, key)).ToArray(), Subject: "Offered", Room: room);
                 }
                 var singleItem = potions.Length == 1 ? potions[0]["items"]![0]!.AsObject() : null;
                 yield return new(Section.PotionRewards, $"retain/{phase}", floor, belt.Delta, menu,
-                    Unknown: unknown, Subject: name("Change"), Standalone: [Discards()], ResultOnly: uncertainUses,
+                    Unknown: unknown, Subject: "Change", Standalone: [Discards()], ResultOnly: uncertainUses,
                     Room: room, Potions: belt.Actions, PickupResolved: belt.Claim != null,
                     PotionItem: belt.OnlyOffer ? singleItem : null, BeltItems: belt.Shown);
                 if (!unknown && potions is [var single] && Draw(single) is { } pickup &&
@@ -176,7 +179,7 @@ internal sealed partial class DecisionComparison
                     var replacement = belt.Actions is [{ Replaced: not null }];
                     var choice = new Value(claim == "Gained" ? "+" + menu[0].Id : "pass", menu[0].Text, Faces: menu[0].Faces);
                     yield return new(Section.PotionRewards, $"pickup/{pickup}/{menu[0].Id}", floor,
-                        replacement ? belt.Delta : [choice], Subject: name(claim), PairedOnly: true,
+                        replacement ? belt.Delta : [choice], Subject: claim, PairedOnly: true,
                         Room: room, Potions: replacement ? belt.Actions : null, PickupPhase: phase, PotionItem: singleItem);
                 }
             }
@@ -225,11 +228,11 @@ internal sealed partial class DecisionComparison
                     if (section == Section.PotionRewards && !ambiguous && links.Item(item.AsObject()) == null)
                     {
                         yield return kind == "reward" ? PotionReward(offer, key) :
-                            new(section, key, floor, [], Results: [result], Subject: name("Gained"), Room: (int)offer["at"]![2]!);
+                            new(section, key, floor, [], Results: [result], Subject: "Gained", Room: (int)offer["at"]![2]!);
                         continue;
                     }
                     yield return new(section, key, floor, [], Results: [result], Unknown: ambiguous, PairedOnly: !ambiguous,
-                        Room: (int)offer["at"]![2]!, Subject: section == Section.PotionRewards ? name(kind == "grant" ? "Gained" : "Offered") : null);
+                        Room: (int)offer["at"]![2]!, Subject: section == Section.PotionRewards ? kind == "grant" ? "Gained" : "Offered" : null);
                     if (kind == "transform")
                     {
                         // A transformation target belongs to its source, even when a direct grant
@@ -320,7 +323,7 @@ internal sealed partial class DecisionComparison
                     yield return row == eventChoice && outcomes.Count > 0 ? row with { Results = outcomes.ToArray() } : row;
             }
             yield return new(Section.PotionRewards, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
-                Subject: name("Gained"));
+                Subject: "Gained");
             yield return new(Section.Rewards, "effects/" + source, floor, [], Results: gains.ToArray());
 
             Observation PotionReward(JsonObject offer, string key)
@@ -419,9 +422,9 @@ internal sealed partial class DecisionComparison
         }
         var actions = new List<PotionAction>();
         if (bought.Length > 0)
-            actions.Add(new(name("Gained"), Join(bought), PotionParts(bought), replacement ? PotionParts(discarded) : null));
+            actions.Add(new("Gained", Join(bought), PotionParts(bought), replacement ? PotionParts(discarded) : null));
         if (!replacement && discarded.Length > 0)
-            actions.Add(new(name("Discarded"), Join(discarded), PotionParts(discarded)));
+            actions.Add(new("Discarded", Join(discarded), PotionParts(discarded)));
         return (new(Section.PotionRewards, $"shop/{visit.Source}", visit.Floor,
             [.. bought.Select(v => v with { Id = "+" + v.Id }), .. discarded],
             Unknown: unknown, Potions: actions.Count == 0 ? null : actions.ToArray()), bought);
@@ -452,7 +455,7 @@ internal sealed partial class DecisionComparison
             var key = offer["items"]![0]!.AsObject();
             var item = Item(key["value"]!);
             var verb = Outcome(offer, item);
-            run.PotionActions[key] = new(name(verb), item.Text, PotionParts([item]));
+            run.PotionActions[key] = new(verb, item.Text, PotionParts([item]));
             return (key, item, verb);
         }).ToArray();
         if (before == null || after == null) return new([], null, null, true, []);
@@ -496,7 +499,7 @@ internal sealed partial class DecisionComparison
                 else if (discards.Remove(item.Id))
                 {
                     claim = "Discarded";
-                    run.PotionActions[key] = run.PotionActions[key] with { Verb = name(claim) };
+                    run.PotionActions[key] = run.PotionActions[key] with { Verb = claim };
                     actions.Add((claim, item));
                 }
                 else continue;
@@ -515,7 +518,7 @@ internal sealed partial class DecisionComparison
         var lines = new List<PotionAction>();
         void Add(string verb, Value[] items, Part[]? replaced = null)
         {
-            if (items.Length != 0) lines.Add(new(name(verb), Join(items), PotionParts(items), replaced));
+            if (items.Length != 0) lines.Add(new(verb, Join(items), PotionParts(items), replaced));
         }
         Add("Lost", lost.ToArray());
         if (!replacement) Add("Discarded", discarded.ToArray());

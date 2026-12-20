@@ -18,7 +18,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal bool Shared => Left != null && Left.Key == Right?.Key;
     }
     internal sealed record PotionAction(string Verb, string Text, Part[]? Parts = null, Part[]? Replaced = null, bool Early = false);
-    internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null);
+    internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null,
+        PotionTrace? Trace = null);
     internal readonly record struct Detail(int Room, string? Options = null, CardOption[]? Cards = null, string? Status = null,
         PotionAction[]? Potions = null, Part[]? Parts = null, Part[]? OptionParts = null, Part[]? Outcomes = null);
     internal sealed record DropShift(bool LeftEarly, Line[] Following);
@@ -68,6 +69,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         internal bool Complete => (bool?)Records?["complete"] == true && Records["offers"] is JsonArray;
         internal Dictionary<JsonObject, PotionAction> PotionActions { get; } = [];
+        internal PotionTracker Potions { get; } = new();
         internal ILookup<(int Act, int Point), JsonArray> DropChecks { get; } =
             (Records?["potion_drops"] as JsonArray ?? []).OfType<JsonArray>()
                 .ToLookup(c => ((int)c[0]![0]!, (int)c[0]![1]!));
@@ -179,6 +181,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             // Draws without a partner can still be visible on a belt row or opposite a miss.
             foreach (var (item, row) in extraPotions)
                 if (!shownPotions.Contains(item)) rows.Add(row);
+            a.Potions.Link(rows, left: true);
+            b.Potions.Link(rows, left: false);
             if (endA != endB)
                 rows.Add(new(Section.Coverage, Difference.End, endA, name("Run end"), endB, name("Run end")));
             return rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();

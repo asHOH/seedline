@@ -68,6 +68,8 @@ On card, reward and potion rows, the icon beside each floor shows where the acti
 
 In **Potions**, action labels use the run’s color. **Gained ← Discarded** shows a replacement, with the new potion first. Taking the same potion but giving up different potions is a partial match. Hover each icon to inspect it.
 
+For a run with complete history, hover a potion’s pickup to highlight its use or discard, or hover either to find the pickup. Both actions must be in the unfiltered list and clearly refer to the same copy. The tip shows both floors even if the other row is offscreen or hidden by **Differences only**. In a replacement, hover the discarded potion to find where you got it, or the new potion to see where it went.
+
 Shop purchases appear in purchase order. Purchases and discards appear on separate lines unless the history confirms an exchange. They’re grouped when you entered with a full belt, used no potions and bought just enough to replace the discards.
 
 Read across for the same potion check. **No drop** means the check missed. When a potion drops, the row shows the recorded action or **Unknown** if the history can’t identify it. **Early drop** follows the first action when one run reached the same potion draw on an earlier check. Follow each curved band to compare the two decisions at the symbol on the right. Hover either end to highlight both rooms. **Differences only** keeps the group together even when the decisions match. The last space stays blank if that run had no more checks.

@@ -2965,7 +2965,12 @@ public static partial class Probe
                     "discarding Attack for Blood and taking Blood outright share one partial decision");
                 var icons = Descendants(replacement).OfType<TextureRect>().Where(ItemIcon).ToArray();
                 await CheckItem(icons[0], "Potion", blood.Image);
+                Check(HasTrace(38, 49, "Used"), "the replacement Blood Potion leads to its final fight");
+                await Screenshot("decisions-replacement-gained");
                 await CheckItem(icons[1], "Potion", attack.Image);
+                Check(HasTrace(17, 38, "Discarded") && icons[0].Scale.X == 1,
+                    "moving to the discarded Attack Potion follows only its pickup");
+                await Screenshot("decisions-replacement-discarded");
                 // Exercise a taller Potion Lab preview at the same lower-row anchor.
                 var euphoria = SaveUtil.PotionOrDeprecated(new("POTION", "CRYSTALLINE_EUPHORIA")).ToMutable();
                 euphoria.Owner = histories[0].InventoryOwner;
@@ -3272,25 +3277,35 @@ public static partial class Probe
         await Screenshot("decisions-swapped");
         CheckSelectionFrames();
         CheckExtraColors();
+        bool HasTrace(int from, int to, string action) =>
+            Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<RichTextLabel>("%Description")
+                .GetParsedText().Contains($"{from} {NoticeText.Comparison("Gained")} → {to} {NoticeText.Comparison(action)}");
         if (scenario == "decisions")
         {
             var fire = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "40");
             list.ScrollVertical += Mathf.RoundToInt(fire.GetGlobalRect().End.Y - list.GetGlobalRect().End.Y + 60);
             await Delay(.2);
             var flask = Descendants(fire).OfType<TextureRect>().Single(ItemIcon);
+            var use = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "44");
+            var usedFlask = Descendants(use).OfType<TextureRect>().Single(ItemIcon);
             Move(flask.GetGlobalRect().GetCenter());
             await Screenshot("decisions-extra-potion");
             Check(Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<Label>("%Title").Text ==
-                SaveUtil.PotionOrDeprecated(new("POTION", "FIRE_POTION")).Title.GetFormattedText(),
-                "after swapping runs and filtering, the floor 40 pickup previews Fire Potion");
+                SaveUtil.PotionOrDeprecated(new("POTION", "FIRE_POTION")).Title.GetFormattedText() &&
+                HasTrace(40, 44, "Used") && use.SelfModulate != Colors.White && fire.SelfModulate != Colors.White &&
+                flask.Scale.X > 1 && usedFlask.Scale.X > 1,
+                "after swapping and filtering, the floor 40 Fire Potion highlights its use on floor 44");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_2_6", "dfb35c");
-            var use = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "44");
-            var usedFlask = Descendants(use).OfType<TextureRect>().Single(ItemIcon);
             Move(usedFlask.GetGlobalRect().GetCenter());
             await Screenshot("decisions-extra-use");
-            Check(usedFlask.Texture == flask.Texture && use.SelfModulate != Colors.White && fire.SelfModulate == Colors.White,
-                "the same Fire Potion is used on floor 44 with its own hover target");
+            Check(usedFlask.Texture == flask.Texture && use.SelfModulate != Colors.White && fire.SelfModulate != Colors.White &&
+                HasTrace(40, 44, "Used") && flask.Scale.X > 1 && usedFlask.Scale.X > 1,
+                "the use on floor 44 also highlights the floor 40 pickup");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_2_10", "dfb35c");
+            Move(((Control)use.FindChild("PotionVerb", true, false)!).GetGlobalRect().GetCenter());
+            await Delay(.65);
+            Check(use.SelfModulate != Colors.White && fire.SelfModulate == Colors.White && flask.Scale.X == 1 && usedFlask.Scale.X == 1,
+                "moving off the icon inside the same row clears the link and leaves the row highlighted");
         }
         Check(On() && Tab("Potions").ButtonPressed && ((Button)At("DecisionFilter")).ButtonPressed && !Rows().Any(r => Is(r, "Match")) &&
             Values(CardRow()) is ["5", "7", ..] && Framed(CardRow(), headbutt, leftPick) && Framed(CardRow(), eye, rightPick),
