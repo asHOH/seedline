@@ -10,7 +10,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     internal static bool IsReward(Section section) => section is Section.Relics or Section.Rewards;
     private static bool IsEvent(Section section) => section is Section.Events or Section.Ancients;
     internal static bool IsPotion(Section section) => section is Section.PotionUse or Section.PotionRewards;
-    internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown, End }
+    internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown }
     private const string SkipId = "alternative/Skip";
     private const string RerollId = "alternative/REROLL";
     private static bool IsRelicAction(string id) => id is RerollId or "alternative/SACRIFICE";
@@ -230,8 +230,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             potions.Resolve(a, b, name);
             a.Potions.Link(rows, left: true);
             b.Potions.Link(rows, left: false);
-            if (endA != endB)
-                rows.Add(new(Section.Coverage, Difference.End, endA, name("Run end"), endB, name("Run end")));
             var ordered = rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
             return KeepRerollsTogether(ordered);
         }

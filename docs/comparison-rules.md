@@ -38,7 +38,7 @@ One decision resolves one independent opportunity, including required targets. T
 
 Use the final resolution of each offer. A closed, untaken offer is unclaimed. An interrupted choice is unresolved. Neither proves a skip. Keep observed actions when options or causes are unknown. Ambiguity or incomplete coverage cannot establish an extra opportunity.
 
-Show each comparison once, ordered within its section by the earlier floor. Keep pairs across acts and different run lengths. Suppress unpaired opportunities beyond the other run’s end. Report unequal ends and incomplete recording once across the decision tabs. Distinguish an empty tab from a filter hiding every row.
+Show each comparison once, ordered within its section by the earlier floor. Keep pairs across acts and different run lengths. Suppress unpaired opportunities beyond the other run’s end. Report incomplete recording once across the decision tabs. Distinguish an empty tab from a filter hiding every row.
 
 Include matching decisions, relic gains, uses and discards. Omit empty activity, forced steps without a meaningful difference and other matching automatic results. Individual combat plays, minigame clicks and detailed potion effects fall outside this view.
 

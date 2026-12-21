@@ -1410,14 +1410,14 @@ public class DecisionComparisonTests
     }
 
     [Fact]
-    public void EarlierEndReplacesTheUnvisitedTail()
+    public void EarlierEndSilentlySuppressesOnlyUnpairedOpportunitiesBeyondIt()
     {
         var longer = Fire(8, "HEAL");
         var shorter = longer.DeepClone().AsObject();
         var visits = shorter["map_point_history"]![0]!.AsArray();
         while (visits.Count > 5) visits.RemoveAt(visits.Count - 1);
-        Assert.Equal(new Line(Section.Coverage, Difference.End, 5, "Run end", 10, "Run end"),
-            Assert.Single(Compare(shorter, longer)));
+        Assert.Empty(Compare(shorter, longer));
+        Assert.Empty(Compare(longer, shorter));
         var picker = Runs("branch")[0]["seedline_comparison"]!["offers"]![2]!.DeepClone();
         shorter["seedline_comparison"]!["offers"]!.AsArray().Add(picker.DeepClone());
         picker["at"]![1] = 7;

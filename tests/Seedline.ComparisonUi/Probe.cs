@@ -2592,9 +2592,8 @@ public static partial class Probe
         }
         if (scenario == "potion-grants")
         {
-            var end = NoticeText.Comparison("Run end");
-            Check(notices.Length == 2 && notices.Contains($"{end} 6") && notices.Contains($"{end} 9"),
-                "both end floors appear once in the shared notice");
+            Check(notices.Length == 0 && !At("DecisionNotices").Visible,
+                "different end floors leave no notice or reserved space on Cards and Potions");
             Check(Descendants(At("DecisionScrollPotions")).OfType<Label>().Single(l =>
                 l.Text == NoticeText.Comparison("Acquisition")).GlobalPosition.X > screen.Size.X / 2,
                 "acquisition stays on the right when there are no uses");
@@ -2604,23 +2603,27 @@ public static partial class Probe
         await Press("DecisionFilter");
         await Screenshot("decision-notices");
         Check(Labels("DecisionNotices").SequenceEqual(notices), "the same notices remain visible after switching tabs and filtering");
-        var coverage = At("DecisionNotices").GetGlobalRect();
-        if (scenario == "build-warning")
+        var bar = At("ComparisonBar").GetGlobalRect();
+        Check(Math.Abs(bar.GetCenter().X - screen.GetGlobalRect().GetCenter().X) <= 1,
+            "comparison icons stay centered with or without a notice");
+        if (scenario == "potion-grants")
         {
-            var pins = At("PinnedRooms").GetGlobalRect();
-            Check(pins.End.Y <= coverage.Position.Y && pins.Position.Y >= At("ComparisonBar").GetGlobalRect().End.Y,
-                $"tall pins stay between the icons and the notice (pins {pins}, notice {coverage})");
-            var bar = At("ComparisonBar").GetGlobalRect();
-            At("PinnedRooms").GlobalPosition = new(bar.End.X + 10, bar.Position.Y);
-            Move(At("DecisionFilter").GetGlobalRect().GetCenter());
-            await Screenshot("decisions-filter-blocked");
-            Check(PointerViewport.GuiGetHoveredControl() == At("DecisionFilter") &&
-                !Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(t => t.IsVisibleInTree()),
-                "the filter tip stays hidden when two pins fill the gap to its right");
+            await Press("DecisionTabRooms");
+            Check(!At("DecisionNotices").Visible, "unequal ends leave no notice on filtered Rooms");
+            return;
         }
-        Check(screen.GetGlobalRect().Encloses(coverage) && coverage.Position.Y >= At("DecisionScrollPotions").GetGlobalRect().End.Y &&
-            Math.Abs(At("ComparisonBar").GetGlobalRect().GetCenter().X - screen.GetGlobalRect().GetCenter().X) <= 1,
-            "coverage stays below the list without shifting the centered icons");
+        var coverage = At("DecisionNotices").GetGlobalRect();
+        Check(screen.GetGlobalRect().Encloses(coverage) && coverage.Position.Y >= At("DecisionScrollPotions").GetGlobalRect().End.Y,
+            "the incomplete history notice stays below the list");
+        var pins = At("PinnedRooms").GetGlobalRect();
+        Check(pins.End.Y <= coverage.Position.Y && pins.Position.Y >= bar.End.Y,
+            $"tall pins stay between the icons and the notice (pins {pins}, notice {coverage})");
+        At("PinnedRooms").GlobalPosition = new(bar.End.X + 10, bar.Position.Y);
+        Move(At("DecisionFilter").GetGlobalRect().GetCenter());
+        await Screenshot("decisions-filter-blocked");
+        Check(PointerViewport.GuiGetHoveredControl() == At("DecisionFilter") &&
+            !Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(t => t.IsVisibleInTree()),
+            "the filter tip stays hidden when two pins fill the gap to its right");
     }
 
     private static readonly Color LeftPick = new("dfb35c");

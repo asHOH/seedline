@@ -55,7 +55,7 @@ The funnel turns on **Differences only** across all three tabs. It hides matchin
 - Hover an item to preview it. Click a card or relic for details and use the arrows to browse that row. Hovering can reveal a relic’s description even if your profile hasn’t discovered it. Click a potion for its rarity and tips.
 - Gold and cyan outlines mark picks unique to each side. Silver marks a shared pick. Unchosen options are dimmed. A gray trash can marks removal or discard. An arrow connects an item to its replacement or what you received in exchange.
 
-Notices below the list flag incomplete histories or different end floors. Past the earlier end, only opportunities with a counterpart appear. See [how decisions pair](comparison-rules.md#decisions-and-evidence) for the exact rules.
+A notice below the list flags incomplete histories. Past the earlier end, only opportunities with a counterpart appear. See [how decisions pair](comparison-rules.md#decisions-and-evidence) for the exact rules.
 
 ### Cards
 

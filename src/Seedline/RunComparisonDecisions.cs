@@ -310,8 +310,8 @@ internal sealed partial class RunComparisonScreen
         var sections = decisionLines!.Value.ToLookup(line => line.Section);
         foreach (var notice in sections[Section.Coverage])
         {
-            if (notice.Left.Length > 0) decisionNotices.AddChild(Text($"{notice.Left} {notice.LeftFloor}".TrimEnd(), 20, Gold));
-            if (notice.Right.Length > 0) decisionNotices.AddChild(Text($"{notice.Right} {notice.RightFloor}".TrimEnd(), 20, Blue));
+            if (notice.Left.Length > 0) decisionNotices.AddChild(Text(notice.Left, 20, Gold));
+            if (notice.Right.Length > 0) decisionNotices.AddChild(Text(notice.Right, 20, Blue));
         }
         foreach (var page in decisionPages)
             page.Scroll.AddChild(DecisionRows(page, sections, runs[left.Selected], runs[right.Selected]));
@@ -961,8 +961,7 @@ internal sealed partial class RunComparisonScreen
         [Difference.Offer] = (Symbol("M4 21V4h17M10 10h18v18H10Z", "c8b8ef"), "Options, prices or rewards differ."),
         [Difference.Result] = (Symbol("M5 16H13L26 7M13 16L26 25", "d3c5b2"), "Results differ."),
         [Difference.Extra] = (Symbol("M5 16h22M16 5v22", "ffffff"), "Only one run had this opportunity."),
-        [Difference.Unknown] = (Symbol("M9 10a7 7 0 1 1 10 6q-3 2-3 5M16 27v1", "aeb7c4"), "Incomplete records or uncertain pairing."),
-        [Difference.End] = (Symbol("M7 28V4h19l-5 7 5 7H7", "aeb7c4"), "Runs ended on different floors.")
+        [Difference.Unknown] = (Symbol("M9 10a7 7 0 1 1 10 6q-3 2-3 5M16 27v1", "aeb7c4"), "Incomplete records or uncertain pairing.")
     };
 
     private static Texture2D Symbol(string path, string color) =>
