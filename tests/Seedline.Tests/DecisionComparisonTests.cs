@@ -1285,6 +1285,9 @@ public class DecisionComparisonTests
         Assert.Equal(Difference.Partial, row.Difference);
         Assert.Equal(1, row.LeftDetail.Cards!.Count(o => o.Picked && o.Text == "CARD.RAMPAGE"));
         Assert.Equal(2, row.RightDetail.Cards!.Count(o => o.Picked && o.Text == "CARD.RAMPAGE"));
+        // The bundle picker opens directly and has no combat reward alternatives.
+        offer.AsObject().Remove("alternatives");
+        other.AsObject().Remove("alternatives");
         offer["bundles"] = new JsonArray(new JsonArray(0, 1), new JsonArray(2, 3));
         other["bundles"] = new JsonArray(new JsonArray(3, 2), new JsonArray(1, 0));
         other["actions"]![0]!["items"] = new JsonArray(1, 0);
@@ -1794,7 +1797,7 @@ public class DecisionComparisonTests
         if (action == "REROLL") special["state"] = "rerolled";
         Assert.Equal(Difference.Choice, Cards().Difference);
         offer["actions"] = new JsonArray();
-        Assert.Equal(Difference.Unknown, Cards().Difference);
+        Assert.True(Cards() is { Difference: Difference.Match, LeftDetail.Unopened: true, RightDetail.RelicAction.Picked: true });
         offer["actions"] = skip;
         var row = Cards();
         Assert.True(row is { Difference: Difference.Match, Left: "Skipped", RightDetail.RelicAction.Picked: true });
@@ -1812,6 +1815,8 @@ public class DecisionComparisonTests
         special["items"] = offer["items"]!.DeepClone();
         offer["alternatives"]!.AsArray().Add(action);
         Assert.Equal(Difference.Choice, Cards().Difference);
+        offer["actions"] = new JsonArray();
+        Assert.True(Cards() is { Difference: Difference.Choice, LeftDetail.Unopened: true });
 
         offer["actions"] = special["actions"]!.DeepClone();
         offer["state"] = special["state"]!.DeepClone();
@@ -1819,12 +1824,12 @@ public class DecisionComparisonTests
     }
 
     [Fact]
-    public void TakenCardAndUnclaimedMenuHaveDifferentResultsWithoutAnInferredSkip()
+    public void TakingACardDisagreesWithUnopenedButOtherUnclaimedRewardsOnlyDifferInResult()
     {
         var docks = Runs("inspection").Where(r => (string?)r["seed"] == "DOCKS7").ToArray();
         Line Floor19() => Assert.Single(Compare(docks[0], docks[1]), r => r.Section == Section.Cards && r.LeftFloor == 19);
         var row = Floor19();
-        Assert.Equal(Difference.Result, row.Difference);
+        Assert.Equal(Difference.Choice, row.Difference);
         Assert.False(row.ResultAfterMatch);
         Assert.Equal("CARD.UPPERCUT", row.Left);
         Assert.Equal("Unclaimed", row.Right);
@@ -1840,19 +1845,21 @@ public class DecisionComparisonTests
         Assert.Equal(Difference.Unknown, Floor19().Difference);
         menu["state"] = "closed";
         menu["actions"] = JsonNode.Parse("""[{"items":[0],"result":"failed","order":1}]""");
-        Assert.True(Floor19().RightDetail is { Unopened: false, Status: "Unclaimed" });
+        Assert.True(Floor19() is { Difference: Difference.Result, RightDetail: { Unopened: false, Status: "Unclaimed" } });
         menu["actions"] = new JsonArray();
         menu["parent"] = new JsonObject { ["offer"] = 0 };
-        Assert.True(Floor19().RightDetail is { Unopened: false, Status: "Unclaimed" });
+        Assert.True(Floor19() is { Difference: Difference.Result, RightDetail: { Unopened: false, Status: "Unclaimed" } });
         menu.AsObject().Remove("parent");
         menu["items"]![0]!["value"]!["current_upgrade_level"] = 1;
         Assert.Equal(Difference.Offer, Floor19().Difference);
+        menu["items"]![0]!["value"]!.AsObject().Remove("current_upgrade_level");
+        row.LeftDetail.CardOffer!.Remove("alternatives");
         menu.AsObject().Remove("alternatives");
-        Assert.True(Floor19().RightDetail is { Unopened: false, Status: "Unclaimed" });
+        Assert.True(Floor19() is { Difference: Difference.Result, RightDetail: { Unopened: false, Status: "Unclaimed" } });
     }
 
     [Fact]
-    public void UnclaimedIsNotAMatchingPickOrARecordedSkip()
+    public void UnopenedMatchesSkipAndItselfWithoutSelectingSkip()
     {
         var a = Fire(6, "HEAL");
         var offer = Runs("branch")[0]["seedline_comparison"]!["offers"]![2]!.DeepClone();
@@ -1860,18 +1867,40 @@ public class DecisionComparisonTests
         offer["actions"] = new JsonArray();
         var b = a.DeepClone().AsObject();
         var both = Assert.Single(Compare(a, b), r => r.Section == Section.Cards);
-        Assert.Equal(Difference.Unknown, both.Difference);
+        Assert.Equal(Difference.Match, both.Difference);
         Assert.Equal("Unclaimed", both.Left);
         Assert.True(both.LeftDetail.Unopened);
         Assert.True(both.RightDetail.Unopened);
         Assert.DoesNotContain(both.LeftDetail.Cards!, c => c.Picked || c.Text == "Unclaimed");
         offer["actions"] = JsonNode.Parse("""[{"items":[],"result":"success","order":1,"alternative":"Skip"}]""");
         var skipped = Assert.Single(Compare(a, b), r => r.Section == Section.Cards);
-        Assert.Equal(Difference.Unknown, skipped.Difference);
+        Assert.Equal(Difference.Match, skipped.Difference);
         Assert.Contains(skipped.LeftDetail.Cards!, o => o.Skip && o.Picked);
         Assert.False(skipped.LeftDetail.Unopened);
         Assert.True(skipped.RightDetail.Unopened);
         Assert.Equal("Unclaimed", skipped.Right);
+        Assert.DoesNotContain(Differences(b, a), r => r.Section == Section.Cards);
+        skipped.RightDetail.CardOffer!["actions"] = JsonNode.Parse("""[{"items":[0],"result":"failed","order":1}]""");
+        Assert.Equal(Difference.Unknown, Assert.Single(Compare(a, b), r => r.Section == Section.Cards).Difference);
+    }
+
+    [Fact]
+    public void UnpairedUnopenedRewardRequiresUniqueCompleteCoverageForExtra()
+    {
+        var a = Fire(6, "HEAL");
+        var b = a.DeepClone().AsObject();
+        var offer = Runs("branch")[0]["seedline_comparison"]!["offers"]![2]!.DeepClone();
+        offer["actions"] = new JsonArray();
+        var offers = new JsonArray(offer);
+        a["seedline_comparison"]!["offers"] = offers;
+        Line[] Cards() => Compare(a, b).Where(r => r.Section == Section.Cards).ToArray();
+        Assert.True(Assert.Single(Cards()) is { Difference: Difference.Extra, LeftDetail.Unopened: true });
+        b["seedline_comparison"]!["complete"] = false;
+        Assert.Equal(Difference.Unknown, Assert.Single(Cards()).Difference);
+        b["seedline_comparison"]!["complete"] = true;
+        offers.Add(offer.DeepClone());
+        Assert.Equal(2, Cards().Length);
+        Assert.All(Cards(), row => Assert.Equal(Difference.Unknown, row.Difference));
     }
 
     [Fact]

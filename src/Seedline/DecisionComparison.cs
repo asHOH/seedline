@@ -113,6 +113,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal Observation? IndependentDiscards { get; init; }
         internal Value[] Actions => Picks.Length == 0 ? Results ?? [] : Picks;
         internal JsonObject? CardOffer { get; init; }
+        internal Value? UnopenedSkip { get; init; }
         internal bool HasCardRelic { get; init; }
         internal Value[]? Discounts { get; init; }
         internal ShopVisit? Shop { get; init; }
@@ -125,7 +126,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal string? RepeatingEvent { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
-        internal Value[] Choices => TransformTargets == null ? Picks : [.. Picks, .. TransformTargets];
+        internal Value[] Choices => UnopenedSkip is { } skip ? [skip] :
+            TransformTargets == null ? Picks : [.. Picks, .. TransformTargets];
         // Empty activity is useful opposite a real action. A card menu or shop is an
         // opportunity in its own right, even when the player took nothing.
         internal bool ShowUnpaired => !PairedOnly && !Forced && GoldTaken != true &&
@@ -443,12 +445,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         }
         // Older menus may omit alternatives. Keep an observed action visible.
         options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true, p.Faces)));
-        // A separate picker or a reroll already displayed its cards. Only a regular
-        // reward can be left unopened. This is a display state, not a recorded Skip.
-        var status = row.Results?.Single();
-        var unopened = status?.Id == "Unclaimed" && row.CardOffer?["actions"] is JsonArray { Count: 0 } &&
-            row.CardOffer["parent"] == null && options.Any(o => o.Skip);
-        return new(row.Room, Cards: options.ToArray(), Status: unopened ? null : status?.Text)
+        var unopened = row.UnopenedSkip != null;
+        return new(row.Room, Cards: options.ToArray(), Status: unopened ? null : row.Results?.Single().Text)
             { CardOffer = row.CardOffer, Unopened = unopened };
     }
 
@@ -577,22 +575,25 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             m = [.. left, .. m];
             n = [.. right, .. n];
         }
-        var (x, y) = Changes(a.Choices, b.Choices);
+        var choicesA = a.Choices;
+        var choicesB = b.Choices;
+        var (x, y) = Changes(choicesA, choicesB);
         var shared = a.Picks.Any(l => b.Picks.Any(r => r.Id == l.Id));
         if (a.Section == Section.Cards)
         {
             // Compare the original cards independently of the relic buttons. Keep each actual
             // action for display and for linking a reroll to its own replacement.
-            static bool MatchesSkip(Observation action, Observation skip) =>
-                action.Picks is [{ Id: var id }] && IsRelicAction(id) &&
-                skip.Picks is [{ Id: SkipId }] && !skip.HasCardRelic;
+            static bool MatchesSkip(Value[] action, Value[] skip, bool hasCardRelic) =>
+                action is [{ Id: var id }] && IsRelicAction(id) &&
+                skip is [{ Id: SkipId }] && !hasCardRelic;
             var changedOffer = m.Any(o => !IsRelicAction(o.Id)) || n.Any(o => !IsRelicAction(o.Id));
-            var sameChoice = x.Length + y.Length == 0 || MatchesSkip(a, b) || MatchesSkip(b, a);
-            // An unclaimed menu proves no card was taken, but not which alternative was chosen.
-            static Difference AgainstUnclaimed(Observation other) =>
-                other.Picks.Any(p => p.Faces != null) ? Difference.Result : Difference.Unknown;
+            var sameChoice = x.Length + y.Length == 0 || MatchesSkip(choicesA, choicesB, b.HasCardRelic) ||
+                MatchesSkip(choicesB, choicesA, a.HasCardRelic);
+            // Other unclaimed menus establish only that no card was taken.
+            static Difference AgainstUnclaimed(Value[] other) =>
+                other.Any(p => p.Faces != null) ? Difference.Result : Difference.Unknown;
             var kind = a.Unknown || b.Unknown ? Difference.Unknown : changedOffer ? Difference.Offer :
-                a.Picks.Length == 0 ? AgainstUnclaimed(b) : b.Picks.Length == 0 ? AgainstUnclaimed(a) :
+                choicesA.Length == 0 ? AgainstUnclaimed(choicesB) : choicesB.Length == 0 ? AgainstUnclaimed(choicesA) :
                 sameChoice ? Difference.Match : shared ? Difference.Partial : Difference.Choice;
             Add(kind, Describe(a), Describe(b));
             return;
@@ -910,16 +911,19 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             var last = offer["actions"]!.AsArray().MaxBy(a => (int)a!["order"]!);
             if ((string?)last?["alternative"] is { } id) picked.Add(Alternative(id));
         }
-        // Departing the reward screen closes the offer without choosing Skip.
+        // Score an unopened reward as Skip without recording a pick. A separate
+        // picker or a reroll already displayed its cards.
+        var unopenedSkip = state == "closed" && offer["actions"] is JsonArray { Count: 0 } && offer["parent"] == null
+            ? menu.FirstOrDefault(o => o.Id == SkipId) : null;
         Value[]? status = picked.Count == 0 ? [Label(state == "unresolved" ? "Unresolved" : "Unclaimed")] : null;
         var linked = links.CardOffer(offer);
         // Older relic pickers can be recorded as a lone grant. It cannot establish a choice.
         var unknown = state == "unresolved" || (linked == null
-            ? status != null || !links.UniqueCardOffer(offer)
+            ? (status != null && unopenedSkip == null) || !links.UniqueCardOffer(offer)
             : (string?)linked.Other.Record["kind"] != "reward");
         return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
             Room: (int)offer["at"]![2]!)
-        { CardOffer = offer, HasCardRelic = hasCardRelic || menu.Any(o => IsRelicAction(o.Id)) };
+        { CardOffer = offer, UnopenedSkip = unopenedSkip, HasCardRelic = hasCardRelic || menu.Any(o => IsRelicAction(o.Id)) };
     }
 
     private Value Deal(JsonNode item)

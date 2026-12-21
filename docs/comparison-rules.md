@@ -48,7 +48,7 @@ Pair permanent pickers by unique [offer address](../design/DESIGN.md#reward-offe
 
 Compare saved card states and counts, excluding acquisition metadata. Match exact copies before stacking different versions. Compare selections as bundles, multisets of cards or the final alternative. Different versions of one card or overlapping selections can partially match.
 
-On equivalent menus, taking a card or bundle versus leaving the reward unclaimed gives a different result. Without a card taken on either side, an unclaimed reward leaves the decision unknown.
+Grade **Unopened** as Skip while showing the two actions separately. This applies to a closed, non-rerolled reward with Skip available and no recorded action. For other unclaimed rewards on equivalent menus, taking a card or bundle on the opposite side gives a different result. Otherwise the decision is unknown.
 
 Ignore Sacrifice and Reroll when testing menu equality. On equivalent menus either matches Skip only if the skipper held neither relevant relic. Driftwood still counts on its replacement even without a Reroll button.
 

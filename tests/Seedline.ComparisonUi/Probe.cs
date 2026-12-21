@@ -2843,11 +2843,11 @@ public static partial class Probe
                 CardPositions(ordinary).SequenceEqual(CardPositions(row)) &&
                 Descendants(ordinary).OfType<Label>().Single(l => l.Text == skip.Text).GlobalPosition.X == skip.GlobalPosition.X,
                 "only the unopened reward shows the label, without shifting neighboring cards or Skip");
-            Check(Is(row, "Result") && row.Size.Y == 40 && labels.Count(l => l.Text == "19") == 2 &&
+            Check(Is(row, "Choice") && row.Size.Y == 40 && labels.Count(l => l.Text == "19") == 2 &&
                 labels.All(l => l.Text != NoticeText.Comparison("Unclaimed") && l.GetLineCount() == 1 &&
                     Math.Abs(l.GetGlobalRect().GetCenter().Y - row.GetGlobalRect().GetCenter().Y) <= 1) &&
                 uppercut.GlobalPosition.X < unopened.GlobalPosition.X && unopened.GetGlobalRect().End.X < skip.GlobalPosition.X,
-                "both visits, three cards, Unopened and Skip share one row");
+                "Uppercut versus Unopened shows a cross on one row with both visits and Skip");
             var color = swapped ? LeftPick : RightPick;
             Check(Outlined(uppercut.GetParent().GetParent<PanelContainer>(), swapped ? RightPick : LeftPick) &&
                 Outlined(unopened.GetParent<PanelContainer>(), color) && unopened.GetThemeColor("font_color") == color &&
@@ -2855,16 +2855,18 @@ public static partial class Probe
                 "Uppercut and Unopened follow their runs while Skip stays unselected");
         }
         var card = new DecisionComparison.CardOption("card", "card", "Card", false);
-        var left = new DecisionComparison.Detail(0, Cards: [card]) { Unopened = true };
-        var right = new DecisionComparison.Detail(0, Cards: [card, new("alternative/Skip", "skip", "Skip", true)]);
+        var skipOption = new DecisionComparison.CardOption("alternative/Skip", "skip", "Skip", false);
+        var left = new DecisionComparison.Detail(0, Cards: [card, skipOption]) { Unopened = true };
+        var right = new DecisionComparison.Detail(0, Cards: [card, skipOption with { Picked = true }]);
         foreach (var other in new[] { right, left })
         {
-            var row = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Cards, DecisionComparison.Difference.Unknown,
+            var row = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Cards, DecisionComparison.Difference.Match,
                 19, "", 19, "", left, other), 0, [], []);
-            Check(Descendants(row).OfType<Label>().Count(l => l.Name.ToString().StartsWith("DecisionFloor")) == 2 &&
+            Check(Is(row, "Match") && Descendants(row).OfType<Label>().Count(l => l.Name.ToString().StartsWith("DecisionFloor")) == 2 &&
+                Outlined((PanelContainer)row.FindChild("DecisionSkipFrame", true, false)!, other.Unopened ? null : RightPick) &&
                 Outlined((PanelContainer)row.FindChild("DecisionUnopenedFrame", true, false)!,
                     other.Unopened ? SharedPickOutline : LeftPick),
-                "an unknown verdict alone does not split equivalent menus with unopened rewards");
+                "the tick keeps Unopened and explicit Skip on one row with their own outlines");
             row.Free();
         }
         var unresolved = NoticeText.Comparison("Unresolved");
