@@ -2534,6 +2534,24 @@ public static partial class Probe
         var heart = At("HpTrend");
         IEnumerable<NHoverTipSet> Tips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
             .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
+        async Task HoverItem(TextureRect icon, TextureRect? linked = null)
+        {
+            Move(icon.GetGlobalRect().GetCenter());
+            var deadline = Stopwatch.StartNew();
+            // The hover tip appears before the icon tween finishes. Check its bounds at full size.
+            while (true)
+            {
+                var scale = icon.Scale;
+                await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                var tips = Tips().ToArray();
+                if (scale.X > 1 && icon.Scale == scale && (linked == null || linked.Scale.X > 1) &&
+                    tips.Length == 1 && tips[0].GetNode("textHoverTipContainer").GetChildCount() > 0) return;
+                if (deadline.Elapsed > TimeSpan.FromSeconds(2))
+                    throw new TimeoutException($"Hovering {icon.AccessibilityName} at {icon.GetGlobalRect()}: " +
+                        $"hovered {PointerViewport.GuiGetHoveredControl()?.GetPath()}, scale {icon.Scale}, " +
+                        $"linked scale {linked?.Scale}, visible tip sets {tips.Length}");
+            }
+        }
         async Task CheckToggleTip(Button owner, string text, string shot)
         {
             Move(owner.GetGlobalRect().GetCenter());
@@ -3319,20 +3337,19 @@ public static partial class Probe
                 var firstUse = potions.Single(r => Values(r) is ["14", "14", ..] && Values(r).Contains(used));
                 var firstIcon = Descendants(firstUse).OfType<TextureRect>().First(ItemIcon);
                 var secondIcon = Descendants(potion).OfType<TextureRect>().Single(ItemIcon);
-                Move(flask.GetGlobalRect().GetCenter());
+                await HoverItem(flask);
                 await Screenshot("decisions-shared-pickup");
                 Check(Values(sharedPickup) is [_, _, var gain, _] && gain == acquired &&
                     HasTrace(7, 14, "Used") && HasTrace(5, 7, "Used") && firstIcon.Scale.X > 1 && secondIcon.Scale.X > 1 &&
                     firstUse.SelfModulate != Colors.White && potion.SelfModulate != Colors.White,
                     "one shared pickup shows both traces and highlights both uses");
-                Move(firstIcon.GetGlobalRect().GetCenter());
+                await HoverItem(firstIcon, flask);
                 await WaitForIconReset(secondIcon);
                 Check(flask.Scale.X > 1 && sharedPickup.SelfModulate != Colors.White && potion.SelfModulate == Colors.White &&
                     HasTrace(7, 14, "Used") && !HasTrace(5, 7, "Used"),
                     "a single use leads back to the shared pickup without highlighting the other run’s use");
                 var curePickup = PageRows("Potions").Single(r => Is(r, "Match") && Values(r) is ["12", "7", ..]);
-                Move(Descendants(curePickup).OfType<TextureRect>().Single(ItemIcon).GetGlobalRect().GetCenter());
-                await Delay(.25);
+                await HoverItem(Descendants(curePickup).OfType<TextureRect>().Single(ItemIcon));
                 Check(HasTrace(12, 37, "Discarded") &&
                     Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0)
                         .GetNode<RichTextLabel>("%Description").GetParsedText().Count(c => c == '–') == 1,
@@ -3379,14 +3396,19 @@ public static partial class Probe
             async Task CheckItem(TextureRect image, string kind, Texture2D texture)
             {
                 Check(image.Texture == texture, $"{kind} uses its room icon");
-                Move(image.GetGlobalRect().GetCenter());
-                await Screenshot($"decisions-{kind.ToLowerInvariant()}");
+                await HoverItem(image);
+                await Screenshot($"decisions-{kind.ToLowerInvariant()}", 0);
                 var set = Tips().Single();
                 var panel = set.GetNode("textHoverTipContainer").GetChild<Control>(0);
-                Check(image.Scale.X > 1 && PointerViewport.GuiGetHoveredControl()?.MouseDefaultCursorShape == Control.CursorShape.Help &&
-                    panel.GetNode<Label>("%Title").Text == image.AccessibilityName && panel.GetNode<TextureRect>("%Icon").Texture == texture &&
-                    panel.GetNode<RichTextLabel>("%Description").GetParsedText().Length > 0 &&
-                    !panel.GetGlobalRect().Intersects(image.GetGlobalRect()), $"{kind} magnifies and previews its name and description clear of the item");
+                var hovered = PointerViewport.GuiGetHoveredControl();
+                Check(image.Scale.X > 1 && hovered?.MouseDefaultCursorShape == Control.CursorShape.Help,
+                    $"{kind} magnifies with the help cursor (scale {image.Scale}, hovered {hovered?.GetPath()}, cursor {hovered?.MouseDefaultCursorShape})");
+                var title = panel.GetNode<Label>("%Title").Text;
+                Check(title == image.AccessibilityName, $"{kind} preview names {image.AccessibilityName} (got {title})");
+                Check(panel.GetNode<TextureRect>("%Icon").Texture == texture, $"{kind} preview uses its room icon");
+                Check(panel.GetNode<RichTextLabel>("%Description").GetParsedText().Length > 0, $"{kind} preview describes the item");
+                Check(!panel.GetGlobalRect().Intersects(image.GetGlobalRect()),
+                    $"{kind} preview {panel.GetGlobalRect()} clears the item {image.GetGlobalRect()}");
             }
             var radiant = SaveUtil.PotionOrDeprecated(new("POTION", "RADIANT_TINCTURE"));
             var useVerb = (Label)potion.FindChild("PotionVerb", true, false)!;
@@ -3574,8 +3596,7 @@ public static partial class Probe
                     await Delay(.2);
                     foreach (var item in icons)
                     {
-                        Move(item.GetGlobalRect().GetCenter());
-                        await Delay(.2);
+                        await HoverItem(item);
                         var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
                         Check(panel.GetNode<Label>("%Title").Text == item.AccessibilityName,
                             $"hovering a grouped item previews {item.AccessibilityName} individually");
@@ -3977,18 +3998,17 @@ public static partial class Probe
             var pickup = Descendants(duplicate).OfType<TextureRect>().Single(ItemIcon);
             var replacement = PageRows("Potions").Single(r => Values(r) is ["36", "37", ..]);
             var discarded = Descendants(replacement).OfType<TextureRect>().Single(t => ItemIcon(t) && t.Texture == pickup.Texture);
-            Move(pickup.GetGlobalRect().GetCenter());
-            await Delay(.35);
-            Check(HasTrace(35, 36, "Discarded") && pickup.Scale.X > 1 && discarded.Scale.X > 1 &&
-                replacement.SelfModulate != Colors.White && duplicate.SelfModulate != Colors.White,
-                "the extra Duplication Potion after a shift still highlights its shop discard");
+            await HoverItem(pickup, discarded);
+            Check(HasTrace(35, 36, "Discarded"), "the extra Duplication Potion traces floor 35 to its shop discard on 36");
+            Check(replacement.SelfModulate != Colors.White && duplicate.SelfModulate != Colors.White,
+                $"both shifted potion rows light up (pickup {duplicate.SelfModulate}, discard {replacement.SelfModulate})");
             var fire = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "40");
             list.ScrollVertical += Mathf.RoundToInt(fire.GetGlobalRect().End.Y - list.GetGlobalRect().End.Y + 60);
             await Delay(.2);
             var flask = Descendants(fire).OfType<TextureRect>().Single(ItemIcon);
             var use = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "44");
             var usedFlask = Descendants(use).OfType<TextureRect>().Single(ItemIcon);
-            Move(flask.GetGlobalRect().GetCenter());
+            await HoverItem(flask, usedFlask);
             await Screenshot("decisions-extra-potion");
             Check(Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<Label>("%Title").Text ==
                 SaveUtil.PotionOrDeprecated(new("POTION", "FIRE_POTION")).Title.GetFormattedText() &&
@@ -3996,7 +4016,7 @@ public static partial class Probe
                 flask.Scale.X > 1 && usedFlask.Scale.X > 1,
                 "after swapping and filtering, the floor 40 Fire Potion highlights its use on floor 44");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_2_6", "dfb35c");
-            Move(usedFlask.GetGlobalRect().GetCenter());
+            await HoverItem(usedFlask, flask);
             await Screenshot("decisions-extra-use");
             Check(usedFlask.Texture == flask.Texture && use.SelfModulate != Colors.White && fire.SelfModulate != Colors.White &&
                 HasTrace(40, 44, "Used") && flask.Scale.X > 1 && usedFlask.Scale.X > 1,

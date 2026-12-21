@@ -426,19 +426,20 @@ function Invoke-RenderProbe {
     $p = $null
     try {
         $p = $desktop.Start($start)
-        Write-Output "Rendering $Scenario on a private desktop in $runDir"
+        Write-Output "Rendering $Scenario ($Language) on a private desktop in $runDir"
         $deadline = [DateTime]::UtcNow.AddMinutes(3)
         while (!$p.WaitForExit(1000)) {
-            if ([DateTime]::UtcNow -gt $deadline) { throw "UI checks timed out. Inspect $log" }
+            if ([DateTime]::UtcNow -gt $deadline) { throw "$Scenario ($Language) timed out. Inspect $log" }
         }
         $resultFile = Join-Path $runDir 'result.json'
         $logNote = if (Test-Path -LiteralPath $log -PathType Leaf) { "See $log" } else { 'No game.log was written.' }
         if (!(Test-Path -LiteralPath $resultFile)) {
             $exitCode = '{0} / 0x{0:X8}' -f $p.ExitCode
-            throw "No rendered UI check result. The private renderer exited ($exitCode) on $($desktop.Name). Run directory: $runDir. $logNote"
+            $last = if (Test-Path -LiteralPath $log -PathType Leaf) { Get-Content -LiteralPath $log -Tail 1 }
+            throw "$Scenario ($Language) exited without a result ($exitCode) on $($desktop.Name). Run directory: $runDir. $logNote $last"
         }
         $result = Get-Content -Raw -LiteralPath $resultFile | ConvertFrom-Json
-        if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "UI checks failed (exit $($p.ExitCode)). $($result.error) $logNote" }
+        if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "$Scenario ($Language) failed (exit $($p.ExitCode)). $($result.error) $logNote" }
         Write-Output "$($result.checks.Count) rendered UI checks passed. Screenshots and results in $runDir"
     } finally {
         if ($p -and !$p.HasExited) { $p.Kill(); $p.WaitForExit() }
