@@ -60,8 +60,8 @@ public static partial class Probe
             var shop = await Visit(2, swapped ? "shop-courier-right" : "shop-courier-left");
             var shelf = shop.FindChild("ShopShelves", true, false)!;
             var stock = Items(shelf);
-            var courier = swapped ? new Color("36baff") : new Color("ff9d32");
-            var other = swapped ? new Color("ff9d32") : new Color("36baff");
+            var courier = swapped ? RightPick : LeftPick;
+            var other = swapped ? LeftPick : RightPick;
             var restocks = shop.FindChild(swapped ? "ShopRestocksRight" : "ShopRestocksLeft", true, false)!;
             var revealed = Items(restocks);
             Check(stock.Length == 15 && stock.Count(i => Card(i) != null) == 9 &&
@@ -91,8 +91,8 @@ public static partial class Probe
                 "different removals retain their card, trash icon, price and buyer");
             var anger = stock.Single(i => Card(i) == Title("ANGER"));
             Check(Picked(anger, courier) && Prices(anger).SequenceEqual(swapped ? ["24", "19"] : new[] { "19", "24" }) &&
-                Picked(stock.Single(i => Card(i) == Title("SHRUG_IT_OFF")), Colors.White),
-                "different prices follow the run order and a shared purchase has a white outline");
+                Picked(stock.Single(i => Card(i) == Title("SHRUG_IT_OFF")), SharedPickOutline),
+                "different prices follow the run order and a shared purchase has a silver outline");
             if (swapped) continue;
             Move(Choice(clumsy).GetGlobalRect().GetCenter());
             await Delay(.25);
@@ -124,7 +124,7 @@ public static partial class Probe
         await Press("DecisionFilter");
         var split = await Visit(0, "shop-different-stock-filtered");
         Check(Verdict(split, "DecisionMark", "Offer") && Verdict(split, "ShopPurchaseMark", "Match") &&
-            Items(split).Length == 15 && Items(split).Count(i => Picked(i, Colors.White)) == 2,
+            Items(split).Length == 15 && Items(split).Count(i => Picked(i, SharedPickOutline)) == 2,
             "filtering keeps the two versions of an unsold relic and the matching purchase check together");
         var sword = Items(split).Single(i => Card(i) == Title("SWORD_BOOMERANG"));
         var name = (Label)sword.FindChild("CardOption", true, false)!;
@@ -169,7 +169,7 @@ public static partial class Probe
             7, "", 8, "", FakeMerchant(true), FakeMerchant(false)), 0, [], []);
         Check(fake.GetCombinedMinimumSize().X <= split.Size.X && Items(fake).Length == 6 &&
             Items(fake).All(i => Prices(i) is [var loot, "50"] && loot == NoticeText.Comparison("Loot") &&
-                Picked(i, new Color("36baff"))), "six combat rewards fit beside purchases without purchase outlines for loot");
+                Picked(i, RightPick)), "six combat rewards fit beside purchases without purchase outlines for loot");
         fake.Free();
     }
 }

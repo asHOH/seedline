@@ -1077,7 +1077,7 @@ internal sealed partial class RunComparisonScreen
             // A lone icon needs the same inset on all sides, selected or not.
             var iconOnly = parts is [{ Item: { } item, Prefix: null, Suffix: null }] &&
                 !((string)item["id"]!).StartsWith("CARD.", StringComparison.Ordinal);
-            return DecisionChoiceFrame(content, picked ? color : null, $"DecisionChoice{optionIndex++}",
+            return DecisionChoiceFrame(content, picked ? PickOutline(pickedLeft, pickedRight) : null, $"DecisionChoice{optionIndex++}",
                 iconOnly ? 2 : sequence ? 3 : ChoicePadding);
         }
 
@@ -1498,8 +1498,10 @@ internal sealed partial class RunComparisonScreen
         arrow.DrawPolyline([head - wing, tip, head + wing], ink, 1.8f, true);
     }
 
-    private static Color PickColor(bool a, bool b) => a && b ? Colors.White : a ? new Color("ff9d32") :
-        b ? new Color("36baff") : new Color("92a1b3");
+    private static Color PickColor(bool a, bool b) =>
+        a && b ? Colors.White : a ? LeftOutline : b ? RightOutline : new Color("92a1b3");
+
+    private static Color PickOutline(bool a, bool b) => a && b ? new Color("9ca6b2") : PickColor(a, b);
 
     private static GridContainer DecisionGrid(int columns)
     {
@@ -1594,7 +1596,7 @@ internal sealed partial class RunComparisonScreen
         var skipColor = PickColor(leftSkip, rightSkip);
         var skipped = leftSkip || rightSkip;
         var skip = DecisionChoiceFrame(ActionLabel(Comparison("Skip"), skipColor, skipped),
-            skipped ? skipColor : null, "DecisionSkipFrame");
+            skipped ? PickOutline(leftSkip, rightSkip) : null, "DecisionSkipFrame");
         var skipColumn = Row(0);
         skipColumn.MouseFilter = Control.MouseFilterEnum.Ignore;
         skipColumn.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
@@ -1604,18 +1606,18 @@ internal sealed partial class RunComparisonScreen
 
         Control Option(DecisionComparison.CardOption? option, bool a, bool b, bool onLeft)
         {
-            var color = PickColor(a, b);
-            if (option?.Faces is [var state]) return DecisionItem(state, onLeft, targets, !a && !b, color);
+            var outline = PickOutline(a, b);
+            if (option?.Faces is [var state]) return DecisionItem(state, onLeft, targets, !a && !b, outline);
             if (option?.Faces is { } bundle)
             {
                 var group = Column(2);
                 group.MouseFilter = Control.MouseFilterEnum.Ignore;
                 group.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 group.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-                foreach (var face in bundle) group.AddChild(DecisionItem(face, onLeft, targets, !a && !b, color));
+                foreach (var face in bundle) group.AddChild(DecisionItem(face, onLeft, targets, !a && !b, outline));
                 return group;
             }
-            var label = Text(option?.Text ?? "", 19, color);
+            var label = Text(option?.Text ?? "", 19, PickColor(a, b));
             label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             label.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
             label.VerticalAlignment = VerticalAlignment.Center;

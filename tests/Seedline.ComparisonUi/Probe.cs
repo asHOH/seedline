@@ -2467,6 +2467,10 @@ public static partial class Probe
         Check(Labels("DecisionNotices").SequenceEqual(notices), "the same notices remain visible after switching tabs and filtering");
     }
 
+    private static readonly Color LeftPick = new("dfb35c");
+    private static readonly Color RightPick = new("67c7d8");
+    private static readonly Color SharedPickOutline = new("9ca6b2");
+
     private static TextureRect? Mark(Control row) => row.FindChild("DecisionMark", true, false) as TextureRect;
     private static bool Is(Control row, string kind) => Mark(row)?.AccessibilityName == NoticeText.Comparison(kind);
     private static float[] CardPositions(Control row) => Descendants(row).OfType<Control>()
@@ -2500,10 +2504,8 @@ public static partial class Probe
             var action = (Label)chosen.FindChild("DecisionSacrifice", true, false)!;
             Label Skip(Control row) => Descendants(row).OfType<Label>().Single(l => l.Text == NoticeText.Comparison("Skip"));
             var skip = Skip(chosen);
-            var amber = new Color("ff9d32");
-            var blue = new Color("36baff");
-            Check(action.GetThemeColor("font_color") == (swapped ? blue : amber) && action.Modulate.A == 1 &&
-                skip.GetThemeColor("font_color") == (swapped ? amber : blue) && skip.Modulate.A == 1 &&
+            Check(action.GetThemeColor("font_color") == (swapped ? RightPick : LeftPick) && action.Modulate.A == 1 &&
+                skip.GetThemeColor("font_color") == (swapped ? LeftPick : RightPick) && skip.Modulate.A == 1 &&
                 actions.All(l => l.Text == sacrifice && l.GlobalPosition.X == action.GlobalPosition.X && l.GetGlobalRect().End.X < skip.GlobalPosition.X),
                 $"chosen and unused {sacrifice} align before Skip with independent run colors ({action.Text})");
             var ordinary = Floor("7");
@@ -2756,8 +2758,6 @@ public static partial class Probe
         var impervious = SaveUtil.CardOrDeprecated(new("CARD", "IMPERVIOUS")).Title;
         var leftColor = new Color("dfbb72");
         var rightColor = new Color("82cbd8");
-        var leftPick = new Color("ff9d32");
-        var rightPick = new Color("36baff");
         bool Tinted(Control row, string value, Color color) => Descendants(row).OfType<Label>()
             .Any(l => l.Text == value && l.GetThemeColor("font_color") == color);
         static bool Outlined(PanelContainer frame, Color? color) => frame.GetThemeStylebox("panel") is StyleBoxFlat style &&
@@ -2876,12 +2876,12 @@ public static partial class Probe
                 Floor(first, other)?.Text == "19" && Floor(replacement, other)?.Text == "23" &&
                 pair.FindChild("DecisionRoom", true, false) != null &&
                 Math.Abs(pair.GetGlobalRect().GetCenter().Y - (first.GlobalPosition.Y + replacement.GetGlobalRect().End.Y) / 2) < 1 &&
-                Is(first, "Choice") && Is(replacement, "Match") && Tinted(first, labels[0].Text, swapped ? leftPick : rightPick),
+                Is(first, "Choice") && Is(replacement, "Match") && Tinted(first, labels[0].Text, swapped ? LeftPick : RightPick),
                 "one centered Driftwood visit spans the original and replacement opposite floors 19 and 23");
             var normal = offers[0];
             var skipped = offers.Single(r => Floor(r, other)?.Text == "29");
-            Check(Is(skipped, "Match") && Tinted(skipped, skip, swapped ? rightPick : leftPick) &&
-                Tinted(skipped, labels[0].Text, swapped ? leftPick : rightPick),
+            Check(Is(skipped, "Match") && Tinted(skipped, skip, swapped ? RightPick : LeftPick) &&
+                Tinted(skipped, labels[0].Text, swapped ? LeftPick : RightPick),
                 "reroll and plain skip agree on floor 29 without changing which action each run chose");
             var unused = offers.Single(r => Floor(r, side)?.Text == "33");
             Check(Is(unused, "Match") && unused.FindChild("DecisionReroll", true, false) is Label { Modulate.A: < 1 },
@@ -3014,7 +3014,7 @@ public static partial class Probe
             await Delay(.1);
             Check(rows.All(r => r.SelfModulate == Colors.White) && pages.All(p => Tab(p).SelfModulate == Colors.White), "leaving the route clears row and tab highlights");
             Check(Values(card) is ["7", "5", _, _, _, _] && Is(card, "Choice") && Values(card).Contains(stampede) &&
-                Framed(card, eye, leftPick) && Framed(card, headbutt, rightPick) && Framed(card, stampede, null),
+                Framed(card, eye, LeftPick) && Framed(card, headbutt, RightPick) && Framed(card, stampede, null),
                 "one shared offer outlines both picks and dims the unpicked card on floors 7 and 5");
             var menus = PageRows("Cards");
             var skip = NoticeText.Comparison("Skip");
@@ -3024,16 +3024,17 @@ public static partial class Probe
             {
                 var label = Descendants(r).OfType<Label>().Single(l => l.Text == skip);
                 var color = label.GetThemeColor("font_color");
-                return label.GetParent() is PanelContainer frame && Outlined(frame, color == new Color("92a1b3") ? null : color) &&
+                Color? outline = color == new Color("92a1b3") ? null : color == Colors.White ? SharedPickOutline : color;
+                return label.GetParent() is PanelContainer frame && Outlined(frame, outline) &&
                     label.HorizontalAlignment == HorizontalAlignment.Left && Mark(r)!.GlobalPosition.X - frame.GetGlobalRect().End.X >= 50 &&
                     Math.Abs(frame.GetGlobalRect().GetCenter().Y - r.GetGlobalRect().GetCenter().Y) <= 1;
-            }), "only selected skips have a matching rounded outline, centered with a gap before the symbol");
+            }), "selected skips have a rounded run or silver outline, centered with a gap before the symbol");
             Check(Tinted(card, skip, new Color("92a1b3")), "Skip stays quiet when both runs picked a card");
-            Check(rows.Any(r => Values(r) is ["15", "13", ..] && Is(r, "Match") && Framed(r, impervious, Colors.White)),
-                "the same reordered choice has a shared white outline and a check");
-            Check(rows.Any(r => Values(r) is ["12", "7", ..] && Tinted(r, skip, leftPick)) &&
+            Check(rows.Any(r => Values(r) is ["15", "13", ..] && Is(r, "Match") && Framed(r, impervious, SharedPickOutline)),
+                "the same reordered choice has a silver outline and a check");
+            Check(rows.Any(r => Values(r) is ["12", "7", ..] && Tinted(r, skip, LeftPick)) &&
                 rows.Any(r => Values(r) is ["23", "19", ..] && Is(r, "Match") && Tinted(r, skip, Colors.White)),
-                "a one-sided skip is colored and a shared skip is checked");
+                "a one-sided skip uses the run color and a shared skip has a white label and a check");
             static TextureRect[] FloorIcons(Control row) => Descendants(row).OfType<TextureRect>()
                 .Where(RoomIcon).ToArray();
             var sources = FloorIcons(card);
@@ -3106,7 +3107,7 @@ public static partial class Probe
             Check(Is(changed, "Offer") && menus.Count(r => Is(r, "Offer")) == 2 &&
                 new[] { wind, thunder, skip }.All(text => Math.Abs(Center(text).Y - middle) <= 1) &&
                 Center(pact + "+").Y < middle && Center(pact).Y > middle && Bounds(pact).Position.X == Bounds(pact + "+").Position.X &&
-                Framed(changed, pact + "+", leftPick) && Tinted(changed, skip, rightPick) &&
+                Framed(changed, pact + "+", LeftPick) && Tinted(changed, skip, RightPick) &&
                 Tinted(changed, pact + "+", MegaCrit.Sts2.Core.Helpers.StsColors.green) && Tinted(changed, pact, new Color("fff6e2")),
                 $"floors 19 and 11 stack only the changed upgrade and center shared options " +
                 $"({middle}, {Center(wind)}, {Center(thunder)}, {Center(skip)}, {Center(pact + "+")}, {Center(pact)})");
@@ -3144,7 +3145,7 @@ public static partial class Probe
                 [common[0].Faces![0], common[1].Faces![0]]);
             var bundled = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Cards, DecisionComparison.Difference.Extra,
                 1, "", null, "", new(0, Cards: [bundle, common[2]])), 0, [], []);
-            Check(Framed(bundled, wind, leftPick) && Framed(bundled, thunder, leftPick) && Framed(bundled, pact, null),
+            Check(Framed(bundled, wind, LeftPick) && Framed(bundled, thunder, LeftPick) && Framed(bundled, pact, null),
                 "each card in the selected bundle has the picking run's outline");
             bundled.Free();
             var dagger = new JsonObject { ["id"] = "CARD.DINGY_DAGGER", ["current_upgrade_level"] = 3 };
@@ -3161,14 +3162,14 @@ public static partial class Probe
                 removal.FindChild("TrashMark", true, false) is TextureRect { MouseFilter: Control.MouseFilterEnum.Ignore } trash &&
                 trash.AccessibilityName == removalLabel && removedCard.GetThemeColor("font_color") == removedTint &&
                 removal.FindChild("DecisionCardIcon", true, false) is TextureRect back && back.Modulate == removedTint &&
-                Tinted(removal, "75", leftColor) && Outlined((PanelContainer)removal.FindChild("DecisionCardFrame", true, false)!, leftPick),
+                Tinted(removal, "75", leftColor) && Outlined((PanelContainer)removal.FindChild("DecisionCardFrame", true, false)!, LeftPick),
                 "the muted dagger name keeps its saved tier, trash mark, purchase outline and fee");
             removal.Free();
             var sharedReceipt = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Match,
                 3, "", 4, "", daggerReceipt, daggerReceipt), 0, [], []);
             Check(Descendants(sharedReceipt).OfType<Label>().Count(l => l.Name == "CardOption") == 1 &&
-                Outlined((PanelContainer)sharedReceipt.FindChild("DecisionCardFrame", true, false)!, Colors.White) &&
-                Tinted(sharedReceipt, "75", Colors.White), "a shared removal has one card, a white outline and one neutral fee");
+                Outlined((PanelContainer)sharedReceipt.FindChild("DecisionCardFrame", true, false)!, SharedPickOutline) &&
+                Tinted(sharedReceipt, "75", Colors.White), "a shared removal has one card, a silver outline and one white fee");
             sharedReceipt.Free();
             var defend = new JsonObject { ["id"] = "CARD.DEFEND_IRONCLAD" };
             var bridge = new DecisionComparison.Line(DecisionComparison.Section.Events, DecisionComparison.Difference.Offer,
@@ -3182,7 +3183,8 @@ public static partial class Probe
                 unchosenCard.Owner == histories[1].InventoryOwner &&
                 offered.FindChild("TrashMark", true, false) == null &&
                 unchosen.Owner.FindChild("DecisionCardIcon", true, false)!.GetChild(0) is ComparisonCardFace &&
-                Choices(offered) is [var held, var declined] && Outlined(held, Colors.White) && Outlined(declined, null) &&
+                Choices(offered) is [var held, var declined] && Outlined(held, SharedPickOutline) && Tinted(held, "Hold on", Colors.White) &&
+                Outlined(declined, null) &&
                 declined.IsAncestorOf(unchosen.Owner) && declined.GetChild<Control>(0).Modulate.A < 1,
                 "an unchosen event card stays dim and unoutlined with its own deck icon and hover target");
             offered.Free();
@@ -3566,8 +3568,8 @@ public static partial class Probe
                 var extras = PageRows("Rooms").Where(r => Is(r, "Extra")).ToArray();
                 var mantle = SaveUtil.CardOrDeprecated(new("CARD", "CRIMSON_MANTLE")).Title;
                 var holes = PageRows("Rooms").Single(r => Values(r) is ["22", "20", ..]);
-                Check(Is(holes, "Match") && Values(holes).Count(v => v == mantle) == 1 && Outlined(Choices(holes)[^1], Colors.White),
-                    "the same enchanted target matches and shares one white outline despite different acquisition orders");
+                Check(Is(holes, "Match") && Values(holes).Count(v => v == mantle) == 1 && Outlined(Choices(holes)[^1], SharedPickOutline),
+                    "the same enchanted target matches and shares one silver outline despite different acquisition orders");
                 var reflections = extras.Single(r => Values(r)[0] == "39" && Values(r).Contains("↑"));
                 var gold = " " + NoticeText.Comparison("Gold");
                 Check(!PageRows("Rooms").SelectMany(Values).Any(text => text.EndsWith(gold, StringComparison.Ordinal)),
@@ -3652,7 +3654,7 @@ public static partial class Probe
                     l.Name == "CardOption" && l.Text == RunComparisonScreen.DecisionName("CARD.INFLAME"));
                 var shopFrame = purchase.GetParent().GetParent<PanelContainer>();
                 var price = shopFrame.GetParent().GetParent().GetNode<Control>("ShopPrice");
-                Check(Outlined(shopFrame, rightPick) && Tinted(price, "77", leftColor) && Tinted(price, "38", rightColor) &&
+                Check(Outlined(shopFrame, RightPick) && Tinted(price, "77", leftColor) && Tinted(price, "38", rightColor) &&
                     price.GlobalPosition.Y >= purchase.GetGlobalRect().End.Y,
                     "Inflame shows the unsold price and the buyer's payment after Membership Card");
                 var receipt = rows.Single(r => r.IsAncestorOf(purchase));
@@ -3697,9 +3699,9 @@ public static partial class Probe
                     "Relic Trader shows the localized event name before the exchange in the visiting run’s color");
                 var relics = Descendants(trade).OfType<TextureRect>().Where(i => i.Name == "DecisionRelicIcon").ToArray();
                 var exchanges = Choices(trade);
-                Check(relics.Length == 6 && exchanges.Length == 3 && Outlined(exchanges[2], rightPick) &&
+                Check(relics.Length == 6 && exchanges.Length == 3 && Outlined(exchanges[2], RightPick) &&
                     exchanges.Take(2).All(f => Outlined(f, null)) && relics[4].Texture != relics[5].Texture,
-                    "all three exchanges appear in menu order and only the selected pair has a blue outline");
+                    "all three exchanges appear in menu order and only the selected pair has a cyan outline");
                 await CheckAdjacentItems(trade, relics);
                 Click(relics[5].GetGlobalRect().GetCenter());
                 await Screenshot("decisions-relic-inspect");
@@ -3736,8 +3738,8 @@ public static partial class Probe
             var smith = (Label)extra.FindChild("DecisionCardName", true, false)!;
             Move(smith.GetGlobalRect().GetCenter());
             await Delay(.3);
-            Check(Framed(extra, restName, null) && Framed(extra, smithName, leftPick) &&
-                Outlined(Choices(extra)[^1], leftPick) && Preview().Model is { CurrentUpgradeLevel: 1 } forged && forged.Title == smith.Text &&
+            Check(Framed(extra, restName, null) && Framed(extra, smithName, LeftPick) &&
+                Outlined(Choices(extra)[^1], LeftPick) && Preview().Model is { CurrentUpgradeLevel: 1 } forged && forged.Title == smith.Text &&
                 smith.GetThemeColor("font_color") == ComparisonCardRow.TitleColor(1) &&
                 Choices(extra)[^1].GlobalPosition.X - Choices(extra)[^2].GetGlobalRect().End.X >= 15,
                 "an unpaired Smith dims Rest and separates the upgraded target and its preview from the options");
@@ -3748,7 +3750,7 @@ public static partial class Probe
             Check(shared.SelfModulate != Colors.White, "a shared map node highlights the paired rest-site decision");
             Move(new(20, 20));
             await Delay(.1);
-            Check(Framed(shared, Values(shared)[2], leftPick) && Framed(shared, Values(shared)[3], rightPick) &&
+            Check(Framed(shared, Values(shared)[2], LeftPick) && Framed(shared, Values(shared)[3], RightPick) &&
                 Tinted(potion, "—", new Color("aeb7c4")) && Tinted(potion, "7", rightColor),
                 "campfire actions and potion floors use the run colors and leave an empty side quiet");
             list.ScrollVertical = Math.Max(0, list.ScrollVertical + Mathf.CeilToInt(shared.GetGlobalRect().End.Y - bottom) + 8);
@@ -3756,7 +3758,7 @@ public static partial class Probe
             await InspectFloor(shared, 0, 16);
             await InspectFloor(shared, 1, 16);
             var sameRest = PageRows("Rooms").Single(r => Is(r, "Match") && Values(r) is ["9", "9", ..] &&
-                Framed(r, restName, Colors.White) && Framed(r, smithName, null));
+                Framed(r, restName, SharedPickOutline) && Framed(r, smithName, null));
             Move(Mark(sameRest)!.GetGlobalRect().GetCenter());
             await Screenshot("decisions-symbol-match");
             var matchTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
@@ -3941,7 +3943,7 @@ public static partial class Probe
                     await Screenshot("decisions-event-steps");
                     CheckRepeatedChoices(screen, "SLIPPERY_BRIDGE", 2);
                     Check(flower != null && Is(flower, "Match") && Values(flower).Count(v => v == "/") == 2 && Choices(flower).Length == 6 &&
-                        Choices(flower).Count(f => Outlined(f, Colors.White)) == 3 &&
+                        Choices(flower).Count(f => Outlined(f, SharedPickOutline)) == 3 &&
                         Tinted(flower, "/", new Color("aeb7c4")) &&
                         Descendants(flower).OfType<Label>().Where(l => l.Text == "/").All(l =>
                             l.GetParent().GetChildCount() > 1 && l.GetParent().GetChild(1) is PanelContainer) &&
@@ -4134,7 +4136,7 @@ public static partial class Probe
                 "moving off the icon inside the same row clears the link and leaves the row highlighted");
         }
         Check(On() && Tab("Potions").ButtonPressed && ((Button)At("DecisionFilter")).ButtonPressed && !Rows().Any(r => Is(r, "Match")) &&
-            Values(CardRow()) is ["5", "7", ..] && Framed(CardRow(), headbutt, leftPick) && Framed(CardRow(), eye, rightPick),
+            Values(CardRow()) is ["5", "7", ..] && Framed(CardRow(), headbutt, LeftPick) && Framed(CardRow(), eye, RightPick),
             "swapping keeps the filter and reverses the displayed picks and floors");
         Move(new(20, 20));
         picks.Single(p => p.Name == "RightRun").Choose(-1);

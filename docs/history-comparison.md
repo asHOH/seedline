@@ -4,7 +4,7 @@ Only [recorded observations](history-recording.md) can establish a match. Eligib
 
 ## Reading comparison highlights
 
-In run history, gold marks the left run and blue marks the right. A white outline marks a shared room or choice. Controls that affect both runs use neutral gray highlights. The active decision tab stays underlined even when another tab brightens to show a matching visit.
+In run history, gold marks the left run and blue marks the right. A white outline marks a shared room. Controls that affect both runs use neutral gray highlights. The active decision tab stays underlined even when another tab brightens to show a matching visit.
 
 ## Reporting a difference
 
@@ -60,19 +60,21 @@ Hover a row to highlight its rooms. Hover a map node to highlight its rows and a
 
 Every row in **Cards** shows **Skip**. When available, **Sacrifice** (Pael’s Wing) or **Reroll** (Driftwood) appears just before it. Neither action makes the offers different. On matching offers, either action matches a **Skip** by a player who had neither relic. If both players had the relic, skipping and using it are different choices, even when the skip was on a rerolled offer.
 
-An amber outline marks the left run’s picks, sky blue the right run’s and white a shared pick. **Sacrifice** and **Reroll** use colored text without an outline. Unchosen options are dimmed. When menus differ, read the gold run on top and the blue run below. Shared options appear once. A check at the right edge means the decisions and results match.
+Run-colored outlines highlight differences in picks. Gold marks a pick recorded only for the left run and cyan only for the right. A silver outline marks a shared pick, even when the results differ.
+
+**Sacrifice** and **Reroll** use colored text without an outline. Unchosen options are dimmed. When menus differ, read the gold run on top and the blue run below. Shared options appear once. A check at the right edge means the decisions and results match.
 
 Throughout the list, hover a card name or item icon to enlarge the icon and preview the item. Click a card or relic to open the game’s detail view. The arrows step through cards or relics in that row. Hovering shows a relic’s name and description even if the detail view hides them because the active profile hasn’t unlocked or discovered it. Click a potion to see a larger image, its rarity and any related tips.
 
 A curved arrow points from a chosen **Reroll** to its replacement below. Thin lines in the run’s color mark the two rows that share a floor number and room icon. The other run can reach those offers on different floors. Each offer keeps its own comparison mark. If the filter hides one offer, the other keeps its floor without the lines or arrow.
 
-When both runs have Driftwood, follow the amber and blue arrows for each run. A white arrow links a shared reroll to a shared replacement. When the runs reroll into different rows or reach the same row from different offers, short arrows in the runs’ colors mark the replacements.
+When both runs have Driftwood, follow the gold and cyan arrows for each run. A white arrow links a shared reroll to a shared replacement. When the runs reroll into different rows or reach the same row from different offers, short arrows in the runs’ colors mark the replacements.
 
 Card names are white for base cards and green for upgrades. Throughout the list, a gray trash can marks removed cards and discarded potions. Their icons and card names are muted. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
 
 Upgrades and downgrades show the resulting card, including in previews. At a rest site, the card after the options shows what you made with Smith. For Dingy Dagger, the preview uses the entry deck and the changes in that room to work out the new level. If the level is unclear, it shows a single upgrade or a base card for a downgrade.
 
-The **Shops** section shows the full recorded shelf. Cards use the same icons and names as other decisions. Purchases have amber outlines for the left run, blue for the right and white for both. Unsold items are dimmed. A trash can marks each removed card. The Courier icon in a run’s floor column marks its restocks in the order they appeared, including replacements left unsold. **Loot** marks a relic claimed after fighting the Fake Merchant.
+The **Shops** section shows the full recorded shelf. Card icons, names and purchase outlines follow the same rules as other decisions. Unsold items are dimmed. A trash can marks each removed card. The Courier icon in a run’s floor column marks its restocks in the order they appeared, including replacements left unsold. **Loot** marks a relic claimed after fighting the Fake Merchant.
 
 Prices show what the player paid, or the initial price for an unsold item. A shared price appears once in white. Separate prices use gold for the left run and blue for the right. Hover a card to preview it, a price to compare the initial price with the payment, or the purchase symbol to see purchases in order with removal last.
 

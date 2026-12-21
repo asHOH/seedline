@@ -191,14 +191,14 @@ internal sealed partial class RunComparisonScreen
         var item = a ?? b!;
         var left = a != null;
         var picked = a?.Bought == true || b?.Bought == true;
-        var color = PickColor(a?.Bought == true, b?.Bought == true);
+        var outline = PickOutline(a?.Bought == true, b?.Bought == true);
         var cell = Column(0);
         cell.Name = "ShopItem";
         cell.MouseFilter = Control.MouseFilterEnum.Ignore;
         cell.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         if (item.Type != "card") cell.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         if (item.Value != null && item.Type is "card" or "removal")
-            cell.AddChild(DecisionItem(item.Value, left, targets, !picked, color, lost: item.Type == "removal"));
+            cell.AddChild(DecisionItem(item.Value, left, targets, !picked, outline, lost: item.Type == "removal"));
         else
         {
             Control visual;
@@ -210,7 +210,7 @@ internal sealed partial class RunComparisonScreen
                 targets?.Marks.Add(visual, "Removal");
             }
             else visual = DecisionItem(item.Value, left, targets, a?.Outcome.Taken != true && b?.Outcome.Taken != true);
-            var frame = DecisionChoiceFrame(visual, picked ? color : null, "ShopChoice");
+            var frame = DecisionChoiceFrame(visual, picked ? outline : null, "ShopChoice");
             frame.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
             cell.AddChild(frame);
         }
