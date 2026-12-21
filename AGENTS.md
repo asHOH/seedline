@@ -12,7 +12,7 @@
 English is authoritative except Workshop pages (Chinese). Edit only authoritative docs unless preparing a release. Keep player-facing docs and release notes free of technical details.
 
 - [PLAN.md](PLAN.md) tracks upcoming work and priorities. Remove shipped items when preparing a release.
-- [Gameplay design](design/DESIGN.md) defines gameplay rules and their rationale.
+- [Gameplay design](design/DESIGN.md) defines gameplay rules and their rationale. Check player-facing claims against its definitions.
 - [Run comparison](docs/history-comparison.md) describes current comparison behavior. [History recording](docs/history-recording.md) defines the saved data and recording rules.
 - [README](README.md) covers setup and everyday use. [Workshop descriptions](workshop/descriptions/) cover public features, limitations and announced plans.
 - [Release notes](docs/releases/) summarize changes by version.
