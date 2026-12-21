@@ -1,4 +1,4 @@
-$roomProbes = 'fight-ordinals','event-ordinals','unknown-ordinals','potion-effects','potion-checks'
+$roomProbes = 'fight-ordinals','event-ordinals','unknown-ordinals','potion-checks','potion-effects'
 
 function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$FixtureDir,
                              [switch]$WithStandard, [switch]$KeepOpen, [switch]$InspectionOnly) {

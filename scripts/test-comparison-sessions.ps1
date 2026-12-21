@@ -1,14 +1,14 @@
 param([Parameter(Mandatory)][string]$GameDir)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/comparison-fixtures.ps1"
 
 # Use a warm build and host cache for timing. Each fresh run includes launcher setup and cleanup.
-$order = 'fight-ordinals','event-ordinals','unknown-ordinals','potion-checks','potion-effects'
 $languages = 'eng','zhs'
 $baseline = @{}
 $times = @{}
 foreach ($mode in 'isolated','grouped','reversed') {
     $isolated = $mode -eq 'isolated'
-    $requested = if ($mode -eq 'reversed') { $order[($order.Count - 1)..0] } else { $order }
+    $requested = if ($mode -eq 'reversed') { $roomProbes[($roomProbes.Count - 1)..0] } else { $roomProbes }
     $directories = @()
     $timer = [Diagnostics.Stopwatch]::StartNew()
     & "$PSScriptRoot/check-comparison-ui.ps1" -GameDir $GameDir -Parallel -Isolated:$isolated `
@@ -18,7 +18,7 @@ foreach ($mode in 'isolated','grouped','reversed') {
         }
     $timer.Stop()
     $times[$mode] = $timer.Elapsed.TotalSeconds
-    $launches = if ($isolated) { $order.Count * $languages.Count } else { $languages.Count }
+    $launches = if ($isolated) { $roomProbes.Count * $languages.Count } else { $languages.Count }
     if ($directories.Count -ne $launches) { throw "Expected $launches launches in $mode. Got $($directories.Count)." }
 
     $seen = @{}
@@ -41,7 +41,7 @@ foreach ($mode in 'isolated','grouped','reversed') {
         }
         foreach ($case in $result.completed) {
             $key = "$($case.scenario) ($($result.language))"
-            if ($case.scenario -cnotin $order -or $result.language -cnotin $languages -or $seen[$key]) {
+            if ($case.scenario -cnotin $roomProbes -or $result.language -cnotin $languages -or $seen[$key]) {
                 throw "Unexpected or repeated $key in $mode."
             }
             $seen[$key] = $true
