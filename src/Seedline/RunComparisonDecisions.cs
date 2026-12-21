@@ -75,6 +75,7 @@ internal sealed partial class RunComparisonScreen
     private readonly HBoxContainer decisionNotices = Row(18);
     private readonly Godot.Button inventoryTab = Button("", "InventoryTab");
     private readonly Godot.Button decisionFilter = Button("", "DecisionFilter");
+    private readonly Label decisionFeedback = Text(Comparison("Experimental feature. Feedback welcome!"), 18, Muted);
     private DecisionPage? activePage;
     private Lazy<DecisionComparison.Line[]>? decisionLines;
     private bool differencesOnly;
@@ -127,6 +128,12 @@ internal sealed partial class RunComparisonScreen
             ShowPage(activePage);
         };
         comparisonBar.AddChild(decisionFilter);
+        // Leave room for the native filter tip without shifting the tabs or their notice.
+        decisionFeedback.Name = "DecisionFeedback";
+        decisionFilter.AddChild(decisionFeedback);
+        decisionFeedback.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.RightWide);
+        decisionFeedback.OffsetLeft = 204;
+        decisionFeedback.VerticalAlignment = VerticalAlignment.Center;
         decisionNotices.Name = "DecisionNotices";
         decisionNotices.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
         parent.AddChild(decisionNotices);
@@ -236,6 +243,8 @@ internal sealed partial class RunComparisonScreen
         activePage = page;
         inventoryTab.SetPressedNoSignal(page == null);
         scroll.Visible = decisionFilter.Disabled = page == null;
+        NHoverTipSet.Remove(decisionFilter);
+        decisionFeedback.Visible = page != null;
         decisionNotices.Visible = page != null && decisionNotices.GetChildCount() > 0;
         foreach (var candidate in decisionPages)
         {
@@ -261,7 +270,8 @@ internal sealed partial class RunComparisonScreen
         var button = decisionFilter;
         void ShowTip()
         {
-            var tip = new HoverTip(TipTitle([button.AccessibilityName])) { ShouldOverrideTextOverflow = true };
+            var text = button.Disabled ? Comparison("Not yet supported") : button.AccessibilityName;
+            var tip = new HoverTip(TipTitle([text])) { ShouldOverrideTextOverflow = true };
             if (NHoverTipSet.CreateAndShow(button, tip) is not { } set) return;
             var flow = set.GetNode<VFlowContainer>("textHoverTipContainer");
             var panel = flow.GetChild<Control>(0);
@@ -279,6 +289,7 @@ internal sealed partial class RunComparisonScreen
             {
                 // A dragged pin can occupy the gap. Native overflow uses the unscaled width and flips left.
                 anchor.X = rooms.End.X + 8;
+                if (decisionFeedback.Visible) anchor.X = Math.Max(anchor.X, decisionFeedback.GetGlobalRect().End.X + 8);
                 if (anchor.X + flow.Size.X > button.GetViewportRect().End.X)
                 {
                     HideTip();
@@ -294,7 +305,6 @@ internal sealed partial class RunComparisonScreen
         button.MouseExited += HideTip;
         button.FocusExited += HideTip;
         button.Hidden += HideTip;
-        button.Pressed += HideTip;
     }
 
     private void ConfigureDecisions(SavedRun a, SavedRun b, RunComparisonPair runPair,

@@ -2910,6 +2910,7 @@ public static partial class Probe
         void Hover(string name) => Move(At(name).GetGlobalRect().GetCenter());
         var state = (Button)At("InventoryTab");
         var filter = (Button)At("DecisionFilter");
+        var feedback = (Label)At("DecisionFeedback");
         var heart = At("HpTrend");
         IEnumerable<NHoverTipSet> Tips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
             .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
@@ -2939,21 +2940,27 @@ public static partial class Probe
                 tab.TooltipText == "" && tab.AccessibilityName == NoticeText.Comparison(label),
                 $"{label} keeps its accessible name without showing a tip");
         }
-        async Task CheckFilterTip(string shot)
+        async Task CheckFilterTip(string shot, bool inventorySelected = false)
         {
             var bounds = filter.GetGlobalRect();
+            var before = feedback.GetGlobalRect();
             Move(bounds.GetCenter());
             await Screenshot(shot);
             var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             var description = panel.GetNode<RichTextLabel>("%Description");
             var tip = panel.GetGlobalRect();
+            var expectedTip = NoticeText.Comparison(inventorySelected ? "Not yet supported" : "Differences only");
             Check(filter.TooltipText == "" && filter.AccessibilityName == NoticeText.Comparison("Differences only") &&
-                description.GetParsedText() == filter.AccessibilityName && description.GetLineCount() == 1 &&
+                description.GetParsedText() == expectedTip && description.GetLineCount() == 1 &&
                 description.GetContentWidth() <= description.Size.X + 1 && panel.Size.X < NHoverTipSet.hoverTipWidth,
                 "the funnel has a compact native tip and an accessible name");
+            Check(inventorySelected ? !feedback.Visible :
+                feedback.IsVisibleInTree() && feedback.GetGlobalRect() == before && !tip.Intersects(before),
+                "hovering the filter leaves the decision notice in place and unobscured on decision tabs only");
             Check(tip.Position.X > bounds.End.X && Math.Abs(tip.GetCenter().Y - bounds.GetCenter().Y) <= 1 &&
-                tip.Position.Y >= At("FrozenRoutes").GetGlobalRect().End.Y && tip.End.Y <= At("DecisionScrollCards").GlobalPosition.Y &&
-                screen.GetGlobalRect().Encloses(tip) && !tip.Intersects(At("PinnedRooms").GetGlobalRect()),
+                tip.Position.Y >= At("FrozenRoutes").GetGlobalRect().End.Y &&
+                tip.End.Y <= At(inventorySelected ? "ComparisonScroll" : "DecisionScrollCards").GlobalPosition.Y &&
+                screen.GetGlobalRect().Encloses(tip) && (screen.GetNodeOrNull<Control>("PinnedRooms") is not { } pins || !tip.Intersects(pins.GetGlobalRect())),
                 $"the filter tip {tip} stays right of the funnel {bounds}, clear of routes, rows and pins");
         }
         string[] pages = ["Cards", "Potions", "Rooms"];
@@ -2988,6 +2995,8 @@ public static partial class Probe
         Check(state.Icon == ((Button)At("LeftRun")).Icon && tabs.All(t => t.ButtonPressed == (t == state) && t.Size == state.Size) &&
             filter.Disabled && filter.GetThemeColor("icon_disabled_color").A == .45f && filter.Size.X == filter.Size.Y,
             "the shared character selects inventory and dims the disabled square funnel to 45%");
+        Check(!feedback.Visible, "Inventory has no experimental notice");
+        await CheckFilterTip("inventory-filter-tip", inventorySelected: true);
         Click(filter.GetGlobalRect().GetCenter());
         Move(new(20, 20));
         await Screenshot("inventory-final");
@@ -3021,7 +3030,7 @@ public static partial class Probe
             Click(Tab(id).GetGlobalRect().GetCenter());
             await Delay(.25);
             list = Page(id);
-            Check(pages.All(p => Tab(p).ButtonPressed == (p == id) && Page(p).Visible == (p == id)) &&
+            Check(feedback.IsVisibleInTree() && pages.All(p => Tab(p).ButtonPressed == (p == id) && Page(p).Visible == (p == id)) &&
                 !Tips().Any() && !NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails"),
                 $"selecting {id} leaves just its page active with no stale preview");
         }
@@ -3036,9 +3045,15 @@ public static partial class Probe
             "the hover-only HP chart appears before decisions and keeps the game pointer");
         await HoverTab(Tab("Cards"), "Cards");
         Check(!list.Visible && inventory.Visible && !At("HpChart0").Visible, "hover alone does not open the list");
-        ToggleCards();
+        Tab("Cards").GrabFocus();
+        Hover("DecisionFilter");
+        await Delay(.2);
+        Check(Tips().Any(), "the disabled filter tip is open before activating the focused tab");
+        foreach (var down in new[] { true, false })
+            PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
         await Delay(.4);
-        Check(On() && filter.IsVisibleInTree() && !filter.ButtonPressed && !Tips().Any() &&
+        Check(On() && feedback.IsVisibleInTree() && !Tips().Any(), "activating Cards clears the Inventory tip under a stationary pointer");
+        Check(filter.IsVisibleInTree() && !filter.ButtonPressed &&
             At("FrozenRoutes").GetGlobalRect() == route && screen.GetNode("PinnedRooms/RoomPanel0") == pin,
             "the list replaces inventories without moving the route or losing the pin");
         Check(At("ComparisonBar").GetGlobalRect() == bar && inventoryTop == list.GlobalPosition.Y &&
@@ -3083,12 +3098,16 @@ public static partial class Probe
             Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin &&
                 At("ComparisonBar").GetGlobalRect().End.Y <= At("PinnedRooms").GlobalPosition.Y,
                 "reopening with a dragged pin keeps the decision tabs reachable");
-            // Simulate dropping the remaining room right beside the funnel.
+            // A pin just below the bar can still catch the bottom of the native tip.
             var pinned = At("PinnedRooms");
             var origin = pinned.GlobalPosition;
             pinned.ResetSize();
-            pinned.GlobalPosition = new(bar.End.X + 10, bar.Position.Y);
+            pinned.GlobalPosition = new(bar.End.X + 10, bar.End.Y + 1);
             await CheckFilterTip("decisions-filter-beside-pin");
+            pinned.GlobalPosition = new(bar.End.X + 10, bar.Position.Y);
+            await SwitchTo("Potions");
+            Check(!pinned.GetGlobalRect().Intersects(feedback.GetGlobalRect()), "switching tabs clears a dragged pin from the feedback notice");
+            await SwitchTo("Cards");
             pinned.GlobalPosition = origin;
             Move(number.GetGlobalRect().GetCenter());
             await Delay(.35);
@@ -3099,7 +3118,9 @@ public static partial class Probe
         else Click(boss, MouseButton.Right);
         await Delay(.3);
         Check(!screen.HasNode("PinnedRooms") && On(), "rooms can still be unpinned while decisions are open");
+        await CheckFilterTip("decisions-filter-hover");
         Move(new(20, 20));
+        var caption = feedback.GetGlobalRect();
         foreach (var control in controls)
         {
             control.GrabFocus();
@@ -3108,9 +3129,16 @@ public static partial class Probe
                 ? Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<RichTextLabel>("%Description").GetParsedText() == filter.AccessibilityName
                 : !Tips().Any()), $"{control.Name} takes focus and only the funnel shows a tip");
         }
+        Check(feedback.IsVisibleInTree() && feedback.GetGlobalRect() == caption &&
+            !Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetGlobalRect().Intersects(caption),
+            "focusing the filter keeps the decision notice visible and clear of the tip");
         filter.ReleaseFocus();
         await Screenshot("decisions");
         Check(!Tips().Any(), "leaving the decision controls clears the focus tip");
+        Check(feedback.IsVisibleInTree() && feedback.Text == NoticeText.Comparison("Experimental feature. Feedback welcome!") &&
+            feedback.GetThemeColor("font_color").IsEqualApprox(new Color("aeb7c4")) && caption.Position.X > bar.End.X &&
+            Math.Abs(caption.GetCenter().Y - bar.GetCenter().Y) <= 1 && screen.GetGlobalRect().Encloses(caption),
+            "the muted decision notice sits to the right of the funnel");
         PanelContainer[] PageRows(string id) => Descendants(Page(id)).OfType<PanelContainer>()
             .Where(r => r.Name.ToString().StartsWith("DecisionRow")).ToArray();
         PanelContainer[] Rows() => pages.SelectMany(PageRows).ToArray();
@@ -4429,7 +4457,7 @@ public static partial class Probe
         Check(FilterEdge() > hoverEdge + .4f, "the active filter has an outline even under the pointer");
         Move(new(20, 20));
         await Screenshot("decisions-filtered");
-        Check(FilterEdge() > hoverEdge + .4f, "the filter keeps its outline after the pointer leaves");
+        Check(FilterEdge() > hoverEdge + .4f && feedback.Visible, "the active filter keeps its outline and feedback after the pointer leaves");
         CheckTabArc(Tab("Cards"), true);
         using (var plain = plainFunnel!.GetImage())
         using (var split = filter.Icon!.GetImage())
@@ -4446,7 +4474,7 @@ public static partial class Probe
         Move(new(20, 20));
         await Screenshot("decisions-filter-suspended");
         Check(FilterEdge() < .5f, "a suspended filter has no active outline");
-        Check(state.ButtonPressed && filter.Disabled && filter.ButtonPressed, "Inventory suspends the checked filter without clearing it");
+        Check(state.ButtonPressed && filter.Disabled && filter.ButtonPressed && !feedback.Visible, "Inventory hides feedback and suspends the checked filter without clearing it");
         CheckTabArc(state, false);
         ToggleCards();
         await Delay(.2);

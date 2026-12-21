@@ -104,7 +104,9 @@ internal sealed partial class RunComparisonScreen
         var first = pins[0] ?? preview;
         var x = right.Selected == SingleRun && preview == null ? center - pinnedBox.Size.X / 2 :
             first != null ? center - first.Panel.Size.X - 6 : center + 6;
-        pinnedBox.PlacePinned(new(x, InspectionTop + 4), comparisonBar.Visible ? comparisonBar.GetGlobalRect() : null);
+        var strip = comparisonBar.GetGlobalRect();
+        if (activePage != null) strip = strip.Merge(decisionFeedback.GetGlobalRect());
+        pinnedBox.PlacePinned(new(x, InspectionTop + 4), comparisonBar.Visible ? strip : null);
     }
 
     private Control AddInspectionPanel(RoomDetailsBox box, Visit visit, float maxHeight, bool pinned)
