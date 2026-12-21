@@ -14,7 +14,7 @@ $game = '<game directory>'
 
 Inspect full views at normal size in English and Simplified Chinese (`zhs` covers both Chinese locales). Try the changed interaction and a related state such as swapping runs. Fill gaps manually.
 
-Pass unquoted comma-separated lists to `-Scenario` and `-Language`. Each combination gets a private desktop, two concurrently with `-Parallel`. Split batches by [probe language](../Seedline.ComparisonUi/Probe.cs).
+Pass unquoted comma-separated lists to `-Scenario` and `-Language`. `-Parallel` runs two private desktops. Consecutive fight, event and unknown ordinals, `potion-checks` and `potion-effects` share one renderer per language unless using `-Isolated`, `-KeepOpen` or `-Reuse`.
 
 - **English only** (`eng`, default) — `standard`, `solo-switch`, `observations`, `double-boss`, `millisecond-replay`, `boots-compass`, `natural-drift`, `counter-pair`.
 - **Chinese only** — `-Scenario localized -Language zhs`.

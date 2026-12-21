@@ -8,7 +8,7 @@ function Assert-ComparisonResult($Result, [string]$Directory, [string[]]$Expecte
     for ($i = 0; $i -lt $Expected.Count; $i++) {
         $case = $Result.completed[$i]
         if ($case.scenario -isnot [string] -or $case.scenario -cne $Expected[$i] -or
-            $case.start -isnot [long] -or $case.end -isnot [long] -or $case.start -lt $end -or
+            $case.start -isnot [long] -or $case.end -isnot [long] -or $case.start -lt 0 -or ($i -gt 0 -and $case.start -ne $end) -or
             $case.end -le $case.start -or $case.end -gt $Result.checks.Count) {
             throw "Missing or invalid completion for $($Expected[$i]) ($Language)."
         }
@@ -25,6 +25,7 @@ function Assert-ComparisonResult($Result, [string]$Directory, [string[]]$Expecte
             if ("$name screenshot" -cnotin $Result.checks[$case.start..($case.end - 1)]) { throw "Missing $name screenshot for $($case.scenario)." }
         }
     }
+    if ($end -ne $Result.checks.Count) { throw 'Unattributed checks after the last comparison handler.' }
     foreach ($check in $Result.checks -clike '* screenshot') {
         $path = Join-Path $Directory ($check -creplace ' screenshot$', '.png')
         if (![IO.File]::Exists($path) -or !(Get-Item -LiteralPath $path).Length) { throw "Missing $check." }

@@ -66,6 +66,7 @@ try {
     $missingShop = $passed.Replace('cross-profile','decisions-shop') | ConvertFrom-Json
     try { Assert-ComparisonResult $missingShop $dir decisions-shop eng; throw 'Accepted incomplete shop evidence.' }
     catch { if ($_.Exception.Message -notlike 'Missing shop-* screenshot*') { throw } }
+
     $later = Join-Path $temp ([guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $later | Out-Null
     try {
@@ -83,6 +84,23 @@ try {
     if (Find-ComparisonResult $run $record) { throw 'Accepted a failed result.' }
     Set-Content -LiteralPath $record -Value '{'
     if (Find-ComparisonResult $run $record) { throw 'Accepted an incomplete record.' }
+    $group = '{"status":"passed","language":"eng","completed":[{"scenario":"potion-effects","start":1,"end":3},{"scenario":"potion-checks","start":3,"end":6}],
+        "checks":["setup","effect-attack screenshot","effect-power screenshot","drop-miss screenshot","drop-hit screenshot","drop-skipped screenshot"]}'
+    $members = 'potion-effects','potion-checks'
+    foreach ($name in 'effect-attack','effect-power','drop-miss','drop-hit','drop-skipped') {
+        Set-Content -LiteralPath "$dir/$name.png" -Value 'original'
+    }
+    Assert-ComparisonResult ($group | ConvertFrom-Json) $dir $members eng
+    foreach ($invalid in $group.Replace('"start":1','"start":-1'), $group.Replace('"start":3','"start":2'),
+            $group.Replace('"drop-miss screenshot"', '"gap","drop-miss screenshot"').Replace('"start":3','"start":4').Replace('"end":6','"end":7'),
+            $group.Replace('"drop-skipped screenshot"', '"drop-skipped screenshot","extra"'),
+            $group.Replace('"end":3','"end":2').Replace('"start":3','"start":2'),
+            $group.Replace('potion-checks','potion-effects'), $group.Replace('potion-checks','wrong'),
+            $group.Replace('potion-effects','temp').Replace('potion-checks','potion-effects').Replace('temp','potion-checks')) {
+        try { Assert-ComparisonResult ($invalid | ConvertFrom-Json) $dir $members eng }
+        catch { continue }
+        throw "Accepted malformed session evidence: $invalid"
+    }
     Write-Output 'Verified input invalidation, fresh-only cases and evidence checks.'
 } finally {
     $root = Get-Item -LiteralPath $dir

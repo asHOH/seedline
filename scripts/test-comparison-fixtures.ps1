@@ -17,6 +17,18 @@ if (!$gate.EndsWith(" -GameDir 'D:\Game''s files' -Scenario 'standard' -Language
 $default = Get-ComparisonRetry (Get-ComparisonCases standard eng -KeepOpen) 'game' '.cache/comparison-ui-host'
 if (!$default.EndsWith(" -Scenario 'standard' -KeepOpen")) { throw 'Retry changed the default manual language.' }
 
+$pilot = 'fight-ordinals','event-ordinals','unknown-ordinals','potion-checks','potion-effects'
+$matrix = @(Get-ComparisonCases $pilot eng,zhs -WithStandard)
+$sessions = @(Get-ComparisonSessions $matrix)
+if ($sessions.Count -ne 3 -or $sessions[0].Cases.Scenario -ne 'standard' -or
+    ($sessions[1].Cases.Language -ne 'eng') -or ($sessions[2].Cases.Language -ne 'zhs') -or
+    ($sessions[1].Cases.Scenario -join ',') -ne ($pilot -join ',') -or
+    ($sessions[2].Cases.Scenario -join ',') -ne ($pilot -join ',') -or
+    @(Get-ComparisonSessions $matrix -Isolated).Count -ne 11) { throw 'Expected an isolated gate and one room session per language.' }
+$mixed = @(Get-ComparisonCases fight-ordinals,fight-ordinals,event-ordinals,live-map,unknown-ordinals eng)
+if (((Get-ComparisonSessions $mixed | ForEach-Object { $_.Cases.Scenario -join ',' }) -join '/') -ne
+    'fight-ordinals/fight-ordinals,event-ordinals/live-map/unknown-ordinals') { throw 'Merged a repeat or crossed an isolated case.' }
+
 function Assert-CasesRejected($Options, [string]$Expected) {
     try { Get-ComparisonCases @Options }
     catch {

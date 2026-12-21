@@ -2,13 +2,13 @@ param($Run)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-result.ps1"
 $localWait = $Run.Dispatch.Elapsed.TotalSeconds
-$scenario = $Run.Scenario
+$scenario = $Run.Members -join ','
 $language = $Run.Language
 $runDir = $Run.Directory
-if ($scenario -cmatch '^[a-z0-9-]+$') {
-    $record = Join-Path (Split-Path -Parent $runDir) "last-$scenario-$language.txt"
+foreach ($member in $Run.Members) {
+    $record = Join-Path (Split-Path -Parent $runDir) "last-$member-$language.txt"
     # Windows can reject replacement of an open pointer. Never hold this lock while waiting or rendering.
-    $access = [Threading.Mutex]::new($false, "Local\SeedlineComparisonResult-$scenario-$language")
+    $access = [Threading.Mutex]::new($false, "Local\SeedlineComparisonResult-$member-$language")
     try {
         try { $null = $access.WaitOne() } catch [Threading.AbandonedMutexException] {}
         if ($Run.InputKey) {
@@ -24,7 +24,7 @@ if ($scenario -cmatch '^[a-z0-9-]+$') {
             [IO.File]::Delete($record)
         }
     } catch {
-        Write-Output "Rerun: $($Run.Retry)"
+        foreach ($retry in $Run.Retries) { Write-Output "Rerun: $retry" }
         throw
     } finally {
         $access.ReleaseMutex()
@@ -36,7 +36,7 @@ $log = Join-Path $runDir 'game.log'
 $gameArgs = '--windowed --resolution 1280x720 --position 100,100 --audio-driver Dummy --force-steam=off'
 $start.Arguments = "$gameArgs --log-file `"$log`""
 
-function Invoke-RenderProbe([string]$Expected) {
+function Invoke-RenderProbe([string[]]$Expected) {
     $desktop = [ComparisonDesktop]::new()
     $p = $null
     try {
@@ -54,9 +54,23 @@ function Invoke-RenderProbe([string]$Expected) {
             throw "$Scenario ($Language) exited without a result ($exitCode) on $($desktop.Name). Run directory: $runDir. $logNote $last"
         }
         $result = Get-Content -Raw -LiteralPath $resultFile | ConvertFrom-Json
-        if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "$Scenario ($Language) failed (exit $($p.ExitCode)). $($result.error) $logNote" }
+        if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') {
+            $done = $result.completed.Count
+            if ($Expected.Count -gt 1 -and $done -lt $Expected.Count -and $result.failedCase -ceq $Expected[$done]) {
+                $Run.Retries = @($Run.Retries | Select-Object -Skip $done)
+                $remaining = @($Expected | Select-Object -Skip ($done + 1))
+                if ($remaining) { Write-Output "Not run ($Language): $($remaining -join ', ')" }
+                throw "$($Expected[$done]) ($Language) failed (exit $($p.ExitCode)). $($result.error) $logNote"
+            }
+            throw "$Scenario ($Language) failed (exit $($p.ExitCode)). $($result.error) $logNote"
+        }
         Assert-ComparisonResult $result $runDir $Expected $language
-        Write-Output "$($result.checks.Count) rendered UI checks passed for $Scenario ($Language). Screenshots and results in $runDir"
+        if ($Expected.Count -gt 1) { Write-Output "$($result.completed[0].start) shared setup checks passed ($Language)." }
+        foreach ($case in $result.completed) {
+            $name = if ($Expected.Count -gt 1) { $case.scenario } else { $scenario }
+            $count = if ($Expected.Count -gt 1) { $case.end - $case.start } else { $result.checks.Count }
+            Write-Output "$count rendered UI checks passed for $name ($Language). Screenshots and results in $runDir"
+        }
     } finally {
         if ($p -and !$p.HasExited) { $p.Kill(); $p.WaitForExit() }
         if ($p) { $p.Dispose() }
@@ -89,10 +103,10 @@ try {
         $start.Arguments = "$gameArgs --log-file `"$log`""
         Invoke-RenderProbe 'live-partner-resume/continue'
     } else {
-        Invoke-RenderProbe $scenario
+        Invoke-RenderProbe $Run.Members
     }
 } catch {
-    Write-Output "Rerun: $($Run.Retry)"
+    foreach ($retry in $Run.Retries) { Write-Output "Rerun: $retry" }
     throw
 } finally {
     $execution.Stop()

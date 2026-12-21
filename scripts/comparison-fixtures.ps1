@@ -1,3 +1,5 @@
+$roomProbes = 'fight-ordinals','event-ordinals','unknown-ordinals','potion-effects','potion-checks'
+
 function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$FixtureDir,
                              [switch]$WithStandard, [switch]$KeepOpen, [switch]$InspectionOnly) {
     if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
@@ -28,6 +30,26 @@ function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$
             }
         }
     }
+}
+
+function Get-ComparisonSessions($Cases, [switch]$Isolated) {
+    # Only consecutive, read-only room probes share a profile. Repeated requests start a new session.
+    $groups = @{}
+    $sessions = foreach ($case in $Cases) {
+        if ($Isolated -or $case.Scenario -notin $roomProbes) {
+            $groups.Clear()
+            @{ Cases = @($case) }
+            continue
+        }
+        $group = $groups[$case.Language]
+        if (!$group -or $case.Scenario -in $group.Cases.Scenario) {
+            $group = @{ Cases = @() }
+            $groups[$case.Language] = $group
+            $group
+        }
+        $group.Cases += $case
+    }
+    $sessions
 }
 
 function Get-ComparisonRetry($Case, [string]$GameDir, [string]$HostDir, [switch]$ExplicitLanguage) {
@@ -83,7 +105,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         }
 
         # History-only probes use the recorded build even on a newer host.
-        { $_ -in 'fight-ordinals','event-ordinals','unknown-ordinals','potion-effects','potion-checks' } { 'Current', $replays; break }
+        { $_ -in $roomProbes } { 'Current', $replays; break }
         { $_ -in 'candy-gem','reward-ordinals' } { 'Current', 'candy-gem/histories'; break }
         'ancient-cards' { 'Current', "$replays/1797362837.run", 'candy-gem/histories/1797358573.run'; break }
         { $_ -in 'potion-grants','potion-cards' } { 'Current', "$_/histories"; break }

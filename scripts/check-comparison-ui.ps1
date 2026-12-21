@@ -3,7 +3,7 @@ param(
     [ValidateNotNullOrEmpty()][string[]]$Scenario = 'standard',
     [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host',
     [ValidateNotNullOrEmpty()][ValidateSet('eng','zhs','zht')][string[]]$Language = 'eng',
-    [switch]$WithStandard, [switch]$Parallel, [ValidateNotNullOrEmpty()][string]$Reuse
+    [switch]$WithStandard, [switch]$Parallel, [ValidateNotNullOrEmpty()][string]$Reuse, [switch]$Isolated
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
@@ -15,11 +15,17 @@ $game = (Resolve-Path -LiteralPath $GameDir).Path
 $release = Get-Content -Raw -LiteralPath (Join-Path $game 'release_info.json') | ConvertFrom-Json
 
 $phase = [Diagnostics.Stopwatch]::StartNew()
-$runs = @(foreach ($case in $cases) {
-    $retry = Get-ComparisonRetry $case $game $HostDir -ExplicitLanguage:$PSBoundParameters.ContainsKey('Language')
+$sessions = Get-ComparisonSessions $cases -Isolated:($Isolated -or $Reuse -or $KeepOpen -or $InspectionOnly)
+$runs = @(foreach ($session in $sessions) {
+    $case = $session.Cases[0]
+    $retries = @(foreach ($member in $session.Cases) {
+        Get-ComparisonRetry $member $game $HostDir -ExplicitLanguage:$PSBoundParameters.ContainsKey('Language')
+    })
     try { $run = & "$PSScriptRoot/new-comparison-run.ps1" -Release $release @case }
-    catch { Write-Host "Rerun: $retry"; throw }
-    $run.Retry = $retry
+    catch { foreach ($retry in $retries) { Write-Host "Rerun: $retry" }; throw }
+    $run.Retries = $retries
+    $run.Members = @($session.Cases.Scenario)
+    $run.Start.Environment['COMPARISON_SCENARIO'] = $run.Members -join ','
     $run
 })
 Write-Output ('Prepared {0} profile(s) in {1:F2}s.' -f $runs.Count, $phase.Elapsed.TotalSeconds)
@@ -183,7 +189,7 @@ try {
     if (!$InspectionOnly) { Invoke-ComparisonBatch }
     if ($KeepOpen -or $InspectionOnly) {
         try { Open-ComparisonWindow $runs[-1] $PSBoundParameters.ContainsKey('Language') }
-        catch { Write-Output "Rerun: $($runs[-1].Retry)"; throw }
+        catch { Write-Output "Rerun: $($runs[-1].Retries[0])"; throw }
     }
 } finally {
     # Includes staged siblings that never ran after a failed gate or serial probe.

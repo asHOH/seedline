@@ -236,11 +236,17 @@ public static partial class Probe
     private static async Task Run()
     {
         bool manual = ManualInspection;
-        string? scenario = System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO");
+        string[] cases = (System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO") ?? "").Split(',');
+        // Keep the potion-effects history-entry path independent of the order of room hovers.
+        string scenario = cases.Contains("potion-effects") ? "potion-effects" : cases[0];
+        string? active = null;
         string? failure = null;
         string? actualLanguage = null;
         try
         {
+            if (cases.Length > 1 && (manual || System.Environment.GetEnvironmentVariable("COMPARISON_KEEP_OPEN") == "1" ||
+                cases.Distinct().Count() != cases.Length || !cases.All(IsRoomProbe)))
+                throw new ArgumentException("Only distinct read-only room probes can share a renderer.");
             await NGame.Instance!.GameStartupComplete;
             if (manual)
             {
@@ -966,7 +972,23 @@ public static partial class Probe
             picks.Single(c => c.Name == "LeftRun").Select(leftIndex);
             picks.Single(c => c.Name == "RightRun").Select(rightIndex);
             picks[0].Choose(leftIndex); await WaitForComparison(screen);
-            if (scenario is "potion-cards" or "potion-grants" or "dish-ordinals" or "potion-effects" or "potion-discard" or "fight-ordinals" or "unknown-ordinals" or "event-ordinals" or "compass-ordinals" or "reward-ordinals" or "permanent-ordinals" or "potion-checks" or "transform-ordinals")
+            if (IsRoomProbe(scenario))
+            {
+                var pair = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
+                foreach (var member in cases)
+                {
+                    active = member;
+                    int start = checks.Count;
+                    var handler = await CheckRewardOrdinals(screen, member, pair);
+                    await DismissRoom(member);
+                    Check(before.All(p => File.ReadAllText(p.Key) == p.Value), $"{member} leaves both histories unchanged");
+                    await Finish(history);
+                    Complete(handler, start);
+                    active = null;
+                }
+                return;
+            }
+            if (scenario is "potion-cards" or "potion-grants" or "dish-ordinals" or "potion-discard" or "compass-ordinals" or "reward-ordinals" or "permanent-ordinals" or "transform-ordinals")
             {
                 int start = checks.Count;
                 var handler = await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
@@ -2074,20 +2096,20 @@ public static partial class Probe
         }
         finally
         {
-            if (!manual) ExitRenderer(failure, actualLanguage);
+            if (!manual) ExitRenderer(failure, actualLanguage, active);
         }
     }
 
     // Only the disposable renderer ends here, after scenario cleanup. SceneTree.Quit
     // can tear down Godot while .NET is still finalizing GodotObject wrappers.
-    private static void ExitRenderer(string? error, string? language)
+    private static void ExitRenderer(string? error, string? language, string? failedCase)
     {
         if (completed.Count == 0) error ??= "No comparison handler completed.";
         var status = error == null ? "passed" : "failed";
         try
         {
             File.WriteAllText(Path.Combine(root, "result.json"),
-                JsonSerializer.Serialize(new { status, error, language, completed, checks }, new JsonSerializerOptions { WriteIndented = true }));
+                JsonSerializer.Serialize(new { status, error, language, failedCase, completed, checks }, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception e)
         {

@@ -22,6 +22,9 @@ public static partial class Probe
             $"room hover highlights {expected ?? "no relic"} only, found {string.Join(", ", lit)}");
     }
 
+    private static bool IsRoomProbe(string scenario) =>
+        scenario is "fight-ordinals" or "event-ordinals" or "unknown-ordinals" or "potion-effects" or "potion-checks";
+
     private static async Task<string> CheckRewardOrdinals(Control screen, string scenario, JsonObject[] pair)
     {
         async Task<Control> Room(int act, int point, string name, int side = 0)
@@ -68,7 +71,7 @@ public static partial class Probe
             "potion-grants" => "FLASK586",
             "dish-ordinals" => "BELT357",
             "compass-ordinals" => "BOOTSCOMPASS197",
-            "unknown-ordinals" or "event-ordinals" or "fight-ordinals" or "potion-effects" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
+            _ when IsRoomProbe(scenario) => "SEEDLINEIRONCLADFAST3",
             "transform-ordinals" => "LEAFDRAW31",
             "reward-ordinals" => "CANDYGEM2330",
             _ => throw new ArgumentException($"Unknown reward probe '{scenario}'.")
