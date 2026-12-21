@@ -21,7 +21,13 @@ For the recorded deck, adding all 73 inventories increased the final history and
 | +200 identical Strikes carried throughout | 9,602 B |
 | +200 Strikes alternating first/last upgrade each boundary | 40,646 B |
 
-Repeat via [InventoryArchiveStudy.cs](../../tests/Seedline.Tests/InventoryArchiveStudy.cs) with `SEEDLINE_INVENTORY_ARCHIVE=<archive>` and `dotnet run --project tests/Seedline.Tests -c Release -- -explicit only -showLiveOutput`.
+The original archive is not in Git. To [measure another run](../../tests/Seedline.Tests/InventoryArchiveStudy.cs), use an extracted directory containing exactly one `.run` file anywhere under it and `checkpoints/*.json` named to sort in play order. Run from the repository root with the [test prerequisites](../../docs/development.md#build-validate-and-deploy).
+
+```powershell
+$env:STS2_GAME_DIR = '<game directory>'
+$env:SEEDLINE_INVENTORY_ARCHIVE = '<full-run directory>'
+dotnet run --project tests/Seedline.Tests -c Release -- -explicit only -showLiveOutput
+```
 
 ## Supporting data
 
