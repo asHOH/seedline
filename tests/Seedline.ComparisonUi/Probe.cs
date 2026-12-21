@@ -1150,12 +1150,13 @@ public static partial class Probe
                 Move(new(20, 20)); await Delay(.4);
                 Check(Pinned(0).IsVisibleInTree(), "visible pin keeps the room open after leaving");
                 var reference = Pinned(0);
+                CheckRoomFrame(reference, 0, .96f);
                 var rewards = Descendants(reference).OfType<GridContainer>().Where(g => g.HasMeta("offer_items")).ToArray();
                 var original = Descendants(rewards[0]).OfType<NCard>().ToArray();
-                Check(original.Length == 3 && original.All(card =>
+                Check(original.Length == 3 && original.All(card => card.Modulate.A == 1 &&
                     Mathf.IsEqualApprox((rewards[0].GetGlobalTransform().AffineInverse() * card.GetGlobalTransform()).X.Length() * NCard.defaultSize.X, 90)) &&
                     !Descendants(rewards[0]).Any(c => c.Name == "SkippedReward"),
-                    "the three rerolled cards shrink to 90 units without skip crosses");
+                    "the three rerolled cards shrink to 90 units without fading or skip crosses");
                 var rewardScroll = rewards[0].GetAncestorOfType<ScrollContainer>()!;
                 rewardScroll.ScrollVertical = (int)rewardScroll.GetVScrollBar().MaxValue;
                 await Delay(.2);
@@ -1178,7 +1179,7 @@ public static partial class Probe
                 Check(Pinned(0) == reference && PanelFloor(Preview()) == "23" && Preview().FindChild("PinRoom1", true, false) != null,
                     "hovering the other route previews floor 23 beside the pinned floor 19");
                 CheckRoomPanelGap(reference, Preview());
-                CheckRoomFrame(Preview(), 1, .98f);
+                CheckRoomFrame(Preview(), 1, .96f);
                 Click(VisitNode(0, 0, 7).GetGlobalRect().GetCenter()); await WaitForComparison(screen);
                 Move(new(20, 20)); await Delay(.3);
                 await Screenshot("compare-click");
@@ -1206,7 +1207,7 @@ public static partial class Probe
                 Check(PanelFloor(Preview()) == "19" && Preview().FindChild("PinRoom0", true, false) != null,
                     "the left preview works with the right side pinned");
                 CheckRoomPanelGap(Preview(), Pinned(1));
-                CheckRoomFrame(Preview(), 0, .98f);
+                CheckRoomFrame(Preview(), 0, .96f);
                 await Hover(other, "compare-same-run");
                 Check(PanelFloor(Preview()) == "23" && Preview().FindChild("PinRoom1", true, false) != null && PinnedFloor(1) == "19",
                     "another room from the pinned run can be inspected alongside it");
@@ -1314,7 +1315,7 @@ public static partial class Probe
                 var cards = oldOffer.GetChildren().Cast<PanelContainer>().ToArray();
                 var y = cards[0].Position.Y + cards[0].Size.Y * .4f;
                 Check(line.Width == 3 && line.Points.SequenceEqual(new Vector2[] { new(cards[0].Position.X, y), new(cards[^1].GetRect().End.X, y) }) &&
-                    line.DefaultColor.R == line.DefaultColor.G && line.DefaultColor.G == line.DefaultColor.B && line.DefaultColor.A is > 0 and < 1 &&
+                    line.DefaultColor.R == line.DefaultColor.G && line.DefaultColor.G == line.DefaultColor.B && line.DefaultColor.A == .6f &&
                     cards.All(c => ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor.A == 0),
                     "one translucent gray line crosses the original cards without colored outlines");
                 var reload = records[1]["reload_locations"]!.AsArray().Single()!;
@@ -1516,11 +1517,13 @@ public static partial class Probe
                             var cards = Descendants(Named($"CardSlots{side}")).OfType<ComparisonCardRow>().ToArray();
                             var strike = cards.Single(c => c.CardId.Entry == "STRIKE_IRONCLAD");
                             int lost = floor == 21 ? 0 : floor == 23 && side == 1 ? 2 : 1;
-                            Check(strike.Title.GetNodeOrNull<Label>("LostCount")?.Text == (lost == 0 ? null : $"(-{lost})"),
-                                $"run {side} shows only Strikes lost before entering floor {floor}");
+                            Check(strike.Title.GetNodeOrNull<Label>("LostCount")?.Text == (lost == 0 ? null : $"(-{lost})") &&
+                                strike.GetChild<TextureRect>(0).Modulate == Colors.White,
+                                $"run {side} keeps the surviving Strikes opaque and counts only losses before floor {floor}");
                             var hopperCard = cards.Single(c => c.CardId.Entry == (side == 0 ? "INFLAME" : "STAMPEDE"));
-                            Check((hopperCard.Title.GetThemeColor("font_color") == new Color("78828d")) == (side == 1),
-                                "only the card permanently lost to Thieving Hopper is gray");
+                            Check((hopperCard.Title.GetThemeColor("font_color") == new Color("78828d")) == (side == 1) &&
+                                hopperCard.GetChild<TextureRect>(0).Modulate == (side == 1 ? RemovedIcon : Colors.White),
+                                "only the card permanently lost to Thieving Hopper has a gray name and a 45% icon");
                         }
                     }
                     Move(new(20, 20)); await Screenshot("entry-card-removals");
@@ -1537,7 +1540,7 @@ public static partial class Probe
                         await SelectFloor(col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}");
                         var hat = Named("Relic1_BOWLER_HAT");
                         var held = Descendants(Named("RelicSlots1")).OfType<ComparisonRelicSlot>().Count(r => r.Modulate.A == 1);
-                        Check(Math.Abs(hat.Modulate.A - (lost ? .6f : 1f)) < .01f &&
+                        Check(Mathf.IsEqualApprox(hat.Modulate.A, lost ? .45f : 1f) &&
                             ((Label)Named("RelicsCount1")).Text == held.ToString(), "Bowler Hat fades only after the trade and is excluded from the held count");
                         Move(new(20, 20)); await Delay(.3);
                     }
@@ -1628,8 +1631,8 @@ public static partial class Probe
                 CheckTrashCorner(costs[0]);
                 Check(Descendants(trader).OfType<Control>().All(c => c.TooltipText == ""), "room controls expose no text tooltips");
                 var hat = mapNodes.OfType<ComparisonRelicSlot>().Single(c => c.Name == "Relic1_BOWLER_HAT");
-                Check(Mathf.IsEqualApprox(hat.Modulate.A, .6f) && ((StyleBoxFlat)hat.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0,
-                    "the traded Bowler Hat is 60% opaque and highlighted by its loss floor");
+                Check(Mathf.IsEqualApprox(hat.Modulate.A, .45f) && ((StyleBoxFlat)hat.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0,
+                    "the traded Bowler Hat is 45% opaque and highlighted by its loss floor");
                 Move(costs[0].GetGlobalRect().GetCenter());
                 await Screenshot("trader-payment", .3);
                 CheckRelicHighlight(screen, "Relic1_BOWLER_HAT");
@@ -2084,6 +2087,7 @@ public static partial class Probe
     private static void CheckPickerRows(RunPicker picker, int selectedRow)
     {
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
+        Check(rows.All(row => row.Modulate.A == (row.Disabled ? .45f : 1f)), "only disabled run choices fade to 45%");
         var dots = rows.Select(row => Descendants(row).OfType<TextureRect>().Single(t => t.Name == "SelectionDot")).ToArray();
         var today = DateTime.Today;
         var showYears = rows.Where(r => r.FindChild("RunDate", true, false) != null).Any(r =>
@@ -2216,8 +2220,8 @@ public static partial class Probe
         Check(!labels.Contains("Entry") && !labels.Contains("Victory"), "checkpoint belts have no Entry or Victory captions");
         var vitals = Descendants(room).OfType<GridContainer>().Single(c => c.Name == "RoomVitals");
         var belts = Descendants(vitals).OfType<NPotionHolder>().Select(h => h.GetParent<NinePatchRect>()).Distinct().ToArray();
-        Check(belts.Length == 2 && Math.Abs(belts[0].GlobalPosition.X - belts[1].GlobalPosition.X) <= 1,
-            "the two recorded belts start in the same column");
+        Check(belts.Length == 2 && belts.All(b => b.Modulate.A == 1) && Math.Abs(belts[0].GlobalPosition.X - belts[1].GlobalPosition.X) <= 1,
+            "the two recorded belts start in the same column at full opacity");
         for (int i = 0; i < belts.Length; i++)
         {
             var totals = vitals.GetChildren().OfType<Control>().Skip(i * 2 * vitals.Columns).Take(2).ToArray();
@@ -2236,9 +2240,9 @@ public static partial class Probe
         Check(toggle.GetThemeStylebox("hover") is StyleBoxEmpty && Descendants(room).Single(n => n.Name == "RoomVitals").IsAncestorOf(toggle),
             "turn disclosure is in the vitals grid and has no opaque hover fill");
         var hearts = Descendants(vitals).OfType<TextureProgressBar>().Where(t => t.AccessibilityName == "HP").ToArray();
-        Check(hearts.Length == 2 && toggle.Size.X >= 40 && toggle.GetGlobalRect().GetCenter().DistanceTo(
+        Check(hearts.Length == 2 && hearts.All(h => h.Modulate.A == 1) && toggle.Size.X >= 40 && toggle.GetGlobalRect().GetCenter().DistanceTo(
             (hearts[0].GetGlobalRect().GetCenter() + hearts[1].GetGlobalRect().GetCenter()) / 2) < 1,
-            "the enlarged HP disclosure is centered between both hearts");
+            "the enlarged HP disclosure is centered between two fully opaque hearts");
         Move(toggle.GetGlobalRect().GetCenter()); await Delay(.2);
         foreach (var pressed in new[] { true, false })
             PointerViewport.PushInput(new InputEventMouseButton { Position = toggle.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
@@ -2533,6 +2537,14 @@ public static partial class Probe
     private static readonly Color LeftPick = new("dfb35c");
     private static readonly Color RightPick = new("67c7d8");
     private static readonly Color SharedPickOutline = new("9ca6b2");
+    private static readonly Color RemovedIcon = new(1, 1, 1, .45f);
+
+    private static float OpacityWithin(Control item, Control container)
+    {
+        var opacity = item.SelfModulate.A * container.Modulate.A;
+        for (var node = item; node != container; node = node.GetParent<Control>()) opacity *= node.Modulate.A;
+        return opacity;
+    }
 
     private static TextureRect? Mark(Control row) => row.FindChild("DecisionMark", true, false) as TextureRect;
     private static bool Is(Control row, string kind) => Mark(row)?.AccessibilityName == NoticeText.Comparison(kind);
@@ -2575,7 +2587,7 @@ public static partial class Probe
             var matched = Floor("24");
             var unused = (Label)matched.FindChild("DecisionSacrifice", true, false)!;
             Check(Is(chosen, "Match"), "a sacrifice matches the other run's plain skip while both actions remain visible");
-            Check(unused.Modulate.A < 1 && Skip(matched).Modulate == unused.Modulate && Skip(ordinary).Modulate == unused.Modulate &&
+            Check(unused.Modulate.A == .6f && Skip(matched).Modulate == unused.Modulate && Skip(ordinary).Modulate == unused.Modulate &&
                 Is(matched, "Match"),
                 "unused Sacrifice leaves a match and unselected Skip is equally dim with or without the relic");
             Check(CardPositions(chosen).Length == 3 && CardPositions(chosen).SequenceEqual(CardPositions(ordinary)) && chosen.Size.Y == ordinary.Size.Y &&
@@ -2734,7 +2746,8 @@ public static partial class Probe
             heart.GetGlobalRect().End.Y < bar.Position.Y && At("FrozenRoutes").GetGlobalRect().End.Y <= bar.Position.Y,
             "five icons form one centered row below the route");
         Check(state.Icon == ((Button)At("LeftRun")).Icon && tabs.All(t => t.ButtonPressed == (t == state) && t.Size == state.Size) &&
-            filter.Disabled && filter.Size.X == filter.Size.Y, "the shared character selects inventory and disables the square funnel");
+            filter.Disabled && filter.GetThemeColor("icon_disabled_color").A == .45f && filter.Size.X == filter.Size.Y,
+            "the shared character selects inventory and dims the disabled square funnel to 45%");
         Click(filter.GetGlobalRect().GetCenter());
         Move(new(20, 20));
         await Screenshot("inventory-final");
@@ -2883,6 +2896,9 @@ public static partial class Probe
                 .GroupBy(t => RoomIcon(t) || t.Name == "DecisionSectionIcon" ? "room" : t.Name.ToString());
             foreach (var group in icons)
             {
+                Check(group.All(t => t.SelfModulate.A == 1 && (t.Modulate == Colors.White ||
+                    (t.Name == "DecisionCardIcon" || t.Name == "DecisionPotionIcon") && t.Modulate == RemovedIcon)),
+                    $"{group.Key} icons have no base tint beyond the removal fade");
                 var size = group.First().Size;
                 Check(size.X > 0 && size.X == size.Y && group.All(t => t.Size == size && t.Scale.X == t.Scale.Y &&
                     t.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered),
@@ -2905,7 +2921,7 @@ public static partial class Probe
             Check(Descendants(Page("Rooms")).OfType<Label>().Where(l => l.Text.Contains('·')).All(NeutralItemDot),
                 "every item separator uses a small neutral dot, including enchantments and selected options");
             Check(frames.Any(f => Outlined(f, null)) && frames.All(f =>
-                Outlined(f, null) == (f.GetChild<Control>(0).Modulate.A < 1)) &&
+                f.GetChild<Control>(0).Modulate.A == (Outlined(f, null) ? .6f : 1f)) &&
                 !Choices(Page("Potions")).Any(), "room menus dim only unselected options and potion traces stay unframed");
             Check(Page("Potions").FindChild("DecisionCardFrame", true, false) == null &&
                 PageRows("Rooms").Where(r => r.FindChild("ShopVisit", true, false) == null)
@@ -2913,7 +2929,7 @@ public static partial class Probe
                 pages.SelectMany(id => Descendants(Page(id))).OfType<Label>().Where(l => l.Name == "CardOption").All(l =>
                     l.GetParent().GetParent() is PanelContainer frame && frame.Name == "DecisionCardFrame" &&
                     frame.GetThemeStylebox("panel") is StyleBoxFlat style &&
-                    (style.BorderWidthLeft > 0) == (l.GetParent<Control>().Modulate.A == 1)),
+                    l.GetParent<Control>().Modulate.A == (style.BorderWidthLeft > 0 ? 1f : .6f)),
                 "only selected cards have outlines, and inline results never use selection frames");
         }
         CheckDecisionLayout(rows);
@@ -3060,7 +3076,7 @@ public static partial class Probe
             var box = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
             var bounds = box.GetGlobalRect();
             foreach (var room in box.GetChildren().Cast<Control>())
-                CheckRoomFrame(room, room.Name == "RoomPanel0" ? 0 : 1, .98f);
+                CheckRoomFrame(room, room.Name == "RoomPanel0" ? 0 : 1, .96f);
             var tabsTop = At("ComparisonBar").GlobalPosition.Y;
             var fits = RoomDetailsBox.ViewportMargin + bounds.Size.Y + RoomDetailsBox.HoverGap <= tabsTop;
             Check(box.GetChildren().Select(panel => RoomFloorLabel(panel).Text).SequenceEqual(floors) &&
@@ -3151,7 +3167,7 @@ public static partial class Probe
                 l.GetLineCount() == 1 && l.GetParent().GetParent() is Control frame &&
                 frame.GetGlobalRect().End.X - l.GetGlobalRect().End.X is >= 4 and <= 10 &&
                 l.GetParent().GetNode<TextureRect>("DecisionCardIcon") is { } icon &&
-                icon.GetChild(0) is ComparisonCardFace &&
+                icon.GetChild(0) is ComparisonCardFace && icon.Modulate == Colors.White &&
                 icon.GetGlobalRect().End.X < l.GlobalPosition.X &&
                 Math.Abs(icon.GetGlobalRect().GetCenter().Y - l.GetGlobalRect().GetCenter().Y) <= 1),
                 "all three card names have a centered deck icon and the inventory font and color");
@@ -3256,7 +3272,6 @@ public static partial class Probe
                 "each card in the selected bundle has the picking run's outline");
             bundled.Free();
             var dagger = new JsonObject { ["id"] = "CARD.DINGY_DAGGER", ["current_upgrade_level"] = 3 };
-            var removedTint = new Color("78828d");
             var removalLabel = NoticeText.Comparison("Removed from deck");
             var daggerReceipt = new DecisionComparison.Detail(0)
             {
@@ -3267,10 +3282,11 @@ public static partial class Probe
             var removedCard = (Label)removal.FindChild("CardOption", true, false)!;
             Check(removedCard.Text == HistoryCards.Read(dagger).Title &&
                 removal.FindChild("TrashMark", true, false) is TextureRect { MouseFilter: Control.MouseFilterEnum.Ignore } trash &&
-                trash.AccessibilityName == removalLabel && removedCard.GetThemeColor("font_color") == removedTint &&
-                removal.FindChild("DecisionCardIcon", true, false) is TextureRect back && back.Modulate == removedTint &&
+                trash.AccessibilityName == removalLabel && OpacityWithin(trash, removal) == 1 &&
+                removedCard.GetThemeColor("font_color") == new Color("78828d") && OpacityWithin(removedCard, removal) == 1 &&
+                removal.FindChild("DecisionCardIcon", true, false) is TextureRect back && OpacityWithin(back, removal) == .45f &&
                 Tinted(removal, "75", leftColor) && Outlined((PanelContainer)removal.FindChild("DecisionCardFrame", true, false)!, LeftPick),
-                "the muted dagger name keeps its saved tier, trash mark, purchase outline and fee");
+                "only the removed dagger icon fades to 45%, keeping its gray tier name, trash mark, purchase outline and fee");
             removal.Free();
             var sharedReceipt = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Match,
                 3, "", 4, "", daggerReceipt, daggerReceipt), 0, [], []);
@@ -3289,11 +3305,12 @@ public static partial class Probe
             Check(targets.Cells is [var unchosen] && unchosen.Model is CardModel { Id.Entry: "DEFEND_IRONCLAD" } unchosenCard &&
                 unchosenCard.Owner == histories[1].InventoryOwner &&
                 offered.FindChild("TrashMark", true, false) == null &&
-                unchosen.Owner.FindChild("DecisionCardIcon", true, false)!.GetChild(0) is ComparisonCardFace &&
+                unchosen.Owner.FindChild("DecisionCardIcon", true, false) is TextureRect offeredIcon &&
+                offeredIcon.GetChild(0) is ComparisonCardFace &&
                 Choices(offered) is [var held, var declined] && Outlined(held, SharedPickOutline) && Tinted(held, "Hold on", Colors.White) &&
                 Outlined(declined, null) &&
-                declined.IsAncestorOf(unchosen.Owner) && declined.GetChild<Control>(0).Modulate.A < 1,
-                "an unchosen event card stays dim and unoutlined with its own deck icon and hover target");
+                declined.IsAncestorOf(unchosen.Owner) && OpacityWithin(offeredIcon, declined) == .6f,
+                "an unchosen event card stays at 60% without an outline or a second fade");
             offered.Free();
             var missing = RunComparisonScreen.DecisionRow(bridge with
             {
@@ -3330,12 +3347,12 @@ public static partial class Probe
                 sharedIcon.TraceText() == $"\n[color=#{Colors.White.ToHtml(false)}]7 {acquired} – 14 {used}[/color]",
                 "two identical pickup and use links share one neutral line in the potion tip");
             twinRow.Free();
-            bool[] MutedPotions(Control r) => Descendants(r).OfType<TextureRect>().Where(ItemIcon)
-                .Select(icon => icon.Modulate == removedTint).ToArray();
+            float[] PotionOpacities(Control r) => Descendants(r).OfType<TextureRect>().Where(ItemIcon)
+                .Select(icon => OpacityWithin(icon, r)).ToArray();
             if (scenario == "decisions-branch")
                 Check(potions.Any(r => Values(r).SequenceEqual(["37", "37", acquired, powerPotion,
                     acquired, powerPotion, cure, discard, PotionName("BLOCK_POTION")]) && Is(r, "Partial") &&
-                    MutedPotions(r) is [false, false, false, true]),
+                    PotionOpacities(r) is [1, 1, 1, .45f]),
                     "a spare slot leaves the muted discard separate from the recorded purchases");
             else
             {
@@ -3353,7 +3370,7 @@ public static partial class Probe
                     "the three extra pickups show their own floors and no invented miss in the other run");
                 Check(Values(shop).SequenceEqual(["37", "36", acquired, powerPotion, "←", discard, cure,
                     acquired, cure, powerPotion, "←", discard, PotionName("DUPLICATOR"), cure]) && Is(shop, "Partial") &&
-                    MutedPotions(shop) is [false, true, false, false, true, true],
+                    PotionOpacities(shop) is [1, .45f, 1, 1, .45f, .45f],
                     "the third shop groups replacements once per run and mutes every discarded potion");
             }
             var shifted = potions.Single(r => r.FindChild("DropShift", true, false) != null);
@@ -3642,7 +3659,7 @@ public static partial class Probe
                 Check(arrow.GetParent() is HBoxContainer exchange && exchange.IsAncestorOf(icons[1]) &&
                     !exchange.IsAncestorOf(icons[0]) && exchange.GetChild(1) is TextureRect bin && bin.Name == "TrashMark" &&
                     bin.AccessibilityName == discard && arrow.GetThemeColor("font_color") == new Color("aeb7c4") &&
-                    icons[0].Modulate == Colors.White && icons[1].Modulate == removedTint,
+                    OpacityWithin(bin, replacement) == 1 && PotionOpacities(replacement) is [1, .45f, ..],
                     "the gray arrow, trash mark and muted discard wrap together after the full-color pickup");
                 await CheckItem(icons[0], "Potion", blood.Image);
                 Check(HasTrace(38, 49, "Used"), "the replacement Blood Potion leads to its final fight");
@@ -4575,8 +4592,8 @@ public static partial class Probe
         var chartWidth = At("HpRoom0_0_1").GetGlobalRect().Size.X;
         Check(chartWidth == Mathf.RoundToInt(routeWidth * .75f),
             $"solo chart uses {chartWidth}px icons, three quarters of the {routeWidth:F2}px route icons rounded to whole pixels");
-        Check(soloIcons.Length == 49 && soloIcons.All(t => t.Material == null && t.SelfModulate.R == 1 &&
-            t.SelfModulate.G == 1 && t.SelfModulate.B == 1), "solo inspection preserves the original colors of every room icon");
+        Check(soloIcons.Length == 49 && soloIcons.All(t => t.Material == null && t.SelfModulate == Colors.White),
+            "solo inspection preserves the original colors and opacity of every room icon");
         Move(new(20, 20));
         await Delay(.15);
         Check(!Shown("HpChart0") && SoloInventoryBounds(screen) == finalInventory,
@@ -4927,8 +4944,9 @@ public static partial class Probe
             ((StyleBoxFlat)shopRemoval.GetThemeStylebox("panel")).BorderColor == new Color("626d7a"), "a purchased shop removal shows the card once with a gray frame and trash icon");
         CheckRemovedCardPose(shopRemoval);
         var discards = Descendants(paidShop).OfType<PanelContainer>().Where(c => c.AccessibilityName is "Dexterity Potion · removed" or "Attack Potion · removed").ToArray();
-        Check(discards.Length == 2 && discards.All(c => Descendants(c).Any(n => n.Name == "TrashMark") &&
-            ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor == new Color("626d7a")), "discarded potions share the removed card's gray frame and trash mark");
+        Check(discards.Length == 2 && discards.All(c => OpacityWithin(c.GetChild<TextureRect>(0), c) == 1 &&
+            ((StyleBoxFlat)c.GetThemeStylebox("panel")).BorderColor == new Color("626d7a")),
+            "discarded potion previews stay opaque and share the removed card's gray frame");
         foreach (var frame in discards.Append(shopRemoval)) CheckTrashCorner(frame);
         var hopper = await CocoaRoom(1, 1, "hopper-removals");
         var removed = Descendants(hopper).OfType<PanelContainer>().Single(c => c.AccessibilityName == "Stampede+ · removed");
@@ -4996,8 +5014,8 @@ public static partial class Probe
             var nodeIcon = icons[1];
             Check(floorIcon.AccessibilityName == NoticeText.Comparison("Floor") && floorLabel.Text == floor.ToString() &&
                 floorIcon.GetGlobalRect().End.X <= floorLabel.GlobalPosition.X && floorLabel.GetGlobalRect().End.X <= nodeIcon.GlobalPosition.X &&
-                nodeIcon.Texture != null && nodeIcon.SelfModulate.A == .85f,
-                $"floor {floor} and translucent resolved node icon lead run {entry.Side} history");
+                nodeIcon.Texture != null && floorIcon.SelfModulate.A == 1 && nodeIcon.SelfModulate.A == 1,
+                $"floor {floor} and resolved node icons lead run {entry.Side} history at full opacity");
             Check(nodeIcon.CustomMinimumSize == floorIcon.CustomMinimumSize + new Vector2(3, 3),
                 $"floor {floor} room icon is slightly larger than the floor icon");
             if (Descendants(header).OfType<Label>().FirstOrDefault(l => l.Text.EndsWith(" turns")) is { } turns)
@@ -5065,7 +5083,7 @@ public static partial class Probe
                     Check(Values(cells[2]) == "−6 +6" && Values(cells[4]) == "",
                         "equal damage and healing remain visible without repeating exit HP");
             }
-            CheckRoomFrame(room, entry.Side, .7f);
+            CheckRoomFrame(room, entry.Side, .75f);
         }
     }
 
@@ -5095,19 +5113,20 @@ public static partial class Probe
         var slot = frame.GetParent<Control>().GetGlobalTransform().AffineInverse();
         var pose = slot * card.GetGlobalTransform();
         var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
-        Check(Mathf.IsEqualApprox(pose.X.Length() * NCard.defaultSize.X, 90) &&
+        Check(OpacityWithin(card, frame) == 1 && OpacityWithin(trash, frame) == 1 &&
+            Mathf.IsEqualApprox(pose.X.Length() * NCard.defaultSize.X, 90) &&
             Mathf.IsEqualApprox(Mathf.RadToDeg(pose.Rotation), 10) &&
             Mathf.IsEqualApprox((slot * frame.GetGlobalTransform()).Rotation, pose.Rotation) &&
             Mathf.IsEqualApprox((slot * trash.GetGlobalTransform()).Rotation, pose.Rotation),
-            "the 90-unit removed card, border and trash icon tilt ten degrees clockwise together");
+            "the full-opacity 90-unit removed card, border and trash icon tilt ten degrees clockwise together");
     }
 
     private static void CheckTrashCorner(PanelContainer frame)
     {
         var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
         var corner = trash.GetParent<Control>().Size;
-        Check(trash.Size == new Vector2(18, 18) && trash.GetRect().End.DistanceTo(corner) <= 1,
-            "the trash icon has equal right and bottom margins inside the frame");
+        Check(OpacityWithin(trash, frame) == 1 && trash.Size == new Vector2(18, 18) && trash.GetRect().End.DistanceTo(corner) <= 1,
+            "the fully opaque trash icon has equal right and bottom margins inside the frame");
     }
 
     private static readonly Lazy<int[]> HeartRowWidths = new(() =>

@@ -53,7 +53,7 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
     };
 
     protected static readonly Color Cream = new("fff6e2");
-    internal static readonly Color Lost = new("78828d");
+    internal static readonly Color LostText = new("78828d");
     internal static Label ItemTitle(string text, Color color) => Caption(text, CaptionStyle.Title, color);
     protected enum CaptionStyle { Title, Loss, Counter }
     private static readonly Dictionary<(string Language, CaptionStyle Style), Theme> themes = [];
@@ -99,7 +99,7 @@ internal sealed partial class ComparisonRelicSlot : ComparisonInventorySlot
     {
         RelicId = model.Id;
         AccessibilityName = model.Title.GetFormattedText();
-        if (lost) Modulate = new Color(1, 1, 1, .6f);
+        if (lost) Modulate = RunComparisonScreen.Unavailable;
         var icon = Sprite(model.Icon, 60);
         Icon = icon;
         icon.Position = new(4, 4);
@@ -176,10 +176,10 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         Upgrade = card.Upgrade;
         Amount = remaining == 0 ? lost : remaining;
         var text = Amount > 1 ? $"{Amount}x {card.Title}" : card.Title;
-        var color = remaining == 0 ? Lost : card.Enchantment != null ? StsColors.purple : TitleColor(Upgrade);
+        var color = remaining == 0 ? LostText : card.Enchantment != null ? StsColors.purple : TitleColor(Upgrade);
         AccessibilityName = lost == 0 ? text : $"{text} (-{lost})";
         Icon = CardIcon(card, 32);
-        if (remaining == 0) Icon.Modulate = Lost;
+        if (remaining == 0) Icon.Modulate = RunComparisonScreen.Unavailable;
         AddChild(Icon);
         Title = ItemTitle(text, color);
         Title.Name = "Label";
@@ -193,7 +193,7 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         var size = width > 222 ? Math.Max(20, (int)(24 * 222 / width)) : 24;
         if (size != 24) Title.AddThemeFontSizeOverride("font_size", size);
         if (suffix == "") return;
-        var count = Caption(suffix, CaptionStyle.Loss, Lost);
+        var count = Caption(suffix, CaptionStyle.Loss, LostText);
         if (size != 24) count.AddThemeFontSizeOverride("font_size", size);
         count.Name = "LostCount";
         var available = 222 - font.GetStringSize(suffix, fontSize: size).X;

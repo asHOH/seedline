@@ -140,6 +140,8 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color Ink = new("121b26");
     private static readonly Color Muted = new("aeb7c4");
     private static readonly Color SeparatorGray = new("b3b3b3");
+    private static readonly Color Unchosen = new(1, 1, 1, .6f);
+    internal static readonly Color Unavailable = new(1, 1, 1, .45f);
     private readonly Control root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
     private readonly Catalog catalog;
     private List<SavedRun> runs => catalog.Runs;

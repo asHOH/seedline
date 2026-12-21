@@ -212,7 +212,7 @@ internal sealed partial class RunComparisonScreen
             {
                 visual = RemovalIcon(DecisionItemSize);
                 visual.MouseFilter = Control.MouseFilterEnum.Ignore;
-                visual.Modulate = new Color(1, 1, 1, .6f);
+                visual.Modulate = Unchosen;
                 targets?.Marks.Add(visual, "Removal");
             }
             else visual = DecisionItem(value, left, targets, a?.Outcome.Taken != true && b?.Outcome.Taken != true);

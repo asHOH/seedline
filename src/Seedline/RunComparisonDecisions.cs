@@ -112,7 +112,7 @@ internal sealed partial class RunComparisonScreen
         decisionFilter.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         decisionFilter.CustomMinimumSize = new(40, 40);
         decisionFilter.AddThemeStyleboxOverride("disabled", ItemStyle());
-        decisionFilter.AddThemeColorOverride("icon_disabled_color", new Color(Colors.White, .45f));
+        decisionFilter.AddThemeColorOverride("icon_disabled_color", Unavailable);
         decisionFilter.Pressed += () =>
         {
             differencesOnly = !differencesOnly;
@@ -676,7 +676,7 @@ internal sealed partial class RunComparisonScreen
         if (model is CardModel card)
         {
             if (NHoverTipSet.CreateAndShow(owner, Array.Empty<IHoverTip>()) is not { } preview) return;
-            var face = MiniCard(card, Colors.White);
+            var face = MiniCard(card);
             face.Size = face.CustomMinimumSize;
             preview.GetNode<NHoverTipCardContainer>("cardHoverTipContainer").AddChild(face);
             var bounds = owner.GetViewportRect();
@@ -1116,7 +1116,7 @@ internal sealed partial class RunComparisonScreen
             foreach (var part in parts)
                 content.AddChild(DecisionPart(part, onLeft, targets, picked ? color : Neutral,
                     onLeft ? line.LeftFloor : line.RightFloor, fontSize: sequence ? 18 : 20));
-            if (!picked) content.Modulate = new Color(1, 1, 1, .65f);
+            if (!picked) content.Modulate = Unchosen;
             // A lone icon needs the same inset on all sides, selected or not.
             var iconOnly = parts is [{ Item: { } item, Prefix: null, Suffix: null }] &&
                 !((string)item["id"]!).StartsWith("CARD.", StringComparison.Ordinal);
@@ -1366,7 +1366,7 @@ internal sealed partial class RunComparisonScreen
             read = ReadCard;
             var display = ComparisonCardRow.Describe(state, ReadCard);
             label = ComparisonInventorySlot.ItemTitle(display.Title,
-                lost ? ComparisonInventorySlot.Lost : ComparisonCardRow.TitleColor(display.Upgrade));
+                lost ? ComparisonInventorySlot.LostText : ComparisonCardRow.TitleColor(display.Upgrade));
             icon = ComparisonCardRow.CardIcon(display, 26);
             icon.Name = "DecisionCardIcon";
             icon.CustomMinimumSize = icon.Size;
@@ -1382,8 +1382,8 @@ internal sealed partial class RunComparisonScreen
             }
         }
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
-        if (lost) icon.Modulate = ComparisonInventorySlot.Lost;
-        if (dimmed) cell.Modulate = new Color(1, 1, 1, .6f);
+        if (lost) icon.Modulate = Unavailable;
+        if (dimmed) cell.Modulate = Unchosen;
         icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         if (lost && choiceColor != null) cell.AddChild(DecisionTrash("Removed from deck"));
         cell.AddChild(icon);
@@ -1567,7 +1567,7 @@ internal sealed partial class RunComparisonScreen
         static Label ActionLabel(string text, Color color, bool chosen)
         {
             var label = Text(text, 19, color);
-            if (!chosen) label.Modulate = new Color(1, 1, 1, .65f);
+            if (!chosen) label.Modulate = Unchosen;
             return label;
         }
         var slots = DecisionComparison.CardSlots(line);
