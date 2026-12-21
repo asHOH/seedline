@@ -337,7 +337,7 @@ internal sealed partial class RunComparisonScreen
         }
         if (pinnedBox != null)
         {
-            ClearPins();
+            RecordNavigation(ClearPins);
             return;
         }
         ClearRoomDetails();
@@ -453,8 +453,7 @@ internal sealed partial class RunComparisonScreen
         ResetDecisions();
         work.Routes = work.Inventory = null;
         selectedRoom = null;
-        routeRooms.Clear();
-        placeFrames.Clear();
+        ResetNavigation();
         pair = null;
         selectionFrame.Clear();
         ClearPins();
@@ -586,7 +585,7 @@ internal sealed partial class RunComparisonScreen
             heading.AddThemeConstantOverride("icon_max_width", size);
             heading.AddThemeFontSizeOverride("font_size", size);
             heading.AddThemeColorOverride("font_color", Colors.White);
-            heading.Pressed += () => SelectRoom(null);
+            heading.Pressed += () => RecordNavigation(() => SelectRoom(null));
             progress = heading;
 
             if (!first.Recorded || second is { Recorded: false })
@@ -846,7 +845,7 @@ internal sealed partial class RunComparisonScreen
                     input.IsActionPressed(MegaInput.select) || input is InputEventKey && input.IsActionPressed("ui_accept"))
                 {
                     hover.AcceptEvent();
-                    SelectEntry();
+                    RecordNavigation(SelectEntry);
                 }
             };
             var pairedUpper = side == 0 && entries.Length == 1 && columns[slot].HasB;

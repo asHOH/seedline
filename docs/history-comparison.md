@@ -29,7 +29,15 @@ Hover a card or relic in Inventory to preview it and find where either run gaine
 
 Right-click a room to pin or unpin its details. A shared room fills both sides, or just the empty side if one is pinned. Pinning another room on the same side replaces the pin. Use each panel’s pin or close button to change that side alone.
 
-Drag panels to move them. With one pinned, hover or click another room to preview it alongside. With both pinned, hovering highlights matches without replacing either panel. Pins stay open across tabs. Back or Escape dismisses them before closing comparison.
+Drag panels to move them. With one pinned, hover or click another room to preview it alongside. With both pinned, hovering highlights matches without replacing either panel. Pins stay open across tabs. The on-screen Back button or Escape dismisses them before closing comparison.
+
+### Back and forward
+
+Press **Backspace**, **Ctrl+Z** or **Mouse Back** to undo the last tab, floor or pin change. Press **Ctrl+Y** or **Mouse Forward** to redo it. These shortcuts never close comparison.
+
+Consecutive arrow presses count as one step. If you browse from floor 4 to 6 and open Potions, going back once returns to floor 6 and going back again returns to floor 4. Dismissing both pins together also counts as one step.
+
+Changing tabs, floors or pins after going back clears the forward steps. Scrolling, filtering and dragging panels stay out of the history. Changing or swapping runs clears it.
 
 ### HP trends
 

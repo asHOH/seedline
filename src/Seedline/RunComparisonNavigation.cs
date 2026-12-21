@@ -3,6 +3,7 @@ using Godot.NativeInterop;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Debug;
+using MegaCrit.Sts2.Core.Nodes.HoverTips;
 
 namespace Seedline;
 
@@ -10,6 +11,56 @@ internal sealed partial class RunComparisonScreen
 {
     private readonly List<SelectedRoom> routeRooms = [];
     private readonly List<Action> placeFrames = [];
+    private sealed record ViewState(DecisionPage? Page, SelectedRoom? Room, Visit? LeftPin, Visit? RightPin);
+    private readonly Stack<ViewState> back = [], forward = [];
+    private bool stepping;
+
+    private ViewState CurrentView() => new(activePage, selectedRoom, pins[0]?.Visit, pins[1]?.Visit);
+
+    private void ResetNavigation()
+    {
+        routeRooms.Clear();
+        placeFrames.Clear();
+        back.Clear();
+        forward.Clear();
+        stepping = false;
+    }
+
+    // Record the whole gesture, even when it changes both pins or opens Inventory on a new floor.
+    private void RecordNavigation(Action change, bool step = false)
+    {
+        var before = CurrentView();
+        change();
+        var after = CurrentView();
+        if (before == after) return;
+        forward.Clear();
+        if (!step || !stepping) back.Push(before);
+        stepping = step;
+        if (step && back.Peek() == after)
+        {
+            back.Pop();
+            stepping = false;
+        }
+    }
+
+    private void Traverse(Stack<ViewState> from, Stack<ViewState> to)
+    {
+        if (!from.TryPop(out var view)) return;
+        stepping = false;
+        to.Push(CurrentView());
+        ClearRoomDetails();
+        ClearPreview();
+        NHoverTipSet.Clear();
+        ResetHighlights();
+        if (view.Page != activePage) ShowPage(view.Page);
+        if (view.Room != selectedRoom)
+        {
+            SelectRoom(view.Room);
+            scroll.ScrollVertical = 0;
+        }
+        SetPin(0, view.LeftPin);
+        SetPin(1, view.RightPin);
+    }
 
     // Handle arrows before the GUI moves focus. Seedline doesn't run Godot's script generator.
     private sealed partial class ComparisonRoot : Control
@@ -32,16 +83,38 @@ internal sealed partial class RunComparisonScreen
 
     private void Navigate(InputEvent input)
     {
-        if (activePage != null || input is not InputEventKey { Pressed: true, CtrlPressed: false, ShiftPressed: false,
-                AltPressed: false, MetaPressed: false, Keycode: Key.Left or Key.Right } key || !OwnsNavigation()) return;
+        if (input is not (InputEventKey { Pressed: true } or InputEventMouseButton { Pressed: true }) ||
+            input is not InputEventWithModifiers { ShiftPressed: false, AltPressed: false, MetaPressed: false } ||
+            !OwnsNavigation()) return;
+        switch (input)
+        {
+            case InputEventKey { CtrlPressed: false, Keycode: Key.Left or Key.Right } key when activePage == null:
+                StepFloor(key.Keycode == Key.Left ? -1 : 1);
+                break;
+            case InputEventKey { CtrlPressed: false, Keycode: Key.Backspace }:
+            case InputEventKey { CtrlPressed: true, Keycode: Key.Z }:
+            case InputEventMouseButton { CtrlPressed: false, ButtonIndex: MouseButton.Xbutton1 }:
+                if (!input.IsEcho()) Traverse(back, forward);
+                break;
+            case InputEventKey { CtrlPressed: true, Keycode: Key.Y }:
+            case InputEventMouseButton { CtrlPressed: false, ButtonIndex: MouseButton.Xbutton2 }:
+                if (!input.IsEcho()) Traverse(forward, back);
+                break;
+            default:
+                return;
+        }
         root.GetViewport().SetInputAsHandled();
+    }
+
+    private void StepFloor(int direction)
+    {
         // The last visible act isn't necessarily the last act until route construction finishes.
         if (work.Routes != null) return;
         int current = selectedRoom == null ? routeRooms.Count : routeRooms.IndexOf(selectedRoom);
-        int next = current + (key.Keycode == Key.Left ? -1 : 1);
+        int next = current + direction;
         if (next < 0 || next > routeRooms.Count) return;
         autoPair = false;
-        SelectRoom(routeRooms.ElementAtOrDefault(next));
+        RecordNavigation(() => SelectRoom(routeRooms.ElementAtOrDefault(next)), step: true);
         scroll.ScrollVertical = 0;
     }
 

@@ -175,7 +175,7 @@ internal sealed partial class RunComparisonScreen
             ClearRoomDetails();
             ClearPreview();
             ResetHighlights();
-            ShowPage(page);
+            RecordNavigation(() => ShowPage(page));
         };
         comparisonBar.AddChild(tab);
     }

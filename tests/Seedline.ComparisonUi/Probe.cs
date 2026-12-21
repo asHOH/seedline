@@ -1613,6 +1613,7 @@ public static partial class Probe
                     Check(Named("RouteSelection").GetGlobalRect().HasPoint(Named("SharedMap_2_0").GetGlobalRect().GetCenter()),
                         "stepping across acts moves the outline to the selected room");
                     await Screenshot("entry-offset");
+                    await CheckNavigationHistory(screen);
                     await Finish(history, "entry-offset"); return;
                 }
                 async Task Visit(string name, int floor)
