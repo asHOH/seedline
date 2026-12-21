@@ -60,6 +60,75 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void RanwidKeepsConfirmedTradesTogetherWithoutPairingIndividualDraws()
+    {
+        var runs = Runs("ordinals");
+        var mask = runs[1];
+        var fork = runs[0];
+        var rows = Compare(mask, fork);
+        var trade = Assert.Single(rows, r => r.Section == Section.Events && r.LeftFloor == 43);
+        Assert.Equal(45, trade.RightFloor);
+        Assert.Equal(Difference.Offer, trade.Difference);
+        static string[] Gains(Detail side) => side.Outcomes!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!).ToArray();
+        Assert.Equal(["RELIC.STRAWBERRY", "RELIC.BRONZE_SCALES"], Gains(trade.LeftDetail));
+        Assert.Equal(["RELIC.BRONZE_SCALES", "RELIC.ODDLY_SMOOTH_STONE"], Gains(trade.RightDetail));
+        Assert.DoesNotContain(rows, r => r.Section == Section.Relics && (r.LeftFloor == 43 || r.RightFloor == 45));
+        Assert.Contains(rows, r => r.Section == Section.Relics && r.RightFloor == 44 && r.Right == "RELIC.STRAWBERRY");
+
+        var addressed = mask.DeepClone().AsObject();
+        var offers = addressed["seedline_comparison"]!["offers"]!.AsArray();
+        foreach (var (id, position) in new[] { ("RELIC.STRAWBERRY", 11), ("RELIC.BRONZE_SCALES", 12) })
+        {
+            var address = new JsonArray("relic identity", "generic", "Common", position).ToJsonString();
+            offers.Add(new JsonObject
+            {
+                ["at"] = new JsonArray(2, 9, 0), ["kind"] = "grant", ["source"] = "EVENT.RANWID_THE_ELDER",
+                ["state"] = "closed", ["address"] = address,
+                ["items"] = new JsonArray(new JsonObject { ["type"] = "relic", ["entry"] = address, ["value"] = new JsonObject { ["id"] = id } }),
+                ["actions"] = new JsonArray(new JsonObject { ["items"] = new JsonArray(0), ["order"] = 100 + position, ["result"] = "success" })
+            });
+        }
+        var mixed = Compare(mask, addressed);
+        var paired = Assert.Single(mixed, r => r.Section == Section.Events && r.LeftFloor == 43);
+        Assert.Equal(Difference.Match, paired.Difference);
+        Assert.Null(paired.RightDetail.Outcomes);
+        Assert.Equal(Gains(paired.LeftDetail), mixed.Where(r => r.Section == Section.Relics && r.RightFloor == 43).Select(r => r.Right));
+
+        var stats = mask["map_point_history"]![2]![9]!["player_stats"]![0]!;
+        void Unknown()
+        {
+            var uncertain = Compare(mask, fork);
+            Assert.Null(Assert.Single(uncertain, r => r.Section == Section.Events && r.LeftFloor == 43).LeftDetail.Outcomes);
+            Assert.Equal(Difference.Unknown, Assert.Single(uncertain, r => r.Section == Section.Relics && r.LeftFloor == 43).Difference);
+        }
+        stats["relics_removed"]![0] = "RELIC.TUNING_FORK";
+        Unknown();
+        stats["relics_removed"]![0] = "RELIC.RED_MASK";
+        stats["relic_choices"]!.AsArray().RemoveAt(1);
+        Unknown();
+    }
+
+    [Theory]
+    [InlineData(0, "potion_discarded")]
+    [InlineData(1, "gold_spent")]
+    public void RanwidRequiresAnActualPaymentForSingleRelicTrades(int chosen, string field)
+    {
+        var run = Runs("ordinals")[1];
+        var menu = run["seedline_comparison"]!["event_menus"]!.AsArray().Single(m => (int)m!["at"]![0]! == 2 && (int)m["at"]![1]! == 9)!;
+        menu["chosen"] = chosen;
+        var stats = run["map_point_history"]![2]![9]!["player_stats"]![0]!.AsObject();
+        var title = RanwidOptions + (chosen == 0 ? "POTION.title" : "GOLD.title");
+        menu["history_key"] = title;
+        stats["event_choices"]![0]!["title"]!["key"] = title;
+        stats.Remove("relics_removed");
+        stats["relic_choices"]!.AsArray().RemoveAt(1);
+        Line Trade() => Assert.Single(Compare(run, run.DeepClone().AsObject()), r => r.Section == Section.Events && r.LeftFloor == 43);
+        Assert.Null(Trade().LeftDetail.Outcomes);
+        stats[field] = chosen == 0 ? new JsonArray("POTION.ATTACK_POTION") : JsonValue.Create(100);
+        Assert.Equal("RELIC.STRAWBERRY", Assert.Single(Trade().LeftDetail.Outcomes!).Text);
+    }
+
+    [Fact]
     public void NeowsBonesKeepsMandatoryRelicsWithTheChoiceThatGrantedThem()
     {
         var runs = Runs("ordinals");

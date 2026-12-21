@@ -75,6 +75,8 @@ Compare both sides of exchanges, including Relic Trader, The Future of Potions a
 
 Attach confirmed targets and outcomes to their prompt without repeating the selected relic. Compare the original selected cards separately from their transformation mappings. When a replacement pairs by draw elsewhere, keep the target with the action. Leave ambiguous changes separate. Coverage of special options and delayed effects is [incomplete](../PLAN.md#next).
 
+For Ranwid visits with no recorded offers, require a complete history, one room, one resolved prompt, the recorded payment and the full payout. Show two relics for a relic or one for a potion or 100 gold. Compare these outcomes only when both trades show them. Never infer individual draws.
+
 ### Shops
 
 Pair regular shops by run-wide visit number, including question marks. Compare recorded shelves by slot and service, including Courier restocks. Keep actual faces for inspection but compare stock and purchases before Egg upgrades and Fresnel Lens enchantments.

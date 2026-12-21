@@ -372,7 +372,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             // Event picks point into this exact menu. Equal labels or keys can occur more than once.
             var picked = row.Picks.Any(p => ReferenceEquals(p, value));
             Part[] parts = value.Parts?.ToArray() ?? [value.Inline];
-            if (picked && row.Results != null)
+            if (picked && row.Results != null && value.Id != RanwidOptions + "RELIC")
             {
                 // Keep a revealed relic or removed card in its original option, with its recorded state.
                 for (int i = 0; i < parts.Length; i++)
@@ -582,7 +582,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
         // Keep the prompt with its consequences, including when only the outcome differs.
         var changedOutcome = false;
-        if (IsEvent(a.Section) && (a.Results != null || b.Results != null))
+        // An addressed Ranwid grant is compared under relic draws instead. Absence here is not an empty payout.
+        if (IsEvent(a.Section) && (a.Results != null || b.Results != null) &&
+            (a.Address != "EVENT.RANWID_THE_ELDER" || a.Results != null && b.Results != null))
         {
             (leftOutcomes, rightOutcomes) = Changes(a.Results ?? [], b.Results ?? []);
             changedOutcome = leftOutcomes.Length + rightOutcomes.Length > 0;

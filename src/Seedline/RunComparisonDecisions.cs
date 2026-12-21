@@ -1188,6 +1188,10 @@ internal sealed partial class RunComparisonScreen
         }
 
         var sharedOutcome = DecisionComparison.SharedActivity(line);
+        // Wrap two short payouts together so the second never sits under an unrelated option.
+        static bool ShortRelics(DecisionComparison.Part[]? parts) => parts is { Length: 1 or 3 } &&
+            parts.All(p => p.Text == "·" || ((string?)p.Item?["id"])?.StartsWith("RELIC.", StringComparison.Ordinal) == true);
+        var payouts = !sharedOutcome && ShortRelics(a.Outcomes) && ShortRelics(b.Outcomes) ? Row(10) : null;
         void Details(DecisionComparison.Detail detail, bool onLeft, int? floor, string value)
         {
             if (floor == null) return;
@@ -1208,10 +1212,15 @@ internal sealed partial class RunComparisonScreen
                 foreach (var part in outcomes) healing.AddChild(DecisionPart(part, onLeft, targets, tint, floor));
                 Add(healing);
             }
-            else AppendParts(flow, outcomes, onLeft, targets, tint, floor, null, [Text("(", 20, tint)], suffix: Text(")", 20, tint));
+            else AppendParts((Container?)payouts ?? flow, outcomes, onLeft, targets, tint, floor, null, [Text("(", 20, tint)], suffix: Text(")", 20, tint));
         }
         Details(a, true, line.LeftFloor, line.Left);
         Details(b, false, line.RightFloor, line.Right);
+        if (payouts != null)
+        {
+            payouts.MouseFilter = Control.MouseFilterEnum.Ignore;
+            Add(payouts);
+        }
     }
 
     private static HFlowContainer DecisionFlow(int gap)
@@ -1228,7 +1237,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     // Wrap separators with the item they introduce. Only the item owns the preview.
-    private static void AppendParts(HFlowContainer flow, DecisionComparison.Part[] parts, bool left,
+    private static void AppendParts(Container flow, DecisionComparison.Part[] parts, bool left,
         DecisionTargets? targets, Color tint, int? floor, DecisionComparison.Part[]? other,
         Control[]? prefix = null, bool discarded = false, Control? suffix = null)
     {
@@ -1237,7 +1246,7 @@ internal sealed partial class RunComparisonScreen
         {
             if (group == null)
             {
-                group = Row(flow.GetThemeConstant("h_separation"));
+                group = Row(flow.GetThemeConstant(flow is HBoxContainer ? "separation" : "h_separation"));
                 group.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 group.MouseFilter = Control.MouseFilterEnum.Ignore;
                 flow.AddChild(group);

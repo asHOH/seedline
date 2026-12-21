@@ -474,6 +474,12 @@ public static partial class Checks
             Assert(!player.Relics.Contains(expectedSacrifice) && before.Where(r => r != expectedSacrifice).All(player.Relics.Contains) &&
                 player.Relics.Except(before).Count() == 2 && RunCheckpoints.Require(run).Random.Position(rarityAddress) == 2 && ranwid.IsFinished,
                 $"Ranwid relic order {reverse}: the displayed choice sacrifices the fixed-priority relic and grants two generic rewards");
+            var grants = RunCheckpoints.Require(run).Comparison.Offers.Where(o => (string?)o!["kind"] == "grant" &&
+                (string?)o["source"] == "EVENT.RANWID_THE_ELDER" && (string?)o["items"]?[0]?["type"] == "relic").ToArray();
+            Assert(grants.Length == 2 && grants.All(o => (string?)o!["actions"]?[0]?["result"] == "success") &&
+                grants.Select(o => (string?)o!["items"]![0]!["entry"]).SequenceEqual(
+                    player.Relics.Except(before).Select(r => RewardEntries.Find(r)!.Address)),
+                $"Ranwid records both granted relics with their original draw addresses (found {grants.Length})");
         }
 
         await Reset();

@@ -244,6 +244,13 @@ public static partial class Probe
                 payments.Select(c => Descendants(c).OfType<TextureRect>().SingleOrDefault()?.AccessibilityName)
                     .SequenceEqual([potion, null, mask, fork]),
                 "Ranwid's comparison shows native titles for both runs and keeps the payment icons");
+            var gains = Descendants(row).OfType<TextureRect>().Where(c => c.Name == "DecisionRelicIcon" &&
+                !payments.Any(p => p.IsAncestorOf(c))).ToArray();
+            Check(gains.Select(c => c.AccessibilityName).SequenceEqual(
+                    new[] { "STRAWBERRY", "BRONZE_SCALES", "BRONZE_SCALES", "ODDLY_SMOOTH_STONE" }
+                        .Select(id => RunComparisonScreen.DecisionName("RELIC." + id))) &&
+                gains.Select(c => c.GlobalPosition.Y).Distinct().Count() == 1,
+                "Ranwid keeps both pairs of confirmed gains together after the options");
             return;
         }
 
