@@ -2459,6 +2459,9 @@ public static partial class Probe
     private static float[] CardPositions(Control row) => Descendants(row).OfType<Control>()
         .Where(c => c.Name == "DecisionCardIcon").Select(c => c.GlobalPosition.X).ToArray();
 
+    private static bool NeutralItemDot(Label label) => label.Text == "·" &&
+        label.GetThemeColor("font_color") == new Color("89929c") && label.GetThemeFontSize("font_size") == 17;
+
     private static async Task CheckWing(Control screen, string sacrifice)
     {
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
@@ -2712,8 +2715,7 @@ public static partial class Probe
                         Math.Abs(t.GetGlobalRect().GetCenter().Y - t.GetParent<Control>().GetGlobalRect().GetCenter().Y) <= 1);
             }), "each row and shifted potion strip has a named symbol centered at its right edge");
             var frames = Choices(Page("Rooms"));
-            Check(Descendants(Page("Rooms")).OfType<Label>().Where(l => l.Text.Contains('·')).All(l =>
-                    l.Text == "·" && l.GetThemeColor("font_color") == new Color("89929c") && l.GetThemeFontSize("font_size") == 17),
+            Check(Descendants(Page("Rooms")).OfType<Label>().Where(l => l.Text.Contains('·')).All(NeutralItemDot),
                 "every item separator uses a small neutral dot, including enchantments and selected options");
             Check(frames.Any(f => Outlined(f, null)) && frames.All(f =>
                 Outlined(f, null) == (f.GetChild<Control>(0).Modulate.A < 1)) &&
@@ -3466,6 +3468,14 @@ public static partial class Probe
                     "Reflections keeps its six card changes with the event choice");
                 list.ScrollVertical += Mathf.RoundToInt(reflections.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
                 await Screenshot("decisions-extra-rewards");
+                await InspectFloor(holes, 1, 20);
+                await Screenshot("decisions-enchantment");
+                var enchantedRoom = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails/RoomPanel1");
+                var enchantment = SaveUtil.EnchantmentOrDeprecated(new("ENCHANTMENT", "PERFECT_FIT")).Title.GetFormattedText();
+                Check(Descendants(enchantedRoom).OfType<Label>().Any(l => NeutralItemDot(l) &&
+                    Values(l.GetParent<Control>()).SequenceEqual([mantle, "·", enchantment])),
+                    "room details separate the enchanted card and effect with the same neutral dot");
+                await DismissRoom("enchantment preview");
                 var separators = Descendants(reflections).OfType<Label>().Where(l => l.Text is "·" or "(").ToArray();
                 var closing = Descendants(reflections).OfType<Label>().Single(l => l.Text == ")");
                 Check(!Values(reflections).Contains("→") && Values(reflections)[^1] == ")" &&
@@ -4530,10 +4540,13 @@ public static partial class Probe
             "A9 and A10 appear inside tooltip-free selector flames");
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_7"), "slippery-bridge");
         var bridge = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
-        var bridgeLabels = Descendants(bridge).OfType<Label>().Select(l => l.Text).ToArray();
-        Check(bridgeLabels.Count(l => l.Contains(" · ") && l.Contains("Iron Wave")) == 1 &&
-            bridgeLabels.Count(l => l is "×" or "✓") == 2 && !bridgeLabels.Any(l => l.Contains("Hold On", StringComparison.OrdinalIgnoreCase)) &&
-            !Descendants(bridge).Any(c => c.Name == "ChoiceDivider"), "Slippery Bridge shows only the two actual card offers, with no divider");
+        var bridgeLabels = Descendants(bridge).OfType<Label>().ToArray();
+        var bridgeOffers = bridgeLabels.Where(l => l.Text is "×" or "✓")
+            .Select(l => l.GetParent().GetChildren().OfType<Label>()).ToArray();
+        Check(bridgeOffers.Length == 2 && bridgeOffers.All(row => row.Count(NeutralItemDot) == 1) &&
+            bridgeOffers.Count(row => row.Any(l => l.Text.Contains("Iron Wave"))) == 1 &&
+            !bridgeLabels.Any(l => l.Text.Contains("Hold On", StringComparison.OrdinalIgnoreCase)) &&
+            !Descendants(bridge).Any(c => c.Name == "ChoiceDivider"), "each Slippery Bridge offer has one neutral dot and no divider");
         await Hover(nodes.Single(c => c.Name == "SharedMap_1_9"), "doll-room");
         var doll = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel0" && c.IsVisibleInTree());
         var marks = Descendants(doll).OfType<Label>().Where(l => l.Text is "×" or "✓").ToArray();

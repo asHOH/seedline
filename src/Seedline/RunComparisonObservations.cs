@@ -344,7 +344,7 @@ internal sealed partial class RunComparisonScreen
         var row = Row(4);
         var color = chosen == true ? Gain : Muted;
         row.AddChild(ChoiceMark(chosen));
-        row.AddChild(Text(name, 18, color));
+        AppendItemText(row, name, 18, color);
         page.AddChild(row);
         return row;
     }

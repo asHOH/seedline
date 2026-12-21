@@ -819,13 +819,13 @@ internal sealed partial class RunComparisonScreen
             frame.SetMeta(RoomDetailsBox.InventoryRelic, id.ToString());
             Removed(frame);
         }
-        void CardAction(CardModel card, string text, Color color, string detail) =>
-            actions.AddChild(WithRoomTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail)));
+        void CardAction(CardModel card, Control title, string detail) =>
+            actions.AddChild(WithRoomTip(title, () => new HoverTip(card.TitleLocString, detail)));
         foreach (var card in stats.UpgradedCards.Select(id =>
             cards.Changed(id, upgrade: true, downgrades: stats.DowngradedCards.Count(other => other == id))))
-            CardAction(card, "↑ " + card.Title, Gain, Comparison("Upgraded"));
+            CardAction(card, Text("↑ " + card.Title, 20, Gain), Comparison("Upgraded"));
         foreach (var card in stats.DowngradedCards.Select(id => cards.Changed(id, upgrade: false)))
-            CardAction(card, "↓ " + card.Title, Loss, Comparison("Downgraded"));
+            CardAction(card, Text("↓ " + card.Title, 20, Loss), Comparison("Downgraded"));
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
                 actions.AddChild(RemovedCard(cards.Read(card), player));
@@ -854,7 +854,9 @@ internal sealed partial class RunComparisonScreen
         {
             var card = cards.Read(change.Card);
             var enchantment = SaveUtil.EnchantmentOrDeprecated(change.Enchantment).Title.GetFormattedText();
-            CardAction(card, $"{card.Title} · {enchantment}", Blue, Comparison("Enchanted with {0}", enchantment));
+            var changeRow = Row(5);
+            AppendItemText(changeRow, $"{card.Title} · {enchantment}", 20, Blue);
+            CardAction(card, changeRow, Comparison("Enchanted with {0}", enchantment));
         }
         foreach (var quest in stats.CompletedQuests.Select(SaveUtil.CardOrDeprecated))
             AddAction(OutcomeMark(true, 20, Gain), WithRoomTip(Text(quest.Title, 20, Gain),

@@ -1401,6 +1401,18 @@ internal sealed partial class RunComparisonScreen
         return label;
     }
 
+    private static Label ItemDot() => Text("·", 17, new Color("89929c"));
+
+    private static void AppendItemText(HBoxContainer row, string text, int size, Color color)
+    {
+        var pieces = text.Split('·', StringSplitOptions.TrimEntries);
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            if (i > 0) row.AddChild(ItemDot());
+            if (pieces[i].Length > 0) row.AddChild(Text(pieces[i], size, color));
+        }
+    }
+
     private static Label OutcomeMark(bool taken, int size, Color color) =>
         Text(taken ? "✓" : "×", size, color, localizeFont: false);
 

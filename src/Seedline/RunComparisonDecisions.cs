@@ -1170,7 +1170,7 @@ internal sealed partial class RunComparisonScreen
         Control item = part.Item != null
             ? Decorate(DecisionItem(part.Item, left, targets, false, trace: part.Trace, floor: floor,
                 rightTrace: rightTrace, lost: part.Removed || discarded), part, tint)
-            : part.Text == "·" ? DecisionDot() : InlineLabel(Text(part.Text, fontSize, tint));
+            : part.Text == "·" ? ItemDot() : InlineLabel(Text(part.Text, fontSize, tint));
         item.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         return item;
@@ -1196,27 +1196,16 @@ internal sealed partial class RunComparisonScreen
         return mark;
     }
 
-    private static Label DecisionDot() => Text("·", 17, new Color("89929c"));
-
     private static Control Decorate(Control item, DecisionComparison.Part part, Color color)
     {
         if (!part.Removed && part.Prefix == null && part.Suffix == null) return item;
         // Keep prices and action labels with the item but outside its title style and hover target.
         var group = Row(5);
         group.MouseFilter = Control.MouseFilterEnum.Ignore;
-        void Affix(string text)
-        {
-            var pieces = text.Split('·', StringSplitOptions.TrimEntries);
-            for (int i = 0; i < pieces.Length; i++)
-            {
-                if (i > 0) group.AddChild(DecisionDot());
-                if (pieces[i].Length > 0) group.AddChild(Text(pieces[i], 20, color));
-            }
-        }
         if (part.Removed) group.AddChild(DecisionTrash("Removed from deck"));
-        else if (part.Prefix != null) Affix(part.Prefix);
+        else if (part.Prefix != null) AppendItemText(group, part.Prefix, 20, color);
         group.AddChild(item);
-        if (part.Suffix != null) Affix(part.Suffix);
+        if (part.Suffix != null) AppendItemText(group, part.Suffix, 20, color);
         return group;
     }
 
