@@ -2601,6 +2601,7 @@ public static partial class Probe
             Move(new(20, 20));
             await Delay(.35);
         }
+        await DismissRoom("Potions tab");
         await Press("DecisionTabPotions");
         foreach (var swapped in new[] { false, true })
         {
@@ -3143,8 +3144,26 @@ public static partial class Probe
         var cardCenter = Page("Cards").GetChild<Control>(0).GetGlobalRect().GetCenter().X;
         Check(PageRows("Cards").All(r => Math.Abs(r.GetGlobalRect().GetCenter().X - cardCenter) <= 1),
             "card offers are centered in the scrollable area");
-        Check(originalLanes["Rooms"].Length == 2 && originalLanes["Potions"].SequenceEqual(originalLanes["Rooms"]),
-            "both columns align across Potions and Rooms");
+        var roomList = Page("Rooms").GetChild<HBoxContainer>(0);
+        var columnWidth = (roomList.Size.X - roomList.GetThemeConstant("separation")) / 2;
+        Check(originalLanes["Rooms"].Length == 2 && originalLanes["Rooms"].All(l => Math.Abs(l.Width - columnWidth) <= 1),
+            "Rooms keeps two equal full-width columns");
+        (float Width, float Third, float Half) CheckPotionTables()
+        {
+            var area = Page("Potions").GetChild<HBoxContainer>(0);
+            var lanes = LaneBounds("Potions");
+            var third = area.Size.X / 3;
+            var half = (area.Size.X - area.GetThemeConstant("separation")) / 2;
+            Check(lanes.Length == 2 && lanes[0].Width == lanes[1].Width &&
+                Math.Abs((lanes[0].X + lanes[1].X + lanes[1].Width) / 2 - area.GetGlobalRect().GetCenter().X) <= 1 &&
+                lanes[0].Width >= third - 1 && lanes[0].Width <= half + 1,
+                "potion tables are centered, equal and between a third and a half of the list");
+            return (lanes[0].Width, third, half);
+        }
+        CheckPotionTables();
+        IEnumerable<float> VerbWidths() => Descendants(Page("Potions")).OfType<Control>()
+            .Where(c => c.Name == "PotionVerb").Select(c => c.Size.X);
+        var verbWidth = VerbWidths().Distinct().SingleOrDefault();
         var cardsScroll = list.GetVScrollBar().Visible;
         const int rowHeight = 40;
         Check(pages.All(id => PageRows(id).Min(r => r.Size.Y) == rowHeight),
@@ -3164,7 +3183,6 @@ public static partial class Probe
             CheckTotals("Cards", 26, 14);
             CheckTotals("Potions", 23, 4);
             CheckTotals("Rooms", 36, 17);
-            var columnWidth = originalLanes["Rooms"][0].Width;
             Check(PageRows("Cards").All(r => Math.Abs(r.Size.X - columnWidth) <= 1),
                 "card offers keep the width of one Rooms column");
         }
@@ -3795,7 +3813,8 @@ public static partial class Probe
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_1_3", "dfb35c", ("Map1_0_13", "67c7d8"));
             await InspectFloor(shifted, 1, 14);
             Check(LitBand() == firstBand, "both ends light the same drop band");
-            Move(bands.GetChild<Control>(1).GetGlobalRect().GetCenter() + new Vector2(-42, 6));
+            var rightSide = bands.GetChild(1).GetChild<Control>(1).GetGlobalRect();
+            Move(new(rightSide.Position.X - 26, rightSide.GetCenter().Y + 6));
             await Screenshot("decisions-linked-drops");
             Check(LitBand() != firstBand, "following the bend lights just the second drop band");
             var nextDrop = scenario == "decisions" ? "Map0_1_12" : "Map0_1_11";
@@ -4409,6 +4428,7 @@ public static partial class Probe
         await SwitchTo("Rooms");
         Check(pages.All(id => LaneBounds(id).SequenceEqual(originalLanes[id])),
             "filtering keeps each tab's column positions and widths even when the scrollbar disappears");
+        Check(VerbWidths().All(w => w == verbWidth), "filtering keeps potion icons aligned after the action labels");
         CheckDecisionLayout(Rows());
         await CheckRewardSections(true);
         await SwitchTo("Cards");
@@ -4457,9 +4477,29 @@ public static partial class Probe
         Filter();
         await Delay(.3);
         await SwitchTo("Potions");
+        if (scenario == "decisions")
+        {
+            captureViewport.Size2DOverride = new(original.X + 1000, original.Y);
+            await Delay(.3);
+            var wide = CheckPotionTables();
+            Check(Math.Abs(wide.Width - wide.Third) <= 1, "each potion table takes a third when all actions fit");
+            captureViewport.Size2DOverride = new(1440, 1260);
+            await Screenshot("decisions-potions-narrow");
+            var narrow = CheckPotionTables();
+            Check(Math.Abs(narrow.Width - narrow.Half) <= 1, "tight potion tables reclaim the side margins");
+            var strips = list.FindChild("DropShift", true, false)!.GetChildren().OfType<HBoxContainer>().ToArray();
+            var bendStart = strips[0].GetChild<Control>(1).GlobalPosition.X - 52;
+            var exchange = strips.Single(s => Values(s)[0] == "38");
+            var exchanged = Descendants(exchange.GetChild(0)).OfType<TextureRect>().Where(ItemIcon).ToArray();
+            Check(exchanged.Length == 2 && exchanged.All(icon => icon.GetGlobalRect().End.X <= bendStart + 1),
+                "the pickup and discarded potion stay clear of the bend when the exchange wraps");
+            captureViewport.Size2DOverride = original;
+            await Delay(.3);
+        }
         Click(At("SwapRuns").GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         await Screenshot("decisions-swapped");
+        CheckPotionTables();
         CheckTabArc(Tab("Potions"), true);
         CheckDecisionLayout(PageRows("Potions"));
         CheckExtraColors();
@@ -4471,6 +4511,7 @@ public static partial class Probe
             var duplicate = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "35");
             var pickup = Descendants(duplicate).OfType<TextureRect>().Single(ItemIcon);
             var replacement = PageRows("Potions").Single(r => Values(r) is ["36", "37", ..]);
+            Check(replacement.Size.Y == rowHeight, "the longest exchange fits on one line at normal width");
             var discarded = Descendants(replacement).OfType<TextureRect>().Single(t => ItemIcon(t) && t.Texture == pickup.Texture);
             await HoverItem(pickup, discarded);
             Check(HasTrace(35, 36, "Discarded"), "the extra Duplication Potion traces floor 35 to its shop discard on 36");

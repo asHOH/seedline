@@ -1005,7 +1005,7 @@ internal sealed partial class RunComparisonScreen
         roomOwner = null;
     }
 
-    private void QueueRoomDetails(Control owner, Visit[] visits, bool besideOwner = false, Func<Rect2>? listBounds = null)
+    private void QueueRoomDetails(Control owner, Visit[] visits, bool besideOwner = false, Func<float, Rect2>? listBounds = null)
     {
         if (roomOwner == owner || pins[0] != null && pins[1] != null) return;
         ClearRoomDetails();
@@ -1015,7 +1015,7 @@ internal sealed partial class RunComparisonScreen
         hoverDelay.Start();
     }
 
-    private void ShowRoomDetails(Control owner, Visit[] visits, bool besideOwner, Func<Rect2>? listBounds)
+    private void ShowRoomDetails(Control owner, Visit[] visits, bool besideOwner, Func<float, Rect2>? listBounds)
     {
         NHoverTipSet.Clear();
         autoPair = false;
@@ -1025,7 +1025,7 @@ internal sealed partial class RunComparisonScreen
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         var height = root.GetViewportRect().Size.Y;
-        Rect2 Bounds() => listBounds?.Invoke() ?? owner.GetGlobalRect();
+        Rect2 Bounds() => listBounds?.Invoke(tip.Size.X) ?? owner.GetGlobalRect();
         var bounds = Bounds();
         var fromList = listBounds != null;
         var above = fromList && bounds.Position.Y > height - bounds.End.Y;

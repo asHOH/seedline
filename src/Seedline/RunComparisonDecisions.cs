@@ -439,10 +439,66 @@ internal sealed partial class RunComparisonScreen
         return Math.Min(Mathf.Ceil(width) + 2, 156);
     }
 
+    private const int DecisionColumnGap = 32;
+    private const int VisitSlot = FloorNumberWidth + 8 + RoomSize + 8;
+    private const int DropBend = 52;
+
+    internal sealed class PotionTables
+    {
+        internal readonly List<(Control Row, Control Side, int Offset)> LeftSides = [];
+        internal readonly List<(Control Verb, HFlowContainer? Flow, bool Left, bool Shared, bool Shift)> Actions = [];
+
+        internal void Arrange(Control root, ScrollContainer scroll, HBoxContainer content)
+        {
+            var verbWidth = Actions.Select(a => a.Verb.GetCombinedMinimumSize().X).DefaultIfEmpty().Max();
+            float leftWidth = 0, rightWidth = 0, sharedWidth = 0;
+            foreach (var (verb, flow, left, shared, shift) in Actions)
+            {
+                verb.CustomMinimumSize = new(verbWidth, DecisionItemSize);
+                if (flow == null) continue;
+                // The flow minimum fits only its widest item. Prefer room for the whole exchange.
+                var items = flow.GetChildren().OfType<Control>().ToArray();
+                var width = verbWidth + 4 + items.Sum(item => item.GetCombinedMinimumSize().X) +
+                    flow.GetThemeConstant("h_separation") * (items.Length - 1);
+                // A shifted check needs room for the bend and the second visit before the right action.
+                if (shared) sharedWidth = Math.Max(sharedWidth, width);
+                else if (left) leftWidth = Math.Max(leftWidth, width + (shift ? DropBend + VisitSlot - 8 : 0));
+                else rightWidth = Math.Max(rightWidth, width);
+            }
+            var minimumLeft = LeftSides.Select(s => s.Side.GetCombinedMinimumSize().X - s.Offset).DefaultIfEmpty().Max();
+            leftWidth = Math.Max(leftWidth, minimumLeft);
+            // Filtered rows contribute to the measurements but leave the tree before the next resize.
+            Actions.Clear();
+            LeftSides.RemoveAll(s => s.Row.IsQueuedForDeletion());
+            var lanes = content.GetChildren().OfType<VBoxContainer>().ToArray();
+            content.Alignment = BoxContainer.AlignmentMode.Center;
+            foreach (var lane in lanes) lane.SizeFlagsHorizontal = Control.SizeFlags.Fill;
+            var minimum = lanes.Max(lane => lane.GetCombinedMinimumSize().X);
+            const int fixedWidth = 2 * VisitSlot + 8 + 32 + 8; // visits and verdict
+            var preferred = fixedWidth + Math.Max(sharedWidth, leftWidth + 8 + rightWidth);
+            void Fit()
+            {
+                var available = root.Size.X - 2 * PageSideMargin - scroll.GetVScrollBar().GetCombinedMinimumSize().X;
+                var half = (available - DecisionColumnGap) / 2;
+                var width = Mathf.Floor(Math.Max(minimum, Math.Min(half, Math.Max(available / 3, preferred))));
+                foreach (var lane in lanes) lane.CustomMinimumSize = new(width, 0);
+                var space = width - fixedWidth - 8;
+                var first = Math.Max(minimumLeft, Mathf.Floor(space / 2));
+                if (space >= leftWidth + rightWidth) first = Math.Clamp(first, leftWidth, space - rightWidth);
+                foreach (var (_, side, offset) in LeftSides)
+                    side.CustomMinimumSize = new(first + offset, 0);
+            }
+            Fit();
+            root.Resized += Fit;
+            content.TreeExiting += () => root.Resized -= Fit;
+        }
+    }
+
     private Control DecisionRows(DecisionPage page, ILookup<Section, DecisionComparison.Line> sections, SavedRun a, SavedRun b)
     {
         var singleColumn = page.Columns.Length == 1;
-        var content = Row(singleColumn ? 16 : 32);
+        var content = Row(singleColumn ? DecisionColumnGap / 2 : DecisionColumnGap);
+        var potions = page.Columns[0].Contains(Section.PotionUse) ? new PotionTables() : null;
         content.Name = "DecisionRows";
         content.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         var leftFloors = a.Room.MapPointHistory.SelectMany(act => act).ToArray();
@@ -467,8 +523,9 @@ internal sealed partial class RunComparisonScreen
                 }).DefaultIfEmpty().Max();
                 var subjectWidth = section == Section.Events ? EventNameWidth(sections[section]) : 0;
                 var lines = section == Section.Shops ? DecisionComparison.ShopRows(sections[section]) : sections[section];
-                // Measure even hidden steps of a repeating event so filtering cannot move its second choice.
-                var measured = lines.Where(line => !differencesOnly || line.Difference != Difference.Match || line.RepeatingEvent != null);
+                // Hidden potion actions and repeating event steps still set column widths.
+                var measured = lines.Where(line => !differencesOnly || line.Difference != Difference.Match ||
+                    potions != null || line.RepeatingEvent != null);
                 foreach (var line in section == Section.Events ? DecisionComparison.EventRows(measured) : measured)
                 {
                     var target = new DecisionTargets(a, b, line)
@@ -477,7 +534,7 @@ internal sealed partial class RunComparisonScreen
                         SourceSlots = sourceSlots,
                         SubjectWidth = subjectWidth
                     };
-                    var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target);
+                    var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target, potions);
                     if (line.RepeatingEvent is { } key && target.FirstChoiceSlot is { } slot)
                         choiceSlots.Add((key, slot));
                     if (differencesOnly && line.Difference == Difference.Match)
@@ -513,6 +570,7 @@ internal sealed partial class RunComparisonScreen
             content.AddSpacer(true).SizeFlagsStretchRatio = .5f;
             content.AddSpacer(false).SizeFlagsStretchRatio = .5f;
         }
+        if (potions != null) content.Ready += () => potions.Arrange(root, page.Scroll, content);
         // The localized font metrics are available only after entering the tree.
         if (choiceSlots.Count > 0) content.Ready += () =>
         {
@@ -579,7 +637,7 @@ internal sealed partial class RunComparisonScreen
             if (owner != null && active != null) ShowDecisionTip(active, owner, item);
         }
         Control? floorOwner = null;
-        Rect2 PreviewBounds(Control owner)
+        Rect2 PreviewBounds(Control owner, float previewWidth, bool beforeBend)
         {
             // A shared reroll marker belongs to both rows. Inside a curved group
             // the visit already spans its own strip, not the other drop checks.
@@ -591,7 +649,9 @@ internal sealed partial class RunComparisonScreen
             var clip = page.Scroll.GetGlobalRect();
             var top = Math.Max(bounds.Position.Y, clip.Position.Y);
             var bottom = Math.Min(bounds.End.Y, clip.End.Y);
-            return new(anchor.Position.X, top, anchor.Size.X, bottom - top);
+            // Open away from the bend so the other end of the same drop stays reachable.
+            var x = beforeBend ? anchor.End.X - previewWidth : anchor.Position.X;
+            return new(x, top, anchor.Size.X, bottom - top);
         }
         void Locate()
         {
@@ -610,7 +670,8 @@ internal sealed partial class RunComparisonScreen
                     var visits = active!.Targets.Floors.Where(f => f.Owner == floorOwner)
                         .Select(f => maps.Find(m => m.Side == f.Side && m.Floor == f.Floor)?.Visit)
                         .OfType<Visit>().ToArray();
-                    if (visits.Length > 0) QueueRoomDetails(floorOwner, visits, listBounds: () => PreviewBounds(floor.Owner));
+                    var beforeBend = active.Line.Shift != null && floor.Side == 0;
+                    if (visits.Length > 0) QueueRoomDetails(floorOwner, visits, listBounds: width => PreviewBounds(floor.Owner, width, beforeBend));
                 }
             }
             if (tip != null && roomOwner != null) ClearRoomDetails();
@@ -726,7 +787,7 @@ internal sealed partial class RunComparisonScreen
     private static Color DecisionStripe(int index) => index % 2 == 0 ? new Color("152130") : new Color("101a27");
 
     internal static PanelContainer DecisionRow(DecisionComparison.Line line, int index,
-        MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors, DecisionTargets? targets = null)
+        MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors, DecisionTargets? targets = null, PotionTables? potions = null)
     {
         var row = new PanelContainer
         {
@@ -755,6 +816,11 @@ internal sealed partial class RunComparisonScreen
             side.MouseFilter = Control.MouseFilterEnum.Ignore;
             side.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             pair.AddChild(side);
+            if (left && !shared && potions != null)
+            {
+                side.SizeFlagsHorizontal = Control.SizeFlags.Fill;
+                potions.LeftSides.Add((row, side, line.Shift != null ? VisitSlot : 0));
+            }
             if (floor == null && line.Shift != null) return;
             if (line.Shift != null)
             {
@@ -787,6 +853,12 @@ internal sealed partial class RunComparisonScreen
             text.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             text.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             side.AddChild(text);
+            if (left && line.Shift != null)
+                side.AddChild(new Control
+                {
+                    CustomMinimumSize = new(DropBend - 2 * 8, 0),
+                    MouseFilter = Control.MouseFilterEnum.Ignore
+                });
             Label Item(string label)
             {
                 var missedDrop = line.Section == Section.PotionRewards && label == Comparison("No drop");
@@ -803,7 +875,6 @@ internal sealed partial class RunComparisonScreen
             }
             if (detail.Potions != null)
             {
-                var verbWidth = LocManager.Instance.Language is "zhs" or "zht" ? 36 : 88;
                 for (int i = 0; i < detail.Potions.Length; i++)
                 {
                     var action = detail.Potions[i];
@@ -828,12 +899,13 @@ internal sealed partial class RunComparisonScreen
                     }
                     verb.Name = "PotionVerb";
                     verb.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
-                    verb.CustomMinimumSize = new(verbWidth, DecisionItemSize);
+                    verb.CustomMinimumSize = new(0, DecisionItemSize);
                     actionRow.AddChild(verb);
+                    HFlowContainer? flow = null;
                     if (action.Parts == null) actionRow.AddChild(Item(action.Text));
                     else
                     {
-                        var flow = Inline(action.Parts, other?.Parts, discarded);
+                        flow = Inline(action.Parts, other?.Parts, discarded);
                         if (action.Replaced != null)
                         {
                             AppendParts(flow, action.Replaced, left, targets, tint, floor, other?.Replaced,
@@ -847,6 +919,7 @@ internal sealed partial class RunComparisonScreen
                         }
                         actionRow.AddChild(flow);
                     }
+                    potions?.Actions.Add((verb, flow, left, shared, line.Shift != null));
                     text.AddChild(actionRow);
                 }
                 return;
@@ -911,13 +984,13 @@ internal sealed partial class RunComparisonScreen
         Vector2[] Edge(float left, float right)
         {
             // Leave the left action and its early-drop label clear of the bend.
-            var bend = block.Size.X / 2 - 16;
+            var bend = block.GetChild(0).GetChild<Control>(0).GetCombinedMinimumSize().X + 8;
             var edge = new Vector2[19];
             edge[0] = new(0, left);
             for (int i = 0; i <= 16; i++)
             {
                 var t = i / 16f;
-                edge[i + 1] = new(bend - 52 * (1 - t), Mathf.Lerp(left, right, t * t * (3 - 2 * t)));
+                edge[i + 1] = new(bend - DropBend * (1 - t), Mathf.Lerp(left, right, t * t * (3 - 2 * t)));
             }
             edge[^1] = new(row.Size.X, right);
             return edge;
