@@ -2432,6 +2432,7 @@ public static partial class Probe
         if (scenario == "transform-ordinals")
         {
             await Screenshot("decisions-empty");
+            CheckHeartPlacement(screen);
             var back = At("CloseComparison").GetGlobalRect();
             Check(Math.Abs(back.GetCenter().Y - screen.Size.Y * .24f) <= 2 && back.End.Y <= At("DecisionTabCards").GlobalPosition.Y,
                 "Back keeps its usual height and clears the tabs on a one-act route");
@@ -4188,6 +4189,7 @@ public static partial class Probe
         captureViewport.Size2DOverride = new(original.X + 400, original.Y);
         await Delay(.4);
         Check(screen.Size.X > original.X && list.GetChild<Control>(0).Size.X > original.X, "list fits after changing aspect ratio");
+        CheckHeartPlacement(screen);
         captureViewport.Size2DOverride = original;
         await Delay(.4);
         Filter();
@@ -4362,6 +4364,17 @@ public static partial class Probe
         sample.QueueFree();
     }
 
+    private static void CheckHeartPlacement(Control screen)
+    {
+        Rect2 Bounds(string name) => ((Control)screen.FindChild(name, true, false)!).GetGlobalRect();
+        var heart = Bounds("HpTrend");
+        var act = Bounds("RouteAct0");
+        var routes = Bounds("FrozenRoutes");
+        Check(Math.Abs(heart.End.X - routes.End.X) <= 1 && Math.Abs(heart.GetCenter().Y - act.GetCenter().Y) < 1 &&
+            heart.Position.X >= act.End.X + 11 && screen.GetGlobalRect().Encloses(heart),
+            $"heart {heart} stays at the right edge of {routes}, level with and clear of Act 1 {act}");
+    }
+
     private static async Task CheckHpTrend(Control screen, RunPicker[] picks)
     {
         await WaitForComparison(screen);
@@ -4379,9 +4392,8 @@ public static partial class Probe
         }
         var firstAct = At("RouteAct0");
         var lastRoom = At("Map0_0_16").GetGlobalRect();
-        Check(icon.GetParent() == firstAct && icon.GlobalPosition.X > lastRoom.End.X &&
-            Math.Abs(icon.GetGlobalRect().GetCenter().Y - firstAct.GetGlobalRect().GetCenter().Y) < 1 &&
-            icon.GetGlobalRect().End.X <= screen.GetGlobalRect().End.X, "heart floats beside Act 1 inside the viewport");
+        CheckHeartPlacement(screen);
+        Check(icon.GlobalPosition.X > lastRoom.End.X, "the final room stays clear of the heart");
         var scroll = (ScrollContainer)At("ComparisonScroll");
         var original = scroll.GetGlobalRect();
         var boss = At("SharedMap_2_14");
@@ -4508,6 +4520,7 @@ public static partial class Probe
         picks.Single(p => p.Name == "RightRun").Choose(-1);
         await WaitForComparison(screen);
         await Screenshot("hp-trend-route-single");
+        CheckHeartPlacement(screen);
         var finalInventory = SoloInventoryBounds(screen);
         Move(At("HpTrend").GetGlobalRect().GetCenter());
         await Screenshot("hp-trend-chart-single");
@@ -4618,11 +4631,14 @@ public static partial class Probe
             "leaving the heart preserves the same scroll position");
         scroll.ScrollVertical = 0;
 
+        var soloLastRoom = At("Map0_0_16");
+        var originalRoom = soloLastRoom.GetGlobalRect();
         // Reproduce the centered single-act layout without changing the saved history.
         var laterActs = new[] { At("RouteAct1").GetParent<Control>(), At("RouteAct2").GetParent<Control>() };
         foreach (var row in laterActs) row.Hide();
         await Delay(.3);
         var shortHeart = At("HpTrend").GetGlobalRect();
+        CheckHeartPlacement(screen);
         var shortInventory = SoloInventoryBounds(screen);
         Move(shortHeart.GetCenter());
         await Delay(.4);
@@ -4630,8 +4646,20 @@ public static partial class Probe
             At("HpTrend").GetGlobalRect() == shortHeart, "a single act keeps the heart and inventory in place during hover");
         Move(new(20, 20));
         await Delay(.3);
-        Check(!Shown("HpChart0") && At("HpTrend").GetGlobalRect() == shortHeart, "the centered heart returns after hover");
+        Check(!Shown("HpChart0") && At("HpTrend").GetGlobalRect() == shortHeart, "the heart stays in place after hover");
         foreach (var row in laterActs) row.Show();
+
+        var originalSize = captureViewport!.Size2DOverride;
+        captureViewport.Size2DOverride = new(1440, 1260);
+        await Screenshot("hp-trend-narrow");
+        CheckHeartPlacement(screen);
+        Check(soloLastRoom.GetGlobalRect().End.X < At("HpTrend").GlobalPosition.X &&
+            At("CloseComparison").GetGlobalRect().End.X < At("ActTitle1").GlobalPosition.X,
+            "narrowing the window keeps the final room clear of the heart and the act title clear of Back");
+        captureViewport.Size2DOverride = originalSize;
+        await Delay(.3);
+        Check(At("HpTrend").GetGlobalRect() == soloHeart && soloLastRoom.GetGlobalRect() == originalRoom,
+            "the heart and final room return to their original positions after resizing");
     }
 
     private static async Task DoubleBoss(Control screen, string[] files)

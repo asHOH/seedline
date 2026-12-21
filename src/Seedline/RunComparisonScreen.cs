@@ -144,6 +144,7 @@ internal sealed partial class RunComparisonScreen
     private readonly Catalog catalog;
     private List<SavedRun> runs => catalog.Runs;
     private const int SingleRun = -1;
+    private const int PageSideMargin = 40;
     private static string SingleRunLabel => Comparison("Single run");
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
     private readonly Godot.Button swap = Button("", "SwapRuns");
@@ -162,6 +163,7 @@ internal sealed partial class RunComparisonScreen
         HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
     };
     private readonly VBoxContainer routes = Column(8);
+    private readonly NBackButton close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
     private readonly HBoxContainer shared = Row(16);
     private readonly RunPicker left = new() { Name = "LeftRun", KeepRows = true };
     private readonly RunPicker right = new() { Name = "RightRun" };
@@ -216,7 +218,7 @@ internal sealed partial class RunComparisonScreen
                 other.EmitSignal(Godot.Button.SignalName.Pressed);
         };
         margin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        foreach (var edge in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + edge, edge is "top" or "bottom" ? 18 : 40);
+        foreach (var edge in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + edge, edge is "top" or "bottom" ? 18 : PageSideMargin);
         var page = Column(8);
         margin.AddChild(page);
         var heading = Row(20);
@@ -264,7 +266,6 @@ internal sealed partial class RunComparisonScreen
         scroll.GetVScrollBar().ValueChanged += _ => autoPair = false;
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
-        var close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
         close.Name = "CloseComparison";
         close.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft, Control.LayoutPresetMode.KeepSize);
         root.AddChild(close);
@@ -530,7 +531,6 @@ internal sealed partial class RunComparisonScreen
         var matches = new[] { RunComparisonData.HoverMatches(a.Json, rewardMatches, a.Records),
             b == null ? null : RunComparisonData.HoverMatches(b.Json, rewardMatches, b.Records) };
         yield return null;
-        routes.CustomMinimumSize = new(Math.Min(root.GetViewportRect().Size.X - 80, 182 + 54 + 68 * Math.Max(0, slots - 1)), 0);
         var peakHp = Math.Max(1, Math.Max(PeakHp(a.Room), b == null ? 0 : PeakHp(b.Room)));
         for (var act = 0; act < routeColumns.Length; act++)
         {
@@ -758,7 +758,27 @@ internal sealed partial class RunComparisonScreen
         canvas.SetMeta("single_row", singleRow);
         var edges = new Node2D();
         canvas.AddChild(edges);
-        var heart = act == 0 && columns.Length > 0 ? ConfigureHpTrend(canvas) : null;
+        if (act == 0)
+        {
+            var heart = columns.Length > 0 ? ConfigureHpTrend(canvas) : null;
+            var preferredWidth = 182 + 54 + 68 * Math.Max(0, slots - 1);
+            void FitRoutes()
+            {
+                // Keep all acts centered and clear of both Back and the HP preview.
+                var inset = Math.Max(close.GetRect().End.X, PageSideMargin + (heart?.Size.X ?? 0)) + 12;
+                var width = Math.Min(preferredWidth, root.Size.X - 2 * inset);
+                routes.CustomMinimumSize = new(width, 0);
+                if (heart != null)
+                {
+                    var gutter = (root.Size.X - width) / 2 - PageSideMargin;
+                    heart.Position = new(canvas.Size.X + gutter - heart.Size.X, (layout.Height - heart.Size.Y) / 2);
+                }
+            }
+            root.Resized += FitRoutes;
+            canvas.Resized += FitRoutes;
+            canvas.TreeExiting += () => root.Resized -= FitRoutes;
+            FitRoutes();
+        }
         var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node, bool WideHover)>();
         void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
         {
@@ -879,14 +899,6 @@ internal sealed partial class RunComparisonScreen
             if (!GodotObject.IsInstanceValid(canvas) || !canvas.IsInsideTree()) return;
             var gap = Math.Min(68, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
             var middleY = layout.Height / 2f;
-            if (heart != null)
-            {
-                var end = 54 + (columns.Length - 1) * gap;
-                var space = (root.Size.X - routes.CustomMinimumSize.X) / 2 + canvas.Size.X - end;
-                var scale = Math.Min(1, (space - 4) / heart.Size.X);
-                heart.Scale = Vector2.One * scale;
-                heart.Position = new(end + Math.Min(44, space - heart.Size.X * scale - 2), middleY - heart.Size.Y * scale / 2);
-            }
             if (arrangedGap == gap) return;
             arrangedGap = gap;
             ClearChildren(edges);
@@ -940,11 +952,6 @@ internal sealed partial class RunComparisonScreen
             }
         }
         canvas.Resized += Arrange;
-        if (heart != null)
-        {
-            root.Resized += Arrange;
-            canvas.TreeExiting += () => root.Resized -= Arrange;
-        }
         Callable.From(Arrange).CallDeferred();
     }
 

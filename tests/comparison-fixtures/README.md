@@ -57,7 +57,7 @@ The [fixture selector](../../scripts/comparison-fixtures.ps1) maps scenarios to 
 
 ## Scenarios
 
-For the HP chart, hover the heart beside Act 1 in `hp-trend`. In `reward-inspection`, hover the original and rerolled cards on floor 19.
+For the HP chart, hover the heart at the upper right of the route area in `hp-trend`. In `reward-inspection`, hover the original and rerolled cards on floor 19.
 
 In `decisions`, click the cards below the route. Hover the card offer on floors 35 and 27 to highlight fights in different acts. Switch to the flask or chest and try **Differences only**. Choose the character to restore the inventory and check that the funnel is disabled. Use `decisions-branch` for the [Act 1 split](../inspection-histories/branch/) and `decisions-long` for Natural Drift. Check empty tabs in `transform-ordinals`, different end floors in `potion-grants` and incomplete history in `build-warning`.
 

@@ -137,7 +137,7 @@ An unmatched visit can show its rewards and card changes, including upgrades, do
 
 ## Route correspondence
 
-- Hover the heart beside Act 1 to trace HP through each act. Numbers show exit HP for the first room of each act and whenever HP changes. Move away to restore the route.
+- Hover the heart at the upper right of the route area to trace HP through each act. Numbers show exit HP for the first room of each act and whenever HP changes. Move away to restore the route.
   - Within a chart, room icons stay the same size across acts, and equal HP changes span the same vertical distance.
   - Each color scale is fixed from 0 to 20 HP, regardless of max HP. Above 20 HP, the line and numbers show how close each run is to its max HP in that room.
   - In single-run inspection, the chart replaces the route without moving the relics or deck. Each act shows its recorded HP range. Room icons keep their original colors. The line and numbers fade from red at zero to orange at 20 HP, then through amber and yellow-green to green at full HP.
