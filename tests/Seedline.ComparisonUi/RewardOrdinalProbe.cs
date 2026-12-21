@@ -271,6 +271,9 @@ public static partial class Probe
             Check(bonesIcons.Length == 3 && bonesIcons.Count(c => c.AccessibilityName == scroll) == 2 &&
                 bonesIcons.All(neow.IsAncestorOf),
                 "Neow shows the mandatory Bones gains beside the choice, including the scroll also offered directly");
+            var cards = Descendants(neow).OfType<Label>().Where(l => l.Name == "DecisionCardName").Select(l => l.Text);
+            Check(cards.SequenceEqual(new[] { "CARD.FEED", "CARD.NEOWS_FURY", "CARD.DOUBT", "CARD.FEED" }
+                .Select(RunComparisonScreen.DecisionName)), "Neow shows Feed from both scrolls and the other Bones card grants");
             var row = EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.RANWID_THE_ELDER")).Single();
             page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
             await Screenshot("ranwid-decisions");

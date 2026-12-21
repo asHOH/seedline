@@ -116,10 +116,12 @@ internal sealed partial class DecisionComparison
             // Even a locked-out alternative can leave a real card picker.
             var eventChoice = visit.Rooms.Count == 1 && events is [.., { Unknown: false, Picks: [var pick, ..] } last] &&
                 (events.Length == 1 || visit.Source == "EVENT.DOLL_ROOM" ||
+                    pick.Id.StartsWith("TINKER_TIME.pages.CHOOSE_RIDER.options.", StringComparison.Ordinal) ||
                     pick.Id is "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME"
                     or "TRIAL.pages.MERCHANT.options.INNOCENT" or "TRIAL.pages.NONDESCRIPT.options.INNOCENT") &&
                 (!last.Forced || PromptCardChange(pick.Id).Chosen) ? last : null;
             var ancientRelic = eventChoice is { Section: Section.Ancients, Picks: [var relic] } ? relic.Id : null;
+            var choiceSource = ancientRelic ?? visit.Source;
             var option = ancientRelic ?? eventChoice?.Picks[0].Id;
             var effect = PromptCardChange(option);
             var relicGrants = new List<(int Room, string Source, Value Relic)>();
@@ -131,7 +133,8 @@ internal sealed partial class DecisionComparison
                 if (kind is not ("reward" or "grant" or "transform") ||
                     offer["items"] is not JsonArray { Count: > 0 } items || RunComparisonOffer.IsReturnedCard(offer)) continue;
                 // Ancient pickup effects record the chosen relic as their source, not the room.
-                var tiedToChoice = eventChoice != null && ((string?)offer["source"] == (ancientRelic ?? visit.Source) ||
+                var tiedToChoice = eventChoice != null && ((string?)offer["source"] == choiceSource ||
+                    kind == "grant" && (string?)items[0]!["type"] == "card" && GrantedByChoiceRelic(offer) ||
                     kind == "transform" && (string?)offer["source"] == "CardCmd.Transform" &&
                     visit.Source == "EVENT.WOOD_CARVINGS" && effect.Operation == "transform" &&
                     RewardAddress.Parse((string?)items[0]!["entry"], draw: false) is
@@ -169,22 +172,27 @@ internal sealed partial class DecisionComparison
                         continue;
                     }
                     var section = (string?)item["type"] == "potion" ? Section.PotionRewards : Section.Rewards;
-                    if (section == Section.Rewards && links.Item(item.AsObject()) == null)
+                    var paired = links.Item(item.AsObject());
+                    if (section == Section.Rewards && paired == null)
                     {
                         if (kind == "transform") results.Add(Transformation(item));
-                        else results.Add(result);
+                        else results.Add(kind == "grant" ? result with { Grant = CardGrant.Direct } : result);
                         continue;
                     }
+                    // A changed draw already shows both cards under Other rewards.
+                    if (section == Section.Rewards && kind == "grant" && tiedToChoice && paired != null &&
+                        result.Matches(Item(paired.Other.Item["value"]!)))
+                        outcomes.Add(result with { Grant = CardGrant.SharedDraw });
                     // The runs can reach the same floor count with different numbers of fights.
                     // A draw without a partner still has a recorded pickup or refusal.
-                    if (section == Section.PotionRewards && !ambiguous && links.Item(item.AsObject()) == null)
+                    if (section == Section.PotionRewards && !ambiguous && paired == null)
                     {
                         yield return kind == "reward" ? PotionReward(offer, key) :
                             new(section, key, floor, [], Results: [result], Subject: "Gained", Room: (int)offer["at"]![2]!);
                         continue;
                     }
                     // A shared identity can be a choice on one side and an automatic grant on the other.
-                    if (section == Section.PotionRewards && links.Item(item.AsObject()) is { Other: var other } &&
+                    if (section == Section.PotionRewards && paired is { Other: var other } &&
                         (string?)other.Item["value"]!["id"] == result.Id &&
                         (kind == "reward" || (string?)other.Offer.Record["kind"] == "reward"))
                     {
@@ -231,6 +239,7 @@ internal sealed partial class DecisionComparison
                         switch ((string?)items[i]!["type"])
                         {
                             case "potion": potionGrants.Add(value); break;
+                            case "card" when tiedToChoice: outcomes.Add(value with { Grant = CardGrant.Direct }); break;
                             case "relic" when !tiedToChoice:
                                 relicGrants.Add(((int)offer["at"]![2]!, RelicSource(offer)!, value));
                                 break;
@@ -312,6 +321,18 @@ internal sealed partial class DecisionComparison
             if (pickups.Length > 0)
                 yield return new(Section.Relics, "room relics/" + source, floor, pickups, Unknown: true);
             yield return new(Section.Rewards, "effects/" + source, floor, [], Results: gains.ToArray());
+
+            // A relic received from the choice can grant a card under its own source ID.
+            // Rewards may be offered together and taken in a different order.
+            bool GrantedByChoiceRelic(JsonObject grant)
+            {
+                if ((string?)grant["source"] is not { } sourceId || !sourceId.StartsWith("RELIC.", StringComparison.Ordinal) ||
+                    RunComparisonOffer.ForItem(grant, 0).AcquisitionOrder is not int order) return false;
+                return visit.Offers.Any(o => (string?)o["source"] == choiceSource && (string?)o["kind"] is "reward" or "grant" &&
+                    RunComparisonOffer.AcquiredItems(o).Any(a => a.Order < order &&
+                        (string?)o["items"]![a.Position]!["type"] == "relic" &&
+                        (string?)o["items"]![a.Position]!["value"]!["id"] == sourceId));
+            }
 
             Observation PotionReward(JsonObject offer, string key)
             {

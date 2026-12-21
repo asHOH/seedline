@@ -40,7 +40,7 @@ Use the final resolution of each offer. A closed, untaken offer is unclaimed. An
 
 Show each comparison once, ordered within its section by the earlier floor. Keep pairs across acts and different run lengths. Suppress unpaired opportunities beyond the other run’s end. Report incomplete recording once across the decision tabs. Distinguish an empty tab from a filter hiding every row.
 
-Include matching decisions, relic gains, uses and discards. Omit empty activity, forced steps without a meaningful difference and other matching automatic results. Individual combat plays, minigame clicks and detailed potion effects fall outside this view.
+Include matching decisions, relic gains, card grants tied to a choice, uses and discards. Omit empty activity, forced steps without a meaningful difference and other matching automatic results. Individual combat plays, minigame clicks and detailed potion effects fall outside this view.
 
 ### Cards
 
@@ -74,6 +74,8 @@ Keep independent follow-up menus separate. Compare each repeated prompt before f
 Compare both sides of exchanges, including Relic Trader, The Future of Potions and Wongos. A shared side can give partial agreement. A blind purchase can agree despite different results. Separate Fake Merchant purchases from combat loot and combat rewards from the event fork.
 
 Attach confirmed targets and outcomes to their prompt without repeating the selected relic. Compare the original selected cards separately from their transformation mappings. When a replacement pairs by draw elsewhere, keep the target with the action. Leave ambiguous changes separate. Coverage of special options and delayed effects is [incomplete](../PLAN.md#next).
+
+Show automatic card grants with the choice, including cards from a relic the choice awarded before the grant. Compare shared draws independently. Keep a matching card visible with its source and show a changed draw once under Other rewards.
 
 When relic draw records are missing, attach a full payout only with complete history, one room and one resolved prompt. Compare these relics only when both prompts show them. Never infer individual draws.
 

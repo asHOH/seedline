@@ -143,15 +143,15 @@ public class DecisionComparisonTests
         var rows = Compare(bones, scroll);
         var neow = Neow(rows);
         Assert.Equal(Difference.Choice, neow.Difference);
-        Assert.Equal(["RELIC.NEOWS_TORMENT", "RELIC.ARCANE_SCROLL", "CARD.DOUBT"],
+        Assert.Equal(["RELIC.NEOWS_TORMENT", "RELIC.ARCANE_SCROLL", "CARD.FEED", "CARD.NEOWS_FURY", "CARD.DOUBT"],
             neow.LeftDetail.Outcomes!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!));
-        Assert.Null(neow.RightDetail.Outcomes);
-        Assert.DoesNotContain(rows, r => r.Section == Section.Relics && (r.LeftFloor == 1 || r.RightFloor == 1));
+        Assert.Equal("CARD.FEED", Assert.Single(neow.RightDetail.Outcomes!).Text);
+        Assert.DoesNotContain(rows, r => IsReward(r.Section) && (r.LeftFloor == 1 || r.RightFloor == 1));
 
         var same = Neow(Compare(bones, bones.DeepClone().AsObject()));
         Assert.Equal(Difference.Match, same.Difference);
         Assert.True(SharedActivity(same));
-        Assert.Equal(2, same.LeftDetail.Outcomes!.Count(p => p.Item != null));
+        Assert.Equal(neow.LeftDetail.Outcomes!.Select(p => p.Text), same.LeftDetail.Outcomes!.Select(p => p.Text));
 
         var interrupted = bones.DeepClone().AsObject();
         var reward = interrupted["seedline_comparison"]!["offers"]![1]!;
@@ -163,7 +163,69 @@ public class DecisionComparisonTests
         Assert.Contains(partial, r => r.Section == Section.Relics && r.LeftFloor == 1 && r.Difference == Difference.Unknown &&
             r.LeftDetail.Status == "unresolved" && r.Left.Contains("RELIC.NEOWS_TORMENT"));
         Assert.DoesNotContain(Neow(partial).LeftDetail.Outcomes!,
-            p => (string?)p.Item?["id"] == "RELIC.NEOWS_TORMENT");
+            p => (string?)p.Item?["id"] is "RELIC.NEOWS_TORMENT" or "CARD.NEOWS_FURY");
+        Assert.Contains(partial, r => r.Section == Section.Rewards && r.LeftFloor == 1 && r.Left == "CARD.NEOWS_FURY");
+    }
+
+    [Fact]
+    public void ARelicMustBeTakenBeforeItCanExplainACardGrant()
+    {
+        var runs = Runs("ordinals");
+        var bones = runs[1];
+        var offers = bones["seedline_comparison"]!["offers"]!;
+        var torment = offers[1]!["actions"]![0]!;
+        var fury = offers[4]!["actions"]![0]!;
+        (torment["order"], fury["order"]) = ((int)fury["order"]!, (int)torment["order"]!);
+
+        var rows = Compare(bones, runs[0]);
+        var neow = Assert.Single(rows, r => r.Section == Section.Ancients && r.LeftFloor == 1);
+        Assert.Contains(neow.LeftDetail.Outcomes!, p => p.Text == "RELIC.NEOWS_TORMENT");
+        Assert.DoesNotContain(neow.LeftDetail.Outcomes!, p => p.Text == "CARD.NEOWS_FURY");
+        Assert.Contains(rows, r => r.Section == Section.Rewards && r.LeftFloor == 1 && r.Left == "CARD.NEOWS_FURY");
+    }
+
+    [Fact]
+    public void MissingGrantSourceDoesNotMakeAMatchingDrawADifferentChoiceResult()
+    {
+        var scroll = Runs("ordinals")[0];
+        var unknown = scroll.DeepClone().AsObject();
+        unknown["seedline_comparison"]!["offers"]![1]!["source"] = "CardPileCmd.Add";
+        var rows = Compare(scroll, unknown);
+        var neow = Assert.Single(rows, r => r.Section == Section.Ancients && r.LeftFloor == 1);
+        Assert.Equal(Difference.Match, neow.Difference);
+        Assert.Equal("CARD.FEED", Assert.Single(neow.LeftDetail.Outcomes!).Text);
+        Assert.Null(neow.RightDetail.Outcomes);
+        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 1);
+    }
+
+    [Fact]
+    public void TinkerTimeShowsTheGrantedCardOnlyOnTheFinalChoice()
+    {
+        var run = Runs("candy-gem")[0];
+        var rows = Compare(run, run.DeepClone().AsObject());
+        var steps = rows.Where(r => r.Section == Section.Events && r.Left.Contains("TINKER_TIME")).ToArray();
+        Assert.Equal(2, steps.Length);
+        Assert.Null(steps[0].LeftDetail.Outcomes);
+        Assert.Contains("CHOOSE_RIDER", steps[1].Left);
+        Assert.Equal("CARD.MAD_SCIENCE", Assert.Single(steps[1].LeftDetail.Outcomes!).Text);
+        Assert.True(SharedActivity(steps[1]));
+        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == steps[1].LeftFloor);
+    }
+
+    [Fact]
+    public void SharedScrollDrawIsComparedOnceEvenWhenTheCardChanges()
+    {
+        var scroll = Runs("ordinals")[0];
+        var upgraded = scroll.DeepClone().AsObject();
+        upgraded["seedline_comparison"]!["offers"]![1]!["items"]![0]!["value"]!["current_upgrade_level"] = 1;
+        var rows = Compare(scroll, upgraded);
+        var neow = Assert.Single(rows, r => r.Section == Section.Ancients && r.LeftFloor == 1);
+        Assert.Equal(Difference.Match, neow.Difference);
+        Assert.Null(neow.LeftDetail.Outcomes);
+        Assert.Null(neow.RightDetail.Outcomes);
+        var draw = Assert.Single(rows, r => r.Section == Section.Rewards && r.LeftFloor == 1);
+        Assert.Equal(Difference.Result, draw.Difference);
+        Assert.Equal(("CARD.FEED", "CARD.FEED+"), (draw.Left, draw.Right));
     }
 
     [Fact]
@@ -175,8 +237,9 @@ public class DecisionComparisonTests
         var rows = Compare(runs[0], other);
         var neow = Neow(rows);
         Assert.Equal(Difference.Match, neow.Difference);
-        Assert.Equal(["RELIC.WHETSTONE", "RELIC.CLOAK_CLASP"],
+        Assert.Equal(["CARD.STRIKE_IRONCLAD", "CARD.DEFEND_IRONCLAD", "RELIC.WHETSTONE", "RELIC.CLOAK_CLASP"],
             neow.LeftDetail.Outcomes!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!));
+        Assert.True(SharedActivity(neow));
         Assert.DoesNotContain(rows, r => r.Section == Section.Relics && (r.LeftFloor == 1 || r.RightFloor == 1));
 
         var pickups = other["map_point_history"]![0]![0]!["player_stats"]![0]!["relic_choices"]!;
@@ -190,7 +253,8 @@ public class DecisionComparisonTests
         AddRelicDraw(other, 0, 0, "RELIC.LARGE_CAPSULE", "RELIC.CLOAK_CLASP", 102);
         var mixed = Compare(runs[0], other);
         Assert.Equal(Difference.Match, Neow(mixed).Difference);
-        Assert.Null(Neow(mixed).RightDetail.Outcomes);
+        Assert.Equal(["CARD.STRIKE_IRONCLAD", "CARD.DEFEND_IRONCLAD"],
+            Neow(mixed).RightDetail.Outcomes!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!));
         Assert.Equal(2, mixed.Count(r => r.Section == Section.Relics && r.RightFloor == 1));
         other["seedline_comparison"]!["offers"]![1]!["items"]![0]!["value"]!["current_upgrade_level"] = 1;
         Assert.Equal(Difference.Result, Neow(Compare(runs[0], other)).Difference);
@@ -2725,7 +2789,7 @@ public class DecisionComparisonTests
     }
 
     [Fact]
-    public void OnlyTheUnpairedLeafyPoulticeDrawShowsItsResult()
+    public void PairedLeafyPoulticeDrawKeepsTheOriginalAndShowsTheScrollGrant()
     {
         var runs = Runs("leaf-draw");
         var rows = Compare(runs[0], runs[1]);
@@ -2733,7 +2797,7 @@ public class DecisionComparisonTests
         Assert.Equal("RELIC.LEAFY_POULTICE", ancient.Left);
         Assert.Equal(["Transform · CARD.STRIKE_IRONCLAD", "·", "CARD.DEFEND_IRONCLAD", "→", "CARD.ANGER"],
             ancient.LeftDetail.Outcomes!.Select(p => p.Text));
-        Assert.Null(ancient.RightDetail.Outcomes);
+        Assert.Equal("CARD.PYRE", Assert.Single(ancient.RightDetail.Outcomes!).Text);
         Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 1);
     }
 

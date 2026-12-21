@@ -66,6 +66,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal string? RepeatingEvent => LeftDetail.RepeatingEvent ?? RightDetail.RepeatingEvent;
     }
 
+    private enum CardGrant { None, Direct, SharedDraw }
+
     // Compare saved values, never localized strings. An identity can be shared by two different states.
     private sealed record Value(string Id, string Caption, string State = "", int? Price = null,
         JsonNode[]? Faces = null, string? Prefix = null, string? Suffix = null, bool Removed = false)
@@ -90,6 +92,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         private string? Tail => Price == null ? Suffix : $"{Suffix} ({Price})";
         internal string Text => (Removed ? "− " : Prefix == null ? "" : Prefix + " ") + Caption + Tail;
         internal Value? TransformTarget { get; init; }
+        internal CardGrant Grant { get; init; }
         internal Part[]? Parts { get; init; }
         internal Part Inline => new(Text, Faces?.Single(), Prefix, Tail, Key: Key, Removed: Removed);
     }
@@ -365,9 +368,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
 
     private Detail EventDetails(Observation row, Value[]? changedOutcomes)
     {
-        // Keep matching relic gains with their choice. A named option below already shows its relic.
+        // Keep confirmed gains with their choice. A named option below already shows its relic.
         var outcomes = (row.Results ?? []).Where(v => changedOutcomes == null ||
-            v.Id.StartsWith("RELIC.", StringComparison.Ordinal) || changedOutcomes.Any(c => ReferenceEquals(c, v))).ToList();
+            v.Grant != CardGrant.None || v.Id.StartsWith("RELIC.", StringComparison.Ordinal) ||
+            changedOutcomes.Any(c => ReferenceEquals(c, v))).ToList();
         MenuOption Option(Value value)
         {
             // Event picks point into this exact menu. Equal labels or keys can occur more than once.
@@ -586,7 +590,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         var changedOutcome = false;
         if (IsEvent(a.Section) && (a.Results != null || b.Results != null))
         {
-            (leftOutcomes, rightOutcomes) = Changes(a.Results ?? [], b.Results ?? []);
+            // A shared grant explains the choice but its draw can pair with an entirely different visit.
+            static Value[] LocalResults(Observation row) =>
+                row.Results?.Where(v => v.Grant != CardGrant.SharedDraw).ToArray() ?? [];
+            (leftOutcomes, rightOutcomes) = Changes(LocalResults(a), LocalResults(b));
             changedOutcome = leftOutcomes.Length + rightOutcomes.Length > 0;
         }
         // Addressed relics are compared by draw elsewhere. Missing room evidence isn't an empty payout.
