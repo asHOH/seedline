@@ -1533,20 +1533,29 @@ public static partial class Probe
                     ((Label)Named("DeckCount0")).Text == histories[0]["players"]![0]!["deck"]!.AsArray().Count.ToString(), "final inventory resets the checkpoint view");
                 if (scenario == "entry-inventory")
                 {
-                    var cols = RunComparisonData.RouteColumns(histories[0], histories[1], 2);
-                    foreach (var (index, lost) in new[] { (11, false), (12, true) })
+                    foreach (var (floor, node) in new[] { (31, "MapHover0_1_13"), (32, "SharedMap_1_14") })
                     {
-                        var col = cols.Single(c => c.B == index);
-                        await SelectFloor(col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}");
-                        var hat = Named("Relic1_BOWLER_HAT");
-                        var held = Descendants(Named("RelicSlots1")).OfType<ComparisonRelicSlot>().Count(r => r.Modulate.A == 1);
-                        Check(Mathf.IsEqualApprox(hat.Modulate.A, lost ? .45f : 1f) &&
-                            ((Label)Named("RelicsCount1")).Text == held.ToString(), "Bowler Hat fades only after the trade and is excluded from the held count");
+                        await SelectFloor(node);
+                        Check(((Button)Named("InventoryFloor")).Text == floor.ToString(), $"selected trade checkpoint {floor}");
+                        foreach (var side in new[] { 0, 1 })
+                        {
+                            var clay = Named($"Relic{side}_SELF_FORMING_CLAY");
+                            var held = Descendants(Named($"RelicSlots{side}")).OfType<ComparisonRelicSlot>().Count(r => r.Modulate.A == 1);
+                            var lost = side == 0 && floor == 32;
+                            Check(Mathf.IsEqualApprox(clay.Modulate.A, lost ? .45f : 1f) &&
+                                ((Label)Named($"RelicsCount{side}")).Text == held.ToString(),
+                                $"floor {floor} run {side} dims and excludes Self-Forming Clay only after trading it");
+                        }
                         Move(new(20, 20)); await Delay(.3);
                     }
                     await Screenshot("entry-lost-relic");
+                    // Both decks fit at the trade. Scroll the larger inventory at the final boss.
+                    await SelectFloor("SharedMap_2_15");
+                    Move(new(20, 20)); await Delay(.3);
                     ((ScrollContainer)Named("ComparisonScroll")).ScrollVertical = (int)scrollbar.MaxValue;
                     await Screenshot("entry-deck-end");
+                    Check(((Button)Named("InventoryFloor")).Text == "49" && scrollbar.Value > 0,
+                        "the final boss entry deck scrolls beyond its first page");
                 }
                 await Finish(history); return;
             }

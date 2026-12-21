@@ -32,7 +32,7 @@ $layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-e
 $historyScenarios = 'standard','observations','build-warning','fight-ordinals','compass-ordinals','hp-trend',
     'decisions','decisions-branch','decisions-long','decisions-bridge','decisions-wing','decisions-shop',
     'reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals','dish-ordinals','potion-grants',
-    'potion-cards','entry-inventory','entry-offset','counter-pair','act-map-legacy','boots-branch','wide-hp','boots-compass',
+    'potion-cards','entry-inventory','timing-entry','entry-offset','counter-pair','act-map-legacy','boots-branch','wide-hp','boots-compass',
     'history-picker-modes','ancient-cards','solo-only','solo-unmatched','discovery-sparse'
 foreach ($scenario in $hostScenarios + $layoutScenarios + $historyScenarios) {
     $fixture = Get-ComparisonFixture $scenario -GameBuild $gameBuild
@@ -78,6 +78,11 @@ if ($seeds.Count -lt 11 -or ($seeds | Where-Object Count -ne 2) -or 'CANDYGEM233
 }
 $pair = (Get-ComparisonFixture decisions -GameBuild $gameBuild).Files
 if ($pair.Count -ne 2) { throw 'Expected two routes for decision checks.' }
+foreach ($scenario in 'entry-inventory','timing-entry') {
+    if (Compare-Object $pair.FullName (Get-ComparisonFixture $scenario).Files.FullName) {
+        throw "$scenario must use the decision routes."
+    }
+}
 $boots = (Get-ComparisonFixture live-map -GameBuild $gameBuild).Files
 if ($boots.Count -ne 2) { throw 'Expected the two live Boots routes.' }
 $wing = (Get-ComparisonFixture decisions-wing).Files

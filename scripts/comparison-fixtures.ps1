@@ -73,7 +73,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         { $_ -eq 'decisions-wing' -and !$FixtureDir } {
             'Current', "$replays/routes/1797618458.run", "$replays/coverage/1797861591.run"; break
         }
-        { $_ -in 'decisions','decisions-wing','decisions-shop' } { 'Current', "$replays/routes"; break }
+        { $_ -in 'decisions','decisions-wing','decisions-shop','entry-inventory','timing-entry' } { 'Current', "$replays/routes"; break }
         'decisions-branch' { 'Current', "$replays/branch"; break }
         'entry-offset' { 'Current', 'live-boots/histories'; break }
         { $_ -in 'hp-trend','double-boss','defeat-floor','room-spacing','history-picker-modes' } { 'Legacy', 'a9-a10/histories'; break }
@@ -83,7 +83,6 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         'wide-hp' { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'millisecond-replay/histories/1796580546.run'; break }
         { $_ -in 'observations','build-warning' } { 'Legacy', 'observations/1796546499.run', 'histories/1796503236.run'; break }
         { $_ -in 'natural-drift','localized','reward-inspection','decisions-long','decisions-bridge' } { 'Legacy', 'natural-drift/histories'; break }
-        { $_ -in 'timing-entry','entry-inventory' } { 'Legacy', 'entry-inventory/histories'; break }
         'millisecond-replay' { 'Legacy', 'millisecond-replay/histories'; break }
         { $_ -in 'counter-pair','solo-switch' } { 'Legacy', 'counter-pair/histories'; break }
         'solo-only' { 'Legacy', 'counter-pair/histories/1796623212.run'; break }

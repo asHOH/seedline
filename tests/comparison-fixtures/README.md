@@ -77,7 +77,7 @@ The manual window starts minimized in the last specified language (`zhs` if omit
 | History and selectors | `cross-profile` | `standard`, `localized`, `history-picker-modes`, `solo-only`, `solo-switch`, `solo-unmatched` |
 | Timing and compatibility | — | `observations`, `millisecond-replay`, `run-years`, `long-duration`, `build-warning` |
 | Room layout and HP | — | `hp-trend`, `wide-hp`, `double-boss`, `defeat-floor`, `room-spacing`, `back-layout`, `portrait-retry` |
-| Routes and inventory | `entry-offset` | `boots-compass`, `boots-branch`, `natural-drift`, `entry-inventory`, `counter-pair`, `inventory-overflow` |
+| Routes and inventory | `entry-inventory`, `entry-offset` | `boots-compass`, `boots-branch`, `natural-drift`, `counter-pair`, `inventory-overflow` |
 | Act maps | — | `act-map-legacy` and the Layout probes `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
 | Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals` | `compass-ordinals` |
 | Decisions | `decisions`, `decisions-branch`, `decisions-wing`, `decisions-shop` | `decisions-long`, `decisions-bridge` |
@@ -89,7 +89,7 @@ The manual window starts minimized in the last specified language (`zhs` if omit
 | Run end | `run-end-victory`, `run-end-defeat`, `run-end-disabled`, `run-end-floor-one` | — |
 | Partner discovery | — | `discovery-small`, `discovery-early`, `discovery-late`, `discovery-none`, `discovery-sparse` (Mixed), `discovery-dense`, `discovery-interrupt`, `discovery-same-start` |
 | History recovery | — | `discovery-backup`, `discovery-legacy`, `discovery-picker-fallback` |
-| Performance | — | `large-profile`, `sweep`, `timing-standard` (open, reopen, swap), `timing-entry` (floor 45) |
+| Performance | `timing-entry` (decision routes, floor 45) | `large-profile`, `sweep`, `timing-standard` (open, reopen, swap) |
 
 ### Inventory benchmark
 
