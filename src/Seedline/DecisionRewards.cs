@@ -127,7 +127,8 @@ internal sealed partial class DecisionComparison
             var relicGrants = new List<(int Room, string Source, Value Relic)>();
             List<JsonObject>? toyBox = null;
             var potionGrants = new List<Value>();
-            if (visit.HopperRoom >= 0 && Recovery(run, visit) is { } recovery) yield return recovery;
+            if (visit.HopperRoom >= 0 && Recovery(run, visit, visit != run.Visits[^1] || belts.ContainsKey((floor, "victory"))) is { } recovery)
+                yield return recovery;
             foreach (var offer in visit.Offers)
             {
                 var kind = (string?)offer["kind"];
@@ -408,24 +409,32 @@ internal sealed partial class DecisionComparison
         _ => default
     };
 
-    private Observation? Recovery(History run, Visit visit)
+    private Observation? Recovery(History run, Visit visit, bool won)
     {
-        // An escape leaves stolen loot but no offer. A removal alone can be an expiring curse.
+        var outstanding = (int?)visit.Stats["stolen_loot"] > 0;
+        var escaped = RunComparisonOffer.HopperEscaped(visit.Offers, outstanding, won, run.Complete);
         var returns = visit.Offers.Where(RunComparisonOffer.IsReturnedCard).ToArray();
-        if (returns.Length == 0 && (int?)visit.Stats["stolen_loot"] is not > 0) return null;
+        if (!escaped && returns.Length == 0) return null;
+        Observation Outcome(Value result, bool unknown = false) =>
+            new(Section.Rewards, "hopper", visit.Floor, [], Results: [result],
+                Unknown: unknown, Room: visit.HopperRoom);
+        // A removal alone can be an expiring curse.
+        if (escaped && !outstanding) return Outcome(Label(RunComparisonOffer.HopperEscape));
         var id = (string?)returns.FirstOrDefault()?["items"]?[0]?["value"]?["id"];
         var removed = (visit.Stats["cards_removed"] as JsonArray ?? []).OfType<JsonObject>()
             .Where(c => id == null || (string?)c["id"] == id).ToArray();
         var before = removed.Length == 1 ? removed[0] : null;
         var stolen = before == null ? Label("Unknown") : Item(before);
-        Observation Outcome(Value result, bool unknown = false) =>
-            new(Section.Rewards, "hopper", visit.Floor, [], Results: [result],
-                Unknown: unknown, Room: visit.HopperRoom);
         Value Status(string key, string status) => new(key, stolen.Caption, Faces: stolen.Faces,
             Suffix: $"{stolen.Suffix} ({name(status)})");
         Observation Unknown() => Outcome(Status("unknown", "Unknown"), true);
+        if (escaped)
+        {
+            var note = name(RunComparisonOffer.HopperEscape);
+            var lost = Status("lost/" + stolen.Key, "Lost");
+            return Outcome(new(lost.Id, $"{note} · {lost.Text}") { Parts = [new(note), lost.Inline] }, before == null);
+        }
         if (before == null) return Outcome(stolen, true);
-        if (returns.Length == 0) return Outcome(Status("lost/" + stolen.Key, "Lost"));
         if (returns is not [var offer]) return Unknown();
         var claim = RunComparisonOffer.ForItem(offer, 0);
         if (claim.State == "skipped") return Outcome(Status("pass/" + stolen.Key, "Unclaimed"));

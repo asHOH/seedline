@@ -282,6 +282,10 @@ internal sealed partial class RunComparisonScreen
             else body.AddChild(Text(title, 18, Muted));
         }
         if (shop) Shop(body, offers, player);
+        if (combatRoom?.MonsterIds.Any(id => id.Entry == "THIEVING_HOPPER") == true &&
+            RunComparisonOffer.HopperEscaped(offers, stats.StolenLoot > 0, victory != null || floor < run.TotalFloors,
+                (bool?)records?["complete"] == true))
+            body.AddChild(Text(Comparison(RunComparisonOffer.HopperEscape), 18, Muted));
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
         RoomRewards(rewards, offers, stats, player, potionChecks, steps);

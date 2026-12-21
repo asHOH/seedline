@@ -2030,10 +2030,46 @@ public class DecisionComparisonTests
         var runs = Runs("inspection");
         var wing = Assert.Single(runs, r => (string?)r["seed"] == "SEEDLINEIRONCLADFAST3");
         var docks = runs.Where(r => (string?)r["seed"] == "DOCKS7").ToArray();
-        var escape = Assert.Single(Recoveries(Runs("routes")[0], wing), row => row.Left.Contains("FLASH_OF_STEEL"));
+        var recovered = Runs("routes")[0];
+        var escape = Assert.Single(Recoveries(recovered, wing), row => row.Left.Contains("FLASH_OF_STEEL"));
+        Assert.Equal(Difference.Result, escape.Difference);
+        Assert.Contains(RunComparisonOffer.HopperEscape, escape.Right);
         Assert.Contains("Lost", escape.Right);
-        var unclaimed = Assert.Single(Recoveries(docks[0], docks[1]), row => row.Left.Contains("PILLAGE"));
-        Assert.Contains("Unclaimed", unclaimed.Right);
+        Assert.Equal("CARD.FLASH_OF_STEEL", (string?)Assert.Single(escape.RightDetail.Parts!, p => p.Item != null).Item!["id"]);
+        var unclaimed = Recoveries(docks[0], docks[1]);
+        Assert.DoesNotContain(unclaimed, row => row.Right.Contains(RunComparisonOffer.HopperEscape));
+        Assert.Contains("Unclaimed", Assert.Single(unclaimed, row => row.Left.Contains("PILLAGE")).Right);
+
+        var stats = wing["map_point_history"]![1]![1]!["player_stats"]![0]!;
+        stats["cards_removed"]!.AsArray().Add(new JsonObject { ["id"] = "CARD.GUILTY" });
+        var ambiguous = Assert.Single(Recoveries(recovered, wing), row => row.Left.Contains("FLASH_OF_STEEL"));
+        Assert.Equal(Difference.Unknown, ambiguous.Difference);
+        Assert.Contains(RunComparisonOffer.HopperEscape, ambiguous.Right);
+        Assert.DoesNotContain("FLASH_OF_STEEL", ambiguous.Right);
+        stats["stolen_loot"] = 0;
+        var noTheft = Assert.Single(Recoveries(recovered, wing), row => row.Left.Contains("FLASH_OF_STEEL"));
+        Assert.Equal(RunComparisonOffer.HopperEscape, noTheft.Right);
+    }
+
+    [Fact]
+    public void HopperEscapeRequiresVictoryOrARecordedRewardScreen()
+    {
+        Assert.False(RunComparisonOffer.HopperEscaped([], stolen: true, won: false, complete: true));
+        Assert.True(RunComparisonOffer.HopperEscaped([], stolen: true, won: true, complete: false));
+        Assert.False(RunComparisonOffer.HopperEscaped([], stolen: false, won: true, complete: true));
+        var card = new JsonObject { ["kind"] = "reward", ["source"] = "CardReward.OnSelect" };
+        Assert.True(RunComparisonOffer.HopperEscaped([card], stolen: true, won: false, complete: false));
+        var gold = new JsonObject { ["kind"] = "reward", ["source"] = "MODIFIER.MIDAS",
+            ["items"] = new JsonArray(new JsonObject { ["type"] = "gold" }) };
+        Assert.False(RunComparisonOffer.HopperEscaped([card], stolen: false, won: true, complete: false));
+        Assert.False(RunComparisonOffer.HopperEscaped([card, gold], stolen: false, won: true, complete: true));
+        gold["source"] = "RELIC.AMETHYST_AUBERGINE";
+        Assert.True(RunComparisonOffer.HopperEscaped([card, gold], stolen: false, won: true, complete: true));
+        gold["source"] = "GoldReward.OnSelect";
+        gold["address"] = """["history","reward","GoldReward.OnSelect",0]""";
+        Assert.True(RunComparisonOffer.HopperEscaped([card, gold], stolen: false, won: true, complete: true));
+        gold["address"] = """["gold reward","normal",7]""";
+        Assert.False(RunComparisonOffer.HopperEscaped([card, gold], stolen: false, won: true, complete: true));
     }
 
     [Fact]
@@ -2079,10 +2115,13 @@ public class DecisionComparisonTests
         offer["state"] = "closed";
         Assert.EndsWith(" (Unclaimed)", Assert.Single(Recoveries(runs[0], right)).Right);
         offers.Remove(offer);
+        offers.Remove(offers.Single(o => (string?)o!["address"] == """["gold reward","normal",7]"""));
         right["map_point_history"]![1]![1]!["player_stats"]![0]!["stolen_loot"] = 1;
         Assert.EndsWith(" (Lost)", Assert.Single(Recoveries(runs[0], right)).Right);
         right["map_point_history"]![1]![1]!["player_stats"]![0]!["cards_removed"] = new JsonArray();
-        Assert.Equal("Unknown", Assert.Single(Recoveries(runs[0], right)).Right);
+        var missing = Assert.Single(Recoveries(runs[0], right));
+        Assert.Equal(Difference.Unknown, missing.Difference);
+        Assert.Contains("Unknown", missing.Right);
     }
 
     [Fact]

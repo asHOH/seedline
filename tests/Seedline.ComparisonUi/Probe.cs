@@ -2884,6 +2884,24 @@ public static partial class Probe
         Check(!remaining.Contains("23") && !remaining.Contains("25") && !remaining.Contains("30") &&
             remaining.Contains("19") && remaining.Contains("35"),
             "filtering hides sacrifice versus plain skip on identical offers but keeps different offers and picks");
+
+        Click(At("DecisionTabRooms").GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Delay(.4);
+        var rewards = (ScrollContainer)At("DecisionScrollRooms");
+        var note = NoticeText.Comparison(RunComparisonOffer.HopperEscape);
+        var label = Descendants(rewards).OfType<Label>().Single(l => l.Text == note);
+        var row = (Control)label.FindParent("DecisionRow*");
+        rewards.ScrollVertical = Mathf.RoundToInt(row.GlobalPosition.Y - rewards.GlobalPosition.Y - 150);
+        await Screenshot("hopper-escape-rewards");
+        var number = (Label)row.FindChild("DecisionFloorRight", true, false)!;
+        Check(number.Text == "19" && Is(row, "Result") && row.GetGlobalRect().Encloses(label.GetGlobalRect()),
+            "the escape explains the missing combat gold on the differing Hopper result");
+        Move(number.GetGlobalRect().GetCenter());
+        await Screenshot("hopper-escape-room", .4);
+        var room = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails/RoomPanel1");
+        var explanation = Descendants(room).OfType<Label>().Single(l => l.Text == note);
+        Check(room.GetGlobalRect().Encloses(explanation.GetGlobalRect()), "the escape note fits in the room detail");
     }
 
     private static PanelContainer[] Choices(Control row) => Descendants(row).OfType<PanelContainer>()
