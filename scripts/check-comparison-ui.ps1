@@ -13,18 +13,29 @@ $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $release = Get-Content -Raw -LiteralPath (Join-Path $game 'release_info.json') | ConvertFrom-Json
 
+$phase = [Diagnostics.Stopwatch]::StartNew()
 $runs = @(foreach ($case in $cases) {
-    & "$PSScriptRoot/new-comparison-run.ps1" -Release $release @case
+    $retry = Get-ComparisonRetry $case $game $HostDir -ExplicitLanguage:$PSBoundParameters.ContainsKey('Language')
+    try { $run = & "$PSScriptRoot/new-comparison-run.ps1" -Release $release @case }
+    catch { Write-Host "Rerun: $retry"; throw }
+    $run.Retry = $retry
+    $run
 })
+Write-Output ('Prepared {0} profile(s) in {1:F2}s.' -f $runs.Count, $phase.Elapsed.TotalSeconds)
 
 # Protect the Release outputs and the shared game cache until all private hosts have their copies.
 $build = [Threading.Mutex]::new($false, 'Local\SeedlineComparisonBuild')
 try {
+    $phase.Restart()
     try { $null = $build.WaitOne() } catch [Threading.AbandonedMutexException] {}
+    Write-Output ('Build lock wait {0:F2}s.' -f $phase.Elapsed.TotalSeconds)
+    $phase.Restart()
     $runtime = Join-Path $repo $HostDir
     $project = Join-Path $repo 'tests/Seedline.ComparisonUi'
     & dotnet build (Join-Path $project 'Seedline.ComparisonUi.csproj') -c Release --nologo -m:1 "-p:STS2_GAME_DIR=$game"
+    Write-Output ('Comparison build {0:F2}s.' -f $phase.Elapsed.TotalSeconds)
     if ($LASTEXITCODE -ne 0) { throw 'Comparison UI build failed' }
+    $phase.Restart()
     & (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $runtime
     $files = Get-ChildItem -LiteralPath $runtime -File | Where-Object { $_.Extension -in '.dll', '.pck' -or $_.Name -in 'SlayTheSpire2.exe', 'release_info.json' }
     $managed = 'data_sts2_windows_x86_64'
@@ -43,12 +54,16 @@ try {
             Copy-Item -LiteralPath (Join-Path $source "bin/Release/net9.0/$name.dll"), (Join-Path $source "$name.json") -Destination $modDir -Force
         }
     }
+    Write-Output ('Staged private hosts in {0:F2}s.' -f $phase.Elapsed.TotalSeconds)
 } finally {
     $build.ReleaseMutex()
     $build.Dispose()
 }
 
 if (!$InspectionOnly) {
+    # Measure time behind the standard gate and local workers separately from contention across worktrees.
+    $dispatch = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($run in $runs) { $run.Dispatch = $dispatch }
     $probe = Join-Path $PSScriptRoot 'invoke-comparison-probe.ps1'
     $pending = $runs
     if ($WithStandard) {
@@ -72,8 +87,7 @@ if (!$InspectionOnly) {
     }
 }
 
-if ($KeepOpen -or $InspectionOnly) {
-    $lastRun = $runs[-1]
+function Open-ComparisonWindow($lastRun, [bool]$ExplicitLanguage) {
     $runDir = $lastRun.Directory
     $start = $lastRun.Start
     $hostDir = $start.WorkingDirectory
@@ -94,7 +108,7 @@ if ($KeepOpen -or $InspectionOnly) {
     $lastRun.InspectionFixtures | Copy-Item -Destination $library
     if ($lastRun.Scenario -eq 'cross-profile') { Initialize-ComparisonProfiles $manualSettings }
     $manual = Get-Content -Raw -LiteralPath (Join-Path $settingsDir 'settings.save') | ConvertFrom-Json -AsHashtable
-    $manual.language = if ($PSBoundParameters.ContainsKey('Language')) { $lastRun.Language } else { 'zhs' }
+    $manual.language = if ($ExplicitLanguage) { $lastRun.Language } else { 'zhs' }
     $manual.target_display = -1
     $manual.window_position = @{ X = -1; Y = -1 }
     $manual.window_size = @{ X = 1280; Y = 720 }
@@ -155,4 +169,9 @@ if ($KeepOpen -or $InspectionOnly) {
         $handoff.ReleaseMutex()
         $handoff.Dispose()
     }
+}
+
+if ($KeepOpen -or $InspectionOnly) {
+    try { Open-ComparisonWindow $runs[-1] $PSBoundParameters.ContainsKey('Language') }
+    catch { Write-Output "Rerun: $($runs[-1].Retry)"; throw }
 }

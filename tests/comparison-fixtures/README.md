@@ -21,7 +21,9 @@ Pass unquoted comma-separated lists to `-Scenario` and `-Language`. Each combina
 
 Only `standard` rejects incompatible languages before launch. Add `-WithStandard` to run the default English check first with its own fixtures.
 
-The launcher prints the directory under `.cache/comparison-ui-checks/` with screenshots, logs and `result.json`. Success requires a passing result and exit code zero. Test normal shutdown manually.
+The launcher reports preparation, build, local queue, renderer wait and execution times. Find screenshots, logs and `result.json` in the printed directory under `.cache/comparison-ui-checks/`. Success requires a passing result and exit code zero. Test normal shutdown manually.
+
+Copy the command after `Rerun` to retry one failure. It retains `-KeepOpen` when that case includes extra inspection checks.
 
 Reuse this task’s screenshots only for unchanged code, text, assets, build, fixtures and interactions. Rerun changed assertions. Keep screenshots out of Git.
 

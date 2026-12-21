@@ -1,5 +1,6 @@
 param($Run)
 $ErrorActionPreference = 'Stop'
+$localWait = $Run.Dispatch.Elapsed.TotalSeconds
 $scenario = $Run.Scenario
 $language = $Run.Language
 $runDir = $Run.Directory
@@ -39,11 +40,20 @@ function Invoke-RenderProbe {
 $slots = @([Threading.Mutex]::new($false, 'Local\SeedlineComparisonRenderer1'),
            [Threading.Mutex]::new($false, 'Local\SeedlineComparisonRenderer2'))
 $slot = [Threading.WaitHandle]::WaitTimeout
+$reported = $false
+$wait = [Diagnostics.Stopwatch]::StartNew()
+$execution = [Diagnostics.Stopwatch]::new()
 try {
     while ($slot -eq [Threading.WaitHandle]::WaitTimeout) {
         try { $slot = [Threading.WaitHandle]::WaitAny($slots, 500) }
         catch [Threading.AbandonedMutexException] { $slot = $_.Exception.MutexIndex }
+        if (!$reported -and $wait.Elapsed.TotalSeconds -ge 10 -and $slot -eq [Threading.WaitHandle]::WaitTimeout) {
+            Write-Output "Still waiting for a renderer for $Scenario ($Language)."
+            $reported = $true
+        }
     }
+    $wait.Stop()
+    $execution.Start()
     Invoke-RenderProbe
     if ($Scenario -eq 'live-partner-resume') {
         Move-Item -LiteralPath (Join-Path $runDir 'result.json') -Destination (Join-Path $runDir 'before-restart.json')
@@ -51,7 +61,13 @@ try {
         $start.Arguments = "$gameArgs --log-file `"$log`""
         Invoke-RenderProbe
     }
+} catch {
+    Write-Output "Rerun: $($Run.Retry)"
+    throw
 } finally {
+    $execution.Stop()
     if ($slot -ne [Threading.WaitHandle]::WaitTimeout) { $slots[$slot].ReleaseMutex() }
     foreach ($mutex in $slots) { $mutex.Dispose() }
+    Write-Output ('{0} ({1}) local queue {2:F2}s, renderer wait {3:F2}s, execution {4:F2}s.' -f
+        $scenario, $language, $localWait, $wait.Elapsed.TotalSeconds, $execution.Elapsed.TotalSeconds)
 }

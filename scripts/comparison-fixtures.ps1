@@ -24,6 +24,20 @@ function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$
     }
 }
 
+function Get-ComparisonRetry($Case, [string]$GameDir, [string]$HostDir, [switch]$ExplicitLanguage) {
+    # Use the expanded case, not the batch. KeepOpen adds checks and defaults the manual window to Chinese.
+    $options = [ordered]@{ GameDir = $GameDir; Scenario = $Case.Scenario }
+    if ($ExplicitLanguage -or $Case.Language -ne 'eng') { $options.Language = $Case.Language }
+    if ($Case.FixtureDir) { $options.FixtureDir = $Case.FixtureDir }
+    if ($HostDir -ne '.cache/comparison-ui-host') { $options.HostDir = $HostDir }
+    function Quote([string]$Value) { "'$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Value))'" }
+    $command = '& ' + (Quote (Join-Path $PSScriptRoot 'check-comparison-ui.ps1'))
+    foreach ($name in $options.Keys) { $command += " -$name $(Quote $options[$name])" }
+    if ($Case.KeepOpen) { $command += ' -KeepOpen' }
+    if ($Case.InspectionOnly) { $command += ' -InspectionOnly' }
+    $command
+}
+
 # Paths are relative to tests/comparison-fixtures. The launcher only edits private copies.
 function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$GameBuild) {
     $root = Join-Path $PSScriptRoot '../tests/comparison-fixtures'

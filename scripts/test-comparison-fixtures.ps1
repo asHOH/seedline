@@ -8,6 +8,15 @@ if (($cases | ForEach-Object { "$($_.Scenario)/$($_.Language)" }) -join ',' -ne
     !$cases[-1].KeepOpen -or @($cases | Where-Object KeepOpen).Count -ne 1) {
     throw 'Expected an independent standard check and one final inspection window for the last scenario and language.'
 }
+$gate = Get-ComparisonRetry $cases[0] "D:\Game's files" '.cache/comparison-ui-host' -ExplicitLanguage
+$last = Get-ComparisonRetry $cases[-1] "D:\Game's files" "custom host" -ExplicitLanguage
+if (!$gate.EndsWith(" -GameDir 'D:\Game''s files' -Scenario 'standard' -Language 'eng'") -or
+    !$last.EndsWith(" -Scenario 'decisions-shop' -Language 'zhs' -FixtureDir 'custom' -HostDir 'custom host' -KeepOpen")) {
+    throw "Retries must reproduce the expanded case, including KeepOpen checks. Got $gate and $last"
+}
+$default = Get-ComparisonRetry (Get-ComparisonCases standard eng -KeepOpen) 'game' '.cache/comparison-ui-host'
+if (!$default.EndsWith(" -Scenario 'standard' -KeepOpen")) { throw 'Retry changed the default manual language.' }
+
 function Assert-CasesRejected($Options, [string]$Expected) {
     try { Get-ComparisonCases @Options }
     catch {
@@ -74,6 +83,10 @@ Assert-FixtureRejected (Get-ComparisonFixture fight-ordinals $legacyDir) '*fight
 $manual = (Get-ComparisonFixture inspection -GameBuild $gameBuild).Files
 $case = Get-ComparisonCases -Scenario Inspection -Language ZHS -FixtureDir 'tests/inspection-histories/routes' -InspectionOnly
 if ($case.Scenario -cne 'inspection' -or $case.Language -cne 'zhs') { throw 'The game requires lowercase scenario and language names.' }
+$manualRetry = Get-ComparisonRetry $case 'game' '.cache/comparison-ui-host' -ExplicitLanguage
+if ($manualRetry -notlike "& '*check-comparison-ui.ps1' -GameDir 'game' -Scenario 'inspection' -Language 'zhs' -FixtureDir 'tests/inspection-histories/routes' -InspectionOnly") {
+    throw "Invalid inspection command: $manualRetry"
+}
 $customLibrary = (Get-ComparisonFixture $case.Scenario $case.FixtureDir $gameBuild).Files
 if (($customLibrary.Name | Sort-Object) -join ',' -ne '1797618458.run,1797618460.run') {
     throw 'A custom inspection directory must replace the whole library exactly once.'
