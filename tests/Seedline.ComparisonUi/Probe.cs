@@ -1592,9 +1592,28 @@ public static partial class Probe
                 }
                 if (scenario == "entry-offset")
                 {
+                    Tree.Root.GrabFocus();
+                    await Delay(.4);
+                    await StepFloor(screen, Key.Right, null);
+                    await StepFloor(screen, Key.Left, "51/49");
+                    await StepFloor(screen, Key.Right, null);
                     await SelectFloor("SharedMap_2_0");
-                    Check(((Button)Named("InventoryFloor")).Text == "36/34", "the Act 3 entrance shows both floor numbers in run order");
-                    Move(new(20, 20)); await Screenshot("entry-offset");
+                    Move(new(20, 20));
+                    await StepFloor(screen, Key.Left, "35/33");
+                    await Delay(.45);
+                    Check(Named("RouteSelection").Visible && Named("RouteSelection").GetGlobalRect()
+                        .HasPoint(Named("SharedMap_1_17").GetGlobalRect().GetCenter()),
+                        "Left moves the outline to the Act 2 boss");
+                    await StepFloor(screen, Key.Left, "34/32");
+                    await StepFloor(screen, Key.Left, "33");
+                    await StepFloor(screen, Key.Right, "34/32");
+                    await StepFloor(screen, Key.Right, "35/33");
+                    await StepFloor(screen, Key.Right, "36/34");
+                    await Delay(.45);
+                    Check(Named("RouteSelection").GetGlobalRect().HasPoint(Named("SharedMap_2_0").GetGlobalRect().GetCenter()),
+                        "stepping across acts moves the outline to the selected room");
+                    await Screenshot("entry-offset");
+                    await CheckNavigationHistory(screen);
                     await Finish(history, "entry-offset"); return;
                 }
                 async Task Visit(string name, int floor)

@@ -140,7 +140,7 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color SeparatorGray = new("b3b3b3");
     private static readonly Color Unchosen = new(1, 1, 1, .6f);
     internal static readonly Color Unavailable = new(1, 1, 1, .45f);
-    private readonly Control root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
+    private readonly ComparisonRoot root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
     private readonly Catalog catalog;
     private List<SavedRun> runs => catalog.Runs;
     private const int SingleRun = -1;
@@ -180,6 +180,7 @@ internal sealed partial class RunComparisonScreen
         this.parent = parent;
         this.entryButton = entryButton;
         this.catalog = catalog;
+        root.Navigate = Navigate;
     }
 
     private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
@@ -336,7 +337,7 @@ internal sealed partial class RunComparisonScreen
         }
         if (pinnedBox != null)
         {
-            ClearPins();
+            RecordNavigation(ClearPins);
             return;
         }
         ClearRoomDetails();
@@ -452,6 +453,7 @@ internal sealed partial class RunComparisonScreen
         ResetDecisions();
         work.Routes = work.Inventory = null;
         selectedRoom = null;
+        ResetNavigation();
         pair = null;
         selectionFrame.Clear();
         ClearPins();
@@ -583,7 +585,7 @@ internal sealed partial class RunComparisonScreen
             heading.AddThemeConstantOverride("icon_max_width", size);
             heading.AddThemeFontSizeOverride("font_size", size);
             heading.AddThemeColorOverride("font_color", Colors.White);
-            heading.Pressed += () => { selectedRoom = null; RenderInventory(a, b); };
+            heading.Pressed += () => RecordNavigation(() => SelectRoom(null));
             progress = heading;
 
             if (!first.Recorded || second is { Recorded: false })
@@ -784,10 +786,11 @@ internal sealed partial class RunComparisonScreen
             FitRoutes();
         }
         var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node, bool WideHover)>();
-        void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
+        int Floor(SavedRun r, int i) => r.Room.Floor(act, i);
+        void Add(SelectedRoom room, params (SavedRun Run, int Side, int Index)[] entries)
         {
+            var slot = room.Slot;
             var (run, side, index) = entries[0];
-            int Floor(SavedRun r, int i) => r.Room.Floor(act, i);
             var point = run.History.MapPointHistory[act][index];
             var node = NMapPointHistoryEntry.Create(run.History, point, Floor(run, index));
             node.Name = $"Map{side}_{act}_{index}";
@@ -825,12 +828,9 @@ internal sealed partial class RunComparisonScreen
                     ClearRoomDetails();
                     PreviewBesidePin(visits);
                 }
-                var col = columns[slot];
-                var room = new SelectedRoom(act, slot, col.A is int x ? Floor(a, x) : null, col.B is int y ? Floor(b!, y) : null);
-                selectedRoom = activePage == null && selectedRoom == room ? null : room;
+                var next = activePage == null && selectedRoom == room ? null : room;
                 ShowPage(null);
-                PlaceFrame();
-                RenderInventory(a, b);
+                SelectRoom(next);
                 scroll.ScrollVertical = 0;
             }
             hover.GuiInput += input =>
@@ -845,7 +845,7 @@ internal sealed partial class RunComparisonScreen
                     input.IsActionPressed(MegaInput.select) || input is InputEventKey && input.IsActionPressed("ui_accept"))
                 {
                     hover.AcceptEvent();
-                    SelectEntry();
+                    RecordNavigation(SelectEntry);
                 }
             };
             var pairedUpper = side == 0 && entries.Length == 1 && columns[slot].HasB;
@@ -864,17 +864,22 @@ internal sealed partial class RunComparisonScreen
         }
         foreach (var column in columns)
         {
+            if (!column.HasA && !column.HasB) continue;
+            var room = new SelectedRoom(act, column.Index, column.A is int x ? Floor(a, x) : null,
+                column.B is int y ? Floor(b!, y) : null);
+            routeRooms.Add(room);
             if (column.Shared)
-                Add(column.Index, (a, 0, column.A!.Value), (b!, 1, column.B!.Value));
+                Add(room, (a, 0, column.A!.Value), (b!, 1, column.B!.Value));
             else
             {
-                if (column.A is { } ai) Add(column.Index, (a, 0, ai));
-                if (column.B is { } bi) Add(column.Index, (b!, 1, bi));
+                if (column.A is { } ai) Add(room, (a, 0, ai));
+                if (column.B is { } bi) Add(room, (b!, 1, bi));
             }
         }
+        placeFrames.Add(PlaceFrame);
         void PlaceFrame()
         {
-            if (showingHp || selectedRoom is not { } selected || selected.Act != act) return;
+            if (selectedRoom is not { } selected || selected.Act != act) return;
             var col = columns[selected.Slot];
             var centers = positions.Where(p => p.Slot == selected.Slot)
                 .Select(p => p.Hover.GetGlobalRect().GetCenter() - root.GlobalPosition).ToArray();

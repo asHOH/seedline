@@ -48,7 +48,7 @@ internal sealed partial class RunComparisonScreen
         PlacePins();
     }
 
-    private void TogglePins(params Visit[] visits)
+    private void TogglePins(params Visit[] visits) => RecordNavigation(() =>
     {
         autoPair = false;
         ClearRoomDetails();
@@ -64,7 +64,7 @@ internal sealed partial class RunComparisonScreen
         var remove = visits.All(v => pins[v.Side]?.Visit == v);
         foreach (var visit in visits)
             SetPin(visit.Side, remove ? null : visit);
-    }
+    });
 
     private void SetPin(int side, Visit? visit)
     {
