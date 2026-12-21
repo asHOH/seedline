@@ -33,7 +33,7 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
         PositionInsideViewport(moved ? GlobalPosition : anchor);
     }
 
-    internal void PlaceInventory(Rect2 owner, bool upper, float routeTop, Rect2 inventory, IEnumerable<Rect2> highlighted)
+    internal void PlaceInventory(Rect2 owner, bool upper, float routeTop, Rect2 inventory, Rect2? tabs, IEnumerable<Rect2> highlighted)
     {
         var size = Size.Max(GetCombinedMinimumSize());
         // Leave the centered solo inventory clear, with a short path below the route into the preview.
@@ -53,10 +53,11 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
             }
         }
         approach = default;
-        var y = Math.Max(routeTop, Math.Min(owner.Position.Y, inventory.Position.Y - size.Y - HoverGap));
+        var bottom = tabs?.Position.Y ?? inventory.Position.Y;
+        var y = Math.Max(routeTop, Math.Min(owner.Position.Y, bottom - size.Y - HoverGap));
         if (!moved && onRight == null)
         {
-            // Prefer a clear view of linked items, then leave as much of the inventory visible as possible.
+            // Keep the tabs clickable, then favor visible linked items and clear inventory space.
             var candidates = new List<(bool? Right, Vector2 Position)>();
             if (!upper)
                 candidates.Add((null, new(owner.Position.X, owner.End.Y + HoverGap)));
@@ -68,7 +69,8 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
                 onRight = candidates.MinBy(candidate =>
                 {
                     var panel = new Rect2(ClampPosition(candidate.Position, size), size);
-                    return (highlighted.Count(item => panel.Intersects(item)), panel.Intersection(inventory).Area);
+                    return (tabs is { } bar ? panel.Intersection(bar).Area : 0,
+                        highlighted.Count(item => panel.Intersects(item)), panel.Intersection(inventory).Area);
                 }).Right;
         }
         if (onRight is { } right)

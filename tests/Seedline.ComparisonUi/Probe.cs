@@ -4220,8 +4220,15 @@ public static partial class Probe
         inventory.ScrollVertical = 80;
         await Delay(.2);
         var inventoryOffset = inventory.ScrollVertical;
+        if (scenario == "decisions")
+        {
+            await Screenshot("inventory-boss");
+            var preview = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
+            Check(!preview.GetGlobalRect().Intersects(Tab("Cards").GetGlobalRect()), "the boss preview leaves Cards clickable");
+        }
         ToggleCards();
         await Delay(.3);
+        Check(On(), "Cards opens with one click after visiting the boss inventory");
         for (var i = 0; i < 30; i++) Click(wheel, MouseButton.WheelDown);
         await Screenshot("decisions-bottom");
         Check(PageRows("Cards").Max(r => r.GetGlobalRect().End.Y) <= bottom + 1, "scrolling the list reaches the final row");

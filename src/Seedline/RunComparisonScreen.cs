@@ -1051,7 +1051,8 @@ internal sealed partial class RunComparisonScreen
                     .DefaultIfEmpty(clip).Aggregate((a, b) => a.Merge(b)).Intersection(clip);
                 var linked = litItems.Select(i => i.Frame.GetGlobalRect().Intersection(clip))
                     .Concat(litNodes.Select(n => n.GetGlobalRect()));
-                tip.PlaceInventory(Bounds(), besideOwner, routes.GlobalPosition.Y, inventory, linked);
+                tip.PlaceInventory(Bounds(), besideOwner, routes.GlobalPosition.Y, inventory,
+                    comparisonBar.Visible ? comparisonBar.GetGlobalRect() : null, linked);
             }
         }
         tip.Resized += Place;
