@@ -837,6 +837,21 @@ public static partial class Probe
                 Check(skips.Length > 0 && skips.All(l => l.Text == "×" && l.GetThemeFont("font") == englishFont),
                     "skipped cards use the English cross in Chinese");
                 await Screenshot("chinese-room");
+                var soloGrid = Descendants(screen).Single(c => c.Name == "InventoryBody").GetChildren().OfType<GridContainer>().Single();
+                Check(!room.GetGlobalRect().Intersects(soloGrid.GetGlobalRect()) && !room.GetGlobalRect().Intersects(combat.GetGlobalRect()),
+                    "the solo preview leaves the route trigger and centered inventory clear");
+                CheckRoomFrame(room, 0, .75f);
+                var nearEdge = new Vector2(room.GetGlobalRect().End.X - 8, room.GlobalPosition.Y + combat.Size.Y / 2);
+                foreach (var fraction in new[] { .25f, .35f, .5f, .65f, .85f })
+                {
+                    Move(combat.GetGlobalRect().GetCenter().Lerp(nearEdge, fraction));
+                    await Delay(.2);
+                    Check(GodotObject.IsInstanceValid(room) && room.IsVisibleInTree(),
+                        $"the solo preview stays open at {fraction} of the crossing over {PointerViewport.GuiGetHoveredControl()?.Name}");
+                }
+                Move(nearEdge);
+                await Delay(.2);
+                Check(GodotObject.IsInstanceValid(room) && room.IsVisibleInTree(), "the pointer can cross slowly into the solo preview");
                 var saved = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
                     .Single(r => (int?)r["seedline_comparison"]?["reloads"] == 1);
                 saved["seedline_comparison"]!["reload_locations"]!.AsArray().Add(new JsonArray(19, "victory", 2));
@@ -1921,6 +1936,13 @@ public static partial class Probe
             Check(offerCards.GetChildren().Count(c => c.GetMeta("outcome").AsString() == "success") == 1,
                 "fight shows the three offered cards with the picked one outlined");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_1_7"), "shared-card-rewards");
+            var sharedBox = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single().GetGlobalRect();
+            var linkedRelics = all.OfType<PanelContainer>().Where(c => c.Name.ToString().StartsWith("RelicSlot") &&
+                c.GetThemeStylebox("panel") is StyleBoxFlat { BorderWidthLeft: > 0 }).ToArray();
+            Check(linkedRelics.Any(c => c.Name.ToString().StartsWith("RelicSlot0_")) &&
+                linkedRelics.Any(c => c.Name.ToString().StartsWith("RelicSlot1_")) &&
+                linkedRelics.All(c => !c.GetGlobalRect().Intersects(sharedBox)),
+                "both inventories keep their highlighted relics clear of the paired preview");
             CheckMapHighlights(all, "Map0_1_7", "ffffff", ("Map0_1_11", "dfb35c"), ("Map1_1_2", "67c7d8"));
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_16"), "shared-same-reward");
             CheckMapHighlights(all, "Map0_0_16", "ffffff");

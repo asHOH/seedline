@@ -1042,8 +1042,17 @@ internal sealed partial class RunComparisonScreen
             AddInspectionPanel(tip, visit, maxHeight, false);
         void Place()
         {
-            if (!fromList && activePage != null) tip.PlaceBesideRoute(owner.GetGlobalRect(), comparisonBar.GlobalPosition.Y, litNodes);
-            else tip.Place(Bounds(), besideOwner, above);
+            if (fromList) tip.Place(Bounds(), besideOwner, above);
+            else if (activePage != null) tip.PlaceBesideRoute(owner.GetGlobalRect(), comparisonBar.GlobalPosition.Y, litNodes);
+            else
+            {
+                var clip = scroll.GetGlobalRect();
+                var inventory = body.GetChildren().OfType<Control>().Select(c => c.GetGlobalRect())
+                    .DefaultIfEmpty(clip).Aggregate((a, b) => a.Merge(b)).Intersection(clip);
+                var linked = litItems.Select(i => i.Frame.GetGlobalRect().Intersection(clip))
+                    .Concat(litNodes.Select(n => n.GetGlobalRect()));
+                tip.PlaceInventory(Bounds(), besideOwner, routes.GlobalPosition.Y, inventory, linked);
+            }
         }
         tip.Resized += Place;
         Place();
@@ -1063,7 +1072,7 @@ internal sealed partial class RunComparisonScreen
             if (tip.IsGrabbed) continue;
             var mouse = owner.GetGlobalMousePosition();
             if (owner.GetGlobalRect().HasPoint(mouse) && (clip == null || clip.GetGlobalRect().HasPoint(mouse))) return;
-            if (!tip.GetGlobalRect().HasPoint(mouse)) ClearRoomDetails();
+            if (!tip.ContainsPointer(mouse)) ClearRoomDetails();
         }
     }
 
