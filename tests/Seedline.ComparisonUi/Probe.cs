@@ -2871,6 +2871,8 @@ public static partial class Probe
         await SwitchTo("Cards");
         Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin, "changing tabs retains the pinned room");
         await CheckFilterTip("decisions-filter-tip");
+        float FilterEdge() => BrightnessAt(filter.GetGlobalTransform() * new Vector2(filter.Size.X / 2, 1));
+        var hoverEdge = FilterEdge();
         if (scenario == "decisions")
         {
             var number = Descendants(list).OfType<Label>().First(l => l.Name == "DecisionFloorLeft" && l.Text == "7");
@@ -4205,8 +4207,11 @@ public static partial class Probe
         void Filter() => Click(At("DecisionFilter").GetGlobalRect().GetCenter());
         var plainFunnel = filter.Icon;
         Filter();
+        await Delay(.2);
+        Check(FilterEdge() > hoverEdge + .4f, "the active filter has an outline even under the pointer");
         Move(new(20, 20));
         await Screenshot("decisions-filtered");
+        Check(FilterEdge() > hoverEdge + .4f, "the filter keeps its outline after the pointer leaves");
         CheckTabArc(Tab("Cards"), true);
         using (var plain = plainFunnel!.GetImage())
         using (var split = filter.Icon!.GetImage())
@@ -4222,6 +4227,7 @@ public static partial class Probe
         ToggleCards();
         Move(new(20, 20));
         await Screenshot("decisions-filter-suspended");
+        Check(FilterEdge() < .5f, "a suspended filter has no active outline");
         Check(state.ButtonPressed && filter.Disabled && filter.ButtonPressed, "Inventory suspends the checked filter without clearing it");
         CheckTabArc(state, false);
         ToggleCards();

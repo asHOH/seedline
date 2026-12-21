@@ -255,8 +255,14 @@ internal sealed partial class RunComparisonScreen
         highlight.BgColor = new Color(Colors.White, .12f);
         button.AddThemeStyleboxOverride("hover", highlight);
         button.AddThemeStyleboxOverride("focus", highlight);
-        button.AddThemeStyleboxOverride("pressed", highlight);
-        button.AddThemeStyleboxOverride("hover_pressed", highlight);
+        var selected = highlight;
+        if (button == decisionFilter)
+        {
+            selected = ItemStyle(Neutral);
+            selected.BgColor = highlight.BgColor;
+        }
+        button.AddThemeStyleboxOverride("pressed", selected);
+        button.AddThemeStyleboxOverride("hover_pressed", selected);
         button.MouseEntered += ClearRoomDetails;
         button.FocusEntered += ClearRoomDetails;
         button.GuiInput += input =>
