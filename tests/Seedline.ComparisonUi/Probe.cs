@@ -2749,6 +2749,19 @@ public static partial class Probe
                 "only selected cards have outlines, and inline results never use selection frames");
         }
         CheckDecisionLayout(rows);
+        (float X, float Width)[] LaneBounds(string id) => Page(id).GetChild<HBoxContainer>(0).GetChildren()
+            .OfType<Control>().Select(lane => (lane.GlobalPosition.X, lane.Size.X)).ToArray();
+        var cardLanes = LaneBounds("Cards");
+        Check(cardLanes.Length == 2 && pages.All(id => LaneBounds(id).SequenceEqual(cardLanes)),
+            "both columns align across all three decision tabs");
+        var cardsScroll = list.GetVScrollBar().Visible;
+        const int rowHeight = 40;
+        Check(pages.All(id => PageRows(id).Min(r => r.Size.Y) == rowHeight),
+            "all three tabs share the same single-line row height");
+        var singleOffer = PageRows("Cards").First(r => r.Size.Y == rowHeight);
+        Check(Descendants(singleOffer).OfType<PanelContainer>().Where(p => p.Name == "DecisionCardFrame" || p.Name == "DecisionSkipFrame")
+            .All(p => Math.Abs(p.GetGlobalRect().GetCenter().Y - singleOffer.GetGlobalRect().GetCenter().Y) <= 1),
+            "single-line card choices and Skip are vertically centered in the row");
         void CheckTotals(string tab, int total, int matches)
         {
             var items = PageRows(tab);
@@ -3176,6 +3189,9 @@ public static partial class Probe
             var shifted = potions.Single(r => r.FindChild("DropShift", true, false) != null);
             var early = $"({NoticeText.Comparison("Early drop")})";
             var bands = (VBoxContainer)shifted.FindChild("DropShift", true, false)!;
+            Check(bands.GetChildren().OfType<Control>().All(strip =>
+                strip.GetGlobalRect().GetCenter().Y == shifted.GlobalPosition.Y + (strip.GetIndex() + .5f) * rowHeight),
+                "each curved potion strip follows the single-line row spacing");
             Check(bands.GetChildren().OfType<Control>().All(strip =>
                 Descendants(strip).OfType<Control>().Where(c => c is Label or TextureRect).All(c =>
                     Math.Abs(c.GetGlobalRect().GetCenter().Y - strip.GetGlobalRect().GetCenter().Y) <= 1)),
@@ -3958,8 +3974,13 @@ public static partial class Probe
                 !PageRows("Cards").Any(r => Values(r) is ["33", "33", ..]) &&
                 PageRows("Cards").Count(r => r.FindChild("RerollArrow", true, false) != null) == 3,
                 "filtering hides used and unused reroll matches, restores floor markers and links only visible pairs");
+        if (scenario == "decisions-branch")
+            Check(cardsScroll && !list.GetVScrollBar().Visible, "filtering the branching pair removes the Cards scrollbar");
+        await SwitchTo("Potions");
         await SwitchTo("Rooms");
-        CheckDecisionLayout([.. PageRows("Cards"), .. PageRows("Rooms")]);
+        Check(pages.All(id => LaneBounds(id).SequenceEqual(cardLanes)),
+            "filtering keeps both column positions and widths even when the scrollbar disappears");
+        CheckDecisionLayout(Rows());
         await CheckRewardSections(true);
         await SwitchTo("Cards");
         if (!longPair)

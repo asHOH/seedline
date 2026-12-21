@@ -55,7 +55,8 @@ internal sealed partial class RunComparisonScreen
             Name = "DecisionScroll" + id,
             Visible = false,
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Reserve
         };
     }
 
@@ -322,6 +323,8 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
+    private const int DecisionRowHeight = 40;
+    private const int DecisionRowPadding = 3;
     private const int DecisionItemSize = 30;
     private const float DecisionZoom = 1.25f;
 
@@ -663,16 +666,22 @@ internal sealed partial class RunComparisonScreen
     internal static PanelContainer DecisionRow(DecisionComparison.Line line, int index,
         MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors, DecisionTargets? targets = null)
     {
-        var row = new PanelContainer { Name = $"DecisionRow{index}", MouseFilter = Control.MouseFilterEnum.Ignore };
+        var row = new PanelContainer
+        {
+            Name = $"DecisionRow{index}",
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            CustomMinimumSize = new(0, DecisionRowHeight)
+        };
         row.AddThemeStyleboxOverride("panel", new StyleBoxFlat
         {
             BgColor = DecisionStripe(index),
-            ContentMarginTop = 3,
-            ContentMarginBottom = 3,
+            ContentMarginTop = DecisionRowPadding,
+            ContentMarginBottom = DecisionRowPadding,
             ContentMarginRight = 8
         });
         var cells = Row(8);
         cells.MouseFilter = Control.MouseFilterEnum.Ignore;
+        cells.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         void Side(HBoxContainer pair, int? floor, string value, DecisionComparison.Detail detail, MapPointHistoryEntry[] floors,
             bool left, bool shared = false)
         {
@@ -797,7 +806,7 @@ internal sealed partial class RunComparisonScreen
             ShopDecision(cells, line, leftFloors, rightFloors, targets);
         else if (line.Shift is { } shift)
         {
-            var block = Column(6);
+            var block = Column(2 * DecisionRowPadding);
             block.Name = "DropShift";
             block.MouseFilter = Control.MouseFilterEnum.Ignore;
             block.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -807,6 +816,7 @@ internal sealed partial class RunComparisonScreen
             {
                 var pair = Row(8);
                 pair.MouseFilter = Control.MouseFilterEnum.Ignore;
+                pair.CustomMinimumSize = new(0, DecisionRowHeight - 2 * DecisionRowPadding);
                 block.AddChild(pair);
                 Pair(pair, checks[i]);
                 // Put the choice symbol at the right end of its curved band.
@@ -865,8 +875,8 @@ internal sealed partial class RunComparisonScreen
                 var last = checks.Length - 1;
                 var a = block.GetChild<Control>(Math.Clamp(left, 0, last)).GetRect();
                 var b = block.GetChild<Control>(Math.Clamp(right, 0, last)).GetRect();
-                var top = Edge(a.Position.Y - 3, b.Position.Y - 3);
-                var bottom = Edge(a.End.Y + 3, b.End.Y + 3);
+                var top = Edge(a.Position.Y - DecisionRowPadding, b.Position.Y - DecisionRowPadding);
+                var bottom = Edge(a.End.Y + DecisionRowPadding, b.End.Y + DecisionRowPadding);
                 band.Shape = [.. top, .. bottom.Reverse()];
                 band.Fill.DrawColoredPolygon(band.Shape, DecisionStripe(index + i));
             };
@@ -881,8 +891,8 @@ internal sealed partial class RunComparisonScreen
             foreach (var strip in block.GetChildren().OfType<Control>())
             {
                 var bounds = strip.GetRect();
-                var top = bounds.Position.Y - 3;
-                var bottom = bounds.End.Y + 3;
+                var top = bounds.Position.Y - DecisionRowPadding;
+                var bottom = bounds.End.Y + DecisionRowPadding;
                 var edge = leftEarly ? Edge(top, bottom) : Edge(bottom, top);
                 block.DrawPolyline(edge, new Color("65707e"), 1.25f, true);
             }
