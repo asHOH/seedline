@@ -90,11 +90,11 @@ Compare Smith and Cook by action and selected card. If the floor records several
 
 ### Claims and results
 
-Include matching claims, uses and discards. Omit forced steps, matching automatic results and empty activity. For [shared sequences](../design/DESIGN.md#generation-sharing), pair results by unique entry within the same sequence, across rooms and acts. A chest and an elite can supply the same relic draw. Compare its collection once, without also comparing the two chest contents or the two elite rewards. The rooms themselves still pair by the route rules. Keep independent decisions, such as a shop purchase or transformation target, with their own source.
+Include matching claims, relic gains, uses and discards. Omit forced steps, other matching automatic results and empty activity. For [shared sequences](../design/DESIGN.md#generation-sharing), pair results by unique entry within the same sequence, across rooms and acts. A chest and an elite can supply the same relic draw. Compare its collection once, without also comparing the two chest contents or the two elite rewards. The rooms themselves still pair by the route rules. Keep independent decisions, such as a shop purchase or transformation target, with their own source.
 
 | Unit | Pair by | Show in the list | Agreement |
 |---|---|---|---|
-| Relic draw | Original pool, rarity and entry number, including chest rewards and direct grants. Fixed rewards stay with their source. | Claims and different rewards. | Compare relic state and collection separately. An automatic grant has no choice to grade. |
+| Relic draw | Original pool, rarity and entry number, including chest rewards and direct grants. Fixed rewards stay with their source. | Show each recorded gain once with its known source, including shared grants and room-only pickups. | Compare relic state and collection separately. An automatic grant can match a claimed reward without grading a choice. |
 | Gold | Run-wide random reward number within normal fights or elites. Chest gold by chest number, fixed amounts by source. | Different amounts, different collection or unknown claims. | Compare base amount separately from collection and net gold. Chest gold is automatic. |
 | Quest card | Same specific source. | Claims and changed cards. | Compare the card and claim separately. |
 | Thieving Hopper | Pair the theft with its recovery in each run, outside ordinary pickers. | Different changes to the stolen cards, unclaimed returns or losses. | Compare what changed from theft to recovery. Returning two different cards unchanged agrees, as does upgrading both. If only one gains an upgrade, show both before and after states even when both finish upgraded. Escape creates no return offer. |

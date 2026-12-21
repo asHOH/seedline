@@ -2987,6 +2987,17 @@ public static partial class Probe
                 "matching claims show both visits and one unframed relic with no extra label");
             var unclaimed = NoticeText.Comparison("Unclaimed");
             var prize = new DecisionComparison.Detail(0, Parts: [new(anchor, new JsonObject { ["id"] = "RELIC.ANCHOR" })]);
+            var wing = RunComparisonScreen.DecisionName("RELIC.PAELS_WING");
+            var automatic = prize with { RelicSource = wing };
+            foreach (var onLeft in new[] { true, false })
+            {
+                var reward = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Relics,
+                    DecisionComparison.Difference.Match, 10, "", 12, "", onLeft ? automatic : prize, onLeft ? prize : automatic),
+                    0, [], []);
+                Check(Values(reward).SequenceEqual(onLeft ? ["10", "12", wing, anchor] : new[] { "10", "12", anchor, wing }) &&
+                    Tinted(reward, wing, onLeft ? leftColor : rightColor), "a shared draw keeps the Wing source on its own side");
+                reward.Free();
+            }
             var unresolved = NoticeText.Comparison("unresolved");
             foreach (var (a, b) in new[] { (unclaimed, null), (null, unclaimed), (unclaimed, unclaimed), (unresolved, unclaimed) })
             {
@@ -3767,8 +3778,15 @@ public static partial class Probe
             {
                 "decisions" => filtered ? 2 : 10,
                 "decisions-branch" => filtered ? 0 : 11,
-                _ => filtered ? 1 : 15
+                _ => filtered ? 1 : 16
             };
+            if (scenario == "decisions-branch" && !filtered)
+                foreach (var id in new[] { "MIGHTY_WINGS", "FORGOTTEN_SOUL" })
+                {
+                    var title = RunComparisonScreen.DecisionName("RELIC." + id);
+                    Check(Descendants(lane).OfType<TextureRect>().Count(t => t.Name == "DecisionRelicIcon" &&
+                        t.AccessibilityName == title) == 1, "matching event gains show " + title + " once");
+                }
             Check((relics != null) == (count > 0) && other == null,
                 "only nonempty reward sections have headings");
             if (relics != null)
@@ -3780,6 +3798,9 @@ public static partial class Probe
                     $"{count} unframed standalone relics follow Events with a room icon beside each floor and no placeholder");
                 if (longPair && !filtered)
                 {
+                    Check(items.Count(r => Is(r, "Match") && Values(r).Contains(RunComparisonScreen.DecisionName("RELIC.POLLINOUS_CORE")) &&
+                        Values(r).Contains(RunComparisonScreen.DecisionName("EVENT.COLOSSAL_FLOWER"))) == 1,
+                        "matching grants without a known option retain the event source");
                     Texture2D[] Sources(string floor) => Descendants(items.Single(r => Values(r)[0] == floor))
                         .OfType<TextureRect>().Where(RoomIcon).Select(t => t.Texture).ToArray();
                     var chest = Sources("10").First();

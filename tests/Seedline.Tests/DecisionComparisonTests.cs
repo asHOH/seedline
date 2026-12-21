@@ -196,6 +196,32 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void WongosFeaturedRelicStaysWithItsOptionButBlindDrawsKeepTheEventSource()
+    {
+        var run = JsonNode.Parse("""
+            {"map_point_history":[[{"rooms":[{"room_type":"event","model_id":"EVENT.WELCOME_TO_WONGOS"}],
+              "player_stats":[{"relic_choices":[{"choice":"RELIC.A","was_picked":true}]}]}]],
+             "seedline_comparison":{"schema_version":1,"complete":true,"offers":[
+               {"kind":"shop","source":"EVENT.WELCOME_TO_WONGOS","address":"A","at":[0,0,0],"state":"closed",
+                "items":[{"type":"option","value":{"option_id":"WELCOME_TO_WONGOS.pages.INITIAL.options.FEATURED_ITEM",
+                         "relic":{"id":"RELIC.A"}}},
+                         {"type":"option","value":{"option_id":"WELCOME_TO_WONGOS.pages.INITIAL.options.BARGAIN_BIN"}}],
+                "actions":[{"order":0,"items":[0],"result":"bought"}]},
+               {"kind":"grant","source":"EVENT.WELCOME_TO_WONGOS","address":"B","at":[0,0,0],"state":"closed",
+                "parent":{"offer":0,"item":0},"items":[{"type":"relic","value":{"id":"RELIC.A"},
+                "entry":"[\"relic identity\",\"generic\",\"Common\",3]"}],"actions":[{"order":1,"items":[0],"result":"success"}]}]}}
+            """)!.AsObject();
+        var featured = Assert.Single(Compare(run, run.DeepClone().AsObject()));
+        Assert.Equal("RELIC.A", (string?)Assert.Single(Picked(featured.LeftDetail).Parts).Item!["id"]);
+        Assert.Null(featured.LeftDetail.Outcomes);
+        var offers = run["seedline_comparison"]!["offers"]!;
+        offers[0]!["actions"]![0]!["items"]![0] = 1;
+        offers[1]!["parent"]!["item"] = 1;
+        var blind = Assert.Single(Compare(run, run.DeepClone().AsObject()), r => r.Section == Section.Relics);
+        Assert.True(blind is { Difference: Difference.Match, Left: "RELIC.A", LeftDetail.RelicSource: "EVENT.WELCOME_TO_WONGOS" });
+    }
+
+    [Fact]
     public void BranchDecisionsUseTheOpportunityNotItsFloorOrChosenCard()
     {
         var runs = Runs("branch");
@@ -1674,6 +1700,8 @@ public class DecisionComparisonTests
             """["relic identity","generic","Common",0]""")!;
         Line[] Claims() => Differences(runs[0], runs[1]).Where(r => r.Section == Section.Relics &&
             (r.LeftFloor is 7 or 10 || r.RightFloor is 10 or 12)).ToArray();
+        var pickup = runs[1]["map_point_history"]![0]![9]!["player_stats"]![0]!["relic_choices"]![0]!;
+        pickup["was_picked"] = false;
         chest["actions"] = new JsonArray();
         var choice = Assert.Single(Claims());
         Assert.True(choice is
@@ -1686,13 +1714,24 @@ public class DecisionComparisonTests
         Assert.Null(choice.LeftDetail.Status);
         Assert.Equal("Unclaimed", choice.RightDetail.Status);
         elite["kind"] = "grant";
-        elite["source"] = "RelicCmd.Obtain";
+        elite["source"] = "RELIC.PAELS_WING";
         var grant = Assert.Single(Claims());
         Assert.Equal(Difference.Result, grant.Difference);
         Assert.False(grant.ResultAfterMatch);
         Assert.True(SharedActivity(grant));
+        pickup["was_picked"] = true;
         chest["actions"] = elite["actions"]!.DeepClone();
         Assert.Empty(Claims());
+        foreach (var reverse in new[] { false, true })
+        {
+            var rows = reverse ? Compare(runs[1], runs[0]) : Compare(runs[0], runs[1]);
+            var match = Assert.Single(rows, r => r.Section == Section.Relics && r.Left == "RELIC.BOOK_OF_FIVE_RINGS");
+            Assert.Equal(Difference.Match, match.Difference);
+            Assert.True(SharedActivity(match));
+            Assert.Equal("RELIC.PAELS_WING", (reverse ? match.RightDetail : match.LeftDetail).RelicSource);
+            Assert.Null((reverse ? match.LeftDetail : match.RightDetail).RelicSource);
+        }
+        pickup["choice"] = "RELIC.OTHER";
         chest["items"]![0]!["value"]!["id"] = "RELIC.OTHER";
         var different = Assert.Single(Claims());
         Assert.True(different is { LeftFloor: 7, RightFloor: 10, Right: "RELIC.OTHER" });
@@ -2491,6 +2530,23 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void FixedGrantsKeepSharedRelicsEvenWhenOnlySomeResultsDiffer()
+    {
+        var a = Fire(8, "DIG");
+        a["seedline_comparison"]!["offers"] = JsonNode.Parse("""
+            [{"kind":"grant","source":"RELIC.LARGE_CAPSULE","at":[0,7,0],
+              "items":[{"type":"relic","value":{"id":"RELIC.A"}},{"type":"relic","value":{"id":"RELIC.B"}}],
+              "actions":[{"order":0,"items":[0,1],"result":"success"}]}]
+            """);
+        var b = a.DeepClone().AsObject();
+        Line Grants() => Assert.Single(Compare(a, b), r => r.Section == Section.Relics);
+        var same = Grants();
+        Assert.True(same is { Difference: Difference.Match, Left: "RELIC.A · RELIC.B" } && SharedActivity(same));
+        b["seedline_comparison"]!["offers"]![0]!["items"]![1]!["value"]!["id"] = "RELIC.C";
+        Assert.True(Grants() is { Difference: Difference.Result, Left: "RELIC.A · RELIC.B", Right: "RELIC.A · RELIC.C" });
+    }
+
+    [Fact]
     public void FreePickupThenDiscardAgreesWithPassingButUsingThePotionDoesNot()
     {
         var a = Fire(6, "HEAL");
@@ -2558,6 +2614,53 @@ public class DecisionComparisonTests
             LeftFloor: 7, RightFloor: 5, Difference: Difference.Unknown,
             RightDetail.Potions: [{ Verb: "Skip", Text: "POTION.RADIANT_TINCTURE" }]
         });
+    }
+
+    [Theory]
+    [InlineData("branch")]
+    [InlineData("routes")]
+    [InlineData("conveyor")]
+    [InlineData("natural-drift")]
+    [InlineData("candy-gem")]
+    public void RelicAcquisitionsAppearOnceInRoomsAndRewards(string set)
+    {
+        var runs = Runs(set);
+        var rows = Compare(runs[0], runs[1]);
+        var end = runs.Take(2).Min(run => run["map_point_history"]!.AsArray().Sum(a => a!.AsArray().Count));
+        if (set == "conveyor")
+        {
+            var roomOnly = Assert.Single(rows, r => r.Section == Section.Relics && r.LeftFloor == 1);
+            Assert.Equal(Difference.Unknown, roomOnly.Difference);
+            Assert.Null(roomOnly.LeftDetail.RelicSource);
+        }
+        foreach (var (run, left) in new[] { (runs[0], true), (runs[1], false) })
+        {
+            var stats = run["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()).Take(end)
+                .Select(v => v!["player_stats"]![0]!);
+            // Native picked relics include purchases, event and Ancient choices, and direct gains.
+            var relics = stats.SelectMany((s, i) => (s["relic_choices"] as JsonArray ?? [])
+                .Where(c => (bool?)c!["was_picked"] == true).Select(c => (Floor: i + 1, Id: (string)c!["choice"]!)));
+            var displayedRelics = from row in ShopRows(rows.Where(r => r.Section == Section.Shops))
+                                      .Concat(rows.Where(r => r.Section is Section.Ancients or Section.Events or Section.Relics))
+                                  let floor = left ? row.LeftFloor : row.RightFloor
+                                  where floor <= end
+                                  let side = left ? row.LeftDetail : row.RightDetail
+                                  from item in Relics(side, row.Section)
+                                  where ((string)item["id"]!).StartsWith("RELIC.", StringComparison.Ordinal)
+                                  select (Floor: floor!.Value, Id: (string)item["id"]!);
+            Assert.Equal(relics.Order(), displayedRelics.Order());
+
+            static IEnumerable<JsonNode> Relics(Detail side, Section section)
+            {
+                if (section == Section.Shops)
+                    return side.Shop!.Items.Where(i => i.Bought && i.Type == "relic").Select(i => i.Value!);
+                if (section == Section.Relics)
+                    return side.Status == null ? side.Parts!.Select(p => p.Item).OfType<JsonNode>() : [];
+                return (side.Menus ?? []).SelectMany(m => m).Where(o => o.Picked)
+                    .SelectMany(o => o.Parts is [_, { Text: "→" }, _] ? o.Parts[2..] : o.Parts)
+                    .Concat(side.Outcomes ?? []).Select(p => p.Item).OfType<JsonNode>();
+            }
+        }
     }
 
     [Theory]

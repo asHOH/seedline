@@ -41,6 +41,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         internal JsonObject? CardOffer { get; init; }
         internal ShopVisit? Shop { get; init; }
+        internal string? RelicSource { get; init; }
         internal CardOption? RelicAction => Cards?.FirstOrDefault(o => IsRelicAction(o.Id));
         internal bool Rerolled => RelicAction is { Reroll: true, Picked: true };
         internal JsonObject? RerollParent
@@ -110,6 +111,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // Reconstructed buttons are display context, not recorded offers to compare.
         internal MenuOption[]? RestMenu { get; init; }
         internal string? ClaimStatus { get; init; }
+        internal string? RelicSource { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
         internal Value[] Choices => TransformTargets == null ? Picks : [.. Picks, .. TransformTargets];
@@ -117,7 +119,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // opportunity in its own right, even when the player took nothing.
         internal bool ShowUnpaired => !PairedOnly && !Forced && GoldTaken != true &&
             (!IsReward(Section) && !IsPotion(Section) || Actions.Length != 0 || Potions is { Length: > 0 });
-        internal bool ShowMatch => !ResultOnly && GoldTaken == null &&
+        // A shared relic acquisition is worth listing even when there was no choice to make.
+        internal bool ShowMatch => (!ResultOnly || Section == Section.Relics) && GoldTaken == null &&
             (PickupResolved ?? (Picks.Length > 0 || Section == Section.Shops));
     }
 
@@ -358,7 +361,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
 
     private Detail EventDetails(Observation row, Value[]? changedOutcomes)
     {
-        var outcomes = (changedOutcomes ?? row.Results ?? []).ToList();
+        // Keep matching relic gains with their choice. A named option below already shows its relic.
+        var outcomes = (row.Results ?? []).Where(v => changedOutcomes == null ||
+            v.Id.StartsWith("RELIC.", StringComparison.Ordinal) || changedOutcomes.Any(c => ReferenceEquals(c, v))).ToList();
         MenuOption Option(Value value)
         {
             // Event picks point into this exact menu. Equal labels or keys can occur more than once.
@@ -404,8 +409,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             return new(row.Room, Menus: [row.RestMenu],
                 Parts: row.Picks is [_, { Faces: not null } target] ? [target.Inline] : null,
                 Status: row.Unknown ? name("Unknown") : null, Outcomes: shown == null ? null : InlineParts(shown[1..]));
-        if (row.Section == Section.Relics && row.Menu is [var relic])
-            return new(row.Room, Parts: [relic.Inline], Status: row.ClaimStatus);
+        if (row.Section == Section.Relics)
+            return new(row.Room, Parts: InlineParts(row.Menu ?? row.Actions), Status: row.ClaimStatus)
+            { RelicSource = row.RelicSource };
         if (row.Section == Section.Rewards && row.Menu is [var prize] && row.Picks is [var claim])
             return new(row.Room, Menus: [[new(prize.Key, claim.Id == "take", [prize.Inline])]], Status: row.ClaimStatus);
         if (row.Section != Section.Cards)
@@ -457,6 +463,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         }
         // One relic can explain two different claims. The status labels stay per run.
         if (line.Section == Section.Relics) return SameParts(line.LeftDetail.Parts, line.RightDetail.Parts);
+        if (IsEvent(line.Section)) return line.LeftDetail.Outcomes != null && SameParts(line.LeftDetail.Outcomes, line.RightDetail.Outcomes);
         if (line.Difference != Difference.Match || line.Shift != null) return false;
         if (line.Section == Section.Shops) return SameParts(line.LeftDetail.Parts, line.RightDetail.Parts);
         if (line.LeftDetail.Potions is not { } left || line.RightDetail.Potions is not { } right) return false;

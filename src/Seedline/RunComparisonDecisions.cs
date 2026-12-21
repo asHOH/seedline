@@ -696,14 +696,18 @@ internal sealed partial class RunComparisonScreen
                         MouseFilter = Control.MouseFilterEnum.Ignore
                     });
             }
-            if (line.Section == Section.Relics && detail.Parts is [var relic])
+            if (line.Section == Section.Relics && detail.Parts is { } relics)
             {
-                // Place differing claim labels on their run's side of the shared icon.
-                var split = shared && detail.Status != line.RightDetail.Status;
-                if (split && detail.Status != null) side.AddChild(Text(detail.Status, 17, Gold));
-                side.AddChild(DecisionPart(relic, left, targets, tint, floor));
-                var status = split ? line.RightDetail.Status : detail.Status;
-                if (status != null) side.AddChild(Text(status, 17, split ? Blue : tint));
+                // A shared draw can have a different source or claim on each side.
+                static string? Caption(DecisionComparison.Detail d) =>
+                    d.RelicSource == null ? d.Status : d.Status == null ? d.RelicSource : $"{d.RelicSource} · {d.Status}";
+                var first = Caption(detail);
+                var last = shared ? Caption(line.RightDetail) : first;
+                var flow = DecisionFlow(9);
+                if (first != last && first != null) flow.AddChild(InlineLabel(Text(first, 17, Gold)));
+                AppendParts(flow, relics, left, targets, tint, floor, null);
+                if (last != null) flow.AddChild(InlineLabel(Text(last, 17, first != last ? Blue : tint)));
+                side.AddChild(flow);
                 return;
             }
             var text = Column(0);
@@ -907,7 +911,9 @@ internal sealed partial class RunComparisonScreen
         if (line.Difference == Difference.Extra)
             icon.SelfModulate = line.LeftFloor != null ? Gold : Blue;
         icon.Name = pickup ? "DropChoiceMark" : "DecisionMark";
-        targets?.Marks.Add(icon, line.ResultAfterMatch ? "Decisions match, but results differ." : symbol.Meaning);
+        var relicGrant = line.LeftDetail.RelicSource != null || line.RightDetail.RelicSource != null;
+        targets?.Marks.Add(icon, line.ResultAfterMatch ? "Decisions match, but results differ." :
+            relicGrant && line.Difference == Difference.Match ? "Results match." : symbol.Meaning);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         icon.CustomMinimumSize = new(32, 25);
@@ -1107,6 +1113,7 @@ internal sealed partial class RunComparisonScreen
             firstTarget = false;
         }
 
+        var sharedOutcome = DecisionComparison.SharedActivity(line);
         void Details(DecisionComparison.Detail detail, bool onLeft, int? floor, string value)
         {
             if (floor == null) return;
@@ -1118,7 +1125,8 @@ internal sealed partial class RunComparisonScreen
             }
             if (detail.Status != null) Add(Text(detail.Status, 17, tint));
             var outcomes = detail.Menus == null ? detail.Parts : detail.Outcomes;
-            if (outcomes == null) return;
+            if (outcomes == null || sharedOutcome && !onLeft) return;
+            if (sharedOutcome) tint = Colors.White;
             if (line.Section == Section.Campfires)
             {
                 var healing = Row(5);
