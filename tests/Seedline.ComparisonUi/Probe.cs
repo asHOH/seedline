@@ -2735,7 +2735,7 @@ public static partial class Probe
         if (scenario == "decisions")
         {
             CheckTotals("Cards", 26, 14);
-            CheckTotals("Potions", 22, 4);
+            CheckTotals("Potions", 23, 4);
             CheckTotals("Rooms", 36, 17);
             var content = list.GetChild<HBoxContainer>(0);
             var columnWidth = (content.Size.X - content.GetThemeConstant("separation")) / 2;
@@ -3127,9 +3127,10 @@ public static partial class Probe
                         "", "44", "—", used, PotionName("FIRE_POTION")]),
                     "uses in fights unique to the route keep the recorded potion and floor");
                 Check(potions.Where(r => Is(r, "Extra") && Values(r).Contains(acquired)).SelectMany(Values).SequenceEqual([
+                        "", "35", "—", acquired, PotionName("DUPLICATOR"),
                         "", "40", "—", acquired, PotionName("FIRE_POTION"),
                         "", "45", "—", acquired, PotionName("COLORLESS_POTION")]),
-                    "the two extra pickups show their own floors and no invented miss in the other run");
+                    "the three extra pickups show their own floors and no invented miss in the other run");
                 Check(Values(shop).SequenceEqual(["37", "36", acquired, powerPotion, "←", discard, cure,
                     acquired, cure, powerPotion, "←", discard, PotionName("DUPLICATOR"), cure]) && Is(shop, "Partial") &&
                     MutedPotions(shop) is [false, true, false, false, true, true],
@@ -3138,6 +3139,13 @@ public static partial class Probe
             var shifted = potions.Single(r => r.FindChild("DropShift", true, false) != null);
             var early = $"({NoticeText.Comparison("Early drop")})";
             var bands = (VBoxContainer)shifted.FindChild("DropShift", true, false)!;
+            Check(bands.GetChildren().OfType<Control>().All(strip =>
+                Descendants(strip).OfType<Control>().Where(c => c is Label or TextureRect).All(c =>
+                    Math.Abs(c.GetGlobalRect().GetCenter().Y - strip.GetGlobalRect().GetCenter().Y) <= 1)),
+                "shifted floors, room icons, actions, misses and marks center on each check");
+            if (scenario == "decisions")
+                Check(Values(bands.GetChild<Control>(bands.GetChildCount() - 1)) is ["44", var finalAction, _] && finalAction == skip,
+                    "the last paired skip faces a blank, not a new drop or an invented miss");
             Check(Values(shifted) is ["19", var m, "14", var start, var item, var suffix, "21", var later, var paired, "17", ..] &&
                     m == miss && start == NoticeText.Comparison("Gained") && suffix == early && later == skip && item == paired &&
                     Tinted(shifted, miss, new Color("aeb7c4")) && Values(shifted).Count(v => v == early) == 1 &&
@@ -3146,14 +3154,19 @@ public static partial class Probe
                     !potions.Any(r => Values(r) is ["21", "14", _, _, _, _]),
                 "the early pickup and subsequent skip share one band, with an early suffix and one choice symbol");
             var verbs = potions.SelectMany(r => Descendants(r).OfType<Label>()).Where(l => l.Name == "PotionVerb" || l.Text == miss);
-            Check(verbs.Select(l => l.GetThemeFontSize("font_size")).Distinct().Count() == 1,
-                "missed drops use the same font size as potion verbs");
+            Check(verbs.All(l => l.VerticalAlignment == VerticalAlignment.Center) &&
+                verbs.Select(l => l.GetThemeFontSize("font_size")).Distinct().Count() == 1,
+                "missed drops and potion verbs center their text at the same font size");
             float[] Positions(Control r) => Descendants(r).OfType<Control>()
                 // Compare the action columns, not the inline arrow of a potion exchange.
                 .Where(c => c.Name == "PotionVerb" || c is Label && c.GetParent() is not HFlowContainer && c.GetParent().GetParent() is not HFlowContainer ||
                     ItemIcon(c) && c.GetParent().GetParent() is HFlowContainer && c.GetParent().GetIndex() == 0)
                 .Select(c => c.GetGlobalRect().Position.X - r.GlobalPosition.X).Distinct().ToArray();
             var columns = Positions(potions.Single(r => Values(r) is ["14", "14", _, _, _, _]));
+            Check(bands.GetChildren().OfType<Control>().All(strip =>
+                Descendants(strip).OfType<Control>().Where(c => c.Name == "PotionVerb" || c is Label l && l.Text == miss)
+                    .All(c => c.GlobalPosition.X - shifted.GlobalPosition.X == columns[c.GlobalPosition.X < shifted.GetGlobalRect().GetCenter().X ? 2 : 4])),
+                "shifted checks use the same two action columns as ordinary potion rows");
             Check(potions.All(r => Values(r).Contains(used) == (r.GlobalPosition.X < screen.Size.X / 2)),
                 "only uses sit on the left, with discards, drops and skips under acquisition");
             Check(PageRows("Potions").All(row => !Values(row).Contains("·")),
@@ -3337,7 +3350,7 @@ public static partial class Probe
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_1_3", "dfb35c", ("Map1_0_13", "67c7d8"));
             await InspectFloor(shifted, 1, 14);
             Check(LitBand() == firstBand, "both ends light the same drop band");
-            Move(bands.GetChild<Control>(1).GetGlobalRect().GetCenter() + new Vector2(-55, 6));
+            Move(bands.GetChild<Control>(1).GetGlobalRect().GetCenter() + new Vector2(-42, 6));
             await Screenshot("decisions-linked-drops");
             Check(LitBand() != firstBand, "following the bend lights just the second drop band");
             var nextDrop = scenario == "decisions" ? "Map0_1_12" : "Map0_1_11";
@@ -3945,6 +3958,15 @@ public static partial class Probe
                 .GetParsedText().Contains($"{from} {NoticeText.Comparison("Gained")} – {to} {NoticeText.Comparison(action)}");
         if (scenario == "decisions")
         {
+            var duplicate = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "35");
+            var pickup = Descendants(duplicate).OfType<TextureRect>().Single(ItemIcon);
+            var replacement = PageRows("Potions").Single(r => Values(r) is ["36", "37", ..]);
+            var discarded = Descendants(replacement).OfType<TextureRect>().Single(t => ItemIcon(t) && t.Texture == pickup.Texture);
+            Move(pickup.GetGlobalRect().GetCenter());
+            await Delay(.35);
+            Check(HasTrace(35, 36, "Discarded") && pickup.Scale.X > 1 && discarded.Scale.X > 1 &&
+                replacement.SelfModulate != Colors.White && duplicate.SelfModulate != Colors.White,
+                "the extra Duplication Potion after a shift still highlights its shop discard");
             var fire = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "40");
             list.ScrollVertical += Mathf.RoundToInt(fire.GetGlobalRect().End.Y - list.GetGlobalRect().End.Y + 60);
             await Delay(.2);

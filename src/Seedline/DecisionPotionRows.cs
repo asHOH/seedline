@@ -122,7 +122,7 @@ internal sealed partial class DecisionComparison
                 var leading = a.Dropped ? first : second;
                 var trailing = a.Dropped ? second : first;
                 var pending = leading[ordinal];
-                var following = new List<Line>();
+                var bands = new List<(DropCheck Early, DropCheck Later, Difference Kind)>();
                 for (long i = ordinal + 1; trailing.TryGetValue(i, out var later); i++)
                 {
                     var next = leading.GetValueOrDefault(i);
@@ -138,13 +138,30 @@ internal sealed partial class DecisionComparison
                     // for that draw, not the two checks on the same horizontal row.
                     var items = a.Dropped ? (pending.Item, later.Item) : (later.Item, pending.Item);
                     var kind = pickups.TryGetValue(items, out var pickup) ? pickup.Row.Difference : Difference.Unknown;
-                    following.Add(a.Dropped ? Row(next, later, kind) : Row(later, next, kind));
+                    bands.Add((pending, later, kind));
                     through = i;
                     if (next?.Dropped != true) break;
                     pending = next;
                 }
-                rows.Add(following.Count == 0 ? Row(a, b) :
-                    Row(a, b, early: true) with { Shift = new(a.Dropped, following.ToArray()) });
+                if (bands.Count == 0)
+                {
+                    rows.Add(Row(a, b));
+                    continue;
+                }
+
+                // Only claim a drop if it starts a confirmed band. A draw beyond
+                // the last pair belongs to its own pickup comparison or extra row.
+                var end = leading.GetValueOrDefault(through);
+                var following = new Line[bands.Count];
+                for (var i = 0; i < bands.Count; i++)
+                {
+                    var (_, later, kind) = bands[i];
+                    var next = i + 1 < bands.Count ? bands[i + 1].Early : end is { Dropped: false } ? end : null;
+                    following[i] = a.Dropped ? Row(next, later, kind) : Row(later, next, kind);
+                }
+                rows.Add(Row(a, b, early: true) with { Shift = new(a.Dropped, following) });
+                if (end is { Dropped: true, Item: null })
+                    rows.Add(a.Dropped ? Row(end, null, Difference.Unknown) : Row(null, end, Difference.Unknown));
             }
         }
 

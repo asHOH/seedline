@@ -672,12 +672,23 @@ internal sealed partial class RunComparisonScreen
             if (line.Section == Section.Relics && floor == null) return;
             var tint = shared ? Colors.White : left ? Gold : Blue;
             const int potionVerbSize = 17;
-            var side = Row(9);
+            var side = Row(line.Shift == null ? 9 : 8);
             side.MouseFilter = Control.MouseFilterEnum.Ignore;
             side.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             pair.AddChild(side);
             if (floor == null && line.Shift != null) return;
-            if (line.Shift != null) DecisionFloor(side, floor, detail, floors, left, targets);
+            if (line.Shift != null)
+            {
+                DecisionFloor(side, floor, detail, floors, left, targets);
+                // The other floor moves across the bend. Keep its usual slot
+                // empty so both action columns still line up with ordinary rows.
+                if (left)
+                    side.AddChild(new Control
+                    {
+                        CustomMinimumSize = new(FloorNumberWidth + 8 + RoomSize, 0),
+                        MouseFilter = Control.MouseFilterEnum.Ignore
+                    });
+            }
             if (line.Section == Section.Relics && detail.Parts is [var relic])
             {
                 // Place differing claim labels on their run's side of the shared icon.
@@ -698,6 +709,11 @@ internal sealed partial class RunComparisonScreen
                 var missedDrop = line.Section == Section.PotionRewards && label == Comparison("No drop");
                 var quiet = missedDrop || label.Length == 0 || label == "—" || label == Comparison("None") || label == Comparison("Unknown");
                 var item = Text(label.Length == 0 ? "—" : label, missedDrop ? potionVerbSize : 20, quiet ? Muted : tint);
+                if (missedDrop)
+                {
+                    item.CustomMinimumSize = new(0, DecisionItemSize);
+                    item.VerticalAlignment = VerticalAlignment.Center;
+                }
                 item.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 item.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 return item;
@@ -806,17 +822,18 @@ internal sealed partial class RunComparisonScreen
     private static void AddDropBands(PanelContainer row, VBoxContainer block, DecisionComparison.Line[] checks,
         bool leftEarly, int index, DecisionTargets? targets)
     {
-        static Vector2[] Edge(float width, float left, float right)
+        Vector2[] Edge(float left, float right)
         {
-            var bend = width / 2 - 28;
+            // Leave the left action and its early-drop label clear of the bend.
+            var bend = block.Size.X / 2 - 16;
             var edge = new Vector2[19];
             edge[0] = new(0, left);
             for (int i = 0; i <= 16; i++)
             {
                 var t = i / 16f;
-                edge[i + 1] = new(bend - 76 * (1 - t), Mathf.Lerp(left, right, t * t * (3 - 2 * t)));
+                edge[i + 1] = new(bend - 52 * (1 - t), Mathf.Lerp(left, right, t * t * (3 - 2 * t)));
             }
-            edge[^1] = new(width, right);
+            edge[^1] = new(row.Size.X, right);
             return edge;
         }
         void Add(int i)
@@ -835,8 +852,8 @@ internal sealed partial class RunComparisonScreen
                 var last = checks.Length - 1;
                 var a = block.GetChild<Control>(Math.Clamp(left, 0, last)).GetRect();
                 var b = block.GetChild<Control>(Math.Clamp(right, 0, last)).GetRect();
-                var top = Edge(block.Size.X, a.Position.Y - 3, b.Position.Y - 3);
-                var bottom = Edge(block.Size.X, a.End.Y + 3, b.End.Y + 3);
+                var top = Edge(a.Position.Y - 3, b.Position.Y - 3);
+                var bottom = Edge(a.End.Y + 3, b.End.Y + 3);
                 band.Shape = [.. top, .. bottom.Reverse()];
                 band.Fill.DrawColoredPolygon(band.Shape, DecisionStripe(index + i));
             };
@@ -853,7 +870,7 @@ internal sealed partial class RunComparisonScreen
                 var bounds = strip.GetRect();
                 var top = bounds.Position.Y - 3;
                 var bottom = bounds.End.Y + 3;
-                var edge = leftEarly ? Edge(block.Size.X, top, bottom) : Edge(block.Size.X, bottom, top);
+                var edge = leftEarly ? Edge(top, bottom) : Edge(bottom, top);
                 block.DrawPolyline(edge, new Color("65707e"), 1.25f, true);
             }
         };
@@ -932,13 +949,14 @@ internal sealed partial class RunComparisonScreen
             strip.AddChild(new Control { CustomMinimumSize = new(4, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
     }
 
+    private const int FloorNumberWidth = 36;
     private static void DecisionFloor(Container row, int? floor, DecisionComparison.Detail detail,
         MapPointHistoryEntry[] floors, bool left, DecisionTargets? targets, bool withIcon = true)
     {
         var number = Text(floor?.ToString() ?? "", 20, left ? Gold : Blue);
         number.Name = left ? "DecisionFloorLeft" : "DecisionFloorRight";
         number.HorizontalAlignment = HorizontalAlignment.Right;
-        number.CustomMinimumSize = new(36, 0);
+        number.CustomMinimumSize = new(FloorNumberWidth, 0);
         // One hover target keeps the room open while moving between the number and icon.
         var visit = Row(row.GetThemeConstant("separation"));
         visit.MouseFilter = Control.MouseFilterEnum.Ignore;

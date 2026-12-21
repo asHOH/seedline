@@ -1670,10 +1670,15 @@ public class DecisionComparisonTests
         var runs = Runs("routes");
         var rewards = Compare(runs[0], runs[1]).Where(r => r.Section == Section.PotionRewards).ToArray();
         var extras = rewards.Where(r => r.Difference == Difference.Extra).ToArray();
-        Assert.True(extras is [
-            { LeftFloor: 40, RightFloor: null, LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.FIRE_POTION", Early: false }] },
-            { LeftFloor: 45, RightFloor: null, LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.COLORLESS_POTION", Early: false }] }
-        ]);
+        Assert.Equal([35, 40, 45], extras.Select(r => r.LeftFloor));
+        Assert.All(extras, r => Assert.Null(r.RightFloor));
+        Assert.Equal(["POTION.DUPLICATOR", "POTION.FIRE_POTION", "POTION.COLORLESS_POTION"], extras.Select(r =>
+        {
+            var action = Assert.Single(r.LeftDetail.Potions!);
+            Assert.Equal("Gained", action.Verb);
+            Assert.False(action.Early);
+            return action.Text;
+        }));
         Assert.True(Assert.Single(rewards, r => r.LeftFloor == 21) is
             { Difference: Difference.Choice, RightFloor: 20, Right: "—",
               LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.DEXTERITY_POTION", Replaced: null }] });
@@ -2044,6 +2049,29 @@ public class DecisionComparisonTests
         else records["potion_drops"]!.AsArray().RemoveAt(1);
         var rewards = Differences(a, DropRun("01")).Where(r => r.Section == Section.PotionRewards);
         Assert.True(Assert.Single(rewards) is { LeftDetail.Potions: [{ Verb: "Left", Early: false }], Shift: null });
+    }
+
+    [Fact]
+    public void AnUnmatchedDropAfterTheLastPairIsItsOwnOpportunity()
+    {
+        var early = DropRun("111");
+        var late = DropRun("011");
+        foreach (var reverse in new[] { false, true })
+        {
+            var rows = (reverse ? Compare(late, early) : Compare(early, late)).Where(r => r.Section == Section.PotionRewards).ToArray();
+            var band = Assert.Single(rows, r => r.Shift != null);
+            var end = band.Shift!.Following[^1];
+            Assert.Equal("POTION.B", reverse ? end.Left : end.Right);
+            Assert.Null(reverse ? end.RightFloor : end.LeftFloor);
+            Assert.Equal("", reverse ? end.Right : end.Left);
+            var extra = Assert.Single(rows, r => r.Difference == Difference.Extra);
+            Assert.Equal(3, reverse ? extra.RightFloor : extra.LeftFloor);
+            Assert.Equal("POTION.C", Assert.Single((reverse ? extra.RightDetail : extra.LeftDetail).Potions!).Text);
+            Assert.Equal(2, rows.Length);
+        }
+        early["seedline_comparison"]!["offers"]!.AsArray().RemoveAt(2);
+        var unknown = Assert.Single(Compare(early, late), r => r.Section == Section.PotionRewards && r.Shift == null);
+        Assert.True(unknown is { Difference: Difference.Unknown, LeftFloor: 3, Left: "Unknown", RightFloor: null });
     }
 
     [Fact]
