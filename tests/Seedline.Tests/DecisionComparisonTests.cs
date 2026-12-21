@@ -1760,6 +1760,7 @@ public class DecisionComparisonTests
         Assert.Equal(Difference.Unknown, line.Difference);
         Assert.Equal("Unresolved", line.Right);
         Assert.Equal("Unresolved", line.RightDetail.Status);
+        Assert.False(line.RightDetail.Unopened);
         Assert.DoesNotContain(line.RightDetail.Cards!, c => c.Picked);
         other.Remove("seedline_comparison");
         Assert.Contains(Compare(runs[0], other), r => r.Section == Section.Coverage && r.Difference == Difference.Unknown);
@@ -1826,7 +1827,10 @@ public class DecisionComparisonTests
         Assert.Equal(Difference.Result, row.Difference);
         Assert.False(row.ResultAfterMatch);
         Assert.Equal("CARD.UPPERCUT", row.Left);
-        Assert.Equal("Unclaimed", row.RightDetail.Status);
+        Assert.Equal("Unclaimed", row.Right);
+        Assert.False(row.LeftDetail.Unopened);
+        Assert.True(row.RightDetail.Unopened);
+        Assert.Null(row.RightDetail.Status);
         Assert.DoesNotContain(row.RightDetail.Cards!, c => c.Picked);
 
         var offers = docks[1]["seedline_comparison"]!["offers"]!.AsArray();
@@ -1835,8 +1839,16 @@ public class DecisionComparisonTests
         menu["state"] = "unresolved";
         Assert.Equal(Difference.Unknown, Floor19().Difference);
         menu["state"] = "closed";
+        menu["actions"] = JsonNode.Parse("""[{"items":[0],"result":"failed","order":1}]""");
+        Assert.True(Floor19().RightDetail is { Unopened: false, Status: "Unclaimed" });
+        menu["actions"] = new JsonArray();
+        menu["parent"] = new JsonObject { ["offer"] = 0 };
+        Assert.True(Floor19().RightDetail is { Unopened: false, Status: "Unclaimed" });
+        menu.AsObject().Remove("parent");
         menu["items"]![0]!["value"]!["current_upgrade_level"] = 1;
         Assert.Equal(Difference.Offer, Floor19().Difference);
+        menu.AsObject().Remove("alternatives");
+        Assert.True(Floor19().RightDetail is { Unopened: false, Status: "Unclaimed" });
     }
 
     [Fact]
@@ -1849,13 +1861,17 @@ public class DecisionComparisonTests
         var b = a.DeepClone().AsObject();
         var both = Assert.Single(Compare(a, b), r => r.Section == Section.Cards);
         Assert.Equal(Difference.Unknown, both.Difference);
-        Assert.Equal("Unclaimed", both.LeftDetail.Status);
+        Assert.Equal("Unclaimed", both.Left);
+        Assert.True(both.LeftDetail.Unopened);
+        Assert.True(both.RightDetail.Unopened);
         Assert.DoesNotContain(both.LeftDetail.Cards!, c => c.Picked || c.Text == "Unclaimed");
         offer["actions"] = JsonNode.Parse("""[{"items":[],"result":"success","order":1,"alternative":"Skip"}]""");
         var skipped = Assert.Single(Compare(a, b), r => r.Section == Section.Cards);
         Assert.Equal(Difference.Unknown, skipped.Difference);
         Assert.Contains(skipped.LeftDetail.Cards!, o => o.Skip && o.Picked);
-        Assert.Equal("Unclaimed", skipped.RightDetail.Status);
+        Assert.False(skipped.LeftDetail.Unopened);
+        Assert.True(skipped.RightDetail.Unopened);
+        Assert.Equal("Unclaimed", skipped.Right);
     }
 
     [Fact]

@@ -69,7 +69,7 @@ A notice below the list flags incomplete histories. Past the earlier end, only o
 
 ### Cards
 
-Read one offer per row. Shared options appear once. Changed options stack with gold above blue. Green names indicate upgrades. Each version has its own preview. **Skip** stays unselected if the player left the reward behind or never finished choosing.
+Read one offer per row. Shared options appear once. Changed options stack with gold above blue. Green names indicate upgrades. Each version has its own preview. **Unopened** marks a card reward left behind without a recorded action. **Skip** marks an explicit skip. An unfinished choice selects neither.
 
 **Sacrifice** and **Reroll** can match a skip by someone who had neither Pael’s Wing nor Driftwood. Follow a curved arrow to the replacement offer. Each offer has its own verdict. When rerolls lead to different rows, follow each run’s colored arrows. White links a shared reroll to a shared replacement.
 

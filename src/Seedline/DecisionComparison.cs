@@ -40,6 +40,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         PotionAction[]? Potions = null, Part[]? Parts = null, MenuOption[][]? Menus = null, Part[]? Outcomes = null)
     {
         internal JsonObject? CardOffer { get; init; }
+        internal bool Unopened { get; init; }
         internal ShopVisit? Shop { get; init; }
         internal string? RelicSource { get; init; }
         internal string? RepeatingEvent { get; init; }
@@ -62,6 +63,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     {
         // Automatic results such as a missed potion drop have no decision to compare.
         internal bool ResultAfterMatch { get; init; }
+        internal bool HasUnopened => LeftDetail.Unopened || RightDetail.Unopened;
         internal Line? ShopPurchases { get; init; }
         internal string? RepeatingEvent => LeftDetail.RepeatingEvent ?? RightDetail.RepeatingEvent;
     }
@@ -441,7 +443,13 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         }
         // Older menus may omit alternatives. Keep an observed action visible.
         options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true, p.Faces)));
-        return new(row.Room, Cards: options.ToArray(), Status: row.Results?.Single().Text) { CardOffer = row.CardOffer };
+        // A separate picker or a reroll already displayed its cards. Only a regular
+        // reward can be left unopened. This is a display state, not a recorded Skip.
+        var status = row.Results?.Single();
+        var unopened = status?.Id == "Unclaimed" && row.CardOffer?["actions"] is JsonArray { Count: 0 } &&
+            row.CardOffer["parent"] == null && options.Any(o => o.Skip);
+        return new(row.Room, Cards: options.ToArray(), Status: unopened ? null : status?.Text)
+            { CardOffer = row.CardOffer, Unopened = unopened };
     }
 
     internal static bool SameFace(JsonNode? a, JsonNode? b)

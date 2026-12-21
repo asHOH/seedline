@@ -2809,6 +2809,9 @@ public static partial class Probe
 
     private static TextureRect? Mark(Control row) => row.FindChild("DecisionMark", true, false) as TextureRect;
     private static bool Is(Control row, string kind) => Mark(row)?.AccessibilityName == NoticeText.Comparison(kind);
+    private static bool Outlined(PanelContainer frame, Color? color) => frame.GetThemeStylebox("panel") is StyleBoxFlat style &&
+        (color == null ? style.BorderWidthLeft == 0 :
+            style.BorderColor == color && style.BorderWidthLeft >= 2 && style.CornerRadiusTopLeft > 0);
     private static float[] CardPositions(Control row) => Descendants(row).OfType<Control>()
         .Where(c => c.Name == "DecisionCardIcon").Select(c => c.GlobalPosition.X).ToArray();
 
@@ -2831,11 +2834,47 @@ public static partial class Probe
             page.ScrollVertical = Mathf.RoundToInt(floor.GlobalPosition.Y - page.GlobalPosition.Y - 150);
             await Screenshot(swapped ? "unclaimed-cards-swapped" : "unclaimed-cards");
             var labels = Descendants(row).OfType<Label>().ToArray();
-            var status = labels.Single(l => l.Text == NoticeText.Comparison("Unclaimed"));
-            Check(Is(row, "Result") && Math.Abs(status.GetGlobalRect().GetCenter().Y - floor.GetGlobalRect().GetCenter().Y) <= 1 &&
-                labels.Single(l => l.Text == NoticeText.Comparison("Skip")).Modulate.A == .6f,
-                "the fork keeps Unclaimed beside its own floor and leaves Skip unselected");
+            var unopened = labels.Single(l => l.Text == NoticeText.Comparison("Unopened"));
+            var skip = labels.Single(l => l.Text == NoticeText.Comparison("Skip"));
+            var uppercut = labels.Single(l => l.Text == SaveUtil.CardOrDeprecated(new("CARD", "UPPERCUT")).Title);
+            var ordinary = (Control)Descendants(page).OfType<Label>().Single(l => l.Name == "DecisionFloorLeft" && l.Text == "17")
+                .FindParent("DecisionRow*");
+            Check(Descendants(page).OfType<Label>().Count(l => l.Text == unopened.Text) == 1 &&
+                CardPositions(ordinary).SequenceEqual(CardPositions(row)) &&
+                Descendants(ordinary).OfType<Label>().Single(l => l.Text == skip.Text).GlobalPosition.X == skip.GlobalPosition.X,
+                "only the unopened reward shows the label, without shifting neighboring cards or Skip");
+            Check(Is(row, "Result") && row.Size.Y == 40 && labels.Count(l => l.Text == "19") == 2 &&
+                labels.All(l => l.Text != NoticeText.Comparison("Unclaimed") && l.GetLineCount() == 1 &&
+                    Math.Abs(l.GetGlobalRect().GetCenter().Y - row.GetGlobalRect().GetCenter().Y) <= 1) &&
+                uppercut.GlobalPosition.X < unopened.GlobalPosition.X && unopened.GetGlobalRect().End.X < skip.GlobalPosition.X,
+                "both visits, three cards, Unopened and Skip share one row");
+            var color = swapped ? LeftPick : RightPick;
+            Check(Outlined(uppercut.GetParent().GetParent<PanelContainer>(), swapped ? RightPick : LeftPick) &&
+                Outlined(unopened.GetParent<PanelContainer>(), color) && unopened.GetThemeColor("font_color") == color &&
+                unopened.Modulate.A == 1 && skip.Modulate.A == .6f && Outlined(skip.GetParent<PanelContainer>(), null),
+                "Uppercut and Unopened follow their runs while Skip stays unselected");
         }
+        var card = new DecisionComparison.CardOption("card", "card", "Card", false);
+        var left = new DecisionComparison.Detail(0, Cards: [card]) { Unopened = true };
+        var right = new DecisionComparison.Detail(0, Cards: [card, new("alternative/Skip", "skip", "Skip", true)]);
+        foreach (var other in new[] { right, left })
+        {
+            var row = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Cards, DecisionComparison.Difference.Unknown,
+                19, "", 19, "", left, other), 0, [], []);
+            Check(Descendants(row).OfType<Label>().Count(l => l.Name.ToString().StartsWith("DecisionFloor")) == 2 &&
+                Outlined((PanelContainer)row.FindChild("DecisionUnopenedFrame", true, false)!,
+                    other.Unopened ? SharedPickOutline : LeftPick),
+                "an unknown verdict alone does not split equivalent menus with unopened rewards");
+            row.Free();
+        }
+        var unresolved = NoticeText.Comparison("Unresolved");
+        var pending = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Cards, DecisionComparison.Difference.Unknown,
+            19, "", 21, "", left, new(0, Cards: [card], Status: unresolved)), 0, [], []);
+        var status = Descendants(pending).OfType<Label>().Single(l => l.Text == unresolved);
+        Check(Descendants(status.GetParent()).OfType<Label>().Any(l => l.Name == "DecisionFloorRight" && l.Text == "21") &&
+            Descendants(pending).OfType<Label>().Single(l => l.Text == NoticeText.Comparison("Skip")).Modulate.A == .6f,
+            "an unfinished reward keeps its status beside its own floor and does not select Skip");
+        pending.Free();
     }
 
     private static async Task CheckWing(Control screen, string sacrifice)
@@ -3215,9 +3254,6 @@ public static partial class Probe
         var rightColor = new Color("82cbd8");
         bool Tinted(Control row, string value, Color color) => Descendants(row).OfType<Label>()
             .Any(l => l.Text == value && l.GetThemeColor("font_color") == color);
-        static bool Outlined(PanelContainer frame, Color? color) => frame.GetThemeStylebox("panel") is StyleBoxFlat style &&
-            (color == null ? style.BorderWidthLeft == 0 :
-                style.BorderColor == color && style.BorderWidthLeft >= 2 && style.CornerRadiusTopLeft > 0);
         bool Framed(Control row, string value, Color? color) => Descendants(row).OfType<Label>().Any(l =>
             l.Text == value && l.GetParent().GetParent() is PanelContainer frame && Outlined(frame, color) &&
             (color != null || ((Control)l.GetParent()).Modulate.A < 1));
@@ -3299,7 +3335,7 @@ public static partial class Probe
         Check(pages.All(id => PageRows(id).Min(r => r.Size.Y) == rowHeight),
             "all three tabs share the same single-line row height");
         var singleOffer = PageRows("Cards").First(r => r.Size.Y == rowHeight);
-        Check(Descendants(singleOffer).OfType<PanelContainer>().Where(p => p.Name == "DecisionCardFrame" || p.Name == "DecisionSkipFrame")
+        Check(Descendants(singleOffer).OfType<PanelContainer>().Where(p => p.Name == "DecisionCardFrame" || p.Name == "DecisionSkipFrame" || p.Name == "DecisionUnopenedFrame")
             .All(p => Math.Abs(p.GetGlobalRect().GetCenter().Y - singleOffer.GetGlobalRect().GetCenter().Y) <= 1),
             "single-line card choices and Skip are vertically centered in the row");
         void CheckTotals(string tab, int total, int matches)

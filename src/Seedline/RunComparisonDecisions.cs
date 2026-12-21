@@ -383,6 +383,7 @@ internal sealed partial class RunComparisonScreen
         internal Dictionary<Control, string> Marks { get; } = [];
         internal List<(Control Owner, int Side, int Floor)> Floors { get; } = [];
         internal bool ReserveRelicAction { get; init; }
+        internal bool ReserveUnopened { get; init; }
         internal bool Shop => line.Section == Section.Shops;
         internal int SourceSlots { get; init; }
         internal float SubjectWidth { get; init; }
@@ -517,6 +518,7 @@ internal sealed partial class RunComparisonScreen
         var choiceSlots = new List<(string Event, Control Slot)>();
         var reserveRelicAction = page.Columns.Any(c => c.Contains(Section.Cards)) &&
             sections[Section.Cards].Any(l => l.LeftDetail.RelicAction != null || l.RightDetail.RelicAction != null);
+        var reserveUnopened = singleColumn && sections[Section.Cards].Any(l => l.HasUnopened);
         foreach (var column in page.Columns)
         {
             var lane = Column(0);
@@ -541,6 +543,7 @@ internal sealed partial class RunComparisonScreen
                     var target = new DecisionTargets(a, b, line)
                     {
                         ReserveRelicAction = reserveRelicAction,
+                        ReserveUnopened = reserveUnopened,
                         SourceSlots = sourceSlots,
                         SubjectWidth = subjectWidth
                     };
@@ -574,11 +577,12 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
-        // Split the unused column and its gap evenly around the card offers.
+        // Keep card offers centered, using more of the margins when both extra columns are needed.
         if (singleColumn)
         {
-            content.AddSpacer(true).SizeFlagsStretchRatio = .5f;
-            content.AddSpacer(false).SizeFlagsStretchRatio = .5f;
+            var margin = reserveRelicAction && reserveUnopened ? .4f : .5f;
+            content.AddSpacer(true).SizeFlagsStretchRatio = margin;
+            content.AddSpacer(false).SizeFlagsStretchRatio = margin;
         }
         if (potions != null) content.Ready += () => potions.Arrange(root, page.Scroll, content);
         // The localized font metrics are available only after entering the tree.
@@ -1522,10 +1526,10 @@ internal sealed partial class RunComparisonScreen
             var chrome = width - label.GetCombinedMinimumSize().X;
             void Fit()
             {
-                // Fit narrow shop slots and menus with a relic action before wrapping long titles.
+                // Fit narrow card and shop slots before wrapping long titles.
                 var size = 20;
                 var fitted = width;
-                if (targets is { ReserveRelicAction: true } or { Shop: true })
+                if (targets is { ReserveRelicAction: true } or { ReserveUnopened: true } or { Shop: true })
                 {
                     while (fitted > slot.Size.X && size > 16)
                         fitted = chrome + label.GetThemeFont("font").GetStringSize(label.Text, fontSize: --size).X;
@@ -1679,7 +1683,7 @@ internal sealed partial class RunComparisonScreen
         var actionRight = line.RightDetail.RelicAction;
         var reserveRelicAction = targets?.ReserveRelicAction == true || actionLeft != null || actionRight != null;
         bool split = left != null && right != null && (line.LeftDetail.Status != null || line.RightDetail.Status != null ||
-            line.Difference == Difference.Unknown || slots.Any(s => !s.Shared));
+            slots.Any(s => !s.Shared));
         // Keep the floor pair beside each band of stacked options, even on large grid rewards.
         var bands = Column(2);
         bands.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -1739,18 +1743,26 @@ internal sealed partial class RunComparisonScreen
             }
         }
         static bool Skipped(DecisionComparison.CardOption[]? options) => options?.Any(o => o.Skip && o.Picked) == true;
-        var leftSkip = Skipped(left);
-        var rightSkip = Skipped(right);
-        var skipColor = PickColor(leftSkip, rightSkip);
-        var skipped = leftSkip || rightSkip;
-        var skip = DecisionChoiceFrame(ActionLabel(Comparison("Skip"), skipColor, skipped),
-            skipped ? PickOutline(leftSkip, rightSkip) : null, "DecisionSkipFrame");
-        var skipColumn = Row(0);
-        skipColumn.MouseFilter = Control.MouseFilterEnum.Ignore;
-        skipColumn.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        skipColumn.CustomMinimumSize = new(reserveRelicAction ? 64 : 100, 0);
-        skipColumn.AddChild(skip);
-        cells.AddChild(skipColumn);
+        if (line.HasUnopened || targets?.ReserveUnopened == true)
+        {
+            var column = ActionColumn(100);
+            if (line.HasUnopened) column.AddChild(ActionFrame("Unopened", line.LeftDetail.Unopened, line.RightDetail.Unopened));
+        }
+        ActionColumn(reserveRelicAction ? 64 : 100).AddChild(ActionFrame("Skip", Skipped(left), Skipped(right)));
+
+        HBoxContainer ActionColumn(int width)
+        {
+            var column = Row(0);
+            column.MouseFilter = Control.MouseFilterEnum.Ignore;
+            column.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            column.CustomMinimumSize = new(width, 0);
+            cells.AddChild(column);
+            return column;
+        }
+
+        static PanelContainer ActionFrame(string key, bool a, bool b) =>
+            DecisionChoiceFrame(ActionLabel(Comparison(key), PickColor(a, b), a || b),
+                a || b ? PickOutline(a, b) : null, $"Decision{key}Frame");
 
         Control Option(DecisionComparison.CardOption? option, bool a, bool b, bool onLeft)
         {
