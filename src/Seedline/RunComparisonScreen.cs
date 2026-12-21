@@ -583,8 +583,7 @@ internal sealed partial class RunComparisonScreen
                 Text = floors,
                 AccessibilityName = Comparison("Floor {0}, show final inventory", floors),
                 Icon = GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_floor.tres"),
-                SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
-                MouseDefaultCursorShape = Control.CursorShape.PointingHand
+                SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter
             };
             StyleButton(heading, Neutral);
             heading.AddThemeConstantOverride("icon_max_width", size);
@@ -1459,7 +1458,7 @@ internal sealed partial class RunComparisonScreen
 
     internal static Godot.Button Button(string text, string name, Color? accent = null)
     {
-        var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+        var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38) };
         StyleButton(button, accent ?? Neutral);
         return button;
     }

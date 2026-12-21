@@ -95,7 +95,6 @@ internal sealed partial class RunComparisonScreen
         {
             Name = "HpTrend",
             AccessibilityName = Comparison("HP trend"),
-            MouseDefaultCursorShape = Control.CursorShape.Help,
             FocusMode = Control.FocusModeEnum.None,
             Size = new(44, 44)
         };

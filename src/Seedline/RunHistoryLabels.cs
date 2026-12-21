@@ -130,7 +130,19 @@ internal static class RunHistoryLabels
         if (!label.HasMeta(CopyableSeed))
         {
             label.MouseFilter = Control.MouseFilterEnum.Pass;
-            label.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
+            label.MouseEntered += label.QueueRedraw;
+            label.MouseExited += label.QueueRedraw;
+            label.Draw += () =>
+            {
+                if (label.GetViewport().GuiGetHoveredControl() != label) return;
+                // Run History right-aligns the seed after a localized prefix. Comparison shows just the seed.
+                var width = label is RichTextLabel rich
+                    ? rich.GetThemeFont("normal_font").GetStringSize(label.GetMeta(CopyableSeed).AsString(),
+                        fontSize: rich.GetThemeFontSize("normal_font_size")).X
+                    : label.Size.X;
+                var end = label.Size - new Vector2(0, 3);
+                label.DrawLine(end - new Vector2(width, 0), end, new Color(Colors.White, .6f), 1.5f);
+            };
             label.GuiInput += input =>
             {
                 if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) return;

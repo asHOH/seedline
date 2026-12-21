@@ -5,6 +5,18 @@ namespace Seedline;
 
 internal partial class ComparisonButton : Button
 {
+    internal void StyleDisclosure(float inset = 0)
+    {
+        var empty = new StyleBoxEmpty();
+        AddThemeStyleboxOverride("normal", empty);
+        AddThemeStyleboxOverride("focus", empty);
+        var highlight = new StyleBoxFlat { BgColor = new Color(Colors.White, .14f) };
+        highlight.SetCornerRadiusAll(6);
+        highlight.SetExpandMarginAll(-inset);
+        foreach (var state in new[] { "hover", "pressed", "hover_pressed" })
+            AddThemeStyleboxOverride(state, highlight);
+    }
+
     public ComparisonButton()
     {
         bool selectDown = false;
