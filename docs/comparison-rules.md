@@ -48,6 +48,8 @@ Pair permanent pickers by unique [offer address](../design/DESIGN.md#reward-offe
 
 Compare saved card states and counts, excluding acquisition metadata. Match exact copies before stacking different versions. Compare selections as bundles, multisets of cards or the final alternative. Different versions of one card or overlapping selections can partially match.
 
+On equivalent menus, taking a card or bundle versus leaving the reward unclaimed gives a different result. Without a card taken on either side, an unclaimed reward leaves the decision unknown.
+
 Ignore Sacrifice and Reroll when testing menu equality. On equivalent menus either matches Skip only if the skipper held neither relevant relic. Driftwood still counts on its replacement even without a Reroll button.
 
 Reroll resolves the original. Two rerolls agree even if their replacements differ. Pair the replacement by its own address, possibly with an ordinary later offer. Keep one-to-one replacements directly below the original. For branches or converging links, identify each run’s replacement separately. Filtering one endpoint removes the connector, never the other verdict.

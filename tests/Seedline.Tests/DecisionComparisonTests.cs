@@ -1296,6 +1296,8 @@ public class DecisionComparisonTests
         Assert.True(CardSlots(row) is [
         { Shared: true, Left.Picked: true, Right.Picked: true },
         { Shared: true, Left.Picked: false, Right.Picked: false }]);
+        other["actions"] = new JsonArray();
+        Assert.Equal(Difference.Result, Assert.Single(Compare(a, b), r => r.Section == Section.Cards).Difference);
     }
 
     [Fact]
@@ -1813,6 +1815,28 @@ public class DecisionComparisonTests
         offer["actions"] = special["actions"]!.DeepClone();
         offer["state"] = special["state"]!.DeepClone();
         Assert.True(Cards() is { Difference: Difference.Match, LeftDetail.RelicAction.Picked: true, RightDetail.RelicAction.Picked: true });
+    }
+
+    [Fact]
+    public void TakenCardAndUnclaimedMenuHaveDifferentResultsWithoutAnInferredSkip()
+    {
+        var docks = Runs("inspection").Where(r => (string?)r["seed"] == "DOCKS7").ToArray();
+        Line Floor19() => Assert.Single(Compare(docks[0], docks[1]), r => r.Section == Section.Cards && r.LeftFloor == 19);
+        var row = Floor19();
+        Assert.Equal(Difference.Result, row.Difference);
+        Assert.False(row.ResultAfterMatch);
+        Assert.Equal("CARD.UPPERCUT", row.Left);
+        Assert.Equal("Unclaimed", row.RightDetail.Status);
+        Assert.DoesNotContain(row.RightDetail.Cards!, c => c.Picked);
+
+        var offers = docks[1]["seedline_comparison"]!["offers"]!.AsArray();
+        var menu = offers.Single(o => (string?)o!["source"] == "CardReward.OnSelect" &&
+            (int)o["at"]![0]! == 1 && (int)o["at"]![1]! == 1)!;
+        menu["state"] = "unresolved";
+        Assert.Equal(Difference.Unknown, Floor19().Difference);
+        menu["state"] = "closed";
+        menu["items"]![0]!["value"]!["current_upgrade_level"] = 1;
+        Assert.Equal(Difference.Offer, Floor19().Difference);
     }
 
     [Fact]

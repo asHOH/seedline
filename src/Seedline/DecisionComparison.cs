@@ -580,7 +580,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
                 skip.Picks is [{ Id: SkipId }] && !skip.HasCardRelic;
             var changedOffer = m.Any(o => !IsRelicAction(o.Id)) || n.Any(o => !IsRelicAction(o.Id));
             var sameChoice = x.Length + y.Length == 0 || MatchesSkip(a, b) || MatchesSkip(b, a);
+            // An unclaimed menu proves no card was taken, but not which alternative was chosen.
+            static Difference AgainstUnclaimed(Observation other) =>
+                other.Picks.Any(p => p.Faces != null) ? Difference.Result : Difference.Unknown;
             var kind = a.Unknown || b.Unknown ? Difference.Unknown : changedOffer ? Difference.Offer :
+                a.Picks.Length == 0 ? AgainstUnclaimed(b) : b.Picks.Length == 0 ? AgainstUnclaimed(a) :
                 sameChoice ? Difference.Match : shared ? Difference.Partial : Difference.Choice;
             Add(kind, Describe(a), Describe(b));
             return;
@@ -902,8 +906,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         Value[]? status = picked.Count == 0 ? [Label(state == "unresolved" ? "Unresolved" : "Unclaimed")] : null;
         var linked = links.CardOffer(offer);
         // Older relic pickers can be recorded as a lone grant. It cannot establish a choice.
-        var unknown = status != null || linked != null && (string?)linked.Other.Record["kind"] != "reward" ||
-            linked == null && !links.UniqueCardOffer(offer);
+        var unknown = state == "unresolved" || (linked == null
+            ? status != null || !links.UniqueCardOffer(offer)
+            : (string?)linked.Other.Record["kind"] != "reward");
         return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
             Room: (int)offer["at"]![2]!)
         { CardOffer = offer, HasCardRelic = hasCardRelic || menu.Any(o => IsRelicAction(o.Id)) };

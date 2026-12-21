@@ -1068,6 +1068,7 @@ public static partial class Probe
                     }
                 }
                 if (scenario is "potion-grants" or "transform-ordinals") await CheckDecisionNotices(screen, scenario);
+                if (scenario == "decisions-unclaimed") await CheckUnclaimedCards(screen);
                 await Finish(history);
                 Complete(handler, start);
                 return;
@@ -2813,6 +2814,29 @@ public static partial class Probe
 
     private static bool NeutralItemDot(Label label) => label.Text == "·" &&
         label.GetThemeColor("font_color") == new Color("89929c") && label.GetThemeFontSize("font_size") == 17;
+
+    private static async Task CheckUnclaimedCards(Control screen)
+    {
+        await DismissRoom("Cards tab");
+        foreach (var swapped in new[] { false, true })
+        {
+            var button = (Control)screen.FindChild(swapped ? "SwapRuns" : "DecisionTabCards", true, false)!;
+            Click(button.GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await WaitForComparison(screen);
+            var page = (ScrollContainer)screen.FindChild("DecisionScrollCards", true, false)!;
+            var floor = Descendants(page).OfType<Label>().Single(l => l.Text == "19" &&
+                l.Name == (swapped ? "DecisionFloorLeft" : "DecisionFloorRight"));
+            var row = (Control)floor.FindParent("DecisionRow*");
+            page.ScrollVertical = Mathf.RoundToInt(floor.GlobalPosition.Y - page.GlobalPosition.Y - 150);
+            await Screenshot(swapped ? "unclaimed-cards-swapped" : "unclaimed-cards");
+            var labels = Descendants(row).OfType<Label>().ToArray();
+            var status = labels.Single(l => l.Text == NoticeText.Comparison("Unclaimed"));
+            Check(Is(row, "Result") && Math.Abs(status.GetGlobalRect().GetCenter().Y - floor.GetGlobalRect().GetCenter().Y) <= 1 &&
+                labels.Single(l => l.Text == NoticeText.Comparison("Skip")).Modulate.A == .6f,
+                "the fork keeps Unclaimed beside its own floor and leaves Skip unselected");
+        }
+    }
 
     private static async Task CheckWing(Control screen, string sacrifice)
     {

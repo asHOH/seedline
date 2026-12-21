@@ -1678,7 +1678,8 @@ internal sealed partial class RunComparisonScreen
         var actionLeft = line.LeftDetail.RelicAction;
         var actionRight = line.RightDetail.RelicAction;
         var reserveRelicAction = targets?.ReserveRelicAction == true || actionLeft != null || actionRight != null;
-        bool split = left != null && right != null && (line.Difference == Difference.Unknown || slots.Any(s => !s.Shared));
+        bool split = left != null && right != null && (line.LeftDetail.Status != null || line.RightDetail.Status != null ||
+            line.Difference == Difference.Unknown || slots.Any(s => !s.Shared));
         // Keep the floor pair beside each band of stacked options, even on large grid rewards.
         var bands = Column(2);
         bands.MouseFilter = Control.MouseFilterEnum.Ignore;
