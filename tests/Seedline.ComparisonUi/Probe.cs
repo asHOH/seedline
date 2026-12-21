@@ -1485,6 +1485,14 @@ public static partial class Probe
                 Check(trades.Select(c => Descendants(c).OfType<TextureRect>().Single().AccessibilityName).SequenceEqual(payments) &&
                     trades.All(c => Descendants(c).OfType<Label>().Select(l => l.Text).SequenceEqual([insert, "·", attack])),
                     "the comparison keeps both potion icons beside their native titles and card types");
+                var lane = page.GetChild(0).GetChild(1);
+                var doll = RunComparisonScreen.DecisionName("RELIC.DAUGHTER_OF_THE_WIND");
+                var dollRow = EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.DOLL_ROOM")).Single();
+                var dollIcon = Descendants(lane).OfType<TextureRect>().Single(c => c.AccessibilityName == doll);
+                Check(dollRow.IsAncestorOf(dollIcon), "the chosen doll appears once, in the event and not again under relic rewards");
+                var relics = lane.GetChildren().OfType<HBoxContainer>().Single(h => h.GetChild<Label>(0).Text == NoticeText.Comparison("Relic rewards"));
+                page.ScrollVertical += Mathf.RoundToInt(relics.GlobalPosition.Y - page.GlobalPosition.Y - 8);
+                await Screenshot("doll-rewards");
                 await Finish(history); return;
             }
             if (scenario is "entry-inventory" or "entry-offset" or "counter-pair")

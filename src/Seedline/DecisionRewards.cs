@@ -115,7 +115,8 @@ internal sealed partial class DecisionComparison
             // A single prompt or a known terminal step can own a direct event grant.
             // Even a locked-out alternative can leave a real card picker.
             var eventChoice = visit.Rooms.Count == 1 && events is [.., { Unknown: false, Picks: [var pick, ..] } last] &&
-                (events.Length == 1 || pick.Id is "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME"
+                (events.Length == 1 || visit.Source == "EVENT.DOLL_ROOM" ||
+                    pick.Id is "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME"
                     or "TRIAL.pages.MERCHANT.options.INNOCENT" or "TRIAL.pages.NONDESCRIPT.options.INNOCENT") &&
                 (!last.Forced || PromptCardChange(pick.Id).Chosen) ? last : null;
             var ancientRelic = eventChoice is { Section: Section.Ancients, Picks: [var relic] } ? relic.Id : null;

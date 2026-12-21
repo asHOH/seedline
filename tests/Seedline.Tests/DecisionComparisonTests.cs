@@ -2795,12 +2795,43 @@ public class DecisionComparisonTests
         });
     }
 
+    [Fact]
+    public void DollRoomShowsTheDollAsEitherAChoiceOrARandomOutcome()
+    {
+        var runs = Runs("entry-inventory");
+        var random = runs[1];
+        var menus = random["seedline_comparison"]!["event_menus"]!.AsArray();
+        var steps = menus.Where(m => (int)m!["at"]![0]! == 1 && (int)m["at"]![1]! == 9).ToArray();
+        steps[0]!["chosen"] = 0;
+        steps[0]!["history_key"] = "DOLL_ROOM.pages.INITIAL.options.RANDOM.title";
+        menus.Remove(steps[1]);
+        var stats = random["map_point_history"]![1]![9]!["player_stats"]![0]!;
+        stats["event_choices"]![0]!["title"]!["key"] = "DOLL_ROOM.pages.INITIAL.options.RANDOM.title";
+        stats["event_choices"]!.AsArray().RemoveAt(1);
+        stats["damage_taken"] = 0;
+        stats["current_hp"] = 70;
+
+        var rows = Compare(runs[0], random);
+        const string doll = "RELIC.DAUGHTER_OF_THE_WIND";
+        var choices = rows.Where(r => r.Section == Section.Events && r.LeftFloor == 27).ToArray();
+        Assert.Equal(Difference.Extra, Assert.Single(choices, r => r.RightFloor == null).Difference);
+        var picked = Assert.Single(choices.SelectMany(r => r.LeftDetail.Menus ?? []).SelectMany(m => m),
+            o => o.Picked && (string?)o.Parts[0].Item?["id"] == doll);
+        Assert.Single(picked.Parts);
+        Assert.All(choices, r => Assert.Null(r.LeftDetail.Outcomes));
+        var result = Assert.Single(rows, r => r.Section == Section.Events && r.RightFloor == 27);
+        Assert.Equal(Difference.Choice, result.Difference);
+        Assert.Equal(doll, (string?)Assert.Single(result.RightDetail.Outcomes!).Item!["id"]);
+        Assert.DoesNotContain(rows, r => r.Section == Section.Relics && (r.LeftFloor == 27 || r.RightFloor == 27));
+    }
+
     [Theory]
     [InlineData("branch")]
     [InlineData("routes")]
     [InlineData("conveyor")]
     [InlineData("natural-drift")]
     [InlineData("candy-gem")]
+    [InlineData("entry-inventory")]
     public void RelicAcquisitionsAppearOnceInRoomsAndRewards(string set)
     {
         var runs = Runs(set);

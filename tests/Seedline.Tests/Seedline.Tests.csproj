@@ -11,6 +11,7 @@
     <None Include="../inspection-histories/branch/*.run" Link="branch/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../inspection-histories/routes/*.run" Link="routes/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../comparison-fixtures/conveyor/histories/*.run" Link="conveyor/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../comparison-fixtures/entry-inventory/histories/*.run" Link="entry-inventory/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../comparison-fixtures/leaf-draw/histories/*.run" Link="leaf-draw/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../comparison-fixtures/ordinals/histories/*.run" Link="ordinals/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Seedline/Seedline.csproj" />
