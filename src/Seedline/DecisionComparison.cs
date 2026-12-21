@@ -972,7 +972,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 var outcome = RunComparisonOffer.ForItem(shelf, i);
                 var type = (string)item["type"]!;
                 var price = (int?)item["initial_price"];
-                display.Add(new(type, (int?)item["slot"] ?? i, item["value"], price, outcome, shelf["parent"]?["item"] != null));
+                display.Add(new(type, (int?)item["slot"] ?? i, item["value"], price, outcome, RunComparisonOffer.IsRestock(shelf)));
                 var removal = type == "removal";
                 var value = removal ? Label("Removal") : StockItem(item);
                 stock.Add(value with { State = $"{value.State}/{item["slot"]}", Price = price, PriceFactor = shelfFactor });

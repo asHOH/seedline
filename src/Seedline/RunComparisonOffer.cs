@@ -59,6 +59,8 @@ internal static class RunComparisonOffer
         internal string Caption => State == "combat_reward" ? "Combat reward" : State;
     }
 
+    internal static bool IsRestock(JsonObject offer) => offer["parent"]?["item"] != null;
+
     internal static bool IsStock(JsonObject offer) =>
         (string?)offer["kind"] is "shop_removal" or "fake_merchant" ||
         (string?)offer["kind"] == "shop" && offer["items"]!.AsArray().Any(i => i?["slot"] != null);

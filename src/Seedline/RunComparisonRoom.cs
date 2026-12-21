@@ -1044,18 +1044,14 @@ internal sealed partial class RunComparisonScreen
 
     private static Control Trashed(Control visual, string title)
     {
-        MarkTrash(visual, TrashIcon());
-        return Marked(visual, "trashed", $"{title} · {Comparison("removed")}");
-    }
-
-    private static void MarkTrash(Control visual, TextureRect trash)
-    {
+        var trash = TrashIcon();
         CornerMark(visual, trash, "TrashMark");
         // Align the icon's right and bottom edges with the item's inner corner.
         trash.OffsetLeft = -18;
         trash.OffsetRight = 0;
         trash.OffsetTop = -18;
         trash.OffsetBottom = 0;
+        return Marked(visual, "trashed", $"{title} · {Comparison("removed")}");
     }
 
     private static void CornerMark(Control content, Control mark, string name)
@@ -1077,7 +1073,7 @@ internal sealed partial class RunComparisonScreen
         return MiniCard(model, ImageTint);
     }
 
-    private static Control MiniCard(CardModel model, Color tint, int width = CardFaceWidth)
+    private static Control MiniCard(CardModel model, Color tint)
     {
         var face = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
         face.Model = model;
@@ -1099,7 +1095,7 @@ internal sealed partial class RunComparisonScreen
                 label.AddThemeConstantOverride("outline_size", label.GetThemeConstant("outline_size") + 6);
             };
         }
-        var scale = width / NCard.defaultSize.X;
+        var scale = CardFaceWidth / NCard.defaultSize.X;
         var size = NCard.defaultSize * scale;
         var holder = new Control { CustomMinimumSize = size, MouseFilter = Control.MouseFilterEnum.Ignore };
         face.Scale = Vector2.One * scale;
@@ -1163,7 +1159,7 @@ internal sealed partial class RunComparisonScreen
         if (type == "potion" && visit != null) shop!.Potions.Add(new(title, outcome.Taken));
         else if (reward || type is "relic" or "potion")
             BindItemTip(marked, item, title, outcome.Taken, shop == null ? (string?)offer["address"] : null, potionDetail, visit);
-        if (card is { } restock && offer["parent"]?["item"] != null)
+        if (card is { } restock && RunComparisonOffer.IsRestock(offer))
             WithRoomTip(marked, () => RestockTip(restock), restock.Name.Acquired);
         if (shop == null || item["initial_price"] == null) return marked;
         var column = Column(0);
@@ -1259,15 +1255,8 @@ internal sealed partial class RunComparisonScreen
     private static void Shop(VBoxContainer body, JsonObject[] offers, Player player)
     {
         var stock = offers.Where(RunComparisonOffer.IsStock).ToArray();
-        // Each shelf band shares its width with the cards directly above it.
-        const int gap = 3;
-        var shelves = new GridContainer { Name = "ShopShelves", Columns = 3 };
-        shelves.AddThemeConstantOverride("h_separation", gap);
-        shelves.AddThemeConstantOverride("v_separation", 5);
-        var firstPair = Row(gap); var secondPair = Row(gap); var fifth = Row(gap);
-        var accessories = Column(2);
-        var colorless = Row(gap); var relics = Row(2); var potions = Row(2);
-        var removal = Column(0); var courier = Row(3);
+        var shelves = new ShopShelves();
+        var courier = Row(3);
         var characterCards = new List<OfferCard>();
         var colorlessCards = new List<OfferCard>();
         var initial = stock.FirstOrDefault(o => (string?)o["kind"] == "shop" && o["parent"] == null);
@@ -1279,39 +1268,18 @@ internal sealed partial class RunComparisonScreen
             for (var i = 0; i < items.Count; i++)
             {
                 var item = items[i]!;
-                var row = offer["parent"]?["item"] != null ? (Container)courier : (string?)item["type"] switch
-                {
-                    "card" => (int?)item["slot"] switch { < 2 => firstPair, < 4 => secondPair, 4 => fifth, _ => colorless },
-                    "relic" => relics,
-                    "potion" => potions,
-                    _ => removal
-                };
                 var cell = OfferItem(offer, i, player, out var card, tips);
-                if (card != null && row != courier)
-                    (row == colorless ? colorlessCards : characterCards).Add(card);
-                if (row == relics || row == potions)
-                {
-                    var center = new CenterContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-                    row.AddChild(center);
-                    center.AddChild(cell);
-                }
-                else row.AddChild(cell);
+                if (RunComparisonOffer.IsRestock(offer)) { courier.AddChild(cell); continue; }
+                var row = shelves.Add((string)item["type"]!, (int?)item["slot"], cell);
+                if (card != null) (row == shelves.Colorless ? colorlessCards : characterCards).Add(card);
             }
         }
-        shelves.AddChild(firstPair);
-        shelves.AddChild(secondPair);
-        shelves.AddChild(fifth);
-        shelves.AddChild(colorless);
-        accessories.AddChild(relics);
-        accessories.AddChild(potions);
-        shelves.AddChild(accessories);
-        shelves.AddChild(removal);
-        BindShopRow(shelves, characterCards, firstPair, secondPair, fifth);
-        BindShopRow(shelves, colorlessCards, colorless);
+        BindShopRow(shelves.Grid, characterCards, shelves.FirstPair, shelves.SecondPair, shelves.Fifth);
+        BindShopRow(shelves.Grid, colorlessCards, shelves.Colorless);
         if (tips.Visit is long number && tips.Potions.Count > 0)
-            WithRoomTip(potions, () => (new HoverTip(TipTitle(tips.Potions.Select(n => n.Title)),
+            WithRoomTip(shelves.Potions, () => (new HoverTip(TipTitle(tips.Potions.Select(n => n.Title)),
                 Comparison("Shop {0} · Potions", Number(number))), tips.Potions.ToArray()));
-        body.AddChild(shelves);
+        body.AddChild(shelves.Grid);
         if (courier.GetChildCount() == 0) { courier.Free(); return; }
         var strip = new ScrollContainer
         {

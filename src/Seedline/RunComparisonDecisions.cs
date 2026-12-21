@@ -285,7 +285,7 @@ internal sealed partial class RunComparisonScreen
         return [button, filter];
     }
 
-    internal sealed class DecisionTarget(Control owner, TextureRect? icon, Func<AbstractModel> read)
+    internal sealed class DecisionTarget(Control owner, TextureRect icon, Func<AbstractModel> read)
     {
         private AbstractModel? model;
         private Tween? hover;
@@ -317,7 +317,6 @@ internal sealed partial class RunComparisonScreen
 
         internal void Magnify(bool focused)
         {
-            if (icon == null) return;
             icon.PivotOffset = icon.Size / 2;
             hover = ComparisonInventorySlot.AnimateIcon(icon, hover, focused ? DecisionZoom : 1);
         }
@@ -339,6 +338,7 @@ internal sealed partial class RunComparisonScreen
         internal Dictionary<Control, string> Marks { get; } = [];
         internal List<(Control Owner, int Side, int Floor)> Floors { get; } = [];
         internal bool ReserveRelicAction { get; init; }
+        internal bool Shop => line.Section == Section.Shops;
         internal int SourceSlots { get; init; }
         internal float SubjectWidth { get; init; }
         internal Control? RelicActionColumn { get; set; }
@@ -1240,7 +1240,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Control DecisionItem(JsonNode state, bool left, DecisionTargets? targets, bool dimmed, Color? choiceColor = null,
         DecisionComparison.PotionTrace? trace = null, int? floor = null, DecisionComparison.PotionTrace? rightTrace = null,
-        bool lost = false, int iconSize = DecisionItemSize)
+        bool lost = false)
     {
         var cell = Row(5);
         cell.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -1254,7 +1254,7 @@ internal sealed partial class RunComparisonScreen
         {
             var relic = RelicModel.FromSerializable(state.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
             if (targets != null) relic.Owner = targets.Run(left).InventoryOwner;
-            icon = RoomIcon(relic.Icon, relic.Title.GetFormattedText(), iconSize);
+            icon = RoomIcon(relic.Icon, relic.Title.GetFormattedText(), DecisionItemSize);
             icon.Name = "DecisionRelicIcon";
             read = () => relic;
         }
@@ -1262,7 +1262,7 @@ internal sealed partial class RunComparisonScreen
         {
             var potion = SaveUtil.PotionOrDeprecated(id).ToMutable();
             if (targets != null) potion.Owner = targets.Run(left).InventoryOwner;
-            icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), iconSize);
+            icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), DecisionItemSize);
             icon.Name = "DecisionPotionIcon";
             read = () => potion;
         }
@@ -1291,6 +1291,7 @@ internal sealed partial class RunComparisonScreen
         if (lost) icon.Modulate = ComparisonInventorySlot.Lost;
         if (dimmed) cell.Modulate = new Color(1, 1, 1, .6f);
         icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        if (lost && choiceColor != null) cell.AddChild(DecisionTrash("Removed from deck"));
         cell.AddChild(icon);
         var inline = choiceColor == null;
         if (label != null)
@@ -1323,10 +1324,10 @@ internal sealed partial class RunComparisonScreen
             var chrome = width - label.GetCombinedMinimumSize().X;
             void Fit()
             {
-                // Reclaim the space reserved for relic actions from long titles before wrapping.
+                // Fit narrow shop slots and menus with a relic action before wrapping long titles.
                 var size = 20;
                 var fitted = width;
-                if (targets?.ReserveRelicAction == true)
+                if (targets is { ReserveRelicAction: true } or { Shop: true })
                 {
                     while (fitted > slot.Size.X && size > 16)
                         fitted = chrome + label.GetThemeFont("font").GetStringSize(label.Text, fontSize: --size).X;
@@ -1334,7 +1335,8 @@ internal sealed partial class RunComparisonScreen
                 }
                 label.AutowrapMode = slot.Size.X < fitted ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
                 frame.Size = new(Math.Min(fitted, slot.Size.X), 0);
-                frame.Position = new(0, (slot.Size.Y - frame.Size.Y) / 2);
+                frame.Position = new(targets?.Shop == true ? (slot.Size.X - frame.Size.X) / 2 : 0,
+                    (slot.Size.Y - frame.Size.Y) / 2);
                 slot.CustomMinimumSize = new(0, frame.Size.Y);
             }
             slot.Resized += Fit;
@@ -1448,6 +1450,19 @@ internal sealed partial class RunComparisonScreen
     private static Color PickColor(bool a, bool b) => a && b ? Colors.White : a ? new Color("ff9d32") :
         b ? new Color("36baff") : new Color("92a1b3");
 
+    private static GridContainer DecisionGrid(int columns)
+    {
+        var grid = new GridContainer
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            Columns = columns
+        };
+        grid.AddThemeConstantOverride("h_separation", 10);
+        grid.AddThemeConstantOverride("v_separation", 0);
+        return grid;
+    }
+
     private static void CardMenu(HBoxContainer cells, DecisionComparison.Line line,
         MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors, DecisionTargets? targets)
     {
@@ -1475,14 +1490,7 @@ internal sealed partial class RunComparisonScreen
             strip.MouseFilter = Control.MouseFilterEnum.Ignore;
             bands.AddChild(strip);
             DecisionVisits(strip, line, leftFloors, rightFloors, targets, split);
-            var grid = new GridContainer
-            {
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                Columns = split ? band.Length : CardColumns(band.Length)
-            };
-            grid.AddThemeConstantOverride("h_separation", 10);
-            grid.AddThemeConstantOverride("v_separation", 0);
+            var grid = DecisionGrid(split ? band.Length : CardColumns(band.Length));
             strip.AddChild(grid);
             foreach (var slot in band)
             {

@@ -9,6 +9,71 @@ namespace Seedline;
 
 internal sealed partial class RunComparisonScreen
 {
+    // Room details and decisions share slot positions. Room tips span whole card bands,
+    // while decisions fit individual named choices into the available width.
+    private sealed class ShopShelves
+    {
+        internal const int CharacterSlots = 5;
+        internal readonly GridContainer Grid = new() { Name = "ShopShelves", Columns = 3 };
+        internal readonly HBoxContainer FirstPair = Row(3), SecondPair = Row(3), Fifth = Row(3), Colorless = Row(3);
+        internal readonly HBoxContainer Potions = Row(2);
+        private readonly HBoxContainer relics = Row(2);
+        private readonly VBoxContainer removal = Column(0);
+
+        internal ShopShelves(bool decisions = false)
+        {
+            Grid.AddThemeConstantOverride("h_separation", 3);
+            Grid.AddThemeConstantOverride("v_separation", 5);
+            var accessories = Column(2);
+            accessories.AddChild(relics);
+            accessories.AddChild(Potions);
+            Grid.AddChild(FirstPair);
+            Grid.AddChild(SecondPair);
+            Grid.AddChild(Fifth);
+            Grid.AddChild(Colorless);
+            Grid.AddChild(accessories);
+            Grid.AddChild(removal);
+            if (!decisions) return;
+            foreach (var band in new Container[] { Grid, FirstPair, SecondPair, Fifth, Colorless, accessories, relics, Potions, removal })
+            {
+                band.MouseFilter = Control.MouseFilterEnum.Ignore;
+                if (band != Fifth && band != removal) band.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                if (band == Colorless || band == removal || band == accessories) band.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            }
+            // A name can wrap, unlike a room card face. Reserve one slot for the last
+            // column and let the two pairs split the remaining space.
+            Grid.Resized += () => Fifth.CustomMinimumSize = new(Grid.Size.X / CharacterSlots, 0);
+        }
+
+        internal Container Add(string type, int? slot, Control cell)
+        {
+            Container band = type switch
+            {
+                "card" => slot switch { < 2 => FirstPair, < 4 => SecondPair, 4 => Fifth, _ => Colorless },
+                "relic" => relics,
+                "potion" => Potions,
+                _ => removal
+            };
+            if (band == relics || band == Potions)
+            {
+                var center = new CenterContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = band.MouseFilter };
+                center.AddChild(cell);
+                band.AddChild(center);
+            }
+            else band.AddChild(cell);
+            return band;
+        }
+    }
+
+    private const string CourierId = "RELIC.THE_COURIER";
+
+    private static void ShopRelic(Container stack, string id, bool left, DecisionTargets? targets)
+    {
+        var icon = DecisionItem(new JsonObject { ["id"] = id }, left, targets, false);
+        icon.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+        stack.AddChild(icon);
+    }
+
     private static void ShopFloor(Container row, int? floor, DecisionComparison.Detail side, DecisionComparison.Detail other,
         MapPointHistoryEntry[] floors, bool left, DecisionTargets? targets)
     {
@@ -20,9 +85,8 @@ internal sealed partial class RunComparisonScreen
         if (side.Shop?.Discounts is not { } active || other.Shop?.Discounts is not { } opposite) return;
         foreach (var id in active.Except(opposite))
         {
-            var icon = DecisionItem(new JsonObject { ["id"] = id }, left, targets, false);
-            icon.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
-            stack.AddChild(icon);
+            if (id == CourierId && side.Shop.Items.Any(i => i.Restock)) continue;
+            ShopRelic(stack, id, left, targets);
         }
     }
 
@@ -40,66 +104,32 @@ internal sealed partial class RunComparisonScreen
         initial.MouseFilter = Control.MouseFilterEnum.Ignore;
         body.AddChild(initial);
         DecisionVisits(initial, line, leftFloors, rightFloors, targets);
-        var shelves = Column(5);
-        shelves.Name = "ShopShelves";
-        shelves.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        shelves.MouseFilter = Control.MouseFilterEnum.Ignore;
-        initial.AddChild(shelves);
+        var shelves = new ShopShelves(decisions: true);
+        initial.AddChild(shelves.Grid);
 
         // Align by the recorded slot, not by localized item name, payment or purchase order.
         var slots = (a?.Items ?? []).Select(item => (Item: item, Left: true))
             .Concat((b?.Items ?? []).Select(item => (Item: item, Left: false)))
             .Where(pair => !pair.Item.Restock).GroupBy(pair => (pair.Item.Type, pair.Item.Slot))
             .OrderBy(group => group.Key.Slot).ToArray();
-        HBoxContainer Band(Container parent)
-        {
-            var band = Row(4);
-            band.MouseFilter = Control.MouseFilterEnum.Ignore;
-            band.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            band.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-            parent.AddChild(band);
-            return band;
-        }
-        var character = Band(shelves);
-        var lower = Band(shelves);
-        var colorless = Band(lower);
-        var accessories = Column(2);
-        accessories.MouseFilter = Control.MouseFilterEnum.Ignore;
-        accessories.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        accessories.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        lower.AddChild(accessories);
-        var relics = Band(accessories);
-        var potions = Band(accessories);
-        var removal = Band(lower);
         foreach (var slot in slots)
         {
-            var band = slot.Key.Type switch
-            {
-                "card" => slot.Key.Slot < 5 ? character : colorless,
-                "relic" => relics,
-                "potion" => potions,
-                _ => removal
-            };
             var left = slot.FirstOrDefault(p => p.Left).Item;
             var right = slot.FirstOrDefault(p => !p.Left).Item;
-            var center = new CenterContainer
-            {
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                MouseFilter = Control.MouseFilterEnum.Ignore
-            };
-            band.AddChild(center);
+            Control cell;
             if (left != null && right != null && !DecisionComparison.SameFace(left.Value, right.Value))
             {
-                // Keep both versions in their slot. Removal targets fit side by side.
-                BoxContainer versions = band == removal ? Row(5) : Column(3);
+                var versions = Column(3);
                 versions.MouseFilter = Control.MouseFilterEnum.Ignore;
+                versions.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
                 versions.AddChild(ShopCell(left, null, targets));
                 versions.AddChild(ShopCell(null, right, targets));
-                center.AddChild(versions);
+                cell = versions;
             }
-            else center.AddChild(ShopCell(left, right, targets));
+            else cell = ShopCell(left, right, targets);
+            shelves.Add(slot.Key.Type, slot.Key.Slot, cell);
         }
-        if (slots.Length == 0) shelves.AddChild(Text(Comparison("Unknown"), 19, Muted));
+        if (slots.Length == 0) initial.AddChild(Text(Comparison("Unknown"), 19, Muted));
 
         var marks = Column(12);
         marks.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -126,25 +156,30 @@ internal sealed partial class RunComparisonScreen
         Verdict(line, false);
         if (line.ShopPurchases != null) Verdict(line.ShopPurchases, true);
 
-        void Restocks(DecisionComparison.ShopVisit? visit, int? floor, bool left)
+        void Restocks(DecisionComparison.ShopVisit? visit, bool left)
         {
-            if (visit == null || !visit.Items.Any(i => i.Restock)) return;
+            if (visit?.Items.Where(i => i.Restock).ToArray() is not { Length: > 0 } items) return;
             body.AddChild(new ColorRect { Color = new Color("344250"), CustomMinimumSize = new(0, 1),
                 MouseFilter = Control.MouseFilterEnum.Ignore });
-            var row = Band(body);
+            var row = Row(8);
+            row.MouseFilter = Control.MouseFilterEnum.Ignore;
+            body.AddChild(row);
             row.Name = left ? "ShopRestocksLeft" : "ShopRestocksRight";
-            var label = Text(Comparison("Floor {0}", floor!) + "\n" + Comparison("Restocks"), 17, left ? Gold : Blue);
-            label.CustomMinimumSize = new(2 * FloorNumberWidth + 16, 0);
-            label.HorizontalAlignment = HorizontalAlignment.Center;
-            label.VerticalAlignment = VerticalAlignment.Center;
-            row.AddChild(label);
-            var flow = DecisionFlow(10);
-            row.AddChild(flow);
-            foreach (var item in visit.Items.Where(i => i.Restock))
-                flow.AddChild(ShopCell(left ? item : null, left ? null : item, targets));
+            // The Courier occupies its owner's floor column. Leave the other column empty.
+            var courier = Column(0);
+            courier.MouseFilter = Control.MouseFilterEnum.Ignore;
+            courier.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            ShopRelic(courier, CourierId, left, targets);
+            var blank = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+            courier.CustomMinimumSize = blank.CustomMinimumSize = new(FloorNumberWidth, 0);
+            row.AddChild(left ? courier : blank);
+            row.AddChild(left ? blank : courier);
+            var grid = DecisionGrid(Math.Min(items.Length, ShopShelves.CharacterSlots));
+            row.AddChild(grid);
+            foreach (var item in items) grid.AddChild(ShopCell(left ? item : null, left ? null : item, targets));
         }
-        Restocks(a, line.LeftFloor, true);
-        Restocks(b, line.RightFloor, false);
+        Restocks(a, true);
+        Restocks(b, false);
     }
 
     private static string ShopSides(string a, string b) =>
@@ -156,39 +191,29 @@ internal sealed partial class RunComparisonScreen
         var item = a ?? b!;
         var left = a != null;
         var picked = a?.Bought == true || b?.Bought == true;
-        Color? edge = picked ? PickColor(a?.Bought == true, b?.Bought == true) : null;
+        var color = PickColor(a?.Bought == true, b?.Bought == true);
         var cell = Column(0);
         cell.Name = "ShopItem";
         cell.MouseFilter = Control.MouseFilterEnum.Ignore;
-        cell.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        const int width = 79;
-        Control visual;
-        if (item.Value == null)
+        cell.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        if (item.Type != "card") cell.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        if (item.Value != null && item.Type is "card" or "removal")
+            cell.AddChild(DecisionItem(item.Value, left, targets, !picked, color, lost: item.Type == "removal"));
+        else
         {
-            visual = RemovalIcon(width);
-            visual.MouseFilter = Control.MouseFilterEnum.Ignore;
-            targets?.Marks.Add(visual, "Removal");
-        }
-        else if (item.Type is "card" or "removal")
-        {
-            var card = targets?.ReadCard(item.Value, left) ?? HistoryCards.Read(item.Value);
-            visual = MiniCard(card, Colors.White, width);
-            if (item.Type == "removal")
+            Control visual;
+            if (item.Value == null)
             {
-                visual.Modulate = new Color(.8f, .8f, .8f, .84f);
-                visual = InsetCard(visual, 10);
-                MarkTrash(visual, DecisionTrash("Removed from deck"));
+                visual = RemovalIcon(DecisionItemSize);
+                visual.MouseFilter = Control.MouseFilterEnum.Ignore;
+                visual.Modulate = new Color(1, 1, 1, .6f);
+                targets?.Marks.Add(visual, "Removal");
             }
-            targets?.Cells.Add(new(visual, null, () => card));
+            else visual = DecisionItem(item.Value, left, targets, a?.Outcome.Taken != true && b?.Outcome.Taken != true);
+            var frame = DecisionChoiceFrame(visual, picked ? color : null, "ShopChoice");
+            frame.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+            cell.AddChild(frame);
         }
-        else visual = DecisionItem(item.Value, left, targets, false, iconSize: 40);
-        if (a?.Outcome.Taken != true && b?.Outcome.Taken != true) visual.Modulate = new Color(1, 1, 1, .65f);
-        var frame = DecisionChoiceFrame(visual, edge, "ShopChoice", 5);
-        frame.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
-        var style = (StyleBoxFlat)frame.GetThemeStylebox("panel");
-        if (a?.Bought == true && b?.Bought != true) style.BorderWidthLeft = 4;
-        if (b?.Bought == true && a?.Bought != true) style.BorderWidthRight = 4;
-        cell.AddChild(frame);
         var price = Row(7);
         price.Name = "ShopPrice";
         price.MouseFilter = Control.MouseFilterEnum.Ignore;

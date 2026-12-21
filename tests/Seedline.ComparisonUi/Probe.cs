@@ -2694,8 +2694,7 @@ public static partial class Probe
         {
             var icons = pages.SelectMany(id => Descendants(Page(id))).OfType<TextureRect>()
                 .Where(t => ItemIcon(t) || RoomIcon(t) || t.Name == "DecisionSectionIcon" || t.Name == "DecisionCardIcon")
-                .GroupBy(t => RoomIcon(t) || t.Name == "DecisionSectionIcon" ? "room" :
-                    t.GetParent().GetParent().Name == "ShopChoice" ? "shop" : t.Name.ToString());
+                .GroupBy(t => RoomIcon(t) || t.Name == "DecisionSectionIcon" ? "room" : t.Name.ToString());
             foreach (var group in icons)
             {
                 var size = group.First().Size;
@@ -2722,8 +2721,10 @@ public static partial class Probe
             Check(frames.Any(f => Outlined(f, null)) && frames.All(f =>
                 Outlined(f, null) == (f.GetChild<Control>(0).Modulate.A < 1)) &&
                 !Choices(Page("Potions")).Any(), "room menus dim only unselected options and potion traces stay unframed");
-            Check(pages.Where(id => id != "Cards").All(id => Page(id).FindChild("DecisionCardFrame", true, false) == null) &&
-                Descendants(Page("Cards")).OfType<Label>().Where(l => l.Name == "CardOption").All(l =>
+            Check(Page("Potions").FindChild("DecisionCardFrame", true, false) == null &&
+                PageRows("Rooms").Where(r => r.FindChild("ShopVisit", true, false) == null)
+                    .All(r => r.FindChild("DecisionCardFrame", true, false) == null) &&
+                pages.SelectMany(id => Descendants(Page(id))).OfType<Label>().Where(l => l.Name == "CardOption").All(l =>
                     l.GetParent().GetParent() is PanelContainer frame && frame.Name == "DecisionCardFrame" &&
                     frame.GetThemeStylebox("panel") is StyleBoxFlat style &&
                     (style.BorderWidthLeft > 0) == (l.GetParent<Control>().Modulate.A == 1)),
@@ -3052,18 +3053,18 @@ public static partial class Probe
             };
             var removal = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Extra,
                 1, "", null, "", daggerReceipt), 0, [], []);
-            var removedCard = Descendants(removal).OfType<NCard>().Single();
-            Check(removedCard.Model!.Title == HistoryCards.Read(dagger).Title &&
+            var removedCard = (Label)removal.FindChild("CardOption", true, false)!;
+            Check(removedCard.Text == HistoryCards.Read(dagger).Title &&
                 removal.FindChild("TrashMark", true, false) is TextureRect { MouseFilter: Control.MouseFilterEnum.Ignore } trash &&
-                trash.AccessibilityName == removalLabel && removedCard.GetParent<Control>().Modulate.A < 1 &&
-                removedCard.GetParent<Control>().RotationDegrees > 0 && Tinted(removal, "75", leftColor) &&
-                Outlined((PanelContainer)removal.FindChild("ShopChoice", true, false)!, leftPick),
-                "the tilted, muted dagger keeps its saved tier, trash mark, purchase outline and fee");
+                trash.AccessibilityName == removalLabel && removedCard.GetThemeColor("font_color") == removedTint &&
+                removal.FindChild("DecisionCardIcon", true, false) is TextureRect back && back.Modulate == removedTint &&
+                Tinted(removal, "75", leftColor) && Outlined((PanelContainer)removal.FindChild("DecisionCardFrame", true, false)!, leftPick),
+                "the muted dagger name keeps its saved tier, trash mark, purchase outline and fee");
             removal.Free();
             var sharedReceipt = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Match,
                 3, "", 4, "", daggerReceipt, daggerReceipt), 0, [], []);
-            Check(Descendants(sharedReceipt).OfType<NCard>().Count() == 1 &&
-                Outlined((PanelContainer)sharedReceipt.FindChild("ShopChoice", true, false)!, Colors.White) &&
+            Check(Descendants(sharedReceipt).OfType<Label>().Count(l => l.Name == "CardOption") == 1 &&
+                Outlined((PanelContainer)sharedReceipt.FindChild("DecisionCardFrame", true, false)!, Colors.White) &&
                 Tinted(sharedReceipt, "75", Colors.White), "a shared removal has one card, a white outline and one neutral fee");
             sharedReceipt.Free();
             var defend = new JsonObject { ["id"] = "CARD.DEFEND_IRONCLAD" };
@@ -3537,9 +3538,10 @@ public static partial class Probe
                         await DismissRoom("shared Ancient");
                     }
                 }
-                var purchase = Descendants(list).OfType<NCard>().Single(c => c.Model?.Id.Entry == "INFLAME").GetParent<Control>();
-                var shopFrame = purchase.GetParent<PanelContainer>();
-                var price = shopFrame.GetParent().GetNode<Control>("ShopPrice");
+                var purchase = Descendants(list).OfType<Label>().Single(l =>
+                    l.Name == "CardOption" && l.Text == RunComparisonScreen.DecisionName("CARD.INFLAME"));
+                var shopFrame = purchase.GetParent().GetParent<PanelContainer>();
+                var price = shopFrame.GetParent().GetParent().GetNode<Control>("ShopPrice");
                 Check(Outlined(shopFrame, rightPick) && Tinted(price, "77", leftColor) && Tinted(price, "38", rightColor) &&
                     price.GlobalPosition.Y >= purchase.GetGlobalRect().End.Y,
                     "Inflame shows the unsold price and the buyer's payment after Membership Card");
@@ -3553,7 +3555,9 @@ public static partial class Probe
                 await Delay(.2);
                 Move(purchase.GetGlobalRect().GetCenter());
                 await Delay(.2);
-                Check(Preview().Model?.Id.Entry == "INFLAME", "the full shop card opens its own preview");
+                Check(Preview().Model?.Id.Entry == "INFLAME" &&
+                    shopFrame.FindChild("DecisionCardIcon", true, false) is TextureRect enlarged && enlarged.Scale.X > 1,
+                    "the shop card name previews its own card and enlarges the decision icon");
                 Move(price.GetGlobalRect().GetCenter());
                 await Delay(.2);
                 var prices = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0)
