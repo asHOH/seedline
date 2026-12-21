@@ -302,7 +302,7 @@ internal sealed partial class RunComparisonScreen
         internal string TraceText()
         {
             static string Description(DecisionComparison.PotionTrace trace, Color tint) =>
-                $"\n[color=#{tint.ToHtml(false)}]{trace.Gained} {Comparison("Gained")} → {trace.Spent} {Comparison(trace.Action)}[/color]";
+                $"\n[color=#{tint.ToHtml(false)}]{trace.Gained} {Comparison("Gained")} – {trace.Spent} {Comparison(trace.Action)}[/color]";
             if (Trace != null && RightTrace != null && Trace.Gained == RightTrace.Gained &&
                 Trace.Spent == RightTrace.Spent && Trace.Action == RightTrace.Action)
                 return Description(Trace, Colors.White);
@@ -1079,7 +1079,7 @@ internal sealed partial class RunComparisonScreen
                 foreach (var part in outcomes) healing.AddChild(DecisionPart(part, onLeft, targets, tint, floor));
                 Add(healing);
             }
-            else AppendParts(flow, outcomes, onLeft, targets, tint, floor, null, [Text("→", 20, tint)]);
+            else AppendParts(flow, outcomes, onLeft, targets, tint, floor, null, [Text("(", 20, tint)], suffix: Text(")", 20, tint));
         }
         Details(a, true, line.LeftFloor, line.Left);
         Details(b, false, line.RightFloor, line.Right);
@@ -1101,7 +1101,7 @@ internal sealed partial class RunComparisonScreen
     // Wrap separators with the item they introduce. Only the item owns the preview.
     private static void AppendParts(HFlowContainer flow, DecisionComparison.Part[] parts, bool left,
         DecisionTargets? targets, Color tint, int? floor, DecisionComparison.Part[]? other,
-        Control[]? prefix = null, bool discarded = false)
+        Control[]? prefix = null, bool discarded = false, Control? suffix = null)
     {
         HBoxContainer? group = null;
         void Attach(Control control)
@@ -1122,7 +1122,12 @@ internal sealed partial class RunComparisonScreen
             if (parts[i] is { Item: null, Text: "·" or "→" }) Attach(item);
             else
             {
-                if (group != null) group.AddChild(item);
+                if (i == parts.Length - 1 && suffix != null)
+                {
+                    Attach(item);
+                    Attach(suffix);
+                }
+                else if (group != null) group.AddChild(item);
                 else flow.AddChild(item);
                 group = null;
             }
@@ -1132,10 +1137,10 @@ internal sealed partial class RunComparisonScreen
     private static Control DecisionPart(DecisionComparison.Part part, bool left, DecisionTargets? targets, Color tint,
         int? floor, DecisionComparison.PotionTrace? rightTrace = null, int fontSize = 20, bool discarded = false)
     {
-        var item = part.Item != null
+        Control item = part.Item != null
             ? Decorate(DecisionItem(part.Item, left, targets, false, trace: part.Trace, floor: floor,
                 rightTrace: rightTrace, lost: part.Removed || discarded), part, tint)
-            : InlineLabel(Text(part.Text, fontSize, tint));
+            : part.Text == "·" ? DecisionDot() : InlineLabel(Text(part.Text, fontSize, tint));
         item.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         item.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         return item;
@@ -1161,16 +1166,27 @@ internal sealed partial class RunComparisonScreen
         return mark;
     }
 
+    private static Label DecisionDot() => Text("·", 17, new Color("89929c"));
+
     private static Control Decorate(Control item, DecisionComparison.Part part, Color color)
     {
         if (!part.Removed && part.Prefix == null && part.Suffix == null) return item;
         // Keep prices and action labels with the item but outside its title style and hover target.
         var group = Row(5);
         group.MouseFilter = Control.MouseFilterEnum.Ignore;
+        void Affix(string text)
+        {
+            var pieces = text.Split('·', StringSplitOptions.TrimEntries);
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                if (i > 0) group.AddChild(DecisionDot());
+                if (pieces[i].Length > 0) group.AddChild(Text(pieces[i], 20, color));
+            }
+        }
         if (part.Removed) group.AddChild(DecisionTrash("Removed from deck"));
-        else if (part.Prefix != null) group.AddChild(Text(part.Prefix, 20, color));
+        else if (part.Prefix != null) Affix(part.Prefix);
         group.AddChild(item);
-        if (part.Suffix != null) group.AddChild(Text(part.Suffix.TrimStart(), 20, color));
+        if (part.Suffix != null) Affix(part.Suffix);
         return group;
     }
 

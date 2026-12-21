@@ -390,7 +390,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         if (row.Section != Section.Cards)
         {
             var values = shown ?? row.Actions;
-            return new(row.Room, Parts: values.Any(v => v.Faces != null || v.Parts != null) ? InlineParts(values) : null);
+            return new(row.Room, Parts: values.Length > 1 || values.Any(v => v.Faces != null || v.Parts != null)
+                ? InlineParts(values) : null);
         }
         var picks = row.Picks.ToList();
         var options = new List<CardOption>();
@@ -945,7 +946,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 stock.Add(value with { State = $"{value.State}/{item["slot"]}", Price = price, PriceFactor = shelfFactor });
             }
         }
-        var purchases = receipt.OrderBy(p => p.Order).Select(p => p.Item).ToArray();
+        // Show services after merchandise without changing when discounts took effect.
+        var purchases = receipt.OrderBy(p => p.Item.Removed).ThenBy(p => p.Order).Select(p => p.Item).ToArray();
         return new(Section.Shops, visit.Source, visit.Floor, purchases, stock.ToArray(),
             Unknown: shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed"))
         { Discounts = discounts?.Select(Label).ToArray() };

@@ -410,6 +410,20 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void ReceiptsKeepPurchasesInOrderAndShowRemovalLast()
+    {
+        var runs = Runs("routes");
+        var receipt = Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Shops &&
+            r.LeftFloor == 36 && r.RightFloor == 37 && r.Difference == Difference.Partial);
+        foreach (var side in new[] { receipt.LeftDetail, receipt.RightDetail })
+            Assert.True(side.Parts is [{ Removed: false, Item: not null }, { Text: "·" }, { Removed: true }]);
+        var full = Assert.Single(Compare(runs[0], runs[0].DeepClone().AsObject()), r =>
+            r.Section == Section.Shops && r.LeftFloor == 36);
+        Assert.Equal([" (77)", " (143)", " (82)", " (85)", " (25)", " (36)", " (25)", " (75)"],
+            full.LeftDetail.Parts!.Where(p => p.Item != null).Select(p => p.Suffix));
+    }
+
+    [Fact]
     public void RemovalFeesDoNotChangeShopDecisionsOrStock()
     {
         var a = Runs("branch")[0];
@@ -1562,12 +1576,16 @@ public class DecisionComparisonTests
         Assert.Equal(Difference.Unknown, Assert.Single(Recoveries(runs[0], right)).Difference);
         offer["actions"] = new JsonArray();
         offer["state"] = "unresolved";
-        Assert.Equal(Difference.Unknown, Assert.Single(Recoveries(runs[0], right)).Difference);
+        var unresolved = Assert.Single(Recoveries(runs[0], right));
+        Assert.Equal(Difference.Unknown, unresolved.Difference);
+        Assert.EndsWith(" (Unknown)", unresolved.Right);
         offer["state"] = "closed";
-        Assert.Contains("Unclaimed", Assert.Single(Recoveries(runs[0], right)).Right);
+        Assert.EndsWith(" (Unclaimed)", Assert.Single(Recoveries(runs[0], right)).Right);
         offers.Remove(offer);
         right["map_point_history"]![1]![1]!["player_stats"]![0]!["stolen_loot"] = 1;
-        Assert.Contains("Lost", Assert.Single(Recoveries(runs[0], right)).Right);
+        Assert.EndsWith(" (Lost)", Assert.Single(Recoveries(runs[0], right)).Right);
+        right["map_point_history"]![1]![1]!["player_stats"]![0]!["cards_removed"] = new JsonArray();
+        Assert.Equal("Unknown", Assert.Single(Recoveries(runs[0], right)).Right);
     }
 
     [Fact]

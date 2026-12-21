@@ -70,7 +70,9 @@ When both runs have Driftwood, follow the amber and blue arrows for each run. A 
 
 Card names are white for base cards and green for upgrades. Throughout the list, a gray trash can marks removed cards and discarded potions. Their icons and card names are muted. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
 
-Shop receipts and automatic results have no selection outlines. On checkmarked rows, purchases appear once with white prices if their order, prices and item versions match. Separate prices and result arrows use gold for the left run and blue for the right. A dash means there’s nothing to list on that side. On a trade or a row with several items, inspect each one separately. If the history records only the card name, as with Smith, the preview shows the base card.
+Shop receipts list purchases in order, with card removal last. Receipts and automatic results have no selection outlines. On checkmarked rows, purchases appear once with white prices if their displayed order, prices and item versions match. Separate prices use gold for the left run and blue for the right. A dash means there’s nothing to list on that side. If the history records only the card name, as with Smith, the preview shows the base card.
+
+Small gray dots separate items. A **→** connects an original item to what it became or what you received in exchange. Automatic results after an event or Ancient choice are grouped in parentheses in the run’s color. You can inspect each item separately.
 
 Shops compare stock and purchases before Egg upgrades and Fresnel Lens enchantments. Previews keep the versions each player saw. When both entry inventories are known, an icon shows any Membership Card or The Courier active for only one player. The stock comparison omits price differences explained by discounts. When stock differs but purchases match, a separate checkmarked receipt still shows what each player paid. Buying Membership Card there counts as a purchase, not a different offer.
 

@@ -2381,7 +2381,7 @@ public static partial class Probe
             var icon = Descendants(row).OfType<TextureRect>().First(t => t.Name == "DecisionPotionIcon");
             Move(icon.GetGlobalRect().GetCenter());
             await Screenshot(swapped ? "coffer-dexterity" : "coffer-cure");
-            Check(Description().Contains($"{(swapped ? 18 : 19)} {NoticeText.Comparison("Gained")} → {(swapped ? 19 : 20)} {NoticeText.Comparison("Used")}"),
+            Check(Description().Contains($"{(swapped ? 18 : 19)} {NoticeText.Comparison("Gained")} – {(swapped ? 19 : 20)} {NoticeText.Comparison("Used")}"),
                 "the first potion links to its later use on the same run");
         }
     }
@@ -2712,6 +2712,9 @@ public static partial class Probe
                         Math.Abs(t.GetGlobalRect().GetCenter().Y - t.GetParent<Control>().GetGlobalRect().GetCenter().Y) <= 1);
             }), "each row and shifted potion strip has a named symbol centered at its right edge");
             var frames = Choices(Page("Rooms"));
+            Check(Descendants(Page("Rooms")).OfType<Label>().Where(l => l.Text.Contains('·')).All(l =>
+                    l.Text == "·" && l.GetThemeColor("font_color") == new Color("89929c") && l.GetThemeFontSize("font_size") == 17),
+                "every item separator uses a small neutral dot, including enchantments and selected options");
             Check(frames.Any(f => Outlined(f, null)) && frames.All(f =>
                 Outlined(f, null) == (f.GetChild<Control>(0).Modulate.A < 1)) &&
                 !Choices(Page("Potions")).Any(), "room menus dim only unselected options and potion traces stay unframed");
@@ -3104,7 +3107,7 @@ public static partial class Probe
             var twinTargets = new RunComparisonScreen.DecisionTargets(histories[0], histories[1], twin);
             var twinRow = RunComparisonScreen.DecisionRow(twin, 0, [], [], twinTargets);
             Check(twinTargets.Cells is [var sharedIcon] &&
-                sharedIcon.TraceText() == $"\n[color=#{Colors.White.ToHtml(false)}]7 {acquired} → 14 {used}[/color]",
+                sharedIcon.TraceText() == $"\n[color=#{Colors.White.ToHtml(false)}]7 {acquired} – 14 {used}[/color]",
                 "two identical pickup and use links share one neutral line in the potion tip");
             twinRow.Free();
             bool[] MutedPotions(Control r) => Descendants(r).OfType<TextureRect>().Where(ItemIcon)
@@ -3311,7 +3314,7 @@ public static partial class Probe
                 await Delay(.25);
                 Check(HasTrace(12, 37, "Discarded") &&
                     Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0)
-                        .GetNode<RichTextLabel>("%Description").GetParsedText().Count(c => c == '→') == 1,
+                        .GetNode<RichTextLabel>("%Description").GetParsedText().Count(c => c == '–') == 1,
                     "a shared pickup with one uncertain history shows only the known trace");
             }
             Control LitBand() => shifted.GetChildren().OfType<Control>().Single(c => c.SelfModulate != Colors.White);
@@ -3450,8 +3453,11 @@ public static partial class Probe
                     "Reflections keeps its six card changes with the event choice");
                 list.ScrollVertical += Mathf.RoundToInt(reflections.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
                 await Screenshot("decisions-extra-rewards");
-                var separators = Descendants(reflections).OfType<Label>().Where(l => l.Text is "·" or "→").ToArray();
-                Check(separators.Length >= 6 && separators.All(l =>
+                var separators = Descendants(reflections).OfType<Label>().Where(l => l.Text is "·" or "(").ToArray();
+                var closing = Descendants(reflections).OfType<Label>().Single(l => l.Text == ")");
+                Check(!Values(reflections).Contains("→") && Values(reflections)[^1] == ")" &&
+                    closing.GetParent() == separators[^1].GetParent() &&
+                    separators.Length == 6 && separators.All(l =>
                 {
                     if (l.GetIndex() != 0 || l.GetParent() is not HBoxContainer group || group.GetChildCount() < 2 ||
                         group.GetChild(1).FindChild("DecisionCardName", true, false) == null) return false;
@@ -3925,7 +3931,7 @@ public static partial class Probe
         CheckExtraColors();
         bool HasTrace(int from, int to, string action) =>
             Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<RichTextLabel>("%Description")
-                .GetParsedText().Contains($"{from} {NoticeText.Comparison("Gained")} → {to} {NoticeText.Comparison(action)}");
+                .GetParsedText().Contains($"{from} {NoticeText.Comparison("Gained")} – {to} {NoticeText.Comparison(action)}");
         if (scenario == "decisions")
         {
             var fire = PageRows("Potions").Single(r => Is(r, "Extra") && Values(r)[0] == "40");

@@ -361,15 +361,17 @@ internal sealed partial class DecisionComparison
             .Where(c => id == null || (string?)c["id"] == id).ToArray();
         var before = removed.Length == 1 ? removed[0] : null;
         var stolen = before == null ? Label("Unknown") : Item(before);
-        Observation Outcome(string key, Value result, bool unknown = false) =>
-            new(Section.Rewards, "hopper", visit.Floor, [], Results: [Change(key, stolen, result)],
+        Observation Outcome(Value result, bool unknown = false) =>
+            new(Section.Rewards, "hopper", visit.Floor, [], Results: [result],
                 Unknown: unknown, Room: visit.HopperRoom);
-        Observation Unknown() => Outcome("unknown", Label("Unknown"), true);
-        if (before == null) return Unknown();
-        if (returns.Length == 0) return Outcome("lost/" + stolen.Key, Label("Lost"));
+        Value Status(string key, string status) => new(key, stolen.Caption, Faces: stolen.Faces,
+            Suffix: $"{stolen.Suffix} ({name(status)})");
+        Observation Unknown() => Outcome(Status("unknown", "Unknown"), true);
+        if (before == null) return Outcome(stolen, true);
+        if (returns.Length == 0) return Outcome(Status("lost/" + stolen.Key, "Lost"));
         if (returns is not [var offer]) return Unknown();
         var claim = RunComparisonOffer.ForItem(offer, 0);
-        if (claim.State == "skipped") return Outcome("pass/" + stolen.Key, Label("Unclaimed"));
+        if (claim.State == "skipped") return Outcome(Status("pass/" + stolen.Key, "Unclaimed"));
         if (!claim.Taken) return Unknown();
 
         // Both the special reward and CardsGained are saved before on-add modifiers such as Molten Egg.
@@ -381,7 +383,7 @@ internal sealed partial class DecisionComparison
         var upgrade = ((int?)after["current_upgrade_level"] ?? 0) - ((int?)before["current_upgrade_level"] ?? 0);
         var enchantment = JsonNode.DeepEquals(before["enchantment"], after["enchantment"])
             ? "" : $"{before["enchantment"]}→{after["enchantment"]}";
-        return Outcome($"return/{upgrade}/{enchantment}", Item(after));
+        return Outcome(Change($"return/{upgrade}/{enchantment}", stolen, Item(after)));
     }
 
     private Observation Claim(Visit visit, JsonObject offer, string key, Value value)
