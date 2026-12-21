@@ -17,7 +17,7 @@ function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$
         foreach ($locale in $Language) {
             $remaining--
             @{
-                Scenario = $name; Language = $locale; FixtureDir = $FixtureDir
+                Scenario = $name.ToLowerInvariant(); Language = $locale.ToLowerInvariant(); FixtureDir = $FixtureDir
                 InspectionOnly = $InspectionOnly; KeepOpen = $KeepOpen -and $remaining -eq 0
             }
         }
@@ -31,7 +31,17 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
     $requiredNames = @()
     $policy, $sources = switch ($Scenario) {
         # These probes compare a recording to a live run or require Play again.
-        'inspection' { 'Host', "$replays/routes", 'candy-gem/histories'; break }
+        'inspection' {
+            'Host', "$replays/coverage"
+            if (!$FixtureDir) {
+                # Pair the Relic Trader run with its Wing partner. Keep the routes probe's pair intact.
+                "$replays/routes/1797618458.run"
+                foreach ($set in 'candy-gem','conveyor','leaf-draw','live-boots','ordinals','potion-cards','potion-grants') {
+                    "$set/histories"
+                }
+            }
+            break
+        }
         { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile' } { 'Host', $replays; break }
         # These probes open specific recordings by filename, including with -FixtureDir.
         { $_ -like 'run-end-*' -or $_ -eq 'extended-profiles' } {

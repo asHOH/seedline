@@ -1,0 +1,16 @@
+{
+  "sha256": "8f6409f5c6131b28e5286bdd3feb9f3cc7650947a788f1c4e32e265824697fc1",
+  "purpose": "target",
+  "seedlineSha256": "817F84DE022FCE296EE9FE8A54397AC9EDA946FC874CEEC24B7A73EBB0546A02",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "selection": "Large Capsule with The Courier as the first relic reward. Inspect the first Act 1 restocks before the boss.",
+  "applied": 212,
+  "choices": [
+    {
+      "suggested": "1/event/LARGE_CAPSULE.title",
+      "selected": "1/event/LARGE_CAPSULE.title"
+    }
+  ]
+}

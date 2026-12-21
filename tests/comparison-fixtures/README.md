@@ -29,29 +29,25 @@ Reuse this task’s screenshots only for unchanged code, text, assets, build, fi
 
 Leave **one window open on the final build with at least three replayable pairs on distinct seeds**. Match the installed game version and commit. Use older manual recordings only for compatibility checks.
 
-The default library has two pairs. This opens eight unmodified pairs on v0.115.0/5b7e59a8.
+The default library has six full pairs and five shorter pairs on v0.115.0/5b7e59a8.
 
 ```powershell
 $game = '<game directory>'
-$library = (New-Item -ItemType Directory -Path ".cache/inspection-$([guid]::NewGuid())").FullName
-Copy-Item tests/inspection-histories/routes/*.run -Destination $library
-foreach ($set in 'candy-gem','conveyor','leaf-draw','live-boots','ordinals','potion-cards','potion-grants') {
-    Copy-Item "tests/comparison-fixtures/$set/histories/*.run" -Destination $library
-}
-./scripts/check-comparison-ui.ps1 -GameDir $game -InspectionOnly -Scenario inspection -FixtureDir $library -Language zhs
+./scripts/check-comparison-ui.ps1 -GameDir $game -InspectionOnly -Scenario inspection -Language zhs
 ```
 
-Keep `-Scenario inspection`. With a custom directory, `-InspectionOnly` alone skips build and replay validation. [Startup](../Seedline.ComparisonUi/ManualInspection.cs) requires only two paired seeds. **Verify three** by selecting runs on the left, reading the seed above the route and checking the partner on the right.
+Keep `-Scenario inspection` with a custom `-FixtureDir` to check builds, replayability and the three-seed minimum. Select runs on the left and read the seed above the route.
 
 - `BOOTSCOMPASS197` (A10, ends on 51 and 49) — compare Act 3 entry on 36 and 34.
-- `SEEDLINEIRONCLADFAST3` (A10, both 49) — Both runs recover Flash of Steel from Thieving Hopper on 19. In the older run, compare entries 31 and 32 for Self-Forming Clay lost at Relic Trader.
+- `SEEDLINEIRONCLADFAST3` — Hopper escapes with Flash of Steel on 19 opposite recovery. Check Pael’s Wing sacrifices on 19 and 21. In the older run, compare entries 31 and 32 for Self-Forming Clay lost at Relic Trader.
+- `NATURALDRIFT201` — The winner rerolls with Driftwood starting on 19. The other run loses to the Queen on 49.
+- `DOCKS7` — Take or refuse Spoils Map on 11. Compare Act 2 layouts and Pillage recovered versus left behind on 19.
+- `DELIVERY3922` — One run has Courier restocks on 5. Both have them on 14.
 - `LEAFDRAW31` (A1, both 4) — transformations and an empty Potions tab.
-
-For permanent Hopper loss and Driftwood rerolls, use automated `counter-pair` and `decisions-long` respectively. Neither case is in this library.
 
 ### Focused inspection
 
-`-KeepOpen` launches a fresh profile for the last scenario after the batch passes. Use screenshots for exact probe state. `standard` without overrides opens the two-pair library. Full-map checks restore recorded builds. Large discovery scans can reopen with just their original pair. Simulated choices can persist.
+`-KeepOpen` launches a fresh profile for the last scenario after the batch passes. Use screenshots for exact probe state. `standard` without overrides opens the default library. Full-map checks restore recorded builds. Large discovery scans can reopen with just their original pair. Simulated choices can persist.
 
 Use `-InspectionOnly -Scenario decisions-wing` to open a focused window without running checks. In Cards, Pael’s Wing sacrifice starts on the right (23), opposite Skip (19). Swap to check colors.
 

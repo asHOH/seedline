@@ -86,6 +86,19 @@ test('an event chosen on any floor must still match the recorded floor and optio
   assert.throws(() => validate(chef, { ...plan, picks: ['5/' + choice] }, log(4)), /Unmatched/)
 })
 
+test('inspection pairs expose actual rerolls, sacrifices, map choices and individual shop restocks', () => {
+  const audit = id => coverage(load('inspection-histories/coverage/' + id)[0])
+  assert.equal(audit(1797861144).ending, 'defeat')
+  const drift = audit(1797861409)
+  assert.equal(drift.ending, 'win')
+  assert.equal(drift.rerolls[0], 19)
+  assert.deepEqual(audit(1797861591).sacrifices.slice(0, 2), [19, 21])
+  assert.deepEqual(audit(1797861429).spoilsMap, [11])
+  assert.deepEqual(audit(1797861603).spoilsMap, [])
+  assert.deepEqual(audit(1797861911).restocks, [5, 14, 14])
+  assert.deepEqual(audit(1797862015).restocks, [14])
+})
+
 test('a reroll needs a linked replacement on the same floor and a sacrifice needs a final choice', () => {
   const [h] = load('comparison-fixtures/natural-drift/histories/1796629169')
   const offers = h.seedline_comparison.offers

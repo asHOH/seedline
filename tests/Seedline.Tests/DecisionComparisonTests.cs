@@ -1686,6 +1686,18 @@ public class DecisionComparisonTests
         .Where(r => r.Section == Section.Rewards && r.LeftFloor == 19).ToArray();
 
     [Fact]
+    public void HopperEscapeAndUnclaimedReturnRemainDistinctOppositeRecovery()
+    {
+        var runs = Runs("inspection");
+        var wing = Assert.Single(runs, r => (string?)r["seed"] == "SEEDLINEIRONCLADFAST3");
+        var docks = runs.Where(r => (string?)r["seed"] == "DOCKS7").ToArray();
+        var escape = Assert.Single(Recoveries(Runs("routes")[0], wing), row => row.Left.Contains("FLASH_OF_STEEL"));
+        Assert.Contains("Lost", escape.Right);
+        var unclaimed = Assert.Single(Recoveries(docks[0], docks[1]), row => row.Left.Contains("PILLAGE"));
+        Assert.Contains("Unclaimed", unclaimed.Right);
+    }
+
+    [Fact]
     public void ExpiringCurseInTheHopperFightIsNotATheft()
     {
         var runs = Runs("branch");

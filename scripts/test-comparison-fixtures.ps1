@@ -65,8 +65,19 @@ Assert-FixtureRejected (Get-ComparisonFixture extended-profiles 'tests/inspectio
 Assert-FixtureRejected (Get-ComparisonFixture fight-ordinals $legacyDir) '*fight-ordinals*v0.115.0*v0.114.0*'
 
 $manual = (Get-ComparisonFixture inspection -GameBuild $gameBuild).Files
-$pair = @($manual | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).ascension -eq 10 })
-if ($manual.Count -ne 4 -or $pair.Count -ne 2) { throw 'Expected a manual A10 pair and the Candy/Gem pair.' }
+$case = Get-ComparisonCases -Scenario Inspection -Language ZHS -FixtureDir 'tests/inspection-histories/routes' -InspectionOnly
+if ($case.Scenario -cne 'inspection' -or $case.Language -cne 'zhs') { throw 'The game requires lowercase scenario and language names.' }
+$customLibrary = (Get-ComparisonFixture $case.Scenario $case.FixtureDir $gameBuild).Files
+if (($customLibrary.Name | Sort-Object) -join ',' -ne '1797618458.run,1797618460.run') {
+    throw 'A custom inspection directory must replace the whole library exactly once.'
+}
+if (($manual.Name | Sort-Object -Unique).Count -ne $manual.Count) { throw 'Inspection filenames collide.' }
+$seeds = $manual | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed } | Group-Object
+if ($seeds.Count -lt 11 -or ($seeds | Where-Object Count -ne 2) -or 'CANDYGEM2330' -notin $seeds.Name) {
+    throw 'Expected eleven distinct inspection pairs including Candy/Gem.'
+}
+$pair = (Get-ComparisonFixture decisions -GameBuild $gameBuild).Files
+if ($pair.Count -ne 2) { throw 'Expected two routes for decision checks.' }
 $boots = (Get-ComparisonFixture live-map -GameBuild $gameBuild).Files
 if ($boots.Count -ne 2) { throw 'Expected the two live Boots routes.' }
 $custom = Get-ComparisonFixture live-shop -GameBuild $gameBuild
@@ -75,12 +86,22 @@ Assert-ComparisonFixtureBuild $custom -Automated
 $custom.Files += $manual[1]
 Assert-FixtureRejected $custom '*live-shop requires exactly two*'
 Assert-ComparisonFixtureBuild $custom
-foreach ($file in $pair + $boots) {
+$coverage = Get-ChildItem -Path "$repo/tests/inspection-histories/coverage/*.run"
+foreach ($file in $coverage) {
+    if ($file.FullName -notin $manual.FullName) { throw "Missing inspection recording $($file.Name)." }
+}
+foreach ($file in $pair + $boots + $coverage) {
     $evidence = Get-Content -Raw -LiteralPath "$($file.FullName).json" | ConvertFrom-Json
     if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne $evidence.sha256) { throw "History differs from evidence for $($file.Name)." }
+    if ($file -in $coverage -and $evidence.reference) {
+        $original = $manual | Where-Object Name -eq $evidence.reference.file
+        if (!$original -or (Get-FileHash -LiteralPath $original.FullName).Hash -ne $evidence.reference.sha256) {
+            throw "Missing original partner for $($file.Name)."
+        }
+    }
 }
 $a, $b = $pair | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json }
-if ($a.seed -cne $b.seed -or !$a.win -or !$b.win -or
+if ($a.seed -cne $b.seed -or $a.ascension -ne 10 -or $b.ascension -ne 10 -or !$a.win -or !$b.win -or
     $a.seedline_comparison.environments[0].seedline_version -cne $b.seedline_comparison.environments[0].seedline_version) {
     throw 'Expected two same-seed wins on one Seedline version.'
 }
