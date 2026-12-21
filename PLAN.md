@@ -4,8 +4,6 @@ Current behavior is documented in [Run comparison](docs/history-comparison.md) a
 
 ## Next
 
-- [ ] Release [decision and reward comparison](docs/history-comparison.md#decisions-and-rewards) with route highlights and **Differences only**.
-- [ ] At release, link the [Chinese README](README.zh-CN.md) back to English and to [卡牌排序](design/CARD_ORDER.zh-CN.md).
 - [ ] Compare more [event targets, trades and delayed effects](docs/comparison-rules.md#ancients-and-events) with known sources.
 - [ ] Explain same-room reward differences from existing histories, including earlier rerolls. Distinguish missing evidence from unexplained differences.
 - [ ] Export runs and import read-only copies outside personal history and statistics. Support comparison, replay and live route display.
