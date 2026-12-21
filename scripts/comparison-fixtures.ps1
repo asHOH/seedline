@@ -79,7 +79,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         { $_ -in 'hp-trend','double-boss','defeat-floor','room-spacing','history-picker-modes' } { 'Legacy', 'a9-a10/histories'; break }
         { $_ -in 'boots-compass','back-layout' } { 'Legacy', 'boots-compass/histories', 'boots-compass/alternate/1796563355.run'; break }
         'compass-ordinals' { 'Legacy', 'boots-compass/histories'; break }
-        'boots-branch' { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'boots-branch/1796588684.run'; break }
+        'boots-branch' { 'Legacy', 'counter-pair/histories/1796623212.run', 'counter-pair/histories/1796623228.run'; break }
         'wide-hp' { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'millisecond-replay/histories/1796580546.run'; break }
         { $_ -in 'observations','build-warning' } { 'Legacy', 'observations/1796546499.run', 'histories/1796503236.run'; break }
         { $_ -in 'natural-drift','localized','reward-inspection','decisions-long','decisions-bridge' } { 'Legacy', 'natural-drift/histories'; break }

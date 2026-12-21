@@ -1397,6 +1397,14 @@ public static partial class Probe
                 Check(width < rightSpace && box.Size.X > rightSpace && box.GetGlobalRect().HasPoint(click),
                     $"expanding a wide HP row keeps the same tooltip under the pointer ({width} to {box.Size.X} with {rightSpace} available)");
                 CheckRouteOrigins(screen);
+                await DismissRoom("legacy checkpoint");
+                Click(node.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
+                Check(Descendants(screen).OfType<Label>().Count(l => l.Text == NoticeText.Comparison("Entry not recorded")) == 2 &&
+                    !Descendants(screen).OfType<ComparisonCardRow>().Any(), "legacy histories never show a final deck as a checkpoint deck");
+                await DismissRoom("missing entry");
+                await Screenshot("missing-entry");
+                Click(node.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
+                Check(Descendants(screen).OfType<ComparisonCardRow>().Any(), "clicking the selected floor again restores the final deck");
                 await Finish(history); return;
             }
             if (scenario == "boots-branch")
@@ -1410,10 +1418,8 @@ public static partial class Probe
                 await Hover(map, "boots-branch");
                 await CheckRoomDrag();
                 Click(map.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
-                Check(Descendants(screen).OfType<Label>().Count(l => l.Text == NoticeText.Comparison("Entry not recorded")) == 2 &&
-                    !Descendants(screen).OfType<ComparisonCardRow>().Any(), "legacy histories never show a final deck as a checkpoint deck");
-                Click(map.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
-                Check(Descendants(screen).OfType<ComparisonCardRow>().Any(), "clicking the selected floor again restores the final deck");
+                Check(screen.FindChild("InventoryFloor", true, false) is Button { Text: "7" },
+                    "the first click after dragging the preview selects its floor");
                 await Finish(history); return;
             }
             if (scenario is "entry-inventory" or "entry-offset" or "counter-pair")

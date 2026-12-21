@@ -59,6 +59,13 @@ Assert-FixtureRejected (Get-ComparisonFixture live-map -GameBuild $otherBuild) "
 Assert-ComparisonFixtureBuild (Get-ComparisonFixture standard -GameBuild $otherBuild)
 Assert-ComparisonFixtureBuild (Get-ComparisonFixture fight-ordinals -GameBuild $otherBuild)
 $legacyDir = 'tests/comparison-fixtures/histories'
+foreach ($scenario in 'boots-branch','wide-hp') {
+    $source = if ($scenario -eq 'boots-branch') { 'counter-pair' } else { 'millisecond-replay' }
+    $fixed = (Get-ComparisonFixture $scenario $legacyDir).Files
+    if ($fixed.Count -ne 2 -or (Compare-Object $fixed.FullName (Get-ComparisonFixture $source).Files.FullName)) {
+        throw "$scenario must keep the $source pair even with a custom directory."
+    }
+}
 Assert-FixtureRejected (Get-ComparisonFixture live-map $legacyDir $gameBuild) "*live-map*running game build $gameBuild*v0.114.0*"
 Assert-FixtureRejected (Get-ComparisonFixture live-map 'tests/inspection-histories' $gameBuild) '*live-map requires 1797661074.run*'
 Assert-FixtureRejected (Get-ComparisonFixture extended-profiles 'tests/inspection-histories/branch' $gameBuild) '*extended-profiles requires 1797361345.run*'

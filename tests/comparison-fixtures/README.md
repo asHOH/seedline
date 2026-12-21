@@ -67,7 +67,7 @@ The manual window starts minimized in the last specified language (`zhs` if omit
 
 - `decisions` — hover the card offer on 35 and 27 to highlight different acts. With the older run on the left, trace Potions floor 14 to Usage on 14, drop check on 19 and Stable Serum choice on 21. Swap and trace back.
 - `decisions-shop` — filter matching purchases with different stock on 4 and 15. Inspect Courier restocks on 37 and 36.
-- `wide-hp` — expand the upper elite on 31 and check pointer position and act alignment.
+- `wide-hp` — expand the upper elite on 31 and check pointer position and act alignment. Click its node twice to check missing entries and return to Final.
 - `decisions-branch` — preview Burning Pact on 11 and 19 without obscuring shared choices or highlights.
 
 ### Scenario index
