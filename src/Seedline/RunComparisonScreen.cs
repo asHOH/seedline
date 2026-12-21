@@ -120,13 +120,7 @@ internal sealed partial class RunComparisonScreen
             history.Players[0].Character.ToString(), history.Seed, SupportsMode(history.GameMode), history.Ascension, RunComparisonData.BuildFromRecords(Records),
             JsonSerializer.SerializeToNode(RunModifiers.Settings(history.Modifiers), JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
 
-        private Dictionary<int, CheckpointInventory>? entries;
-        internal CheckpointInventory? Entry(int? floor)
-        {
-            if (floor == null) return null;
-            entries ??= CheckpointInventories.Entries(Json["seedline_comparison"] as JsonObject);
-            return entries.GetValueOrDefault(floor.Value);
-        }
+        internal CheckpointInventory? Entry(int? floor) => floor == null ? null : Inventory.Entry(floor.Value);
     }
     private sealed record MapNode(Visit Visit, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> MatchKeys)
     {
@@ -1127,7 +1121,7 @@ internal sealed partial class RunComparisonScreen
             holder.FocusedItem = () =>
             {
                 HighlightItem(item);
-                ShowTextTip(holder, frame.GetGlobalRect().Grow(4), [RelicTip(run.Relic(copy, occurrenceIndices[index]))]);
+                ShowRelicTip(holder, frame.GetGlobalRect().Grow(4), run.Relic(copy, occurrenceIndices[index]));
             };
             holder.UnfocusedItem = ResetHighlights;
             holder.Activated = () =>
@@ -1334,6 +1328,13 @@ internal sealed partial class RunComparisonScreen
             section.AddChild(value);
         }
         return gutter;
+    }
+
+    private static TextureRect RelicIcon(RelicModel relic, float size)
+    {
+        var icon = Icon(relic.Icon, relic.Title.GetFormattedText(), size);
+        ComparisonRelicSlot.ApplyState(icon, relic);
+        return icon;
     }
 
     internal static TextureRect Icon(Texture2D texture, string accessibleName, float size = 28) => new()

@@ -751,15 +751,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         return parts.Count == 0 ? [heal] : [heal, new("rest/result", text) { Parts = parts.ToArray() }];
     }
 
-    // RunState.IterateHookListeners skips melted wax relics still present in the inventory.
-    private static bool ActiveRelic(JsonObject relic) =>
-        (relic["props"]?["bools"] as JsonArray)?.Any(p => (string?)p?["name"] == "IsMelted" && (bool?)p?["value"] == true) != true;
-
     private static RestEffect? RestHealing(History run, Visit visit, JsonArray actions)
     {
         var stats = visit.Stats;
         if (run.Entries.GetValueOrDefault(visit.Floor) is not { } entry) return null;
-        bool Held(string id) => entry.Relics.Any(r => (string?)r["id"] == id && ActiveRelic(r));
+        bool Held(string id) => entry.ActiveRelics.Any(r => (string?)r["id"] == id);
         var gained = (int?)stats["max_hp_gained"] ?? 0;
         var humidifier = gained > 0 && Held("RELIC.STONE_HUMIDIFIER");
         var dig = actions.Any(a => (string?)a == "DIG");
@@ -794,7 +790,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             if ((string?)card["id"] == "CARD.BYRDONIS_EGG") yield return "HATCH";
             if ((string?)card["enchantment"]?["id"] == "ENCHANTMENT.CLONE") yield return "CLONE";
         }
-        foreach (var relic in entry.Relics.Where(ActiveRelic))
+        foreach (var relic in entry.ActiveRelics)
         {
             int Counter(string key) => (int?)(relic["props"]?["ints"] as JsonArray)?
                 .FirstOrDefault(p => (string?)p?["name"] == key)?["value"] ?? 0;
@@ -938,8 +934,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     {
         if (key is not (RanwidOptions + "POTION" or RanwidOptions + "RELIC")) return null;
         // Menus store IDs only. A unique copy at entry also identifies a wax relic and its preview.
-        if (key == RanwidOptions + "RELIC" &&
-            entry?.Relics.Where(r => (string?)r["id"] == id && ActiveRelic(r)).ToArray() is [var relic]) return (relic, true);
+        if (key == RanwidOptions + "RELIC" && entry?.UniqueActiveRelic(id) is { } relic) return (relic, true);
         return (new JsonObject { ["id"] = id }, false);
     }
 
@@ -1008,7 +1003,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         // Only a regular merchant applies discounts. Buying Membership Card changes
         // later payments and restocks, never the terms of the initial offer.
         const string membership = "RELIC.MEMBERSHIP_CARD", courier = "RELIC.THE_COURIER";
-        var discounts = visit.Type == "shop" ? entry?.Relics.Where(ActiveRelic).Select(r => (string)r["id"]!)
+        var discounts = visit.Type == "shop" ? entry?.ActiveRelics.Select(r => (string)r["id"]!)
             .Where(id => id is membership or courier).ToArray() : null;
         decimal? factor = discounts == null ? null :
             (discounts.Contains(membership) ? .5m : 1m) * (discounts.Contains(courier) ? .8m : 1m);

@@ -740,7 +740,12 @@ internal sealed partial class RunComparisonScreen
         preview.SetFollowOwner();
     }
 
-    private static HoverTip RelicTip(RelicModel relic) => new(relic.Title, relic.HoverTip.Description, relic.Icon);
+    private static void ShowRelicTip(Control owner, Rect2 row, RelicModel relic)
+    {
+        var tip = new HoverTip(relic.Title, relic.HoverTip.Description, relic.Icon);
+        if (ShowTextTip(owner, row, [tip]) is { } panel)
+            ComparisonRelicSlot.ApplyState(panel.GetNode<TextureRect>("%Icon"), relic);
+    }
 
     private static void ShowDecisionTip(DecisionEntry entry, Control owner, DecisionTarget? item)
     {
@@ -751,12 +756,14 @@ internal sealed partial class RunComparisonScreen
             ShowCardTip(owner, row, card);
             return;
         }
-        var tip = model switch
+        if (model is RelicModel relic)
         {
-            RelicModel relic => RelicTip(relic),
-            PotionModel potion => new HoverTip(potion.Title, potion.HoverTip.Description + item!.TraceText(), potion.Image),
-            _ => new HoverTip(TipTitle([owner.AccessibilityName]), Comparison(entry.Targets.Marks[owner]))
-        };
+            ShowRelicTip(owner, row, relic);
+            return;
+        }
+        var tip = model is PotionModel potion
+            ? new HoverTip(potion.Title, potion.HoverTip.Description + item!.TraceText(), potion.Image)
+            : new HoverTip(TipTitle([owner.AccessibilityName]), Comparison(entry.Targets.Marks[owner]));
         ShowTextTip(owner, row, [tip]);
     }
 
@@ -770,15 +777,15 @@ internal sealed partial class RunComparisonScreen
         ShowTextTip(owner, row, [tip, .. potion.ExtraHoverTips.Select(ReadOnlyTip)], enlargeIcon: true);
     }
 
-    private static void ShowTextTip(Control owner, Rect2 row, IHoverTip[] tips, bool enlargeIcon = false)
+    private static Control? ShowTextTip(Control owner, Rect2 row, IHoverTip[] tips, bool enlargeIcon = false)
     {
         // Native alignment lays out any accompanying cards before we measure the preview.
         var alignment = HoverTip.GetHoverTipAlignment(owner);
-        if (NHoverTipSet.CreateAndShow(owner, tips, alignment) is not { } set) return;
+        if (NHoverTipSet.CreateAndShow(owner, tips, alignment) is not { } set) return null;
         var flow = set.GetNode<VFlowContainer>("textHoverTipContainer");
+        var panel = flow.GetChild<Control>(0);
         if (enlargeIcon)
         {
-            var panel = flow.GetChild<Control>(0);
             var original = panel.Size.Y;
             panel.GetNode<TextureRect>("%Icon").CustomMinimumSize = new(72, 72);
             panel.ResetSize();
@@ -789,6 +796,7 @@ internal sealed partial class RunComparisonScreen
         var top = TipTop(row, height, owner.GetViewportRect().End.Y);
         set.SetAlignment(new Rect2(icon.Position.X, top, icon.Size.X, 0), alignment);
         set.SetFollowOwner();
+        return panel;
     }
 
     private static Color DecisionStripe(int index) => index % 2 == 0 ? new Color("152130") : new Color("101a27");
@@ -1434,7 +1442,7 @@ internal sealed partial class RunComparisonScreen
         {
             var relic = RelicModel.FromSerializable(state.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
             if (targets != null) relic.Owner = targets.Run(left).InventoryOwner;
-            icon = Icon(relic.Icon, relic.Title.GetFormattedText(), DecisionItemSize);
+            icon = RelicIcon(relic, DecisionItemSize);
             icon.Name = "DecisionRelicIcon";
             read = () => relic;
         }

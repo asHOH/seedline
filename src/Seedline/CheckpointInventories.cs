@@ -3,7 +3,15 @@ using System.Text.Json.Nodes;
 namespace Seedline;
 
 // The shared item values are read-only display data. Positions, including duplicate copies, remain distinct.
-internal sealed record CheckpointInventory(int Floor, string Kind, JsonObject[] Deck, JsonObject[] Relics);
+internal sealed record CheckpointInventory(int Floor, string Kind, JsonObject[] Deck, JsonObject[] Relics)
+{
+    // Melted wax relics remain in the inventory but no longer participate in hooks or trades.
+    internal IEnumerable<JsonObject> ActiveRelics => Relics.Where(r =>
+        (r["props"]?["bools"] as JsonArray)?.Any(p => (string?)p?["name"] == "IsMelted" && (bool?)p?["value"] == true) != true);
+
+    internal JsonObject? UniqueActiveRelic(string id) =>
+        ActiveRelics.Where(r => (string?)r["id"] == id).ToArray() is [var relic] ? relic : null;
+}
 
 internal sealed class CheckpointInventories
 {

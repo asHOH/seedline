@@ -302,7 +302,7 @@ internal sealed partial class RunComparisonScreen
             else DrawOffer(body, offer, player);
         }
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
-        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor), steps);
+        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor), steps, paymentEntry);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X, RoomContentWidth) + 16),
             Math.Min(body.GetCombinedMinimumSize().Y + headerGap, maxHeight - (fixedHeader != null ? firstHeader.GetCombinedMinimumSize().Y : 0)));
@@ -725,7 +725,7 @@ internal sealed partial class RunComparisonScreen
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, JsonNode[] combatGrants, bool finalBoss, HistoryCards.Floor cards, RoomSequenceStep[] steps)
+    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, JsonNode[] combatGrants, bool finalBoss, HistoryCards.Floor cards, RoomSequenceStep[] steps, CheckpointInventory? paymentEntry)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
@@ -798,8 +798,10 @@ internal sealed partial class RunComparisonScreen
         foreach (var id in stats.RelicsRemoved)
         {
             if (exchanged.Remove(id.ToString())) continue;
-            var relic = SaveUtil.RelicOrDeprecated(id);
-            var frame = Marked(Icon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", Comparison("removed"));
+            var relic = paymentEntry?.UniqueActiveRelic(id.ToString()) is { } saved
+                ? RelicModel.FromSerializable(saved.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!)
+                : SaveUtil.RelicOrDeprecated(id);
+            var frame = Marked(RelicIcon(relic, 38), "removed", Comparison("removed"));
             frame.SetMeta(RoomDetailsBox.InventoryRelic, id.ToString());
             Removed(frame);
         }
@@ -923,10 +925,10 @@ internal sealed partial class RunComparisonScreen
 
     private static void DrawRelicTrade(VBoxContainer body, JsonObject offer)
     {
-        static TextureRect RelicIcon(JsonNode saved)
+        static TextureRect TradeIcon(JsonNode saved)
         {
             var relic = RelicModel.FromSerializable(saved.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
-            return Icon(relic.Icon, relic.Title.GetFormattedText(), RewardIconSize);
+            return RelicIcon(relic, RewardIconSize);
         }
         var items = offer["items"]!.AsArray();
         for (int i = 0; i < items.Count; i++)
@@ -936,11 +938,11 @@ internal sealed partial class RunComparisonScreen
             var row = Row(6);
             row.Name = $"RelicExchange{i}";
             row.AddChild(ChoiceMark(outcome.State == "unresolved" ? null : outcome.Taken));
-            var original = RelicIcon(item["original"]!);
+            var original = TradeIcon(item["original"]!);
             var payment = outcome.Taken ? Trashed(original, original.AccessibilityName) : Marked(original, "offered", original.AccessibilityName);
             row.AddChild(payment);
             row.AddChild(Text("→", 20, Muted));
-            var reward = RelicIcon(item["value"]!);
+            var reward = TradeIcon(item["value"]!);
             var replacement = Marked(reward, outcome.State, reward.AccessibilityName);
             if (outcome.Taken)
             {
@@ -1114,9 +1116,10 @@ internal sealed partial class RunComparisonScreen
         else if (type == "relic" || type == "option" && value?["relic"] != null)
         {
             var relic = RelicModel.FromSerializable((type == "option" ? value!["relic"] : value).Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
-            title = relic.Title.GetFormattedText();
+            var icon = RelicIcon(relic, RewardIconSize);
+            title = icon.AccessibilityName;
             relicId = relic.Id;
-            visual = Icon(relic.Icon, title, RewardIconSize);
+            visual = icon;
         }
         else if (type == "potion")
         {

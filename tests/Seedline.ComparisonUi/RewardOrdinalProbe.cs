@@ -234,6 +234,15 @@ public static partial class Probe
                 Check(!fixedTip.Contains(pool), "fixed transformations stay unnumbered");
                 return "transform-ordinals";
             }
+            static bool IsWax(TextureRect icon) =>
+                icon.Material is ShaderMaterial material && material.GetShaderParameter("is_wax").AsBool();
+            var lostMask = (ComparisonRelicSlot)screen.FindChild("Relic1_RED_MASK", true, false)!;
+            await Hover(lostMask, "wax-inventory");
+            Check(IsWax(lostMask.GetChild<TextureRect>(0)) && IsWax(TipPanel(VisibleTips().Single()).GetNode<TextureRect>("%Icon")),
+                "the traded Red Mask keeps its wax appearance in Inventory and its preview");
+            var toyRoom = await Room(1, 0, "toy-box");
+            Check(Descendants(toyRoom.FindChild("RoomRewards", true, false)).OfType<TextureRect>().Count(IsWax) == 5,
+                "Toy Box shows all five wax relics in room details");
             var ranwid = await Room(2, 11, "ranwid");
             var (give, potion, gold, mask, fork) = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language switch
             {
@@ -246,6 +255,8 @@ public static partial class Probe
                 .SequenceEqual([titles[0], titles[1], titles[3]]), "Ranwid's room shows native titles with the offered items and gold amount");
             var wax = await Room(2, 9, "ranwid-wax", 1);
             Check(Descendants(wax).OfType<Label>().Any(l => l.Text == titles[2]), "Ranwid identifies the wax copy in the other room");
+            Check(IsWax(Descendants(wax).OfType<TextureRect>().Single(i => i.AccessibilityName == mask)),
+                "the removal in Ranwid's room shows the wax payment");
             await CheckDrop(await Room(0, 8, "drop-forced"), "drop-forced",
                 Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1));
             await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",
@@ -282,6 +293,9 @@ public static partial class Probe
                 payments.Select(c => Descendants(c).OfType<TextureRect>().SingleOrDefault()?.AccessibilityName)
                     .SequenceEqual([potion, null, mask, fork]),
                 "Ranwid's comparison shows native titles for both runs and keeps the payment icons");
+            Check(IsWax(Descendants(payments[2]).OfType<TextureRect>().Single()) &&
+                !IsWax(Descendants(payments[3]).OfType<TextureRect>().Single()),
+                "Ranwid shows wax on the Red Mask but not the Tuning Fork");
             var gains = Descendants(row).OfType<TextureRect>().Where(c => c.Name == "DecisionRelicIcon" &&
                 !payments.Any(p => p.IsAncestorOf(c))).ToArray();
             Check(gains.Select(c => c.AccessibilityName).SequenceEqual(
@@ -300,10 +314,13 @@ public static partial class Probe
             var left = Wax(pair[1]);
             var right = Wax(pair[0]);
             var shared = left.SequenceEqual(right);
-            Check(waxIcons.Select(i => i.Texture).SequenceEqual(shared ? left : left.Concat(right)) &&
+            Check(waxIcons.All(IsWax) && waxIcons.Select(i => i.Texture).SequenceEqual(shared ? left : left.Concat(right)) &&
                 waxIcons.Select(i => i.GlobalPosition.Y).Distinct().Count() == 1 &&
                 Descendants(box).OfType<TextureRect>().Single(c => c.Name == "DecisionMark").AccessibilityName ==
-                    Comparison(shared ? "Match" : "Choice"), "Toy Box shows one verdict for the recorded pickup order");
+                    Comparison(shared ? "Match" : "Choice"), "Toy Box shows wax relics and one verdict for the recorded pickup order");
+            Move(waxIcons[0].GetGlobalRect().GetCenter());
+            await Screenshot("toy-box-hover");
+            Check(IsWax(TipPanel(VisibleTips().Single()).GetNode<TextureRect>("%Icon")), "the Toy Box preview uses the wax icon");
             return "permanent-ordinals";
         }
 

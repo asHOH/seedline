@@ -96,6 +96,33 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void TradedWaxRelicKeepsItsPickupFloorAndPreTradeState()
+    {
+        var run = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ordinals", "1797426572.run")))!.AsObject();
+        var records = run["seedline_comparison"]!.AsObject();
+        var inventory = new RunComparisonInventory(run);
+        var mask = inventory.Entry(43)!.UniqueActiveRelic("RELIC.RED_MASK")!;
+        foreach (var side in new[] { inventory.Final(null).Left, inventory.AtEntry(inventory.Entry(44), null, null).Left })
+        {
+            var lost = Assert.Single(side.Relics, r => r.Lost == 43);
+            Assert.Equal(18, (int?)lost.Value["floor_added_to_deck"]);
+            Assert.True(JsonNode.DeepEquals(mask["props"], lost.Value["props"]));
+        }
+
+        records.Remove("inventories");
+        JsonNode LostMask() => Assert.Single(RunComparisonInventory.Final(run, null).Left.Relics, r => r.Lost == 43).Value;
+        Assert.Null(LostMask()["props"]);
+        run["map_point_history"]![2]![9]!["rooms"]![0]!["model_id"] = "EVENT.RELIC_TRADER";
+        var trade = JsonNode.Parse("""
+            {"kind":"trade","source":"EVENT.RELIC_TRADER","at":[2,9,0],
+             "items":[{"original":{"id":"RELIC.RED_MASK"}},{}],"actions":[{"items":[1],"order":1,"result":"success"}]}
+            """)!;
+        trade["items"]![1]!["original"] = mask.DeepClone();
+        records["offers"]!.AsArray().Add(trade);
+        Assert.True(JsonNode.DeepEquals(mask["props"], LostMask()["props"]));
+    }
+
+    [Fact]
     public void EntryDeckFoldsEqualCopiesInFirstSeenOrderButKeepsSavedVariants()
     {
         var upgraded = Card("upgraded");

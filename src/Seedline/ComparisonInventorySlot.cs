@@ -105,6 +105,13 @@ internal sealed partial class ComparisonRelicSlot : ComparisonInventorySlot
     internal ModelId RelicId { get; private set; } = null!;
     private static readonly ShaderMaterial RelicMaterial = GD.Load<ShaderMaterial>(NRelic.relicMatPath);
 
+    internal static void ApplyState(TextureRect icon, RelicModel model)
+    {
+        if (!model.IsWax && !model.IsMelted && model.Status == default) return;
+        icon.Material = (Material)RelicMaterial.Duplicate();
+        model.UpdateTexture(icon);
+    }
+
     internal void Bind(RelicModel model, bool lost)
     {
         RelicId = model.Id;
@@ -113,11 +120,7 @@ internal sealed partial class ComparisonRelicSlot : ComparisonInventorySlot
         var icon = Sprite(model.Icon, 60);
         Icon = icon;
         icon.Position = new(4, 4);
-        if (model.IsWax || model.IsMelted || model.Status != default)
-        {
-            icon.Material = (Material)RelicMaterial.Duplicate();
-            model.UpdateTexture(icon);
-        }
+        ApplyState(icon, model);
         var outline = Sprite(model.IconOutline, 60);
         outline.ShowBehindParent = true;
         outline.SelfModulate = new Color("00000080");
