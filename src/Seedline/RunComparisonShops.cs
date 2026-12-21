@@ -160,8 +160,12 @@ internal sealed partial class RunComparisonScreen
         void Restocks(DecisionComparison.ShopVisit? visit, bool left)
         {
             if (visit?.Items.Where(i => i.Restock).ToArray() is not { Length: > 0 } items) return;
-            body.AddChild(new ColorRect { Color = new Color("344250"), CustomMinimumSize = new(0, 1),
-                MouseFilter = Control.MouseFilterEnum.Ignore });
+            body.AddChild(new ColorRect
+            {
+                Color = new Color("344250"),
+                CustomMinimumSize = new(0, 1),
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            });
             var row = Row(8);
             row.MouseFilter = Control.MouseFilterEnum.Ignore;
             body.AddChild(row);

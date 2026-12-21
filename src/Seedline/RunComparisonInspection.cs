@@ -81,7 +81,9 @@ internal sealed partial class RunComparisonScreen
             {
                 pinnedBox = new RoomDetailsBox
                 {
-                    Name = "PinnedRooms", MouseFilter = Control.MouseFilterEnum.Pass, DragEnded = PlacePins
+                    Name = "PinnedRooms",
+                    MouseFilter = Control.MouseFilterEnum.Pass,
+                    DragEnded = PlacePins
                 };
                 root.AddChild(pinnedBox);
                 root.MoveChild(pinnedBox, menuBackdrop.GetIndex());

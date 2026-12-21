@@ -422,7 +422,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         {
             var values = shown ?? row.Actions;
             return new(row.Room, Parts: values.Length > 1 || values.Any(v => v.Faces != null || v.Parts != null)
-                ? InlineParts(values) : null) { Shop = row.Shop };
+                ? InlineParts(values) : null)
+            { Shop = row.Shop };
         }
         var picks = row.Picks.ToList();
         var options = new List<CardOption>();
@@ -893,7 +894,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         var unknown = status != null || linked != null && (string?)linked.Other.Record["kind"] != "reward" ||
             linked == null && !links.UniqueCardOffer(offer);
         return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
-            Room: (int)offer["at"]![2]!) { CardOffer = offer, HasCardRelic = hasCardRelic || menu.Any(o => IsRelicAction(o.Id)) };
+            Room: (int)offer["at"]![2]!)
+        { CardOffer = offer, HasCardRelic = hasCardRelic || menu.Any(o => IsRelicAction(o.Id)) };
     }
 
     private Value Deal(JsonNode item)
@@ -948,7 +950,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             var picked = index is int n ? menu[n] : Label("Unresolved");
             var forced = options.Count - locked.Count <= 1;
             yield return new(section, branch, visit.Floor, [picked], menu, Unknown: index == null,
-                Subject: subject, Forced: forced) { RepeatingEvent = repeating ? visit.Source : null };
+                Subject: subject, Forced: forced)
+            { RepeatingEvent = repeating ? visit.Source : null };
             branch += "/" + picked.Key;
         }
     }

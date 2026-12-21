@@ -96,8 +96,10 @@ internal sealed partial class RunComparisonScreen
 
         comparisonBar.AddChild(new ColorRect
         {
-            Color = new Color("43576a"), CustomMinimumSize = new(1, 28),
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore
+            Color = new Color("43576a"),
+            CustomMinimumSize = new(1, 28),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         });
         static Texture2D Funnel(Color left, Color right) => SvgIcon(
             $"<g stroke-linecap='butt'><path stroke='#{left.ToHtml(false)}' d='M16 5H3L13 16V28L16 26.5'/>" +
@@ -136,8 +138,11 @@ internal sealed partial class RunComparisonScreen
 
     private static StyleBoxFlat TabArc(Color color, int left, int right) => new()
     {
-        DrawCenter = false, BorderWidthBottom = 3, BorderColor = color,
-        CornerRadiusBottomLeft = left, CornerRadiusBottomRight = right
+        DrawCenter = false,
+        BorderWidthBottom = 3,
+        BorderColor = color,
+        CornerRadiusBottomLeft = left,
+        CornerRadiusBottomRight = right
     };
 
     private void AddTab(Godot.Button tab, string label, DecisionPage? page)
@@ -186,14 +191,14 @@ internal sealed partial class RunComparisonScreen
     {
         if (activePage == null) return;
         foreach (var page in decisionPages)
-        foreach (var entry in page.Entries)
-        {
-            if (!visits.Any(m => entry.Targets.Contains(m.Side, m.Floor))) continue;
-            if (page != activePage) LightDecision(page.Tab);
-            else if (entry.Line.Shift == null) LightDecision(entry.Row);
-            else foreach (var band in entry.Targets.DropBands)
-                if (visits.Any(m => m.Floor == (m.Side == 0 ? band.Left : band.Right))) LightDecision(band.Fill);
-        }
+            foreach (var entry in page.Entries)
+            {
+                if (!visits.Any(m => entry.Targets.Contains(m.Side, m.Floor))) continue;
+                if (page != activePage) LightDecision(page.Tab);
+                else if (entry.Line.Shift == null) LightDecision(entry.Row);
+                else foreach (var band in entry.Targets.DropBands)
+                    if (visits.Any(m => m.Floor == (m.Side == 0 ? band.Left : band.Right))) LightDecision(band.Fill);
+            }
     }
 
     private void ClearDecisionHighlights()
