@@ -226,6 +226,16 @@ public static partial class Probe
             Move(new(20, 20));
             await Delay(.4);
             var page = (ScrollContainer)screen.FindChild("DecisionScrollRooms", true, false)!;
+            var lane = page.GetChild(0).GetChild(1);
+            var neow = lane.GetChildren().OfType<PanelContainer>().First();
+            await Screenshot("neow-ancient");
+            var torment = RunComparisonScreen.DecisionName("RELIC.NEOWS_TORMENT");
+            var scroll = RunComparisonScreen.DecisionName("RELIC.ARCANE_SCROLL");
+            var bonesIcons = Descendants(lane).OfType<TextureRect>().Where(c =>
+                c.AccessibilityName == scroll || c.AccessibilityName == torment).ToArray();
+            Check(bonesIcons.Length == 3 && bonesIcons.Count(c => c.AccessibilityName == scroll) == 2 &&
+                bonesIcons.All(neow.IsAncestorOf),
+                "Neow shows the mandatory Bones gains beside the choice, including the scroll also offered directly");
             var row = EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.RANWID_THE_ELDER")).Single();
             page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
             await Screenshot("ranwid-decisions");

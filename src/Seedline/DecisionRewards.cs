@@ -239,7 +239,14 @@ internal sealed partial class DecisionComparison
                 }
                 else if (type == "relic")
                 {
-                    var claim = Claim(visit, offer, $"claim/{source}/{offer["source"]}", Item(items[0]!["value"]!));
+                    var reward = Item(items[0]!["value"]!);
+                    // Neow's Bones presents its mandatory gains as separate rewards on one screen.
+                    if (tiedToChoice && ancientRelic == "RELIC.NEOWS_BONES" && RunComparisonOffer.ForItem(offer, 0).Taken)
+                    {
+                        outcomes.Add(reward);
+                        continue;
+                    }
+                    var claim = Claim(visit, offer, $"claim/{source}/{offer["source"]}", reward);
                     // Some older records only identify the room, not the generic relic draw.
                     yield return purpose == "chest" || ((string?)offer["source"])?.EndsWith("RelicReward.OnSelect", StringComparison.Ordinal) == true
                         ? claim with { Unknown = true } : claim;

@@ -60,6 +60,39 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void NeowsBonesKeepsMandatoryRelicsWithTheChoiceThatGrantedThem()
+    {
+        var runs = Runs("ordinals");
+        var bones = runs[1];
+        var scroll = runs[0];
+        static Line Neow(Line[] rows) => Assert.Single(rows, r => r.Section == Section.Ancients && r.LeftFloor == 1);
+        var rows = Compare(bones, scroll);
+        var neow = Neow(rows);
+        Assert.Equal(Difference.Choice, neow.Difference);
+        Assert.Equal(["RELIC.NEOWS_TORMENT", "RELIC.ARCANE_SCROLL", "CARD.DOUBT"],
+            neow.LeftDetail.Outcomes!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!));
+        Assert.Null(neow.RightDetail.Outcomes);
+        Assert.DoesNotContain(rows, r => r.Section == Section.Relics && (r.LeftFloor == 1 || r.RightFloor == 1));
+
+        var same = Neow(Compare(bones, bones.DeepClone().AsObject()));
+        Assert.Equal(Difference.Match, same.Difference);
+        Assert.True(SharedActivity(same));
+        Assert.Equal(2, same.LeftDetail.Outcomes!.Count(p => p.Item != null));
+
+        var interrupted = bones.DeepClone().AsObject();
+        var reward = interrupted["seedline_comparison"]!["offers"]![1]!;
+        reward["state"] = "unresolved";
+        reward["actions"] = new JsonArray();
+        var stats = interrupted["map_point_history"]![0]![0]!["player_stats"]![0]!;
+        stats["relic_choices"]!.AsArray().RemoveAt(2);
+        var partial = Compare(interrupted, scroll);
+        Assert.Contains(partial, r => r.Section == Section.Relics && r.LeftFloor == 1 && r.Difference == Difference.Unknown &&
+            r.LeftDetail.Status == "unresolved" && r.Left.Contains("RELIC.NEOWS_TORMENT"));
+        Assert.DoesNotContain(Neow(partial).LeftDetail.Outcomes!,
+            p => (string?)p.Item?["id"] == "RELIC.NEOWS_TORMENT");
+    }
+
+    [Fact]
     public void AncientVisitsStaySeparateFromEventsEvenWithoutRecordedOffers()
     {
         var runs = Runs("routes");
@@ -605,6 +638,7 @@ public class DecisionComparisonTests
     [InlineData("routes")]
     [InlineData("conveyor")]
     [InlineData("natural-drift")]
+    [InlineData("ordinals")]
     public void SwapReversesEveryDifference(string set)
     {
         var runs = Runs(set);
