@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
@@ -26,6 +27,7 @@ internal sealed partial class RunComparisonScreen
         if (key == "Skipped") return Comparison("Skip");
         if (key == "Rerolled") return Comparison("Reroll");
         if (key == "Sacrificed") return Comparison("Sacrifice");
+        if (key is "Attack" or "Skill" or "Power") return Enum.Parse<CardType>(key).ToLocString().GetFormattedText();
         if (key.StartsWith("rest/", StringComparison.Ordinal))
             return LocString.GetIfExists("rest_site_ui", $"OPTION_{key[5..]}.name")?.GetFormattedText() ?? Words(key[5..]);
         if (key.StartsWith("alternative/", StringComparison.Ordinal))
@@ -299,7 +301,7 @@ internal sealed partial class RunComparisonScreen
     private void ConfigureDecisions(SavedRun a, SavedRun b, RunComparisonPair runPair,
         RunComparisonData.RouteColumn[][] columns)
     {
-        decisionLines = new(() => new DecisionComparison(DecisionName, RanwidTitle).Compare(a.Json, b.Json, runPair, columns));
+        decisionLines = new(() => new DecisionComparison(DecisionName, PaymentTitle).Compare(a.Json, b.Json, runPair, columns));
         inventoryTab.Icon = CharacterIcon(a.History);
         comparisonBar.Show();
         ShowPage(activePage);

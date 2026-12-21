@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Godot;
 using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
@@ -279,7 +280,7 @@ internal sealed partial class RunComparisonScreen
         if ((string?)menu["history_key"] is { } keyFromHistory) return keyFromHistory;
         var option = menu["options"]![index]!;
         var key = (string)(option is JsonArray pair ? pair[0]! : option)!;
-        if (key.StartsWith("POTION.", StringComparison.Ordinal)) return "THE_FUTURE_OF_POTIONS.pages.INITIAL.options.POTION.title";
+        if (key.StartsWith("POTION.", StringComparison.Ordinal)) return DecisionComparison.FuturePotionOption + ".title";
         return (key.StartsWith("RELIC.", StringComparison.Ordinal) ? key[6..] : key) + ".title";
     }
 
@@ -299,11 +300,17 @@ internal sealed partial class RunComparisonScreen
         return title.GetFormattedText();
     }
 
-    private static string RanwidTitle(string key, JsonObject payment)
+    private static string PaymentTitle(string key, JsonObject payment)
     {
         // The native history stores these names in the run's language. The menu retains their IDs.
         var title = new LocString("events", key + ".title");
-        if (key == DecisionComparison.RanwidOptions + "RELIC")
+        if (key == DecisionComparison.FuturePotionOption)
+        {
+            var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)payment["id"]!));
+            if (potion.Rarity == PotionRarity.None) return "";
+            title.Add("Rarity", potion.Rarity.ToLocString());
+        }
+        else if (key == DecisionComparison.RanwidOptions + "RELIC")
             title.Add("Relic", RelicModel.FromSerializable(payment.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!).Title);
         else title.Add("Potion", ModelName((string)payment["id"]!));
         return title.GetFormattedText();
@@ -342,7 +349,10 @@ internal sealed partial class RunComparisonScreen
                 var optionKey = (string)pair[0]!;
                 var id = (string)pair[1]!;
                 name = DecisionComparison.RanwidPayment(optionKey, id, entry) is { } payment
-                    ? RanwidTitle(optionKey, payment.Item) : $"{EventOptionTitle(optionKey)} · {DecisionName(id)}";
+                    ? PaymentTitle(optionKey, payment.Item) : $"{EventOptionTitle(optionKey)} · {DecisionName(id)}";
+                if (optionKey.StartsWith("POTION.", StringComparison.Ordinal) &&
+                    PaymentTitle(DecisionComparison.FuturePotionOption, new JsonObject { ["id"] = optionKey }) is { Length: > 0 } insert)
+                    name = $"{insert} · {name}";
             }
             else name = EventOptionTitle((string)options[i]!);
             if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))

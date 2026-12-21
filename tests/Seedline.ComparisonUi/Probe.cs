@@ -1464,11 +1464,27 @@ public static partial class Probe
                 var trade = Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_7");
                 await Hover(trade, "potion-trade");
                 var tradeRoom = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails/RoomPanel1");
-                var tradeTypes = Descendants(tradeRoom).OfType<HBoxContainer>()
+                var tradeRows = Descendants(tradeRoom).OfType<HBoxContainer>()
                     .Where(row => row.GetChildCount() > 1 && row.GetChild(0) is Label { Text: "✓" or "×" })
-                    .Select(row => row.GetChild<Label>(-1).Text).ToArray();
-                Check(tradeTypes.Length == 2 && tradeTypes.All(t => t == Local("Attack", "攻击", "攻擊")),
-                    $"both potion trade options show the localized card type ({string.Join(", ", tradeTypes)})");
+                    .ToArray();
+                var insert = Local("Insert Common Potion", "放入普通药水", "放入普通藥水");
+                var attack = Local("Attack", "攻击", "攻擊");
+                string[] payments = [Local("Attack Potion", "攻击药水", "攻擊藥水"), Local("Energy Potion", "能量药水", "能量藥水")];
+                Check(tradeRows.Length == 2 && tradeRows.Select((r, i) => r.GetChildren().OfType<Label>()
+                    .Skip(1).Select(l => l.Text).SequenceEqual([insert, "·", payments[i], "·", attack])).All(ok => ok),
+                    "the room shows both native potion trade titles, payments and offered card types");
+                await DismissRoom("Potion trade");
+                Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
+                Move(new(20, 20));
+                await Delay(.5);
+                var page = (ScrollContainer)screen.FindChild("DecisionScrollRooms", true, false)!;
+                var eventRow = EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.THE_FUTURE_OF_POTIONS")).Single();
+                page.ScrollVertical += Mathf.RoundToInt(eventRow.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
+                await Screenshot("potion-choices");
+                var trades = Choices(eventRow);
+                Check(trades.Select(c => Descendants(c).OfType<TextureRect>().Single().AccessibilityName).SequenceEqual(payments) &&
+                    trades.All(c => Descendants(c).OfType<Label>().Select(l => l.Text).SequenceEqual([insert, "·", attack])),
+                    "the comparison keeps both potion icons beside their native titles and card types");
                 await Finish(history); return;
             }
             if (scenario is "entry-inventory" or "entry-offset" or "counter-pair")

@@ -919,6 +919,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     }
 
     internal const string RanwidOptions = "RANWID_THE_ELDER.pages.INITIAL.options.";
+    internal const string FuturePotionOption = "THE_FUTURE_OF_POTIONS.pages.INITIAL.options.POTION";
 
     internal static (JsonObject Item, bool KnownState)? RanwidPayment(string key, string id, CheckpointInventory? entry)
     {
@@ -968,6 +969,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
                 // Events can record an item alone or on either side of an option label.
                 var labels = parts.Select(Label).ToArray();
                 labels[^1] = labels[^1] with { Suffix = suffix };
+                // This menu stores the potion and offered card type instead of the option key.
+                if (visit.Source == "EVENT.THE_FUTURE_OF_POTIONS" && labels is [{ Faces: [JsonObject potion] } costLabel, var type] &&
+                    paymentTitle?.Invoke(FuturePotionOption, potion) is { Length: > 0 } insert)
+                    return new Value(parts[0], $"{insert} · {Join(labels)}", state)
+                    { Parts = [new(insert), costLabel.Inline, new("·"), type.Inline] };
                 return new Value(parts[0], Join(labels), state) { Parts = InlineParts(labels) };
             }).ToArray();
             int? index = (int?)page["chosen"];
