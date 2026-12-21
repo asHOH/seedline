@@ -99,7 +99,7 @@ internal sealed partial class ComparisonRelicSlot : ComparisonInventorySlot
     {
         RelicId = model.Id;
         AccessibilityName = model.Title.GetFormattedText();
-        if (lost) Modulate = new Color(1, 1, 1, .2f);
+        if (lost) Modulate = new Color(1, 1, 1, .6f);
         var icon = Sprite(model.Icon, 60);
         Icon = icon;
         icon.Position = new(4, 4);

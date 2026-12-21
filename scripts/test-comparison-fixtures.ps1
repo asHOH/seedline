@@ -32,7 +32,7 @@ $layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-e
 $historyScenarios = 'standard','observations','build-warning','fight-ordinals','compass-ordinals','hp-trend',
     'decisions','decisions-branch','decisions-long','decisions-bridge','decisions-wing','decisions-shop',
     'reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals','dish-ordinals','potion-grants',
-    'potion-cards','entry-inventory','counter-pair','act-map-legacy','boots-branch','wide-hp','boots-compass',
+    'potion-cards','entry-inventory','entry-offset','counter-pair','act-map-legacy','boots-branch','wide-hp','boots-compass',
     'history-picker-modes','ancient-cards','solo-only','solo-unmatched','discovery-sparse'
 foreach ($scenario in $hostScenarios + $layoutScenarios + $historyScenarios) {
     $fixture = Get-ComparisonFixture $scenario -GameBuild $gameBuild

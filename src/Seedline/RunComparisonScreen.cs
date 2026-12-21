@@ -145,6 +145,7 @@ internal sealed partial class RunComparisonScreen
     private List<SavedRun> runs => catalog.Runs;
     private const int SingleRun = -1;
     private const int PageSideMargin = 40;
+    private const int InventoryHeadingWidth = 104;
     private static string SingleRunLabel => Comparison("Single run");
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
     private readonly Godot.Button swap = Button("", "SwapRuns");
@@ -566,11 +567,14 @@ internal sealed partial class RunComparisonScreen
             selectionFrame.Clear();
             var final = Text(Comparison("Final"), 34, Colors.White);
             final.HorizontalAlignment = HorizontalAlignment.Center;
+            final.VerticalAlignment = VerticalAlignment.Center;
             progress = final;
         }
         else
         {
-            var floors = string.Join(" / ", new[] { selected.FloorA, selected.FloorB }.OfType<int>().Distinct());
+            var numbers = new[] { selected.FloorA, selected.FloorB }.OfType<int>().Distinct().ToArray();
+            var floors = string.Join("/", numbers);
+            var size = numbers.Length == 2 ? 24 : 34;
             var heading = new ComparisonButton
             {
                 Name = "InventoryFloor",
@@ -581,8 +585,8 @@ internal sealed partial class RunComparisonScreen
                 MouseDefaultCursorShape = Control.CursorShape.PointingHand
             };
             StyleButton(heading, Neutral);
-            heading.AddThemeConstantOverride("icon_max_width", 34);
-            heading.AddThemeFontSizeOverride("font_size", 34);
+            heading.AddThemeConstantOverride("icon_max_width", size);
+            heading.AddThemeFontSizeOverride("font_size", size);
             heading.AddThemeColorOverride("font_color", Colors.White);
             heading.Pressed += () => { selectedRoom = null; RenderInventory(a, b); };
             progress = heading;
@@ -602,6 +606,8 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
+        // Reserve the padded floor button's height in both views, including with the Chinese font.
+        progress.CustomMinimumSize = new(0, 58);
         if (selected == null && (Floors(a.History) == 0 || b != null && Floors(b.History) == 0))
         {
             var last = Pair();
@@ -623,8 +629,7 @@ internal sealed partial class RunComparisonScreen
             if (solo != null)
             {
                 var heading = Column(2);
-                // Reserve room for the floor icon and two digits, even on Final.
-                heading.CustomMinimumSize = new(104, 0);
+                heading.CustomMinimumSize = new(InventoryHeadingWidth, 0);
                 heading.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
                 if (floor != null) heading.AddChild(floor);
                 var label = Text(Comparison(title), 26, Muted);
@@ -1079,10 +1084,12 @@ internal sealed partial class RunComparisonScreen
         return slotIndex =>
         {
             var slot = slots[slotIndex];
+            var position = side == 0 ? slot.A : slot.B;
+            if (selectedRoom != null && position == null) return;
             var frame = new PanelContainer { Name = $"RelicSlot{side}_{slotIndex}", CustomMinimumSize = new(72, 68) };
             frame.AddThemeStyleboxOverride("panel", inventoryRest);
             flow.AddChild(frame);
-            if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame, false); return; }
+            if (position is not { } index) { EmptySlot(frame, false); return; }
             var copy = saved[index];
             var model = SaveUtil.RelicOrDeprecated(ModelId.Deserialize((string)copy.Value["id"]!));
             if (copy.Value["props"] != null || model.Id.Entry == "YUMMY_COOKIE" || model.ShowCounter)
@@ -1121,6 +1128,8 @@ internal sealed partial class RunComparisonScreen
         return slotIndex =>
         {
             var slot = slots[slotIndex];
+            var indices = side == 0 ? slot.A : slot.B;
+            if (selectedRoom != null && indices.Length == 0) return;
             var frame = new PanelContainer
             {
                 Name = $"CardSlot{side}_{slotIndex}",
@@ -1129,7 +1138,6 @@ internal sealed partial class RunComparisonScreen
             };
             frame.AddThemeStyleboxOverride("panel", inventoryRest);
             grid.AddChild(frame);
-            var indices = side == 0 ? slot.A : slot.B;
             if (indices.Length == 0) { EmptySlot(frame, true); return; }
             var group = indices.Select(i => inventory.Cards[i]).ToArray();
             var modelIndex = nextModel++;
@@ -1270,6 +1278,7 @@ internal sealed partial class RunComparisonScreen
     {
         var gutter = Column(2);
         gutter.Name = title + "Heading";
+        gutter.CustomMinimumSize = new(InventoryHeadingWidth, 0);
         gutter.MouseFilter = Control.MouseFilterEnum.Ignore;
         if (progress != null)
         {

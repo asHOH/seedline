@@ -1380,7 +1380,7 @@ public static partial class Probe
                 Check(Descendants(screen).OfType<ComparisonCardRow>().Any(), "clicking the selected floor again restores the final deck");
                 await Finish(history); return;
             }
-            if (scenario is "entry-inventory" or "counter-pair")
+            if (scenario is "entry-inventory" or "entry-offset" or "counter-pair")
             {
                 var histories = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
                 void ClickControl(Control control)
@@ -1391,18 +1391,40 @@ public static partial class Probe
                         Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down }, true);
                 }
                 Control Named(string name) => Descendants(screen).OfType<Control>().Single(n => n.Name == name);
-                var titles = Descendants(Named("RelicsHeading")).OfType<Label>().ToArray();
+                var finalText = Local("Final", "最终", "最終");
+                Rect2 RelicTitle() => Descendants(Named("RelicsHeading")).OfType<Label>()
+                    .Single(l => l.Text == Local("Relics", "遗物", "遺物")).GetGlobalRect();
+                var finalTitle = RelicTitle();
+                (float X, float Width)[] InventoryBounds() => new[] { "RelicSlots0", "RelicSlots1", "CardSlots0", "CardSlots1" }
+                    .Select(Named).Select(grid => (grid.GlobalPosition.X, grid.Size.X)).ToArray();
+                var finalBounds = InventoryBounds();
+                var finalLabel = Descendants(Named("RelicsHeading")).OfType<Label>().Single(l => l.Text == finalText);
                 Check(Named("RelicSlots0").GlobalPosition.Y == Named("InventoryBody").GlobalPosition.Y &&
-                    titles.Single(l => l.Text == "Final").GetGlobalRect().End.Y <= titles.Single(l => l.Text == "Relics").GlobalPosition.Y,
+                    finalLabel.GetGlobalRect().End.Y <= finalTitle.Position.Y,
                     "Final occupies the center gutter without pushing either relic inventory down");
-                async Task Visit(string name, int floor)
+                await Screenshot("entry-final");
+                async Task SelectFloor(string name)
                 {
                     ClickControl(Named(name)); await WaitForComparison(screen);
+                    Check(RelicTitle() == finalTitle, $"{name} keeps the Final relic title in place");
+                    Check(InventoryBounds().SequenceEqual(finalBounds), $"{name} keeps both card and relic grids in place at their Final widths");
+                    Check(!Descendants(Named("InventoryBody")).Any(n => n.HasMeta("vacant")),
+                        $"{name} leaves no placeholders in either entry inventory");
+                }
+                if (scenario == "entry-offset")
+                {
+                    await SelectFloor("SharedMap_2_0");
+                    Check(((Button)Named("InventoryFloor")).Text == "36/34", "the Act 3 entrance shows both floor numbers in run order");
+                    Move(new(20, 20)); await Screenshot("entry-offset");
+                    await Finish(history); return;
+                }
+                async Task Visit(string name, int floor)
+                {
+                    await SelectFloor(name);
                     var heading = (Button)Named("InventoryFloor");
                     Check(((StyleBoxFlat)heading.GetThemeStylebox("hover")).BorderColor == new Color("d4d7db"), "floor heading has a neutral hover outline");
-                    var relicHeading = Descendants(Named("RelicsHeading")).OfType<Label>().Single(l => l.Text == "Relics").GetGlobalRect();
-                    Check(heading.Text == floor.ToString() && heading.Icon != null && heading.GetGlobalRect().End.Y <= relicHeading.Position.Y &&
-                        Math.Abs(heading.GetGlobalRect().GetCenter().X - relicHeading.GetCenter().X) < 1, $"floor {floor} heading centered above relics");
+                    Check(heading.Text == floor.ToString() && heading.Icon != null && heading.GetGlobalRect().End.Y <= finalTitle.Position.Y &&
+                        Math.Abs(heading.GetGlobalRect().GetCenter().X - finalTitle.GetCenter().X) < 1, $"floor {floor} heading centered above relics");
                     foreach (var side in new[] { 0, 1 })
                     {
                         var saved = CheckpointInventories.ReadHistory(histories[side]["seedline_comparison"]!.AsObject())
@@ -1424,15 +1446,11 @@ public static partial class Probe
                     }
                 }
                 var marker = Named("RouteSelection");
-                (float X, float Width)[] InventoryBounds() => new[] { "RelicSlots0", "RelicSlots1", "CardSlots0", "CardSlots1" }
-                    .Select(Named).Select(grid => (grid.GlobalPosition.X, grid.Size.X)).ToArray();
-                var finalBounds = InventoryBounds();
                 var scrollbar = ((ScrollContainer)Named("ComparisonScroll")).GetVScrollBar();
                 var finalScrolls = scrollbar.Visible;
                 await Visit("SharedMap_0_0", 1);
                 if (scenario == "entry-inventory")
                     Check(finalScrolls && !scrollbar.Visible, "switching from Final to floor 1 hides the inventory scrollbar");
-                Check(InventoryBounds().SequenceEqual(finalBounds), "both card and relic grids keep their positions and widths on floor 1");
                 Check(marker.Visible && marker.Size.X == marker.Size.Y && marker.GetGlobalRect().HasPoint(Named("SharedMap_0_0").GetGlobalRect().GetCenter()),
                     "one square marks the shared entry");
                 await Visit("MapHover0_0_6", 7);
@@ -1453,7 +1471,7 @@ public static partial class Probe
                 if (scenario == "counter-pair")
                 {
                     var boss = RunComparisonData.RouteColumns(histories[0], histories[1], 0).Last();
-                    ClickControl(Named($"SharedMap_0_{boss.Index}")); await WaitForComparison(screen);
+                    await SelectFloor($"SharedMap_0_{boss.Index}");
                     foreach (int side in new[] { 0, 1 })
                     {
                         var floor = histories[side]["map_point_history"]![0]!.AsArray().Count;
@@ -1492,7 +1510,7 @@ public static partial class Probe
                     {
                         int index = floor - histories[0]["map_point_history"]![0]!.AsArray().Count - 1;
                         var col = RunComparisonData.RouteColumns(histories[0], histories[1], 1).Single(c => c.A == index);
-                        ClickControl(Named(col.Shared ? $"SharedMap_1_{col.Index}" : $"MapHover0_1_{index}")); await WaitForComparison(screen);
+                        await SelectFloor(col.Shared ? $"SharedMap_1_{col.Index}" : $"MapHover0_1_{index}");
                         for (int side = 0; side < 2; side++)
                         {
                             var cards = Descendants(Named($"CardSlots{side}")).OfType<ComparisonCardRow>().ToArray();
@@ -1508,7 +1526,7 @@ public static partial class Probe
                     Move(new(20, 20)); await Screenshot("entry-card-removals");
                 }
                 ClickControl(Named("InventoryFloor")); await WaitForComparison(screen);
-                Check(!marker.Visible && Descendants(screen).OfType<Label>().Count(l => l.Text == "Final") == 1 &&
+                Check(!marker.Visible && Descendants(screen).OfType<Label>().Count(l => l.Text == finalText) == 1 &&
                     ((Label)Named("DeckCount0")).Text == histories[0]["players"]![0]!["deck"]!.AsArray().Count.ToString(), "final inventory resets the checkpoint view");
                 if (scenario == "entry-inventory")
                 {
@@ -1516,14 +1534,16 @@ public static partial class Probe
                     foreach (var (index, lost) in new[] { (11, false), (12, true) })
                     {
                         var col = cols.Single(c => c.B == index);
-                        ClickControl(Named(col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}")); await WaitForComparison(screen);
+                        await SelectFloor(col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}");
                         var hat = Named("Relic1_BOWLER_HAT");
                         var held = Descendants(Named("RelicSlots1")).OfType<ComparisonRelicSlot>().Count(r => r.Modulate.A == 1);
-                        Check(Math.Abs(hat.Modulate.A - (lost ? .2f : 1f)) < .01f &&
+                        Check(Math.Abs(hat.Modulate.A - (lost ? .6f : 1f)) < .01f &&
                             ((Label)Named("RelicsCount1")).Text == held.ToString(), "Bowler Hat fades only after the trade and is excluded from the held count");
                         Move(new(20, 20)); await Delay(.3);
                     }
                     await Screenshot("entry-lost-relic");
+                    ((ScrollContainer)Named("ComparisonScroll")).ScrollVertical = (int)scrollbar.MaxValue;
+                    await Screenshot("entry-deck-end");
                 }
                 await Finish(history); return;
             }
@@ -1608,8 +1628,8 @@ public static partial class Probe
                 CheckTrashCorner(costs[0]);
                 Check(Descendants(trader).OfType<Control>().All(c => c.TooltipText == ""), "room controls expose no text tooltips");
                 var hat = mapNodes.OfType<ComparisonRelicSlot>().Single(c => c.Name == "Relic1_BOWLER_HAT");
-                Check(Mathf.IsEqualApprox(hat.Modulate.A, .2f) && ((StyleBoxFlat)hat.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0,
-                    "the traded Bowler Hat is 80% transparent and highlighted by its loss floor");
+                Check(Mathf.IsEqualApprox(hat.Modulate.A, .6f) && ((StyleBoxFlat)hat.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0,
+                    "the traded Bowler Hat is 60% opaque and highlighted by its loss floor");
                 Move(costs[0].GetGlobalRect().GetCenter());
                 await Screenshot("trader-payment", .3);
                 CheckRelicHighlight(screen, "Relic1_BOWLER_HAT");

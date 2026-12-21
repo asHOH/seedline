@@ -62,6 +62,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         'dish-ordinals' { 'Current', 'conveyor/histories'; break }
         { $_ -in 'decisions','decisions-wing','decisions-shop' } { 'Current', "$replays/routes"; break }
         'decisions-branch' { 'Current', "$replays/branch"; break }
+        'entry-offset' { 'Current', 'live-boots/histories'; break }
         { $_ -in 'hp-trend','double-boss','defeat-floor','room-spacing','history-picker-modes' } { 'Legacy', 'a9-a10/histories'; break }
         { $_ -in 'boots-compass','back-layout' } { 'Legacy', 'boots-compass/histories', 'boots-compass/alternate/1796563355.run'; break }
         'compass-ordinals' { 'Legacy', 'boots-compass/histories'; break }

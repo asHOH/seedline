@@ -74,7 +74,7 @@ In `wide-hp`, expand the upper Act 2 elite’s HP history on floor 31. The room 
 | History and selectors | `standard`, `localized`, `history-picker-modes`, `solo-only`, `solo-switch`, `solo-unmatched`, `cross-profile` |
 | Timing and compatibility | `observations`, `millisecond-replay`, `run-years`, `long-duration`, `build-warning` |
 | Room layout and HP | `hp-trend`, `wide-hp`, `double-boss`, `defeat-floor`, `room-spacing`, `back-layout`, `portrait-retry` |
-| Routes and inventory | `boots-compass`, `boots-branch`, `natural-drift`, `entry-inventory`, `counter-pair`, `inventory-overflow` |
+| Routes and inventory | `boots-compass`, `boots-branch`, `natural-drift`, `entry-inventory`, `entry-offset`, `counter-pair`, `inventory-overflow` |
 | Act maps | `act-map`, `act-map-legacy`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
 | Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals`, `compass-ordinals` |
 | Decisions and rewards | `decisions`, `decisions-branch`, `decisions-long`, `decisions-bridge`, `decisions-wing`, `decisions-shop` |

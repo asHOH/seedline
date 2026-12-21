@@ -216,7 +216,8 @@ Across room tips, green names mark cards that entered the deck, including purcha
 ## Inventories
 
 - Aligned positions show **entry** inventories before room effects (both floor numbers if different). Trailing abandonment checkpoints supply inventories/belt without a map visit. Missing checkpoints stay unknown; unreadable timelines fall back to vanilla final inventory.
-- **Relics:** Preserve acquisition order; align identical relics first, then match by offer address (shops require same stock slot; unknown provenance cannot match).
+- At a selected floor, each run lists items in saved order. Only **Final** aligns the two inventories, marking unmatched relics with dots and unmatched cards with dashes on the opposite side.
+- **Relics** stay in acquisition order. **Final** pairs identical relics first, then matches by offer address. Shop relics must come from the same stock slot to match by address. Unknown sources cannot match by address.
 - **Deck:** Preserve order and stack equivalent cards at first position, keeping upgrades, enchantments, saved properties, and persistent relic counters. Count relic-held cards inside the relic only.
 - **Losses:** Totals count survivors; show losses starting the entry **after** removal beside surviving stacks (including transformed originals, excluding returned stolen cards).
 
