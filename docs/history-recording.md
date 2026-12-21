@@ -1,6 +1,6 @@
 # Run history recording
 
-[Comparison](history-comparison.md) adds independently versioned `seedline_comparison` (histories) and `seedline.comparison` (checkpoints) without modifying vanilla fields. Compact only Seedline histories, not global serialization.
+Record observations for [run comparison](comparison-rules.md) in independently versioned `seedline_comparison` (histories) and `seedline.comparison` (checkpoints) without modifying vanilla fields. Compact only Seedline histories, not global serialization.
 
 ## V1 JSON contract
 
@@ -11,9 +11,7 @@ Comparison = {
   trace_path?: [attempt: uuid, through_sequence: uint, expected_records?: uint][],
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
-  floor_times?: (int|[int,int]|null)[],
-  floor_times_ms?: (int|[int,int]|null)[],
-  elapsed_ms?: int,
+  floor_times?: FloorTime[], floor_times_ms?: FloorTime[], elapsed_ms?: int,
   potion_belts?: ([floor: uint, checkpoint: Checkpoint]|[floor: uint, checkpoint: Checkpoint, slots: (string|null)[]])[],
   potion_drops?: [at: [uint,uint,uint], ordinal: uint|null, dropped: boolean][],
   sequence_steps?: [floor: uint, address: string, before: uint, after: uint, action: string, detail: string][],
@@ -30,6 +28,7 @@ Environment = {
   mods: {id:string, version:string|null}[]
 }
 Checkpoint = "entry"|"victory"|"ancient"
+FloorTime = int | [entry: int, victory: int] | null
 InventoryRow = [floor, Checkpoint] | [floor, Checkpoint, deck: Edit] | [floor, Checkpoint, deck: Edit|null, relics: Edit]
 Edit = [start: uint, remove_count: uint, ...inserted_state_indices: uint[]]
 Turn = [player: Loss[]]|[player: Loss[], enemy: Loss[]]
@@ -47,7 +46,8 @@ Item = {
   type: "card"|"relic"|"potion"|"gold"|"option"|"removal",
   value: Card|Relic|Potion|uint|Option|null,
   entry?: string, slot?: uint, initial_price?: uint,
-  original?: Card|Relic, original_entry?: string, in_combat?: true
+  original?: Card|Relic, original_entry?: string,
+  in_combat?: true, lasting_candy?: true
 }
 Option = {option_id:string, relic?:Relic}
 Action = {
@@ -57,17 +57,17 @@ Action = {
 }
 ```
 
-Omit absent `?` fields; preserve empty arrays; `null` only where shown; 0-based indices (`uint` ≥ 0); vanilla IDs and saved properties. Offer cards omit `floor_added_to_deck`. Offer snapshots omit occurrence metadata, including on cards held by relics (`entry` holds the address).
+Omit absent `?` fields. Preserve empty arrays unless specified otherwise. Use `null` only where shown, zero-based indices (`uint` ≥ 0), vanilla IDs and saved properties. Offer cards omit `floor_added_to_deck`. Offer snapshots omit occurrence metadata even on relic-held cards. `entry` holds the address.
 
-For generated cards whose IDs can refer to different definitions, a compatibility bridge can add an optional `definition` string to a comparison card snapshot. It preserves the card as seen at that offer or inventory checkpoint. It never changes the playable card or the game's own history fields.
+When a generated card ID has multiple definitions, offer and inventory snapshots can store the observed `definition` as a string without changing the playable card.
 
 ## Recording invariants
 
 ### Choosing persistent evidence
 
-Keep a decision in history when it affects a later opportunity across rooms or a later offer in the same event, and visible history cannot establish what advanced or stayed fixed. Prefer an existing offer entry, action or dedicated row over duplicating it. Keep candidate pools, raw rolls, previews, combat-only counters and derived explanations in diagnostics. Never regenerate missing evidence from an assumed starting position.
+Record a decision if it affects a later room or another offer in the same event and visible history cannot show what advanced or stayed fixed. Reuse existing offer entries, actions or rows. Keep candidate pools, raw rolls, previews, combat-only counters and derived explanations in diagnostics. Missing evidence is unknown. Never reconstruct it from the seed or an assumed position.
 
-For `sequence_steps`, append in execution order on a known one-based floor. Omit the field if no steps were recorded. Store the canonical counter address and zero-based positions, including an unchanged position when protected. These rows describe observations only and never drive gameplay.
+Append `sequence_steps` in execution order on a known one-based floor. Record the canonical counter address and zero-based positions even when unchanged. These observations never drive gameplay. Omit empty `sequence_steps`, `event_rejections` and `potion_drops`.
 
 | Counter | Action | Detail |
 |---|---|---|
@@ -75,30 +75,31 @@ For `sequence_steps`, append in execution order on a known one-based floor. Omit
 | Cauldron exemption granted or consumed | `grant` or `expire` | Potion type. Expiry can retire several exemptions at once. |
 | Endless Conveyor dish selection | `accept` or `reject` | Candidate dish ID. Fixed dishes do not roll. |
 
-For card-generating potions, `potion_cards` maps the decimal zero-based index of a `use` row in `sequence_steps` to the cards generated by that use. Append identities in generation order, including repeated identities and options the player declines. Keep the optional definition for generated cards. A batch can span several draws. For a one-of-three choice, mark only the card returned by the picker with `chosen: true`. Leave all three unmarked for a skip, an automatic grant or a history without a recorded selection. Only show a complete group of three. Absent batches are unknown. Do not infer them from the seed or effect number.
+`potion_cards` keys each batch by the decimal zero-based index of its `use` row in `sequence_steps`. Preserve generation order across draws, including duplicates, declined cards and any definitions. Mark only the picker's returned card `chosen: true`. Skips, automatic grants and unrecorded selections leave all cards unmarked.
 
-For ordinary events, `event_rejections` retains only unsuccessful attempts by act and act-local selection ordinal. A failed condition takes no candidate. After a passed condition, a named candidate was rejected at `next_position - 1`, while null indicates no candidate remained. Omit this array when no rejection was observed.
+`event_rejections` records failed ordinary-event attempts by act and act-local selection ordinal. A failed condition takes no candidate. After a pass, `candidate` identifies the event rejected at `next_position - 1` or is `null` if none remained.
+
+`potion_drops` records combat checks in order, including event subrooms. Rolled checks consume a zero-based run-wide ordinal even on a miss. Forced drops store `null` and `true`. Offer items identify the potion. Collection does not affect the check.
 
 ### Provenance and checkpoints
 
-Each snapshot appends one cutoff to its own copy of `trace_path`. It keeps prior cutoffs inherited on resume. Each attempt ID occurs once. Compare the trace's decimal string `sequence` numerically with that attempt's cutoff. Gameplay decisions through the cutoff belong to the saved path. Later decisions from the same attempt do not. A reload-count rewrite keeps the saved path unchanged. Omit the field for legacy data with no cutoffs.
+Each snapshot appends its attempt's cutoff to a copy of the inherited `trace_path`, one cutoff per attempt ID. Include gameplay decisions whose numeric `sequence` is at or below that attempt's cutoff. Reload-count rewrites preserve the path. Legacy data without cutoffs omits it.
 
-`expected_records` counts records scoped to that attempt through the same cutoff, including lifecycle events. Count distinct sequence numbers for that attempt. Other attempts can interleave in the session. Older cutoffs and snapshots taken after a recorder failure omit the count. Trace retention is independent of the history's `complete` flag.
+`expected_records` counts distinct sequence numbers for that attempt through the cutoff, including lifecycle events. Older cutoffs and snapshots after recorder failure omit the count. Trace retention is independent of `complete`.
 
-Omit `potion_drops` when no checks are recorded. Each combat potion check appends a `potion_drops` row in check order. The location identifies the act, map point and room, including event subrooms. A rolled check stores its zero-based run-wide ordinal even on a miss. A forced drop stores `null` and `true`. The result describes the check, regardless of collection. Potion identities remain in offer items. Missing evidence is unknown, including in older saves resumed mid-run.
-
-- **Coverage:** `complete` requires recording and played-build provenance from creation (never backfilled). Histories carry `run_id`/`reloads`; checkpoints already own both. Record initial environment and adjacent changes (`A→B→A`), with `reload` = load count, `from` = next offer index, and `mods` sorted by ID excluding Seedline.
-- **Route & Boots:** Record `CurrentMapCoord` (`[col,row]` or `null`) at `AppendToMapPointHistory`. Record Winged Boots destination floors once, ascending, only when charges are spent traveling.
-- **Checkpoints:** At `SaveRun(AbstractRoom?)`, `entry` uses the upcoming 1-based floor; `victory` (including event combat) and `ancient` use the visited floor. Resuming discards later observations without adding rows or time.
-- **Time:** Store entry or `[entry, victory]` per floor (`floor_times` in checkpoint `run_time` seconds; `floor_times_ms` in pause-inclusive elapsed ms frozen at final victory; unobserved earlier floors `null`). Save/resume `elapsed_ms` at every checkpoint (fallback: vanilla seconds); history uses the final snapshot or last checkpoint on menu abandonment.
-- **Belts & inventories:** Keep repeated boundaries in save order (missing = unknown; live belts survive write failure). Belts store ordered slot IDs/`null` (length = capacity) on row 0 and on change. Inventories deduplicate serialized deck/relic snapshots in `states` (stripping only Seedline occurrence metadata) and store middle-slice `Edit`s excluding common prefix/suffix (row 0 edits from empty); omitted/`null` arrays or edits inherit from the previous row.
-- **Reloads:** Count `SetUpSavedSingleplayer` resumes only (never reads, abandonment, or reconstruction); unlocated resumes still increment total.
-- **History versions:** Base 0.1.10; Boots 0.1.12; times/belts/reloads/turns/menus 0.1.13; pause-excluded ms 0.1.14 (pause-inclusive later).
+- **Coverage.** `complete` requires recording and played-build provenance from creation. Only histories add `run_id` and `reloads` here. Record the initial environment and each change (`A→B→A`) with load count `reload`, next offer index `from` and `mods` sorted by ID excluding Seedline.
+- **Route & Boots.** Record `CurrentMapCoord` (`[col,row]` or `null`) at `AppendToMapPointHistory`. List Winged Boots destinations once in ascending floor order, only for travel that spends a charge.
+- **Checkpoints.** At `SaveRun`, `entry` uses the upcoming one-based floor. `victory` (including event combat) and `ancient` use the visited floor. Resuming discards later observations without adding rows or time.
+- **Floor times.** Store each floor's entry time, leaving unobserved floors `null`. Only non-event combat replaces a recorded entry with `[entry, victory]`. `floor_times` uses vanilla `run_time` seconds. `floor_times_ms` uses `elapsed_ms`, which includes pauses and freezes at final victory.
+- **Run time.** Save and resume `elapsed_ms` at each checkpoint, falling back to vanilla seconds. History uses the final snapshot or the last checkpoint on menu abandonment.
+- **Legacy timing.** `floor_times_ds` (`FloorTime[]`) and `run_time_ds` (integer) use tenths of a second. In 0.1.14, millisecond times excluded pauses.
+- **Belts & inventories.** Keep repeated checkpoints in save order. Omitted or `null` arrays and edits inherit the previous row. Store every belt slot (ID or `null`) on row 0 and on change. Live belts survive write failure. Deduplicate deck and relic snapshots in `states`, stripping only Seedline occurrence metadata. Each `Edit` replaces the slice between the common prefix and suffix, starting from empty on row 0.
+- **Reloads.** Count only `SetUpSavedSingleplayer` resumes, including those with no known checkpoint.
 
 ### Combat and event pages
 
-- **Combat:** Start at `BeforeCombatStart` (`initial_count` excludes later spawns). Player-side start opens a turn; enemy-side start adds its loss list. At `CurrentHpChanged`, sum actual player decreases per side by immediate cause (`model ID`, `[monster ID, executing move ID]`, or `null`, never displayed intent) plus ordered signed `hp_changes`. Empty = observed none; missing = unknown. Keep interrupted turns; exclude pets, pre-turn setup, post-combat effects, and abandonment kills.
-- **Event menus:** Record ordinary `SetEventState` pages in display order (including duplicates, forced options, `locked`), excluding finished/reconstructed pages and Ancient/Wongo/Trader offers. Store option key, or `[option key, visible model ID]` when displaying rolled items/cards/potions/relics (card IDs ignore upgrades/enchantments/copies); see [ComparisonEvents.cs](../src/Seedline/ComparisonEvents.cs) for per-event rules. At `EventOption.Chosen`, store index and native history key even when skipped.
+- **Combat.** At `BeforeCombatStart`, count initial enemies only. Player-side start opens a turn. Enemy-side start adds its loss list. At `CurrentHpChanged`, retain ordered signed `hp_changes` and sum player losses per side by immediate cause (model ID, `[monster ID, executing move ID]` or `null`, never displayed intent). Empty means no losses observed. Keep interrupted turns. Exclude pets, pre-turn setup, post-combat effects and abandonment kills.
+- **[Event menus](../src/Seedline/ComparisonMenus.cs).** Record ordinary `SetEventState` pages in display order, including duplicates, forced options and locked indices. Exclude finished or reconstructed pages and Ancient, Wongo and Trader offers. Store the option key alone or paired with a visible model ID (card identity only). Doll Room relics use bare relic IDs. The Future of Potions uses `[potion ID, card type]`. At `EventOption.Chosen`, record the index and native history key even for a skip.
 
 ### Offers, actions, and source capture
 
@@ -106,7 +107,7 @@ Omit `potion_drops` when no checks are recorded. Each combat potion check append
 - **Items:** Refresh available items only; freeze resolved items. Store `EventOption.TextKey` and relic snapshots (not localized titles). Pair transforms/trades with pre-mutation snapshots, never vanilla-list indices. Link rerolls to previous offer, Courier restocks to previous offer/item in that slot, and revealed grants to their option.
 - **Actions:** Reserve run-wide `order` before effects; split mixed outcomes under the same order. Alternatives use exact `CardRewardAlternative.OptionId` with empty `items`. Last action wins per item; otherwise `state` determines status (closed Fake Merchant leftovers are unclaimed). Failures/dismissal do not close offers; departure closes only the popped room/subroom, preserving parent offers after event combat and unfinished offers at death/abandonment.
 - **Relic card pickers.** Record every candidate from Hefty Tablet and Lead Paperweight as one reward per picker. Close the offer on selection or skip and attach the acquisition to the selected item. Hefty Tablet's Injury remains a separate grant. Older histories can identify individual draws without recording the full choice.
-- **Dingy Rug.** Keep the replacement entry for draw matching. For display and group checks, read the original entry embedded in the replacement. Do not merge independent Power or extra-Rare draws into the base group.
-- **Capture hooks:** Complete represented items once and record distinct resulting rewards separately. Scope direct grants to the source call; mark in-combat potion grants `in_combat` and list consumed potions in `combat_hp_loss.potion_uses`. Source-specific hooks live in `src/Seedline/Comparison*.cs` (`Rewards`, `Chests`, `Shops`, `Events`, `Choices`, `Acquisitions`).
+- **Dingy Rug.** Keep the replacement entry with its embedded original entry for [draw and group matching](comparison-rules.md#room-and-reward-numbers).
+- **Capture hooks.** Complete represented items once and record distinct resulting rewards separately. Scope direct grants to the source call. Mark in-combat potion grants `in_combat` and Lasting Candy's extra Power `lasting_candy`. Older rewards may identify it only by generation address. List consumed potions in `combat_hp_loss.potion_uses`.
 
 See [save-size measurements](../research/comparison-save-size/README.md) for storage impact.

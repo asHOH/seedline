@@ -27,7 +27,34 @@ internal static class RunComparisonOffer
             .OrderBy(ChainStart).Select(i => offers[i]!.AsObject()).ToArray();
     }
 
-    internal static bool IsReturnedCard(JsonObject offer) => (string?)offer["source"] == "POWER.SWIPE_POWER";
+    // Reconstructing a special reward at victory loses its power source. The only other
+    // special card reward is Lantern Key, a Quest card Hopper cannot steal.
+    internal static bool IsReturnedCard(JsonObject offer) => (string?)offer["source"] == "POWER.SWIPE_POWER" ||
+        (string?)offer["source"] == "SpecialCardReward.OnSelect" &&
+        (string?)offer["items"]?[0]?["value"]?["id"] is { } id && id != "CARD.LANTERN_KEY";
+
+    internal const string HopperEscape = "Thieving Hopper escaped — no combat gold dropped";
+
+    internal static bool HopperEscaped(JsonObject[] offers, bool stolen, bool won, bool complete)
+    {
+        if (offers.Any(IsReturnedCard)) return false;
+        var rewards = offers.Where(o => (string?)o["kind"] == "reward");
+        var postCombat = rewards.Any(o => (string?)o["source"] is "CardReward.OnSelect" or "MODIFIER.VINTAGE");
+        // Swipe clears the theft on death, even if the player leaves the return unclaimed.
+        if (stolen) return won || postCombat;
+        // With no eligible card to steal, only a recorded reward set can establish the
+        // missing combat gold. A victory reload can strip the source from Royalties,
+        // but only the fixed extra gets a history address. Midas replaces both kinds.
+        static bool CouldBeCombatGold(JsonObject offer) => (string?)offer["items"]?[0]?["type"] == "gold" &&
+            (string?)offer["source"] switch
+            {
+                "POWER.ROYALTIES_POWER" or "RELIC.AMETHYST_AUBERGINE" => false,
+                "GoldReward.OnSelect" => (string?)offer["address"] is not { } address ||
+                    !address.StartsWith("[\"history\",\"reward\",\"GoldReward.OnSelect\",", StringComparison.Ordinal),
+                _ => true
+            };
+        return complete && postCombat && !rewards.Any(CouldBeCombatGold);
+    }
 
     internal static JsonObject? PotionDropReward(JsonObject[] offers, JsonArray check)
     {
@@ -52,7 +79,10 @@ internal static class RunComparisonOffer
     internal readonly record struct ItemOutcome(string State, int? AcquisitionOrder, int? Paid)
     {
         internal bool Taken => AcquisitionOrder.HasValue;
+        internal string Caption => State == "combat_reward" ? "Combat reward" : State;
     }
+
+    internal static bool IsRestock(JsonObject offer) => offer["parent"]?["item"] != null;
 
     internal static bool IsStock(JsonObject offer) =>
         (string?)offer["kind"] is "shop_removal" or "fake_merchant" ||

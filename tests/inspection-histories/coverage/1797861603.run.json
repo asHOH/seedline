@@ -1,0 +1,24 @@
+{
+  "sha256": "701482ccdd991f62e64e501828f0ddb7489eea6a76b707114ae8bd51ef17f17f",
+  "purpose": "partner",
+  "reference": {
+    "file": "1797861429.run",
+    "sha256": "DCA9E83EED384A7A2A9A6230EFBC9A023B2B82897BAADFD3EF55C73048573B1A"
+  },
+  "seedlineSha256": "817F84DE022FCE296EE9FE8A54397AC9EDA946FC874CEEC24B7A73EBB0546A02",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "selection": "Ordinary Act 2 opposite Spoils Map on DOCKS7. Leave all rewards including the stolen Pillage on floor 19.",
+  "applied": 676,
+  "choices": [
+    {
+      "suggested": "11/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.NAB_THE_MAP.title",
+      "selected": "11/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.SLOWLY_FIND_AN_EXIT.title"
+    },
+    {
+      "suggested": "ChooseOption",
+      "selected": "19/reward/LEAVE_HOPPER"
+    }
+  ]
+}

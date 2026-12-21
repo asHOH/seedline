@@ -29,7 +29,9 @@ internal sealed partial class RunComparisonScreen
         preview = null;
     }
 
-    private float InspectionHeight => root.GetViewportRect().Size.Y - scroll.GlobalPosition.Y - 56;
+    private float InspectionTop => (activePage?.Scroll ?? scroll).GlobalPosition.Y;
+    // Pins opened in Inventory keep their height when a decision tab adds a line of history notices.
+    private float InspectionHeight => root.GetViewportRect().Size.Y - InspectionTop - 56 - (comparisonBar.Visible ? 32 : 0);
 
     private void PreviewBesidePin(Visit[] visits)
     {
@@ -46,7 +48,7 @@ internal sealed partial class RunComparisonScreen
         PlacePins();
     }
 
-    private void TogglePins(params Visit[] visits)
+    private void TogglePins(params Visit[] visits) => RecordNavigation(() =>
     {
         autoPair = false;
         ClearRoomDetails();
@@ -62,7 +64,7 @@ internal sealed partial class RunComparisonScreen
         var remove = visits.All(v => pins[v.Side]?.Visit == v);
         foreach (var visit in visits)
             SetPin(visit.Side, remove ? null : visit);
-    }
+    });
 
     private void SetPin(int side, Visit? visit)
     {
@@ -77,7 +79,12 @@ internal sealed partial class RunComparisonScreen
         {
             if (pinnedBox == null)
             {
-                pinnedBox = new RoomDetailsBox { Name = "PinnedRooms", MouseFilter = Control.MouseFilterEnum.Pass };
+                pinnedBox = new RoomDetailsBox
+                {
+                    Name = "PinnedRooms",
+                    MouseFilter = Control.MouseFilterEnum.Pass,
+                    DragEnded = PlacePins
+                };
                 root.AddChild(pinnedBox);
                 root.MoveChild(pinnedBox, menuBackdrop.GetIndex());
                 pinnedBox.Resized += PlacePins;
@@ -97,25 +104,21 @@ internal sealed partial class RunComparisonScreen
         var first = pins[0] ?? preview;
         var x = right.Selected == SingleRun && preview == null ? center - pinnedBox.Size.X / 2 :
             first != null ? center - first.Panel.Size.X - 6 : center + 6;
-        pinnedBox.PlacePinned(new(x, scroll.GlobalPosition.Y + 4));
+        var strip = comparisonBar.GetGlobalRect();
+        if (activePage != null) strip = strip.Merge(decisionFeedback.GetGlobalRect());
+        pinnedBox.PlacePinned(new(x, InspectionTop + 4), comparisonBar.Visible ? strip : null);
     }
 
     private Control AddInspectionPanel(RoomDetailsBox box, Visit visit, float maxHeight, bool pinned)
     {
-        // Both panels in the pinned box sit over inventory text and need the same opaque backdrop.
-        var persistent = pinnedBox != null;
+        // Pins and decision previews can overlap the selectors or comparison text.
+        var persistent = pinnedBox != null || activePage != null;
         var accent = visit.Side == 0 ? new Color(persistent ? "fad890" : "f1cd88") : Blue;
         var button = Button("", $"PinRoom{visit.Side}");
         button.AccessibilityName = Comparison(pinned ? "Unpin room" : "Pin room");
         button.CustomMinimumSize = new(34, 34);
         button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        button.AddThemeConstantOverride("icon_max_width", 26);
-        button.IconAlignment = HorizontalAlignment.Center;
-        // Lighten the panel underneath, including translucent previews.
-        var highlight = (StyleBoxFlat)button.GetThemeStylebox("normal").Duplicate();
-        highlight.BgColor = new Color(Colors.White, .09f);
-        foreach (var state in new[] { "hover", "pressed", "hover_pressed", "focus" })
-            button.AddThemeStyleboxOverride(state, highlight);
+        StyleIconButton(button, 26, (StyleBoxFlat)button.GetThemeStylebox("normal").Duplicate(), .09f);
         button.Icon = SvgIcon(pinned
             ? "<path d='M8 8L24 24M8 24L24 8'/>"
             : "<path d='M14 5L27 18M16 7L9 15L5 16L16 27L17 23L25 16M10 22L4 28'/>", accent);

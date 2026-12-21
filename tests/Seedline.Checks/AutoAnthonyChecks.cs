@@ -146,8 +146,11 @@ public static partial class Checks
                 })
             };
             var floor = new HistoryCards.Floor(RoomRun.FromHistory(history, records), 1);
+            var target = new JsonObject { ["id"] = skipped.Id.ToString() };
+            Assert(HistoryCards.Read(target, history, floor).Title == skipped.Title,
+                "an ID-only decision uses the floor's saved card definition");
             Assert(floor.Read(new SerializableCard { Id = skipped.Id }).Title == skipped.Title &&
-                floor.Model(skipped.Id).Title == skipped.Title, "native room actions recover a transformed-away definition");
+                floor.Changed(skipped.Id, upgrade: false).Title == skipped.Title, "native room actions recover a transformed-away definition");
         }
         await CheckAnthonyPandora(player, expectRemoved: true);
 

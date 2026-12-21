@@ -44,8 +44,12 @@ internal sealed class RunPickerRows
         return badge;
     }
 
-    internal static string AccessibleName(string name, SavedRun run)
+    internal static string AccessibleName(string date, SavedRun run, string? details = null)
     {
+        // Keep the visible clock compact but distinguish runs started in the same minute.
+        var name = $"{date}:{LocalStart(run.History):ss}";
+        if (details != null) name += $" · {details}";
+        name += $" · {NoticeText.Comparison("Duration")} {RunDuration(run)}";
         if (ModeLabel(run.History.GameMode) is { } label) name += $" · {label}";
         return run.HistoryId.Profile == 0 ? name : $"{name} · {ProfileName(run.HistoryId.Profile)}";
     }
@@ -87,7 +91,7 @@ internal sealed class RunPickerRows
     {
         var start = LocalStart(run.History);
         var date = start.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-        var name = AccessibleName($"{date} · {Result(run.History)}", run);
+        var name = AccessibleName(date, run, Result(run.History));
         var details = picker.AddOption(index, name, disabled, accent, note);
         Control portrait = CharacterIcon(run.History) is { } character ? Icon(character, "") : new Control();
         portrait.Name = "Character";
@@ -97,7 +101,7 @@ internal sealed class RunPickerRows
         dateCell.Name = "RunDate";
         details.AddChild(dateCell);
         var year = date[..5]; // Include the separator in the reserved prefix.
-        var color = new Color("ede7d9");
+        var color = ButtonText;
         var prefix = Text(previousDate?.StartsWith(year, StringComparison.Ordinal) == true ? "" : year, 22, color);
         prefix.Name = "Year";
         dateCell.AddChild(prefix);

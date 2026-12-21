@@ -6,6 +6,7 @@ using Godot;
 using MegaCrit.Sts2.Core.Localization.Fonts;
 using static Seedline.NoticeText;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -18,6 +19,7 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens;
+using MegaCrit.Sts2.Core.Nodes.Screens.InspectScreens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -42,7 +44,7 @@ internal sealed partial class RunComparisonScreen
         private RunComparisonInventory? inventory;
         internal RunComparisonInventory Inventory => inventory ??= new(Json, HistoryId.File.Name);
         private Player? inventoryOwner;
-        internal Player InventoryOwner => inventoryOwner ??= CreateOwner(history.Players[0].Character, history.Players[0].Id);
+        internal Player InventoryOwner => inventoryOwner ??= CreatePreviewOwner(history.Players[0].Character);
         private RoomRun? room;
         internal RoomRun Room => room ??= RoomRun.FromHistory(history, Records);
         internal RunComparisonPair.Side ComparisonSide() => RunComparisonPair.Side.History(Json, Records);
@@ -118,32 +120,35 @@ internal sealed partial class RunComparisonScreen
             history.Players[0].Character.ToString(), history.Seed, SupportsMode(history.GameMode), history.Ascension, RunComparisonData.BuildFromRecords(Records),
             JsonSerializer.SerializeToNode(RunModifiers.Settings(history.Modifiers), JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
 
-        private Dictionary<int, CheckpointInventory>? entries;
-        internal CheckpointInventory? Entry(int? floor)
-        {
-            if (floor == null) return null;
-            entries ??= CheckpointInventories.ReadHistory(Json["seedline_comparison"] as JsonObject)
-                .Where(row => row.Kind == "entry").GroupBy(row => row.Floor).ToDictionary(g => g.Key, g => g.Last());
-            return entries.GetValueOrDefault(floor.Value);
-        }
+        internal CheckpointInventory? Entry(int? floor) => floor == null ? null : Inventory.Entry(floor.Value);
     }
-    private sealed record MapNode(int Side, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> MatchKeys);
+    private sealed record MapNode(Visit Visit, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> MatchKeys)
+    {
+        internal int Side => Visit.Side;
+    }
     private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null, int[]? UpgradeFloors = null);
-    private static readonly Color Gold = new("dfbb72");
-    private static readonly Color Blue = new("82cbd8");
+    internal static readonly Color Gold = new("dfbb72");
+    internal static readonly Color Blue = new("82cbd8");
     private static readonly Color Neutral = new("d4d7db");
     private static readonly Color LeftOutline = new("dfb35c");
     private static readonly Color RightOutline = new("67c7d8");
+    private static readonly Color Background = new("0b111b");
+    private static readonly Color PickerEdge = new("526170");
+    internal static readonly Color ButtonText = new("ede7d9");
     private static readonly Color Ink = new("121b26");
     private static readonly Color Muted = new("aeb7c4");
     private static readonly Color SeparatorGray = new("b3b3b3");
-    private readonly Control root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
+    private static readonly Color Unchosen = new(1, 1, 1, .6f);
+    internal static readonly Color Unavailable = new(1, 1, 1, .45f);
+    private readonly ComparisonRoot root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
     private readonly Catalog catalog;
     private List<SavedRun> runs => catalog.Runs;
     private const int SingleRun = -1;
+    private const int PageSideMargin = 40;
+    private const int InventoryHeadingWidth = 104;
     private static string SingleRunLabel => Comparison("Single run");
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
-    private readonly Godot.Button swap = Button("", "SwapRuns", Neutral);
+    private readonly Godot.Button swap = Button("", "SwapRuns");
     private readonly Godot.Button export = Button(NoticeText.Get("ExportDiagnostics"), "ExportComparison");
     private readonly List<MapNode> maps = [];
     private readonly List<ItemNode> items = [];
@@ -156,9 +161,11 @@ internal sealed partial class RunComparisonScreen
     {
         Name = "ComparisonScroll",
         SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+        VerticalScrollMode = ScrollContainer.ScrollMode.Reserve
     };
     private readonly VBoxContainer routes = Column(8);
+    private readonly NBackButton close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
     private readonly HBoxContainer shared = Row(16);
     private readonly RunPicker left = new() { Name = "LeftRun", KeepRows = true };
     private readonly RunPicker right = new() { Name = "RightRun" };
@@ -173,6 +180,7 @@ internal sealed partial class RunComparisonScreen
         this.parent = parent;
         this.entryButton = entryButton;
         this.catalog = catalog;
+        root.Navigate = Navigate;
     }
 
     private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
@@ -193,10 +201,11 @@ internal sealed partial class RunComparisonScreen
     {
         long started = Stopwatch.GetTimestamp();
         parent.AddChild(root);
+        root.AddToGroup(ComparisonScreens);
         root.AddChild(hoverDelay);
         hoverDelay.Timeout += () => { var show = pendingRoom; pendingRoom = null; show?.Invoke(); };
         root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        var background = new ColorRect { Color = new Color("0b111b"), MouseFilter = Control.MouseFilterEnum.Stop };
+        var background = new ColorRect { Color = Background, MouseFilter = Control.MouseFilterEnum.Stop };
         root.AddChild(background);
         background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         var margin = new MarginContainer();
@@ -212,7 +221,7 @@ internal sealed partial class RunComparisonScreen
                 other.EmitSignal(Godot.Button.SignalName.Pressed);
         };
         margin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        foreach (var edge in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + edge, edge is "top" or "bottom" ? 18 : 40);
+        foreach (var edge in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + edge, edge is "top" or "bottom" ? 18 : PageSideMargin);
         var page = Column(8);
         margin.AddChild(page);
         var heading = Row(20);
@@ -236,15 +245,12 @@ internal sealed partial class RunComparisonScreen
         page.AddChild(pickers);
         ConfigurePicker(left, leftSummary, pickers);
         swap.CustomMinimumSize = new(46, 38);
-        swap.Icon = SvgIcon("<path d='M5 10h22m-6-6 6 6-6 6'/><path stroke='#82cbd8' d='M27 23H5m6-6-6 6 6 6'/>");
+        swap.AccessibilityName = Comparison("Swap runs");
+        swap.Icon = SvgIcon($"<path d='M5 10h22m-6-6 6 6-6 6'/><path stroke='#{Blue.ToHtml(false)}' d='M27 23H5m6-6-6 6 6 6'/>");
         swap.IconAlignment = HorizontalAlignment.Center;
         swap.ExpandIcon = false;
         swap.Hide();
-        swap.GuiInput += input =>
-        {
-            if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
-                Callable.From(swap.ReleaseFocus).CallDeferred();
-        };
+        ComparisonButton.ReleaseFocusOnClick(swap);
         swap.Pressed += () => { var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
         // Keep both selectors in place when single-run inspection hides Swap.
         var swapSlot = new MarginContainer { CustomMinimumSize = swap.GetCombinedMinimumSize() };
@@ -255,21 +261,27 @@ internal sealed partial class RunComparisonScreen
         root.AddChild(selectionFrame);
         page.AddChild(routeCenter);
         routeCenter.AddChild(routes);
+        AddDecisionPages(page);
         page.AddChild(scroll);
         scroll.GetVScrollBar().ValueChanged += _ => autoPair = false;
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
-        var close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
         close.Name = "CloseComparison";
         close.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft, Control.LayoutPresetMode.KeepSize);
-        routeCenter.CustomMinimumSize = new(0, close.Size.Y);
         root.AddChild(close);
         close.Released += _ => Close();
         close.Enable();
-        // Native Back targets the bottom of its window. Keep it at Act 2 height instead.
+        // Keep Back stationary at Act 2 height. Short routes must still clear it before the tabs.
         close.Get("_moveTween").As<Tween>().Kill();
         var window = root.GetWindow();
-        void PlaceBack() => close.Position = new(-40, window.GetVisibleRect().Size.Y * .24f - close.Size.Y / 2);
+        void ReserveBackSpace() => routeCenter.CustomMinimumSize = new(0,
+            Math.Max(close.Size.Y, close.GetGlobalRect().End.Y - routeCenter.GlobalPosition.Y));
+        void PlaceBack()
+        {
+            close.Position = new(-40, window.GetVisibleRect().Size.Y * .24f - close.Size.Y / 2);
+            ReserveBackSpace();
+        }
+        routeCenter.ItemRectChanged += ReserveBackSpace;
         window.SizeChanged += PlaceBack;
         PlaceBack();
         root.TreeExiting += () =>
@@ -325,7 +337,7 @@ internal sealed partial class RunComparisonScreen
         }
         if (pinnedBox != null)
         {
-            ClearPins();
+            RecordNavigation(ClearPins);
             return;
         }
         ClearRoomDetails();
@@ -373,11 +385,10 @@ internal sealed partial class RunComparisonScreen
         picker.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         picker.Alignment = HorizontalAlignment.Left;
         picker.AddThemeConstantOverride("icon_max_width", 28);
-        picker.Menu.AddThemeStyleboxOverride("panel", Panel(Ink, new Color("526170")));
+        picker.Menu.AddThemeStyleboxOverride("panel", Panel(Ink, PickerEdge));
         var arrow = Icon(DisclosureClosedIcon, "");
         arrow.Name = "SelectorDisclosure";
         arrow.MouseFilter = Control.MouseFilterEnum.Ignore;
-        arrow.CustomMinimumSize = new(28, 28);
         picker.Menu.VisibilityChanged += () => arrow.Texture = picker.Menu.Visible ? DisclosureOpenIcon : DisclosureClosedIcon;
         picker.AddChild(arrow);
         arrow.SetAnchorsPreset(Control.LayoutPreset.CenterRight);
@@ -439,8 +450,10 @@ internal sealed partial class RunComparisonScreen
 
     private void RefreshView()
     {
+        ResetDecisions();
         work.Routes = work.Inventory = null;
         selectedRoom = null;
+        ResetNavigation();
         pair = null;
         selectionFrame.Clear();
         ClearPins();
@@ -464,8 +477,6 @@ internal sealed partial class RunComparisonScreen
         litItems.Clear();
         var a = runs[left.Selected];
         var b = runs.ElementAtOrDefault(right.Selected);
-        scroll.VerticalScrollMode = b == null
-            ? ScrollContainer.ScrollMode.Reserve : ScrollContainer.ScrollMode.Auto;
         swap.Visible = b != null;
         export.Visible = b != null;
         screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
@@ -476,6 +487,7 @@ internal sealed partial class RunComparisonScreen
         var setup = a.Setup;
         var partner = b?.Setup;
         var problems = partner == null ? [] : RunComparisonData.Problems(setup, partner);
+        if (b == null || problems.Length > 0) ShowPage(null);
         if (problems.Length > 0)
         {
             shared.AddChild(Text(Comparison("These runs cannot be compared"), 22, Muted));
@@ -510,11 +522,13 @@ internal sealed partial class RunComparisonScreen
             .Select(act => RunComparisonData.RouteColumns(leftJson, rightJson, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
         if (b != null) pair = new(a.ComparisonSide(), b.ComparisonSide());
+        if (b != null && routeColumns.FirstOrDefault() is { Length: > 0 })
+            ConfigureDecisions(a, b, pair!, routeColumns);
+        else ShowPage(null);
         var rewardMatches = pair?.Rewards;
         var matches = new[] { RunComparisonData.HoverMatches(a.Json, rewardMatches, a.Records),
             b == null ? null : RunComparisonData.HoverMatches(b.Json, rewardMatches, b.Records) };
         yield return null;
-        routes.CustomMinimumSize = new(Math.Min(root.GetViewportRect().Size.X - 80, 182 + 54 + 68 * Math.Max(0, slots - 1)), 0);
         var peakHp = Math.Max(1, Math.Max(PeakHp(a.Room), b == null ? 0 : PeakHp(b.Room)));
         for (var act = 0; act < routeColumns.Length; act++)
         {
@@ -551,25 +565,27 @@ internal sealed partial class RunComparisonScreen
             selectionFrame.Clear();
             var final = Text(Comparison("Final"), 34, Colors.White);
             final.HorizontalAlignment = HorizontalAlignment.Center;
+            final.VerticalAlignment = VerticalAlignment.Center;
             progress = final;
         }
         else
         {
-            var floors = string.Join(" / ", new[] { selected.FloorA, selected.FloorB }.OfType<int>().Distinct());
+            var numbers = new[] { selected.FloorA, selected.FloorB }.OfType<int>().Distinct().ToArray();
+            var floors = string.Join("/", numbers);
+            var size = numbers.Length == 2 ? 24 : 34;
             var heading = new ComparisonButton
             {
                 Name = "InventoryFloor",
                 Text = floors,
                 AccessibilityName = Comparison("Floor {0}, show final inventory", floors),
                 Icon = GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_floor.tres"),
-                SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
-                MouseDefaultCursorShape = Control.CursorShape.PointingHand
+                SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter
             };
             StyleButton(heading, Neutral);
-            heading.AddThemeConstantOverride("icon_max_width", 34);
-            heading.AddThemeFontSizeOverride("font_size", 34);
+            heading.AddThemeConstantOverride("icon_max_width", size);
+            heading.AddThemeFontSizeOverride("font_size", size);
             heading.AddThemeColorOverride("font_color", Colors.White);
-            heading.Pressed += () => { selectedRoom = null; RenderInventory(a, b); };
+            heading.Pressed += () => RecordNavigation(() => SelectRoom(null));
             progress = heading;
 
             if (!first.Recorded || second is { Recorded: false })
@@ -587,6 +603,8 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
+        // Reserve the padded floor button's height in both views, including with the Chinese font.
+        progress.CustomMinimumSize = new(0, 58);
         if (selected == null && (Floors(a.History) == 0 || b != null && Floors(b.History) == 0))
         {
             var last = Pair();
@@ -608,8 +626,7 @@ internal sealed partial class RunComparisonScreen
             if (solo != null)
             {
                 var heading = Column(2);
-                // Reserve room for the floor icon and two digits, even on Final.
-                heading.CustomMinimumSize = new(104, 0);
+                heading.CustomMinimumSize = new(InventoryHeadingWidth, 0);
                 heading.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
                 if (floor != null) heading.AddChild(floor);
                 var label = Text(Comparison(title), 26, Muted);
@@ -660,16 +677,21 @@ internal sealed partial class RunComparisonScreen
 
     private static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
 
-    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, bool showAscension)
+    internal static string RunDuration(SavedRun run)
     {
-        if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
         var record = run.Records;
         var ms = (long?)record?["elapsed_ms"] ?? (long?)record?["run_time_ds"] * 100;
         var duration = ms.HasValue ? TimeSpan.FromMilliseconds(ms.Value) : TimeSpan.FromSeconds(run.History.RunTime);
         var hours = duration.Ticks / TimeSpan.TicksPerHour;
         var remainder = duration.ToString(ms.HasValue ? @"mm\:ss\.f" : @"mm\:ss");
-        yield return ("timer_icon", $"{hours}:{remainder}", "Duration");
-        if ((int?)record?["reloads"] is { } count)
+        return $"{hours}:{remainder}";
+    }
+
+    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, bool showAscension)
+    {
+        if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
+        yield return ("timer_icon", RunDuration(run), "Duration");
+        if ((int?)run.Records?["reloads"] is { } count)
             yield return ("", ReloadLabel(count), "");
         if (showAscension)
             yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");
@@ -742,12 +764,33 @@ internal sealed partial class RunComparisonScreen
         canvas.SetMeta("single_row", singleRow);
         var edges = new Node2D();
         canvas.AddChild(edges);
-        var hpTrend = act == 0 && columns.Length != 0 ? ConfigureHpTrend(canvas) : null;
-        var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node, bool WideHover)>();
-        void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
+        if (act == 0)
         {
+            var heart = columns.Length > 0 ? ConfigureHpTrend(canvas) : null;
+            var preferredWidth = 182 + 54 + 68 * Math.Max(0, slots - 1);
+            void FitRoutes()
+            {
+                // Keep all acts centered and clear of both Back and the HP preview.
+                var inset = Math.Max(close.GetRect().End.X, PageSideMargin + (heart?.Size.X ?? 0)) + 12;
+                var width = Math.Min(preferredWidth, root.Size.X - 2 * inset);
+                routes.CustomMinimumSize = new(width, 0);
+                if (heart != null)
+                {
+                    var gutter = (root.Size.X - width) / 2 - PageSideMargin;
+                    heart.Position = new(canvas.Size.X + gutter - heart.Size.X, (layout.Height - heart.Size.Y) / 2);
+                }
+            }
+            root.Resized += FitRoutes;
+            canvas.Resized += FitRoutes;
+            canvas.TreeExiting += () => root.Resized -= FitRoutes;
+            FitRoutes();
+        }
+        var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node, bool WideHover)>();
+        int Floor(SavedRun r, int i) => r.Room.Floor(act, i);
+        void Add(SelectedRoom room, params (SavedRun Run, int Side, int Index)[] entries)
+        {
+            var slot = room.Slot;
             var (run, side, index) = entries[0];
-            int Floor(SavedRun r, int i) => r.Room.Floor(act, i);
             var point = run.History.MapPointHistory[act][index];
             var node = NMapPointHistoryEntry.Create(run.History, point, Floor(run, index));
             node.Name = $"Map{side}_{act}_{index}";
@@ -766,8 +809,9 @@ internal sealed partial class RunComparisonScreen
                 outline.Position = center - outline.PivotOffset;
                 outline.Scale *= 1.19f;
             }
-            foreach (var entry in entries)
-                maps.Add(new(entry.Side, Floor(entry.Run, entry.Index), node, matches[entry.Side]![(act, entry.Index)]));
+            var visits = entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray();
+            foreach (var visit in visits)
+                maps.Add(new(visit, Floor(visit.Run, visit.Point), node, matches[visit.Side]![(act, visit.Point)]));
             var hover = new Control
             {
                 Name = entries.Length == 2 ? $"SharedMap_{act}_{slot}" : $"MapHover{side}_{act}_{index}",
@@ -776,7 +820,6 @@ internal sealed partial class RunComparisonScreen
                 MouseDefaultCursorShape = Control.CursorShape.Help
             };
             canvas.AddChild(hover);
-            var visits = entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray();
             void SelectEntry()
             {
                 autoPair = false;
@@ -785,11 +828,9 @@ internal sealed partial class RunComparisonScreen
                     ClearRoomDetails();
                     PreviewBesidePin(visits);
                 }
-                var col = columns[slot];
-                var room = new SelectedRoom(act, slot, col.A is int x ? Floor(a, x) : null, col.B is int y ? Floor(b!, y) : null);
-                selectedRoom = selectedRoom == room ? null : room;
-                PlaceFrame();
-                RenderInventory(a, b);
+                var next = activePage == null && selectedRoom == room ? null : room;
+                ShowPage(null);
+                SelectRoom(next);
                 scroll.ScrollVertical = 0;
             }
             hover.GuiInput += input =>
@@ -804,7 +845,7 @@ internal sealed partial class RunComparisonScreen
                     input.IsActionPressed(MegaInput.select) || input is InputEventKey && input.IsActionPressed("ui_accept"))
                 {
                     hover.AcceptEvent();
-                    SelectEntry();
+                    RecordNavigation(SelectEntry);
                 }
             };
             var pairedUpper = side == 0 && entries.Length == 1 && columns[slot].HasB;
@@ -813,12 +854,7 @@ internal sealed partial class RunComparisonScreen
             {
                 if (roomDetails?.IsGrabbed == true || pinnedBox?.IsGrabbed == true) return;
                 HighlightMap(node);
-                if (roomOwner == hover || pins[0] != null && pins[1] != null) return;
-                ClearRoomDetails();
-                roomOwner = hover;
-                pendingRoom = pinnedBox != null ? () => PreviewBesidePin(visits) :
-                    () => ShowRoomDetails(hover, visits, pairedUpper);
-                hoverDelay.Start();
+                QueueRoomDetails(hover, visits, besideOwner: pairedUpper);
             }
             void Unfocus() { LeaveRoomDetails(hover); ResetHighlights(); }
             hover.MouseEntered += Focus;
@@ -828,17 +864,22 @@ internal sealed partial class RunComparisonScreen
         }
         foreach (var column in columns)
         {
+            if (!column.HasA && !column.HasB) continue;
+            var room = new SelectedRoom(act, column.Index, column.A is int x ? Floor(a, x) : null,
+                column.B is int y ? Floor(b!, y) : null);
+            routeRooms.Add(room);
             if (column.Shared)
-                Add(column.Index, (a, 0, column.A!.Value), (b!, 1, column.B!.Value));
+                Add(room, (a, 0, column.A!.Value), (b!, 1, column.B!.Value));
             else
             {
-                if (column.A is { } ai) Add(column.Index, (a, 0, ai));
-                if (column.B is { } bi) Add(column.Index, (b!, 1, bi));
+                if (column.A is { } ai) Add(room, (a, 0, ai));
+                if (column.B is { } bi) Add(room, (b!, 1, bi));
             }
         }
+        placeFrames.Add(PlaceFrame);
         void PlaceFrame()
         {
-            if (showingHp || selectedRoom is not { } selected || selected.Act != act) return;
+            if (selectedRoom is not { } selected || selected.Act != act) return;
             var col = columns[selected.Slot];
             var centers = positions.Where(p => p.Slot == selected.Slot)
                 .Select(p => p.Hover.GetGlobalRect().GetCenter() - root.GlobalPosition).ToArray();
@@ -866,19 +907,10 @@ internal sealed partial class RunComparisonScreen
         {
             if (!GodotObject.IsInstanceValid(canvas) || !canvas.IsInsideTree()) return;
             var gap = Math.Min(68, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
+            var middleY = layout.Height / 2f;
             if (arrangedGap == gap) return;
             arrangedGap = gap;
             ClearChildren(edges);
-            var middleY = layout.Height / 2f;
-            if (hpTrend != null)
-            {
-                // The button floats in the right margin and never enters the route layout.
-                var end = 54 + (columns.Length - 1) * gap;
-                var space = (root.Size.X - routes.CustomMinimumSize.X) / 2 + canvas.Size.X - end;
-                hpTrend.Scale = Vector2.One * Math.Min(1, (space - 4) / hpTrend.Size.X);
-                var size = hpTrend.Size * hpTrend.Scale;
-                hpTrend.Position = new(end + Math.Min(44, space - size.X - 2), middleY - size.Y / 2);
-            }
             if (chart != null)
             {
                 canvas.RemoveChild(chart);
@@ -973,7 +1005,17 @@ internal sealed partial class RunComparisonScreen
         roomOwner = null;
     }
 
-    private void ShowRoomDetails(Control owner, Visit[] visits, bool besideOwner)
+    private void QueueRoomDetails(Control owner, Visit[] visits, bool besideOwner = false, Func<float, Rect2>? listBounds = null)
+    {
+        if (roomOwner == owner || pins[0] != null && pins[1] != null) return;
+        ClearRoomDetails();
+        roomOwner = owner;
+        pendingRoom = pinnedBox != null ? () => PreviewBesidePin(visits) :
+            () => ShowRoomDetails(owner, visits, besideOwner, listBounds);
+        hoverDelay.Start();
+    }
+
+    private void ShowRoomDetails(Control owner, Visit[] visits, bool besideOwner, Func<float, Rect2>? listBounds)
     {
         NHoverTipSet.Clear();
         autoPair = false;
@@ -982,14 +1024,40 @@ internal sealed partial class RunComparisonScreen
         roomDetails = tip;
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
+        var height = root.GetViewportRect().Size.Y;
+        Rect2 Bounds() => listBounds?.Invoke(tip.Size.X) ?? owner.GetGlobalRect();
+        var bounds = Bounds();
+        var fromList = listBounds != null;
+        var above = fromList && bounds.Position.Y > height - bounds.End.Y;
+        var maxHeight = height * RoomHeightFraction;
+        if (fromList)
+        {
+            // Only a preview opened from the list must leave the entire hovered row clear.
+            var space = above ? bounds.Position.Y : height - bounds.End.Y;
+            maxHeight = Math.Min(maxHeight, space - RoomFrameTop - RoomFrameBottom - RoomDetailsBox.ViewportMargin - RoomDetailsBox.HoverGap);
+        }
         foreach (var visit in visits)
-            AddInspectionPanel(tip, visit, root.GetViewportRect().Size.Y * RoomHeightFraction, false);
-        void Place() => tip.Place(owner.GetGlobalRect(), besideOwner);
+            AddInspectionPanel(tip, visit, maxHeight, false);
+        void Place()
+        {
+            if (fromList) tip.Place(Bounds(), besideOwner, above);
+            else if (activePage != null) tip.PlaceBesideRoute(owner.GetGlobalRect(), comparisonBar.GlobalPosition.Y, litNodes);
+            else
+            {
+                var clip = scroll.GetGlobalRect();
+                var inventory = body.GetChildren().OfType<Control>().Select(c => c.GetGlobalRect())
+                    .DefaultIfEmpty(clip).Aggregate((a, b) => a.Merge(b)).Intersection(clip);
+                var linked = litItems.Select(i => i.Frame.GetGlobalRect().Intersection(clip))
+                    .Concat(litNodes.Select(n => n.GetGlobalRect()));
+                tip.PlaceInventory(Bounds(), besideOwner, routes.GlobalPosition.Y, inventory,
+                    comparisonBar.Visible ? comparisonBar.GetGlobalRect() : null, linked);
+            }
+        }
         tip.Resized += Place;
         Place();
     }
 
-    private async void LeaveRoomDetails(Control owner)
+    private async void LeaveRoomDetails(Control owner, Control? clip = null)
     {
         if (owner == roomOwner && pendingRoom != null) { ClearRoomDetails(); return; }
         var tip = roomDetails;
@@ -1002,12 +1070,17 @@ internal sealed partial class RunComparisonScreen
             if (tip != roomDetails || !GodotObject.IsInstanceValid(owner)) return;
             if (tip.IsGrabbed) continue;
             var mouse = owner.GetGlobalMousePosition();
-            if (owner.GetGlobalRect().HasPoint(mouse)) return;
-            if (!tip.GetGlobalRect().HasPoint(mouse)) ClearRoomDetails();
+            if (owner.GetGlobalRect().HasPoint(mouse) && (clip == null || clip.GetGlobalRect().HasPoint(mouse))) return;
+            if (!tip.ContainsPointer(mouse)) ClearRoomDetails();
         }
     }
 
-    internal static Player CreateOwner(ModelId character, ulong playerId) =>
+    // NCard discovers cards owned by the local player, even on the run-end screen.
+    // Display models need a character for their text, but must never count as local.
+    internal static Player CreatePreviewOwner(ModelId character) =>
+        CreateOwner(character, LocalContext.NetId == 0 ? 1UL : 0UL);
+
+    private static Player CreateOwner(ModelId character, ulong playerId) =>
         Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(character), UnlockState.all, playerId);
 
     private Action<int> RelicSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.Copy[] saved)
@@ -1031,10 +1104,12 @@ internal sealed partial class RunComparisonScreen
         return slotIndex =>
         {
             var slot = slots[slotIndex];
+            var position = side == 0 ? slot.A : slot.B;
+            if (selectedRoom != null && position == null) return;
             var frame = new PanelContainer { Name = $"RelicSlot{side}_{slotIndex}", CustomMinimumSize = new(72, 68) };
             frame.AddThemeStyleboxOverride("panel", inventoryRest);
             flow.AddChild(frame);
-            if ((side == 0 ? slot.A : slot.B) is not { } index) { EmptySlot(frame, false); return; }
+            if (position is not { } index) { EmptySlot(frame, false); return; }
             var copy = saved[index];
             var model = SaveUtil.RelicOrDeprecated(ModelId.Deserialize((string)copy.Value["id"]!));
             if (copy.Value["props"] != null || model.Id.Entry == "YUMMY_COOKIE" || model.ShowCounter)
@@ -1048,7 +1123,11 @@ internal sealed partial class RunComparisonScreen
             if (acquired == 0 && startingRelics.Any(r => r.Id == model.Id)) acquired = 1;
             var item = new ItemNode(side, model.Id.ToString(), frame, saved[index].Lost is int loss ? [acquired, loss] : [acquired], ancientAct);
             items.Add(item);
-            holder.FocusedItem = () => HighlightItem(item);
+            holder.FocusedItem = () =>
+            {
+                HighlightItem(item);
+                ShowRelicTip(holder, frame.GetGlobalRect().Grow(4), run.Relic(copy, occurrenceIndices[index]));
+            };
             holder.UnfocusedItem = ResetHighlights;
             holder.Activated = () =>
             {
@@ -1073,6 +1152,8 @@ internal sealed partial class RunComparisonScreen
         return slotIndex =>
         {
             var slot = slots[slotIndex];
+            var indices = side == 0 ? slot.A : slot.B;
+            if (selectedRoom != null && indices.Length == 0) return;
             var frame = new PanelContainer
             {
                 Name = $"CardSlot{side}_{slotIndex}",
@@ -1081,7 +1162,6 @@ internal sealed partial class RunComparisonScreen
             };
             frame.AddThemeStyleboxOverride("panel", inventoryRest);
             grid.AddChild(frame);
-            var indices = side == 0 ? slot.A : slot.B;
             if (indices.Length == 0) { EmptySlot(frame, true); return; }
             var group = indices.Select(i => inventory.Cards[i]).ToArray();
             var modelIndex = nextModel++;
@@ -1096,7 +1176,11 @@ internal sealed partial class RunComparisonScreen
             var tracedFloors = floors.Concat(group.Select(c => c.Lost).OfType<int>()).Distinct().ToArray();
             var item = new ItemNode(side, display.Model.Id.ToString(), frame, tracedFloors, UpgradeFloors: histories.SelectMany(h => h.UpgradeFloors).Distinct().ToArray());
             items.Add(item);
-            entry.FocusedItem = () => HighlightItem(item);
+            entry.FocusedItem = () =>
+            {
+                HighlightItem(item);
+                ShowCardTip(entry, frame.GetGlobalRect().Grow(4), run.Card(group[0]));
+            };
             entry.UnfocusedItem = ResetHighlights;
             entry.Activated = () =>
             {
@@ -1113,6 +1197,7 @@ internal sealed partial class RunComparisonScreen
         ResetHighlights();
         activeMap = selected;
         var entries = maps.Where(m => m.Node == selected).ToArray();
+        HighlightDecisions(entries);
         var highlighted = new List<MapNode>(entries);
         foreach (var map in entries)
         {
@@ -1182,6 +1267,7 @@ internal sealed partial class RunComparisonScreen
 
     private void ResetHighlights()
     {
+        ClearDecisionHighlights();
         activeMap = null;
         activeItem = null;
         activeRoomRelic = null;
@@ -1220,18 +1306,19 @@ internal sealed partial class RunComparisonScreen
     {
         var gutter = Column(2);
         gutter.Name = title + "Heading";
+        gutter.CustomMinimumSize = new(InventoryHeadingWidth, 0);
         gutter.MouseFilter = Control.MouseFilterEnum.Ignore;
         if (progress != null)
         {
             var center = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
-            center.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("0b111b") });
+            center.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = Background });
             gutter.AddChild(center);
             center.AddChild(progress);
         }
         var section = new Control { CustomMinimumSize = new(81, 63), SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
         gutter.AddChild(section);
         var heading = new PanelContainer { Size = new(81, 34), MouseFilter = Control.MouseFilterEnum.Ignore };
-        heading.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("0b111b") });
+        heading.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = Background });
         var label = Text(Comparison(title), 26, Muted);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         heading.AddChild(label);
@@ -1248,11 +1335,18 @@ internal sealed partial class RunComparisonScreen
         return gutter;
     }
 
-    internal static TextureRect Icon(Texture2D texture, string accessibleName) => new()
+    private static TextureRect RelicIcon(RelicModel relic, float size)
+    {
+        var icon = Icon(relic.Icon, relic.Title.GetFormattedText(), size);
+        ComparisonRelicSlot.ApplyState(icon, relic);
+        return icon;
+    }
+
+    internal static TextureRect Icon(Texture2D texture, string accessibleName, float size = 28) => new()
     {
         Texture = texture,
         AccessibilityName = accessibleName,
-        CustomMinimumSize = new(28, 28),
+        CustomMinimumSize = new(size, size),
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
         MouseFilter = Control.MouseFilterEnum.Pass
@@ -1260,9 +1354,8 @@ internal sealed partial class RunComparisonScreen
 
     internal static TextureRect AscensionBadge(string level)
     {
-        var flame = Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_ascension.tres"), "");
+        var flame = Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_ascension.tres"), "", 34);
         flame.Name = "AscensionBadge";
-        flame.CustomMinimumSize = new(34, 34);
         flame.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         flame.MouseFilter = Control.MouseFilterEnum.Ignore;
         var number = Text(level, 16, new Color("fff6e2"));
@@ -1347,6 +1440,18 @@ internal sealed partial class RunComparisonScreen
         return label;
     }
 
+    private static Label ItemDot() => Text("·", 17, new Color("89929c"));
+
+    private static void AppendItemText(HBoxContainer row, string text, int size, Color color)
+    {
+        var pieces = text.Split('·', StringSplitOptions.TrimEntries);
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            if (i > 0) row.AddChild(ItemDot());
+            if (pieces[i].Length > 0) row.AddChild(Text(pieces[i], size, color));
+        }
+    }
+
     private static Label OutcomeMark(bool taken, int size, Color color) =>
         Text(taken ? "✓" : "×", size, color, localizeFont: false);
 
@@ -1366,12 +1471,25 @@ internal sealed partial class RunComparisonScreen
         return style;
     }
 
+    private static void StyleIconButton(Godot.Button button, int iconSize, StyleBoxFlat highlight, float opacity,
+        StyleBoxFlat? selected = null)
+    {
+        button.IconAlignment = HorizontalAlignment.Center;
+        button.AddThemeConstantOverride("icon_max_width", iconSize);
+        highlight.BgColor = new Color(Colors.White, opacity);
+        button.AddThemeStyleboxOverride("hover", highlight);
+        button.AddThemeStyleboxOverride("focus", highlight);
+        if (selected != null) selected.BgColor = highlight.BgColor;
+        button.AddThemeStyleboxOverride("pressed", selected ?? highlight);
+        button.AddThemeStyleboxOverride("hover_pressed", selected ?? highlight);
+    }
+
     private static void StyleButton(Godot.Button button, Color accent)
     {
         SetComparisonFont(button);
         button.AddThemeFontSizeOverride("font_size", 22);
-        button.AddThemeColorOverride("font_color", new Color("ede7d9"));
-        button.AddThemeStyleboxOverride("normal", button is RunPicker ? Panel(Ink, new Color("526170")) : ItemStyle());
+        button.AddThemeColorOverride("font_color", ButtonText);
+        button.AddThemeStyleboxOverride("normal", button is RunPicker ? Panel(Ink, PickerEdge) : ItemStyle());
         button.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), accent, 2));
         button.AddThemeStyleboxOverride("pressed", Panel(new Color("344c5d"), accent));
         button.AddThemeStyleboxOverride("focus", Panel(new Color(0, 0, 0, 0), accent, 2));
@@ -1386,19 +1504,41 @@ internal sealed partial class RunComparisonScreen
 
     internal static Godot.Button Button(string text, string name, Color? accent = null)
     {
-        var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
-        StyleButton(button, accent ?? Gold);
+        var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38) };
+        StyleButton(button, accent ?? Neutral);
         return button;
     }
 
-    // Native potion holders create their own tips in OnFocus. Keep their focus behavior and clicks.
+    private static readonly StringName ComparisonScreens = new("SeedlineComparisonScreens");
     private static readonly StringName NoComparisonHoverTip = new("SeedlineNoComparisonHoverTip");
 
     [OptionalPatch("ComparisonHoverTip")]
     [HarmonyPatch(typeof(NHoverTipSet), nameof(NHoverTipSet.CreateAndShow), [typeof(Control), typeof(IEnumerable<IHoverTip>), typeof(HoverTipAlignment)])]
     private static class NativeComparisonHoverTip
     {
-        private static bool Prefix(Control owner) => !owner.IsInGroup(NoComparisonHoverTip);
+        private static bool Prefix(Control owner, ref IEnumerable<IHoverTip> hoverTips)
+        {
+            // Native potion holders create their own tips in OnFocus. Keep their focus behavior and clicks.
+            if (owner.IsInGroup(NoComparisonHoverTip)) return false;
+            if (owner is NInspectCardScreen or NInspectRelicScreen && owner.GetTree().HasGroup(ComparisonScreens))
+                hoverTips = hoverTips.Select(ReadOnlyTip);
+            return true;
+        }
+    }
+
+    // Inspectors also show related items (e.g. Blade Dance shows a Shiv). NHoverTipSet
+    // discovers their canonical models on the active profile, even for another run.
+    private static IHoverTip ReadOnlyTip(IHoverTip tip) => tip switch
+    {
+        CardHoverTip card => new HistoryCardTip(card.Card),
+        HoverTip { CanonicalModel: PotionModel potion } text => new HoverTip(potion.Title, text.Description, text.Icon),
+        HoverTip { CanonicalModel: RelicModel relic } text => new HoverTip(relic.Title, text.Description, text.Icon),
+        _ => tip
+    };
+
+    private sealed class HistoryCardTip(CardModel card) : CardHoverTip(card), IHoverTip
+    {
+        AbstractModel? IHoverTip.CanonicalModel => null;
     }
 
     [OptionalPatch("RunHistoryComparison")]

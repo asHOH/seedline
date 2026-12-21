@@ -1,130 +1,148 @@
-# Run comparison behavior
+# Run comparison and replay
 
-[Comparison recording](history-recording.md) began in 0.1.10. Show available observations only; never use missing data to establish a match. Eligibility does not imply [gameplay alignment](../design/DESIGN.md#scope).
+Open a Seedline run in **Run History**. Choose **Inspect / compare** to review the route and inventory or [compare decisions](#decisions-and-rewards) with another run. To try another route yourself, choose [Play again](#play-again) directly in Run History.
 
-## Reporting a difference
-
-Select a floor or pin the rooms you want to compare, then choose **Export diagnostics** in the comparison header. The ZIP contains a screenshot, both displayed histories in left/right order, the selected and pinned floors for each side, and available decision records for those runs. You can also export without selecting a floor. A missing trace does not mean a check failed. Older records may have expired.
+Runs that ended on floor 1 can qualify for replay but can’t be inspected or selected as partners.
 
 ## Partner selection
 
-- **Profiles** — Run History lists the active profile’s runs. Both comparison selectors and the live map partner picker include runs from all available profiles. A profile icon marks runs from another profile. Selecting one leaves your active profile and the other profile’s history unchanged.
-- **[Better Save Slots](https://steamcommunity.com/sharedfiles/filedetails/?id=3747533700)** — Comparison and **Play again** include the extra slots you enable. Numbered icons identify profiles above 3.
-- **Pairing** — Opening a run selects the newest eligible partner across all profiles. Changing the left run keeps the current partner if eligible, otherwise Seedline repeats the search. If no partner qualifies, the left run appears alone. You can also choose **Single run** on the right.
-- **Recency** — Seedline sorts histories by filename, so renaming a history can change its position.
-- **Loading** — The selected run opens immediately. Inspecting a room or item, scrolling, or opening a selector stops automatic pairing. Selectors load remaining runs on demand.
-- **Floor-1 runs:** Excluded from **Inspect / compare** and partner selection; **Play again** follows usual rules.
-- **Eligibility:** Two single-player Seedline runs matching seed, character, custom modifier settings, and Ascension group (`A0`, `A1–6`, `A7–10`). Standard and Dread pair (Dread labeled); Daily and Blitz are excluded.
-- **Game builds** — Compare played builds by version **and commit**. Any known conflict rejects the pair even with missing data. Incomplete build evidence shows a warning. Main-menu abandonment adds no build. Report differing exact Ascension.
-- **Seedline versions** — Check all versions recorded across both runs, including reloads. Different versions warn without blocking comparison if an update could change same-seed outcomes or how rewards match. Different versions also warn if any predates 0.2.0, is newer than the installed release or is unrecognized.
-- **Dates:** Show years on runs from a prior year ≥11 months ago (consistent format across selected dates and within each dropdown).
+Run History lists the active profile’s runs. Seedline looks for the newest eligible partner across all available profiles, including enabled [Better Save Slots](compatibility.md#integrated-mods). A profile icon marks other profiles, with numbers for slots above 3. Viewing a run never switches profiles or changes its history.
 
-## Play again
+- Choose a run on either side to replace it. Changing the left run keeps the right one if it still qualifies. Otherwise Seedline searches again. Choose **Single run** on the right to inspect one run, or continue alone if no partner qualifies.
+- You can start browsing immediately. Inspecting a room or item, scrolling or opening a selector stops the automatic search. Open a selector to load more runs.
+- Both runs must be single-player Seedline runs with the same seed, character, modifier settings and Ascension group (A0, A1–6 or A7–10). Standard and Dread can pair. Daily and Blitz cannot. Auto-Anthonyology’s balance setting must match, though adjusted cards can differ.
+- Conflicting game builds rule out a pair. Missing build information or a Seedline update that could affect the comparison prompts a warning. You can still compare. See [version checks](comparison-rules.md#partner-selection).
 
-Start a fresh Custom Run with the original seed, character, acts, mode, Ascension and modifiers. The profile you choose gets the save, run history and some statistics. Replays leave win streaks and Ascension progress unchanged.
+## Route and inventory
 
-- **Choose a profile** — Pick the current profile, another profile or an empty slot. The game switches only when you confirm and leaves that profile active for **Continue**. Canceling changes nothing.
-- **Remember** — Leave the box unchecked to choose each time. Check it to start future replays from this profile in one click. Select the profile icon to change the destination. To choose each time again, uncheck **Remember** and start a replay. If either profile was deleted or replaced, Seedline asks again.
-- **Reset prompts** — To forget the destination without starting a replay, open **Settings → General → Seedline → Reset prompts** on the profile you replay from. This also restores that profile’s hidden Seedline notices.
-- **Unfinished runs** — A single-player save blocks only its own profile. If you select **Play again** and your usual destination has a save, choose another profile just this once or cancel. Your default stays the same. While playing a run, you can inspect history but cannot start a replay.
+Gold marks the left run, blue the right. A white outline marks a shared room. Hover an act title to see the routes on the map, side by side if the layouts differ. Hover a room to find [related visits](comparison-rules.md#routes-and-room-highlights) in the other run. A reward can turn up on a different floor or even in another act.
 
-## Live map comparison
+**Click a room** to see your inventory on entry, before the room’s effects. Each run keeps its own item order without gaps for the other run. The heading shows both floors if they differ. **No node** means there’s no corresponding visit. **Entry not recorded** means the visit is known but its inventory is missing.
 
-- **Play again** — The original run starts as **Partner** even across profiles or outside the most recent 10 runs. **Continue** on the same device restores it while the history remains available. Floor-1 replays start with **Compare** off.
-- **Auto-Anthonyology 0.3.190:** Compare runs with the same balance adjustment setting, even if the adjusted cards differ. **Play again** uses the recorded balance switch and starts a fresh card pool. Enable Auto-Anthonyology to replay a run with balance adjustments. Match the other mod settings yourself.
-- **Compare toggle** — For manual seeds or floor-1 replays, pick a matching partner from the 10 most recent runs across all profiles combined. Toggling off/on and continuing on the same device preserve your chosen partner and route settings. At victory/defeat (past floor 1) with **Compare** on, offer **Compare** beside return.
-- **Node matching:** Partner visits show **green** when both runs finished the node with matching encounters, offers, decisions, and net changes to HP, max HP, gold, and potion belt (starting totals, timing, turn count, intermediate HP swings, and unchosen Lasting Candy need not match; potion use/discard counts; regular shops compare visit ordinal, purchases, prices paid, and removals, not unbought stock); otherwise **blue**.
-- **Visibility:** Show partner visits below the current row by default, or the whole act with **Full route**. Hover left rooms or visible partner visits for panels (both panels when both runs left the node, including differing `?` outcomes).
-- **Mismatched Act 2 layouts:** Draw remaining partner rooms in a hoverable right-edge column aligned at the boss without rejoining. Golden Compass shares only Ancient and opening fight; normal vs. Spoils shares up to five floors from Ancient until the first mismatch or missing incoming path.
+In Inventory, press **←** or **→** to move one route column at a time across acts. From **Final**, press **←** to inspect the last room. Press **→** there to return to Final, or click the floor number or the selected room from any floor.
 
-## Route correspondence
+Only Final lines up the two inventories. A dot opposite a relic or a dash opposite a card means there’s no match. Totals count what you still have. Removed items appear from the next floor onward.
 
-- Hover the heart beside Act 1 to trace HP through each act. Numbers show exit HP for the first room of each act and whenever HP changes. Move away to restore the route.
-  - Within a chart, room icons stay the same size across acts, and equal HP changes span the same vertical distance.
-  - Each color scale is fixed from 0 to 20 HP, regardless of max HP. Above 20 HP, the line and numbers show how close each run is to its max HP in that room.
-  - In single-run inspection, the chart replaces the route without moving the relics or deck. Each act shows its recorded HP range. Room icons keep their original colors. The line and numbers fade from red at zero to orange at 20 HP, then through amber and yellow-green to green at full HP.
-  - In comparison, the left run goes from red-orange through yellow to pale yellow, and the right from deep blue through sky blue to turquoise. The higher HP appears above the room icons and the lower HP below. A single white number above the icons applies to both runs.
-    - Shared rooms have one icon midway between the two HP lines. They keep their original colors except for question marks and chests, which appear white. Separate rooms use gold icons for the left run and blue for the right. They stack vertically at the same floor when the lines are close.
-- **Act map previews:** Hover an act title to preview left/right/shared routes (side by side when layouts differ), with quest markers for Spoils chest and Fur Coat. Fall back to recorded visits if layout reconstruction fails; show unlocated visits in a separate column.
-- **Alignment:** Merge matching positions/types plus Ancient, pre-boss campfire, and boss anchors. Different `?` outcomes share a position, not a room. Keep non-anchors separate when only one run has Spoils Map; Golden Compass inserts two Act 2 positions before the campfire without shifting the other route; A10's second Act 3 boss gets its own column. Stop at each route's recorded end.
-- Hover an inventory card or relic to highlight acquisition and loss floors for matching items in both runs. Hover a room to highlight items gained or lost there and cards upgraded there. Changing a card alone never highlights the room where it was acquired.
-- Hover a route node to highlight corresponding rooms in the other run. Suppress ambiguous or already-shared matches. Show Winged Boots on incoming edges, merged only when both endpoints match.
+Hover a card or relic in Inventory to preview it and find where either run gained or lost it. Click to inspect it. Hover a room to highlight gains, losses and upgrades. Hover a gained or lost relic in room details to locate it in that run’s inventory.
 
-| Cross-run highlight | Match by |
+### Pin rooms
+
+Right-click a room to pin or unpin its details. A shared room fills both sides, or just the empty side if one is pinned. Pinning another room on the same side replaces the pin. Use each panel’s pin or close button to change that side alone.
+
+Drag panels to move them. With one pinned, hover or click another room to preview it alongside. With both pinned, hovering highlights matches without replacing either panel. Pins stay open across tabs. The on-screen Back button or Escape dismisses them before closing comparison.
+
+### Back and forward
+
+Press **Backspace**, **Ctrl+Z** or **Mouse Back** to undo the last tab, floor or pin change. Press **Ctrl+Y** or **Mouse Forward** to redo it. These shortcuts never close comparison.
+
+Consecutive arrow presses count as one step. If you browse from floor 4 to 6 and open Potions, going back once returns to floor 6 and going back again returns to floor 4. Dismissing both pins together also counts as one step.
+
+Changing tabs, floors or pins after going back clears the forward steps. Scrolling, filtering and dragging panels stay out of the history. Changing or swapping runs clears it.
+
+### HP trends
+
+Hover the heart above the route to trace exit HP. Numbers appear at the start of each act and whenever HP changes. The higher value sits above the room icons, the lower below. A single white number means both runs had the same HP.
+
+Colors show absolute HP up to 20, then how close you were to full health. In **Single run**, red fades through orange to green. With two runs, follow the yellow and blue lines. Equal vertical distances mean equal HP changes within a chart.
+
+## Decisions and rewards
+
+With two runs selected, choose the cards, flask or chest below the route. The character returns to **Inventory**. Each row compares both runs. On two-column tabs, read each column independently. Hover the symbol at the right edge for its meaning.
+
+| Mark | How to read it |
 |---|---|
-| Card reward | Unique [offer address](../design/DESIGN.md#reward-offer-addresses) in both runs, including rest-site rewards and identifiable direct grants. Ignore observation counters and Thieving Hopper returns before matching. A shared extra card alone cannot link two offers. |
-| Shop | Visit ordinal across all acts (including `?` shops). |
-| Event / Chest | Event identity / nonempty chest ordinal. |
-| Rest site | Smith on same card identity, Lift ordinal, or Dig relic. |
-| Act 2–3 Ancient | Other run's chosen relic in that act, even if different. |
+| ✓ Match | The decisions and their recorded results agree. An automatic gain can match on the result alone. |
+| × Choice | The players chose differently from equivalent options. |
+| ≈ Partial | Part of the decision agrees, such as Smith on different cards. |
+| Overlapping squares · Offer | The options, prices or rewards differed. Different picks here needn’t mean the players disagreed on equal terms. |
+| Fork · Result | The outcome differed. Hover to see whether the actions matched. |
+| + Extra | Only the run in that color had this opportunity. |
+| ? Unknown | The record is incomplete or the match is ambiguous. |
 
-## Room inspection
+The funnel turns on **Differences only** across all three tabs. It hides matching rows and returns each list to the top. A match stays with a related difference in a shop or linked potion group. The split gold and blue underline shows filtering is on. Each tab remembers its scroll position. Swapping runs keeps the tab and filter. Inventory disables the funnel without clearing it.
 
-Hover a route node for a preview. Hover a relic gained or lost in the room to highlight it in that run’s displayed inventory. Skipped relics and unbought stock do not highlight anything.
+- Hover a row to locate its rooms. Hover a floor or room icon to inspect that visit. A shared icon previews both. Hover a route node to highlight visible matches and other tabs with matching rows under the current filter.
+- Hover an item to preview it. Click a card or relic for details and use the arrows to browse that row. Hovering can reveal a relic’s description even if your profile hasn’t discovered it. Click a potion for its rarity and tips.
+- Gold and cyan outlines mark picks unique to each side. Silver marks a shared pick. Unchosen options are dimmed. A gray trash can marks removal or discard. An arrow connects an item to its replacement or what you received in exchange.
 
-Right-click to pin or unpin room details below the route. A shared node pins both rooms together unless one side is already pinned, in which case it fills the empty side. Use the pin or close button on either panel to change just that side. Pinning another room on the same side replaces it.
+A notice below the list flags incomplete histories. Past the earlier end, only opportunities with a counterpart appear. See [how decisions pair](comparison-rules.md#decisions-and-evidence) for the exact rules.
 
-With one room pinned, hover or click another node to preview it beside the pin. A shared node shows the other run's room. The preview stays available for inspection until you choose another room or change the pins. With both rooms pinned, hovering only highlights matches.
+### Cards
 
-Drag the panels to move them. Left-click still selects or clears the entry inventory. The live map keeps its usual hover behavior.
+Read one offer per row. Shared options appear once. Changed options stack with gold above blue. Green names indicate upgrades. Each version has its own preview. **Unopened** marks a card reward left behind without a recorded action. It counts as **Skip** for comparison, but only an explicit skip highlights Skip. An unfinished choice selects neither.
 
-The header stays visible as you scroll. Back or Escape dismisses pinned rooms before closing comparison.
+**Sacrifice** and **Reroll** can match a skip by someone who had neither Pael’s Wing nor Driftwood. Follow a curved arrow to the replacement offer. Each offer has its own verdict. When rerolls lead to different rows, follow each run’s colored arrows. White links a shared reroll to a shared replacement.
 
-### Room positions
+### Potions
 
-Hover the room icon or name to see the fight number within the act. Normal fights, including those behind `?` nodes, and elites count separately. Bosses and battles started by events do not count.
+**Usage** on the left lists potions in the order used during each visit. **Acquisition** on the right covers drops, grants, purchases, pickups, discards, replacements and belt size changes. A replacement reads **new ← discarded**. Taking the same potion but giving up different ones is a partial match.
 
-On a `?` node, the same tip shows which room-type roll in the act led to this room. Events forced by Golden Compass or Lantern Key use no roll.
+Read across for the same drop check. **No drop** means a recorded miss. **Early drop** means one run received the same draw on an earlier check. Follow the curved band to compare what each player did with that potion. **Dropped** means the action appears with other belt changes.
 
-Ordinary events have a separate count within each act. Golden Compass still draws an ordinary event. Ancients and Lantern Key’s War Historian Repy do not count.
+**Left** means unclaimed without a confirmed skip. **Lost** means a potion disappeared without a confirmed discard. A dash means no corresponding action. A **?** beside a known pickup can mean the history doesn’t show what the player kept.
 
-Endless Conveyor lists dishes without dividers and shows Observe Chef only when chosen. Hover a dish to see its position in the random sequence. Ineligible dishes still count, so the number can jump. The fixed Seapunk Salad has no number and does not advance the sequence.
+Hover a pickup to find where that copy was used or discarded, or follow the link backward. The tip names both floors even if the other row is offscreen or filtered out. Each side of a replacement has its own link.
 
-### Reward positions
+### Shops
 
-Hover the three initial shop potions for one tip with their names and the shop number. The shop-exclusive relic also uses the shop number. Other shop relics can shift independently, for example when Wongos offers a Rare.
+Find shops below rest sites in **Rooms & Rewards**. The shelf includes unsold items at their initial prices. Purchases show what each player paid. Hover a price to compare the two amounts, or the purchase mark to read the receipt in order with removal last.
 
-Other relics and potions show their original pool and position within their rarity. Rewards, shops and Courier restocks have separate pools. Potions created by Alchemize, Entropic Brew and Delicate Frond share another pool. A relic can come from another pool when its own pool has no eligible relic of that rarity. The number starts at 1 and can differ from the order you saw the items in. Missing positions stay unnumbered.
+The Courier marks restocks, including unsold replacements. **Loot** marks a relic claimed after fighting the Fake Merchant. A Membership Card or Courier beside a floor identifies a discount only that player brought in. Stock and purchases can have separate verdicts.
 
-Hover a combat potion reward to see its drop check and separate draw number, even if you skipped it. A missed check appears as a crossed flask in the potion’s place. Misses count toward the next check. Guaranteed drops do not. The tip omits the check if the history lacks it or cannot distinguish the drop from an extra potion.
+### Rest sites, Ancients and events
 
-Hover a used, discarded or traded potion to see its effect number when recorded. For a potion that offers or grants cards, the tip also lists all three cards in order, even if you declined the choice. The card you chose appears in green when the selection was recorded. Older histories without those cards show only the recorded effect. Each card-generating potion type and Snecko Oil count separately across the run. Skipping a reward or having it blocked by Sozu also advances its type’s count. The reward tip shows the effect number when the history identifies the potion. Each potion Cauldron offers prevents one advance for that type until you enter the next room. Picking up a potion does not advance the count.
+A card after Smith shows the upgrade. Different healing amounts can still match. A result mark flags a confirmed Rest bonus on just one side. Dimmed buttons may have been unavailable.
 
-Hover gold gained or an unclaimed gold reward to see the base amount and reward number. Normal fights and elites count random gold rewards separately across acts. Fixed amounts have no number. Other gains and bonuses can change the floor total. If you collected a reward but gained no gold, hover the starting gold total.
+On the right, inspect the recorded options and targets for each Ancient or event. Parentheses group automatic results. Slippery Bridge, Endless Conveyor and Abyssal Baths give each decision a row. Slashes separate grouped steps at other events.
 
-A chest’s gold and relic show the same chest number. Empty chests do not count. The relic also keeps its own position in the relic pool.
+### Relics and other rewards
+
+**Relic rewards** includes standalone gains from chests, elites and Dig. Purchases, trades and fixed rewards stay with their choices. A colored label identifies a source for one run, white for both. **Auto** marks a grant without a recorded source. **Unclaimed** identifies who left a relic behind.
+
+Toy Box shows its wax relics in pickup order on one row. They melt in that order, so taking the same relics in a different order counts as one different choice.
+
+**Other rewards** includes gold differences, separate card changes and stolen cards. For Thieving Hopper, compare what changed between theft and recovery. Returning two different cards unchanged counts as a match.
+
+## Room details
+
+Inspect a room for changes in order, including effects the decision tabs can’t attribute to a choice. Hearts show current HP as a fraction of maximum HP, with larger hearts for higher maximums. Combat details separate losses and healing by turn. The belt shows slot order and changes around combat. Reloads without a known location appear only in the run total.
+
+### Room and reward numbers
+
+Hover the room name or icon for its position within the act. Normal fights and elites count separately, including those behind **?** nodes. Bosses and fights inside events don’t count. A **?** can have both a room-type roll and an ordinary event number. Hover an Endless Conveyor dish to see its draw number. Rejected dishes can leave gaps.
+
+Hover rewards to follow the same sequence across different routes. Numbers start at 1 and can differ from the order you saw the items. A missing number means the position is unknown or the item has no roll.
+
+- A chest’s gold and relic share a chest number. The relic also has its own position within its rarity. Shop potions and the shop-exclusive relic show the shop number.
+- A combat potion has a drop check and a separate draw number. A crossed flask marks a missed check. Guaranteed drops have no check number.
+- Hover a used, discarded or traded potion for its effect number. Each card-generating potion type and Snecko Oil count separately. Picking one up doesn’t advance its count, but skipping one or being blocked by Sozu does. Cauldron can prevent an advance. A complete tip shows all three generated cards, with the recorded pick in green.
+- Hover gold for the base amount and reward number. Bonuses can change the floor total. If you collected a reward but gained no gold, hover the starting total.
 
 ### Card reward tips
 
-Hover a group of cards to see their names in display order, separated by muted slashes. The same tip stays open across the gaps. It shows the source, the sequence with its number in gold, and a reminder that the same group can appear on different floors. Individually drawn cards have their own tips. Group and card numbers start at 1 and show the draw position, which can differ from the display order.
+Hover a card group for its source, names and group number. **No Rares** can include three Commons. **Common only** identifies a fixed-rarity group. Rerolling can advance the group or switch to **One Rare**. **(all characters)** marks a separate pool.
 
-**Reading the sequence.** See [card offer groups](../design/DESIGN.md#offer-groups) for which sources share a count. A regular reward of three Commons still uses **No Rares**. **Common only**, **Uncommon only** and **Rare only** identify fixed-rarity groups. A reroll of **No Rares · Group 7** can show **No Rares · Group 8** or switch to **One Rare**. **(all characters)** marks a separate count for an expanded pool.
+Hover separately drawn cards for their own positions, including Lasting Candy’s Power and extra Rares. Dingy Rug replacements keep the original positions. Transformations and direct additions share a count within each pool. In room tips, green names mean cards that entered your deck. See [how numbers are assigned](comparison-rules.md#room-and-reward-numbers).
 
-**Mixed rewards.** Move to a separately drawn card to see its position.
+## Play again
 
-- Lasting Candy's extra Power has its own tip, such as **Rare Power · Card 1**.
-- Dingy Rug replacements keep the original positions. When only part of a group changes, the tip names the replaced cards.
-- At A0–6, a **One Rare** group can appear alongside additional Rares. Each has its own **Extra Rares** number, even after a Dingy Rug replacement.
-- Supplementary cards show their number within the offer. For [Scroll Boxes](../design/DESIGN.md#scroll-boxes), cards outside the Common group show bundle and card numbers. If either bundle contains three Claws, both show the same **Scroll Boxes** group number.
+Start a fresh Custom Run with the original seed, character, acts, mode, Ascension and modifiers. The game build must be compatible with your installation. Enable Auto-Anthonyology for balance-adjusted runs. Seedline restores the switch with a fresh card pool. Match other mod settings yourself.
 
-**Transformations and direct additions.** Random transformations and random direct additions share one sequence per pool. Each character has a pool, as do colorless cards and curses. Hover the result or the transformation label for its pool and position. Fixed transformations have no number. A filtered draw can skip ahead, so the first card you see need not be Card 1.
+Choose the current profile, another profile or an empty slot. Confirming switches to that profile and leaves it active for **Continue**. It receives the save, history and some statistics. Replays leave win streaks and Ascension progress unchanged.
 
-**Other room cards.** Each shop row shares one tip across its cards and gaps. It lists names in shelf order and the shop number when known. Prices stay on the shelf. Courier restocks have individual tips with their recorded positions.
+- **Remember** saves the destination for the profile you replay from. Use the profile icon to change it. To choose each time, uncheck **Remember** and start a replay. **Settings → General → Seedline → Reset prompts** clears it without starting a run and restores hidden notices.
+- A single-player save blocks only its own profile. Choose another destination once or cancel without changing your default. If either profile was deleted or replaced, Seedline asks again. During a run you can inspect history but can’t start a replay.
 
-Across room tips, green names mark cards that entered the deck, including purchases, picks, grants and transformation results. Other names stay gold. Tips describe removals, transformations, upgrades and enchantments, and show the known context or outcome for returned cards, quest cards and grants. Missing sources are marked as unrecorded. Missing choices are never reconstructed from nearby cards.
+## Live map comparison
 
-## Inventories
+**Play again** selects the original run as **Partner**, even across profiles or outside the latest ten runs. The exception is a floor-1 replay, which starts with comparison off and no partner. For these replays or manual seeds, turn on **Compare** and choose a match from the ten most recent runs across profiles.
 
-- Aligned positions show **entry** inventories before room effects (both floor numbers if different). Trailing abandonment checkpoints supply inventories/belt without a map visit. Missing checkpoints stay unknown; unreadable timelines fall back to vanilla final inventory.
-- **Relics:** Preserve acquisition order; align identical relics first, then match by offer address (shops require same stock slot; unknown provenance cannot match).
-- **Deck:** Preserve order and stack equivalent cards at first position, keeping upgrades, enchantments, saved properties, and persistent relic counters. Count relic-held cards inside the relic only.
-- **Losses:** Totals count survivors; show losses starting the entry **after** removal beside surviving stacks (including transformed originals, excluding returned stolen cards).
+The map shows earlier partner visits by default. **Full route** reveals the rest of the act. Hover a visited room or visible partner room for details. Green means both completed visits agree. Blue also covers unfinished visits and missing evidence. A matching decision alone doesn’t make the room green. See [live map agreement](comparison-rules.md#live-map-agreement).
 
-## Room evidence
+Turning comparison off and on or continuing on the same device preserves the partner and route settings while the history is available. With **Compare** on, you can open comparison at victory or defeat past floor 1.
 
-- **HP & gold:** Show entry, signed changes, and changed exit values (preserving turn hit/heal order; starting monsters only; separate room-only healing on older histories). Larger hearts mean higher max HP. The red portion shows the fraction of HP remaining.
-- **Potions:** Repeat entry/victory belts when capacity, contents, or slot order changed or combat use/grant occurred; show combat uses/grants between them without altering snapshots or rewards. Without phase records, move only net-loss-backed uses out of floor actions.
-- **Time & reloads:** Pick one timeline per run (ms → tenths → vanilla seconds; no per-floor fallback). Measure entry to next entry or run end, splitting combat at victory (display ≤ tenths; omit missing boundaries). Combine combat entry/victory reloads after turn count; show other nonzero counts at checkpoints; unlocated reloads count toward run total only.
-- **Choices & rewards:** Preserve native choices absent from offers; show event/campfire choices before rewards in menu order (chosen, skipped, unresolved, rerolled, alternatives); hide forced pages; without a recorded menu, reconstruct fixed initial choices only. Pair Relic Trader exchanges; treat Future of Potions as a trade; separate initial shop shelves and unused removal from Courier restocks; show successful purchases only.
+## Reporting a difference
 
-Follows the game's Simplified/Traditional Chinese setting. See the [roadmap](../PLAN.md) for planned improvements. Presentation details and checks live in [Probe.cs](../tests/Seedline.ComparisonUi/Probe.cs) and [comparison fixtures](../tests/comparison-fixtures/README.md).
+With both runs open, select a floor or pin rooms. Choose **Export diagnostics** (top right). The ZIP includes a screenshot, both histories, your selections and available decision records. [Post steps to reproduce](../README.md#saves--issues) and **send the ZIP privately**.
+
+See [comparison rules](comparison-rules.md) for exact matches and exceptions, and the [roadmap](../PLAN.md) for planned improvements.

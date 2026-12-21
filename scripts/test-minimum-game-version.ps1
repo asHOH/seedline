@@ -24,7 +24,7 @@ $expected = Read-MinimumGameVersion $source
 $versions = [ordered]@{}
 $runtime = 'src/Seedline/GameCompatibility.cs'
 $versions[$runtime] = Read-VersionDeclaration $runtime '(?m)^\s*internal\s+const\s+string\s+MinimumVersion\s*=\s*"([^"]+)"\s*;'
-$versions['README.md'] = Read-VersionDeclaration 'README.md' '(?m)^- +[*]*Requirements:[*]* +StS2 +[*]*v([^\s*+]+)\+'
+$versions['README.md'] = Read-VersionDeclaration 'README.md' '(?m)^Requires +StS2 +[*]*v([^\s*+]+)\+'
 foreach ($path in 'tests/Seedline.Checks/Seedline.Checks.json', 'tests/Seedline.ComparisonUi/Seedline.Checks.json',
     'research/performance/Seedline.Performance.json') {
     $versions[$path] = Read-MinimumGameVersion $path

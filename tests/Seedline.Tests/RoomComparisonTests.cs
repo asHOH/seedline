@@ -5,7 +5,7 @@ namespace Seedline.Tests;
 
 public class RoomComparisonTests
 {
-    private static JsonObject History() => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "live-room.run")))!.AsObject();
+    private static JsonObject History() => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "boots-branch", "1796588684.run")))!.AsObject();
     private static JsonObject Stats(JsonObject run, int index) => run["map_point_history"]![0]![index]!["player_stats"]![0]!.AsObject();
     private static JsonObject Records(JsonObject run) => run["seedline_comparison"]!.AsObject();
     private static JsonObject Offer(JsonObject run, int index, string source) => Records(run)["offers"]!.AsArray().OfType<JsonObject>()

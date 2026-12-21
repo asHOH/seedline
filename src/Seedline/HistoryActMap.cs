@@ -18,7 +18,6 @@ internal sealed partial class RunComparisonScreen
     {
         title.Name = $"ActTitle{act}";
         title.MouseFilter = Control.MouseFilterEnum.Pass;
-        title.MouseDefaultCursorShape = Control.CursorShape.Help;
         title.FocusMode = Control.FocusModeEnum.All;
         ActMiniMap? preview = null;
         void Place()

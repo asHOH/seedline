@@ -128,7 +128,5 @@ public static partial class Probe
         File.Move(path, path + ".hidden");
         Check(HistoryLibrary.Current.Load(selected.File, selected.StartTime) == null,
             "missing foreign partner never resolves to the active run with the same filename and start");
-        Write("passed");
-        Tree.Quit();
     }
 }

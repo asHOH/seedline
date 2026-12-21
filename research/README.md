@@ -10,7 +10,7 @@
 | [Multi-Rare offers](#multi-rare-offers) | v0.111.0: **65 / 33,022 runs (0.1968%)** confirmed (**0.1968–0.2150%** with 6 unresolved). | [Results](run-history/results.json), [cases](run-history/findings.json), [rejections](run-history/rejected.json) |
 | [Relic Trader](../design/DESIGN.md#outgoing-relic-assignment) | Maximizes expected outgoing overlap under one inventory substitution among symmetric rules. | [Results](relic-trader/results.json), [checks](relic-trader/validate.cjs) |
 | [Performance](#performance) | Median added time < **1.5 ms** (30 cards) and **11–25 ms** for whole-deck ops at 2,000 cards. | [Results](performance/results.json), [samples](performance/samples.jsonl.gz) |
-| [Comparison save size](comparison-save-size/README.md) | Full A7 run added **43.1 KiB** (+9.2 KiB inventory history); compacted histories still save **13.7%** vs. uncompacted vanilla. | [Full run](comparison-save-size/full-run-results.json), [fixtures](comparison-save-size/recorded-results.json) |
+| [Comparison save size](comparison-save-size/README.md) | Comparison added **42.1 KiB** to one A7 history. Inventory tracking added a further **8.9 KiB**. | [Full run](comparison-save-size/full-run-results.json), [inventory study](comparison-save-size/README.md#checkpoint-inventory-history) |
 
 ## Methods
 
@@ -48,12 +48,18 @@ Fixed-seed simulations (write ignored `*-results.json` beside each script; run e
 
 ### Multi-Rare offers
 
-Cohort: v0.111.0 standard single-player A7–10 runs reaching the first Act 3 boss from the Nov 10, 2026 [Spire Codex](https://github.com/ptrlrd/spire-codex#api-endpoints) snapshot (397,829 records), screened for vanilla-compatible runs and deduplicated against [reference-v0.111.0.json](run-history/reference-v0.111.0.json).
+The Nov 10, 2026 [Spire Codex](https://github.com/ptrlrd/spire-codex#api-endpoints) snapshot contains 397,829 v0.111.0 records. The study counts distinct Standard single-player A7–10 runs reaching the first Act 3 boss, screened for vanilla compatibility using the [game reference](run-history/reference-v0.111.0.json).
+
+To reproduce the published result, use the [archived manifest](run-history/source-manifest.json). The [counter](run-history/count.cjs) checks the dataset size and checksum against the manifest beside the download. Run a copy because it writes `results.json`, `findings.json`, `rejected.json` and `source-manifest.json` beside the script.
 
 ```powershell
-New-Item -ItemType Directory -Force .cache/run-history | Out-Null
-Invoke-WebRequest https://spire-codex.com/api/exports/runs/manifest -OutFile .cache/run-history/source-manifest.json -ErrorAction Stop
-curl.exe --fail --location --output .cache/run-history/runs-v0.111.0.jsonl.gz https://spire-codex.com/exports/runs-v0.111.0.jsonl.gz
 node --test research/run-history/count.test.cjs
-node research/run-history/count.cjs
+$dir = '.cache/multi-rare'
+New-Item -ItemType Directory -Force $dir | Out-Null
+Copy-Item research/run-history/count.cjs,research/run-history/reference-v0.111.0.json,research/run-history/source-manifest.json -Destination $dir
+$file = "$dir/runs-v0.111.0.jsonl.gz"
+curl.exe --fail --location --output $file https://spire-codex.com/exports/runs-v0.111.0.jsonl.gz
+node "$dir/count.cjs" $file
 ```
+
+If the download has changed, exact reproduction requires the original dataset. To **refresh** the study instead, download the [current manifest](https://spire-codex.com/api/exports/runs/manifest) as `$dir/source-manifest.json` and rerun the counter. Review all four outputs before replacing the tracked evidence and updating the figures above.

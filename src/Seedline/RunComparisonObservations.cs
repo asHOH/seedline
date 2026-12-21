@@ -1,13 +1,16 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.Potions;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Runs;
 
 namespace Seedline;
 
@@ -33,7 +36,7 @@ internal sealed partial class RunComparisonScreen
         var hint = Comparison("{0} used to reach this floor.", boots.Title.GetFormattedText());
         var badge = new PanelContainer { Name = $"BootsUse{side}", AccessibilityName = hint, MouseFilter = Control.MouseFilterEnum.Ignore };
         badge.AddThemeStyleboxOverride("panel", ItemStyle());
-        var icon = RoomIcon(boots.Icon, hint, 17);
+        var icon = Icon(boots.Icon, hint, 17);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         badge.AddChild(icon);
         edge.AddChild(badge);
@@ -125,7 +128,6 @@ internal sealed partial class RunComparisonScreen
         var hint = kind switch { "entry" => "Combat duration", "victory" => "Time from victory to leaving the floor", _ => "Time on this floor" };
         var row = Metric("timer_icon", value, hint, Muted);
         row.GetChild<TextureRect>(0).CustomMinimumSize = new(16, 16);
-        row.GetChild<TextureRect>(0).SelfModulate = ImageTint;
         row.GetChild<Label>(1).AddThemeFontSizeOverride("font_size", 16);
         return row;
     }
@@ -143,8 +145,7 @@ internal sealed partial class RunComparisonScreen
             PatchMarginTop = 32,
             PatchMarginBottom = 32,
             Size = size,
-            Scale = Vector2.One * scale,
-            Modulate = ImageTint
+            Scale = Vector2.One * scale
         };
         frame.AddChild(belt);
         for (int i = 0; i < slots.Count; i++)
@@ -201,13 +202,11 @@ internal sealed partial class RunComparisonScreen
             Name = "HpHistoryToggle",
             Icon = DisclosureClosedIcon,
             IconAlignment = HorizontalAlignment.Center,
-            Flat = true,
-            AccessibilityName = Comparison("HP history"),
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand
+            AccessibilityName = Comparison("HP history")
         };
+        // Keep the highlight between the hearts and inside the scroll area without shrinking the click target.
+        toggle.StyleDisclosure(inset: 7);
         toggle.Size = new(40, 40);
-        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
-            toggle.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
         overlay.AddChild(toggle);
         var grid = hpCell.GetParent<GridContainer>();
         var hearts = grid.GetChildren().OfType<HBoxContainer>().SelectMany(metric => metric.GetChildren())
@@ -281,7 +280,7 @@ internal sealed partial class RunComparisonScreen
         if ((string?)menu["history_key"] is { } keyFromHistory) return keyFromHistory;
         var option = menu["options"]![index]!;
         var key = (string)(option is JsonArray pair ? pair[0]! : option)!;
-        if (key.StartsWith("POTION.", StringComparison.Ordinal)) return "THE_FUTURE_OF_POTIONS.pages.INITIAL.options.POTION.title";
+        if (key.StartsWith("POTION.", StringComparison.Ordinal)) return DecisionComparison.FuturePotionOption + ".title";
         return (key.StartsWith("RELIC.", StringComparison.Ordinal) ? key[6..] : key) + ".title";
     }
 
@@ -289,24 +288,45 @@ internal sealed partial class RunComparisonScreen
         key.StartsWith("SLIPPERY_BRIDGE.", StringComparison.Ordinal) && key.Contains(".options.HOLD_ON_", StringComparison.Ordinal) ||
         key.StartsWith("ENDLESS_CONVEYOR.", StringComparison.Ordinal) && key.Contains(".options.LEAVE", StringComparison.Ordinal);
 
-    private static bool HasFixedGraveNames(LocString title) =>
-        title.LocEntryKey.StartsWith("GRAVE_OF_THE_FORGOTTEN.", StringComparison.Ordinal);
+    private static bool HasFixedVariables(LocString title) =>
+        title.LocEntryKey.StartsWith("GRAVE_OF_THE_FORGOTTEN.", StringComparison.Ordinal) ||
+        title.LocEntryKey == DecisionComparison.RanwidOptions + "GOLD.title";
 
     private static string FormatEventTitle(LocString title)
     {
-        // Grave's relic, curse and enchantment are fixed. History serializes their names in the run's language.
-        if (HasFixedGraveNames(title))
-            ModelDb.GetByIdOrNull<EventModel>(new("EVENT", "GRAVE_OF_THE_FORGOTTEN"))?.DynamicVars.AddTo(title);
+        // Use the game's fixed values in the viewer's language, including Ranwid's price.
+        if (HasFixedVariables(title))
+            ModelDb.GetByIdOrNull<EventModel>(new("EVENT", title.LocEntryKey.Split('.')[0]))?.DynamicVars.AddTo(title);
         return title.GetFormattedText();
     }
 
-    private static string EventOptionTitle(string key) =>
-        LocString.GetIfExists("events", key + ".title") is { } title &&
-        (HasFixedGraveNames(title) || !title.GetRawText().Contains('{')) ? FormatEventTitle(title) : ModelName(key);
+    private static string PaymentTitle(string key, JsonObject payment)
+    {
+        // The native history stores these names in the run's language. The menu retains their IDs.
+        var title = new LocString("events", key + ".title");
+        if (key == DecisionComparison.FuturePotionOption)
+        {
+            var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)payment["id"]!));
+            if (potion.Rarity == PotionRarity.None) return "";
+            title.Add("Rarity", potion.Rarity.ToLocString());
+        }
+        else if (key == DecisionComparison.RanwidOptions + "RELIC")
+            title.Add("Relic", RelicModel.FromSerializable(payment.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!).Title);
+        else title.Add("Potion", ModelName((string)payment["id"]!));
+        return title.GetFormattedText();
+    }
+
+    private static string EventOptionTitle(string key)
+    {
+        if (LocString.GetIfExists("events", key + ".title") is { } title &&
+            (HasFixedVariables(title) || !title.GetRawText().Contains('{'))) return FormatEventTitle(title);
+        return key.Contains(".pages.", StringComparison.Ordinal) ? Comparison(Words(key)) : ModelName(key);
+    }
 
     private enum ChoicePages { Separate, Continuous, ChosenOnly }
 
-    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, ChoicePages pages, string? chosenTitle, long? dishPosition)
+    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, ChoicePages pages, string? chosenTitle, long? dishPosition,
+        CheckpointInventory? entry)
     {
         var options = menu["options"]!.AsArray();
         var locked = menu["locked"]?.AsArray().Select(v => (int)v!).ToHashSet() ?? [];
@@ -323,7 +343,18 @@ internal sealed partial class RunComparisonScreen
             var chosen = (int?)menu["chosen"] == i;
             if (!chosen && (pages == ChoicePages.ChosenOnly ||
                 options[i] is JsonValue key && key.GetValue<string>() == "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF")) continue;
-            var name = options[i] is JsonArray pair ? $"{EventOptionTitle((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : EventOptionTitle((string)options[i]!);
+            string name;
+            if (options[i] is JsonArray pair)
+            {
+                var optionKey = (string)pair[0]!;
+                var id = (string)pair[1]!;
+                name = DecisionComparison.RanwidPayment(optionKey, id, entry) is { } payment
+                    ? PaymentTitle(optionKey, payment.Item) : $"{EventOptionTitle(optionKey)} · {DecisionName(id)}";
+                if (optionKey.StartsWith("POTION.", StringComparison.Ordinal) &&
+                    PaymentTitle(DecisionComparison.FuturePotionOption, new JsonObject { ["id"] = optionKey }) is { Length: > 0 } insert)
+                    name = $"{insert} · {name}";
+            }
+            else name = EventOptionTitle((string)options[i]!);
             if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))
                 name = chosenTitle;
             var row = AddChoice(list, name, menu["chosen"] == null ? null : chosen);
@@ -344,7 +375,7 @@ internal sealed partial class RunComparisonScreen
         var row = Row(4);
         var color = chosen == true ? Gain : Muted;
         row.AddChild(ChoiceMark(chosen));
-        row.AddChild(Text(name, 18, color));
+        AppendItemText(row, name, 18, color);
         page.AddChild(row);
         return row;
     }

@@ -123,7 +123,5 @@ public static partial class Probe
             await Delay(.2);
             Split(1, 16);
         }
-        Write("passed");
-        Tree.Quit();
     }
 }

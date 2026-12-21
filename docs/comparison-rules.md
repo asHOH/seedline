@@ -1,0 +1,151 @@
+# Run comparison rules
+
+Use these rules to implement or review [run comparison](history-comparison.md). Compare [recorded observations](history-recording.md). Never replay the seed to fill a gap. A pair can qualify for display without meeting the [gameplay alignment assumptions](../design/DESIGN.md#scope).
+
+## Partner selection
+
+Apply the [run requirements](history-comparison.md#partner-selection) across all available profiles. Compare modifier settings independent of listing order. For Auto-Anthonyology compare the balance switch, ignoring generated pool snapshots. Label Dread and report unequal exact Ascensions even within one group.
+
+- **Game builds.** Compare version and commit across every played environment, including resumes. A known conflict within or between runs blocks pairing even with incomplete evidence. Warn if evidence is incomplete. Abandoning from the main menu adds no played build.
+- **Seedline versions.** Collect distinct versions across both histories. If they differ, warn without blocking when they cross a [comparison boundary](releasing.md#1-prepare) or any is unrecognized, older than 0.2.0 or newer than the installed release.
+- **Recency.** Order by filename, so renaming can change the newest partner. The live map searches only the ten newest histories across profiles combined before testing eligibility. A replay can keep its original partner outside that window. Include years for dates in a previous year at least 11 months ago, consistently across the selected pair and within each dropdown.
+
+## Routes and room highlights
+
+Align visits by act and route column through each recorded end. Merge matching map and room types at the same coordinates. Different outcomes at one question mark share a position but remain separate rooms. Merge matching Ancient, pre-boss campfire and boss positions even when coordinates differ.
+
+Golden Compass overrides Spoils Map. Its two extra Act 2 positions precede the final campfire. When only one layout uses Spoils Map, share only the anchors above. Give A10’s second Act 3 boss its own column. If an act map can’t be reconstructed, show recorded visits with unlocated visits in a separate column.
+
+A **hover highlight** can cross columns and acts. Suppress ambiguous or already shared links. Merge Winged Boots markers only when both ends of the route segment match.
+
+| Highlight | Evidence |
+|---|---|
+| Card reward | Unique [whole offer](#cards) in both runs, including rest-site offers and identifiable grants. |
+| Shop, ordinary event, chest | Run-wide regular shop number, event identity or nonempty chest number, respectively. |
+| Rest site | Smith on the same card identity, Lift number or Dig relic. Require enough evidence to attribute the upgrade or relic. |
+| Act 2 or 3 Ancient | The other run’s chosen relic in that act, even when different. |
+
+A Smith highlight can point to a different visit from the one used to [compare campfire decisions](#rest-sites).
+
+## Decisions and evidence
+
+One decision resolves one independent opportunity, including required targets. Taking gold, taking a relic and picking a card on one screen are separate. A bundle or multi-pick from one menu is one decision. Rest followed by a Dream Catcher offer is two. Dig produces one decision and one result. Backing out, reopening a menu and failed attempts add no decisions.
+
+1. **Pair opportunities before comparing picks.** Require a unique counterpart in each run. Swapping sides must reverse the same pairs. Similar items, nearby floors or identical choices alone establish nothing.
+2. **Compare the offers.** Preserve counts, bundles, meaningful item state, alternatives, locks, prices and known selection constraints. Ignore interchangeable copies and presentation order. Show picks from unequal menus with the changed offer, without grading them as a separate disagreement. Shops have separate receipts.
+3. **Compare actions and chosen targets.** Partial agreement needs a shared part, such as the same operation on different targets. Two unrelated single picks disagree. Preserve order where it changes options or results.
+4. **Compare results independently.** Keep a changed result visible after a matching action. Random targets, automatic grants and blanket effects have no choice to grade. Sharing a floor alone cannot attribute an effect to a choice.
+
+Use the final resolution of each offer. A closed, untaken offer is unclaimed. An interrupted choice is unresolved. Neither proves a skip. Keep observed actions when options or causes are unknown. Ambiguity or incomplete coverage cannot establish an extra opportunity.
+
+Show each comparison once, ordered within its section by the earlier floor. Keep pairs across acts and different run lengths. Suppress unpaired opportunities beyond the other run’s end. Report incomplete recording once across the decision tabs. Distinguish an empty tab from a filter hiding every row.
+
+Include matching decisions, relic gains, card grants tied to a choice, uses and discards. Omit empty activity, forced steps without a meaningful difference and other matching automatic results. Individual combat plays, minigame clicks and detailed potion effects fall outside this view.
+
+### Cards
+
+Pair permanent pickers by unique [offer address](../design/DESIGN.md#reward-offer-addresses), including event, relic and boss offers. Ignore observation counters and Hopper returns. A shared extra card cannot pair two menus. A grant can establish a draw but only two actual pickers establish comparable choices.
+
+Compare saved card states and counts, excluding acquisition metadata. Match exact copies before stacking different versions. Compare selections as bundles, multisets of cards or the final alternative. Different versions of one card or overlapping selections can partially match.
+
+Grade **Unopened** as Skip while showing the two actions separately. This applies to a closed, non-rerolled reward with Skip available and no recorded action. For other unclaimed rewards on equivalent menus, taking a card or bundle on the opposite side gives a different result. Otherwise the decision is unknown.
+
+Ignore Sacrifice and Reroll when testing menu equality. On equivalent menus either matches Skip only if the skipper held neither relevant relic. Driftwood still counts on its replacement even without a Reroll button.
+
+Reroll resolves the original. Two rerolls agree even if their replacements differ. Pair the replacement by its own address, possibly with an ordinary later offer. Keep one-to-one replacements directly below the original. For branches or converging links, identify each run’s replacement separately. Filtering one endpoint removes the connector, never the other verdict.
+
+### Rest sites
+
+Within each act, reserve the pre-boss fire for its counterpart. Pair optional fires in shared or aligned route columns, even on different paths. In each gap between paired fires, pair the remaining visits in order. Leave surplus visits unmatched. Compare successive actions within a visit in order.
+
+| Visits on the left | Visits on the right | Pairs |
+|---|---|---|
+| 9, 12 | 6, 9, 11, 13 | 9 ↔ 9 and 12 ↔ 11. Floors 6 and 13 are extra. |
+| Optional 8, pre-boss 16 | Pre-boss 16 | Only 16 ↔ 16. |
+
+Rest and Smith are standard buttons except that Midas removes Smith. Use the entry inventory and recorded actions for extra buttons. Omit an already used action on the next step. Reconstructed buttons don’t establish availability or change the verdict.
+
+Compare Smith and Cook by action and selected card. Retain the action with an unknown target if several cards qualify. Compare untargeted actions by action alone. Rest matches across different HP gains. Compare bonuses separately. Count Regal Pillow only for healing beyond ordinary Rest, Stone Humidifier for max HP and never Eternal Feather on arrival. Show the amount only when separable from other healing.
+
+### Ancients and events
+
+Pair the same Ancient in the same act, including Neow. Pair ordinary event prompts by event and preceding branch, then by step within that branch. Different Ancients give context only. Compare option identity even when two options grant the same relic. Preserve duplicate and locked options. Don’t infer affordability from purchases.
+
+Keep independent follow-up menus separate. Compare each repeated prompt before filtering. Only adjacent simple matches or extras with a common verdict can share a row. Keep each step of Slippery Bridge, Endless Conveyor and Abyssal Baths separate, including extra steps after one run leaves.
+
+Compare both sides of exchanges, including Relic Trader, The Future of Potions and Wongos. A shared side can give partial agreement. A blind purchase can agree despite different results. Separate Fake Merchant purchases from combat loot and combat rewards from the event fork.
+
+Attach confirmed targets and outcomes to their prompt without repeating the selected relic. Compare the original selected cards separately from their transformation mappings. When a replacement pairs by draw elsewhere, keep the target with the action. Leave ambiguous changes separate. Coverage of special options and delayed effects is [incomplete](../PLAN.md#next).
+
+Show automatic card grants with the choice, including cards from a relic the choice awarded before the grant. Compare shared draws independently. Keep a matching card visible with its source and show a changed draw once under Other rewards.
+
+When relic draw records are missing, attach a full payout only with complete history, one room and one resolved prompt. Compare these relics only when both prompts show them. Never infer individual draws.
+
+- **Ranwid** requires no recorded offers and a confirmed payment. Show two relics for a relic or one for a potion or 100 gold.
+- **Large Capsule** requires the selected Capsule and two other relic pickups, with only the Ancient offer and both Capsule card grants recorded.
+
+### Shops
+
+Pair regular shops by run-wide visit number, including question marks. Compare recorded shelves by slot and service, including Courier restocks. Keep actual faces for inspection but compare stock and purchases before Egg upgrades and Fresnel Lens enchantments.
+
+- Compare entry discounts only when both inventories are known. Ignore a price difference only when the active discounts can produce both prices from one integer base price after truncation. Buying Membership Card affects subsequent prices, not initial stock.
+- Compare successful purchases by item, count, payment and required target, ignoring harmless reordering. Shared purchases or different removal targets give partial agreement. A cost difference alone changes the result. Ignore the removal fee for agreement and show it for differing removals.
+- Flag changed stock once per visit. Group the purchase verdict with it before filtering, even when purchases match. An incomplete receipt cannot establish agreement.
+
+### Relics, gold and card changes
+
+Pair [shared draws](../design/DESIGN.md#generation-sharing) by original sequence and unique entry, including across sources. Fixed rewards stay with their source. Compare the draw once, independently of which rooms align.
+
+- **Relics.** A chest and an elite can deliver the same draw. Compare item state and collection separately. A claim can match an automatic grant. Keep Dig’s result in relics, purchases with shops and trades with events. A room-only acquisition without draw evidence remains unknown.
+- **Toy Box.** Pair the whole reward with Toy Box from the same Ancient instead of pairing its wax relics with individual draws. For equal offers, compare the pickup sequence as one choice. A different order is a disagreement even if both runs took every relic.
+- **Gold.** Count random rewards run-wide, separately for normal fights and elites. Pair chest gold by nonempty chest number. Compare base amount and collection separately from net gold. Show differences and uncertain claims. Omit collected, unpaired gold. Chest gold is automatic.
+- **Cards.** Pair random transformations and direct additions by draw when identifiable. Preserve the selected original and any unpaired mapping. Show the resulting level after upgrades and downgrades. If Dingy Dagger’s level cannot be recovered from entry and room changes, preview one upgrade or the base card for a downgrade.
+- **Thieving Hopper.** Compare the change from theft to recovery using the subsequent deck, since on-add upgrades can follow the reward record. Two unchanged returns agree, as do two equal upgrades. If only one changed, show both before and after states even when both end upgraded. Distinguish escape, unclaimed returns and ambiguous copies. Escape creates neither a recovery offer nor a combat gold draw. Report the missing drop with the escape, even if no card was stolen.
+
+### Potions
+
+Separate the **check** for a drop, the **draw** that identifies it and the **decision** to keep it.
+
+- Pair rolled checks by run-wide number, including misses. Forced drops consume a draw without a check. A missing check never establishes a miss. Pair the actual draw across sources. A later match doesn’t erase a hit versus miss.
+- Keep compound belt changes together. A check may show just the drop when the action appears elsewhere. Link shifted drops only through the last confirmed draw pair. Compare choices along each band, keep the group together when filtering and give an extra draw its own row. Never repeat a pickup opposite a miss.
+- If an identical draw was offered on one side and granted on the other, taking it without an exchange changes the offer. Skipping it or replacing a carried potion changes the result. Leaving it behind without a confirmed action is unknown.
+- Compare uses by type, count and order across the whole visit, ignoring combat timing. Pair ordinary fights by act, type, visit number and encounter. Keep trades with their event, including payments at Ranwid and Stone of All Time.
+
+**Retention.** Compare the victory belt with the next entry, or entry to next entry outside combat when changes can be isolated. Pair each reward phase once by fight or event and equivalent offers. A lone shared reward can pair across phases. Count copies and capacity, ignoring slot placement and unchanged carried potions. Exclude direct grants and purchases from free pickups.
+
+Taking A, discarding it and keeping B can match passing A and keeping B in the same phase. Carrying A into another fight, using it, paying for it or changing a later opportunity breaks that equivalence. Account for uses before matching copies. Drinking and replacing the same type still records a pickup.
+
+A replacement requires a confirmed discard of a carried copy. At shops group exchanges only if the entry belt was full, no potion was used and purchases exactly refill the discarded slots and explain the next belt. Never guess individual pairings. Missing belts or incomplete receipts can leave retention unknown despite a confirmed purchase.
+
+**Copy links.** Require complete history and a unique continuous copy between two listed endpoints before filtering. A grant and use in one fight or a recorded use in a losing fight can qualify. For identical replacements require evidence of order, such as no copy left at victory or a single forced exchange on a full belt. Trace the outgoing and incoming copies independently.
+
+## Inventory and room evidence
+
+[Entry inventories](history-comparison.md#route-and-inventory) use saved order. A trailing abandonment checkpoint can supply items and a belt without a visit. Missing checkpoints stay unknown. Fall back to the native final inventory for an unreadable timeline.
+
+Only Final aligns stacks across runs. Preserve relic acquisition order, prioritizing identical relics over matches by offer address. Address matches require known sources and, for shops, the same stock slot. Stack equivalent cards at first occurrence, preserving upgrades, enchantments and saved properties. Count relic-held cards only inside their relic. Keep persistent relic counters. Show losses beside survivors from the entry after removal, including transformed originals but excluding returned stolen cards.
+
+- **Choices.** Preserve native choices absent from offers. Put event and rest-site choices in menu order before rewards. Hide forced pages. Reconstruct only fixed initial choices when a menu is missing. Keep initial stock and unused removal separate from Courier restocks.
+- **HP and gold.** Show entry, signed changes and changed exit values. Preserve hit and heal order by turn. Count starting enemies only. Keep room-only healing separate on older histories.
+- **Belts.** Preserve slot order. Show both entry and victory for changes in slots, contents or capacity, or recorded combat uses or grants. Without phase evidence, move only uses supported by net losses out of floor actions.
+- **Time and reloads.** Choose one timeline per run, preferring milliseconds, then tenths, then native seconds. Measure entry to next entry or run end. Split only at recorded victory and stop at final boss victory. Omit missing intervals and show at most one decimal place. Combine combat entry and victory reloads after the turn count. Show other known reloads at their checkpoints.
+
+### Room and reward numbers
+
+Display recorded positions starting at 1. A filtered draw can skip positions. Never substitute the order of display or acquisition.
+
+- **Rooms.** Golden Compass and Lantern Key force events without room-type rolls. Golden Compass still consumes an ordinary event. Ancients and War Historian Repy do not. Endless Conveyor’s fixed Seapunk Salad takes no random position.
+- **Relics and potions.** Use the original pool and rarity even after borrowing. Separate generic rewards, shops and Courier restocks. Alchemize, Entropic Brew and Delicate Frond share another potion pool. The initial shop potions share one tip. Ordinary shop relics can shift independently of shop number, including after Wongos.
+- **Potion evidence.** Omit the check number if the drop can’t be distinguished from an extra reward. Show the [effect position](../design/DESIGN.md#potion-effect-opportunities) when identifiable, including skips and blocks. Show generated cards only in complete groups of three, in draw order even after a skip. Older histories may record just the effect.
+- **Card groups.** Follow [offer groups](../design/DESIGN.md#offer-groups). Use the original position embedded in a Rug replacement for group checks, retaining the replacement address for draw matching. Identify displaced cards on partial replacements. Separate Lasting Candy and A0–6 extra Rares even after replacement.
+- **Other cards.** Number supplementary cards within their offer. For [Scroll Boxes](../design/DESIGN.md#scroll-boxes), show bundle and card numbers outside the Common group. A triple-Claw substitution gives both bundles one group number. Each initial shop row shares a tip in shelf order. Restocks have individual positions. Fixed transformations have none.
+
+## Live map agreement
+
+Compare **completed visits**, independently of decision pairs and hover highlights. Green requires matching encounters, menus, offers, decisions and net changes in HP, max HP, gold and potion belt. Missing evidence leaves a visit blue.
+
+- Compare potion uses and discards, including the uses recorded in each fight. Moving a use from combat to after victory can preserve the [Usage match](#potions) but leave the visit blue.
+- Ignore starting totals, elapsed time, turn counts, intermediate HP swings and an unchosen Lasting Candy extra.
+- Regular shops compare visit number, purchases, payments and removals, excluding unbought stock.
+
+When Act 2 layouts differ, show remaining partner visits in a separate column aligned at the boss, without rejoining. Golden Compass shares only the Ancient and opening fight. Normal versus Spoils shares up to five floors from the Ancient, stopping at the first mismatch or missing incoming path.

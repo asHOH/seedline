@@ -13,11 +13,31 @@ internal sealed class RunComparisonInventory(JsonObject history, string? fileNam
     private readonly Dictionary<string, string?> addresses = new(StringComparer.Ordinal);
     private Dictionary<(string Type, string Key), List<Acquisition>>? acquisitions;
     private Side? final;
+    private Dictionary<int, CheckpointInventory>? entries;
     private readonly Dictionary<CheckpointInventory, Side> checkpoints = new(ReferenceEqualityComparer.Instance);
     private readonly string? name = fileName;
 
     internal sealed record CardHistory(int? AcquisitionFloor, int[] UpgradeFloors);
     internal sealed record Copy(JsonNode Value, int? Lost = null, int? FinalIndex = null);
+
+    // Native upgrade and downgrade lists record IDs, not the resulting card.
+    // Only Dingy Dagger can carry an earlier upgrade into the next one.
+    internal static int ChangedLevel(string id, bool upgrade, CheckpointInventory? entry, int downgrades)
+    {
+        if (id == "CARD.DINGY_DAGGER" && entry != null)
+        {
+            var levels = entry.Deck.Where(c => (string?)c["id"] == id)
+                .Select(c => (int?)c["current_upgrade_level"] ?? 0).Where(n => upgrade || n > 0).ToArray();
+            if (levels.Distinct().ToArray() is [var level])
+            {
+                if (!upgrade) return level - 1;
+                // Reflections downgrades before choosing its upgrade targets.
+                if (downgrades == 0) return level + 1;
+                if (downgrades == levels.Length) return level;
+            }
+        }
+        return upgrade ? 1 : 0;
+    }
 
     internal sealed record Side(Copy[] Relics, Copy[] Cards, CardHistory[] Traces, bool Recorded)
     {
@@ -41,6 +61,9 @@ internal sealed class RunComparisonInventory(JsonObject history, string? fileNam
     }
 
     private JsonObject History => history;
+
+    internal CheckpointInventory? Entry(int floor) =>
+        (entries ??= CheckpointInventories.Entries(history["seedline_comparison"] as JsonObject)).GetValueOrDefault(floor);
 
     internal View Final(RunComparisonInventory? other)
     {
@@ -85,6 +108,22 @@ internal sealed class RunComparisonInventory(JsonObject history, string? fileNam
 
     private static readonly JsonArray empty = [];
 
+    private JsonObject? TradedRelic(JsonNode point, int floor, string id)
+    {
+        // The Trader records the exact payment. Ranwid records only its ID.
+        if ((string?)point["rooms"]?[0]?["model_id"] == "EVENT.RELIC_TRADER")
+        {
+            var act = point.Parent!.AsArray();
+            var offers = RunComparisonOffer.AtPoint(history["seedline_comparison"] as JsonObject,
+                act.Parent!.AsArray().IndexOf(act), act.IndexOf(point));
+            foreach (var offer in offers.Where(o => (string?)o["kind"] == "trade"))
+                foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
+                    if (offer["items"]![i]!["original"] is JsonObject original && (string?)original["id"] == id)
+                        return original;
+        }
+        return Entry(floor)?.UniqueActiveRelic(id);
+    }
+
     private Side ReadSide(IEnumerable<Copy> heldRelics, IEnumerable<Copy> deck, int beforeFloor)
     {
         var relics = heldRelics.ToList();
@@ -105,6 +144,8 @@ internal sealed class RunComparisonInventory(JsonObject history, string? fileNam
                 var id = (string)loss!;
                 var value = new JsonObject { ["id"] = id };
                 if (relicFloors.Remove(id, out int acquired)) value["floor_added_to_deck"] = acquired;
+                if (relicFloors.ContainsKey("RELIC.TOY_BOX") && TradedRelic(point!, floor, id)?["props"] is { } props)
+                    value["props"] = props.DeepClone();
                 var index = relics.FindIndex(c => (int?)c.Value["floor_added_to_deck"] > acquired);
                 relics.Insert(index < 0 ? relics.Count : index, new(value, floor));
             }

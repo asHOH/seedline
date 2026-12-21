@@ -3,7 +3,15 @@ using System.Text.Json.Nodes;
 namespace Seedline;
 
 // The shared item values are read-only display data. Positions, including duplicate copies, remain distinct.
-internal sealed record CheckpointInventory(int Floor, string Kind, JsonObject[] Deck, JsonObject[] Relics);
+internal sealed record CheckpointInventory(int Floor, string Kind, JsonObject[] Deck, JsonObject[] Relics)
+{
+    // Melted wax relics remain in the inventory but no longer participate in hooks or trades.
+    internal IEnumerable<JsonObject> ActiveRelics => Relics.Where(r =>
+        (r["props"]?["bools"] as JsonArray)?.Any(p => (string?)p?["name"] == "IsMelted" && (bool?)p?["value"] == true) != true);
+
+    internal JsonObject? UniqueActiveRelic(string id) =>
+        ActiveRelics.Where(r => (string?)r["id"] == id).ToArray() is [var relic] ? relic : null;
+}
 
 internal sealed class CheckpointInventories
 {
@@ -143,6 +151,9 @@ internal sealed class CheckpointInventories
     {
         foreach (var _ in Decode(table)) { }
     }
+
+    internal static Dictionary<int, CheckpointInventory> Entries(JsonObject? comparison) =>
+        ReadHistory(comparison).Where(row => row.Kind == "entry").GroupBy(row => row.Floor).ToDictionary(g => g.Key, g => g.Last());
 
     // Histories are read independently of the strict playable-checkpoint loader.
     internal static CheckpointInventory[] ReadHistory(JsonObject? comparison)

@@ -1,3 +1,71 @@
+$roomProbes = 'fight-ordinals','event-ordinals','unknown-ordinals','potion-checks','potion-effects'
+
+function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$FixtureDir,
+                             [switch]$WithStandard, [switch]$KeepOpen, [switch]$InspectionOnly) {
+    if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
+    if ($WithStandard -and $InspectionOnly) { throw '-WithStandard runs checks and cannot be combined with -InspectionOnly.' }
+    if ($InspectionOnly -and ($Scenario.Count -ne 1 -or $Language.Count -ne 1)) { throw '-InspectionOnly opens one scenario in one language.' }
+    if ($Scenario -match '[,\s]') { throw 'Pass separate scenario names to PowerShell, for example -Scenario decisions,decisions-shop without enclosing quotes.' }
+    if (!$InspectionOnly) {
+        if ('inspection' -in $Scenario) { throw 'Use -InspectionOnly for the inspection library.' }
+        $english = 'standard','solo-switch','observations','double-boss',
+            'millisecond-replay','boots-compass','natural-drift','counter-pair'
+        foreach ($name in $Scenario) {
+            if ($name -in $english -and ($Language -ne 'eng')) { throw "The $name rendered checks expect English." }
+            if ($name -eq 'localized' -and 'eng' -in $Language) { throw 'The localized checks expect Chinese.' }
+        }
+    }
+    if ($WithStandard -and 'standard' -notin $Scenario) {
+        @{ Scenario = 'standard'; Language = 'eng' }
+    } elseif ($WithStandard -and $Scenario[0] -ne 'standard') {
+        throw 'Put standard first or let -WithStandard add it.'
+    }
+    $remaining = $Scenario.Count * $Language.Count
+    foreach ($name in $Scenario) {
+        foreach ($locale in $Language) {
+            $remaining--
+            @{
+                Scenario = $name.ToLowerInvariant(); Language = $locale.ToLowerInvariant(); FixtureDir = $FixtureDir
+                InspectionOnly = $InspectionOnly; KeepOpen = $KeepOpen -and $remaining -eq 0
+            }
+        }
+    }
+}
+
+function Get-ComparisonSessions($Cases, [switch]$Isolated) {
+    # Only consecutive, read-only room probes share a profile. Repeated requests start a new session.
+    $groups = @{}
+    $sessions = foreach ($case in $Cases) {
+        if ($Isolated -or $case.Scenario -notin $roomProbes) {
+            $groups.Clear()
+            @{ Cases = @($case) }
+            continue
+        }
+        $group = $groups[$case.Language]
+        if (!$group -or $case.Scenario -in $group.Cases.Scenario) {
+            $group = @{ Cases = @() }
+            $groups[$case.Language] = $group
+            $group
+        }
+        $group.Cases += $case
+    }
+    $sessions
+}
+
+function Get-ComparisonRetry($Case, [string]$GameDir, [string]$HostDir, [switch]$ExplicitLanguage) {
+    # Use the expanded case, not the batch. KeepOpen adds checks and defaults the manual window to Chinese.
+    $options = [ordered]@{ GameDir = $GameDir; Scenario = $Case.Scenario }
+    if ($ExplicitLanguage -or $Case.Language -ne 'eng') { $options.Language = $Case.Language }
+    if ($Case.FixtureDir) { $options.FixtureDir = $Case.FixtureDir }
+    if ($HostDir -ne '.cache/comparison-ui-host') { $options.HostDir = $HostDir }
+    function Quote([string]$Value) { "'$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Value))'" }
+    $command = '& ' + (Quote (Join-Path $PSScriptRoot 'check-comparison-ui.ps1'))
+    foreach ($name in $options.Keys) { $command += " -$name $(Quote $options[$name])" }
+    if ($Case.KeepOpen) { $command += ' -KeepOpen' }
+    if ($Case.InspectionOnly) { $command += ' -InspectionOnly' }
+    $command
+}
+
 # Paths are relative to tests/comparison-fixtures. The launcher only edits private copies.
 function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$GameBuild) {
     $root = Join-Path $PSScriptRoot '../tests/comparison-fixtures'
@@ -5,10 +73,20 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
     $requiredNames = @()
     $policy, $sources = switch ($Scenario) {
         # These probes compare a recording to a live run or require Play again.
-        'inspection' { 'Host', "$replays/branch", 'candy-gem/histories'; break }
+        'inspection' {
+            'Host', "$replays/coverage"
+            if (!$FixtureDir) {
+                # Pair the Relic Trader run with its Wing partner. Keep the routes probe's pair intact.
+                "$replays/routes/1797618458.run"
+                foreach ($set in 'candy-gem','conveyor','leaf-draw','live-boots','ordinals','potion-cards','potion-grants') {
+                    "$set/histories"
+                }
+            }
+            break
+        }
         { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile' } { 'Host', $replays; break }
         # These probes open specific recordings by filename, including with -FixtureDir.
-        { $_ -like 'run-end-*' -or $_ -eq 'extended-profiles' } {
+        { $_ -in 'run-end-victory','run-end-defeat','run-end-disabled','run-end-floor-one','extended-profiles' } {
             $requiredNames = '1797361345.run'
             'Host', $replays; break
         }
@@ -27,20 +105,27 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         }
 
         # History-only probes use the recorded build even on a newer host.
-        { $_ -in 'fight-ordinals','event-ordinals','unknown-ordinals','potion-effects','potion-checks' } { 'Current', $replays; break }
+        { $_ -in $roomProbes } { 'Current', $replays; break }
         { $_ -in 'candy-gem','reward-ordinals' } { 'Current', 'candy-gem/histories'; break }
         'ancient-cards' { 'Current', "$replays/1797362837.run", 'candy-gem/histories/1797358573.run'; break }
         { $_ -in 'potion-grants','potion-cards' } { 'Current', "$_/histories"; break }
         { $_ -in 'permanent-ordinals','potion-discard' } { 'Current', 'ordinals/histories'; break }
         'transform-ordinals' { 'Current', 'leaf-draw/histories'; break }
+        'decisions-unclaimed' { 'Current', "$replays/coverage/1797861429.run", "$replays/coverage/1797861603.run"; break }
         'dish-ordinals' { 'Current', 'conveyor/histories'; break }
+        { $_ -eq 'decisions-wing' -and !$FixtureDir } {
+            'Current', "$replays/routes/1797618458.run", "$replays/coverage/1797861591.run"; break
+        }
+        { $_ -in 'decisions','decisions-wing','decisions-shop','entry-inventory','timing-entry' } { 'Current', "$replays/routes"; break }
+        'decisions-branch' { 'Current', "$replays/branch"; break }
+        'entry-offset' { 'Current', 'live-boots/histories'; break }
         { $_ -in 'hp-trend','double-boss','defeat-floor','room-spacing','history-picker-modes' } { 'Legacy', 'a9-a10/histories'; break }
         { $_ -in 'boots-compass','back-layout' } { 'Legacy', 'boots-compass/histories', 'boots-compass/alternate/1796563355.run'; break }
         'compass-ordinals' { 'Legacy', 'boots-compass/histories'; break }
-        { $_ -in 'boots-branch','wide-hp' } { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'boots-branch/1796588684.run'; break }
+        'boots-branch' { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'boots-branch/1796588684.run'; break }
+        'wide-hp' { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'millisecond-replay/histories/1796580546.run'; break }
         { $_ -in 'observations','build-warning' } { 'Legacy', 'observations/1796546499.run', 'histories/1796503236.run'; break }
-        { $_ -in 'natural-drift','localized','reward-inspection' } { 'Legacy', 'natural-drift/histories'; break }
-        { $_ -in 'timing-entry','entry-inventory' } { 'Legacy', 'entry-inventory/histories'; break }
+        { $_ -in 'natural-drift','localized','reward-inspection','decisions-long','decisions-bridge' } { 'Legacy', 'natural-drift/histories'; break }
         'millisecond-replay' { 'Legacy', 'millisecond-replay/histories'; break }
         { $_ -in 'counter-pair','solo-switch' } { 'Legacy', 'counter-pair/histories'; break }
         'solo-only' { 'Legacy', 'counter-pair/histories/1796623212.run'; break }
@@ -55,7 +140,13 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
             'Mixed', 'histories/1796503033.run', 'histories/1796503236.run',
                 'boots-compass/histories/1796556208.run', 'millisecond-replay/histories/1796580546.run'; break
         }
-        default { 'Legacy', 'histories' }
+        { $_ -in 'standard','run-years','long-duration','portrait-retry','inventory-overflow','seeded-opt-out','act-map-legacy',
+            'vanilla-seed','content-notice','live-no-match','live-unseeded','large-profile','sweep','timing-standard',
+            'discovery-small','discovery-early','discovery-late','discovery-none','discovery-dense','discovery-interrupt',
+            'discovery-same-start','discovery-backup','discovery-legacy','discovery-picker-fallback' } {
+            'Legacy', 'histories'; break
+        }
+        default { throw "Unknown comparison scenario '$Scenario'." }
     }
     $files = @(foreach ($source in $sources) {
         $path = Join-Path $root $source

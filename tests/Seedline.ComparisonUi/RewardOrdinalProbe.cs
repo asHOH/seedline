@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.ControllerInput;
@@ -22,7 +23,10 @@ public static partial class Probe
             $"room hover highlights {expected ?? "no relic"} only, found {string.Join(", ", lit)}");
     }
 
-    private static async Task CheckRewardOrdinals(Control screen, string scenario, JsonObject[] pair)
+    private static bool IsRoomProbe(string scenario) =>
+        scenario is "fight-ordinals" or "event-ordinals" or "unknown-ordinals" or "potion-effects" or "potion-checks";
+
+    private static async Task<string> CheckRewardOrdinals(Control screen, string scenario, JsonObject[] pair)
     {
         async Task<Control> Room(int act, int point, string name, int side = 0)
         {
@@ -32,15 +36,44 @@ public static partial class Probe
             return NGame.Instance!.HoverTipsContainer!.GetNode<Control>($"RoomDetails/RoomPanel{side}");
         }
 
-        static Control TipPanel() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
-            .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion())
-            .GetNode("textHoverTipContainer").GetChild<Control>(0);
+        static NHoverTipSet[] VisibleTips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+            .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion()).ToArray();
+
+        static Control TipPanel(NHoverTipSet tip) => tip.GetNode("textHoverTipContainer").GetChild<Control>(0);
 
         static async Task<string> Inspect(Control owner, string name, params string[] expected)
         {
-            Move(owner.GetGlobalRect().GetCenter());
-            await Screenshot(name, .3);
-            var panel = TipPanel();
+            var point = owner.GetGlobalRect().GetCenter();
+            Move(point);
+            var clock = Stopwatch.StartNew();
+            Control? previous = null;
+            Rect2 bounds = default;
+            Control panel;
+            while (true)
+            {
+                await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                var tips = VisibleTips();
+                if (clock.Elapsed.TotalSeconds > 4)
+                {
+                    SaveScreenshot(name);
+                    throw new TimeoutException($"No settled tooltip at {point} for {name} ({tips.Length} visible).");
+                }
+                // The native owner can be a whole potion shelf or an overlay across several cards.
+                if (tips is not [var tip] || tip.Get(NHoverTipSet.PropertyName._owner).AsGodotObject() is not Control source ||
+                    PointerViewport.GuiGetHoveredControl() is not { } hovered || (source != hovered && !source.IsAncestorOf(hovered)) ||
+                    !source.GetGlobalRect().HasPoint(point))
+                {
+                    previous = null;
+                    continue;
+                }
+                panel = TipPanel(tip);
+                var rect = panel.GetGlobalRect();
+                var visible = panel.IsVisibleInTree() && rect.HasArea();
+                if (visible && panel == previous && rect.IsEqualApprox(bounds)) break;
+                previous = visible ? panel : null;
+                bounds = rect;
+            }
+            SaveScreenshot(name);
             var body = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
             Check(expected.All(body.Contains), $"{name} shows {string.Join(", ", expected)} in {body}");
             Check(owner.GetViewportRect().Encloses(panel.GetGlobalRect()) && !panel.GetGlobalRect().Intersects(owner.GetGlobalRect()),
@@ -68,9 +101,11 @@ public static partial class Probe
             "potion-grants" => "FLASK586",
             "dish-ordinals" => "BELT357",
             "compass-ordinals" => "BOOTSCOMPASS197",
-            "unknown-ordinals" or "event-ordinals" or "fight-ordinals" or "potion-effects" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
+            _ when IsRoomProbe(scenario) => "SEEDLINEIRONCLADFAST3",
             "transform-ordinals" => "LEAFDRAW31",
-            _ => "CANDYGEM2330"
+            "decisions-unclaimed" => "DOCKS7",
+            "reward-ordinals" => "CANDYGEM2330",
+            _ => throw new ArgumentException($"Unknown reward probe '{scenario}'.")
         };
         Check(pair.Length == 2 && pair.All(run => (string?)run["seed"] == expectedSeed), $"{scenario} uses {expectedSeed}");
         async Task Position(int act, int point, string name, params string[] expected)
@@ -78,6 +113,18 @@ public static partial class Probe
             var room = await Room(act, point, name);
             var text = Comparison("Act {0} · {1}", act + 1, string.Join("\n", expected));
             await Inspect((Control)room.FindChild("RoomPosition", true, false), name, text);
+        }
+        if (scenario == "decisions-unclaimed")
+        {
+            var room = await Room(1, 1, "unclaimed-gold", 1);
+            var caption = $"13 {Comparison("Gold")} · {Comparison("Unclaimed")}";
+            var gold = Descendants(room).OfType<PanelContainer>().Single(p => p.AccessibilityName == caption);
+            Check(!Descendants(room).OfType<Label>().Any(l => l.Text == Comparison(RunComparisonOffer.HopperEscape)),
+                "leaving the Hopper rewards unclaimed is not an escape");
+            Check(gold.GetChild<Label>(0).Text == caption && room.GetGlobalRect().Encloses(gold.GetGlobalRect()),
+                "the unclaimed gold reward shows its amount, unit and status inside the room");
+            await Inspect(gold, "unclaimed-gold-tip", Comparison("{0} · Reward {1} · {2} gold", Comparison("Normal fight"), 5, 13));
+            return "decisions-unclaimed";
         }
         if (scenario == "dish-ordinals")
         {
@@ -97,7 +144,7 @@ public static partial class Probe
                 "choosing Observe Chef keeps it beside the declined dish without a divider");
             var declined = Dishes(other);
             await Inspect(declined.Single(), "dish-declined", Comparison("Dish {0}", 1));
-            return;
+            return "dish-ordinals";
         }
         if (scenario is "potion-cards" or "potion-grants" or "potion-effects" or "potion-discard")
         {
@@ -110,7 +157,7 @@ public static partial class Probe
                 if (titles.Length > 0) expected += "\n" + string.Join(" / ", titles);
                 Check(await Inspect(owner, name) == expected, $"{name} shows only the recorded effect and card names in order");
                 if (titles.Length == 0) return;
-                var markup = TipPanel().GetNode<RichTextLabel>("%Description").Text;
+                var markup = TipPanel(VisibleTips().Single()).GetNode<RichTextLabel>("%Description").Text;
                 var line = string.Join(" / ", titles.Select((title, i) =>
                     cards[i] == chosen ? $"[color=#99df9e]{title}[/color]" : title));
                 Check(markup.EndsWith(line, StringComparison.OrdinalIgnoreCase), $"{name} colors only {chosen ?? "no card"} green in {markup}");
@@ -129,13 +176,14 @@ public static partial class Probe
             {
                 await Effect(1, 11, "effect-attack", "Used · Effect {0}");
                 await Effect(2, 14, "effect-power", "Used · Effect {0}");
+                return "potion-effects";
             }
-            return;
+            return scenario;
         }
         if (scenario == "compass-ordinals")
         {
             await Position(1, 2, "compass-event", Comparison("Ordinary event {0}", 1));
-            return;
+            return "compass-ordinals";
         }
         if (scenario == "event-ordinals")
         {
@@ -143,7 +191,7 @@ public static partial class Probe
             await Position(0, 2, "event-first", Comparison("? roll {0}", 1), Comparison("Ordinary event {0}", 1));
             await Position(1, 12, "event-second", Comparison("? roll {0}", 3), Comparison("Ordinary event {0}", 2));
             await Position(2, 8, "event-third", Comparison("? roll {0}", 4), Comparison("Ordinary event {0}", 3));
-            return;
+            return "event-ordinals";
         }
         if (scenario == "unknown-ordinals")
         {
@@ -151,7 +199,7 @@ public static partial class Probe
             await Position(0, 4, "unknown-fight", Comparison("? roll {0}", 2), Comparison("Normal fight {0}", 2));
             await Position(1, 4, "unknown-reset", Comparison("? roll {0}", 1));
             await Position(2, 11, "unknown-chest", Comparison("? roll {0}", 5));
-            return;
+            return "unknown-ordinals";
         }
         if (scenario == "fight-ordinals")
         {
@@ -163,7 +211,7 @@ public static partial class Probe
             await Position(1, 7, "fight-elite", Comparison("Elite {0}", 1));
             await Position(1, 13, "fight-fourth-elite", Comparison("Elite {0}", 4));
             Check((await Room(0, 16, "fight-boss")).FindChild("RoomPosition", true, false) == null, "boss has no position");
-            return;
+            return "fight-ordinals";
         }
         if (scenario == "potion-checks")
         {
@@ -177,7 +225,7 @@ public static partial class Probe
             Check(Reward(skipped, 0).GetMeta("outcome").AsString() == "skipped", "a dropped potion can be skipped");
             await CheckDrop(skipped, "drop-skipped",
                 Comparison("Check {0} · {1}", 10, Comparison("Dropped")), PotionDraw("Uncommon", 3));
-            return;
+            return "potion-checks";
         }
         if (scenario is "permanent-ordinals" or "transform-ordinals")
         {
@@ -197,8 +245,31 @@ public static partial class Probe
                 await Inspect(Change(await Room(0, 0, "transform-label"), "ANGER"), "transform-label", second);
                 var fixedTip = await Inspect(Change(await Room(0, 2, "transform-fixed"), "TORIC_TOUGHNESS"), "transform-fixed");
                 Check(!fixedTip.Contains(pool), "fixed transformations stay unnumbered");
-                return;
+                return "transform-ordinals";
             }
+            static bool IsWax(TextureRect icon) =>
+                icon.Material is ShaderMaterial material && material.GetShaderParameter("is_wax").AsBool();
+            var lostMask = (ComparisonRelicSlot)screen.FindChild("Relic1_RED_MASK", true, false)!;
+            await Hover(lostMask, "wax-inventory");
+            Check(IsWax(lostMask.GetChild<TextureRect>(0)) && IsWax(TipPanel(VisibleTips().Single()).GetNode<TextureRect>("%Icon")),
+                "the traded Red Mask keeps its wax appearance in Inventory and its preview");
+            var toyRoom = await Room(1, 0, "toy-box");
+            Check(Descendants(toyRoom.FindChild("RoomRewards", true, false)).OfType<TextureRect>().Count(IsWax) == 5,
+                "Toy Box shows all five wax relics in room details");
+            var ranwid = await Room(2, 11, "ranwid");
+            var (give, potion, gold, mask, fork) = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language switch
+            {
+                "zhs" => ("给他", "攻击药水", "给他100金币", "蜡制红面具", "音叉"),
+                "zht" => ("給予", "攻擊藥水", "給予 100 枚金幣", "蠟製紅面具", "音叉"),
+                _ => ("Give ", "Attack Potion", "Give 100 Gold", "Wax Red Mask", "Tuning Fork")
+            };
+            string[] titles = [give + potion, gold, give + mask, give + fork];
+            Check(Descendants(ranwid).OfType<Label>().Select(l => l.Text).Where(titles.Contains)
+                .SequenceEqual([titles[0], titles[1], titles[3]]), "Ranwid's room shows native titles with the offered items and gold amount");
+            var wax = await Room(2, 9, "ranwid-wax", 1);
+            Check(Descendants(wax).OfType<Label>().Any(l => l.Text == titles[2]), "Ranwid identifies the wax copy in the other room");
+            Check(IsWax(Descendants(wax).OfType<TextureRect>().Single(i => i.AccessibilityName == mask)),
+                "the removal in Ranwid's room shows the wax payment");
             await CheckDrop(await Room(0, 8, "drop-forced"), "drop-forced",
                 Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1));
             await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",
@@ -207,7 +278,63 @@ public static partial class Probe
                 Comparison("{0} · Card {1}", pool, 4));
             await Inspect(Card(await Room(0, 0, "addition-curse", 1), "DOUBT"), "addition-curse",
                 Comparison("{0} · Card {1}", Comparison("Curse pool"), 3));
-            return;
+            await DismissRoom("Ranwid");
+            Click(((Control)screen.FindChild("SwapRuns", true, false)!).GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await Delay(.4);
+            var page = (ScrollContainer)screen.FindChild("DecisionScrollRooms", true, false)!;
+            var lane = page.GetChild(0).GetChild(1);
+            var neow = lane.GetChildren().OfType<PanelContainer>().First();
+            await Screenshot("neow-ancient");
+            var torment = RunComparisonScreen.DecisionName("RELIC.NEOWS_TORMENT");
+            var scroll = RunComparisonScreen.DecisionName("RELIC.ARCANE_SCROLL");
+            var bonesIcons = Descendants(lane).OfType<TextureRect>().Where(c =>
+                c.AccessibilityName == scroll || c.AccessibilityName == torment).ToArray();
+            Check(bonesIcons.Length == 3 && bonesIcons.Count(c => c.AccessibilityName == scroll) == 2 &&
+                bonesIcons.All(neow.IsAncestorOf),
+                "Neow shows the mandatory Bones gains beside the choice, including the scroll also offered directly");
+            var cards = Descendants(neow).OfType<Label>().Where(l => l.Name == "DecisionCardName").Select(l => l.Text);
+            Check(cards.SequenceEqual(new[] { "CARD.FEED", "CARD.NEOWS_FURY", "CARD.DOUBT", "CARD.FEED" }
+                .Select(RunComparisonScreen.DecisionName)), "Neow shows Feed from both scrolls and the other Bones card grants");
+            var row = EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.RANWID_THE_ELDER")).Single();
+            page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
+            await Screenshot("ranwid-decisions");
+            var payments = Choices(row);
+            Check(payments.Select(c => Descendants(c).OfType<Label>().First().Text).SequenceEqual(titles) &&
+                payments.Select(c => Descendants(c).OfType<TextureRect>().SingleOrDefault()?.AccessibilityName)
+                    .SequenceEqual([potion, null, mask, fork]),
+                "Ranwid's comparison shows native titles for both runs and keeps the payment icons");
+            Check(IsWax(Descendants(payments[2]).OfType<TextureRect>().Single()) &&
+                !IsWax(Descendants(payments[3]).OfType<TextureRect>().Single()),
+                "Ranwid shows wax on the Red Mask but not the Tuning Fork");
+            var gains = Descendants(row).OfType<TextureRect>().Where(c => c.Name == "DecisionRelicIcon" &&
+                !payments.Any(p => p.IsAncestorOf(c))).ToArray();
+            Check(gains.Select(c => c.AccessibilityName).SequenceEqual(
+                    new[] { "STRAWBERRY", "BRONZE_SCALES", "BRONZE_SCALES", "ODDLY_SMOOTH_STONE" }
+                        .Select(id => RunComparisonScreen.DecisionName("RELIC." + id))) &&
+                gains.Select(c => c.GlobalPosition.Y).Distinct().Count() == 1,
+                "Ranwid keeps both pairs of confirmed gains together after the options");
+            var toyBox = RunComparisonScreen.DecisionName("RELIC.TOY_BOX");
+            var box = lane.GetChildren().OfType<PanelContainer>().Single(r =>
+                Descendants(r).OfType<Label>().Any(l => l.Text == toyBox));
+            page.ScrollVertical += Mathf.RoundToInt(box.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
+            await Screenshot("toy-box");
+            var waxIcons = Descendants(box).OfType<TextureRect>().Where(c => c.Name == "DecisionRelicIcon").ToArray();
+            static Texture2D[] Wax(JsonObject run) => run["map_point_history"]![1]![0]!["player_stats"]![0]!["relic_choices"]!
+                .AsArray().Skip(1).Select(c => ModelDb.GetById<RelicModel>(ModelId.Deserialize((string)c!["choice"]!)).Icon).ToArray();
+            var left = Wax(pair[1]);
+            var right = Wax(pair[0]);
+            var shared = left.SequenceEqual(right);
+            Check(waxIcons.All(IsWax) && waxIcons.Select(i => i.Texture).SequenceEqual(shared ? left : left.Concat(right)) &&
+                waxIcons.Select(i => i.GlobalPosition.Y).Distinct().Count() == 1 &&
+                Descendants(box).OfType<TextureRect>().Single(c => c.Name == "DecisionMark").AccessibilityName ==
+                    Comparison(shared ? "Match" : "Choice"), "Toy Box shows wax relics and one verdict for the recorded pickup order");
+            Move(waxIcons[0].GetGlobalRect().GetCenter());
+            await Screenshot("toy-box-hover");
+            Check(IsWax(TipPanel(VisibleTips().Single()).GetNode<TextureRect>("%Icon")), "the Toy Box preview uses the wax icon");
+            return "permanent-ordinals";
         }
 
         Check(Flask(await Room(0, 1, "drop-unknown")) == null, "no drop evidence shows no flask");
@@ -233,9 +360,7 @@ public static partial class Probe
             var cells = Enumerable.Range(0, 3).Select(i => ShopStock(room, 1, i)).ToArray();
             var content = await Inspect(cells[0], name);
             Check(content == Comparison("Shop {0} · Potions", visit), "the potion row uses just the shop number");
-            static NHoverTipSet VisibleTip() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
-                .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
-            var shared = VisibleTip();
+            var shared = VisibleTips().Single();
             var title = shared.GetNode("textHoverTipContainer").GetChild(0).GetNode<Label>("%Title");
             Check(title.Text == string.Join(" / ", cells.Select(c => Descendants(c).OfType<TextureRect>().First().AccessibilityName)),
                 "the shared tip lists all three potions in shelf order");
@@ -244,10 +369,10 @@ public static partial class Probe
                 var rect = cells[i].GetGlobalRect();
                 Move(new((cells[i - 1].GetGlobalRect().End.X + rect.Position.X) / 2, rect.GetCenter().Y));
                 await Delay(.1);
-                Check(VisibleTip() == shared, "the potion tip stays open between cells");
+                Check(VisibleTips().Single() == shared, "the potion tip stays open between cells");
                 Move(rect.GetCenter());
                 await Delay(.1);
-                Check(VisibleTip() == shared, "the potion tip stays open across cells");
+                Check(VisibleTips().Single() == shared, "the potion tip stays open across cells");
             }
         }
 
@@ -294,5 +419,6 @@ public static partial class Probe
         Move(choices.GetChild<Control>(1).GetGlobalRect().GetCenter());
         await Delay(.2);
         CheckRelicHighlight(screen, null);
+        return "reward-ordinals";
     }
 }

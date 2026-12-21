@@ -95,15 +95,14 @@ internal sealed partial class RunComparisonScreen
         {
             Name = "HpTrend",
             AccessibilityName = Comparison("HP trend"),
-            MouseDefaultCursorShape = Control.CursorShape.Help,
             FocusMode = Control.FocusModeEnum.None,
             Size = new(44, 44)
         };
-        static Texture2D Heart(string fill, string outline) => SvgIcon(
-            $"<path fill='#{fill}' stroke-width='3' d='M16 28C13 25 2 19 2 11C2 3 12 2 16 8C20 2 30 3 30 11C30 19 19 25 16 28Z'/>" +
-            "<path stroke='#ffaaa1' stroke-width='2' d='M7 12Q7 8 11 9'/>", new Color(outline), 44);
-        hpTrend.TextureNormal = Heart("cf3947", "dfbb72");
-        hpTrend.TextureHover = Heart("ff5258", "fff0bb");
+        static Texture2D Heart(string fill) => SvgIcon(
+            $"<path fill='#{fill}' stroke-width='2' d='M16 28C13 25 2 19 2 11C2 3 12 2 16 8C20 2 30 3 30 11C30 19 19 25 16 28Z'/>" +
+            "<path stroke='#ffaaa1' stroke-width='2' d='M7 12Q7 8 11 9'/>", Neutral, 44);
+        hpTrend.TextureNormal = Heart("cf3947");
+        hpTrend.TextureHover = Heart("ff5258");
         hpTrend.TextureClickMask = new();
         hpTrend.TextureClickMask.CreateFromImageAlpha(hpTrend.TextureNormal.GetImage());
         canvas.AddChild(hpTrend);
@@ -112,8 +111,8 @@ internal sealed partial class RunComparisonScreen
         {
             if (showingHp == show) return;
             if (show) ClearRoomDetails();
-            selectionFrame.Modulate = show ? Colors.Transparent : Colors.White;
             showingHp = show;
+            UpdateSelectionVisibility();
             foreach (var preview in hpPreviews) preview(show);
         }
         hpTrend.MouseEntered += () => Show(true);
@@ -201,7 +200,7 @@ internal sealed partial class RunComparisonScreen
                 if (!column.Shared || side == 0)
                 {
                     var texture = icons[(side, column.Index)];
-                    var icon = RoomIcon(texture, "", size);
+                    var icon = Icon(texture, "", size);
                     icon.Name = $"HpRoom{side}_{act}_{column.Index}";
                     icon.MouseFilter = Control.MouseFilterEnum.Ignore;
                     if (b != null && (!column.Shared || neutral))
@@ -225,7 +224,7 @@ internal sealed partial class RunComparisonScreen
                 var label = Text(value.ToString(), HpLabelSize, color, false);
                 label.Name = $"HpValue{side}_{act}_{column.Index}";
                 label.AddThemeConstantOverride("outline_size", 5);
-                label.AddThemeColorOverride("font_outline_color", new Color("0b111b"));
+                label.AddThemeColorOverride("font_outline_color", Background);
                 // Center in the room column even if font metrics change on entering the tree.
                 label.Size = new(gap, label.GetCombinedMinimumSize().Y);
                 label.HorizontalAlignment = HorizontalAlignment.Center;

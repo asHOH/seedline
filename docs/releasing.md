@@ -1,15 +1,15 @@
 # Releasing
 
-Package and publish Seedline to GitHub and Steam Workshop. See [Development](development.md) for local builds.
+Use Windows and PowerShell 7 from the repository root. For local builds see [Development](development.md).
 
 ## 1. Prepare
 
-Follow the preparation steps below, including package verification. Repeat a completed feature-specific check, such as [comparison UI inspection](../tests/comparison-fixtures/README.md), only if later changes could affect its result or new evidence calls it into question.
+Always verify the package. Repeat [UI inspection](../tests/comparison-fixtures/README.md) or other feature checks only if changes or new evidence call earlier results into question.
 
-1. Bump matching versions in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`; sync relevant translations.
-2. Review the net diff against the previous release tag for [comparison compatibility](history-comparison.md#partner-selection). If the update can change same-seed outcomes or how recorded rewards correspond across runs, add the new version to `comparisonBoundaries` in [RunComparisonData.cs](../src/Seedline/RunComparisonData.cs) with a brief reason. UI changes and extra history details alone need no boundary. Check the previous and new versions in [RunComparisonDataTests.cs](../tests/Seedline.Tests/RunComparisonDataTests.cs) and verify the expected warning behavior.
-3. Write [release notes](#release-notes) in `workshop/release-notes/<version>.zh-CN.txt`. Translate each change into one plain-text bullet in `docs/releases/<version>.md`, preserving the Chinese order and level of detail. Run `./scripts/generate-workshop-notes.ps1`.
-4. Package with only release changes pending (runs `verify.ps1`; leave uncommitted for review; add `-RitsuLibDir '<package>'` when releasing with verified RitsuLib support):
+1. Set the same new version in `src/Seedline/Seedline.json` and `src/Seedline/Seedline.csproj`. Remove shipped items from [PLAN.md](../PLAN.md) and sync affected translations.
+2. Review the net diff since the previous release tag for [comparison compatibility](comparison-rules.md#partner-selection). If same-seed outcomes or reward correspondence can change, add the version and reason to [`comparisonBoundaries`](../src/Seedline/RunComparisonData.cs). UI changes and extra history details alone need no boundary. [Test warnings](../tests/Seedline.Tests/RunComparisonDataTests.cs) across the old and new versions.
+3. Write [release notes](#release-notes) in `workshop/release-notes/<version>.zh-CN.txt`. Translate each change into one plain-text bullet in `docs/releases/<version>.md`, keeping order and detail. Run `./scripts/generate-workshop-notes.ps1`.
+4. With only release changes pending, package and leave uncommitted for review. Packaging runs `verify.ps1`. Add `-RitsuLibDir '<package>'` for verified RitsuLib support.
 
 ```powershell
 ./scripts/package-release.ps1 -GameDir 'D:/Games/Slay the Spire 2'
@@ -19,15 +19,11 @@ Keep `artifacts/Seedline-<version>.zip.build.json` local. It records the pre-com
 
 ### Release notes
 
-Use the [0.2.16 Chinese notes](../workshop/release-notes/0.2.16.zh-CN.txt) as a style reference. Summarize what changed for players since the last release, usually in one short sentence per change.
-
-- Lead with the main new features. Keep related changes together, such as replay and cross-profile comparison, or the HP chart improvements and the fix for shifting inventories.
-- Announce a new feature in familiar game terms and stop there. “复盘时可选择使用其他存档。” is enough. Leave options, instructions and edge cases to the README.
-- Summarize related visual tweaks in one line. For a bug fix, name the symptom players will recognize. Mention consequences players need to know, such as “恢复提示” clearing the saved replay choice.
+Follow [0.2.16](../workshop/release-notes/0.2.16.zh-CN.txt). Lead with new features, group related changes and summarize visual tweaks together. Use one short sentence per player-visible change since the last release. “复盘时可选择使用其他存档。” is enough. Name recognizable symptoms and consequences such as “恢复提示” clearing the replay choice. Leave instructions and edge cases to the README.
 
 ## 2. Publish
 
-Sync Chinese note edits to `docs/releases/<version>.md` and rerun `generate-workshop-notes.ps1` (notes-only edits only need Workshop restaging; code/manifest/`LICENSE`/dependency changes require repackaging; never reuse a published version). Commit all release changes, then publish `artifacts/Seedline-<version>.zip` and `.sha256`:
+Sync any Chinese note edits to English and rerun `generate-workshop-notes.ps1`. For notes alone, restage the Workshop update. Repackage changes to code, manifests, `LICENSE` or dependencies. Never reuse a published version. Commit all release changes before tagging.
 
 ### GitHub
 
@@ -41,49 +37,58 @@ gh release edit "v$v" --draft=false --latest  # after verifying assets and notes
 
 ### Steam Workshop
 
-Sources live in [workshop/](../workshop/README.md); upload workspaces stay in ignored `artifacts/`.
+Once Steam accepts a release or [metadata update](#store-metadata-updates), report **submitted** and stop. Add **awaiting approval** only if Steam reports review. Review typically takes about 30 minutes and indexing can lag. No wait, page check or search is required. Stale results prove neither rejection nor review. Never resubmit automatically.
 
-1. Stage: `./scripts/prepare-workshop.ps1` (`-Update` reuses `workshop/mod_id.txt` and keeps online text/visibility; `-IncludeGallery` syncs previews and deletes missing images).
-2. With Steam running, upload updates with `./scripts/upload-workshop-update.ps1 -Workspace <workspace> -GameDir 'D:/Games/Slay the Spire 2'`. If staged with `-Archive`, pass the same argument here. For initial publication use `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe upload -w <workspace>` and save the new `mod_id.txt` in `workshop/`.
-3. Verify published files (optional): `./scripts/verify-workshop-download.ps1 -GameDir 'D:/Games/Slay the Spire 2'` downloads the Workshop item via Steam and checks SHA-256 hashes against `artifacts/Seedline-<version>.zip` (or `-Archive <zip>`).
+#### Release upload
 
-#### Workshop verification (Windows, PowerShell 7)
+1. Run `./scripts/prepare-workshop.ps1 -Update` to reuse [workshop/mod_id.txt](../workshop/mod_id.txt) and preserve online text and visibility. Add `-IncludeGallery` to sync previews, deleting missing images.
+2. With Steam running, use `./scripts/upload-workshop-update.ps1 -Workspace <workspace> -GameDir 'D:/Games/Slay the Spire 2'`. Repeat any staging `-Archive` argument.
 
-`upload-workshop-update.ps1` submits once. It records the public revision before submission and starts three independent checks when ModUploader starts committing. If the initial revision or commit signal is unavailable, it waits for the uploader result first.
+For initial publication, stage without `-Update`, run `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe upload -w <workspace>` and save the new `mod_id.txt` in `workshop/`. Uploader v0.2.0 writes English page text only. Change notes are bilingual.
 
-- **Verified.** The public manifest, latest bilingual change note and Steam download have the same timestamp, newer than the initial revision when known. The public and installed sizes match, the notes match the staged text and the downloaded hashes match both the staged files and release ZIP. The script can return before ModUploader exits.
-- **Uploader succeeded without independent verification.** Steam reported success first. The script stops unfinished checks. Use the optional download check above to confirm the files.
-- **Uploader timed out.** Checks continue for up to 25 more seconds (override with `-RecoverySeconds`). The script keeps matching results and retries failed or outdated checks after 1.5 seconds. If publication remains unconfirmed, check the [public change notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3843171761), download and moderation status before considering another submission. If Steam is holding the update, report "submitted, awaiting moderator approval".
-- **Upload failed.** For other uploader errors, inspect the failure before retrying. The script never resubmits.
+`workshop.json` targets `public-beta` via `minBranch`/`maxBranch`. If an otherwise successful upload reports `Failed to set required game versions!`, set the bounds in Workshop Change Notes.
 
-Keep the workspace intact. Compare `verification-<id>.log` (check timings, retries and outcome) with `upload-<id>.log` (uploader progress and exit). Check the latter for late warnings even after early verification.
+#### Workshop verification
 
-`verify-workshop-download.ps1` never submits. Step 3 checks files only. To recheck the staged update, including the public manifest and notes, set `$workspace` to the original workspace path and run the following. Use the original `-Archive` if specified. To require a newer revision, pass `-PublishedAfter` with the previous timestamp from the verification log.
+The [upload script](../scripts/upload-workshop-update.ps1) submits once. Keep its workspace in `artifacts/` with `verification-<id>.log` for the outcome and `upload-<id>.log` for errors and late warnings.
+
+| Result | What it establishes |
+|---|---|
+| Submitted | ModUploader succeeded. Independent checks may be incomplete. |
+| Release files and notes match | Public manifest, bilingual notes and download agree on one revision, newer if the previous revision was known. Sizes, staged notes and file hashes match, including the release ZIP contents. The uploader may still be running. Without a previous revision the match cannot establish a new submission. |
+| Unconfirmed after timeout | Read-only recovery was inconclusive. Stop. Before considering a retry, check moderation, [public notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3843171761) and the download. |
+| Upload failed | Inspect the uploader error before considering a retry. |
+
+#### Optional download checks
+
+These checks never submit. Repeat any original `-Archive <zip>` argument.
+
+- **Files only** — Run `./scripts/verify-workshop-download.ps1 -GameDir 'D:/Games/Slay the Spire 2'` to compare download hashes with the release ZIP. Use this after metadata edits change the revision.
+- **Release still latest** — Also check staging, manifest and notes. Set `$workspace` to the original workspace. Pass the previous timestamp from the verification log to `-PublishedAfter` to require a newer revision.
 
 ```powershell
 $note = (Get-Content -Raw -LiteralPath "$workspace/workshop.json" | ConvertFrom-Json).changeNote
 ./scripts/verify-workshop-download.ps1 -GameDir 'D:/Games/Slay the Spire 2' -StagedContent "$workspace/content" -ChangeNote $note
 ```
 
-- **Branch bounds:** `workshop.json` targets `public-beta` via `minBranch`/`maxBranch`. On `Failed to set required game versions!`, the upload still succeeds — set bounds in Workshop Change Notes.
-- **Languages:** Uploader v0.2.0 writes English page text only; change notes are bilingual.
-
 ### Store metadata updates
 
-Edit `workshop/titles.json`, `workshop/descriptions/{english,schinese}.bbcode`, `workshop/workshop.json` (`tags`), or `workshop/artwork/`, then run with Steam signed in:
+With Steam signed in, choose the command and switches for the [assets](../workshop/README.md) you edited. The [submission rules](#steam-workshop) apply.
 
 ```powershell
 ./scripts/update-workshop-descriptions.ps1 -GameDir 'D:/Games/Slay the Spire 2'
 ./scripts/update-workshop-item.ps1 -GameDir 'D:/Games/Slay the Spire 2' -Cover -Tags -Gallery
 ```
 
-- `update-workshop-descriptions.ps1` uploads both languages unconditionally without changing binaries, visibility, or notes. Keep local text synced with online edits; QQ placeholders are fine privately; keep the Bilibili link in Chinese only.
-- `update-workshop-item.ps1` updates only the requested metadata (`-Cover`, `-Tags`, `-Gallery` for missing gallery images, or `-ListGallery` to inspect current previews) without changing binaries, descriptions, visibility, or notes.
+Neither command changes binaries, visibility or change notes. If a submission times out or loses its connection, its outcome is unconfirmed. Check Steam before considering a retry.
 
-#### Search after a title change
+- **Descriptions** — The script validates both languages, then submits each title and description together, English first. If Chinese fails, English stays submitted and rerunning resubmits it. Sync online edits locally. Use QQ placeholders only privately and Bilibili links only in Chinese.
+- **Item** — Cover and gallery come from `workshop/artwork/`, tags from `workshop/workshop.json`. `-Gallery` only adds missing filenames. Use `-ListGallery` alone to inspect without submitting.
 
-The description updater runs one search check only when Steam confirms a localized title changed. It compares the title before and after submission. A confirmed English rename still triggers the check if the Chinese update fails. Description-only edits, repeated uploads, artwork changes and release uploads skip it.
+#### Optional search after a title change
 
-The check uses Python 3 (via `uv python find` or `python3`) and Steam Workshop search relevance. It looks for the ID in `workshop/mod_id.txt`. Expect first place for `不歪种神器` in Simplified Chinese and `seedline` in both languages, and page one for `复盘` in Simplified Chinese. Results still showing an old title do not count. Missing, stale or unavailable results retry for five minutes plus request time. Unconfirmed changes, unavailable searches and missed targets produce warnings. The check never resubmits or rolls back an update.
+After approval, `python3 -B -X utf8 scripts/workshop_search.py` checks the item ID and local titles. Limit a partial check with `--language english` or `--language schinese`. Expect first place for `seedline` in both languages and `不歪种神器` in Chinese, and page one for `复盘` in Chinese. Warnings concern search only.
 
-When changing the Workshop search logic, run the offline tests with `python3 -B scripts/test-workshop-search.py`.
+When changing the Workshop search logic, run the offline tests with `python3 -B -X utf8 scripts/test-workshop-search.py`.
+
+In PowerShell with uv, you can replace `python3` in either command with `& (uv python find --offline --no-project)`.

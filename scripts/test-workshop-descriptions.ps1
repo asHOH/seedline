@@ -36,74 +36,50 @@ using System;
 using System.Collections.Generic;
 namespace Steamworks {
     public enum ESteamAPIInitResult { k_ESteamAPIInitResult_OK }
-    public enum EResult { k_EResultOK = 1 }
+    public enum EResult { k_EResultOK = 1, k_EResultFail = 2, k_EResultTimeout = 16 }
     public enum SteamAPICall_t { Invalid, Valid }
     public struct AppId_t { public uint Value; public AppId_t(uint value) { Value = value; } }
     public struct PublishedFileId_t { public ulong Value; public PublishedFileId_t(ulong value) { Value = value; } }
-    public struct SteamUGCQueryCompleted_t {
-        public EResult m_eResult;
-        public uint m_unNumResultsReturned;
-    }
-    public struct SteamUGCDetails_t {
-        public PublishedFileId_t m_nPublishedFileId;
-        public AppId_t m_nConsumerAppID;
-        public EResult m_eResult;
-        public string m_rgchTitle;
-    }
     public struct SubmitItemUpdateResult_t {
         public EResult m_eResult;
         public bool m_bUserNeedsToAcceptWorkshopLegalAgreement;
     }
     public static class SteamAPI {
         public static readonly List<string> Calls = new List<string>();
+        public static Action PendingCallback;
         public static ESteamAPIInitResult InitEx(ref string error) {
             Calls.Add("init"); return ESteamAPIInitResult.k_ESteamAPIInitResult_OK;
         }
-        public static void RunCallbacks() { throw new Exception("Mock completion was not delivered."); }
+        public static void RunCallbacks() {
+            var callback = PendingCallback;
+            PendingCallback = null;
+            if (callback == null) throw new Exception("No pending mock callback.");
+            callback();
+        }
         public static void Shutdown() { Calls.Add("shutdown"); }
     }
     public static class SteamUGC {
-        public static string RejectTitleLanguage;
-        public static readonly Dictionary<string, string> Titles = new Dictionary<string, string>();
-        public static bool IgnoreUpdates, RejectQuery, StaleFirstRead;
-        private static string previousTitle;
-        private static string language, pending;
+        public static string Language, RejectTitleLanguage;
+        public static EResult ChineseResult = EResult.k_EResultOK;
+        public static bool NeedsAgreement, IoFailure;
         public static long CreateQueryUGCDetailsRequest(PublishedFileId_t[] ids, uint count) {
-            if (ids[0].Value != 1234567890 || count != 1) throw new Exception("Bad item query.");
-            return 1;
+            SteamAPI.Calls.Add("query"); throw new Exception("Unexpected title lookup.");
         }
-        public static bool SetLanguage(long query, string value) {
-            language = value;
-            SteamAPI.Calls.Add("read:" + value);
-            return !RejectQuery;
-        }
-        public static SteamAPICall_t SendQueryUGCRequest(long query) => SteamAPICall_t.Valid;
-        public static bool GetQueryUGCResult(long query, uint index, out SteamUGCDetails_t details) {
-            details = new SteamUGCDetails_t {
-                m_eResult = EResult.k_EResultOK, m_rgchTitle = previousTitle ?? Titles[language],
-                m_nConsumerAppID = new AppId_t(2868840), m_nPublishedFileId = new PublishedFileId_t(1234567890)
-            };
-            previousTitle = null;
-            return true;
-        }
-        public static bool ReleaseQueryUGCRequest(long query) { SteamAPI.Calls.Add("release"); return true; }
         public static long StartItemUpdate(AppId_t app, PublishedFileId_t item) {
             SteamAPI.Calls.Add($"start:{app.Value}:{item.Value}"); return 1;
         }
         public static bool SetItemUpdateLanguage(long update, string value) {
-            language = value; SteamAPI.Calls.Add($"language:{value}"); return true;
+            Language = value; SteamAPI.Calls.Add($"language:{value}"); return true;
         }
         public static bool SetItemTitle(long update, string value) {
-            pending = value; SteamAPI.Calls.Add($"title:{language}:{value}"); return language != RejectTitleLanguage;
+            SteamAPI.Calls.Add($"title:{Language}:{value}"); return Language != RejectTitleLanguage;
         }
         public static bool SetItemDescription(long update, string value) {
-            SteamAPI.Calls.Add($"description:{language}:{value}"); return true;
+            SteamAPI.Calls.Add($"description:{Language}:{value}"); return true;
         }
         public static SteamAPICall_t SubmitItemUpdate(long update, string note) {
             if (!string.IsNullOrEmpty(note)) throw new Exception("Unexpected release note.");
-            if (StaleFirstRead && Titles[language] != pending) previousTitle = Titles[language];
-            if (!IgnoreUpdates) Titles[language] = pending;
-            SteamAPI.Calls.Add($"submit:{language}"); return SteamAPICall_t.Valid;
+            SteamAPI.Calls.Add($"submit:{Language}"); return SteamAPICall_t.Valid;
         }
     }
     public sealed class CallResult<T> : IDisposable {
@@ -112,50 +88,50 @@ namespace Steamworks {
             return new CallResult<T> { callback = callback };
         }
         public void Set(SteamAPICall_t call, object unused) {
-            if (typeof(T) == typeof(SteamUGCQueryCompleted_t)) {
-                callback((T)(object)new SteamUGCQueryCompleted_t { m_eResult = EResult.k_EResultOK, m_unNumResultsReturned = 1 }, false);
-                return;
-            }
-            callback((T)(object)new SubmitItemUpdateResult_t { m_eResult = EResult.k_EResultOK }, false);
+            var chinese = SteamUGC.Language == "schinese";
+            SteamAPI.PendingCallback = () => callback((T)(object)new SubmitItemUpdateResult_t {
+                m_eResult = chinese ? SteamUGC.ChineseResult : EResult.k_EResultOK,
+                m_bUserNeedsToAcceptWorkshopLegalAgreement = SteamUGC.NeedsAgreement
+            }, chinese && SteamUGC.IoFailure);
         }
         public void Dispose() { SteamAPI.Calls.Add("dispose"); }
     }
 }
 '@
 
-# Intercept the external checker so verification never searches the live Workshop.
-function uv { 'Invoke-FakePython' }
-function Start-Sleep([int]$Seconds) { [Steamworks.SteamAPI]::Calls.Add("delay:$Seconds") }
-function Invoke-FakePython {
-    [Steamworks.SteamAPI]::Calls.Add("search:$($args[-3..-1] -join '|')")
-    $global:LASTEXITCODE = 0
-}
+# Trap the previous automatic search path, including attempts after a partial failure.
+function uv { [Steamworks.SteamAPI]::Calls.Add('search'); throw 'Unexpected Python lookup.' }
+function python3 { [Steamworks.SteamAPI]::Calls.Add('search'); throw 'Unexpected search.' }
 
-function Invoke-Updater([hashtable]$Titles, [string]$ExpectedError, [switch]$ExpectSearch, [hashtable]$ExpectedTitles = $Titles) {
+function Invoke-Updater([hashtable]$Titles, [string]$ExpectedError, [string[]]$Submitted = @()) {
     $Titles | ConvertTo-Json | Set-Content -LiteralPath "$fixture/workshop/titles.json"
-    [Steamworks.SteamAPI]::Calls.Clear()
+    $calls = [Steamworks.SteamAPI]::Calls
+    $calls.Clear()
     $previousAppId = $env:SteamAppId
     $failure = $null
-    try { & "$fixture/scripts/update-workshop-descriptions.ps1" -GameDir "$fixture/game" | Out-Null }
+    $messages = [Collections.Generic.List[string]]::new()
+    try {
+        & "$fixture/scripts/update-workshop-descriptions.ps1" -GameDir "$fixture/game" |
+            ForEach-Object { $messages.Add($_) }
+    }
     catch { $failure = $_.Exception.Message }
     if ($env:SteamAppId -cne $previousAppId) { throw 'Updater did not restore SteamAppId.' }
-    $searches = @([Steamworks.SteamAPI]::Calls -like 'search:*')
-    if ($searches.Count -ne [int]$ExpectSearch.IsPresent -or
-        ($ExpectSearch -and ($searches[0] -cne "search:1234567890|$($ExpectedTitles.english)|$($ExpectedTitles.schinese)" -or
-        [Steamworks.SteamAPI]::Calls[-2] -ne 'shutdown'))) {
-        throw "Unexpected search trigger or arguments: $([Steamworks.SteamAPI]::Calls -join ', ')"
-    }
+    if ($calls.Count -and $calls[-1] -ne 'shutdown') { throw 'Steam was not shut down.' }
+    if ($calls.Contains('search') -or $calls.Contains('query')) { throw 'Submission must not query titles or search.' }
     if ($ExpectedError) {
         if ($failure -notlike $ExpectedError) { throw "Expected '$ExpectedError', got '$failure'." }
     } elseif ($failure) { throw $failure }
+    $expectedMessages = foreach ($language in $Submitted) {
+        "Submitted $language title and description for Workshop item 1234567890."
+    }
+    if (($messages -join "`n") -cne ($expectedMessages -join "`n")) {
+        throw "Unexpected submission report: $messages"
+    }
 }
 
 $titles = @{ english = 'Test mod'; schinese = '测试模组' }
-$online = [Steamworks.SteamUGC]::Titles
-$online['english'] = $titles.english
-$online['schinese'] = $titles.schinese
-Invoke-Updater $titles
-$expected = @('init','read:english','dispose','release','read:schinese','dispose','release') + @(foreach ($language in 'english', 'schinese') {
+Invoke-Updater $titles -Submitted 'english', 'schinese'
+$expected = @('init') + @(foreach ($language in 'english', 'schinese') {
     'start:2868840:1234567890'
     "language:$language"
     "title:${language}:$($titles[$language])"
@@ -167,25 +143,6 @@ if (([Steamworks.SteamAPI]::Calls -join "`n") -cne ($expected -join "`n")) {
     throw "Updater did not submit both localized titles and descriptions in order: $([Steamworks.SteamAPI]::Calls -join ', ')"
 }
 
-# One or both actual changes trigger exactly one check. Subsequent description edits do not.
-foreach ($language in 'english', 'schinese') {
-    $online[$language] = if ($language -eq 'english') { 'test mod' } else { '旧标题' }
-    Invoke-Updater $titles -ExpectSearch
-}
-$online['english'] = $online['schinese'] = 'old'
-Invoke-Updater $titles -ExpectSearch
-'Edited copy' | Set-Content -LiteralPath "$fixture/workshop/descriptions/english.bbcode"
-Invoke-Updater $titles
-
-$online['english'] = 'old'
-[Steamworks.SteamUGC]::IgnoreUpdates = $true
-Invoke-Updater $titles
-[Steamworks.SteamUGC]::IgnoreUpdates = $false
-[Steamworks.SteamUGC]::RejectQuery = $true
-Invoke-Updater $titles
-if (![Steamworks.SteamAPI]::Calls.Contains('submit:schinese')) { throw 'Failed queries blocked upload.' }
-[Steamworks.SteamUGC]::RejectQuery = $false
-
 foreach ($language in 'english', 'schinese') {
     foreach ($invalid in @($null, '', '  ', 123, "bad$([char]0)title")) {
         $invalidTitles = $titles.Clone()
@@ -196,21 +153,24 @@ foreach ($language in 'english', 'schinese') {
     }
 }
 
-$online['schinese'] = 'old'
+# Report English success even when the second language fails before or after submission.
 [Steamworks.SteamUGC]::RejectTitleLanguage = 'schinese'
-Invoke-Updater $titles 'Steam rejected the schinese title or description.'
-if ([Steamworks.SteamAPI]::Calls.Contains('submit:schinese') -or
-    [Steamworks.SteamAPI]::Calls[-1] -ne 'shutdown') {
-    throw 'Rejected title was submitted or Steam was not shut down.'
-}
-# English succeeded before the Chinese rejection. Search the actual titles and preserve the error.
-$online['english'] = 'old'
-Invoke-Updater $titles 'Steam rejected the schinese title or description.' -ExpectSearch -ExpectedTitles @{
-    english = $titles.english
-    schinese = 'old'
-}
+Invoke-Updater $titles 'Steam rejected the schinese title or description.' -Submitted english
+if ([Steamworks.SteamAPI]::Calls.Contains('submit:schinese')) { throw 'Rejected title was submitted.' }
 [Steamworks.SteamUGC]::RejectTitleLanguage = $null
-[Steamworks.SteamUGC]::StaleFirstRead = $true
-Invoke-Updater $titles -ExpectSearch
-if (![Steamworks.SteamAPI]::Calls.Contains('delay:1')) { throw 'Stale readback was not retried.' }
+[Steamworks.SteamUGC]::ChineseResult = 'k_EResultFail'
+Invoke-Updater $titles 'Workshop schinese submission failed (k_EResultFail).' -Submitted english
+[Steamworks.SteamUGC]::ChineseResult = 'k_EResultTimeout'
+Invoke-Updater $titles 'Workshop schinese submission unconfirmed*timeout*' -Submitted english
+if (([Steamworks.SteamAPI]::Calls -like 'submit:*') -join ',' -ne 'submit:english,submit:schinese') {
+    throw 'A timeout must not resubmit either language.'
+}
+[Steamworks.SteamUGC]::ChineseResult = 'k_EResultOK'
+[Steamworks.SteamUGC]::IoFailure = $true
+Invoke-Updater $titles 'Workshop schinese submission unconfirmed*I/O failure*' -Submitted english
+[Steamworks.SteamUGC]::IoFailure = $false
+[Steamworks.SteamUGC]::NeedsAgreement = $true
+Invoke-Updater $titles 'Accept the Workshop agreement*english*'
+if ([Steamworks.SteamAPI]::Calls.Contains('submit:schinese')) { throw 'Continued after an agreement error.' }
+
 Write-Output 'Workshop localized-page checks passed (no Steam calls).'

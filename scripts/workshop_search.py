@@ -1,8 +1,10 @@
-"""Check first-page search relevance after publishing a changed Workshop title."""
+"""Check first-page search rankings after Steam approves a Workshop title change."""
 
-import sys
+import argparse
+import json
 import time
 from http.client import HTTPException
+from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -15,6 +17,7 @@ SEARCHES = (
     ("schinese", "seedline", 1),
     ("schinese", "复盘", None),
 )
+LANGUAGES = ("english", "schinese")
 
 
 def search(language, term, item_id):
@@ -28,7 +31,7 @@ def search(language, term, item_id):
 
 
 def check(item_id, titles):
-    pending = dict.fromkeys(key for key in SEARCHES if titles[key[0]])
+    pending = dict.fromkeys(key for key in SEARCHES if key[0] in titles)
     for delay in (0, 15, 45, 90, 150):
         if not pending:
             break
@@ -54,9 +57,24 @@ def check(item_id, titles):
             goal = "#1" if target else "page 1"
             print(f"{warning}{language} / {term}: #{rank} (expected {goal})", flush=True)
     for (language, term, _), reason in pending.items():
-        print(f"WARNING: {language} / {term}: {reason}. Check Steam again after indexing.")
+        print(f"WARNING: {language} / {term}: {reason}.")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--language", choices=LANGUAGES, help="Check only this language (default: both).")
+    args = parser.parse_args(argv)
+    source = Path(__file__).resolve().parents[1] / "workshop"
+    item_id = (source / "mod_id.txt").read_text().strip()
+    titles = json.loads((source / "titles.json").read_text(encoding="utf-8"))
+    languages = (args.language,) if args.language else LANGUAGES
+    if not item_id.isdecimal() or int(item_id) == 0:
+        parser.error("Expected a Workshop item ID in workshop/mod_id.txt.")
+    for language in languages:
+        if not isinstance(titles.get(language), str) or not titles[language].strip():
+            parser.error(f"Expected a {language} title in workshop/titles.json.")
+    check(item_id, {language: titles[language] for language in languages})
 
 
 if __name__ == "__main__":
-    _, item_id, english, schinese = sys.argv
-    check(item_id, {"english": english, "schinese": schinese})
+    main()

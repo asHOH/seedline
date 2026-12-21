@@ -80,20 +80,13 @@ internal static class RunContent
         var body = notice.Body;
         var hideNotice = notice.HideNotice;
 
-        var toggle = new ComparisonButton
-        {
-            Name = "ToggleContent",
-            Flat = true,
-            FocusMode = Control.FocusModeEnum.All,
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand
-        };
+        var toggle = new ComparisonButton { Name = "ToggleContent", FocusMode = Control.FocusModeEnum.All };
+        toggle.StyleDisclosure();
         panel.AddChild(toggle);
         toggle.AddThemeFontOverride("font", body.GetThemeFont("normal_font"));
         toggle.AddThemeFontSizeOverride("font_size", body.GetThemeFontSize("normal_font_size"));
         var gold = panel.GetNode<MegaLabel>("Header").GetThemeColor("font_color");
         toggle.AddThemeColorOverride("font_color", gold);
-        foreach (var state in new[] { "focus", "hover", "pressed" })
-            toggle.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
 
         var list = (MegaRichTextLabel)body.Duplicate((int)Node.DuplicateFlags.Scripts);
         list.Name = "AdditionalContent";

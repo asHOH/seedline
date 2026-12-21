@@ -1,68 +1,103 @@
 # Run comparison fixtures
 
-Run from the repository root in PowerShell 7. The [UI checks](../Seedline.ComparisonUi/) exercise [run comparison](../../docs/history-comparison.md) on a private Windows desktop with disposable profiles.
+Use PowerShell 7 on Windows from the repository root. See [controls](../../docs/history-comparison.md), [matching rules](../../docs/comparison-rules.md) and [decision tests](../Seedline.Tests/DecisionComparisonTests.cs).
+
+## Automated checks
+
+Start with the smallest relevant [scenario](#scenario-index). Check related views once the change settles. Older recordings work where accepted. **Play again** stays hidden across builds.
 
 ```powershell
-# Validate recordings and build requirements without launching the game.
-./scripts/test-comparison-fixtures.ps1
-
 $game = '<game directory>'
-./scripts/check-comparison-ui.ps1 -GameDir $game
-./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario live-map -Language zhs -WithStandard -KeepOpen
+./scripts/test-comparison-fixtures.ps1  # Validate fixture selection without launching the game.
+./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario decisions-shop -Language eng,zhs -Parallel
 ```
 
-Choose a [scenario](#scenarios) covering the change. `-WithStandard` runs the default English check first. Check text or layout changes in English and Simplified Chinese (`zhs` covers both Chinese locales). Use `-Scenario localized -Language zhs` for general Chinese layout checks.
+Inspect full views at normal size in English and Simplified Chinese (`zhs` covers both Chinese locales). Try the changed interaction and a related state such as swapping runs. Fill gaps manually.
 
-Inspect the full view at normal size in current screenshots or the [manual window](#manual-inspection-window). Try the changed interaction. For shared behavior, check a related state too, such as run colors after swapping sides.
+Pass unquoted comma-separated lists to `-Scenario` and `-Language`. `-Parallel` runs two private desktops. Consecutive fight, event and unknown ordinals, `potion-checks` and `potion-effects` share one renderer per language unless using `-Isolated`, `-KeepOpen` or `-Reuse`.
 
-Automated checks print the directory under `.cache/comparison-ui-checks/` containing logs, `result.json` and any screenshots. Keep screenshots out of Git.
+- **English only** (`eng`, default) — `standard`, `solo-switch`, `observations`, `double-boss`, `millisecond-replay`, `boots-compass`, `natural-drift`, `counter-pair`.
+- **Chinese only** — `-Scenario localized -Language zhs`.
+
+Add `-WithStandard` to run the default English check first with its own fixtures.
+
+The launcher reports timings and keeps screenshots, logs and `result.json` under `.cache/comparison-ui-checks/`. Success requires the requested checks and language, intact captures and exit code zero. Test normal shutdown manually.
+
+Copy the command after `Rerun` to retry one failure, including any `-KeepOpen` checks. The launcher removes private builds after use and collects closed manual builds on this worktree’s next run.
+
+Add `-Reuse shop-review` from the first run, choosing a unique task name. Unchanged inputs and intact evidence allow same-day reuse in this worktree. Omit it for fresh renders. Performance, discovery, restart, `run-years` and manual cases always run fresh. Keep screenshots out of Git.
 
 ## Manual inspection window
 
-Use `-KeepOpen` to open the selected scenario after checks pass, or `-InspectionOnly` to skip automated checks. The window starts minimized and defaults to Simplified Chinese. Use `-Language eng` for English. Once ready, it replaces the previous inspection window across worktrees and leaves your regular game alone.
+Leave **one window open on the final build with at least three replayable pairs on distinct seeds**. Match the installed game version and commit. Use older manual recordings only for compatibility checks.
+
+The default library has six full pairs and five shorter pairs on v0.115.0/5b7e59a8.
 
 ```powershell
 $game = '<game directory>'
-# Choose one window.
-./scripts/check-comparison-ui.ps1 -GameDir $game -InspectionOnly
-./scripts/check-comparison-ui.ps1 -GameDir $game -InspectionOnly -Scenario solo-only
-./scripts/check-comparison-ui.ps1 -GameDir $game -InspectionOnly -FixtureDir tests/comparison-fixtures/live-boots/histories
+./scripts/check-comparison-ui.ps1 -GameDir $game -InspectionOnly -Scenario inspection -Language zhs
 ```
 
-- **Default** opens the [divergent A10 wins](../inspection-histories/branch/) with [Candy/Gem](candy-gem/histories/) available in the selectors.
-- **Focused** uses only the scenario’s prepared histories. `solo-only` has one run. `cross-profile` sets up three profiles and `discovery-sparse` keeps all 1,000 histories.
-- **Custom** reads the `.run` files directly in the supplied directory. Use `-InspectionOnly -FixtureDir` without `-Scenario` to skip build validation. If several pairs match, the launcher prefers the pair whose shorter run reached the highest floor.
+Keep `-Scenario inspection` with a custom `-FixtureDir` to check builds, replayability and the three-seed minimum. Select runs on the left and read the seed above the route.
 
-To verify startup without taking focus, run `./scripts/test-comparison-window.ps1 -GameDir $game`.
+- `BOOTSCOMPASS197` (A10, ends on 51 and 49) — compare Act 3 entry on 36 and 34.
+- `SEEDLINEIRONCLADFAST3` — Hopper escapes with Flash of Steel on 19 opposite recovery. Check Pael’s Wing sacrifices on 19 and 21. In the older run, compare entries 31 and 32 for Self-Forming Clay lost at Relic Trader.
+- `NATURALDRIFT201` — The winner rerolls with Driftwood starting on 19. The other run loses to the Queen on 49.
+- `DOCKS7` — Take or refuse Spoils Map on 11. Compare Act 2 layouts and Pillage recovered versus left behind on 19.
+- `DELIVERY3922` — One run has Courier restocks on 5. Both have them on 14.
+- `LEAFDRAW31` (A1, both 4) — transformations and an empty Potions tab.
+
+### Focused inspection
+
+`-KeepOpen` launches a fresh profile for the last scenario after the batch passes. Use screenshots for exact probe state. `standard` without overrides opens the default library. Full-map checks restore recorded builds. Large discovery scans can reopen with just their original pair. Simulated choices can persist.
+
+Use `-InspectionOnly -Scenario decisions-wing` to open a focused window without running checks. In Cards, compare Sacrifice on the right (23) with Skip on the left (19). Swap to check colors.
+
+The manual window starts minimized in the last specified language (`zhs` if omitted, even after an English probe). Once ready, it replaces the previous inspection window across worktrees. Open or reuse the final library after focused checks.
 
 ## Fixture sets
 
-The [fixture selector](../../scripts/comparison-fixtures.ps1) maps scenarios to files and build requirements. `-FixtureDir` replaces directory inputs. It leaves named files such as the `wide-hp` pair in place.
+`-FixtureDir` replaces [directory inputs](../../scripts/comparison-fixtures.ps1) with `.run` files directly inside one folder. Preserve required filenames, counts, seeds and floors.
 
-**Exact builds.** Replay, reset, run end, cross-profile, live partner comparisons and the default window require the recorded game version and commit. Use a matching installation or [generate new recordings](generation.md). Automated checks in this group expect two histories and may depend on specific filenames or floors.
-
-**Older builds.** History checks can display older recordings such as the [standard A7 pair](histories/). Cross-build replay stays hidden. Full act-map checks substitute the host build on disposable copies for layout only. Manual inspection keeps the recorded build.
+- **Ignored** — `ancient-cards`, `boots-branch`, `build-warning`, `observations`, `solo-only`, `solo-unmatched`, `wide-hp`.
+- `boots-compass` and `back-layout` keep the alternate file. `cross-profile` adds fixed histories.
+- `discovery-sparse` keeps four anchors and searches the override recursively for extra seeds.
 
 ## Scenarios
 
-Pass one name to `-Scenario`. For the HP chart, hover the heart beside Act 1 in `hp-trend`. In `reward-inspection`, hover the original and rerolled cards on floor 19.
+`cross-profile` and the v0.115.0 Replay, Live and Run end probes require two histories matching the host build. Other probes use the recorded builds in the index. `discovery-sparse` allows mixed builds. Only automated full-map layout probes [substitute the host build](../../scripts/new-comparison-run.ps1) on disposable copies. [Generate new recordings](generation.md) for missing coverage.
 
-| What to check | Scenarios |
-|---|---|
-| History and selectors | `standard`, `localized`, `history-picker-modes`, `solo-only`, `solo-switch`, `solo-unmatched`, `cross-profile` |
-| Timing and compatibility | `observations`, `millisecond-replay`, `run-years`, `long-duration`, `build-warning` |
-| Room layout and HP | `hp-trend`, `wide-hp`, `double-boss`, `defeat-floor`, `room-spacing`, `back-layout`, `portrait-retry` |
-| Routes and inventory | `boots-compass`, `boots-branch`, `natural-drift`, `entry-inventory`, `counter-pair`, `inventory-overflow` |
-| Act maps | `act-map`, `act-map-legacy`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
-| Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals`, `compass-ordinals` |
-| Rewards and cards | `reward-inspection`, `reward-ordinals`, `dish-ordinals`, `permanent-ordinals`, `transform-ordinals`, `ancient-cards`, `candy-gem` |
-| Potions | `potion-checks`, `potion-effects`, `potion-discard`, `potion-cards`, `potion-grants` |
-| Play again and prompts | `replay-entry`, `replay-profiles`, `extended-profiles` (12 slots), `blocked-replay`, `active-replay`, `reset-prompts`, `seeded-opt-out`, `vanilla-seed`, `content-notice` |
-| Live routes and rewards | `live-map`, `live-landmarks`, `live-map-act2`, `live-route-colors`, `live-shop`, `live-grant` |
-| Live partners | `live-partner-modes`, `live-partner-resume`, `live-no-match`, `live-unseeded` |
-| Run end | `run-end-victory`, `run-end-defeat`, `run-end-disabled`, `run-end-floor-one` |
-| Partner discovery | `discovery-small`, `discovery-early`, `discovery-late`, `discovery-none`, `discovery-sparse`, `discovery-dense`, `discovery-interrupt`, `discovery-same-start` |
-| History recovery | `discovery-backup`, `discovery-legacy`, `discovery-picker-fallback` |
-| Performance | `large-profile`, `sweep`, `timing-standard` (open, reopen, swap), `timing-entry` (floor 45) |
+- `decisions` — hover the card offer on 35 and 27 to highlight different acts. With the older run on the left, trace Potions floor 14 to Usage on 14, drop check on 19 and Stable Serum choice on 21. Swap and trace back.
+- `decisions-shop` — filter matching purchases with different stock on 4 and 15. Inspect Courier restocks on 37 and 36.
+- `wide-hp` — expand the upper elite on 31 and check pointer position and act alignment. Click its node twice to check missing entries and return to Final.
+- `decisions-branch` — preview Burning Pact on 11 and 19 without obscuring shared choices or highlights.
 
-To compare fresh and indexed inventory alignment, run `dotnet run --project tests/Seedline.Tests -c Release -- -method '*MeasureFreshFinalOnStandardPair' -showLiveOutput`.
+### Scenario index
+
+| Area | v0.115.0/5b7e59a8 sources | v0.114.0/a7b9a9c0 sources |
+|---|---|---|
+| History and selectors | `cross-profile` | `standard`, `localized`, `history-picker-modes`, `solo-only`, `solo-switch`, `solo-unmatched` |
+| Timing and compatibility | — | `observations`, `millisecond-replay`, `run-years`, `long-duration`, `build-warning` |
+| Room layout and HP | — | `hp-trend`, `wide-hp`, `double-boss`, `defeat-floor`, `room-spacing`, `back-layout`, `portrait-retry` |
+| Routes and inventory | `entry-inventory`, `entry-offset` | `boots-compass`, `boots-branch`, `natural-drift`, `counter-pair`, `inventory-overflow` |
+| Act maps | — | `act-map-legacy` and the Layout probes `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
+| Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals` | `compass-ordinals` |
+| Decisions | `decisions`, `decisions-branch`, `decisions-wing`, `decisions-shop`, `decisions-unclaimed` | `decisions-long`, `decisions-bridge` |
+| Rewards and cards | `reward-ordinals`, `dish-ordinals`, `permanent-ordinals`, `transform-ordinals`, `ancient-cards`, `candy-gem` | `reward-inspection` |
+| Potions | `potion-checks`, `potion-effects`, `potion-discard`, `potion-cards`, `potion-grants` | — |
+| Replay and prompts | `replay-entry`, `replay-profiles`, `extended-profiles` (12 slots), `blocked-replay`, `active-replay`, `reset-prompts` | `seeded-opt-out`, `vanilla-seed`, `content-notice` |
+| Live routes and rewards | `live-map`, `live-landmarks`, `live-map-act2`, `live-route-colors`, `live-shop`, `live-grant` | — |
+| Live partners | `live-partner-modes`, `live-partner-resume` | `live-no-match`, `live-unseeded` |
+| Run end | `run-end-victory`, `run-end-defeat`, `run-end-disabled`, `run-end-floor-one` | — |
+| Partner discovery | — | `discovery-small`, `discovery-early`, `discovery-late`, `discovery-none`, `discovery-sparse` (Mixed), `discovery-dense`, `discovery-interrupt`, `discovery-same-start` |
+| History recovery | — | `discovery-backup`, `discovery-legacy`, `discovery-picker-fallback` |
+| Performance | `timing-entry` (decision routes, floor 45) | `large-profile`, `sweep`, `timing-standard` (open, reopen, swap) |
+
+### Inventory benchmark
+
+[MeasureFreshFinalOnStandardPair](../Seedline.Tests/RunComparisonInventoryTests.cs) compares fresh and indexed Final alignment on the [v0.114.0 standard pair](histories/). It does not read the manual library or accept `-FixtureDir`.
+
+```powershell
+$env:STS2_GAME_DIR = '<game directory>'
+dotnet run --project tests/Seedline.Tests -c Release -- -method '*MeasureFreshFinalOnStandardPair' -showLiveOutput
+```

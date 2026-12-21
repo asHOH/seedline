@@ -4,7 +4,9 @@ param(
     [string]$DataDir = "$env:LOCALAPPDATA/SpireAdvisor",
     [string]$Seed, [ValidateRange(0,10)][int]$Ascension = 10, [string]$FromHistory,
     [ValidateRange(0,1000000)][int]$Start, [ValidateRange(0,100000)][int]$Count,
-    [string]$Neow = '', [string]$FirstPotion = '',
+    [string]$Neow = '', [string]$FirstPotion = '', [string]$FirstRelic = '',
+    [ValidateSet('OVERGROWTH','UNDERDOCKS')][string]$Act1 = '', [string]$FirstEvent = '',
+    [string]$Act2Relic = '', [string[]]$Act2Fights = @(),
     [string[]]$Pick = @(), [string[]]$Expect = @(), [ValidateRange(0,100)][int]$StopFloor,
     [string]$Selection = '', [ValidateSet('partner','control','target')][string]$Purpose
 )
@@ -23,14 +25,17 @@ if ($FromHistory) {
     $reference = @{ path=(Resolve-Path -LiteralPath $FromHistory).Path; sha256=(Get-FileHash -LiteralPath $FromHistory).Hash }
 }
 if (!$Seed) { throw 'Specify -Seed or -FromHistory.' }
+$filtered = $Neow -or $FirstPotion -or $FirstRelic -or $Act1 -or $FirstEvent -or $Act2Relic -or $Act2Fights
 if ($Count) {
-    if (!$Neow -and !$FirstPotion) { throw 'Specify a search filter (-Neow or -FirstPotion).' }
+    if (!$filtered) { throw 'Specify at least one seed search filter.' }
     if ($Pick -or $Expect -or $StopFloor) { throw 'Search does not play runs.' }
-} elseif ($Neow -or $FirstPotion -or $Start) { throw 'Specify -Count for seed searches.' }
+} elseif ($filtered -or $Start) { throw 'Specify -Count for seed searches.' }
 foreach ($step in $Pick + $Expect) {
-    if ($step -cnotmatch '^[1-9]\d*/(map/\d+,\d+|(room|event|potion)/[\w.]+)$') { throw "Invalid step $step" }
+    if ($step -cmatch '^any/event/[\w.]+$') { continue }
+    if ($step -cnotmatch '^[1-9]\d*/(map/\d+,\d+|(room|event|potion)/[\w.]+|alternative/(REROLL|SACRIFICE)|reward/LEAVE_HOPPER)$') { throw "Invalid step $step" }
 }
 if ($Pick -match '/room/') { throw 'Use -Expect for rooms.' }
+if ($Expect -match '^any/') { throw 'Use a numbered floor for -Expect.' }
 if (($StopFloor -or ($FromHistory -and $Purpose -eq 'target')) -and !($Pick + $Expect)) { throw 'Specify -Pick or -Expect.' }
 
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -58,6 +63,7 @@ try {
         purpose=$Purpose.ToLowerInvariant()
         seed=$Seed; ascension=$Ascension; acts=$acts; picks=$Pick; expect=$Expect; stopFloor=$StopFloor
         start=$Start; count=$Count; neow=$Neow; firstPotion=$FirstPotion; selection=$Selection
+        act1=$Act1.ToUpperInvariant(); firstEvent=$FirstEvent; act2Relic=$Act2Relic; act2Fights=$Act2Fights; firstRelic=$FirstRelic
         seedlineSha256=(Get-FileHash -LiteralPath "$mods/Seedline/Seedline.dll").Hash
         advisorSha256=(Get-FileHash -LiteralPath "$mods/SpireAdvisor/SpireAdvisor.dll").Hash
     }
@@ -81,10 +87,12 @@ try {
         $deadline = [DateTime]::UtcNow.AddMinutes(2)
         while ($true) {
             if ($server.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw "Advisor startup failed. See $root/server.log" }
-            if ((Test-Path -LiteralPath "$root/server.log") -and
-                (Get-Content -LiteralPath "$root/server.log" -Raw) -match 'READY listening on tcp://127\.0\.0\.1:(\d+)') {
-                $port = [int]$Matches[1]
-                break
+            if (Test-Path -LiteralPath "$root/server.log") {
+                $ready = [regex]::Match([string](Get-Content -LiteralPath "$root/server.log" -Raw), 'READY listening on tcp://127\.0\.0\.1:(\d+)')
+                if ($ready.Success) {
+                    $port = [int]$ready.Groups[1].Value
+                    break
+                }
             }
             Start-Sleep -Milliseconds 250
         }

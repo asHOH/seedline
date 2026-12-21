@@ -31,20 +31,18 @@ Before vanilla reveals cells, write changed observations through the game's save
 
 ### Run history and diagnostics
 
-- Mark Seedline histories with optional `seedline: true` based on captured checkpoint state. See [recording](history-recording.md) and [comparison](history-comparison.md).
-- Retain up to 16 MiB of recent reward, shuffle, selection and enemy-intent decisions after rotation. **Settings → Seedline → Export diagnostics** includes the retained trace with logs and saves.
+Mark Seedline histories with `seedline: true` based on captured checkpoint state. See [recording](history-recording.md), [comparison rules](comparison-rules.md) and [offline analysis](../tools/Seedline.Diagnostics/README.md).
 
-The active `logs/seedline/decisions.jsonl` stays readable and is flushed after each record. Before a new record would take it over 128 KiB, seal the previous block as one segment under `user://seedline-trace`. Keep a large record together up to the 8 MiB active-file limit. Each segment starts as plain JSONL. A temporary gzip copy replaces it atomically only if smaller. Ignore incomplete temporary files. Retain the newest whole segments up to 8 MiB stored or 48 MiB expanded, whichever comes first. The first rotation also imports the legacy `decisions.previous.jsonl`.
+Flush `logs/seedline/decisions.jsonl` after each record. Before a record would push the file past 128 KiB, seal the existing block under `user://seedline-trace`. Keep single records intact up to 8 MiB. The first rotation also imports legacy `decisions.previous.jsonl`.
 
-Full diagnostic ZIPs expand the segments in order before the live tail in `logs/seedline/decisions.jsonl`. An unconverted legacy previous file stays separate. Comparison exports read the same records, filter by run and sanitize the resulting lines. Check the game log for full-export read warnings and `comparison.json` under `unreadable_files` for comparison warnings. The game's separate feedback upload path reads only plain files under `logs/`.
+Replace a plain segment atomically with its gzip copy only if smaller. Ignore incomplete temporary files. Keep the newest whole segments within both limits (8 MiB stored, 48 MiB expanded). The game's feedback uploader reads only plain files under `logs/`.
 
-The `potion-drop` decision explains whether combat offered a potion. It records the encounter when available, room type, zero-based check ordinal, roll, base chance, applied bonus, result and next base chance. Forced drops have no ordinal or roll and preserve the base chance. The separate `potion-generation` decision identifies the potion.
+**Full diagnostics** include logs and saves. The ZIP prepends expanded segments in order to the live `logs/seedline/decisions.jsonl` and keeps any unconverted legacy file separate. Read warnings go to the game log.
 
-When combat bypasses standard rewards, `potion-drop-bypassed` records the encounter and reason. Last-act bosses, tutorial rewards, replaced rewards, empty room rewards and direct progression without rewards skip the standard check. A replacement can still grant a potion. No miss or ordinal is added to history. A missing record alone proves nothing.
+**Comparison diagnostics** include the displayed histories with game account anonymization (`left.run`, `right.run`), the viewport (`screenshot.png`) and two data files.
 
-The comparison ZIP has five entries. `left.run` and `right.run` are serialized from the displayed histories with game account anonymization. `comparison.json` includes run IDs, start times, one-based selected and pinned floors by side (null when absent), trace counts, floors with records and read errors. `screenshot.png` captures the comparison viewport. `decisions.jsonl` includes only retained records matching a selected run ID, including `run-start` when only the payload has the ID. No seed-based fallback is used. Coverage is never assumed complete. A floor with records may still lack individual decisions.
-
-For selected and pinned floor record counts, zero means no trace records for that floor were found. Null means no floor was selected or pinned, or the run has no recorded ID.
+- `decisions.jsonl` contains sanitized retained records matching either run ID, including `run-start` with a payload-only ID. Never match by seed or assume complete coverage.
+- `comparison.json` reports `malformed_lines` and `unreadable_files`. Each side includes run ID, start time, record counts, floors with records and selected and pinned floors (one-based or null). A floor count of zero means no records found. Null means the floor or run ID is absent.
 
 ### Auditing random decisions
 
@@ -54,12 +52,14 @@ Follow an advancing check through both outcomes. For a forced or blocked check, 
 
 For new counter-based decisions, use `address` for the canonical sequence key and numeric `before` and `after` for the zero-based positions. Name the source or triggering action, outcome and reason when the kind alone is ambiguous. Include the roll, effective threshold and eligible choices where relevant. A branch that makes no check uses null roll and no consumed ordinal. A preview may advance a copy, so mark it explicitly and record the live commit separately. Never treat a missing record as a rejection. Legacy fields retain their own meanings (for example, `unknown-room.before` holds odds).
 
-Trace numbers are decimal strings. Parse them numerically when comparing with history numbers. Forced `potion-drop` records have null positions.
+Trace numbers are decimal strings. Compare them numerically with history values.
 
 Pair a log with a [compact history observation](history-recording.md#choosing-persistent-evidence) only when it meets the persistence criteria. Exercise a success, a rejected or bypassed path and checkpoint replay where applicable. Verify unchanged RNG positions against the pre-existing gameplay contract.
 
 | Decision | Evidence |
 |---|---|
+| Combat potion checks | `potion-drop` records encounter when known, room type, check ordinal, roll, base chance, bonus, result and next base chance. Forced drops preserve base chance and have null ordinal, positions and roll. `potion-generation` identifies the potion. |
+| Bypassed potion checks | `potion-drop-bypassed` records encounter and reason (last-act boss, tutorial, replaced or empty rewards, or direct progression without rewards). No miss or ordinal enters history. Replacement rewards can still grant potions. |
 | Unknown map point | `unknown-room` records allowed rooms, stored odds before and after, act-local ordinal, roll and outcome. Forced events preserve odds and consume no roll. |
 | Event selection | Ordinary `event-choice` attempts share one act-local ordinal. A failed condition spends an attempt without taking an ID. A rejected candidate advances the ID position. Fallback and Lantern Key identify their source. |
 | Two-Tailed Rat | `rat-summon-check` records the roll and chance when eligible. Both are null when blocked. |
@@ -75,13 +75,15 @@ Pair a log with a [compact history observation](history-recording.md#choosing-pe
 
 ## Mod integration
 
+See [mod integration checks](development.md#mod-integration-checks) for isolated tests in both load orders.
+
 - Allow altered relic/card pool sizes.
 - Bypass multiplayer, Blitz, Daily, unsupported [custom-run modifiers](../design/DESIGN.md#custom-run-modifiers), and opted-out seeded runs (`seedline_inactive: true` on a vanilla save; an absent Seedline checkpoint alone does not opt out).
 - Preserve save-only modifier payloads until their owning mod consumes them before run setup. Require strict loading on Seedline envelopes, and reject unsupported modifiers added mid-run at capture.
 
 ### RitsuLib
 
-Support current-schema run/player `RunSavedData` slots only (no model-attached data, slot migrations, custom piles, or third-party mod compatibility). RitsuLib does not alter Seedline's RNG or state format.
+[RitsuBridge](../src/Seedline/RitsuBridge.cs) was verified on 0.6.23 in both load orders (allowlisted without warning: 0.6.14–0.6.16, 0.6.23). Support current-schema run/player `RunSavedData` slots only (no model-attached data, slot migrations, custom piles, or third-party mod compatibility). RitsuLib does not alter Seedline's RNG or state format.
 
 - Warn once per session on untested RitsuLib versions while keeping activation and checkpoint validation enabled.
 - Envelope presence must match activation (including empty envelopes); validate live slot values before setup since retained JSON can hide failed imports.
@@ -96,8 +98,6 @@ Support current-schema run/player `RunSavedData` slots only (no model-attached d
 - Ignore the pool snapshot and compare only the presence of balance adjustments. Preserve both payloads in the original save and history. Play again restores the switch without copying changes from the previous deck or modifying the user's settings.
 - Use the mod's native history reader for the final deck. Its snapshot omits skipped and removed cards, so capture individual definitions in comparison records and bind them only while reconstructing that card.
 
-Build `tests/Seedline.Checks` in Release, then run `./scripts/check-game.ps1 -GameDir $game -AutoAnthonyDir $anthony` with the packaged mod directory. Repeat with `-AutoAnthonyFirst`.
-
 ### Rewind
 
 [RewindBridge](../src/Seedline/Compatibility/RewindBridge.cs) installs only when Seedline is active and Rewind 0.26.21 has loaded. Keep version-specific reflection and patch registration here. No extra DLL, save fields or packet changes are required.
@@ -106,14 +106,6 @@ Build `tests/Seedline.Checks` in Release, then run `./scripts/check-game.ps1 -Ga
 - Rewind writes a room directly over the primary save before reconstructing the run. Check the bound run ID or opt-out marker during room and redo deserialization, before that write. Recheck the loading flag and replay behavior before supporting another Rewind build.
 - On F9, Rewind’s indented JSON differs from Seedline’s compact snapshot, so cleanup skips [pending Crystal Sphere clues](#retry-observations). Rewind resumes from the checkpoint it deserialized before cleanup.
 - Leave Fair Mode and undo accounting to Rewind. Follow the existing [reload rule](history-recording.md) when the game resumes a checkpoint.
-
-Build `tests/Seedline.Checks` in Release first. Run the [isolated checks](../tests/Seedline.Checks/RewindChecks.cs) with local mod directories containing the corresponding manifests. Repeat with `-RewindFirst` and optionally `-RitsuLibDir` and `-RitsuFirst`.
-
-```powershell
-./scripts/check-game.ps1 -GameDir $game -RewindDir $rewind -DependencyDirs $modConfig
-```
-
-The checks invoke the mod's handlers in-engine. They do not simulate keyboard input or write Rewind's lifetime counters.
 
 ### Modded characters
 

@@ -183,6 +183,21 @@ public class RewardCorrespondenceTests
     }
 
     [Fact]
+    public void ReloadedReturnDoesNotInvalidateTheOriginalDrawOrHideLanternKey()
+    {
+        const string key = """["permanent card identity","IRONCLAD_CARD_POOL",0]""";
+        var original = Offer(key, 0, Card(key));
+        original["kind"] = "grant";
+        var restored = Offer("after reload", 3, Card(key));
+        restored["source"] = "SpecialCardReward.OnSelect";
+        var links = new RewardCorrespondence(Records(original, restored), Records(original.DeepClone().AsObject()));
+        Assert.NotNull(links.Item(original["items"]![0]!.AsObject()));
+        Assert.Null(links.Item(restored["items"]![0]!.AsObject()));
+        restored["items"]![0]!["value"]!["id"] = "CARD.LANTERN_KEY";
+        Assert.False(RunComparisonOffer.IsReturnedCard(restored));
+    }
+
+    [Fact]
     public void ReturnsAreExcludedBeforeTestingUniquenessOnEitherSide()
     {
         var a = Offer(Triple, 1, Card(Entry));

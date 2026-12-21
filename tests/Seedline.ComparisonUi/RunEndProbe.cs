@@ -79,6 +79,18 @@ public static partial class Probe
                 return;
             }
             await Screenshot(scenario + "-comparison");
+            if (scenario == "run-end-victory")
+            {
+                var discovered = SaveManager.Instance.Progress.DiscoveredCards.ToHashSet();
+                var unseen = Descendants(screen).OfType<ComparisonCardRow>().First(c =>
+                    c.Name.ToString().StartsWith("Card1_") && !discovered.Contains(c.CardId));
+                ((ScrollContainer)screen.FindChild("ComparisonScroll", true, false)!).EnsureControlVisible(unseen);
+                await Delay(.5);
+                await Hover(unseen, "run-end-partner-card");
+                CheckInventoryTip(unseen);
+                Check(discovered.SetEquals(SaveManager.Instance.Progress.DiscoveredCards),
+                    $"previewing {unseen.CardId} in the other run leaves the active profile's discoveries unchanged");
+            }
             var oldBack = Descendants(screen).OfType<ComparisonCardRow>().First().GetChild<TextureRect>(0).Texture;
             var close = screen.GetNode<NBackButton>("CloseComparison");
             Click(close.GetGlobalRect().GetCenter());
@@ -105,8 +117,6 @@ public static partial class Probe
                     "reopened comparison draws card faces with live textures and frame materials");
             }
         }
-        Write("passed");
-        Tree.Quit();
     }
 
     private static async Task CheckFloorOneHistory(RunHistory source, bool manual)
@@ -166,8 +176,6 @@ public static partial class Probe
             Check(LiveMapComparison.ActivePartner?.HistoryId.File.Name is "1797361345.run" or "1797362837.run",
                 "only eligible histories can be selected as live partners");
         }
-        Write("passed");
-        Tree.Quit();
     }
 
     private static async Task CheckFloorOneHistoryPickers(NRunHistory history, NConfirmButton inspect, RunHistory source)

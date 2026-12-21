@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { compare, validate } from './fixture.mjs'
+import { compare, coverage, validate } from './fixture.mjs'
 
 function load(file) {
   const path = new URL('../../tests/' + file + '.run', import.meta.url)
@@ -74,6 +74,68 @@ test('receiving a potion does not prove it was used', () => {
   }
   assert.equal(check('1797443289').purpose, 'target')
   assert.throws(() => check('1797443201'), /Not recorded/)
+})
+
+test('an event chosen on any floor must still match the recorded floor and option', () => {
+  const choice = 'event/ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF.title'
+  const plan = { ...request(chef), picks: ['any/' + choice] }
+  const log = floor => ({ ...result, choices: [{ selected: floor + '/' + choice }] })
+  validate(chef, plan, log(4))
+  assert.throws(() => validate(chef, plan, log(5)), /Not recorded/)
+  assert.throws(() => validate(buyer, plan, log(4)), /Not recorded/)
+  assert.throws(() => validate(chef, { ...plan, picks: ['5/' + choice] }, log(4)), /Unmatched/)
+})
+
+test('inspection pairs expose actual rerolls, sacrifices, map choices and individual shop restocks', () => {
+  const audit = id => coverage(load('inspection-histories/coverage/' + id)[0])
+  assert.equal(audit(1797861144).ending, 'defeat')
+  const drift = audit(1797861409)
+  assert.equal(drift.ending, 'win')
+  assert.equal(drift.rerolls[0], 19)
+  assert.deepEqual(audit(1797861591).sacrifices.slice(0, 2), [19, 21])
+  assert.deepEqual(audit(1797861429).spoilsMap, [11])
+  assert.deepEqual(audit(1797861603).spoilsMap, [])
+  assert.deepEqual(audit(1797861911).restocks, [5, 14, 14])
+  assert.deepEqual(audit(1797862015).restocks, [14])
+})
+
+test('a reroll needs a linked replacement on the same floor and a sacrifice needs a final choice', () => {
+  const [h] = load('comparison-fixtures/natural-drift/histories/1796629169')
+  const offers = h.seedline_comparison.offers
+  const index = offers.findIndex(o => o.state === 'rerolled')
+  const replacement = offers.find(o => o.parent?.offer === index)
+  const check = id => validate(h, { ...request(h), expect: ['19/alternative/' + id] }, result)
+  check('REROLL')
+  replacement.at[1]++
+  assert.throws(() => check('REROLL'), /Not recorded/)
+  replacement.at[1]--
+  replacement.parent.item = 0
+  assert.throws(() => check('REROLL'), /Not recorded/)
+  replacement.alternatives = ['Skip', 'SACRIFICE']
+  assert.throws(() => check('SACRIFICE'), /Not recorded/)
+  replacement.actions = [{ alternative: 'SACRIFICE', result: 'success', items: [] }]
+  check('SACRIFICE')
+  replacement.actions.push({ result: 'success', items: [0] })
+  assert.throws(() => check('SACRIFICE'), /Not recorded/)
+})
+
+test('Hopper escape, recovery and an unresolved return cannot stand in for an unclaimed reward', () => {
+  const [taken] = load('comparison-fixtures/counter-pair/histories/1796623212')
+  const [left] = load('comparison-fixtures/counter-pair/histories/1796623228')
+  const check = h => validate(h, { ...request(h), expect: ['19/reward/LEAVE_HOPPER'] }, result)
+  check(left)
+  assert.equal(coverage(taken).hopper.outcome, 'recovered')
+  assert.throws(() => check(taken), /Not recorded/)
+  const offers = left.seedline_comparison.offers
+  const i = offers.findIndex(o => o.source === 'POWER.SWIPE_POWER')
+  offers[i].source = 'SpecialCardReward.OnSelect'
+  check(left)
+  offers[i].state = 'unresolved'
+  assert.throws(() => check(left), /Not recorded/)
+  offers.splice(i, 1)
+  left.map_point_history.flat()[18].player_stats[0].stolen_loot = 1
+  assert.equal(coverage(left).hopper.outcome, 'escaped')
+  assert.throws(() => check(left), /Not recorded/)
 })
 
 const tool = join('tools', 'Seedline.RunGeneration', 'fixture.mjs')

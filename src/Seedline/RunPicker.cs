@@ -73,7 +73,7 @@ internal sealed partial class RunPicker : ComparisonButton
         foreach (var (id, option) in retained)
         {
             option.Row.Disabled = id == opposite;
-            option.Row.Modulate = option.Row.Disabled ? new Color(1, 1, 1, .48f) : Colors.White;
+            option.Row.Modulate = option.Row.Disabled ? RunComparisonScreen.Unavailable : Colors.White;
             option.Dot.Texture = id == Selected ? GetThemeIcon("radio_checked", "PopupMenu") : null;
         }
     }
@@ -96,7 +96,7 @@ internal sealed partial class RunPicker : ComparisonButton
         var highlight = new StyleBoxFlat { BgColor = new Color(accent, .16f) };
         foreach (var state in new[] { "normal", "disabled" }) option.AddThemeStyleboxOverride(state, empty);
         foreach (var state in new[] { "hover", "pressed", "focus" }) option.AddThemeStyleboxOverride(state, highlight);
-        if (disabled) option.Modulate = new Color(1, 1, 1, .48f);
+        if (disabled) option.Modulate = RunComparisonScreen.Unavailable;
         option.Pressed += () => { Menu.Hide(); if (Selected != index) Choose(index); };
 
         var content = new HBoxContainer();
