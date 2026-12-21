@@ -1727,6 +1727,18 @@ public static partial class Probe
                         Move(new(20, 20)); await Delay(.3);
                     }
                     await Screenshot("entry-lost-relic");
+                    var seenRelics = SaveManager.Instance.Progress.DiscoveredRelics.ToHashSet();
+                    var seenCards = SaveManager.Instance.Progress.DiscoveredCards.ToHashSet();
+                    var lostClay = (ComparisonRelicSlot)Named("Relic0_SELF_FORMING_CLAY");
+                    await Hover(lostClay, "entry-relic-hover");
+                    CheckInventoryTip(lostClay);
+                    var upgraded = Descendants(Named("CardSlots1")).OfType<ComparisonCardRow>().First(c => c.Upgrade > 0);
+                    await Hover(upgraded, "entry-card-hover");
+                    CheckInventoryTip(upgraded);
+                    Move(new(20, 20)); await Delay(.2);
+                    Check(!InventoryTips().Any() && seenRelics.SetEquals(SaveManager.Instance.Progress.DiscoveredRelics) &&
+                        seenCards.SetEquals(SaveManager.Instance.Progress.DiscoveredCards),
+                        "leaving the entry inventory clears previews without discovering items");
                     // Both decks fit at the trade. Scroll the larger inventory at the final boss.
                     await SelectFloor("SharedMap_2_15");
                     Move(new(20, 20)); await Delay(.3);
@@ -2098,12 +2110,12 @@ public static partial class Probe
             CheckRoomDetails((recorded[0], 0, 0, 15), (recorded[1], 1, 0, 15));
             Move(new(20, 20));
             var scroll = all.OfType<ScrollContainer>().Single(c => c.Name == "ComparisonScroll");
-            var relic = all.OfType<NClickableControl>().Single(c => c.Name == "Relic0_BOOK_OF_FIVE_RINGS");
+            var relic = all.OfType<ComparisonRelicSlot>().Single(c => c.Name == "Relic0_BOOK_OF_FIVE_RINGS");
             scroll.EnsureControlVisible(relic); await Delay(.5);
             await Hover(relic, "relic-hover");
             Check(PointerViewport.GuiGetHoveredControl() == relic && relic.MouseDefaultCursorShape == Control.CursorShape.Help,
                 "inventory relic uses the native inspect cursor");
-            Check(!Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(), "inventory relic hover shows no tooltip");
+            CheckInventoryTip(relic);
             CheckRoundedHighlight(relic);
             CheckRunOutlines(all, "Map0_0_9", "Map1_0_6", "Book of Five Rings");
             Check(relic.GetChild<TextureRect>(0).Size == new Vector2(60, 60), "relic uses a 60 px icon inside its slot");
@@ -2111,7 +2123,7 @@ public static partial class Probe
             foreach (var down in new[] { true, false })
                 PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
             await Delay(.5);
-            Check(NGame.Instance.GetInspectRelicScreen().IsVisibleInTree(), "relic click opens native inspector");
+            Check(NGame.Instance!.GetInspectRelicScreen().IsVisibleInTree() && !InventoryTips().Any(), "the relic inspector replaces the preview");
             var relicInspector = NGame.Instance.GetInspectRelicScreen();
             var relicOrder = all.OfType<ComparisonRelicSlot>().Where(r => r.Name.ToString().StartsWith("Relic0_")).ToArray();
             var relicList = Traverse.Create(relicInspector).Field("_relics").GetValue<IReadOnlyList<RelicModel>>();
@@ -2124,14 +2136,14 @@ public static partial class Probe
             await Hover(card, "card-hover");
             Check(PointerViewport.GuiGetHoveredControl() == card && card.MouseDefaultCursorShape == Control.CursorShape.Help,
                 "deck card uses the native inspect cursor");
-            Check(!Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(), "deck card hover shows no tooltip");
+            CheckInventoryTip(card);
             CheckRoundedHighlight(card);
             CheckRunOutlines(all, "Map0_1_11", "Map0_1_7", "Unrelenting on two shared nodes");
             Check(card.GetChild<TextureRect>(0).Size == new Vector2(32, 32) &&
                 all.OfType<ComparisonCardRow>().SelectMany(c => c.GetChild(0).GetChildren().OfType<TextureRect>()).All(t => t.Size == new Vector2(24, 24)),
                 "card and enchantment icons fit their row");
             Click(card.GetGlobalRect().GetCenter()); await Delay(.5);
-            Check(NGame.Instance.GetInspectCardScreen().IsVisibleInTree(), "card click opens native inspector");
+            Check(NGame.Instance.GetInspectCardScreen().IsVisibleInTree() && !InventoryTips().Any(), "the card inspector replaces the preview");
             var cardInspector = NGame.Instance.GetInspectCardScreen();
             var cardOrder = all.OfType<ComparisonCardRow>().Where(c => c.Name.ToString().StartsWith("Card0_")).ToArray();
             int inspectedIndex = Array.IndexOf(cardOrder, card);
@@ -2358,6 +2370,35 @@ public static partial class Probe
                 node.GetNode<TextureRect>("%Icon").Scale.X > 1, $"{item} highlights {name} in its acquiring run's color");
         }
     }
+    private static IEnumerable<NHoverTipSet> InventoryTips() =>
+        Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Where(t => t.IsVisibleInTree() &&
+            !t.IsQueuedForDeletion() && t.Get(NHoverTipSet.PropertyName._owner).AsGodotObject() is ComparisonInventorySlot);
+
+    private static void CheckInventoryTip(ComparisonInventorySlot slot)
+    {
+        var tip = InventoryTips().Single();
+        Check(tip.Get(NHoverTipSet.PropertyName._owner).AsGodotObject() == slot, $"the hovered {slot.Name} owns the preview");
+        Control preview;
+        if (slot is ComparisonCardRow card)
+        {
+            var face = Descendants(tip).OfType<NCard>().Single();
+            preview = face.GetParent<Control>();
+            Check(face.IsVisibleInTree() && face.Model!.Id == card.CardId && face.Model.CurrentUpgradeLevel == card.Upgrade,
+                "the card preview shows the displayed card and its recorded upgrade level");
+        }
+        else
+        {
+            preview = tip.GetNode("textHoverTipContainer").GetChild<Control>(0);
+            Check(preview.GetNode<Label>("%Title").Text == slot.AccessibilityName &&
+                preview.GetNode<TextureRect>("%Icon").Texture == slot.GetChild<TextureRect>(0).Texture &&
+                preview.GetNode<RichTextLabel>("%Description").GetParsedText().Length > 0,
+                "the relic preview shows its name, icon and description");
+        }
+        Check(preview.IsVisibleInTree() && slot.GetViewportRect().Encloses(preview.GetGlobalRect()) &&
+            !preview.GetGlobalRect().Intersects(slot.GetGlobalRect()),
+            $"the preview stays on screen and clear of {slot.Name}");
+    }
+
     private static void CheckRoundedHighlight(Control item)
     {
         var style = (StyleBoxFlat)((PanelContainer)item.GetParent()).GetThemeStylebox("panel");

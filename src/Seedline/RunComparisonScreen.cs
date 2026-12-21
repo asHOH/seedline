@@ -6,6 +6,7 @@ using Godot;
 using MegaCrit.Sts2.Core.Localization.Fonts;
 using static Seedline.NoticeText;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -43,7 +44,7 @@ internal sealed partial class RunComparisonScreen
         private RunComparisonInventory? inventory;
         internal RunComparisonInventory Inventory => inventory ??= new(Json, HistoryId.File.Name);
         private Player? inventoryOwner;
-        internal Player InventoryOwner => inventoryOwner ??= CreateOwner(history.Players[0].Character, history.Players[0].Id);
+        internal Player InventoryOwner => inventoryOwner ??= CreatePreviewOwner(history.Players[0].Character);
         private RoomRun? room;
         internal RoomRun Room => room ??= RoomRun.FromHistory(history, Records);
         internal RunComparisonPair.Side ComparisonSide() => RunComparisonPair.Side.History(Json, Records);
@@ -1075,7 +1076,12 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    internal static Player CreateOwner(ModelId character, ulong playerId) =>
+    // NCard discovers cards owned by the local player, even on the run-end screen.
+    // Display models need a character for their text, but must never count as local.
+    internal static Player CreatePreviewOwner(ModelId character) =>
+        CreateOwner(character, LocalContext.NetId == 0 ? 1UL : 0UL);
+
+    private static Player CreateOwner(ModelId character, ulong playerId) =>
         Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(character), UnlockState.all, playerId);
 
     private Action<int> RelicSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.Copy[] saved)
@@ -1118,7 +1124,11 @@ internal sealed partial class RunComparisonScreen
             if (acquired == 0 && startingRelics.Any(r => r.Id == model.Id)) acquired = 1;
             var item = new ItemNode(side, model.Id.ToString(), frame, saved[index].Lost is int loss ? [acquired, loss] : [acquired], ancientAct);
             items.Add(item);
-            holder.FocusedItem = () => HighlightItem(item);
+            holder.FocusedItem = () =>
+            {
+                HighlightItem(item);
+                ShowTextTip(holder, frame.GetGlobalRect().Grow(4), [RelicTip(run.Relic(copy, occurrenceIndices[index]))]);
+            };
             holder.UnfocusedItem = ResetHighlights;
             holder.Activated = () =>
             {
@@ -1167,7 +1177,11 @@ internal sealed partial class RunComparisonScreen
             var tracedFloors = floors.Concat(group.Select(c => c.Lost).OfType<int>()).Distinct().ToArray();
             var item = new ItemNode(side, display.Model.Id.ToString(), frame, tracedFloors, UpgradeFloors: histories.SelectMany(h => h.UpgradeFloors).Distinct().ToArray());
             items.Add(item);
-            entry.FocusedItem = () => HighlightItem(item);
+            entry.FocusedItem = () =>
+            {
+                HighlightItem(item);
+                ShowCardTip(entry, frame.GetGlobalRect().Grow(4), run.Card(group[0]));
+            };
             entry.UnfocusedItem = ResetHighlights;
             entry.Activated = () =>
             {

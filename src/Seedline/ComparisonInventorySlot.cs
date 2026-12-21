@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.Fonts;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
+using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Relics;
 using MegaCrit.Sts2.Core.Saves;
 
@@ -38,9 +39,18 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
         Ready += ConnectSignals;
     }
     protected override void OnFocus() { Animate(true); FocusedItem?.Invoke(); }
-    protected override void OnUnfocus() { Animate(false); UnfocusedItem?.Invoke(); }
+    protected override void OnUnfocus()
+    {
+        NHoverTipSet.Remove(this);
+        Animate(false);
+        UnfocusedItem?.Invoke();
+    }
     protected override void OnPress() => SfxCmd.Play("event:/sfx/ui/clicks/ui_click");
-    protected override void OnRelease() => Activated?.Invoke();
+    protected override void OnRelease()
+    {
+        NHoverTipSet.Remove(this);
+        Activated?.Invoke();
+    }
 
     protected static TextureRect Sprite(Texture2D texture, int size) => new()
     {

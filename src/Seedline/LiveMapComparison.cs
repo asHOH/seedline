@@ -498,7 +498,7 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
-    private Player DisplayOwner() => displayOwner ??= RunComparisonScreen.CreateOwner(run.Players[0].Character.Id, run.Players[0].NetId);
+    private Player DisplayOwner() => displayOwner ??= RunComparisonScreen.CreatePreviewOwner(run.Players[0].Character.Id);
 
     private void ShowRoom()
     {

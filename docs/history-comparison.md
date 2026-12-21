@@ -21,7 +21,7 @@ Gold marks the left run, blue the right. A white outline marks a shared room. Ho
 
 Click the floor number or click the same room again in Inventory to return to **Final**. Only Final lines up the two inventories. A dot opposite a relic or a dash opposite a card means there’s no match. Totals count what you still have. Removed items appear from the next floor onward.
 
-Hover an inventory item to find where either run gained or lost it. Hover a room to highlight gains, losses and upgrades. Hover a gained or lost relic in room details to locate it in that run’s inventory.
+Hover a card or relic in Inventory to preview it and find where either run gained or lost it. Click to inspect it. Hover a room to highlight gains, losses and upgrades. Hover a gained or lost relic in room details to locate it in that run’s inventory.
 
 ### Pin rooms
 

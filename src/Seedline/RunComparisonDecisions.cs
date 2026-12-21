@@ -723,34 +723,41 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private static float DecisionTipTop(Rect2 row, float height, float bottom) =>
+    private static float TipTop(Rect2 row, float height, float bottom) =>
         row.End.Y + 4 + height <= bottom ? row.End.Y + 4 : Math.Max(0, row.Position.Y - height - 4);
+
+    // Native tips carrying a canonical model mark it as discovered on the active profile.
+    // Keep the native containers but supply only read-only artwork and text.
+    private static void ShowCardTip(Control owner, Rect2 row, CardModel card)
+    {
+        if (NHoverTipSet.CreateAndShow(owner, Array.Empty<IHoverTip>()) is not { } preview) return;
+        var face = MiniCard(card);
+        face.Size = face.CustomMinimumSize;
+        preview.GetNode<NHoverTipCardContainer>("cardHoverTipContainer").AddChild(face);
+        var bounds = owner.GetViewportRect();
+        var x = Mathf.Clamp(owner.GetGlobalRect().GetCenter().X - face.Size.X / 2, 0, bounds.End.X - face.Size.X);
+        preview.SetAlignmentBelow(new(x, TipTop(row, face.Size.Y, bounds.End.Y)));
+        preview.SetFollowOwner();
+    }
+
+    private static HoverTip RelicTip(RelicModel relic) => new(relic.Title, relic.HoverTip.Description, relic.Icon);
 
     private static void ShowDecisionTip(DecisionEntry entry, Control owner, DecisionTarget? item)
     {
         var model = item?.Model;
         var row = entry.TipBounds(owner);
-        // Native tips carrying a canonical model mark it as discovered on the active profile.
-        // Keep the native containers but supply only read-only artwork and text.
         if (model is CardModel card)
         {
-            if (NHoverTipSet.CreateAndShow(owner, Array.Empty<IHoverTip>()) is not { } preview) return;
-            var face = MiniCard(card);
-            face.Size = face.CustomMinimumSize;
-            preview.GetNode<NHoverTipCardContainer>("cardHoverTipContainer").AddChild(face);
-            var bounds = owner.GetViewportRect();
-            var x = Mathf.Clamp(owner.GetGlobalRect().GetCenter().X - face.Size.X / 2, 0, bounds.End.X - face.Size.X);
-            preview.SetAlignmentBelow(new(x, DecisionTipTop(row, face.Size.Y, bounds.End.Y)));
-            preview.SetFollowOwner();
+            ShowCardTip(owner, row, card);
             return;
         }
         var tip = model switch
         {
-            RelicModel relic => new HoverTip(relic.Title, relic.HoverTip.Description, relic.Icon),
+            RelicModel relic => RelicTip(relic),
             PotionModel potion => new HoverTip(potion.Title, potion.HoverTip.Description + item!.TraceText(), potion.Image),
             _ => new HoverTip(TipTitle([owner.AccessibilityName]), Comparison(entry.Targets.Marks[owner]))
         };
-        ShowDecisionText(owner, row, [tip]);
+        ShowTextTip(owner, row, [tip]);
     }
 
     // The Potion Lab uses native tips rather than a standalone inspector.
@@ -760,10 +767,10 @@ internal sealed partial class RunComparisonScreen
         if (potion.Rarity != PotionRarity.None)
             description = $"[gold]{potion.Rarity.ToLocString().GetFormattedText()}[/gold]\n{description}";
         var tip = new HoverTip(potion.Title, description, potion.Image);
-        ShowDecisionText(owner, row, [tip, .. potion.ExtraHoverTips.Select(ReadOnlyTip)], enlargeIcon: true);
+        ShowTextTip(owner, row, [tip, .. potion.ExtraHoverTips.Select(ReadOnlyTip)], enlargeIcon: true);
     }
 
-    private static void ShowDecisionText(Control owner, Rect2 row, IHoverTip[] tips, bool enlargeIcon = false)
+    private static void ShowTextTip(Control owner, Rect2 row, IHoverTip[] tips, bool enlargeIcon = false)
     {
         // Native alignment lays out any accompanying cards before we measure the preview.
         var alignment = HoverTip.GetHoverTipAlignment(owner);
@@ -779,7 +786,7 @@ internal sealed partial class RunComparisonScreen
         }
         var icon = owner.GetGlobalRect();
         var height = Math.Max(flow.Size.Y, set.GetNode<NHoverTipCardContainer>("cardHoverTipContainer").Size.Y);
-        var top = DecisionTipTop(row, height, owner.GetViewportRect().End.Y);
+        var top = TipTop(row, height, owner.GetViewportRect().End.Y);
         set.SetAlignment(new Rect2(icon.Position.X, top, icon.Size.X, 0), alignment);
         set.SetFollowOwner();
     }
