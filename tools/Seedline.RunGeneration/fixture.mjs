@@ -54,6 +54,44 @@ export function compare(a, b) {
   }
 }
 
+// Report recorded outcomes by history floor. Owning a relic or visiting Hopper is not enough.
+export function coverage(h) {
+  const points = floors(h), offers = h.seedline_comparison.offers ?? []
+  const at = ([act, index]) => h.map_point_history.slice(0, act).flat().length + index + 1
+  const rerolls = [], sacrifices = []
+  for (const [i, offer] of offers.entries()) {
+    if (offer.kind !== 'reward') continue
+    const floor = at(offer.at)
+    const action = offer.actions.at(-1)
+    if (offer.state === 'rerolled' && offers.some((child, j) => j > i && child.parent?.offer === i &&
+      child.parent.item == null && child.items.some(item => item.type === 'card') && at(child.at) === floor))
+      rerolls.push(floor)
+    if (offer.state !== 'closed') continue
+    if (action?.result === 'success' && action.alternative === 'SACRIFICE') sacrifices.push(floor)
+  }
+  const where = predicate => points.flatMap((p, i) => predicate(p.player_stats[0]) ? [i + 1] : [])
+  const hopper = points.findIndex(p => p.rooms.some(r => r.monster_ids?.includes('MONSTER.THIEVING_HOPPER')))
+  let theft
+  if (hopper >= 0 && points[hopper + 1]) {
+    const stats = points[hopper].player_stats[0]
+    // A victory reload can lose the power source. Lantern Key is the other special reward.
+    const returned = offers.find(o => at(o.at) === hopper + 1 && (o.source === 'POWER.SWIPE_POWER' ||
+      o.source === 'SpecialCardReward.OnSelect' && o.items[0]?.value.id !== 'CARD.LANTERN_KEY'))
+    if (!returned && stats.stolen_loot > 0 && stats.cards_removed?.length === 1) theft = 'escaped'
+    if (returned?.state === 'closed' && stats.cards_removed?.some(c => c.id === returned.items[0].value.id)) {
+      if (!returned.actions.length) theft = 'unclaimed'
+      if (returned.actions.some(a => a.result === 'success' && a.items.includes(0))) theft = 'recovered'
+    }
+  }
+  return {
+    ending: h.win ? 'win' : h.was_abandoned ? 'abandoned' : 'defeat',
+    rerolls, sacrifices, hopper: theft && { floor: hopper + 1, outcome: theft },
+    restocks: offers.filter(o => o.kind === 'shop' && o.parent?.item != null).map(o => at(o.at)),
+    relicLosses: where(stats => stats.relics_removed?.length),
+    spoilsMap: where(stats => stats.cards_gained?.some(card => card.id === 'CARD.SPOILS_MAP'))
+  }
+}
+
 function observed(h, step) {
   const [floor, kind, id] = step.split('/')
   const point = floors(h)[floor - 1]
@@ -64,6 +102,12 @@ function observed(h, step) {
     case 'room': return point.rooms.some(r => r.model_id === id)
     case 'event': return stats.event_choices?.some(c => c.title.key === id)
     case 'potion': return stats.potion_used?.includes('POTION.' + id)
+    case 'alternative': return id === 'REROLL' ? coverage(h).rerolls.includes(+floor)
+      : id === 'SACRIFICE' && coverage(h).sacrifices.includes(+floor)
+    case 'reward': {
+      const { hopper } = coverage(h)
+      return id === 'LEAVE_HOPPER' && hopper?.floor === +floor && hopper.outcome === 'unclaimed'
+    }
   }
 }
 
@@ -75,8 +119,14 @@ export function validate(h, request, result) {
   assert(result.applied > 0 && result.failed === 0, 'Check failed Advisor actions')
   assert.equal(h.was_abandoned, request.stopFloor > 0, 'Unexpected run ending')
   if (request.stopFloor) assert.equal(floors(h).length, request.stopFloor, 'Wrong stop floor')
-  assert.deepEqual(result.choices.map(c => c.selected).sort(), [...request.picks].sort(), 'Unmatched intervention')
-  const targets = [...request.picks, ...request.expect]
+  const selected = result.choices.map(c => c.selected)
+  const pending = new Set(request.picks)
+  for (const step of selected) {
+    assert(pending.delete(step) || (/^[1-9]\d*\/event\//.test(step) && pending.delete(step.replace(/^\d+/, 'any'))),
+      'Unmatched intervention: ' + step)
+  }
+  assert(!pending.size && selected.length === request.picks.length, 'Unmatched intervention: ' + [...pending].join(', '))
+  const targets = [...selected, ...request.expect]
   for (const step of targets) assert(observed(h, step), 'Not recorded: ' + step)
   const { purpose, reference } = request
   if (purpose === 'target') {
@@ -101,7 +151,10 @@ export function validate(h, request, result) {
 }
 
 function main([command, root, ...args]) {
-  if (command === 'compare' && args.length === 1) return compare(read(root), read(args[0]))
+  if (command === 'compare' && args.length === 1) {
+    const left = read(root), right = read(args[0])
+    return { ...compare(left, right), left: coverage(left), right: coverage(right) }
+  }
   assert(root && ['validate', 'promote', 'clean'].includes(command), 'See tests/comparison-fixtures/generation.md')
   if (command === 'clean') {
     const base = canonical(resolve(import.meta.dirname, '../../.cache/run-generation'))

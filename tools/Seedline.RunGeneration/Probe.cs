@@ -3,6 +3,7 @@ using System.Text.Json;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Helpers;
@@ -13,6 +14,7 @@ using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Random;
+using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
@@ -25,7 +27,8 @@ using SpireHost.Driver;
 public static class Probe
 {
     private sealed record Request(string seed, int ascension, string[] acts, string[] picks, int stopFloor,
-        int start, int count, string neow, string firstPotion);
+        int start, int count, string neow, string firstPotion, string act1, string firstEvent,
+        string act2Relic, string[] act2Fights, string firstRelic);
     private static readonly string Root = System.Environment.GetEnvironmentVariable("GENERATION_ROOT")
         ?? throw new InvalidOperationException("Missing isolated profile");
     private static readonly List<object> choices = [];
@@ -70,8 +73,10 @@ public static class Probe
         for (var i = request.start; i < request.start + request.count; i++)
         {
             var seed = request.seed + i;
+            var acts = Acts(seed, []);
+            if (request.act1 != "" && acts[0].Id.Entry != request.act1) continue;
             var player = Ironclad();
-            var candidate = RunState.CreateForNewRun([player], Acts(seed, []).Select(a => a.ToMutable()).ToList(),
+            var candidate = RunState.CreateForNewRun([player], acts.Select(a => a.ToMutable()).ToList(),
                 [], GameMode.Standard, false, request.ascension, seed);
             if (request.firstPotion != "")
             {
@@ -81,20 +86,33 @@ public static class Probe
                     PotionRewards.Draw(player, "generic", PotionFactory.GetPotionOptions(player), preview: state)
                         .Model.Id.Entry != request.firstPotion) continue;
             }
-            if (request.neow != "")
+            if (request.neow != "" || request.firstEvent != "" || request.act2Relic != "" ||
+                request.act2Fights.Length > 0 || request.firstRelic != "")
             {
                 RunManager.Instance.SetUpNewSingleplayer(candidate, true);
                 try
                 {
                     LocalContext.NetId = RunManager.Instance.NetService.NetId;
-                    var neow = ModelDb.Event<Neow>().ToMutable();
-                    await neow.BeginEvent(player, null, false);
-                    if (!neow.CurrentOptions.Any(o => o.Relic?.Id.Entry == request.neow)) continue;
+                    var second = candidate.Acts[1];
+                    if (!second.GetRoomsDebug().normalEncounters.Take(request.act2Fights.Length)
+                        .Select(e => e.Id.Entry).SequenceEqual(request.act2Fights)) continue;
+                    // The isolated preview uses the starting inventory, before playing any rooms.
+                    if (request.firstEvent != "" && candidate.Act.PullNextEvent(candidate).Id.Entry != request.firstEvent) continue;
+                    if (request.neow != "" && !await Offers(ModelDb.Event<Neow>(), player, request.neow)) continue;
+                    if (request.act2Relic != "" && !await Offers(second.Ancient, player, request.act2Relic)) continue;
+                    if (request.firstRelic != "" && RelicFactory.PullNextRelicForRewardFromFront(player).Id.Entry != request.firstRelic) continue;
                 }
                 finally { RunManager.Instance.CleanUp(); }
             }
             matches.WriteLine(seed);
         }
+    }
+
+    private static async Task<bool> Offers(AncientEventModel ancient, Player player, string relic)
+    {
+        var preview = ancient.ToMutable();
+        await preview.BeginEvent(player, null, false);
+        return preview.CurrentOptions.Any(o => o.Relic?.Id.Entry == relic);
     }
 
     // A map decision is made on the previous floor. All targets use the destination's history floor.
@@ -104,10 +122,16 @@ public static class Probe
         var floor = run.TotalFloor;
         if (action.Verb == Verb.Travel && action.Source.Object is MapPoint point)
             return $"{floor + 1}/map/{point.coord.col},{point.coord.row}";
-        if (d.Kind.ToString() == "Event" && action.Verb == Verb.ChooseOption && action.Source.EventOption is { } option)
+        if (d.Kind == DecisionKind.Event && action.Verb == Verb.ChooseOption && action.Source.EventOption is { } option)
             return $"{floor}/event/{option.Title.LocEntryKey}";
-        if (d.Kind.ToString() == "Combat" && action.Verb == Verb.UsePotion)
+        if (d.Kind == DecisionKind.Combat && action.Verb == Verb.UsePotion)
             return $"{floor}/potion/{run.Players[0].PotionSlots[action.Source.Index]!.Id.Entry}";
+        if (d.Kind == DecisionKind.CardReward && action.Source.Object is CardRewardAlternative alternative)
+            return $"{floor}/alternative/{alternative.OptionId}";
+        if (d.Kind == DecisionKind.Reward && action.Verb == Verb.Proceed &&
+            run.CurrentRoom?.ModelId?.Entry == "THIEVING_HOPPER_WEAK" &&
+            d.Actions.Any(a => a.Source.Object is SpecialCardReward))
+            return $"{floor}/reward/LEAVE_HOPPER";
         return null;
     }
 
@@ -116,7 +140,9 @@ public static class Probe
         if (pending.Count == 0) return;
         for (var i = 0; i < d.Actions.Count; i++)
         {
-            if (Target(d, i) is not { } selected || !pending.Remove(selected)) continue;
+            if (Target(d, i) is not { } selected) continue;
+            if (!pending.Remove(selected) &&
+                (d.Kind != DecisionKind.Event || !pending.Remove("any" + selected[selected.IndexOf('/')..]))) continue;
             choices.Add(new { suggested = Target(d, index) ?? d.Actions[index].Verb.ToString(), selected });
             index = i;
             return;
