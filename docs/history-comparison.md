@@ -4,7 +4,7 @@ Only [recorded observations](history-recording.md) can establish a match. Eligib
 
 ## Reading comparison highlights
 
-In run history, gold marks the left run and blue marks the right. A white outline marks a shared room. Controls that affect both runs use neutral gray highlights. The active decision tab stays underlined even when another tab brightens to show a matching visit.
+In run history, gold marks the left run and blue marks the right. A white outline marks a shared room. The active tab stays highlighted and underlined even when another tab brightens to show a matching visit.
 
 ## Reporting a difference
 
@@ -44,14 +44,16 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 
 ## Decisions and rewards
 
-Below the route, choose the character for **Inventory**, the cards for **Cards**, the flask for **Potions** or the chest for **Rooms & Rewards**. Hover any icon for its name. Each tab remembers its own scroll position.
+Below the route, choose the character for **Inventory**, the cards for **Cards**, the flask for **Potions** or the chest for **Rooms & Rewards**. Each tab remembers its own scroll position.
 
 - **Inventory** shows your final relics and deck or the entry inventory for the selected floor. Click the floor number to return to the final inventory.
 - **Cards** shows one offer per row in a single column, including picks, skips and rerolls.
 - **Potions** shows the potions used on each visit under **Usage** on the left. **Acquisition** on the right includes drops, grants, purchases, pickups, skips and discards.
 - **Rooms & Rewards** shows rest sites and shops on the left. The right column lists **Ancients**, **Events**, **Relic rewards** and **Other rewards** in that order. Empty sections disappear, including after filtering.
 
-Each decision row compares the two runs. On **Potions** and **Rooms & Rewards**, read the two columns independently. The funnel (**Differences only**) hides checkmarked rows across all three decision tabs and resets them to the top. It’s disabled in **Inventory**. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Notices below the list flag incomplete histories and different end floors. Later opportunities without a counterpart aren’t listed individually.
+Each decision row compares the two runs. On **Potions** and **Rooms & Rewards**, read the two columns independently. Notices below the list flag incomplete histories and different end floors. Later opportunities without a counterpart aren’t listed individually.
+
+The funnel (**Differences only**) hides checkmarked rows across all three decision tabs and resets them to the top. While filtering, the funnel and the active tab’s underline are gold on the left and blue on the right. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. **Inventory** disables the filter without clearing it.
 
 Read the floor numbers on the left. **Cards**, **Potions** and **Relic rewards** pair each floor with its own map icon, even when both icons match. On curved potion bands each floor stays beside its own action.
 

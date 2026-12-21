@@ -2488,6 +2488,13 @@ public static partial class Probe
             var pins = At("PinnedRooms").GetGlobalRect();
             Check(pins.End.Y <= coverage.Position.Y && pins.Position.Y >= At("ComparisonBar").GetGlobalRect().End.Y,
                 $"tall pins stay between the icons and the notice (pins {pins}, notice {coverage})");
+            var bar = At("ComparisonBar").GetGlobalRect();
+            At("PinnedRooms").GlobalPosition = new(bar.End.X + 10, bar.Position.Y);
+            Move(At("DecisionFilter").GetGlobalRect().GetCenter());
+            await Screenshot("decisions-filter-blocked");
+            Check(PointerViewport.GuiGetHoveredControl() == At("DecisionFilter") &&
+                !Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(t => t.IsVisibleInTree()),
+                "the filter tip stays hidden when two pins fill the gap to its right");
         }
         Check(screen.GetGlobalRect().Encloses(coverage) && coverage.Position.Y >= At("DecisionScrollPotions").GetGlobalRect().End.Y &&
             Math.Abs(At("ComparisonBar").GetGlobalRect().GetCenter().X - screen.GetGlobalRect().GetCenter().X) <= 1,
@@ -2643,25 +2650,51 @@ public static partial class Probe
                         $"linked scale {linked?.Scale}, visible tip sets {tips.Length}");
             }
         }
-        async Task CheckToggleTip(Button owner, string text, string shot)
+        async Task HoverTab(Button tab, string label)
         {
-            Move(owner.GetGlobalRect().GetCenter());
+            Move(tab.GetGlobalRect().GetCenter());
+            await Delay(.25);
+            Check(PointerViewport.GuiGetHoveredControl() == tab && !Tips().Any() &&
+                tab.TooltipText == "" && tab.AccessibilityName == NoticeText.Comparison(label),
+                $"{label} keeps its accessible name without showing a tip");
+        }
+        async Task CheckFilterTip(string shot)
+        {
+            var bounds = filter.GetGlobalRect();
+            Move(bounds.GetCenter());
             await Screenshot(shot);
             var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             var description = panel.GetNode<RichTextLabel>("%Description");
-            Check(owner.Text == "" && owner.TooltipText == "" && owner.Icon != null && owner.AccessibilityName == NoticeText.Comparison(text) &&
-                description.GetParsedText() == owner.AccessibilityName &&
-                !panel.GetGlobalRect().Intersects(owner.GetGlobalRect()), $"{text} has a brief native tip and an accessible icon");
-            // The native frame has a minimum width even for a two-character tab name.
-            Check(description.GetLineCount() == 1 && description.GetContentWidth() <= description.Size.X + 1 &&
-                description.HorizontalAlignment == HorizontalAlignment.Center &&
-                panel.Size.X < NHoverTipSet.hoverTipWidth && Math.Abs(panel.GlobalPosition.Y - owner.GetGlobalRect().End.Y) <= 1 &&
-                Math.Abs(panel.GetGlobalRect().End.X - owner.GetGlobalRect().End.X) <= 1,
-                $"{text} fits the label and stays aligned below its button ({description.GetContentWidth()} of {description.Size.X} text, {panel.GetGlobalRect()} framed, owner {owner.GetGlobalRect()})");
+            var tip = panel.GetGlobalRect();
+            Check(filter.TooltipText == "" && filter.AccessibilityName == NoticeText.Comparison("Differences only") &&
+                description.GetParsedText() == filter.AccessibilityName && description.GetLineCount() == 1 &&
+                description.GetContentWidth() <= description.Size.X + 1 && panel.Size.X < NHoverTipSet.hoverTipWidth,
+                "the funnel has a compact native tip and an accessible name");
+            Check(tip.Position.X > bounds.End.X && Math.Abs(tip.GetCenter().Y - bounds.GetCenter().Y) <= 1 &&
+                tip.Position.Y >= At("FrozenRoutes").GetGlobalRect().End.Y && tip.End.Y <= At("DecisionScrollCards").GlobalPosition.Y &&
+                screen.GetGlobalRect().Encloses(tip) && !tip.Intersects(At("PinnedRooms").GetGlobalRect()),
+                $"the filter tip {tip} stays right of the funnel {bounds}, clear of routes, rows and pins");
         }
         string[] pages = ["Cards", "Potions", "Rooms"];
         Button Tab(string id) => (Button)At("DecisionTab" + id);
         Button[] tabs = [state, .. pages.Select(Tab)];
+        void CheckTabArc(Button selected, bool filtered)
+        {
+            using var image = PointerViewport.GetTexture().GetImage();
+            var scale = image.GetSize() / PointerViewport.GetVisibleRect().Size;
+            Color Sample(Button tab, float fraction)
+            {
+                var rect = tab.GetGlobalRect();
+                var point = (Vector2I)(new Vector2(rect.Position.X + rect.Size.X * fraction, rect.End.Y - 1.5f) * scale);
+                return image.GetPixel(point.X, point.Y);
+            }
+            var left = Sample(selected, .25f);
+            var right = Sample(selected, .75f);
+            Check(left.IsEqualApprox(new Color(filtered ? "dfbb72" : "d4d7db")) &&
+                right.IsEqualApprox(new Color(filtered ? "82cbd8" : "d4d7db")) &&
+                tabs.Where(t => t != selected).All(t => Sample(t, .25f).G < .5f && Sample(t, .75f).G < .5f),
+                $"only {selected.Name} has an underline (filtered {filtered}, left {left}, right {right})");
+        }
         Button[] controls = [.. tabs, filter];
         var bar = At("ComparisonBar").GetGlobalRect();
         var positions = controls.Select(b => b.GetGlobalRect()).ToArray();
@@ -2677,7 +2710,8 @@ public static partial class Probe
         Move(new(20, 20));
         await Screenshot("inventory-final");
         Check(!filter.ButtonPressed && state.ButtonPressed, "the funnel cannot filter inventory");
-        await CheckToggleTip(state, "Inventory", "inventory-tip");
+        await HoverTab(state, "Inventory");
+        CheckTabArc(state, false);
         string[] Inventory() => Descendants(At("InventoryBody")).Select(node => node switch
         {
             ComparisonCardRow c => $"{c.CardId}/{c.Upgrade}/{c.Amount}",
@@ -2714,7 +2748,7 @@ public static partial class Probe
         Hover("HpTrend");
         await Delay(.3);
         Check(At("HpChart0").Visible, "HP appears before decisions");
-        await CheckToggleTip(Tab("Cards"), "Cards", "decisions-cards-tip");
+        await HoverTab(Tab("Cards"), "Cards");
         Check(!list.Visible && inventory.Visible && !At("HpChart0").Visible, "hover alone does not open the list");
         ToggleCards();
         await Delay(.4);
@@ -2727,22 +2761,21 @@ public static partial class Probe
         Check(pages.Select(id => Tab(id).Icon!.ResourcePath).SequenceEqual(
             new[] { "cards", "potions_seen", "chest" }.Select(name => $"res://images/atlases/stats_screen_atlas.sprites/stats_{name}.tres")),
             "Cards, Potions and Rooms use the game's cards, flask and chest in order");
-        await CheckToggleTip(Tab("Potions"), "Potions", "decisions-potions-tip");
-        await CheckToggleTip(Tab("Rooms"), "Rooms & Rewards", "decisions-rooms-tip");
+        await HoverTab(Tab("Potions"), "Potions");
+        await HoverTab(Tab("Rooms"), "Rooms & Rewards");
         var neutral = new Color("d4d7db");
         Check(new[] { "hover", "focus", "pressed" }.All(s =>
             At("ExportComparison").GetThemeStylebox(s) is StyleBoxFlat { BorderWidthBottom: > 0 } style && style.BorderColor == neutral),
             "Export keeps a neutral outline on hover, focus and press");
-        Check(tabs.All(tab => new[] { "pressed", "hover_pressed" }.All(state =>
-            tab.GetThemeStylebox(state) is StyleBoxFlat { BorderWidthBottom: > 0 } style && style.BorderColor == neutral)),
-            "the selected tab keeps a neutral underline with or without the pointer over it");
+        Check(controls.All(button => button.GetThemeStylebox("hover") is StyleBoxFlat hover && hover.BgColor.A > 0 &&
+            new[] { "pressed", "hover_pressed" }.All(s => button.GetThemeStylebox(s) is StyleBoxFlat active && active.BgColor == hover.BgColor)),
+            "each tab and the funnel keep the hover highlight while active");
+        CheckTabArc(Tab("Cards"), false);
         await SwitchTo("Potions");
         await SwitchTo("Rooms");
         await SwitchTo("Cards");
         Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin, "changing tabs retains the pinned room");
-        await CheckToggleTip(filter, "Differences only", "decisions-filter-tip");
-        Check(tabs.All(tab => new[] { "normal", "hover", "focus" }.All(s =>
-            tab.GetThemeStylebox(s) is StyleBoxFlat { BorderWidthBottom: 0 })), "hover and focus never underline inactive tabs");
+        await CheckFilterTip("decisions-filter-tip");
         if (scenario == "decisions")
         {
             var number = Descendants(list).OfType<Label>().First(l => l.Name == "DecisionFloorLeft" && l.Text == "7");
@@ -2762,6 +2795,13 @@ public static partial class Probe
             Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin &&
                 At("ComparisonBar").GetGlobalRect().End.Y <= At("PinnedRooms").GlobalPosition.Y,
                 "reopening with a dragged pin keeps the decision tabs reachable");
+            // Simulate dropping the remaining room right beside the funnel.
+            var pinned = At("PinnedRooms");
+            var origin = pinned.GlobalPosition;
+            pinned.ResetSize();
+            pinned.GlobalPosition = new(bar.End.X + 10, bar.Position.Y);
+            await CheckFilterTip("decisions-filter-beside-pin");
+            pinned.GlobalPosition = origin;
             Move(number.GetGlobalRect().GetCenter());
             await Delay(.35);
             Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin && RoomFloorLabel(screen.GetNode("PinnedRooms/RoomPreview")).Text == "7",
@@ -2776,9 +2816,9 @@ public static partial class Probe
         {
             control.GrabFocus();
             await Delay(.2);
-            var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
-            Check(control.HasFocus() && panel.GetNode<RichTextLabel>("%Description").GetParsedText() == control.AccessibilityName,
-                $"{control.Name} explains its icon on keyboard or controller focus");
+            Check(control.HasFocus() && (control == filter
+                ? Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0).GetNode<RichTextLabel>("%Description").GetParsedText() == filter.AccessibilityName
+                : !Tips().Any()), $"{control.Name} takes focus and only the funnel shows a tip");
         }
         filter.ReleaseFocus();
         await Screenshot("decisions");
@@ -4066,12 +4106,25 @@ public static partial class Probe
         void Filter() => Click(At("DecisionFilter").GetGlobalRect().GetCenter());
         var plainFunnel = filter.Icon;
         Filter();
+        Move(new(20, 20));
         await Screenshot("decisions-filtered");
-        Check(filter.Icon != plainFunnel && At("ComparisonBar").GetGlobalRect() == bar,
-            "filtering changes the funnel without moving the controls");
+        CheckTabArc(Tab("Cards"), true);
+        using (var plain = plainFunnel!.GetImage())
+        using (var split = filter.Icon!.GetImage())
+        {
+            var pixels = from x in Enumerable.Range(0, split.GetWidth())
+                         from y in Enumerable.Range(0, split.GetHeight())
+                         select (x, y, color: split.GetPixel(x, y));
+            var ink = pixels.Where(p => p.color.A == 1).ToArray();
+            Check(pixels.All(p => p.color.A == plain.GetPixel(p.x, p.y).A) && ink.Length > 0 &&
+                ink.All(p => p.color.IsEqualApprox(p.x < split.GetWidth() / 2 ? leftColor : rightColor)) &&
+                At("ComparisonBar").GetGlobalRect() == bar, "filtering splits the same funnel between run colors without adding a tick or moving the controls");
+        }
         ToggleCards();
-        await Delay(.2);
+        Move(new(20, 20));
+        await Screenshot("decisions-filter-suspended");
         Check(state.ButtonPressed && filter.Disabled && filter.ButtonPressed, "Inventory suspends the checked filter without clearing it");
+        CheckTabArc(state, false);
         ToggleCards();
         await Delay(.2);
         if (scenario == "decisions")
@@ -4113,7 +4166,8 @@ public static partial class Probe
             }
         }
         Filter();
-        await Delay(.3);
+        await Screenshot("decisions-filter-cleared");
+        CheckTabArc(Tab("Cards"), false);
         Check(!((Button)At("DecisionFilter")).ButtonPressed && Snapshot().SequenceEqual(unfiltered),
             "turning off the filter restores all rows in their original tabs, columns and order");
         if (longPair)
@@ -4142,6 +4196,7 @@ public static partial class Probe
         Click(At("SwapRuns").GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         await Screenshot("decisions-swapped");
+        CheckTabArc(Tab("Potions"), true);
         CheckDecisionLayout(PageRows("Potions"));
         CheckExtraColors();
         bool HasTrace(int from, int to, string action) =>

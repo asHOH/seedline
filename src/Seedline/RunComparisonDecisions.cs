@@ -99,24 +99,24 @@ internal sealed partial class RunComparisonScreen
             Color = new Color("43576a"), CustomMinimumSize = new(1, 28),
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore
         });
-        const string funnel = "<path d='M2 5h24L17 15v8l-6 3V15Z'/>";
-        var unfiltered = SvgIcon(funnel, Neutral, 26);
-        var filtered = SvgIcon(funnel + "<path d='M20 23l3 4 8-11'/>", Colors.White, 26);
+        static Texture2D Funnel(Color left, Color right) => SvgIcon(
+            $"<g stroke-linecap='butt'><path stroke='#{left.ToHtml(false)}' d='M16 5H3L13 16V28L16 26.5'/>" +
+            $"<path stroke='#{right.ToHtml(false)}' d='M16 5H29L19 16V25L16 26.5'/></g>", size: 26);
+        var unfiltered = Funnel(Neutral, Neutral);
+        var filtered = Funnel(Gold, Blue);
         ConfigureBarButton(decisionFilter, "Differences only");
+        BindFilterTip();
         decisionFilter.Icon = unfiltered;
         decisionFilter.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         decisionFilter.CustomMinimumSize = new(40, 40);
         decisionFilter.AddThemeStyleboxOverride("disabled", ItemStyle());
         decisionFilter.AddThemeColorOverride("icon_disabled_color", new Color(Colors.White, .45f));
-        var enabled = ItemStyle();
-        enabled.BgColor = new Color("203342");
-        decisionFilter.AddThemeStyleboxOverride("pressed", enabled);
-        decisionFilter.AddThemeStyleboxOverride("hover_pressed", enabled);
         decisionFilter.Pressed += () =>
         {
             differencesOnly = !differencesOnly;
             decisionFilter.SetPressedNoSignal(differencesOnly);
             decisionFilter.Icon = differencesOnly ? filtered : unfiltered;
+            activePage!.Tab.QueueRedraw();
             ClearRoomDetails();
             ClearPreview();
             ResetHighlights();
@@ -130,15 +130,32 @@ internal sealed partial class RunComparisonScreen
         ShowPage(null);
     }
 
+    private readonly StyleBoxFlat tabArc = TabArc(Neutral, 6, 6);
+    private readonly StyleBoxFlat leftTabArc = TabArc(Gold, 6, 0);
+    private readonly StyleBoxFlat rightTabArc = TabArc(Blue, 0, 6);
+
+    private static StyleBoxFlat TabArc(Color color, int left, int right) => new()
+    {
+        DrawCenter = false, BorderWidthBottom = 3, BorderColor = color,
+        CornerRadiusBottomLeft = left, CornerRadiusBottomRight = right
+    };
+
     private void AddTab(Godot.Button tab, string label, DecisionPage? page)
     {
         ConfigureBarButton(tab, label);
         tab.CustomMinimumSize = new(56, 44);
-        var selected = ItemStyle();
-        selected.BorderColor = Neutral;
-        selected.BorderWidthBottom = 3;
-        tab.AddThemeStyleboxOverride("pressed", selected);
-        tab.AddThemeStyleboxOverride("hover_pressed", selected);
+        tab.Draw += () =>
+        {
+            if (!tab.ButtonPressed) return;
+            if (page == null || !differencesOnly)
+            {
+                tab.DrawStyleBox(tabArc, new Rect2(Vector2.Zero, tab.Size));
+                return;
+            }
+            var half = new Vector2(tab.Size.X / 2, tab.Size.Y);
+            tab.DrawStyleBox(leftTabArc, new Rect2(Vector2.Zero, half));
+            tab.DrawStyleBox(rightTabArc, new Rect2(half.X, 0, half.X, half.Y));
+        };
         tab.Pressed += () =>
         {
             autoPair = false;
@@ -233,26 +250,48 @@ internal sealed partial class RunComparisonScreen
         highlight.BgColor = new Color(Colors.White, .12f);
         button.AddThemeStyleboxOverride("hover", highlight);
         button.AddThemeStyleboxOverride("focus", highlight);
+        button.AddThemeStyleboxOverride("pressed", highlight);
+        button.AddThemeStyleboxOverride("hover_pressed", highlight);
+        button.MouseEntered += ClearRoomDetails;
+        button.FocusEntered += ClearRoomDetails;
         button.GuiInput += input =>
         {
             if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
                 Callable.From(button.ReleaseFocus).CallDeferred();
         };
+    }
+
+    private void BindFilterTip()
+    {
+        var button = decisionFilter;
         void ShowTip()
         {
-            ClearRoomDetails();
             var tip = new HoverTip(TipTitle([button.AccessibilityName])) { ShouldOverrideTextOverflow = true };
             if (NHoverTipSet.CreateAndShow(button, tip) is not { } set) return;
             var flow = set.GetNode<VFlowContainer>("textHoverTipContainer");
             var panel = flow.GetChild<Control>(0);
-            // The native description reserves 300 units even for a single short label.
+            // Fit the native frame between the route and the list, including when rooms are pinned.
             var description = panel.GetNode<RichTextLabel>("%Description");
             description.CustomMinimumSize = Vector2.Zero;
             description.HorizontalAlignment = HorizontalAlignment.Center;
             panel.ResetSize();
             flow.Size = new(panel.Size.X, panel.Size.Y + 5);
             var bounds = button.GetGlobalRect();
-            set.SetAlignment(new Rect2(bounds.End, Vector2.Zero), HoverTipAlignment.Left);
+            flow.Scale = Vector2.One * Math.Min(1, (comparisonBar.Size.Y + 10) / panel.Size.Y);
+            var size = panel.Size * flow.Scale;
+            var anchor = new Vector2(bounds.End.X + 8, bounds.GetCenter().Y - size.Y / 2);
+            if (pinnedBox?.GetGlobalRect() is { } rooms && rooms.Intersects(new Rect2(anchor, size)))
+            {
+                // A dragged pin can occupy the gap. Native overflow uses the unscaled width and flips left.
+                anchor.X = rooms.End.X + 8;
+                if (anchor.X + flow.Size.X > button.GetViewportRect().End.X)
+                {
+                    HideTip();
+                    return;
+                }
+            }
+            set.SetAlignment(new Rect2(anchor, Vector2.Zero), HoverTipAlignment.Right);
+            set.SetFollowOwner();
         }
         void HideTip() => NHoverTipSet.Remove(button);
         button.MouseEntered += ShowTip;
