@@ -1,6 +1,8 @@
 # Seedline
 
-Seedline is a Slay the Spire 2 mod that keeps rewards, choices and combat challenges similar on the same seed, even along different routes. An extra shuffle in one fight no longer changes your opening hand in the next.
+Seedline is a Slay the Spire 2 mod that keeps same-seed rewards, choices and combat challenges consistent across different routes and decisions. Share a great seed with friends, review the run that ended your win streak or compete fairly on the same seed.
+
+Seedline isolates unrelated random effects inside and outside combat. An extra shuffle in one fight no longer changes your opening hand in the next.
 
 ## Gameplay changes
 
