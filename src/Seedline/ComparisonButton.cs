@@ -7,9 +7,17 @@ internal partial class ComparisonButton : Button
 {
     internal void StyleDisclosure(float inset = 0)
     {
-        var empty = new StyleBoxEmpty();
-        AddThemeStyleboxOverride("normal", empty);
-        AddThemeStyleboxOverride("focus", empty);
+        AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+        var focus = new StyleBoxFlat { DrawCenter = false, BorderColor = Colors.White };
+        focus.SetBorderWidthAll(2);
+        focus.SetCornerRadiusAll(6);
+        focus.SetExpandMarginAll(-inset);
+        AddThemeStyleboxOverride("focus", focus);
+        GuiInput += input =>
+        {
+            if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+                Callable.From(ReleaseFocus).CallDeferred();
+        };
         var highlight = new StyleBoxFlat { BgColor = new Color(Colors.White, .14f) };
         highlight.SetCornerRadiusAll(6);
         highlight.SetExpandMarginAll(-inset);

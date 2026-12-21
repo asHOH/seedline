@@ -35,10 +35,13 @@ public static partial class Probe
         var list = panel.GetNode<RichTextLabel>("AdditionalContent");
         var modal = NModalContainer.Instance.OpenModal;
         Check(!list.Visible, "additional content starts collapsed");
+        float TopEdge() => BrightnessAt(toggle.GetGlobalTransform() * new Vector2(toggle.Size.X / 2, 1));
+        var collapsedEdge = TopEdge();
         await CheckDisclosureHover(toggle, "notice-hover");
         Click(toggle.GetGlobalRect().GetCenter());
         Move(new(20, 20));
         await Screenshot("notice-expanded");
+        var expandedEdge = TopEdge();
         Check(list.Visible && list.Size.Y > 0 && tickbox.IsTicked, "additional content expands without changing the checkbox");
         Click(toggle.GetGlobalRect().GetCenter());
         Check(!list.Visible && tickbox.IsTicked, "additional content collapses without changing the checkbox");
@@ -58,6 +61,8 @@ public static partial class Probe
         Check(ReferenceEquals(NModalContainer.Instance.OpenModal, modal) && !tickbox.IsTicked, "Select toggles the checkbox without proceeding");
         await Pad(JoyButton.DpadUp);
         Check(toggle.HasFocus(), "D-pad Up reaches the disclosure");
+        await Screenshot("notice-controller-disclosure", .3);
+        Check(TopEdge() > collapsedEdge + .4f, "controller focus outlines the collapsed disclosure");
         await Pad(JoyButton.DpadUp);
         await Pad(JoyButton.DpadLeft);
         Check(toggle.HasFocus(), "the disclosure keeps focus at the edges of the notice");
@@ -70,6 +75,8 @@ public static partial class Probe
         await Pad(JoyButton.DpadUp);
         await Pad(JoyButton.DpadUp);
         Check(toggle.HasFocus(), "D-pad Up returns from the top of the list");
+        await Screenshot("notice-controller-expanded", .3);
+        Check(TopEdge() > expandedEdge + .4f, "controller focus outlines the expanded disclosure unlike mouse activation");
         await Pad(JoyButton.A);
         Check(!list.Visible, "Select closes the list");
         await Pad(JoyButton.DpadDown);
