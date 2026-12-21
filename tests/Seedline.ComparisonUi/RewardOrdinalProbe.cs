@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.ControllerInput;
@@ -35,15 +36,44 @@ public static partial class Probe
             return NGame.Instance!.HoverTipsContainer!.GetNode<Control>($"RoomDetails/RoomPanel{side}");
         }
 
-        static Control TipPanel() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
-            .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion())
-            .GetNode("textHoverTipContainer").GetChild<Control>(0);
+        static NHoverTipSet[] VisibleTips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+            .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion()).ToArray();
+
+        static Control TipPanel(NHoverTipSet tip) => tip.GetNode("textHoverTipContainer").GetChild<Control>(0);
 
         static async Task<string> Inspect(Control owner, string name, params string[] expected)
         {
-            Move(owner.GetGlobalRect().GetCenter());
-            await Screenshot(name, .3);
-            var panel = TipPanel();
+            var point = owner.GetGlobalRect().GetCenter();
+            Move(point);
+            var clock = Stopwatch.StartNew();
+            Control? previous = null;
+            Rect2 bounds = default;
+            Control panel;
+            while (true)
+            {
+                await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                var tips = VisibleTips();
+                if (clock.Elapsed.TotalSeconds > 4)
+                {
+                    SaveScreenshot(name);
+                    throw new TimeoutException($"No settled tooltip at {point} for {name} ({tips.Length} visible).");
+                }
+                // The native owner can be a whole potion shelf or an overlay across several cards.
+                if (tips is not [var tip] || tip.Get(NHoverTipSet.PropertyName._owner).AsGodotObject() is not Control source ||
+                    PointerViewport.GuiGetHoveredControl() is not { } hovered || (source != hovered && !source.IsAncestorOf(hovered)) ||
+                    !source.GetGlobalRect().HasPoint(point))
+                {
+                    previous = null;
+                    continue;
+                }
+                panel = TipPanel(tip);
+                var rect = panel.GetGlobalRect();
+                var visible = panel.IsVisibleInTree() && rect.HasArea();
+                if (visible && panel == previous && rect.IsEqualApprox(bounds)) break;
+                previous = visible ? panel : null;
+                bounds = rect;
+            }
+            SaveScreenshot(name);
             var body = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
             Check(expected.All(body.Contains), $"{name} shows {string.Join(", ", expected)} in {body}");
             Check(owner.GetViewportRect().Encloses(panel.GetGlobalRect()) && !panel.GetGlobalRect().Intersects(owner.GetGlobalRect()),
@@ -114,7 +144,7 @@ public static partial class Probe
                 if (titles.Length > 0) expected += "\n" + string.Join(" / ", titles);
                 Check(await Inspect(owner, name) == expected, $"{name} shows only the recorded effect and card names in order");
                 if (titles.Length == 0) return;
-                var markup = TipPanel().GetNode<RichTextLabel>("%Description").Text;
+                var markup = TipPanel(VisibleTips().Single()).GetNode<RichTextLabel>("%Description").Text;
                 var line = string.Join(" / ", titles.Select((title, i) =>
                     cards[i] == chosen ? $"[color=#99df9e]{title}[/color]" : title));
                 Check(markup.EndsWith(line, StringComparison.OrdinalIgnoreCase), $"{name} colors only {chosen ?? "no card"} green in {markup}");
@@ -282,9 +312,7 @@ public static partial class Probe
             var cells = Enumerable.Range(0, 3).Select(i => ShopStock(room, 1, i)).ToArray();
             var content = await Inspect(cells[0], name);
             Check(content == Comparison("Shop {0} · Potions", visit), "the potion row uses just the shop number");
-            static NHoverTipSet VisibleTip() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
-                .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
-            var shared = VisibleTip();
+            var shared = VisibleTips().Single();
             var title = shared.GetNode("textHoverTipContainer").GetChild(0).GetNode<Label>("%Title");
             Check(title.Text == string.Join(" / ", cells.Select(c => Descendants(c).OfType<TextureRect>().First().AccessibilityName)),
                 "the shared tip lists all three potions in shelf order");
@@ -293,10 +321,10 @@ public static partial class Probe
                 var rect = cells[i].GetGlobalRect();
                 Move(new((cells[i - 1].GetGlobalRect().End.X + rect.Position.X) / 2, rect.GetCenter().Y));
                 await Delay(.1);
-                Check(VisibleTip() == shared, "the potion tip stays open between cells");
+                Check(VisibleTips().Single() == shared, "the potion tip stays open between cells");
                 Move(rect.GetCenter());
                 await Delay(.1);
-                Check(VisibleTip() == shared, "the potion tip stays open across cells");
+                Check(VisibleTips().Single() == shared, "the potion tip stays open across cells");
             }
         }
 

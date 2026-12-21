@@ -86,6 +86,10 @@ public static partial class Probe
     {
         await Delay(delay);
         await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        SaveScreenshot(name);
+    }
+    private static void SaveScreenshot(string name)
+    {
         using var image = Tree.Root.GetTexture().GetImage();
         Check(image.SavePng(Path.Combine(root, name + ".png")) == Error.Ok, name + " screenshot");
     }
