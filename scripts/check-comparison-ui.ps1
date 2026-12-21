@@ -3,7 +3,7 @@ param(
     [ValidateNotNullOrEmpty()][string[]]$Scenario = 'standard',
     [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host',
     [ValidateNotNullOrEmpty()][ValidateSet('eng','zhs','zht')][string[]]$Language = 'eng',
-    [switch]$WithStandard, [switch]$Parallel
+    [switch]$WithStandard, [switch]$Parallel, [ValidateNotNullOrEmpty()][string]$Reuse
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
@@ -54,6 +54,10 @@ function Initialize-ComparisonHosts {
 }
 
 function Invoke-ComparisonBatch {
+    if ($Reuse) {
+        . "$PSScriptRoot/comparison-reuse.ps1"
+        Initialize-ComparisonReuse $runs $Reuse $game
+    }
     # Measure time behind the standard gate and local workers separately from contention across worktrees.
     $dispatch = [Diagnostics.Stopwatch]::StartNew()
     foreach ($run in $runs) { $run.Dispatch = $dispatch }

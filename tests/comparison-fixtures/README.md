@@ -4,7 +4,7 @@ Use PowerShell 7 on Windows from the repository root. See [controls](../../docs/
 
 ## Automated checks
 
-Choose the smallest relevant [scenario](#scenario-index), then check related views once the change settles. Older recordings are valid for routine checks wherever the probe accepts them. **Play again** stays hidden across game builds.
+Start with the smallest relevant [scenario](#scenario-index). Check related views once the change settles. Older recordings work where accepted. **Play again** stays hidden across builds.
 
 ```powershell
 $game = '<game directory>'
@@ -12,20 +12,20 @@ $game = '<game directory>'
 ./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario decisions-shop -Language eng,zhs -Parallel
 ```
 
-Inspect full views at normal size. Try the changed interaction and a related state such as swapping runs. Check text and layout in English and Simplified Chinese (`zhs` covers both Chinese locales). Use another probe or the manual window for missing language coverage.
+Inspect full views at normal size in English and Simplified Chinese (`zhs` covers both Chinese locales). Try the changed interaction and a related state such as swapping runs. Fill gaps manually.
 
-Pass unquoted comma-separated lists to `-Scenario` and `-Language`. Each combination runs separately on a private desktop. `-Parallel` runs up to two at once. Split batches by [probe language](../Seedline.ComparisonUi/Probe.cs).
+Pass unquoted comma-separated lists to `-Scenario` and `-Language`. Each combination gets a private desktop, two concurrently with `-Parallel`. Split batches by [probe language](../Seedline.ComparisonUi/Probe.cs).
 
 - **English only** (`eng`, default) — `standard`, `solo-only`, `solo-switch`, `solo-unmatched`, `observations`, `double-boss`, `millisecond-replay`, `boots-compass`, `natural-drift`, `counter-pair`.
 - **Chinese only** — `-Scenario localized -Language zhs`.
 
 Only `standard` rejects incompatible languages before launch. Add `-WithStandard` to run the default English check first with its own fixtures.
 
-The launcher reports preparation, build, local queue, renderer wait and execution times. Find screenshots, logs and `result.json` in the printed directory under `.cache/comparison-ui-checks/`. Success requires a passing result and exit code zero. Test normal shutdown manually.
+The launcher times preparation, build, local queue, renderer wait and execution. It keeps screenshots, logs and `result.json` under `.cache/comparison-ui-checks/`. Success requires a pass and exit code zero. Test normal shutdown manually.
 
 Copy the command after `Rerun` to retry one failure, including any `-KeepOpen` checks. The launcher removes private builds after use and collects closed manual builds on this worktree’s next run.
 
-Reuse this task’s screenshots only for unchanged code, text, assets, build, fixtures and interactions. Rerun changed assertions. Keep screenshots out of Git.
+Add `-Reuse shop-review` from the first run, choosing a unique task name. Unchanged inputs and intact evidence allow same-day reuse in this worktree. Omit it for fresh renders. Performance, discovery, restart, `run-years` and manual cases always run fresh. Keep screenshots out of Git.
 
 ## Manual inspection window
 

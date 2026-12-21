@@ -4,6 +4,32 @@ $localWait = $Run.Dispatch.Elapsed.TotalSeconds
 $scenario = $Run.Scenario
 $language = $Run.Language
 $runDir = $Run.Directory
+if ($scenario -cmatch '^[a-z0-9-]+$') {
+    $record = Join-Path (Split-Path -Parent $runDir) "last-$scenario-$language.txt"
+    # Windows can reject replacement of an open pointer. Never hold this lock while waiting or rendering.
+    $access = [Threading.Mutex]::new($false, "Local\SeedlineComparisonResult-$scenario-$language")
+    try {
+        try { $null = $access.WaitOne() } catch [Threading.AbandonedMutexException] {}
+        if ($Run.InputKey) {
+            . "$PSScriptRoot/comparison-reuse.ps1"
+            $prior = Find-ComparisonResult $Run $record
+            if ($prior) {
+                Write-Output "Reused passing checks for $scenario ($language). Screenshots and results in $prior"
+                return
+            }
+            Start-ComparisonAttempt $Run $record
+        } else {
+            # Fresh attempts invalidate prior results even when reuse is off.
+            [IO.File]::Delete($record)
+        }
+    } catch {
+        Write-Output "Rerun: $($Run.Retry)"
+        throw
+    } finally {
+        $access.ReleaseMutex()
+        $access.Dispose()
+    }
+}
 $start = $Run.Start
 $log = Join-Path $runDir 'game.log'
 $gameArgs = '--windowed --resolution 1280x720 --position 100,100 --audio-driver Dummy --force-steam=off'
@@ -70,4 +96,8 @@ try {
     foreach ($mutex in $slots) { $mutex.Dispose() }
     Write-Output ('{0} ({1}) local queue {2:F2}s, renderer wait {3:F2}s, execution {4:F2}s.' -f
         $scenario, $language, $localWait, $wait.Elapsed.TotalSeconds, $execution.Elapsed.TotalSeconds)
+}
+if ($Run.InputKey) {
+    try { Save-ComparisonResult $Run }
+    catch { Write-Warning "Could not save reusable evidence for $scenario ($language). $($_.Exception.Message)" }
 }

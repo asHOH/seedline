@@ -148,11 +148,11 @@ if ($Scenario -eq 'decisions-shop') {
     $entry = $inventory.rows.Where({ $_[0] -eq 37 -and $_[1] -eq 'entry' })[0]
     $next = $inventory.rows.Where({ $_[0] -eq 38 -and $_[1] -eq 'entry' })[0]
     $entry[3] += $inventory.states.Count
-    $inventory.states += @(@{ id = 'RELIC.THE_COURIER'; floor_added_to_deck = 36 })
+    $inventory.states += @([ordered]@{ id = 'RELIC.THE_COURIER'; floor_added_to_deck = 36 })
     $next[3][1]++ # Remove the added relic from the next inventory delta.
     foreach ($item in $stock.items) { $item.initial_price = [int][Math]::Floor($item.initial_price * .8) }
-    $stock.actions = @(@{ order = 64; items = @(3); result = 'bought'; paid = 20 },
-                       @{ order = 77; items = @(0); result = 'bought'; paid = 19 })
+    $stock.actions = @([ordered]@{ order = 64; items = @(3); result = 'bought'; paid = 20 },
+                       [ordered]@{ order = 77; items = @(0); result = 'bought'; paid = 19 })
     $service.items[0].initial_price = $service.actions[0].paid = 40
     $shopIndex = [array]::IndexOf($record.offers, $stock)
     # Three successive reveals in slot 3, then a separate replacement in slot 0.
@@ -160,15 +160,15 @@ if ($Scenario -eq 'decisions-shop') {
     $prices = 20,19,30,20
     foreach ($i in 0..3) {
         $slot = if ($i -eq 3) { 0 } else { 3 }
-        $parent = if ($i -in 0,3) { @{ offer = $shopIndex; item = $slot } } else { @{ offer = $record.offers.Count - 1; item = 0 } }
+        $parent = if ($i -in 0,3) { [ordered]@{ offer = $shopIndex; item = $slot } } else { [ordered]@{ offer = $record.offers.Count - 1; item = 0 } }
         $address = @('Courier card identity', $(if ($i -eq 3) { 'Attack' } else { 'Skill' }),
             $(if ($i -eq 2) { 'Uncommon' } else { 'Common' }), $(if ($i -eq 1) { 1 } else { 0 })) | ConvertTo-Json -Compress
-        $replacement = @{
+        $replacement = [ordered]@{
             at = $stock.at; kind = 'shop'; source = 'MerchantEntry.RestockAfterPurchase'; state = 'closed'
             parent = $parent; address = $address; actions = @()
-            items = @(@{ slot = $slot; type = 'card'; value = @{ id = "CARD.$($cards[$i])" }; entry = $address; initial_price = $prices[$i] })
+            items = @([ordered]@{ slot = $slot; type = 'card'; value = [ordered]@{ id = "CARD.$($cards[$i])" }; entry = $address; initial_price = $prices[$i] })
         }
-        if ($i -lt 2) { $replacement.actions += @{ order = 65 + $i; items = @(0); result = 'bought'; paid = $prices[$i] } }
+        if ($i -lt 2) { $replacement.actions += [ordered]@{ order = 65 + $i; items = @(0); result = 'bought'; paid = $prices[$i] } }
         $record.offers += $replacement
     }
     $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
@@ -179,7 +179,7 @@ if ($Scenario -eq 'decisions-bridge') {
     $history = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
     $steps = $history.seedline_comparison.event_menus.Where({ ($_.at -join ',') -eq '1,4,0' })
     $steps[1].options[0][1] = 'CARD.STRIKE_IRONCLAD'
-    $history.map_point_history[1][4].player_stats[0].cards_removed[0] = @{ id = 'CARD.STRIKE_IRONCLAD'; floor_added_to_deck = 1 }
+    $history.map_point_history[1][4].player_stats[0].cards_removed[0] = [ordered]@{ id = 'CARD.STRIKE_IRONCLAD'; floor_added_to_deck = 1 }
     $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
 }
 if ($Scenario -eq 'reward-inspection') {
@@ -210,13 +210,13 @@ if ($Scenario -in 'act-map-fur-coat', 'act-map-shared-coat') {
     # Saved by vanilla Fur Coat on the BOOTSCOMPASS197 Glory layout, including six off-route fights.
     $file = Join-Path $historyDir '1796580527.run'
     $history = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
-    $history.players[0].relics += @{
+    $history.players[0].relics += [ordered]@{
         id = 'RELIC.FUR_COAT'; floor_added_to_deck = 36
-        props = @{
-            ints = @(@{ name = 'FurCoatActIndex'; value = 2 })
-            bools = @(@{ name = 'FurCoatCoordsSet'; value = $true })
-            int_arrays = @(@{ name = 'FurCoatCoordCols'; value = @(3,1,0,4,1,5,4,2) },
-                          @{ name = 'FurCoatCoordRows'; value = @(8,9,6,12,8,12,10,11) })
+        props = [ordered]@{
+            ints = @([ordered]@{ name = 'FurCoatActIndex'; value = 2 })
+            bools = @([ordered]@{ name = 'FurCoatCoordsSet'; value = $true })
+            int_arrays = @([ordered]@{ name = 'FurCoatCoordCols'; value = @(3,1,0,4,1,5,4,2) },
+                          [ordered]@{ name = 'FurCoatCoordRows'; value = @(8,9,6,12,8,12,10,11) })
         }
     }
     foreach ($point in 8,11) { $history.map_point_history[2][$point].player_stats[0].is_affected_by_fur_coat = $true }
@@ -369,9 +369,10 @@ if (!$InspectionOnly -and $fixture.Policy -eq 'Layout') {
     }
 }
 $hostDir = Join-Path $runDir 'host'
-@{
-    schema_version = 8; volume_master = 0; fullscreen = $false; window_size = @{ X = 2560; Y = 1440 }
-    mod_settings = @{ mods_enabled = $true; mod_list = @('Seedline','Seedline.Checks' | ForEach-Object { @{id=$_;source=1;is_enabled=$true} }) }
+# Keep generated settings and synthetic history fields byte-stable across PowerShell processes.
+[ordered]@{
+    schema_version = 8; volume_master = 0; fullscreen = $false; window_size = [ordered]@{ X = 2560; Y = 1440 }
+    mod_settings = [ordered]@{ mods_enabled = $true; mod_list = @('Seedline','Seedline.Checks' | ForEach-Object { [ordered]@{id=$_;source=1;is_enabled=$true} }) }
     skip_intro_logo = $true; seen_ea_disclaimer = $true; language = $Language; limit_fps_in_background = $false
 } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $settingsDir 'settings.save')
 $start = [Diagnostics.ProcessStartInfo]::new()
