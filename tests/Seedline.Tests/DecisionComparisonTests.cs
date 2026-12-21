@@ -2104,8 +2104,12 @@ public class DecisionComparisonTests
         Assert.False(RunComparisonOffer.HopperEscaped([], stolen: false, won: true, complete: true));
         var card = new JsonObject { ["kind"] = "reward", ["source"] = "CardReward.OnSelect" };
         Assert.True(RunComparisonOffer.HopperEscaped([card], stolen: true, won: false, complete: false));
-        var gold = new JsonObject { ["kind"] = "reward", ["source"] = "MODIFIER.MIDAS",
-            ["items"] = new JsonArray(new JsonObject { ["type"] = "gold" }) };
+        var gold = new JsonObject
+        {
+            ["kind"] = "reward",
+            ["source"] = "MODIFIER.MIDAS",
+            ["items"] = new JsonArray(new JsonObject { ["type"] = "gold" })
+        };
         Assert.False(RunComparisonOffer.HopperEscaped([card], stolen: false, won: true, complete: false));
         Assert.False(RunComparisonOffer.HopperEscaped([card, gold], stolen: false, won: true, complete: true));
         gold["source"] = "RELIC.AMETHYST_AUBERGINE";

@@ -447,7 +447,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true, p.Faces)));
         var unopened = row.UnopenedSkip != null;
         return new(row.Room, Cards: options.ToArray(), Status: unopened ? null : row.Results?.Single().Text)
-            { CardOffer = row.CardOffer, Unopened = unopened };
+        { CardOffer = row.CardOffer, Unopened = unopened };
     }
 
     internal static bool SameFace(JsonNode? a, JsonNode? b)
