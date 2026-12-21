@@ -9,7 +9,7 @@ Run from the repository root in PowerShell 7. The [UI checks](../Seedline.Compar
 $game = '<game directory>'
 # Choose one example.
 ./scripts/check-comparison-ui.ps1 -GameDir $game
-./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario decisions-shop -Language eng,zhs -KeepOpen
+./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario decisions-shop -Language eng,zhs -Parallel -KeepOpen
 ./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario live-map -Language zhs -WithStandard -KeepOpen
 ```
 
@@ -20,6 +20,8 @@ Check text or layout in English and Simplified Chinese (`zhs` covers both Chines
 Reuse this task’s screenshots when the view and its inputs are unchanged, including code, localized text, assets, game build, fixture and interaction. Rerun changed assertions even when the screenshots still apply.
 
 Pass comma-separated names to `-Scenario` or `-Language` to build once for a batch. Each scenario runs in every selected language with its own profile. After the whole batch passes, `-KeepOpen` opens the last scenario in the last selected language.
+
+Use `-Parallel` to run independent checks two at a time. The two automated renderer slots are shared across worktrees. Omit the switch to run the batch in order. `-WithStandard` always finishes first and the two launches of `live-partner-resume` stay together.
 
 Automated checks print the directory under `.cache/comparison-ui-checks/` containing logs, `result.json` and any screenshots. Keep screenshots out of Git.
 
@@ -43,7 +45,7 @@ $game = '<game directory>'
 - **Focused** uses only the scenario’s prepared histories. `solo-only` has one run. `cross-profile` sets up three profiles and `discovery-sparse` keeps all 1,000 histories.
 - **Custom** reads the `.run` files directly in the supplied directory. Use `-InspectionOnly -FixtureDir` without `-Scenario` to skip build validation. If several pairs match, the launcher prefers the pair whose shorter run reached the highest floor.
 
-To verify startup without taking focus, run `./scripts/test-comparison-window.ps1 -GameDir $game`.
+To verify startup without taking focus, run `./scripts/test-comparison-window.ps1 -GameDir $game`. To check that a failed parallel batch leaves the window alone, run `./scripts/test-comparison-batch.ps1 -GameDir $game`.
 
 ## Fixture sets
 

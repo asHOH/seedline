@@ -27,17 +27,31 @@ function Invoke-RenderProbe {
         }
         $result = Get-Content -Raw -LiteralPath $resultFile | ConvertFrom-Json
         if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "$Scenario ($Language) failed (exit $($p.ExitCode)). $($result.error) $logNote" }
-        Write-Output "$($result.checks.Count) rendered UI checks passed. Screenshots and results in $runDir"
+        Write-Output "$($result.checks.Count) rendered UI checks passed for $Scenario ($Language). Screenshots and results in $runDir"
     } finally {
         if ($p -and !$p.HasExited) { $p.Kill(); $p.WaitForExit() }
         if ($p) { $p.Dispose() }
         $desktop.Dispose()
     }
 }
-Invoke-RenderProbe
-if ($Scenario -eq 'live-partner-resume') {
-    Move-Item -LiteralPath (Join-Path $runDir 'result.json') -Destination (Join-Path $runDir 'before-restart.json')
-    $log = Join-Path $runDir 'continue.log'
-    $start.Arguments = "$gameArgs --log-file `"$log`""
+
+# Share the two renderer slots across invocations and worktrees. A restart stays in its slot.
+$slots = @([Threading.Mutex]::new($false, 'Local\SeedlineComparisonRenderer1'),
+           [Threading.Mutex]::new($false, 'Local\SeedlineComparisonRenderer2'))
+$slot = [Threading.WaitHandle]::WaitTimeout
+try {
+    while ($slot -eq [Threading.WaitHandle]::WaitTimeout) {
+        try { $slot = [Threading.WaitHandle]::WaitAny($slots, 500) }
+        catch [Threading.AbandonedMutexException] { $slot = $_.Exception.MutexIndex }
+    }
     Invoke-RenderProbe
+    if ($Scenario -eq 'live-partner-resume') {
+        Move-Item -LiteralPath (Join-Path $runDir 'result.json') -Destination (Join-Path $runDir 'before-restart.json')
+        $log = Join-Path $runDir 'continue.log'
+        $start.Arguments = "$gameArgs --log-file `"$log`""
+        Invoke-RenderProbe
+    }
+} finally {
+    if ($slot -ne [Threading.WaitHandle]::WaitTimeout) { $slots[$slot].ReleaseMutex() }
+    foreach ($mutex in $slots) { $mutex.Dispose() }
 }

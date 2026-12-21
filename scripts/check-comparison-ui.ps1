@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)][string]$GameDir, [string]$FixtureDir,
     [ValidateNotNullOrEmpty()][string[]]$Scenario = 'standard',
     [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host',
-    [ValidateNotNullOrEmpty()][ValidateSet('eng','zhs','zht')][string[]]$Language = 'eng', [switch]$WithStandard
+    [ValidateNotNullOrEmpty()][ValidateSet('eng','zhs','zht')][string[]]$Language = 'eng',
+    [switch]$WithStandard, [switch]$Parallel
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
@@ -48,8 +49,26 @@ try {
 }
 
 if (!$InspectionOnly) {
-    foreach ($run in $runs) {
-        & "$PSScriptRoot/invoke-comparison-probe.ps1" -Run $run
+    $probe = Join-Path $PSScriptRoot 'invoke-comparison-probe.ps1'
+    $pending = $runs
+    if ($WithStandard) {
+        & $probe -Run $runs[0]
+        $pending = @($runs | Select-Object -Skip 1)
+    }
+    if (!$Parallel -or $pending.Count -lt 2) {
+        foreach ($run in $pending) { & $probe -Run $run }
+    } else {
+        # A terminating error in a parallel worker does not stop the calling script.
+        # Keep each sibling's output and fail the batch before any manual handoff.
+        $failures = [Collections.Generic.List[string]]::new()
+        $pending | ForEach-Object -ThrottleLimit 2 -Parallel {
+            try { & $using:probe -Run $_ }
+            catch { $_ }
+        } | ForEach-Object {
+            if ($_ -is [Management.Automation.ErrorRecord]) { $failures.Add($_.Exception.Message) }
+            else { $_ }
+        }
+        if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
     }
 }
 
