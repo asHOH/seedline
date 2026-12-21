@@ -14,6 +14,8 @@ namespace Seedline;
 
 internal static class ComparisonAcquisitions
 {
+    internal static bool IsRelicGrantPatch(Type type) => type == typeof(Relics);
+
     internal sealed record Attempt(ComparisonRecorder.Item Item, int Order);
     private static readonly ConditionalWeakTable<CardModel, Attempt> cards = new();
     private sealed class Batch { internal int? Order; }

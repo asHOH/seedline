@@ -72,10 +72,11 @@ public static class ModEntry
             var patchTypes = typeof(ModEntry).Assembly.GetTypes()
                 .Where(t => t.IsDefined(typeof(HarmonyPatch), false) || t.IsDefined(typeof(ModelPatchAttribute), false))
                 .ToArray();
-            // Install choice entry points before rewritten callers can inline their original async stubs.
+            // Install choice and relic grant entry points before rewritten callers can inline their original async stubs.
             foreach (var patch in patchTypes
                 .Where(t => !t.IsDefined(typeof(OptionalPatchAttribute), false))
-                .OrderByDescending(t => CombatRouting.IsChoicePatch(t) || DeckRouting.IsChoicePatch(t)))
+                .OrderByDescending(t => CombatRouting.IsChoicePatch(t) || DeckRouting.IsChoicePatch(t) ||
+                    ComparisonAcquisitions.IsRelicGrantPatch(t)))
                 GameModels.Patch(harmony, patch);
             PrecompiledCallers.Refresh(harmony,
                 AccessTools.Method(typeof(Player), nameof(Player.PopulateCombatState)),
