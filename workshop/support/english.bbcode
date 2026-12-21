@@ -1,16 +1,23 @@
-[h1]Bug reports & feedback[/h1]
-Post minor issues in Steam Workshop Discussions or comments; for complex issues, join QQ group [b]609823795[/b] (Chinese). Describe the expected versus actual behavior and steps to reproduce.
+[h1]Bug reports[/h1]
+Post reproduction steps on the Workshop or in QQ group [b]609823795[/b] (Chinese). [b]Send the ZIP privately to the maintainer via QQ.[/b]
 
-[h2]Exporting a diagnostic report[/h2]
+[h2]Export diagnostics[/h2]
 [list]
-[*][b]Comparison issues[/b]: Select the floor or pin rooms, then choose [b]Export diagnostics[/b] above the two runs (includes a screenshot).
-[*][b]Other issues[/b]: Open [b]Settings → Seedline → Export diagnostics[/b].
-[*][b]Sharing[/b]: The ZIP contains saves and logs — send it [b]privately to the maintainer[/b] (e.g., via QQ) rather than posting it publicly.
+[*][b]Two-run comparisons[/b] — Select a floor or pin rooms, then choose [b]Export diagnostics[/b] (top right).
+[*][b]Other issues[/b] — In [b]Settings → General[/b], choose [b]Export diagnostics[/b] beside [b]Seedline[/b].
 [/list]
 
-[h2]Manual collection (if export fails)[/h2]
-Before relaunching the game, open your data folder and copy [b]logs[/b] plus the affected profile's [b]current_run.save[/b] and [b]current_run.save.backup[/b] (if present) from [b]steam/<SteamID>/modded/profileN/saves[/b] into a separate folder, then ZIP it for private sharing:
+[h2]If export fails[/h2]
+Collect these files before restarting the game.
 [list]
-[*][b]Windows[/b]: Press Win+R and open [b]%APPDATA%\SlayTheSpire2[/b]
-[*][b]macOS[/b]: In Finder, choose Go to Folder and open [b]~/Library/Application Support/SlayTheSpire2[/b]
+[*][b]Windows[/b] — Press Win+R and open [b]%APPDATA%\SlayTheSpire2[/b]
+[*][b]macOS[/b] — In Finder, choose Go to Folder and open [b]~/Library/Application Support/SlayTheSpire2[/b]
 [/list]
+Copy [b]logs[/b] and, if present, [b]seedline-trace[/b] (earlier runs).
+
+Open [b]steam/<SteamID>/modded/profileN/saves[/b] for each affected profile. Omit [b]modded/[/b] if Spirebird Stats unifies saves.
+[list]
+[*][b]Comparisons[/b] — Copy both [b].run[/b] files from [b]history[/b]. Keep profiles in separate folders to avoid overwrites. Include a screenshot if possible.
+[*][b]Mid-run issues[/b] — Copy [b]current_run.save[/b] and [b]current_run.save.backup[/b] if available.
+[/list]
+ZIP all copied files and folders.

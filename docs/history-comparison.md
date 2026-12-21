@@ -133,6 +133,6 @@ Turning comparison off and on or continuing on the same device preserves the par
 
 ## Reporting a difference
 
-Select a floor or pin rooms, then choose **Export diagnostics** above the two runs. The ZIP includes a screenshot, both histories, your selections and available decision records. **Send it privately** with [steps to reproduce](../README.md#saves--issues).
+With both runs open, select a floor or pin rooms. Choose **Export diagnostics** (top right). The ZIP includes a screenshot, both histories, your selections and available decision records. [Post steps to reproduce](../README.md#saves--issues) and **send the ZIP privately**.
 
 See [comparison rules](comparison-rules.md) for exact matches and exceptions, and the [roadmap](../PLAN.md) for planned improvements.
