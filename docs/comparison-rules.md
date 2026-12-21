@@ -38,7 +38,7 @@ One decision resolves one independent opportunity, including required targets. T
 
 Use the final resolution of each offer. A closed, untaken offer is unclaimed. An interrupted choice is unresolved. Neither proves a skip. Keep observed actions when options or causes are unknown. Ambiguity or incomplete coverage cannot establish an extra opportunity.
 
-Show each comparison once, ordered within its section by the earlier floor. Keep pairs across acts and different run lengths. Suppress unpaired opportunities beyond the other run’s end. Report unequal ends and incomplete recording once across the decision tabs. Distinguish an empty tab from a filter hiding every row.
+Show each comparison once, ordered within its section by the earlier floor. Keep pairs across acts and different run lengths. Suppress unpaired opportunities beyond the other run’s end. Report incomplete recording once across the decision tabs. Distinguish an empty tab from a filter hiding every row.
 
 Include matching decisions, relic gains, uses and discards. Omit empty activity, forced steps without a meaningful difference and other matching automatic results. Individual combat plays, minigame clicks and detailed potion effects fall outside this view.
 
@@ -74,6 +74,8 @@ Keep independent follow-up menus separate. Compare each repeated prompt before f
 Compare both sides of exchanges, including Relic Trader, The Future of Potions and Wongos. A shared side can give partial agreement. A blind purchase can agree despite different results. Separate Fake Merchant purchases from combat loot and combat rewards from the event fork.
 
 Attach confirmed targets and outcomes to their prompt without repeating the selected relic. Compare the original selected cards separately from their transformation mappings. When a replacement pairs by draw elsewhere, keep the target with the action. Leave ambiguous changes separate. Coverage of special options and delayed effects is [incomplete](../PLAN.md#next).
+
+For Ranwid visits with no recorded offers, require a complete history, one room, one resolved prompt, the recorded payment and the full payout. Show two relics for a relic or one for a potion or 100 gold. Compare these outcomes only when both trades show them. Never infer individual draws.
 
 ### Shops
 

@@ -142,7 +142,7 @@ internal sealed partial class LiveMapComparison : Control
         compare.FocusNeighborTop = ahead.FocusNeighborTop = compare.FocusNeighborLeft = lastItem.GetPath();
         ahead.FocusNeighborLeft = picker.FocusNeighborTop = compare.GetPath();
         ahead.FocusNeighborBottom = picker.GetPath();
-        var accent = new Color("82cbd8");
+        var accent = RunComparisonScreen.Blue;
         RunComparisonScreen.StylePicker(picker, accent);
         var details = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Position = new(10, 4) };
         picker.AddChild(details);
@@ -165,7 +165,7 @@ internal sealed partial class LiveMapComparison : Control
             var rows = new RunPickerRows();
             foreach (var ((saved, warning), index) in partners.Select((p, i) => (p, i)))
             {
-                var note = warning.Length == 0 ? null : RunComparisonScreen.Text(warning, 16, new Color("dfbb72"));
+                var note = warning.Length == 0 ? null : RunComparisonScreen.Text(warning, 16, RunComparisonScreen.Gold);
                 rows.Add(picker, saved, index, false, accent, note);
             }
             rows.Align();
@@ -235,8 +235,8 @@ internal sealed partial class LiveMapComparison : Control
             RunPickerRows.AddProfile(dateRow, partner);
             summary.AddChild(RunComparisonScreen.AscensionBadge(history.Ascension.ToString()));
             summary.AddChild(RunComparisonScreen.ResultLabel(history));
-            picker.AccessibilityName = RunPickerRows.AccessibleName(
-                $"{date.Text} · {Comparison("Ascension")} {history.Ascension} · {RunComparisonScreen.Result(history)}", partner);
+            picker.AccessibilityName = RunPickerRows.AccessibleName(date.Text, partner,
+                $"{Comparison("Ascension")} {history.Ascension} · {RunComparisonScreen.Result(history)}");
             if (RunPickerRows.ModeLabel(history.GameMode) is { } dread)
                 summary.AddChild(RunComparisonScreen.Text(dread, 22, accent));
             picker.CustomMinimumSize = new(0, details.GetCombinedMinimumSize().Y + 8);

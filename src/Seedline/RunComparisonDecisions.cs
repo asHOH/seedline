@@ -249,21 +249,10 @@ internal sealed partial class RunComparisonScreen
     {
         button.ToggleMode = true;
         button.AccessibilityName = Comparison(label);
-        button.IconAlignment = HorizontalAlignment.Center;
-        button.AddThemeConstantOverride("icon_max_width", 32);
-        var highlight = ItemStyle();
-        highlight.BgColor = new Color(Colors.White, .12f);
-        button.AddThemeStyleboxOverride("hover", highlight);
-        button.AddThemeStyleboxOverride("focus", highlight);
-        button.AddThemeStyleboxOverride("pressed", highlight);
-        button.AddThemeStyleboxOverride("hover_pressed", highlight);
+        StyleIconButton(button, 32, ItemStyle(), .12f, button == decisionFilter ? ItemStyle(Neutral) : null);
         button.MouseEntered += ClearRoomDetails;
         button.FocusEntered += ClearRoomDetails;
-        button.GuiInput += input =>
-        {
-            if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
-                Callable.From(button.ReleaseFocus).CallDeferred();
-        };
+        ComparisonButton.ReleaseFocusOnClick(button);
     }
 
     private void BindFilterTip()
@@ -310,7 +299,7 @@ internal sealed partial class RunComparisonScreen
     private void ConfigureDecisions(SavedRun a, SavedRun b, RunComparisonPair runPair,
         RunComparisonData.RouteColumn[][] columns)
     {
-        decisionLines = new(() => new DecisionComparison(DecisionName).Compare(a.Json, b.Json, runPair, columns));
+        decisionLines = new(() => new DecisionComparison(DecisionName, RanwidTitle).Compare(a.Json, b.Json, runPair, columns));
         inventoryTab.Icon = CharacterIcon(a.History);
         comparisonBar.Show();
         ShowPage(activePage);
@@ -321,8 +310,8 @@ internal sealed partial class RunComparisonScreen
         var sections = decisionLines!.Value.ToLookup(line => line.Section);
         foreach (var notice in sections[Section.Coverage])
         {
-            if (notice.Left.Length > 0) decisionNotices.AddChild(Text($"{notice.Left} {notice.LeftFloor}".TrimEnd(), 20, Gold));
-            if (notice.Right.Length > 0) decisionNotices.AddChild(Text($"{notice.Right} {notice.RightFloor}".TrimEnd(), 20, Blue));
+            if (notice.Left.Length > 0) decisionNotices.AddChild(Text(notice.Left, 20, Gold));
+            if (notice.Right.Length > 0) decisionNotices.AddChild(Text(notice.Right, 20, Blue));
         }
         foreach (var page in decisionPages)
             page.Scroll.AddChild(DecisionRows(page, sections, runs[left.Selected], runs[right.Selected]));
@@ -972,8 +961,7 @@ internal sealed partial class RunComparisonScreen
         [Difference.Offer] = (Symbol("M4 21V4h17M10 10h18v18H10Z", "c8b8ef"), "Options, prices or rewards differ."),
         [Difference.Result] = (Symbol("M5 16H13L26 7M13 16L26 25", "d3c5b2"), "Results differ."),
         [Difference.Extra] = (Symbol("M5 16h22M16 5v22", "ffffff"), "Only one run had this opportunity."),
-        [Difference.Unknown] = (Symbol("M9 10a7 7 0 1 1 10 6q-3 2-3 5M16 27v1", "aeb7c4"), "Incomplete records or uncertain pairing."),
-        [Difference.End] = (Symbol("M7 28V4h19l-5 7 5 7H7", "aeb7c4"), "Runs ended on different floors.")
+        [Difference.Unknown] = (Symbol("M9 10a7 7 0 1 1 10 6q-3 2-3 5M16 27v1", "aeb7c4"), "Incomplete records or uncertain pairing.")
     };
 
     private static Texture2D Symbol(string path, string color) =>
@@ -1200,6 +1188,10 @@ internal sealed partial class RunComparisonScreen
         }
 
         var sharedOutcome = DecisionComparison.SharedActivity(line);
+        // Wrap two short payouts together so the second never sits under an unrelated option.
+        static bool ShortRelics(DecisionComparison.Part[]? parts) => parts is { Length: 1 or 3 } &&
+            parts.All(p => p.Text == "·" || ((string?)p.Item?["id"])?.StartsWith("RELIC.", StringComparison.Ordinal) == true);
+        var payouts = !sharedOutcome && ShortRelics(a.Outcomes) && ShortRelics(b.Outcomes) ? Row(10) : null;
         void Details(DecisionComparison.Detail detail, bool onLeft, int? floor, string value)
         {
             if (floor == null) return;
@@ -1220,10 +1212,15 @@ internal sealed partial class RunComparisonScreen
                 foreach (var part in outcomes) healing.AddChild(DecisionPart(part, onLeft, targets, tint, floor));
                 Add(healing);
             }
-            else AppendParts(flow, outcomes, onLeft, targets, tint, floor, null, [Text("(", 20, tint)], suffix: Text(")", 20, tint));
+            else AppendParts((Container?)payouts ?? flow, outcomes, onLeft, targets, tint, floor, null, [Text("(", 20, tint)], suffix: Text(")", 20, tint));
         }
         Details(a, true, line.LeftFloor, line.Left);
         Details(b, false, line.RightFloor, line.Right);
+        if (payouts != null)
+        {
+            payouts.MouseFilter = Control.MouseFilterEnum.Ignore;
+            Add(payouts);
+        }
     }
 
     private static HFlowContainer DecisionFlow(int gap)
@@ -1240,7 +1237,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     // Wrap separators with the item they introduce. Only the item owns the preview.
-    private static void AppendParts(HFlowContainer flow, DecisionComparison.Part[] parts, bool left,
+    private static void AppendParts(Container flow, DecisionComparison.Part[] parts, bool left,
         DecisionTargets? targets, Color tint, int? floor, DecisionComparison.Part[]? other,
         Control[]? prefix = null, bool discarded = false, Control? suffix = null)
     {
@@ -1249,7 +1246,7 @@ internal sealed partial class RunComparisonScreen
         {
             if (group == null)
             {
-                group = Row(flow.GetThemeConstant("h_separation"));
+                group = Row(flow.GetThemeConstant(flow is HBoxContainer ? "separation" : "h_separation"));
                 group.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
                 group.MouseFilter = Control.MouseFilterEnum.Ignore;
                 flow.AddChild(group);
@@ -1348,7 +1345,7 @@ internal sealed partial class RunComparisonScreen
         {
             var relic = RelicModel.FromSerializable(state.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
             if (targets != null) relic.Owner = targets.Run(left).InventoryOwner;
-            icon = RoomIcon(relic.Icon, relic.Title.GetFormattedText(), DecisionItemSize);
+            icon = Icon(relic.Icon, relic.Title.GetFormattedText(), DecisionItemSize);
             icon.Name = "DecisionRelicIcon";
             read = () => relic;
         }
@@ -1356,7 +1353,7 @@ internal sealed partial class RunComparisonScreen
         {
             var potion = SaveUtil.PotionOrDeprecated(id).ToMutable();
             if (targets != null) potion.Owner = targets.Run(left).InventoryOwner;
-            icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), DecisionItemSize);
+            icon = Icon(potion.Image, potion.Title.GetFormattedText(), DecisionItemSize);
             icon.Name = "DecisionPotionIcon";
             read = () => potion;
         }
@@ -1674,7 +1671,7 @@ internal sealed partial class RunComparisonScreen
     {
         internal TextureRect Icon(string name = "DecisionRoom")
         {
-            var icon = RoomIcon(GD.Load<Texture2D>(Path), Title, RoomSize);
+            var icon = RunComparisonScreen.Icon(GD.Load<Texture2D>(Path), Title, RoomSize);
             icon.Name = name;
             icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             icon.MouseFilter = Control.MouseFilterEnum.Ignore;

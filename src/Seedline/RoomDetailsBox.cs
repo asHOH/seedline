@@ -12,7 +12,9 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
     private Vector2? grabOffset;
     private bool moved;
     private bool? onRight;
+    private Rect2 approach;
     internal bool IsGrabbed => grabOffset.HasValue;
+    internal bool ContainsPointer(Vector2 mouse) => GetGlobalRect().HasPoint(mouse) || !moved && approach.HasPoint(mouse);
     internal Action? DragEnded { get; init; }
     internal const string InventoryRelic = "inventory_relic";
 
@@ -29,6 +31,51 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
             anchor = new(onRight.Value ? owner.End.X : owner.Position.X - Size.X, owner.Position.Y);
         }
         PositionInsideViewport(moved ? GlobalPosition : anchor);
+    }
+
+    internal void PlaceInventory(Rect2 owner, bool upper, float routeTop, Rect2 inventory, Rect2? tabs, IEnumerable<Rect2> highlighted)
+    {
+        var size = Size.Max(GetCombinedMinimumSize());
+        // Leave the centered solo inventory clear, with a short path below the route into the preview.
+        if (!upper && !moved && onRight == null)
+        {
+            var left = owner.GetCenter().X < inventory.GetCenter().X;
+            var edge = left ? inventory.Position.X - HoverGap : inventory.End.X + HoverGap;
+            var gap = left ? owner.Position.X - edge : edge - owner.End.X;
+            var x = left ? edge - size.X : edge;
+            // Angle the path down past the adjacent node before crossing into its column.
+            var start = new Vector2(x, owner.End.Y + HoverGap + gap / 4);
+            if (gap >= 0 && gap <= 2 * owner.Size.X && ClampPosition(start, size) == start)
+            {
+                approach = new Rect2(left ? edge : owner.Position.X, owner.GetCenter().Y, gap + owner.Size.X, gap + owner.Size.Y);
+                GlobalPosition = start;
+                return;
+            }
+        }
+        approach = default;
+        var bottom = tabs?.Position.Y ?? inventory.Position.Y;
+        var y = Math.Max(routeTop, Math.Min(owner.Position.Y, bottom - size.Y - HoverGap));
+        if (!moved && onRight == null)
+        {
+            // Keep the tabs clickable, then favor visible linked items and clear inventory space.
+            var candidates = new List<(bool? Right, Vector2 Position)>();
+            if (!upper)
+                candidates.Add((null, new(owner.Position.X, owner.End.Y + HoverGap)));
+            if (owner.End.X + size.X + ViewportMargin <= GetViewportRect().Size.X)
+                candidates.Add((true, new(owner.End.X, y)));
+            if (owner.Position.X - size.X >= ViewportMargin)
+                candidates.Add((false, new(owner.Position.X - size.X, y)));
+            if (candidates.Count > 0)
+                onRight = candidates.MinBy(candidate =>
+                {
+                    var panel = new Rect2(ClampPosition(candidate.Position, size), size);
+                    return (tabs is { } bar ? panel.Intersection(bar).Area : 0,
+                        highlighted.Count(item => panel.Intersects(item)), panel.Intersection(inventory).Area);
+                }).Right;
+        }
+        if (onRight is { } right)
+            PositionInsideViewport(moved ? GlobalPosition : new(right ? owner.End.X : owner.Position.X - size.X, y));
+        else Place(owner, upper);
     }
 
     internal void PlaceBesideRoute(Rect2 owner, float tabsTop, IEnumerable<Control> highlighted)
@@ -82,10 +129,12 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
         PositionInsideViewport(position);
     }
 
-    private void PositionInsideViewport(Vector2 position)
+    private void PositionInsideViewport(Vector2 position) => GlobalPosition = ClampPosition(position, Size);
+
+    private Vector2 ClampPosition(Vector2 position, Vector2 size)
     {
         var margin = new Vector2(ViewportMargin, ViewportMargin);
-        GlobalPosition = position.Clamp(margin, (GetViewportRect().Size - Size - margin).Max(margin));
+        return position.Clamp(margin, (GetViewportRect().Size - size - margin).Max(margin));
     }
 
     internal void AddPanel(Control panel, Action<Control, string>? bindRelic = null)

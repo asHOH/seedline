@@ -111,7 +111,7 @@ internal sealed partial class DecisionComparison
 
             var gains = new List<Value>();
             var outcomes = new List<Value>();
-            var events = visit.Type == "event" ? Events(visit).ToArray() : [];
+            var events = visit.Type == "event" ? Events(visit, run.Entries.GetValueOrDefault(floor)).ToArray() : [];
             // A single prompt or a known terminal step can own a direct event grant.
             // Even a locked-out alternative can leave a real card picker.
             var eventChoice = visit.Rooms.Count == 1 && events is [.., { Unknown: false, Picks: [var pick, ..] } last] &&
@@ -239,11 +239,25 @@ internal sealed partial class DecisionComparison
                 }
                 else if (type == "relic")
                 {
-                    var claim = Claim(visit, offer, $"claim/{source}/{offer["source"]}", Item(items[0]!["value"]!));
+                    var reward = Item(items[0]!["value"]!);
+                    // Neow's Bones presents its mandatory gains as separate rewards on one screen.
+                    if (tiedToChoice && ancientRelic == "RELIC.NEOWS_BONES" && RunComparisonOffer.ForItem(offer, 0).Taken)
+                    {
+                        outcomes.Add(reward);
+                        continue;
+                    }
+                    var claim = Claim(visit, offer, $"claim/{source}/{offer["source"]}", reward);
                     // Some older records only identify the room, not the generic relic draw.
                     yield return purpose == "chest" || ((string?)offer["source"])?.EndsWith("RelicReward.OnSelect", StringComparison.Ordinal) == true
                         ? claim with { Unknown = true } : claim;
                 }
+            }
+            var pickups = UnrepresentedRelics(visit);
+            if (run.Complete && eventChoice is { Picks: [var payment] } &&
+                RanwidExchange(visit, payment, pickups.Length))
+            {
+                outcomes.AddRange(pickups);
+                pickups = [];
             }
             if (visit.Type == "event")
             {
@@ -294,7 +308,7 @@ internal sealed partial class DecisionComparison
                 yield return new(Section.Relics, $"grants/{source}/{group.Key.Room}/{group.Key.Source}", floor,
                     group.Select(g => g.Relic).ToArray(), ResultOnly: true, Room: group.Key.Room)
                 { RelicSource = name(group.Key.Source) };
-            if (UnrepresentedRelics(visit) is { Length: > 0 } pickups)
+            if (pickups.Length > 0)
                 yield return new(Section.Relics, "room relics/" + source, floor, pickups, Unknown: true);
             yield return new(Section.Rewards, "effects/" + source, floor, [], Results: gains.ToArray());
 
@@ -400,7 +414,23 @@ internal sealed partial class DecisionComparison
         return Outcome(Change($"return/{upgrade}/{enchantment}", stolen, Item(after)));
     }
 
-    // Some histories only record a gain in the room log. Don't infer a draw or a particular choice.
+    // Some histories lack the grant records. A confirmed payment and the entire payout
+    // identify Ranwid's trade result, never the individual draw positions.
+    private static bool RanwidExchange(Visit visit, Value payment, int count)
+    {
+        if (visit.Source != "EVENT.RANWID_THE_ELDER" || visit.Offers.Length != 0) return false;
+        bool Paid(string field) => visit.Stats[field] is JsonArray { Count: 1 } spent &&
+            payment.Parts is [_, { Item: { } item }] && (string?)spent[0] == (string?)item["id"];
+        return payment.Id switch
+        {
+            RanwidOptions + "RELIC" => count == 2 && Paid("relics_removed"),
+            RanwidOptions + "POTION" => count == 1 && Paid("potion_discarded"),
+            RanwidOptions + "GOLD" => count == 1 && (int?)visit.Stats["gold_spent"] == 100,
+            _ => false
+        };
+    }
+
+    // Subtract recorded acquisitions once per copy before considering room-only evidence.
     private Value[] UnrepresentedRelics(Visit visit)
     {
         if (visit.Stats["relic_choices"] is not JsonArray choices) return [];

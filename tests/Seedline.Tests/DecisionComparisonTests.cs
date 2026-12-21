@@ -43,6 +43,125 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void RanwidDistinguishesWaxPaymentsOnlyWhenBothCopiesAreKnown()
+    {
+        var wax = Runs("ordinals")[1];
+        var normal = wax.DeepClone().AsObject();
+        var records = normal["seedline_comparison"]!.AsObject();
+        var mask = records["inventories"]!["states"]!.AsArray().Single(s => (string?)s!["id"] == "RELIC.RED_MASK")!;
+        mask.AsObject().Remove("props");
+        Line Ranwid() => Assert.Single(Compare(wax, normal), r => r.Section == Section.Events && r.LeftFloor == 43);
+        var row = Ranwid();
+        Assert.Equal(Difference.Offer, row.Difference);
+        Assert.True((bool)Picked(row.LeftDetail).Parts.Last().Item!["props"]!["bools"]![0]!["value"]!);
+        Assert.Null(Picked(row.RightDetail).Parts.Last().Item!["props"]);
+        records.Remove("inventories");
+        Assert.Equal(Difference.Match, Ranwid().Difference);
+    }
+
+    [Fact]
+    public void RanwidKeepsConfirmedTradesTogetherWithoutPairingIndividualDraws()
+    {
+        var runs = Runs("ordinals");
+        var mask = runs[1];
+        var fork = runs[0];
+        var rows = Compare(mask, fork);
+        var trade = Assert.Single(rows, r => r.Section == Section.Events && r.LeftFloor == 43);
+        Assert.Equal(45, trade.RightFloor);
+        Assert.Equal(Difference.Offer, trade.Difference);
+        static string[] Gains(Detail side) => side.Outcomes!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!).ToArray();
+        Assert.Equal(["RELIC.STRAWBERRY", "RELIC.BRONZE_SCALES"], Gains(trade.LeftDetail));
+        Assert.Equal(["RELIC.BRONZE_SCALES", "RELIC.ODDLY_SMOOTH_STONE"], Gains(trade.RightDetail));
+        Assert.DoesNotContain(rows, r => r.Section == Section.Relics && (r.LeftFloor == 43 || r.RightFloor == 45));
+        Assert.Contains(rows, r => r.Section == Section.Relics && r.RightFloor == 44 && r.Right == "RELIC.STRAWBERRY");
+
+        var addressed = mask.DeepClone().AsObject();
+        var offers = addressed["seedline_comparison"]!["offers"]!.AsArray();
+        foreach (var (id, position) in new[] { ("RELIC.STRAWBERRY", 11), ("RELIC.BRONZE_SCALES", 12) })
+        {
+            var address = new JsonArray("relic identity", "generic", "Common", position).ToJsonString();
+            offers.Add(new JsonObject
+            {
+                ["at"] = new JsonArray(2, 9, 0), ["kind"] = "grant", ["source"] = "EVENT.RANWID_THE_ELDER",
+                ["state"] = "closed", ["address"] = address,
+                ["items"] = new JsonArray(new JsonObject { ["type"] = "relic", ["entry"] = address, ["value"] = new JsonObject { ["id"] = id } }),
+                ["actions"] = new JsonArray(new JsonObject { ["items"] = new JsonArray(0), ["order"] = 100 + position, ["result"] = "success" })
+            });
+        }
+        var mixed = Compare(mask, addressed);
+        var paired = Assert.Single(mixed, r => r.Section == Section.Events && r.LeftFloor == 43);
+        Assert.Equal(Difference.Match, paired.Difference);
+        Assert.Null(paired.RightDetail.Outcomes);
+        Assert.Equal(Gains(paired.LeftDetail), mixed.Where(r => r.Section == Section.Relics && r.RightFloor == 43).Select(r => r.Right));
+
+        var stats = mask["map_point_history"]![2]![9]!["player_stats"]![0]!;
+        void Unknown()
+        {
+            var uncertain = Compare(mask, fork);
+            Assert.Null(Assert.Single(uncertain, r => r.Section == Section.Events && r.LeftFloor == 43).LeftDetail.Outcomes);
+            Assert.Equal(Difference.Unknown, Assert.Single(uncertain, r => r.Section == Section.Relics && r.LeftFloor == 43).Difference);
+        }
+        stats["relics_removed"]![0] = "RELIC.TUNING_FORK";
+        Unknown();
+        stats["relics_removed"]![0] = "RELIC.RED_MASK";
+        stats["relic_choices"]!.AsArray().RemoveAt(1);
+        Unknown();
+    }
+
+    [Theory]
+    [InlineData(0, "potion_discarded")]
+    [InlineData(1, "gold_spent")]
+    public void RanwidRequiresAnActualPaymentForSingleRelicTrades(int chosen, string field)
+    {
+        var run = Runs("ordinals")[1];
+        var menu = run["seedline_comparison"]!["event_menus"]!.AsArray().Single(m => (int)m!["at"]![0]! == 2 && (int)m["at"]![1]! == 9)!;
+        menu["chosen"] = chosen;
+        var stats = run["map_point_history"]![2]![9]!["player_stats"]![0]!.AsObject();
+        var title = RanwidOptions + (chosen == 0 ? "POTION.title" : "GOLD.title");
+        menu["history_key"] = title;
+        stats["event_choices"]![0]!["title"]!["key"] = title;
+        stats.Remove("relics_removed");
+        stats["relic_choices"]!.AsArray().RemoveAt(1);
+        Line Trade() => Assert.Single(Compare(run, run.DeepClone().AsObject()), r => r.Section == Section.Events && r.LeftFloor == 43);
+        Assert.Null(Trade().LeftDetail.Outcomes);
+        stats[field] = chosen == 0 ? new JsonArray("POTION.ATTACK_POTION") : JsonValue.Create(100);
+        Assert.Equal("RELIC.STRAWBERRY", Assert.Single(Trade().LeftDetail.Outcomes!).Text);
+    }
+
+    [Fact]
+    public void NeowsBonesKeepsMandatoryRelicsWithTheChoiceThatGrantedThem()
+    {
+        var runs = Runs("ordinals");
+        var bones = runs[1];
+        var scroll = runs[0];
+        static Line Neow(Line[] rows) => Assert.Single(rows, r => r.Section == Section.Ancients && r.LeftFloor == 1);
+        var rows = Compare(bones, scroll);
+        var neow = Neow(rows);
+        Assert.Equal(Difference.Choice, neow.Difference);
+        Assert.Equal(["RELIC.NEOWS_TORMENT", "RELIC.ARCANE_SCROLL", "CARD.DOUBT"],
+            neow.LeftDetail.Outcomes!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!));
+        Assert.Null(neow.RightDetail.Outcomes);
+        Assert.DoesNotContain(rows, r => r.Section == Section.Relics && (r.LeftFloor == 1 || r.RightFloor == 1));
+
+        var same = Neow(Compare(bones, bones.DeepClone().AsObject()));
+        Assert.Equal(Difference.Match, same.Difference);
+        Assert.True(SharedActivity(same));
+        Assert.Equal(2, same.LeftDetail.Outcomes!.Count(p => p.Item != null));
+
+        var interrupted = bones.DeepClone().AsObject();
+        var reward = interrupted["seedline_comparison"]!["offers"]![1]!;
+        reward["state"] = "unresolved";
+        reward["actions"] = new JsonArray();
+        var stats = interrupted["map_point_history"]![0]![0]!["player_stats"]![0]!;
+        stats["relic_choices"]!.AsArray().RemoveAt(2);
+        var partial = Compare(interrupted, scroll);
+        Assert.Contains(partial, r => r.Section == Section.Relics && r.LeftFloor == 1 && r.Difference == Difference.Unknown &&
+            r.LeftDetail.Status == "unresolved" && r.Left.Contains("RELIC.NEOWS_TORMENT"));
+        Assert.DoesNotContain(Neow(partial).LeftDetail.Outcomes!,
+            p => (string?)p.Item?["id"] == "RELIC.NEOWS_TORMENT");
+    }
+
+    [Fact]
     public void AncientVisitsStaySeparateFromEventsEvenWithoutRecordedOffers()
     {
         var runs = Runs("routes");
@@ -588,6 +707,7 @@ public class DecisionComparisonTests
     [InlineData("routes")]
     [InlineData("conveyor")]
     [InlineData("natural-drift")]
+    [InlineData("ordinals")]
     public void SwapReversesEveryDifference(string set)
     {
         var runs = Runs(set);
@@ -1410,14 +1530,14 @@ public class DecisionComparisonTests
     }
 
     [Fact]
-    public void EarlierEndReplacesTheUnvisitedTail()
+    public void EarlierEndSilentlySuppressesOnlyUnpairedOpportunitiesBeyondIt()
     {
         var longer = Fire(8, "HEAL");
         var shorter = longer.DeepClone().AsObject();
         var visits = shorter["map_point_history"]![0]!.AsArray();
         while (visits.Count > 5) visits.RemoveAt(visits.Count - 1);
-        Assert.Equal(new Line(Section.Coverage, Difference.End, 5, "Run end", 10, "Run end"),
-            Assert.Single(Compare(shorter, longer)));
+        Assert.Empty(Compare(shorter, longer));
+        Assert.Empty(Compare(longer, shorter));
         var picker = Runs("branch")[0]["seedline_comparison"]!["offers"]![2]!.DeepClone();
         shorter["seedline_comparison"]!["offers"]!.AsArray().Add(picker.DeepClone());
         picker["at"]![1] = 7;

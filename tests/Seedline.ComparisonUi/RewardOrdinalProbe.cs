@@ -204,6 +204,18 @@ public static partial class Probe
                 Check(!fixedTip.Contains(pool), "fixed transformations stay unnumbered");
                 return "transform-ordinals";
             }
+            var ranwid = await Room(2, 11, "ranwid");
+            var (give, potion, gold, mask, fork) = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language switch
+            {
+                "zhs" => ("给他", "攻击药水", "给他100金币", "蜡制红面具", "音叉"),
+                "zht" => ("給予", "攻擊藥水", "給予 100 枚金幣", "蠟製紅面具", "音叉"),
+                _ => ("Give ", "Attack Potion", "Give 100 Gold", "Wax Red Mask", "Tuning Fork")
+            };
+            string[] titles = [give + potion, gold, give + mask, give + fork];
+            Check(Descendants(ranwid).OfType<Label>().Select(l => l.Text).Where(titles.Contains)
+                .SequenceEqual([titles[0], titles[1], titles[3]]), "Ranwid's room shows native titles with the offered items and gold amount");
+            var wax = await Room(2, 9, "ranwid-wax", 1);
+            Check(Descendants(wax).OfType<Label>().Any(l => l.Text == titles[2]), "Ranwid identifies the wax copy in the other room");
             await CheckDrop(await Room(0, 8, "drop-forced"), "drop-forced",
                 Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1));
             await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",
@@ -212,6 +224,38 @@ public static partial class Probe
                 Comparison("{0} · Card {1}", pool, 4));
             await Inspect(Card(await Room(0, 0, "addition-curse", 1), "DOUBT"), "addition-curse",
                 Comparison("{0} · Card {1}", Comparison("Curse pool"), 3));
+            await DismissRoom("Ranwid");
+            Click(((Control)screen.FindChild("SwapRuns", true, false)!).GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await Delay(.4);
+            var page = (ScrollContainer)screen.FindChild("DecisionScrollRooms", true, false)!;
+            var lane = page.GetChild(0).GetChild(1);
+            var neow = lane.GetChildren().OfType<PanelContainer>().First();
+            await Screenshot("neow-ancient");
+            var torment = RunComparisonScreen.DecisionName("RELIC.NEOWS_TORMENT");
+            var scroll = RunComparisonScreen.DecisionName("RELIC.ARCANE_SCROLL");
+            var bonesIcons = Descendants(lane).OfType<TextureRect>().Where(c =>
+                c.AccessibilityName == scroll || c.AccessibilityName == torment).ToArray();
+            Check(bonesIcons.Length == 3 && bonesIcons.Count(c => c.AccessibilityName == scroll) == 2 &&
+                bonesIcons.All(neow.IsAncestorOf),
+                "Neow shows the mandatory Bones gains beside the choice, including the scroll also offered directly");
+            var row = EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.RANWID_THE_ELDER")).Single();
+            page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
+            await Screenshot("ranwid-decisions");
+            var payments = Choices(row);
+            Check(payments.Select(c => Descendants(c).OfType<Label>().First().Text).SequenceEqual(titles) &&
+                payments.Select(c => Descendants(c).OfType<TextureRect>().SingleOrDefault()?.AccessibilityName)
+                    .SequenceEqual([potion, null, mask, fork]),
+                "Ranwid's comparison shows native titles for both runs and keeps the payment icons");
+            var gains = Descendants(row).OfType<TextureRect>().Where(c => c.Name == "DecisionRelicIcon" &&
+                !payments.Any(p => p.IsAncestorOf(c))).ToArray();
+            Check(gains.Select(c => c.AccessibilityName).SequenceEqual(
+                    new[] { "STRAWBERRY", "BRONZE_SCALES", "BRONZE_SCALES", "ODDLY_SMOOTH_STONE" }
+                        .Select(id => RunComparisonScreen.DecisionName("RELIC." + id))) &&
+                gains.Select(c => c.GlobalPosition.Y).Distinct().Count() == 1,
+                "Ranwid keeps both pairs of confirmed gains together after the options");
             return "permanent-ordinals";
         }
 

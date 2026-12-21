@@ -192,7 +192,7 @@ internal sealed partial class RunComparisonScreen
             PopupNavigation.Link(panel, [.. navigation]);
             foreach (var (slot, row) in rows)
             {
-                row.AddThemeStyleboxOverride("normal", slot == selected ? Panel(new("344857"), Gold, 2) : Panel(Ink, new("526170")));
+                row.AddThemeStyleboxOverride("normal", slot == selected ? Panel(new("344857"), Gold, 2) : Panel(Ink, PickerEdge));
                 row.GetNode<TextureRect>("Mark").Texture = slot == selected ? Radio.Selected : Radio.Unselected;
             }
         }

@@ -61,7 +61,7 @@ internal sealed partial class RunComparisonScreen
     private static Control MissedPotion(JsonArray check)
     {
         var title = Comparison("Potion drop");
-        var flask = RoomIcon(SvgIcon("<path d='M10 4h12m-10 0v7a10 10 0 1 0 8 0V4 M13 17l6 6m0-6-6 6'/>", Muted),
+        var flask = Icon(SvgIcon("<path d='M10 4h12m-10 0v7a10 10 0 1 0 8 0V4 M13 17l6 6m0-6-6 6'/>", Muted),
             $"{title} · {Comparison("No drop")}", RewardIconSize);
         flask.Name = "PotionDrop";
         return WithRoomTip(flask, () => new HoverTip(TipTitle([title]), PotionCheckDetail(check)));

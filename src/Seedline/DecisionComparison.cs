@@ -4,13 +4,13 @@ using System.Text.Json.Nodes;
 namespace Seedline;
 
 // A read-only comparison of opportunities. Room agreement and route highlighting have different units.
-internal sealed partial class DecisionComparison(Func<string, string> name)
+internal sealed partial class DecisionComparison(Func<string, string> name, Func<string, JsonObject, string>? paymentTitle = null)
 {
     internal enum Section { Cards, Campfires, Ancients, Events, Shops, Relics, Rewards, PotionUse, PotionRewards, Coverage }
     internal static bool IsReward(Section section) => section is Section.Relics or Section.Rewards;
     private static bool IsEvent(Section section) => section is Section.Events or Section.Ancients;
     internal static bool IsPotion(Section section) => section is Section.PotionUse or Section.PotionRewards;
-    internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown, End }
+    internal enum Difference { Match, Choice, Partial, Offer, Result, Extra, Unknown }
     private const string SkipId = "alternative/Skip";
     private const string RerollId = "alternative/REROLL";
     private static bool IsRelicAction(string id) => id is RerollId or "alternative/SACRIFICE";
@@ -74,9 +74,11 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // but compare the service and its target independently of the fee.
         internal string Key => $"{Id}|{State}|{(Id == "Removal" ? null : Price)}";
         internal decimal? PriceFactor { get; init; }
+        internal string? PaymentState { get; init; }
         internal bool Matches(Value other)
         {
             if (Id != other.Id || State != other.State) return false;
+            if (PaymentState != null && other.PaymentState != null && PaymentState != other.PaymentState) return false;
             if (Id == "Removal") return true;
             if (Price is not int p || other.Price is not int q ||
                 PriceFactor is not decimal a || other.PriceFactor is not decimal b || a == b) return Price == other.Price;
@@ -230,8 +232,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             potions.Resolve(a, b, name);
             a.Potions.Link(rows, left: true);
             b.Potions.Link(rows, left: false);
-            if (endA != endB)
-                rows.Add(new(Section.Coverage, Difference.End, endA, name("Run end"), endB, name("Run end")));
             var ordered = rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
             return KeepRerollsTogether(ordered);
         }
@@ -372,7 +372,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             // Event picks point into this exact menu. Equal labels or keys can occur more than once.
             var picked = row.Picks.Any(p => ReferenceEquals(p, value));
             Part[] parts = value.Parts?.ToArray() ?? [value.Inline];
-            if (picked && row.Results != null)
+            if (picked && row.Results != null && value.Id != RanwidOptions + "RELIC")
             {
                 // Keep a revealed relic or removed card in its original option, with its recorded state.
                 for (int i = 0; i < parts.Length; i++)
@@ -582,7 +582,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
         // Keep the prompt with its consequences, including when only the outcome differs.
         var changedOutcome = false;
-        if (IsEvent(a.Section) && (a.Results != null || b.Results != null))
+        // An addressed Ranwid grant is compared under relic draws instead. Absence here is not an empty payout.
+        if (IsEvent(a.Section) && (a.Results != null || b.Results != null) &&
+            (a.Address != "EVENT.RANWID_THE_ELDER" || a.Results != null && b.Results != null))
         {
             (leftOutcomes, rightOutcomes) = Changes(a.Results ?? [], b.Results ?? []);
             changedOutcome = leftOutcomes.Length + rightOutcomes.Length > 0;
@@ -916,7 +918,18 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         return Change(outgoing.Id, outgoing, selected, outgoing.State + selected.Key);
     }
 
-    private IEnumerable<Observation> Events(Visit visit)
+    internal const string RanwidOptions = "RANWID_THE_ELDER.pages.INITIAL.options.";
+
+    internal static (JsonObject Item, bool KnownState)? RanwidPayment(string key, string id, CheckpointInventory? entry)
+    {
+        if (key is not (RanwidOptions + "POTION" or RanwidOptions + "RELIC")) return null;
+        // Menus store IDs only. A unique copy at entry also identifies a wax relic and its preview.
+        if (key == RanwidOptions + "RELIC" &&
+            entry?.Relics.Where(r => (string?)r["id"] == id && ActiveRelic(r)).ToArray() is [var relic]) return (relic, true);
+        return (new JsonObject { ["id"] = id }, false);
+    }
+
+    private IEnumerable<Observation> Events(Visit visit, CheckpointInventory? entry)
     {
         var section = visit.Ancient ? Section.Ancients : Section.Events;
         var subject = visit.Ancient ? null : name(visit.Source);
@@ -941,10 +954,21 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             {
                 var parts = option is JsonArray pair ? pair.Select(p => (string)p!).ToArray() : [(string)option!];
                 var suffix = locked.Contains(i) ? $" ({name("Locked")})" : null;
+                var state = $"{option}/{locked.Contains(i)}";
+                if (parts is [var key, var id] && RanwidPayment(key, id, entry) is { } payment)
+                {
+                    var title = paymentTitle?.Invoke(key, payment.Item) ?? name(id);
+                    var cost = Item(payment.Item);
+                    return new Value(key, title, state)
+                    {
+                        PaymentState = payment.KnownState ? cost.State : null,
+                        Parts = [new(title), cost.Inline with { Suffix = suffix }]
+                    };
+                }
                 // Events can record an item alone or on either side of an option label.
                 var labels = parts.Select(Label).ToArray();
                 labels[^1] = labels[^1] with { Suffix = suffix };
-                return new Value(parts[0], Join(labels), $"{option}/{locked.Contains(i)}") { Parts = InlineParts(labels) };
+                return new Value(parts[0], Join(labels), state) { Parts = InlineParts(labels) };
             }).ToArray();
             int? index = (int?)page["chosen"];
             var picked = index is int n ? menu[n] : Label("Unresolved");

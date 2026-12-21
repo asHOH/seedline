@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using static Seedline.NoticeText;
@@ -8,6 +9,7 @@ using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.Potions;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Runs;
 
 namespace Seedline;
 
@@ -33,7 +35,7 @@ internal sealed partial class RunComparisonScreen
         var hint = Comparison("{0} used to reach this floor.", boots.Title.GetFormattedText());
         var badge = new PanelContainer { Name = $"BootsUse{side}", AccessibilityName = hint, MouseFilter = Control.MouseFilterEnum.Ignore };
         badge.AddThemeStyleboxOverride("panel", ItemStyle());
-        var icon = RoomIcon(boots.Icon, hint, 17);
+        var icon = Icon(boots.Icon, hint, 17);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         badge.AddChild(icon);
         edge.AddChild(badge);
@@ -285,24 +287,39 @@ internal sealed partial class RunComparisonScreen
         key.StartsWith("SLIPPERY_BRIDGE.", StringComparison.Ordinal) && key.Contains(".options.HOLD_ON_", StringComparison.Ordinal) ||
         key.StartsWith("ENDLESS_CONVEYOR.", StringComparison.Ordinal) && key.Contains(".options.LEAVE", StringComparison.Ordinal);
 
-    private static bool HasFixedGraveNames(LocString title) =>
-        title.LocEntryKey.StartsWith("GRAVE_OF_THE_FORGOTTEN.", StringComparison.Ordinal);
+    private static bool HasFixedVariables(LocString title) =>
+        title.LocEntryKey.StartsWith("GRAVE_OF_THE_FORGOTTEN.", StringComparison.Ordinal) ||
+        title.LocEntryKey == DecisionComparison.RanwidOptions + "GOLD.title";
 
     private static string FormatEventTitle(LocString title)
     {
-        // Grave's relic, curse and enchantment are fixed. History serializes their names in the run's language.
-        if (HasFixedGraveNames(title))
-            ModelDb.GetByIdOrNull<EventModel>(new("EVENT", "GRAVE_OF_THE_FORGOTTEN"))?.DynamicVars.AddTo(title);
+        // Use the game's fixed values in the viewer's language, including Ranwid's price.
+        if (HasFixedVariables(title))
+            ModelDb.GetByIdOrNull<EventModel>(new("EVENT", title.LocEntryKey.Split('.')[0]))?.DynamicVars.AddTo(title);
         return title.GetFormattedText();
     }
 
-    private static string EventOptionTitle(string key) =>
-        LocString.GetIfExists("events", key + ".title") is { } title &&
-        (HasFixedGraveNames(title) || !title.GetRawText().Contains('{')) ? FormatEventTitle(title) : ModelName(key);
+    private static string RanwidTitle(string key, JsonObject payment)
+    {
+        // The native history stores these names in the run's language. The menu retains their IDs.
+        var title = new LocString("events", key + ".title");
+        if (key == DecisionComparison.RanwidOptions + "RELIC")
+            title.Add("Relic", RelicModel.FromSerializable(payment.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!).Title);
+        else title.Add("Potion", ModelName((string)payment["id"]!));
+        return title.GetFormattedText();
+    }
+
+    private static string EventOptionTitle(string key)
+    {
+        if (LocString.GetIfExists("events", key + ".title") is { } title &&
+            (HasFixedVariables(title) || !title.GetRawText().Contains('{'))) return FormatEventTitle(title);
+        return key.Contains(".pages.", StringComparison.Ordinal) ? Comparison(Words(key)) : ModelName(key);
+    }
 
     private enum ChoicePages { Separate, Continuous, ChosenOnly }
 
-    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, ChoicePages pages, string? chosenTitle, long? dishPosition)
+    private static void RecordedMenu(VBoxContainer groups, JsonObject menu, ChoicePages pages, string? chosenTitle, long? dishPosition,
+        CheckpointInventory? entry)
     {
         var options = menu["options"]!.AsArray();
         var locked = menu["locked"]?.AsArray().Select(v => (int)v!).ToHashSet() ?? [];
@@ -319,7 +336,15 @@ internal sealed partial class RunComparisonScreen
             var chosen = (int?)menu["chosen"] == i;
             if (!chosen && (pages == ChoicePages.ChosenOnly ||
                 options[i] is JsonValue key && key.GetValue<string>() == "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF")) continue;
-            var name = options[i] is JsonArray pair ? $"{EventOptionTitle((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : EventOptionTitle((string)options[i]!);
+            string name;
+            if (options[i] is JsonArray pair)
+            {
+                var optionKey = (string)pair[0]!;
+                var id = (string)pair[1]!;
+                name = DecisionComparison.RanwidPayment(optionKey, id, entry) is { } payment
+                    ? RanwidTitle(optionKey, payment.Item) : $"{EventOptionTitle(optionKey)} · {DecisionName(id)}";
+            }
+            else name = EventOptionTitle((string)options[i]!);
             if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))
                 name = chosenTitle;
             var row = AddChoice(list, name, menu["chosen"] == null ? null : chosen);

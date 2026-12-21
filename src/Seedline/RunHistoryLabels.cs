@@ -159,9 +159,34 @@ internal static class RunHistoryLabels
     {
         private static void Postfix(RunHistory history, MegaRichTextLabel ____seedLabel)
         {
-            SetCopyableSeed(____seedLabel, history.Seed);
+            var seed = ____seedLabel;
             if (IsSeedline(history))
-                ____seedLabel.Text = NoticeText.Get("HistorySeedPrefix") + ____seedLabel.Text;
+                seed.Text = NoticeText.Get("HistorySeedPrefix") + seed.Text;
+
+            var details = seed.GetParentControl();
+            var stats = details.GetNode<HBoxContainer>("../LeftAlignedStuff");
+            if (!seed.HasMeta(CopyableSeed))
+            {
+                // The native stats box extends past its last icon and intercepts the start of long seeds.
+                stats.MouseFilter = Control.MouseFilterEnum.Ignore;
+                stats.MinimumSizeChanged += FitHeader;
+                details.GetParentControl().Resized += FitHeader;
+            }
+            SetCopyableSeed(seed, history.Seed);
+            FitHeader();
+
+            void FitHeader()
+            {
+                // Keep the right edge fixed. Give the whole seed a hit target, including on history changes.
+                var width = details.GetParentControl().Size.X - stats.Position.X;
+                if (width <= 0) return;
+                details.OffsetLeft = -seed.GetContentWidth();
+                details.PivotOffset = new(details.Size.X, 0);
+                details.Scale = Vector2.One * Math.Min(1, width * .45f / details.Size.X);
+                var available = width - details.Size.X * details.Scale.X - 12;
+                stats.PivotOffset = new(0, stats.Size.Y / 2);
+                stats.Scale = Vector2.One * Math.Min(1, available / stats.GetCombinedMinimumSize().X);
+            }
         }
     }
 }

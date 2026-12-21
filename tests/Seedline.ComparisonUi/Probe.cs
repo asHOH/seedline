@@ -138,9 +138,19 @@ public static partial class Probe
 
     private static async Task CheckSeedClick(Control label, string expected, string shot)
     {
-        float Underline() => BrightnessAt(label.GetGlobalRect().End - new Vector2(10, 3));
+        Vector2 ScreenPoint(float fromEnd, float y) => label.GetGlobalTransform() * new Vector2(label.Size.X - fromEnd, y);
+        float Underline() => BrightnessAt(ScreenPoint(10, label.Size.Y - 3));
         var bounds = label.GetRect();
-        Move(label.GetGlobalRect().GetCenter());
+        var seedWidth = label.Size.X;
+        if (label is RichTextLabel rich)
+        {
+            seedWidth = rich.GetThemeFont("normal_font").GetStringSize(expected,
+                fontSize: rich.GetThemeFontSize("normal_font_size")).X;
+            var timer = label.GetNode<Control>("%RunTimeLabel").GetGlobalRect();
+            var start = ScreenPoint(rich.GetContentWidth(), 0).X;
+            Check(timer.End.X + 8 <= start, $"history timer {timer} clears the complete seed line starting at {start}");
+        }
+        Move(ScreenPoint(seedWidth - 4, label.Size.Y / 2));
         await Screenshot(shot, .2);
         var hover = Underline();
         Check(PointerViewport.GuiGetHoveredControl() == label && label.GetCursorShape() == Control.CursorShape.Arrow &&
@@ -152,9 +162,13 @@ public static partial class Probe
         patch.Patch(clipboard, prefix: new HarmonyMethod(typeof(Probe), nameof(CaptureClipboard)));
         try
         {
-            copiedSeeds.Clear();
-            Click(label.GetGlobalRect().GetCenter());
-            Check(copiedSeeds.SequenceEqual([expected]), $"clicking {label.GetPath()} copies only {expected} once");
+            foreach (var offset in new[] { seedWidth - 4, seedWidth / 2, 4 })
+            {
+                var point = ScreenPoint(offset, label.Size.Y / 2);
+                copiedSeeds.Clear();
+                Click(point);
+                Check(copiedSeeds.SequenceEqual([expected]), $"clicking {label.GetPath()} at {point} copies only {expected} once");
+            }
         }
         finally { patch.Unpatch(clipboard, HarmonyPatchType.Prefix, patch.Id); }
         Move(new(20, 20));
@@ -405,7 +419,7 @@ public static partial class Probe
             {
                 AttachCaptureViewport(history);
                 await Delay(.2);
-                if (scenario is "localized" or "solo-unmatched")
+                if (scenario is "localized" or "solo-unmatched" or "potion-effects")
                 {
                     string Seed(string file) => (string)JsonNode.Parse(before[file])!["seed"]!;
                     var label = history.GetNode<Control>("%SeedLabel");
@@ -435,6 +449,27 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario is "decisions" or "decisions-wing")
+            {
+                var swapButton = Descendants(screen).OfType<Button>().Single(c => c.Name == "SwapRuns");
+                Check(swapButton.AccessibilityName == Local("Swap runs", "交换左右对局", "交換左右對局"),
+                    "the swap icon has a localized accessible name");
+            }
+            if (scenario == "decisions")
+            {
+                bool IdentifiesBoth(Button[] buttons) => buttons.Length == 2 &&
+                    buttons.Any(b => b.AccessibilityName.Contains(":38 ·") && b.AccessibilityName.Contains("0:03:30.6")) &&
+                    buttons.Any(b => b.AccessibilityName.Contains(":40 ·") && b.AccessibilityName.Contains("0:02:49.7"));
+                Check(picks[0].Text == picks[1].Text && IdentifiesBoth(picks),
+                    "same-minute runs have distinct accessible names in the selectors");
+                var primary = picks.Single(p => p.Name == "LeftRun");
+                primary.EmitSignal(Button.SignalName.Pressed);
+                await WaitForComparison(screen);
+                var choices = primary.Rows.GetChildren().Cast<Button>().ToArray();
+                Check(IdentifiesBoth(choices),
+                    "same-minute runs have distinct accessible names in the menu");
+                primary.Menu.Hide();
+            }
             if (scenario == "ancient-cards")
             {
                 await WaitForComparison(screen);
@@ -577,6 +612,14 @@ public static partial class Probe
                 Check(primary.Selected == first && secondary.Selected == second, "swap exchanged the runs");
                 await CheckTransition("floor", () => Click(((Control)screen.FindChild("SharedMap_0_0", true, false)).GetGlobalRect().GetCenter()));
                 Check(screen.FindChild("InventoryFloor", true, false) != null, "floor selection reached the inventory");
+                var trade = Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_1_13");
+                await Hover(trade, "potion-trade");
+                var tradeRoom = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails/RoomPanel0");
+                var tradeTypes = Descendants(tradeRoom).OfType<HBoxContainer>()
+                    .Where(row => row.GetChildCount() > 1 && row.GetChild(0) is Label { Text: "✓" or "×" })
+                    .Select(row => row.GetChild<Label>(-1).Text).ToArray();
+                Check(tradeTypes.Length == 2 && tradeTypes.All(t => t == Local("Attack", "攻击", "攻擊")),
+                    $"both potion trade options show the localized card type ({string.Join(", ", tradeTypes)})");
                 await Finish(history, "back-layout"); return;
             }
             if (scenario == "act-map-legacy")
@@ -824,6 +867,21 @@ public static partial class Probe
                 Check(skips.Length > 0 && skips.All(l => l.Text == "×" && l.GetThemeFont("font") == englishFont),
                     "skipped cards use the English cross in Chinese");
                 await Screenshot("chinese-room");
+                var soloGrid = Descendants(screen).Single(c => c.Name == "InventoryBody").GetChildren().OfType<GridContainer>().Single();
+                Check(!room.GetGlobalRect().Intersects(soloGrid.GetGlobalRect()) && !room.GetGlobalRect().Intersects(combat.GetGlobalRect()),
+                    "the solo preview leaves the route trigger and centered inventory clear");
+                CheckRoomFrame(room, 0, .75f);
+                var nearEdge = new Vector2(room.GetGlobalRect().End.X - 8, room.GlobalPosition.Y + combat.Size.Y / 2);
+                foreach (var fraction in new[] { .25f, .35f, .5f, .65f, .85f })
+                {
+                    Move(combat.GetGlobalRect().GetCenter().Lerp(nearEdge, fraction));
+                    await Delay(.2);
+                    Check(GodotObject.IsInstanceValid(room) && room.IsVisibleInTree(),
+                        $"the solo preview stays open at {fraction} of the crossing over {PointerViewport.GuiGetHoveredControl()?.Name}");
+                }
+                Move(nearEdge);
+                await Delay(.2);
+                Check(GodotObject.IsInstanceValid(room) && room.IsVisibleInTree(), "the pointer can cross slowly into the solo preview");
                 var saved = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
                     .Single(r => (int?)r["seedline_comparison"]?["reloads"] == 1);
                 saved["seedline_comparison"]!["reload_locations"]!.AsArray().Add(new JsonArray(19, "victory", 2));
@@ -994,8 +1052,7 @@ public static partial class Probe
                 var handler = await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
                 if (scenario == "dish-ordinals")
                 {
-                    Move(new(20, 20));
-                    await Delay(.3);
+                    await DismissRoom("decisions-dishes");
                     Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
                     Move(new(20, 20));
                     await Screenshot("decisions-dishes");
@@ -1942,6 +1999,13 @@ public static partial class Probe
             Check(offerCards.GetChildren().Count(c => c.GetMeta("outcome").AsString() == "success") == 1,
                 "fight shows the three offered cards with the picked one outlined");
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_1_7"), "shared-card-rewards");
+            var sharedBox = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single().GetGlobalRect();
+            var linkedRelics = all.OfType<PanelContainer>().Where(c => c.Name.ToString().StartsWith("RelicSlot") &&
+                c.GetThemeStylebox("panel") is StyleBoxFlat { BorderWidthLeft: > 0 }).ToArray();
+            Check(linkedRelics.Any(c => c.Name.ToString().StartsWith("RelicSlot0_")) &&
+                linkedRelics.Any(c => c.Name.ToString().StartsWith("RelicSlot1_")) &&
+                linkedRelics.All(c => !c.GetGlobalRect().Intersects(sharedBox)),
+                "both inventories keep their highlighted relics clear of the paired preview");
             CheckMapHighlights(all, "Map0_1_7", "ffffff", ("Map0_1_11", "dfb35c"), ("Map1_1_2", "67c7d8"));
             await Hover(all.OfType<Control>().Single(c => c.Name == "SharedMap_0_16"), "shared-same-reward");
             CheckMapHighlights(all, "Map0_0_16", "ffffff");
@@ -2593,9 +2657,8 @@ public static partial class Probe
         }
         if (scenario == "potion-grants")
         {
-            var end = NoticeText.Comparison("Run end");
-            Check(notices.Length == 2 && notices.Contains($"{end} 6") && notices.Contains($"{end} 9"),
-                "both end floors appear once in the shared notice");
+            Check(notices.Length == 0 && !At("DecisionNotices").Visible,
+                "different end floors leave no notice or reserved space on Cards and Potions");
             Check(Descendants(At("DecisionScrollPotions")).OfType<Label>().Single(l =>
                 l.Text == NoticeText.Comparison("Acquisition")).GlobalPosition.X > screen.Size.X / 2,
                 "acquisition stays on the right when there are no uses");
@@ -2605,23 +2668,27 @@ public static partial class Probe
         await Press("DecisionFilter");
         await Screenshot("decision-notices");
         Check(Labels("DecisionNotices").SequenceEqual(notices), "the same notices remain visible after switching tabs and filtering");
-        var coverage = At("DecisionNotices").GetGlobalRect();
-        if (scenario == "build-warning")
+        var bar = At("ComparisonBar").GetGlobalRect();
+        Check(Math.Abs(bar.GetCenter().X - screen.GetGlobalRect().GetCenter().X) <= 1,
+            "comparison icons stay centered with or without a notice");
+        if (scenario == "potion-grants")
         {
-            var pins = At("PinnedRooms").GetGlobalRect();
-            Check(pins.End.Y <= coverage.Position.Y && pins.Position.Y >= At("ComparisonBar").GetGlobalRect().End.Y,
-                $"tall pins stay between the icons and the notice (pins {pins}, notice {coverage})");
-            var bar = At("ComparisonBar").GetGlobalRect();
-            At("PinnedRooms").GlobalPosition = new(bar.End.X + 10, bar.Position.Y);
-            Move(At("DecisionFilter").GetGlobalRect().GetCenter());
-            await Screenshot("decisions-filter-blocked");
-            Check(PointerViewport.GuiGetHoveredControl() == At("DecisionFilter") &&
-                !Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(t => t.IsVisibleInTree()),
-                "the filter tip stays hidden when two pins fill the gap to its right");
+            await Press("DecisionTabRooms");
+            Check(!At("DecisionNotices").Visible, "unequal ends leave no notice on filtered Rooms");
+            return;
         }
-        Check(screen.GetGlobalRect().Encloses(coverage) && coverage.Position.Y >= At("DecisionScrollPotions").GetGlobalRect().End.Y &&
-            Math.Abs(At("ComparisonBar").GetGlobalRect().GetCenter().X - screen.GetGlobalRect().GetCenter().X) <= 1,
-            "coverage stays below the list without shifting the centered icons");
+        var coverage = At("DecisionNotices").GetGlobalRect();
+        Check(screen.GetGlobalRect().Encloses(coverage) && coverage.Position.Y >= At("DecisionScrollPotions").GetGlobalRect().End.Y,
+            "the incomplete history notice stays below the list");
+        var pins = At("PinnedRooms").GetGlobalRect();
+        Check(pins.End.Y <= coverage.Position.Y && pins.Position.Y >= bar.End.Y,
+            $"tall pins stay between the icons and the notice (pins {pins}, notice {coverage})");
+        At("PinnedRooms").GlobalPosition = new(bar.End.X + 10, bar.Position.Y);
+        Move(At("DecisionFilter").GetGlobalRect().GetCenter());
+        await Screenshot("decisions-filter-blocked");
+        Check(PointerViewport.GuiGetHoveredControl() == At("DecisionFilter") &&
+            !Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Any(t => t.IsVisibleInTree()),
+            "the filter tip stays hidden when two pins fill the gap to its right");
     }
 
     private static readonly Color LeftPick = new("dfb35c");
@@ -2913,6 +2980,8 @@ public static partial class Probe
         await SwitchTo("Cards");
         Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin, "changing tabs retains the pinned room");
         await CheckFilterTip("decisions-filter-tip");
+        float FilterEdge() => BrightnessAt(filter.GetGlobalTransform() * new Vector2(filter.Size.X / 2, 1));
+        var hoverEdge = FilterEdge();
         if (scenario == "decisions")
         {
             var number = Descendants(list).OfType<Label>().First(l => l.Name == "DecisionFloorLeft" && l.Text == "7");
@@ -4220,8 +4289,15 @@ public static partial class Probe
         inventory.ScrollVertical = 80;
         await Delay(.2);
         var inventoryOffset = inventory.ScrollVertical;
+        if (scenario == "decisions")
+        {
+            await Screenshot("inventory-boss");
+            var preview = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
+            Check(!preview.GetGlobalRect().Intersects(Tab("Cards").GetGlobalRect()), "the boss preview leaves Cards clickable");
+        }
         ToggleCards();
         await Delay(.3);
+        Check(On(), "Cards opens with one click after visiting the boss inventory");
         for (var i = 0; i < 30; i++) Click(wheel, MouseButton.WheelDown);
         await Screenshot("decisions-bottom");
         Check(PageRows("Cards").Max(r => r.GetGlobalRect().End.Y) <= bottom + 1, "scrolling the list reaches the final row");
@@ -4247,8 +4323,11 @@ public static partial class Probe
         void Filter() => Click(At("DecisionFilter").GetGlobalRect().GetCenter());
         var plainFunnel = filter.Icon;
         Filter();
+        await Delay(.2);
+        Check(FilterEdge() > hoverEdge + .4f, "the active filter has an outline even under the pointer");
         Move(new(20, 20));
         await Screenshot("decisions-filtered");
+        Check(FilterEdge() > hoverEdge + .4f, "the filter keeps its outline after the pointer leaves");
         CheckTabArc(Tab("Cards"), true);
         using (var plain = plainFunnel!.GetImage())
         using (var split = filter.Icon!.GetImage())
@@ -4264,6 +4343,7 @@ public static partial class Probe
         ToggleCards();
         Move(new(20, 20));
         await Screenshot("decisions-filter-suspended");
+        Check(FilterEdge() < .5f, "a suspended filter has no active outline");
         Check(state.ButtonPressed && filter.Disabled && filter.ButtonPressed, "Inventory suspends the checked filter without clearing it");
         CheckTabArc(state, false);
         ToggleCards();

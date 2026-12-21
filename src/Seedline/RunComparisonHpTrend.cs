@@ -200,7 +200,7 @@ internal sealed partial class RunComparisonScreen
                 if (!column.Shared || side == 0)
                 {
                     var texture = icons[(side, column.Index)];
-                    var icon = RoomIcon(texture, "", size);
+                    var icon = Icon(texture, "", size);
                     icon.Name = $"HpRoom{side}_{act}_{column.Index}";
                     icon.MouseFilter = Control.MouseFilterEnum.Ignore;
                     if (b != null && (!column.Shared || neutral))
@@ -224,7 +224,7 @@ internal sealed partial class RunComparisonScreen
                 var label = Text(value.ToString(), HpLabelSize, color, false);
                 label.Name = $"HpValue{side}_{act}_{column.Index}";
                 label.AddThemeConstantOverride("outline_size", 5);
-                label.AddThemeColorOverride("font_outline_color", new Color("0b111b"));
+                label.AddThemeColorOverride("font_outline_color", Background);
                 // Center in the room column even if font metrics change on entering the tree.
                 label.Size = new(gap, label.GetCombinedMinimumSize().Y);
                 label.HorizontalAlignment = HorizontalAlignment.Center;

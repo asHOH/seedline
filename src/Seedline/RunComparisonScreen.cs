@@ -132,11 +132,14 @@ internal sealed partial class RunComparisonScreen
         internal int Side => Visit.Side;
     }
     private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null, int[]? UpgradeFloors = null);
-    private static readonly Color Gold = new("dfbb72");
-    private static readonly Color Blue = new("82cbd8");
+    internal static readonly Color Gold = new("dfbb72");
+    internal static readonly Color Blue = new("82cbd8");
     private static readonly Color Neutral = new("d4d7db");
     private static readonly Color LeftOutline = new("dfb35c");
     private static readonly Color RightOutline = new("67c7d8");
+    private static readonly Color Background = new("0b111b");
+    private static readonly Color PickerEdge = new("526170");
+    internal static readonly Color ButtonText = new("ede7d9");
     private static readonly Color Ink = new("121b26");
     private static readonly Color Muted = new("aeb7c4");
     private static readonly Color SeparatorGray = new("b3b3b3");
@@ -206,7 +209,7 @@ internal sealed partial class RunComparisonScreen
         root.AddChild(hoverDelay);
         hoverDelay.Timeout += () => { var show = pendingRoom; pendingRoom = null; show?.Invoke(); };
         root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        var background = new ColorRect { Color = new Color("0b111b"), MouseFilter = Control.MouseFilterEnum.Stop };
+        var background = new ColorRect { Color = Background, MouseFilter = Control.MouseFilterEnum.Stop };
         root.AddChild(background);
         background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         var margin = new MarginContainer();
@@ -246,15 +249,12 @@ internal sealed partial class RunComparisonScreen
         page.AddChild(pickers);
         ConfigurePicker(left, leftSummary, pickers);
         swap.CustomMinimumSize = new(46, 38);
-        swap.Icon = SvgIcon("<path d='M5 10h22m-6-6 6 6-6 6'/><path stroke='#82cbd8' d='M27 23H5m6-6-6 6 6 6'/>");
+        swap.AccessibilityName = Comparison("Swap runs");
+        swap.Icon = SvgIcon($"<path d='M5 10h22m-6-6 6 6-6 6'/><path stroke='#{Blue.ToHtml(false)}' d='M27 23H5m6-6-6 6 6 6'/>");
         swap.IconAlignment = HorizontalAlignment.Center;
         swap.ExpandIcon = false;
         swap.Hide();
-        swap.GuiInput += input =>
-        {
-            if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
-                Callable.From(swap.ReleaseFocus).CallDeferred();
-        };
+        ComparisonButton.ReleaseFocusOnClick(swap);
         swap.Pressed += () => { var index = left.Selected; left.Select(right.Selected); right.Select(index); Refresh(); };
         // Keep both selectors in place when single-run inspection hides Swap.
         var swapSlot = new MarginContainer { CustomMinimumSize = swap.GetCombinedMinimumSize() };
@@ -389,11 +389,10 @@ internal sealed partial class RunComparisonScreen
         picker.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         picker.Alignment = HorizontalAlignment.Left;
         picker.AddThemeConstantOverride("icon_max_width", 28);
-        picker.Menu.AddThemeStyleboxOverride("panel", Panel(Ink, new Color("526170")));
+        picker.Menu.AddThemeStyleboxOverride("panel", Panel(Ink, PickerEdge));
         var arrow = Icon(DisclosureClosedIcon, "");
         arrow.Name = "SelectorDisclosure";
         arrow.MouseFilter = Control.MouseFilterEnum.Ignore;
-        arrow.CustomMinimumSize = new(28, 28);
         picker.Menu.VisibilityChanged += () => arrow.Texture = picker.Menu.Visible ? DisclosureOpenIcon : DisclosureClosedIcon;
         picker.AddChild(arrow);
         arrow.SetAnchorsPreset(Control.LayoutPreset.CenterRight);
@@ -681,16 +680,21 @@ internal sealed partial class RunComparisonScreen
 
     private static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
 
-    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, bool showAscension)
+    internal static string RunDuration(SavedRun run)
     {
-        if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
         var record = run.Records;
         var ms = (long?)record?["elapsed_ms"] ?? (long?)record?["run_time_ds"] * 100;
         var duration = ms.HasValue ? TimeSpan.FromMilliseconds(ms.Value) : TimeSpan.FromSeconds(run.History.RunTime);
         var hours = duration.Ticks / TimeSpan.TicksPerHour;
         var remainder = duration.ToString(ms.HasValue ? @"mm\:ss\.f" : @"mm\:ss");
-        yield return ("timer_icon", $"{hours}:{remainder}", "Duration");
-        if ((int?)record?["reloads"] is { } count)
+        return $"{hours}:{remainder}";
+    }
+
+    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, bool showAscension)
+    {
+        if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
+        yield return ("timer_icon", RunDuration(run), "Duration");
+        if ((int?)run.Records?["reloads"] is { } count)
             yield return ("", ReloadLabel(count), "");
         if (showAscension)
             yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");
@@ -1036,8 +1040,18 @@ internal sealed partial class RunComparisonScreen
             AddInspectionPanel(tip, visit, maxHeight, false);
         void Place()
         {
-            if (!fromList && activePage != null) tip.PlaceBesideRoute(owner.GetGlobalRect(), comparisonBar.GlobalPosition.Y, litNodes);
-            else tip.Place(Bounds(), besideOwner, above);
+            if (fromList) tip.Place(Bounds(), besideOwner, above);
+            else if (activePage != null) tip.PlaceBesideRoute(owner.GetGlobalRect(), comparisonBar.GlobalPosition.Y, litNodes);
+            else
+            {
+                var clip = scroll.GetGlobalRect();
+                var inventory = body.GetChildren().OfType<Control>().Select(c => c.GetGlobalRect())
+                    .DefaultIfEmpty(clip).Aggregate((a, b) => a.Merge(b)).Intersection(clip);
+                var linked = litItems.Select(i => i.Frame.GetGlobalRect().Intersection(clip))
+                    .Concat(litNodes.Select(n => n.GetGlobalRect()));
+                tip.PlaceInventory(Bounds(), besideOwner, routes.GlobalPosition.Y, inventory,
+                    comparisonBar.Visible ? comparisonBar.GetGlobalRect() : null, linked);
+            }
         }
         tip.Resized += Place;
         Place();
@@ -1057,7 +1071,7 @@ internal sealed partial class RunComparisonScreen
             if (tip.IsGrabbed) continue;
             var mouse = owner.GetGlobalMousePosition();
             if (owner.GetGlobalRect().HasPoint(mouse) && (clip == null || clip.GetGlobalRect().HasPoint(mouse))) return;
-            if (!tip.GetGlobalRect().HasPoint(mouse)) ClearRoomDetails();
+            if (!tip.ContainsPointer(mouse)) ClearRoomDetails();
         }
     }
 
@@ -1284,14 +1298,14 @@ internal sealed partial class RunComparisonScreen
         if (progress != null)
         {
             var center = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
-            center.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("0b111b") });
+            center.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = Background });
             gutter.AddChild(center);
             center.AddChild(progress);
         }
         var section = new Control { CustomMinimumSize = new(81, 63), SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
         gutter.AddChild(section);
         var heading = new PanelContainer { Size = new(81, 34), MouseFilter = Control.MouseFilterEnum.Ignore };
-        heading.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("0b111b") });
+        heading.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = Background });
         var label = Text(Comparison(title), 26, Muted);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         heading.AddChild(label);
@@ -1308,11 +1322,11 @@ internal sealed partial class RunComparisonScreen
         return gutter;
     }
 
-    internal static TextureRect Icon(Texture2D texture, string accessibleName) => new()
+    internal static TextureRect Icon(Texture2D texture, string accessibleName, float size = 28) => new()
     {
         Texture = texture,
         AccessibilityName = accessibleName,
-        CustomMinimumSize = new(28, 28),
+        CustomMinimumSize = new(size, size),
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
         MouseFilter = Control.MouseFilterEnum.Pass
@@ -1320,9 +1334,8 @@ internal sealed partial class RunComparisonScreen
 
     internal static TextureRect AscensionBadge(string level)
     {
-        var flame = Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_ascension.tres"), "");
+        var flame = Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_ascension.tres"), "", 34);
         flame.Name = "AscensionBadge";
-        flame.CustomMinimumSize = new(34, 34);
         flame.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         flame.MouseFilter = Control.MouseFilterEnum.Ignore;
         var number = Text(level, 16, new Color("fff6e2"));
@@ -1438,12 +1451,25 @@ internal sealed partial class RunComparisonScreen
         return style;
     }
 
+    private static void StyleIconButton(Godot.Button button, int iconSize, StyleBoxFlat highlight, float opacity,
+        StyleBoxFlat? selected = null)
+    {
+        button.IconAlignment = HorizontalAlignment.Center;
+        button.AddThemeConstantOverride("icon_max_width", iconSize);
+        highlight.BgColor = new Color(Colors.White, opacity);
+        button.AddThemeStyleboxOverride("hover", highlight);
+        button.AddThemeStyleboxOverride("focus", highlight);
+        if (selected != null) selected.BgColor = highlight.BgColor;
+        button.AddThemeStyleboxOverride("pressed", selected ?? highlight);
+        button.AddThemeStyleboxOverride("hover_pressed", selected ?? highlight);
+    }
+
     private static void StyleButton(Godot.Button button, Color accent)
     {
         SetComparisonFont(button);
         button.AddThemeFontSizeOverride("font_size", 22);
-        button.AddThemeColorOverride("font_color", new Color("ede7d9"));
-        button.AddThemeStyleboxOverride("normal", button is RunPicker ? Panel(Ink, new Color("526170")) : ItemStyle());
+        button.AddThemeColorOverride("font_color", ButtonText);
+        button.AddThemeStyleboxOverride("normal", button is RunPicker ? Panel(Ink, PickerEdge) : ItemStyle());
         button.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), accent, 2));
         button.AddThemeStyleboxOverride("pressed", Panel(new Color("344c5d"), accent));
         button.AddThemeStyleboxOverride("focus", Panel(new Color(0, 0, 0, 0), accent, 2));
