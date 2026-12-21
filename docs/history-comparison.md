@@ -19,7 +19,9 @@ Gold marks the left run, blue the right. A white outline marks a shared room. Ho
 
 **Click a room** to see your inventory on entry, before the room’s effects. Each run keeps its own item order without gaps for the other run. The heading shows both floors if they differ. **No node** means there’s no corresponding visit. **Entry not recorded** means the visit is known but its inventory is missing.
 
-Click the floor number or click the same room again in Inventory to return to **Final**. Only Final lines up the two inventories. A dot opposite a relic or a dash opposite a card means there’s no match. Totals count what you still have. Removed items appear from the next floor onward.
+In Inventory, press **←** or **→** to move one route column at a time across acts. From **Final**, press **←** to inspect the last room. Press **→** there to return to Final, or click the floor number or the selected room from any floor.
+
+Only Final lines up the two inventories. A dot opposite a relic or a dash opposite a card means there’s no match. Totals count what you still have. Removed items appear from the next floor onward.
 
 Hover a card or relic in Inventory to preview it and find where either run gained or lost it. Click to inspect it. Hover a room to highlight gains, losses and upgrades. Hover a gained or lost relic in room details to locate it in that run’s inventory.
 
