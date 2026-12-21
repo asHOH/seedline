@@ -3138,10 +3138,13 @@ public static partial class Probe
         }
         CheckDecisionLayout(rows);
         (float X, float Width)[] LaneBounds(string id) => Page(id).GetChild<HBoxContainer>(0).GetChildren()
-            .OfType<Control>().Select(lane => (lane.GlobalPosition.X, lane.Size.X)).ToArray();
-        var cardLanes = LaneBounds("Cards");
-        Check(cardLanes.Length == 2 && pages.All(id => LaneBounds(id).SequenceEqual(cardLanes)),
-            "both columns align across all three decision tabs");
+            .OfType<VBoxContainer>().Select(lane => (lane.GlobalPosition.X, lane.Size.X)).ToArray();
+        var originalLanes = pages.ToDictionary(id => id, LaneBounds);
+        var cardCenter = Page("Cards").GetChild<Control>(0).GetGlobalRect().GetCenter().X;
+        Check(PageRows("Cards").All(r => Math.Abs(r.GetGlobalRect().GetCenter().X - cardCenter) <= 1),
+            "card offers are centered in the scrollable area");
+        Check(originalLanes["Rooms"].Length == 2 && originalLanes["Potions"].SequenceEqual(originalLanes["Rooms"]),
+            "both columns align across Potions and Rooms");
         var cardsScroll = list.GetVScrollBar().Visible;
         const int rowHeight = 40;
         Check(pages.All(id => PageRows(id).Min(r => r.Size.Y) == rowHeight),
@@ -3161,10 +3164,9 @@ public static partial class Probe
             CheckTotals("Cards", 26, 14);
             CheckTotals("Potions", 23, 4);
             CheckTotals("Rooms", 36, 17);
-            var content = list.GetChild<HBoxContainer>(0);
-            var columnWidth = (content.Size.X - content.GetThemeConstant("separation")) / 2;
+            var columnWidth = originalLanes["Rooms"][0].Width;
             Check(PageRows("Cards").All(r => Math.Abs(r.Size.X - columnWidth) <= 1),
-                "card offers take one of two equal columns");
+                "card offers keep the width of one Rooms column");
         }
         else if (scenario == "decisions-branch") CheckTotals("Cards", 23, 13);
         var ordinary = PageRows("Rooms").Concat(PageRows("Potions")).Where(row =>
@@ -4405,8 +4407,8 @@ public static partial class Probe
             Check(cardsScroll && !list.GetVScrollBar().Visible, "filtering the branching pair removes the Cards scrollbar");
         await SwitchTo("Potions");
         await SwitchTo("Rooms");
-        Check(pages.All(id => LaneBounds(id).SequenceEqual(cardLanes)),
-            "filtering keeps both column positions and widths even when the scrollbar disappears");
+        Check(pages.All(id => LaneBounds(id).SequenceEqual(originalLanes[id])),
+            "filtering keeps each tab's column positions and widths even when the scrollbar disappears");
         CheckDecisionLayout(Rows());
         await CheckRewardSections(true);
         await SwitchTo("Cards");

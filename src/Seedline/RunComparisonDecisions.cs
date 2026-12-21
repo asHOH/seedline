@@ -66,8 +66,7 @@ internal sealed partial class RunComparisonScreen
 
     private readonly DecisionPage[] decisionPages =
     [
-        // Keep the offer list the same width as a column on the other tabs.
-        new("Cards", "Cards", "cards", [Section.Cards], []),
+        new("Cards", "Cards", "cards", [Section.Cards]),
         new("Potions", "Potions", "potions_seen", [Section.PotionUse], [Section.PotionRewards]),
         new("Rooms", "Rooms & Rewards", "chest", [Section.Campfires, Section.Shops],
             [Section.Ancients, Section.Events, Section.Relics, Section.Rewards])
@@ -442,7 +441,8 @@ internal sealed partial class RunComparisonScreen
 
     private Control DecisionRows(DecisionPage page, ILookup<Section, DecisionComparison.Line> sections, SavedRun a, SavedRun b)
     {
-        var content = Row(32);
+        var singleColumn = page.Columns.Length == 1;
+        var content = Row(singleColumn ? 16 : 32);
         content.Name = "DecisionRows";
         content.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         var leftFloors = a.Room.MapPointHistory.SelectMany(act => act).ToArray();
@@ -507,6 +507,12 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
+        // Split the unused column and its gap evenly around the card offers.
+        if (singleColumn)
+        {
+            content.AddSpacer(true).SizeFlagsStretchRatio = .5f;
+            content.AddSpacer(false).SizeFlagsStretchRatio = .5f;
+        }
         // The localized font metrics are available only after entering the tree.
         if (choiceSlots.Count > 0) content.Ready += () =>
         {
@@ -522,7 +528,8 @@ internal sealed partial class RunComparisonScreen
         if (page.Entries.Count == 0)
         {
             var filtered = page.Columns.SelectMany(c => c).Any(sections.Contains);
-            content.GetChild(0).AddChild(Text(Comparison(filtered ? "No recorded differences" : "Nothing to compare"), 24, Muted));
+            var firstLane = content.GetChildren().OfType<VBoxContainer>().First();
+            firstLane.AddChild(Text(Comparison(filtered ? "No recorded differences" : "Nothing to compare"), 24, Muted));
             return content;
         }
 
