@@ -135,9 +135,19 @@ public static partial class Probe
 
     private static async Task CheckSeedClick(Control label, string expected, string shot)
     {
-        float Underline() => BrightnessAt(label.GetGlobalRect().End - new Vector2(10, 3));
+        Vector2 ScreenPoint(float fromEnd, float y) => label.GetGlobalTransform() * new Vector2(label.Size.X - fromEnd, y);
+        float Underline() => BrightnessAt(ScreenPoint(10, label.Size.Y - 3));
         var bounds = label.GetRect();
-        Move(label.GetGlobalRect().GetCenter());
+        var seedWidth = label.Size.X;
+        if (label is RichTextLabel rich)
+        {
+            seedWidth = rich.GetThemeFont("normal_font").GetStringSize(expected,
+                fontSize: rich.GetThemeFontSize("normal_font_size")).X;
+            var timer = label.GetNode<Control>("%RunTimeLabel").GetGlobalRect();
+            var start = ScreenPoint(rich.GetContentWidth(), 0).X;
+            Check(timer.End.X + 8 <= start, $"history timer {timer} clears the complete seed line starting at {start}");
+        }
+        Move(ScreenPoint(seedWidth - 4, label.Size.Y / 2));
         await Screenshot(shot, .2);
         var hover = Underline();
         Check(PointerViewport.GuiGetHoveredControl() == label && label.GetCursorShape() == Control.CursorShape.Arrow &&
@@ -149,9 +159,13 @@ public static partial class Probe
         patch.Patch(clipboard, prefix: new HarmonyMethod(typeof(Probe), nameof(CaptureClipboard)));
         try
         {
-            copiedSeeds.Clear();
-            Click(label.GetGlobalRect().GetCenter());
-            Check(copiedSeeds.SequenceEqual([expected]), $"clicking {label.GetPath()} copies only {expected} once");
+            foreach (var offset in new[] { seedWidth - 4, seedWidth / 2, 4 })
+            {
+                var point = ScreenPoint(offset, label.Size.Y / 2);
+                copiedSeeds.Clear();
+                Click(point);
+                Check(copiedSeeds.SequenceEqual([expected]), $"clicking {label.GetPath()} at {point} copies only {expected} once");
+            }
         }
         finally { patch.Unpatch(clipboard, HarmonyPatchType.Prefix, patch.Id); }
         Move(new(20, 20));
@@ -387,7 +401,7 @@ public static partial class Probe
             {
                 AttachCaptureViewport(history);
                 await Delay(.2);
-                if (scenario is "localized" or "solo-unmatched")
+                if (scenario is "localized" or "solo-unmatched" or "potion-effects")
                 {
                     string Seed(string file) => (string)JsonNode.Parse(before[file])!["seed"]!;
                     var label = history.GetNode<Control>("%SeedLabel");
