@@ -439,8 +439,8 @@ public static partial class Probe
                 Check(button.GetNode<Control>("Outline").Modulate.A > .9f, "hovering at the screen edge lights the native outline");
                 Click(edge);
             }
-            await Delay(2);
             var screen = history.GetNode<Control>("SeedlineComparison");
+            await WaitForComparison(screen);
             if (scenario is "localized" or "solo-unmatched")
             {
                 var seed = (string)JsonNode.Parse(before[files.Max()!])!["seed"]!;
@@ -472,7 +472,6 @@ public static partial class Probe
             }
             if (scenario == "ancient-cards")
             {
-                await WaitForComparison(screen);
                 var primary = picks.Single(p => p.Name == "LeftRun");
                 foreach (var (index, act, name) in new[] { (0, 1, "relax"), (1, 2, "maul") })
                 {
@@ -545,7 +544,6 @@ public static partial class Probe
             }
             if (scenario == "back-layout")
             {
-                await WaitForComparison(screen);
                 var primary = picks.Single(p => p.Name == "LeftRun");
                 var secondary = picks.Single(p => p.Name == "RightRun");
                 var first = primary.Selected;
@@ -2714,7 +2712,6 @@ public static partial class Probe
     private static async Task CheckWing(Control screen, string sacrifice)
     {
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
-        await WaitForComparison(screen);
         Click(At("DecisionTabCards").GetGlobalRect().GetCenter());
         await Delay(.4);
         foreach (var swapped in new[] { false, true })
@@ -2769,7 +2766,6 @@ public static partial class Probe
 
     private static async Task CheckBridgeFilter(Control screen)
     {
-        await WaitForComparison(screen);
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
         async Task Press(string name)
         {
@@ -4597,7 +4593,6 @@ public static partial class Probe
 
     private static async Task CheckHpTrend(Control screen, RunPicker[] picks)
     {
-        await WaitForComparison(screen);
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
         var icon = (TextureButton)At("HpTrend");
         var defeated = picks.Single(p => p.Name == "LeftRun").Selected;

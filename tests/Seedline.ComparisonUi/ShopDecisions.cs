@@ -10,7 +10,6 @@ public static partial class Probe
 {
     private static async Task CheckShopDecisions(Control screen)
     {
-        await WaitForComparison(screen);
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
         async Task Press(string name)
         {
