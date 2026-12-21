@@ -43,6 +43,23 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void RanwidDistinguishesWaxPaymentsOnlyWhenBothCopiesAreKnown()
+    {
+        var wax = Runs("ordinals")[1];
+        var normal = wax.DeepClone().AsObject();
+        var records = normal["seedline_comparison"]!.AsObject();
+        var mask = records["inventories"]!["states"]!.AsArray().Single(s => (string?)s!["id"] == "RELIC.RED_MASK")!;
+        mask.AsObject().Remove("props");
+        Line Ranwid() => Assert.Single(Compare(wax, normal), r => r.Section == Section.Events && r.LeftFloor == 43);
+        var row = Ranwid();
+        Assert.Equal(Difference.Offer, row.Difference);
+        Assert.True((bool)Picked(row.LeftDetail).Parts.Last().Item!["props"]!["bools"]![0]!["value"]!);
+        Assert.Null(Picked(row.RightDetail).Parts.Last().Item!["props"]);
+        records.Remove("inventories");
+        Assert.Equal(Difference.Match, Ranwid().Difference);
+    }
+
+    [Fact]
     public void AncientVisitsStaySeparateFromEventsEvenWithoutRecordedOffers()
     {
         var runs = Runs("routes");

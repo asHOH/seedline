@@ -299,7 +299,7 @@ internal sealed partial class RunComparisonScreen
     private void ConfigureDecisions(SavedRun a, SavedRun b, RunComparisonPair runPair,
         RunComparisonData.RouteColumn[][] columns)
     {
-        decisionLines = new(() => new DecisionComparison(DecisionName).Compare(a.Json, b.Json, runPair, columns));
+        decisionLines = new(() => new DecisionComparison(DecisionName, RanwidTitle).Compare(a.Json, b.Json, runPair, columns));
         inventoryTab.Icon = CharacterIcon(a.History);
         comparisonBar.Show();
         ShowPage(activePage);

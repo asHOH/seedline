@@ -263,7 +263,9 @@ internal sealed partial class RunComparisonScreen
                 m["chosen"] != null && m["options"]![(int)m["chosen"]!] is JsonArray)
             .Select(m => (string)m["options"]![(int)m["chosen"]!]![0]!).ToList();
         var steps = RoomSequenceStep.AtFloor(records, floor);
-        EventChoices(body, point, stats, eventOffers, player, menus, steps);
+        var paymentEntry = point.FirstRoomOfType(RoomType.Event)?.ModelId?.Entry == "RANWID_THE_ELDER"
+            ? CheckpointInventories.Entries(records).GetValueOrDefault(floor) : null;
+        EventChoices(body, point, stats, eventOffers, player, menus, steps, paymentEntry);
         foreach (var rest in stats.RestSiteChoices)
         {
             // Show the native button face without attaching its live rest-site action.
@@ -848,7 +850,8 @@ internal sealed partial class RunComparisonScreen
         actions.Visible = actions.GetChildCount() > 0;
     }
 
-    private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<JsonObject> menus, RoomSequenceStep[] steps)
+    private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers,
+        Player player, List<JsonObject> menus, RoomSequenceStep[] steps, CheckpointInventory? paymentEntry)
     {
         var eventKey = point.FirstRoomOfType(RoomType.Event)?.ModelId?.Entry;
         var pages = eventKey switch
@@ -861,7 +864,7 @@ internal sealed partial class RunComparisonScreen
         body.AddChild(groups);
         var dishes = eventKey == "ENDLESS_CONVEYOR" ? RoomSequenceStep.DishPositions(steps, menus) : null;
         void ShowMenu(JsonObject menu, string? title = null) =>
-            RecordedMenu(groups, menu, pages, title, dishes != null && dishes.TryGetValue(menu, out var position) ? position : null);
+            RecordedMenu(groups, menu, pages, title, dishes != null && dishes.TryGetValue(menu, out var position) ? position : null, paymentEntry);
 
         if (point.MapPointType == MapPointType.Ancient)
         {

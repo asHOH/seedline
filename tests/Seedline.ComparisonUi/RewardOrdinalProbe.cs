@@ -200,14 +200,17 @@ public static partial class Probe
                 return;
             }
             var ranwid = await Room(2, 11, "ranwid");
-            string[] categories = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language switch
+            var (give, potion, gold, mask, fork) = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language switch
             {
-                "zhs" => ["药水", "金币", "遗物"],
-                "zht" => ["藥水", "金幣", "遺物"],
-                _ => ["Potion", "Gold", "Relic"]
+                "zhs" => ("给他", "攻击药水", "给他100金币", "蜡制红面具", "音叉"),
+                "zht" => ("給予", "攻擊藥水", "給予 100 枚金幣", "蠟製紅面具", "音叉"),
+                _ => ("Give ", "Attack Potion", "Give 100 Gold", "Wax Red Mask", "Tuning Fork")
             };
-            Check(Descendants(ranwid).OfType<Label>().Select(l => l.Text).Where(categories.Contains).SequenceEqual(categories),
-                "Ranwid's room localizes all three payment categories");
+            string[] titles = [give + potion, gold, give + mask, give + fork];
+            Check(Descendants(ranwid).OfType<Label>().Select(l => l.Text).Where(titles.Contains)
+                .SequenceEqual([titles[0], titles[1], titles[3]]), "Ranwid's room shows native titles with the offered items and gold amount");
+            var wax = await Room(2, 9, "ranwid-wax", 1);
+            Check(Descendants(wax).OfType<Label>().Any(l => l.Text == titles[2]), "Ranwid identifies the wax copy in the other room");
             await CheckDrop(await Room(0, 8, "drop-forced"), "drop-forced",
                 Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1));
             await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",
@@ -226,8 +229,11 @@ public static partial class Probe
             var row = EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.RANWID_THE_ELDER")).Single();
             page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
             await Screenshot("ranwid-decisions");
-            Check(Choices(row).Select(c => Descendants(c).OfType<Label>().First().Text)
-                .SequenceEqual([.. categories, categories[2]]), "Ranwid's comparison localizes both relic choices, potion and gold");
+            var payments = Choices(row);
+            Check(payments.Select(c => Descendants(c).OfType<Label>().First().Text).SequenceEqual(titles) &&
+                payments.Select(c => Descendants(c).OfType<TextureRect>().SingleOrDefault()?.AccessibilityName)
+                    .SequenceEqual([potion, null, mask, fork]),
+                "Ranwid's comparison shows native titles for both runs and keeps the payment icons");
             return;
         }
 

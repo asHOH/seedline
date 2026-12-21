@@ -111,7 +111,7 @@ internal sealed partial class DecisionComparison
 
             var gains = new List<Value>();
             var outcomes = new List<Value>();
-            var events = visit.Type == "event" ? Events(visit).ToArray() : [];
+            var events = visit.Type == "event" ? Events(visit, run.Entries.GetValueOrDefault(floor)).ToArray() : [];
             // A single prompt or a known terminal step can own a direct event grant.
             // Even a locked-out alternative can leave a real card picker.
             var eventChoice = visit.Rooms.Count == 1 && events is [.., { Unknown: false, Picks: [var pick, ..] } last] &&
