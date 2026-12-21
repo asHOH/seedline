@@ -173,6 +173,15 @@ if ($Scenario -eq 'decisions-shop') {
     }
     $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
 }
+if ($Scenario -eq 'decisions-bridge') {
+    # Keep the wider Expect a Fight prompt shared, then remove different cards on the second step.
+    $path = Join-Path $historyDir '1796629169.run'
+    $history = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+    $steps = $history.seedline_comparison.event_menus.Where({ ($_.at -join ',') -eq '1,4,0' })
+    $steps[1].options[0][1] = 'CARD.STRIKE_IRONCLAD'
+    $history.map_point_history[1][4].player_stats[0].cards_removed[0] = @{ id = 'CARD.STRIKE_IRONCLAD'; floor_added_to_deck = 1 }
+    $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
+}
 if ($Scenario -eq 'decisions-wing') {
     # Model the extra action on one run's card menus after Pael. Both runs originally skipped this offer.
     $path = Join-Path $historyDir '1797618460.run'

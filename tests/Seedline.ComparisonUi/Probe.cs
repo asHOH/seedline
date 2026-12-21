@@ -443,9 +443,10 @@ public static partial class Probe
                 }
                 await Finish(history); return;
             }
-            if (scenario is "decisions" or "decisions-branch" or "decisions-long" or "decisions-wing" or "decisions-shop")
+            if (scenario is "decisions" or "decisions-branch" or "decisions-long" or "decisions-bridge" or "decisions-wing" or "decisions-shop")
             {
                 if (scenario == "decisions-wing") await CheckWing(screen, Local("Sacrifice", "献祭", "獻祭"));
+                else if (scenario == "decisions-bridge") await CheckBridgeFilter(screen);
                 else if (scenario == "decisions-shop") await CheckShopDecisions(screen);
                 else await CheckDecisions(screen, picks, scenario);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "decision comparison leaves both histories unchanged");
@@ -2524,13 +2525,48 @@ public static partial class Probe
             "filtering hides sacrifice versus plain skip and other matches but retains different picks");
     }
 
+    private static PanelContainer[] Choices(Control row) => Descendants(row).OfType<PanelContainer>()
+        .Where(p => p.Name.ToString().StartsWith("DecisionChoice")).ToArray();
+
+    private static Control[] EventSteps(Control screen, string title) =>
+        Descendants(screen.FindChild("DecisionScrollRooms", true, false)!).OfType<Label>()
+            .Where(l => l.Name == "DecisionSubject" && l.Text == title).Select(l => l.GetParent().GetParent<Control>()).ToArray();
+
+    private static async Task CheckBridgeFilter(Control screen)
+    {
+        await WaitForComparison(screen);
+        Control At(string name) => (Control)screen.FindChild(name, true, false)!;
+        async Task Press(string name)
+        {
+            Click(At(name).GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await Delay(.4);
+        }
+        Control[] Steps() => EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.SLIPPERY_BRIDGE"));
+        await Press("DecisionToggle");
+        await Press("DecisionTabRooms");
+        var steps = Steps();
+        var list = (ScrollContainer)At("DecisionScrollRooms");
+        list.ScrollVertical = Mathf.RoundToInt(steps[0].GlobalPosition.Y - list.GlobalPosition.Y - 140);
+        await Screenshot("bridge-different-cards");
+        var shared = Choices(steps[0]);
+        var split = Choices(steps[1]);
+        var hold = shared[1].GlobalPosition.X;
+        Check(steps.Length == 2 && Is(steps[0], "Match") && Is(steps[1], "Offer") && split.Length == 3 &&
+            split[0].GlobalPosition.X == split[1].GlobalPosition.X && split[0].GetGlobalRect().End.Y < split[1].GlobalPosition.Y &&
+            shared[0].Size.X > Math.Max(split[0].Size.X, split[1].Size.X) && split[2].GlobalPosition.X == hold,
+            "the wider matched card sets the Hold On column beside the two stacked removals");
+        await Press("DecisionFilter");
+        await Screenshot("bridge-filtered");
+        Check(Steps() is [var remaining] && Is(remaining, "Offer") && Choices(remaining)[2].GlobalPosition.X == hold,
+            "hiding the widest Bridge prompt leaves Hold On in its original column");
+    }
+
     private static void CheckRepeatedChoices(Control screen, string id, int count)
     {
         var title = RunComparisonScreen.DecisionName("EVENT." + id);
-        var rows = Descendants(screen.FindChild("DecisionScrollRooms", true, false)!).OfType<Label>()
-            .Where(l => l.Name == "DecisionSubject" && l.Text == title).Select(l => l.GetParent().GetParent<Control>()).ToArray();
-        var choices = rows.Select(r => Descendants(r).OfType<PanelContainer>()
-            .Where(p => p.Name.ToString().StartsWith("DecisionChoice")).ToArray()).ToArray();
+        var rows = EventSteps(screen, title);
+        var choices = rows.Select(Choices).ToArray();
         Check(rows.Length == count && rows.All(row => Mark(row) != null) && choices.All(pair => pair.Length == 2 &&
             Math.Abs(pair[0].GetGlobalRect().GetCenter().Y - pair[1].GetGlobalRect().GetCenter().Y) <= 1 &&
             pair[0].GetGlobalRect().End.X < pair[1].GlobalPosition.X) &&
@@ -2733,8 +2769,6 @@ public static partial class Probe
         Control CardRow() => Rows().Single(row => Values(row).Contains(headbutt) && Values(row).Contains(eye));
         var bottom = list.GetGlobalRect().End.Y;
         var rows = Rows();
-        static PanelContainer[] Choices(Control row) => Descendants(row).OfType<PanelContainer>()
-            .Where(p => p.Name.ToString().StartsWith("DecisionChoice")).ToArray();
         void CheckDecisionLayout(PanelContainer[] laidOutRows)
         {
             var icons = pages.SelectMany(id => Descendants(Page(id))).OfType<TextureRect>()
