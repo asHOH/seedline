@@ -329,6 +329,8 @@ public static partial class Checks
                     player.Relics.Except(beforeCapsule).Where(r => r is not LargeCapsule).Select(r => RewardEntries.Find(r)!.Address)),
                 $"Large Capsule records both granted relics with their draw addresses (found {capsuleGrants.Length})");
 
+            // A queued Orobas save would still expose Neow's task through CurrentRunSaveTask.
+            if (SaveManager.Instance.CurrentRunSaveTask is { } neowSave) await neowSave;
             RunManager.Instance.CleanUp();
             run = StartGoldRun();
             player = run.Players[0];
