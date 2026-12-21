@@ -246,6 +246,7 @@ internal sealed partial class RunComparisonScreen
         page.AddChild(pickers);
         ConfigurePicker(left, leftSummary, pickers);
         swap.CustomMinimumSize = new(46, 38);
+        swap.AccessibilityName = Comparison("Swap runs");
         swap.Icon = SvgIcon("<path d='M5 10h22m-6-6 6 6-6 6'/><path stroke='#82cbd8' d='M27 23H5m6-6-6 6 6 6'/>");
         swap.IconAlignment = HorizontalAlignment.Center;
         swap.ExpandIcon = false;
@@ -681,16 +682,21 @@ internal sealed partial class RunComparisonScreen
 
     private static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
 
-    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, bool showAscension)
+    internal static string RunDuration(SavedRun run)
     {
-        if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
         var record = run.Records;
         var ms = (long?)record?["elapsed_ms"] ?? (long?)record?["run_time_ds"] * 100;
         var duration = ms.HasValue ? TimeSpan.FromMilliseconds(ms.Value) : TimeSpan.FromSeconds(run.History.RunTime);
         var hours = duration.Ticks / TimeSpan.TicksPerHour;
         var remainder = duration.ToString(ms.HasValue ? @"mm\:ss\.f" : @"mm\:ss");
-        yield return ("timer_icon", $"{hours}:{remainder}", "Duration");
-        if ((int?)record?["reloads"] is { } count)
+        return $"{hours}:{remainder}";
+    }
+
+    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, bool showAscension)
+    {
+        if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
+        yield return ("timer_icon", RunDuration(run), "Duration");
+        if ((int?)run.Records?["reloads"] is { } count)
             yield return ("", ReloadLabel(count), "");
         if (showAscension)
             yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");

@@ -431,6 +431,24 @@ public static partial class Probe
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
+            if (scenario is "decisions" or "decisions-wing")
+            {
+                var swapButton = Descendants(screen).OfType<Button>().Single(c => c.Name == "SwapRuns");
+                Check(swapButton.AccessibilityName == Local("Swap runs", "交换左右对局", "交換左右對局"),
+                    "the swap icon has a localized accessible name");
+                bool IdentifiesBoth(Button[] buttons) => buttons.Length == 2 &&
+                    buttons.Any(b => b.AccessibilityName.Contains(":38 ·") && b.AccessibilityName.Contains("0:03:30.6")) &&
+                    buttons.Any(b => b.AccessibilityName.Contains(":40 ·") && b.AccessibilityName.Contains("0:02:49.7"));
+                Check(picks[0].Text == picks[1].Text && IdentifiesBoth(picks),
+                    "same-minute runs have distinct accessible names in the selectors");
+                var primary = picks.Single(p => p.Name == "LeftRun");
+                primary.EmitSignal(Button.SignalName.Pressed);
+                await WaitForComparison(screen);
+                var choices = primary.Rows.GetChildren().Cast<Button>().ToArray();
+                Check(IdentifiesBoth(choices),
+                    "same-minute runs have distinct accessible names in the menu");
+                primary.Menu.Hide();
+            }
             if (scenario == "ancient-cards")
             {
                 await WaitForComparison(screen);

@@ -235,8 +235,8 @@ internal sealed partial class LiveMapComparison : Control
             RunPickerRows.AddProfile(dateRow, partner);
             summary.AddChild(RunComparisonScreen.AscensionBadge(history.Ascension.ToString()));
             summary.AddChild(RunComparisonScreen.ResultLabel(history));
-            picker.AccessibilityName = RunPickerRows.AccessibleName(
-                $"{date.Text} · {Comparison("Ascension")} {history.Ascension} · {RunComparisonScreen.Result(history)}", partner);
+            picker.AccessibilityName = RunPickerRows.AccessibleName(date.Text, partner,
+                $"{Comparison("Ascension")} {history.Ascension} · {RunComparisonScreen.Result(history)}");
             if (RunPickerRows.ModeLabel(history.GameMode) is { } dread)
                 summary.AddChild(RunComparisonScreen.Text(dread, 22, accent));
             picker.CustomMinimumSize = new(0, details.GetCombinedMinimumSize().Y + 8);
