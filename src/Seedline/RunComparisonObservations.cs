@@ -296,9 +296,13 @@ internal sealed partial class RunComparisonScreen
         return title.GetFormattedText();
     }
 
-    private static string EventOptionTitle(string key) =>
-        LocString.GetIfExists("events", key + ".title") is { } title &&
-        (HasFixedGraveNames(title) || !title.GetRawText().Contains('{')) ? FormatEventTitle(title) : ModelName(key);
+    private static string EventOptionTitle(string key)
+    {
+        if (LocString.GetIfExists("events", key + ".title") is { } title &&
+            (HasFixedGraveNames(title) || !title.GetRawText().Contains('{'))) return FormatEventTitle(title);
+        // Dynamic options such as Ranwid's show the item separately. Localize the short category too.
+        return key.Contains(".pages.", StringComparison.Ordinal) ? Comparison(Words(key)) : ModelName(key);
+    }
 
     private enum ChoicePages { Separate, Continuous, ChosenOnly }
 
@@ -319,7 +323,7 @@ internal sealed partial class RunComparisonScreen
             var chosen = (int?)menu["chosen"] == i;
             if (!chosen && (pages == ChoicePages.ChosenOnly ||
                 options[i] is JsonValue key && key.GetValue<string>() == "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF")) continue;
-            var name = options[i] is JsonArray pair ? $"{EventOptionTitle((string)pair[0]!)} · {ModelName((string)pair[1]!)}" : EventOptionTitle((string)options[i]!);
+            var name = options[i] is JsonArray pair ? $"{EventOptionTitle((string)pair[0]!)} · {DecisionName((string)pair[1]!)}" : EventOptionTitle((string)options[i]!);
             if (chosen && chosenTitle != null && options[i] is not JsonArray && !((string)options[i]!).StartsWith("RELIC.", StringComparison.Ordinal))
                 name = chosenTitle;
             var row = AddChoice(list, name, menu["chosen"] == null ? null : chosen);

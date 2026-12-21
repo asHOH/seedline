@@ -199,6 +199,15 @@ public static partial class Probe
                 Check(!fixedTip.Contains(pool), "fixed transformations stay unnumbered");
                 return;
             }
+            var ranwid = await Room(2, 11, "ranwid");
+            string[] categories = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language switch
+            {
+                "zhs" => ["药水", "金币", "遗物"],
+                "zht" => ["藥水", "金幣", "遺物"],
+                _ => ["Potion", "Gold", "Relic"]
+            };
+            Check(Descendants(ranwid).OfType<Label>().Select(l => l.Text).Where(categories.Contains).SequenceEqual(categories),
+                "Ranwid's room localizes all three payment categories");
             await CheckDrop(await Room(0, 8, "drop-forced"), "drop-forced",
                 Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1));
             await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",
@@ -207,6 +216,18 @@ public static partial class Probe
                 Comparison("{0} · Card {1}", pool, 4));
             await Inspect(Card(await Room(0, 0, "addition-curse", 1), "DOUBT"), "addition-curse",
                 Comparison("{0} · Card {1}", Comparison("Curse pool"), 3));
+            await DismissRoom("Ranwid");
+            Click(((Control)screen.FindChild("SwapRuns", true, false)!).GetGlobalRect().GetCenter());
+            await WaitForComparison(screen);
+            Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await Delay(.4);
+            var page = (ScrollContainer)screen.FindChild("DecisionScrollRooms", true, false)!;
+            var row = EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.RANWID_THE_ELDER")).Single();
+            page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
+            await Screenshot("ranwid-decisions");
+            Check(Choices(row).Select(c => Descendants(c).OfType<Label>().First().Text)
+                .SequenceEqual([.. categories, categories[2]]), "Ranwid's comparison localizes both relic choices, potion and gold");
             return;
         }
 

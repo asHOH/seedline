@@ -1461,6 +1461,14 @@ public static partial class Probe
                     !Descendants(screen).OfType<ComparisonCardRow>().Any(), "legacy histories never show a final deck as a checkpoint deck");
                 Click(map.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
                 Check(Descendants(screen).OfType<ComparisonCardRow>().Any(), "clicking the selected floor again restores the final deck");
+                var trade = Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_7");
+                await Hover(trade, "potion-trade");
+                var tradeRoom = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails/RoomPanel1");
+                var tradeTypes = Descendants(tradeRoom).OfType<HBoxContainer>()
+                    .Where(row => row.GetChildCount() > 1 && row.GetChild(0) is Label { Text: "✓" or "×" })
+                    .Select(row => row.GetChild<Label>(-1).Text).ToArray();
+                Check(tradeTypes.Length == 2 && tradeTypes.All(t => t == Local("Attack", "攻击", "攻擊")),
+                    $"both potion trade options show the localized card type ({string.Join(", ", tradeTypes)})");
                 await Finish(history); return;
             }
             if (scenario is "entry-inventory" or "entry-offset" or "counter-pair")
