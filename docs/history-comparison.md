@@ -90,7 +90,7 @@ Confirmed rewards and automatic card changes follow the Ancient or event choice 
 
 **Relic rewards** lists standalone rewards from elites, chests, Dig and other sources. Purchases stay with the shop, and Ancient picks, trades and fixed event rewards stay with their choices. If the history records only the room where you gained a relic, a **?** marks the uncertain comparison.
 
-A shared relic appears once without an outline. A label in your run’s color names the relic or event that gave it to you, such as Pael’s Wing. **Auto** means the exact source of a direct grant wasn’t recorded. **Unclaimed** marks the side that left the relic behind. A white label applies to both runs. Taking the same draw that the other run received automatically counts as a match, so **Differences only** hides it.
+A shared relic appears once without an outline. Labels follow the relic in run order. A label in your run’s color names the relic or event that gave it to you, such as Pael’s Wing. **Auto** means the exact source of a direct grant wasn’t recorded. **Unclaimed** marks the side that left the relic behind. A white label applies to both runs. Taking the same draw that the other run received automatically counts as a match, so **Differences only** hides it.
 
 **Other rewards** includes gold differences, separate card changes and the recovery of stolen cards. Outlines show who claimed an offered gold reward.
 

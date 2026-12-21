@@ -3007,8 +3007,8 @@ public static partial class Probe
                 var reward = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Relics,
                     DecisionComparison.Difference.Match, 10, "", 12, "", onLeft ? automatic : prize, onLeft ? prize : automatic),
                     0, [], []);
-                Check(Values(reward).SequenceEqual(onLeft ? ["10", "12", wing, anchor] : new[] { "10", "12", anchor, wing }) &&
-                    Tinted(reward, wing, onLeft ? leftColor : rightColor), "a shared draw keeps the Wing source on its own side");
+                Check(Values(reward).SequenceEqual(["10", "12", anchor, wing]) &&
+                    Tinted(reward, wing, onLeft ? leftColor : rightColor), "the Wing source follows the shared relic in its run's color");
                 reward.Free();
             }
             var unresolved = NoticeText.Comparison("unresolved");
@@ -3017,11 +3017,11 @@ public static partial class Probe
                 var reward = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Relics,
                     a == b ? DecisionComparison.Difference.Match : DecisionComparison.Difference.Choice, 10, "", 12, "",
                     prize with { Status = a }, prize with { Status = b }), 0, [], []);
-                var claimLabels = new[] { "10", "12", a == b ? null : a, anchor, b }.OfType<string>();
+                var claimLabels = new[] { "10", "12", anchor, a == b ? null : a, b }.OfType<string>();
                 Check(Values(reward).SequenceEqual(claimLabels) && Choices(reward).Length == 0 &&
                     (a == null || Tinted(reward, a, a == b ? Colors.White : leftColor)) &&
                     (b == null || Tinted(reward, b, a == b ? Colors.White : rightColor)),
-                    "a shared relic shows different statuses on their own sides and a common status once");
+                    "a shared relic precedes different statuses in run order or a common status once");
                 reward.Free();
             }
             var pact = SaveUtil.CardOrDeprecated(new("CARD", "BURNING_PACT")).Title;
@@ -3812,6 +3812,8 @@ public static partial class Probe
                     items.All(row => row.FindChild("DecisionRelicIcon", true, false) != null && Choices(row).Length == 0 &&
                         !Values(row).Contains("—")),
                     $"{count} unframed standalone relics follow Events with a room icon beside each floor and no placeholder");
+                Check(items.Select(row => ((Control)row.FindChild("DecisionRelicIcon", true, false)!).GlobalPosition.X)
+                    .Distinct().Count() == 1, "standalone relic icons align after the two floor slots regardless of source");
                 if (longPair && !filtered)
                 {
                     Check(items.Count(r => Is(r, "Match") && Values(r).Contains(RunComparisonScreen.DecisionName("RELIC.POLLINOUS_CORE")) &&

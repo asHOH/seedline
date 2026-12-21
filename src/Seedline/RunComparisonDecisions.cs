@@ -713,8 +713,8 @@ internal sealed partial class RunComparisonScreen
                 var first = Caption(detail);
                 var last = shared ? Caption(line.RightDetail) : first;
                 var flow = DecisionFlow(9);
-                if (first != last && first != null) flow.AddChild(InlineLabel(Text(first, 17, Gold)));
                 AppendParts(flow, relics, left, targets, tint, floor, null);
+                if (first != last && first != null) flow.AddChild(InlineLabel(Text(first, 17, Gold)));
                 if (last != null) flow.AddChild(InlineLabel(Text(last, 17, first != last ? Blue : tint)));
                 side.AddChild(flow);
                 return;
