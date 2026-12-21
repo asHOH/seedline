@@ -1,3 +1,29 @@
+function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$FixtureDir,
+                             [switch]$WithStandard, [switch]$KeepOpen, [switch]$InspectionOnly) {
+    if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
+    if ($WithStandard -and $InspectionOnly) { throw '-WithStandard runs checks and cannot be combined with -InspectionOnly.' }
+    if ($InspectionOnly -and ($Scenario.Count -ne 1 -or $Language.Count -ne 1)) { throw '-InspectionOnly opens one scenario in one language.' }
+    if ($Scenario -match '[,\s]') { throw 'Pass separate scenario names to PowerShell, for example -Scenario decisions,decisions-shop without enclosing quotes.' }
+    if (!$InspectionOnly -and 'standard' -in $Scenario -and ($Language -ne 'eng')) {
+        throw 'The standard rendered checks expect English. Use -Scenario localized for Chinese checks.'
+    }
+    if ($WithStandard -and 'standard' -notin $Scenario) {
+        @{ Scenario = 'standard'; Language = 'eng' }
+    } elseif ($WithStandard -and $Scenario[0] -ne 'standard') {
+        throw 'Put standard first or let -WithStandard add it.'
+    }
+    $remaining = $Scenario.Count * $Language.Count
+    foreach ($name in $Scenario) {
+        foreach ($locale in $Language) {
+            $remaining--
+            @{
+                Scenario = $name; Language = $locale; FixtureDir = $FixtureDir
+                InspectionOnly = $InspectionOnly; KeepOpen = $KeepOpen -and $remaining -eq 0
+            }
+        }
+    }
+}
+
 # Paths are relative to tests/comparison-fixtures. The launcher only edits private copies.
 function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$GameBuild) {
     $root = Join-Path $PSScriptRoot '../tests/comparison-fixtures'

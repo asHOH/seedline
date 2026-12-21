@@ -1,6 +1,25 @@
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
 $repo = Split-Path -Parent $PSScriptRoot
+$cases = @(Get-ComparisonCases -Scenario decisions,decisions-shop -Language eng,zhs -FixtureDir custom -WithStandard -KeepOpen)
+if (($cases | ForEach-Object { "$($_.Scenario)/$($_.Language)" }) -join ',' -ne
+    'standard/eng,decisions/eng,decisions/zhs,decisions-shop/eng,decisions-shop/zhs' -or
+    $cases[0].FixtureDir -or $cases[-1].FixtureDir -ne 'custom' -or
+    !$cases[-1].KeepOpen -or @($cases | Where-Object KeepOpen).Count -ne 1) {
+    throw 'Expected an independent standard check and one final inspection window for the last scenario and language.'
+}
+function Assert-CasesRejected($Options, [string]$Expected) {
+    try { Get-ComparisonCases @Options }
+    catch {
+        if ($_.Exception.Message -notlike $Expected) { throw }
+        return
+    }
+    throw "Invalid batch accepted. Expected $Expected"
+}
+Assert-CasesRejected @{ Scenario = 'decisions'; Language = 'eng','zhs'; InspectionOnly = $true } '*one scenario in one language*'
+Assert-CasesRejected @{ Scenario = 'decisions,decisions-shop'; Language = 'eng' } '*separate scenario names*'
+Assert-CasesRejected @{ Scenario = 'standard','decisions'; Language = 'eng','zhs' } '*expect English*'
+
 # No installed game needed. Exercise the same inputs and build rules as the launcher.
 $compatibility = Get-Content -Raw -LiteralPath "$repo/src/Seedline/GameCompatibility.cs"
 if ($compatibility -notmatch 'ValidatedBuild\s*=\s*"([^"]+)"') { throw 'Missing validated game build.' }

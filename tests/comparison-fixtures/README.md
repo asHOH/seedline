@@ -9,6 +9,7 @@ Run from the repository root in PowerShell 7. The [UI checks](../Seedline.Compar
 $game = '<game directory>'
 # Choose one example.
 ./scripts/check-comparison-ui.ps1 -GameDir $game
+./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario decisions-shop -Language eng,zhs -KeepOpen
 ./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario live-map -Language zhs -WithStandard -KeepOpen
 ```
 
@@ -17,6 +18,8 @@ While editing, run the smallest [scenario](#scenarios) that exercises the change
 Check text or layout in English and Simplified Chinese (`zhs` covers both Chinese locales). Use `-Scenario localized -Language zhs` for general Chinese layout checks. Inspect the full view at normal size in screenshots or the [manual window](#manual-inspection-window). Try the changed interaction and a related state for shared behavior, such as run colors after swapping sides.
 
 Reuse this task’s screenshots when the view and its inputs are unchanged, including code, localized text, assets, game build, fixture and interaction. Rerun changed assertions even when the screenshots still apply.
+
+Pass comma-separated names to `-Scenario` or `-Language` to build once for a batch. Each scenario runs in every selected language with its own profile. After the whole batch passes, `-KeepOpen` opens the last scenario in the last selected language.
 
 Automated checks print the directory under `.cache/comparison-ui-checks/` containing logs, `result.json` and any screenshots. Keep screenshots out of Git.
 
@@ -52,7 +55,7 @@ The [fixture selector](../../scripts/comparison-fixtures.ps1) maps scenarios to 
 
 ## Scenarios
 
-Pass one name to `-Scenario`. For the HP chart, hover the heart beside Act 1 in `hp-trend`. In `reward-inspection`, hover the original and rerolled cards on floor 19.
+For the HP chart, hover the heart beside Act 1 in `hp-trend`. In `reward-inspection`, hover the original and rerolled cards on floor 19.
 
 In `decisions`, click the branching arrows beside the heart. Hover the card offer on floors 35 and 27 to highlight fights in different acts. Switch tabs and try **Differences only**. Use `decisions-branch` for the [Act 1 split](../inspection-histories/branch/) and `decisions-long` for Natural Drift. Check empty tabs in `transform-ordinals`, different end floors in `potion-grants` and incomplete history in `build-warning`.
 
