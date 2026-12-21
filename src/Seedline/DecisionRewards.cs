@@ -254,12 +254,6 @@ internal sealed partial class DecisionComparison
                 }
             }
             var pickups = UnrepresentedRelics(visit);
-            if (run.Complete && eventChoice is { Picks: [var payment] } &&
-                RanwidExchange(visit, payment, pickups.Length))
-            {
-                outcomes.AddRange(pickups);
-                pickups = [];
-            }
             if (visit.Type == "event")
             {
                 // Native card changes have no source. Attribute only the operation of a known option.
@@ -300,6 +294,12 @@ internal sealed partial class DecisionComparison
                         choice = row with { Forced = false, Picks = [.. row.Picks, .. affected.Select(v => v with { Id = $"{option}/{v.Id}" })] };
                     else if (effect.Chosen && affected.Count > effect.Limit)
                         choice = row with { Unknown = true };
+                    if (run.Complete && choice is { Picks: [var action] } &&
+                        (RanwidExchange(visit, action, pickups.Length) || CapsulePayout(visit, ancientRelic, pickups.Length)))
+                    {
+                        choice = choice with { RelicPayout = pickups };
+                        pickups = [];
+                    }
                     yield return outcomes.Count > 0 ? choice with { Results = outcomes.ToArray() } : choice;
                 }
             }
@@ -430,6 +430,14 @@ internal sealed partial class DecisionComparison
             _ => false
         };
     }
+
+    // Large Capsule grants both relics before giving the two starter cards. In older
+    // records those card grants can confirm the completed effect without identifying draws.
+    private static bool CapsulePayout(Visit visit, string? ancientRelic, int count) =>
+        ancientRelic == "RELIC.LARGE_CAPSULE" && count == 2 && visit.Offers.Length == 3 &&
+        visit.Stats["relic_choices"]!.AsArray().Any(c => (bool?)c!["was_picked"] == true && (string?)c["choice"] == ancientRelic) &&
+        visit.Offers.Count(o => (string?)o["kind"] == "grant" && (string?)o["source"] == ancientRelic &&
+            (string?)o["items"]?[0]?["type"] == "card" && RunComparisonOffer.ForItem(o, 0).Taken) == 2;
 
     // Subtract recorded acquisitions once per copy before considering room-only evidence.
     private Value[] UnrepresentedRelics(Visit visit)

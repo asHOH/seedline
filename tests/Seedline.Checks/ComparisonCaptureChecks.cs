@@ -313,6 +313,25 @@ public static partial class Checks
             RunManager.Instance.CleanUp();
             run = StartGoldRun();
             player = run.Players[0];
+            var neowRoom = new EventRoom(ModelDb.AncientEvent<Neow>())
+            {
+                OnStart = e => ((AncientEventModel)e).DebugOption = "LARGE_CAPSULE"
+            };
+            run.AddVisitedMapCoord(new MapCoord(0, 0));
+            run.AppendToMapPointHistory(MapPointType.Ancient, RoomType.Event, neowRoom.ModelId);
+            await RunManager.Instance.EnterRoom(neowRoom);
+            var beforeCapsule = player.Relics.ToArray();
+            await neowRoom.LocalMutableEvent.CurrentOptions.First(o => o.Relic is LargeCapsule).Chosen();
+            var capsuleGrants = RunCheckpoints.Require(run).Comparison.Offers.Where(o => (string?)o!["kind"] == "grant" &&
+                (string?)o["source"] == "RELIC.LARGE_CAPSULE" && (string?)o["items"]?[0]?["type"] == "relic").ToArray();
+            Assert(capsuleGrants.Length == 2 && capsuleGrants.All(o => (string?)o!["actions"]?[0]?["result"] == "success") &&
+                capsuleGrants.Select(o => (string?)o!["items"]![0]!["entry"]).SequenceEqual(
+                    player.Relics.Except(beforeCapsule).Where(r => r is not LargeCapsule).Select(r => RewardEntries.Find(r)!.Address)),
+                $"Large Capsule records both granted relics with their draw addresses (found {capsuleGrants.Length})");
+
+            RunManager.Instance.CleanUp();
+            run = StartGoldRun();
+            player = run.Players[0];
             var ancientRoom = new EventRoom(ModelDb.AncientEvent<Orobas>())
             {
                 OnStart = e => ((AncientEventModel)e).DebugOption = "SEA_GLASS"

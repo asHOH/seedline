@@ -75,7 +75,10 @@ Compare both sides of exchanges, including Relic Trader, The Future of Potions a
 
 Attach confirmed targets and outcomes to their prompt without repeating the selected relic. Compare the original selected cards separately from their transformation mappings. When a replacement pairs by draw elsewhere, keep the target with the action. Leave ambiguous changes separate. Coverage of special options and delayed effects is [incomplete](../PLAN.md#next).
 
-For Ranwid visits with no recorded offers, require a complete history, one room, one resolved prompt, the recorded payment and the full payout. Show two relics for a relic or one for a potion or 100 gold. Compare these outcomes only when both trades show them. Never infer individual draws.
+When relic draw records are missing, attach a full payout only with complete history, one room and one resolved prompt. Compare these relics only when both prompts show them. Never infer individual draws.
+
+- **Ranwid** requires no recorded offers and a confirmed payment. Show two relics for a relic or one for a potion or 100 gold.
+- **Large Capsule** requires the selected Capsule and two other relic pickups, with only the Ancient offer and both Capsule card grants recorded.
 
 ### Shops
 

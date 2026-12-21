@@ -76,18 +76,8 @@ public class DecisionComparisonTests
         Assert.Contains(rows, r => r.Section == Section.Relics && r.RightFloor == 44 && r.Right == "RELIC.STRAWBERRY");
 
         var addressed = mask.DeepClone().AsObject();
-        var offers = addressed["seedline_comparison"]!["offers"]!.AsArray();
         foreach (var (id, position) in new[] { ("RELIC.STRAWBERRY", 11), ("RELIC.BRONZE_SCALES", 12) })
-        {
-            var address = new JsonArray("relic identity", "generic", "Common", position).ToJsonString();
-            offers.Add(new JsonObject
-            {
-                ["at"] = new JsonArray(2, 9, 0), ["kind"] = "grant", ["source"] = "EVENT.RANWID_THE_ELDER",
-                ["state"] = "closed", ["address"] = address,
-                ["items"] = new JsonArray(new JsonObject { ["type"] = "relic", ["entry"] = address, ["value"] = new JsonObject { ["id"] = id } }),
-                ["actions"] = new JsonArray(new JsonObject { ["items"] = new JsonArray(0), ["order"] = 100 + position, ["result"] = "success" })
-            });
-        }
+            AddRelicDraw(addressed, 2, 9, "EVENT.RANWID_THE_ELDER", id, position);
         var mixed = Compare(mask, addressed);
         var paired = Assert.Single(mixed, r => r.Section == Section.Events && r.LeftFloor == 43);
         Assert.Equal(Difference.Match, paired.Difference);
@@ -106,6 +96,18 @@ public class DecisionComparisonTests
         stats["relics_removed"]![0] = "RELIC.RED_MASK";
         stats["relic_choices"]!.AsArray().RemoveAt(1);
         Unknown();
+    }
+
+    private static void AddRelicDraw(JsonObject run, int act, int point, string source, string id, int position)
+    {
+        var address = new JsonArray("relic identity", "generic", "Common", position).ToJsonString();
+        run["seedline_comparison"]!["offers"]!.AsArray().Add(new JsonObject
+        {
+            ["at"] = new JsonArray(act, point, 0), ["kind"] = "grant", ["source"] = source,
+            ["state"] = "closed", ["address"] = address,
+            ["items"] = new JsonArray(new JsonObject { ["type"] = "relic", ["entry"] = address, ["value"] = new JsonObject { ["id"] = id } }),
+            ["actions"] = new JsonArray(new JsonObject { ["items"] = new JsonArray(0), ["order"] = 100 + position, ["result"] = "success" })
+        });
     }
 
     [Theory]
@@ -159,6 +161,62 @@ public class DecisionComparisonTests
             r.LeftDetail.Status == "unresolved" && r.Left.Contains("RELIC.NEOWS_TORMENT"));
         Assert.DoesNotContain(Neow(partial).LeftDetail.Outcomes!,
             p => (string?)p.Item?["id"] == "RELIC.NEOWS_TORMENT");
+    }
+
+    [Fact]
+    public void LargeCapsuleComparesConfirmedPayoutsSeparatelyFromCardsAndAddressedDraws()
+    {
+        var runs = Runs("conveyor");
+        var other = runs[1];
+        static Line Neow(Line[] rows) => Assert.Single(rows, r => r.Section == Section.Ancients && r.LeftFloor == 1);
+        var rows = Compare(runs[0], other);
+        var neow = Neow(rows);
+        Assert.Equal(Difference.Match, neow.Difference);
+        Assert.Equal(["RELIC.WHETSTONE", "RELIC.CLOAK_CLASP"],
+            neow.LeftDetail.Outcomes!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!));
+        Assert.DoesNotContain(rows, r => r.Section == Section.Relics && (r.LeftFloor == 1 || r.RightFloor == 1));
+
+        var pickups = other["map_point_history"]![0]![0]!["player_stats"]![0]!["relic_choices"]!;
+        pickups[1]!["choice"] = "RELIC.STRAWBERRY";
+        Assert.Equal(Difference.Result, Neow(Compare(runs[0], other)).Difference);
+        pickups[1]!["choice"] = "RELIC.WHETSTONE";
+        AddRelicDraw(other, 0, 0, "RELIC.LARGE_CAPSULE", "RELIC.WHETSTONE", 101);
+        var partial = Compare(runs[0], other);
+        Assert.Contains(partial, r => r.Section == Section.Relics && r.RightFloor == 1 &&
+            r.Difference == Difference.Unknown && r.Right == "RELIC.CLOAK_CLASP");
+        AddRelicDraw(other, 0, 0, "RELIC.LARGE_CAPSULE", "RELIC.CLOAK_CLASP", 102);
+        var mixed = Compare(runs[0], other);
+        Assert.Equal(Difference.Match, Neow(mixed).Difference);
+        Assert.Null(Neow(mixed).RightDetail.Outcomes);
+        Assert.Equal(2, mixed.Count(r => r.Section == Section.Relics && r.RightFloor == 1));
+        other["seedline_comparison"]!["offers"]![1]!["items"]![0]!["value"]!["current_upgrade_level"] = 1;
+        Assert.Equal(Difference.Result, Neow(Compare(runs[0], other)).Difference);
+    }
+
+    [Fact]
+    public void IncompleteLargeCapsuleEvidenceKeepsRoomRelicsUnknown()
+    {
+        var run = Runs("conveyor")[0];
+        void Unknown()
+        {
+            var rows = Compare(run, run.DeepClone().AsObject());
+            var roomOnly = Assert.Single(rows, r => r.Section == Section.Relics && r.LeftFloor == 1);
+            Assert.Equal(1, roomOnly.RightFloor);
+            Assert.Equal(Difference.Unknown, roomOnly.Difference);
+            Assert.Null(roomOnly.LeftDetail.RelicSource);
+            Assert.Null(roomOnly.RightDetail.RelicSource);
+        }
+        var pickups = run["map_point_history"]![0]![0]!["player_stats"]![0]!["relic_choices"]!.AsArray();
+        var capsule = pickups[0];
+        pickups.RemoveAt(0);
+        Unknown();
+        pickups.Insert(0, capsule);
+        var offers = run["seedline_comparison"]!["offers"]!.AsArray();
+        offers[2]!["source"] = "CardPileCmd.Add";
+        Unknown();
+        offers[2]!["source"] = "RELIC.LARGE_CAPSULE";
+        pickups.RemoveAt(2);
+        Unknown();
     }
 
     [Fact]
@@ -2837,12 +2895,6 @@ public class DecisionComparisonTests
         var runs = Runs(set);
         var rows = Compare(runs[0], runs[1]);
         var end = runs.Take(2).Min(run => run["map_point_history"]!.AsArray().Sum(a => a!.AsArray().Count));
-        if (set == "conveyor")
-        {
-            var roomOnly = Assert.Single(rows, r => r.Section == Section.Relics && r.LeftFloor == 1);
-            Assert.Equal(Difference.Unknown, roomOnly.Difference);
-            Assert.Null(roomOnly.LeftDetail.RelicSource);
-        }
         foreach (var (run, left) in new[] { (runs[0], true), (runs[1], false) })
         {
             var stats = run["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()).Take(end)

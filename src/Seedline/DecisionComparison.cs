@@ -116,6 +116,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal MenuOption[]? RestMenu { get; init; }
         internal string? ClaimStatus { get; init; }
         internal string? RelicSource { get; init; }
+        internal Value[]? RelicPayout { get; init; }
         internal string? RepeatingEvent { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
@@ -388,6 +389,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             return new(value.Key, picked, parts);
         }
         var menu = row.Menu!.Select(Option).ToArray();
+        if (row.RelicPayout != null) outcomes.AddRange(row.RelicPayout);
         var unresolved = !menu.Any(o => o.Picked);
         // An omitted matching transformation still has a selected original. Changed
         // mappings already show that exact card, including when several copies look alike.
@@ -582,12 +584,16 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
         // Keep the prompt with its consequences, including when only the outcome differs.
         var changedOutcome = false;
-        // An addressed Ranwid grant is compared under relic draws instead. Absence here is not an empty payout.
-        if (IsEvent(a.Section) && (a.Results != null || b.Results != null) &&
-            (a.Address != "EVENT.RANWID_THE_ELDER" || a.Results != null && b.Results != null))
+        if (IsEvent(a.Section) && (a.Results != null || b.Results != null))
         {
             (leftOutcomes, rightOutcomes) = Changes(a.Results ?? [], b.Results ?? []);
             changedOutcome = leftOutcomes.Length + rightOutcomes.Length > 0;
+        }
+        // Addressed relics are compared by draw elsewhere. Missing room evidence isn't an empty payout.
+        if (a.RelicPayout != null && b.RelicPayout != null)
+        {
+            var (left, right) = Changes(a.RelicPayout, b.RelicPayout);
+            changedOutcome |= left.Length + right.Length > 0;
         }
         // Missing stock or belt checkpoints alone aren't evidence of activity.
         if (a.Section == Section.PotionRewards && a.Actions.Length == 0 && b.Actions.Length == 0 &&
