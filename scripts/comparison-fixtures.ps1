@@ -68,7 +68,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         'boots-branch' { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'boots-branch/1796588684.run'; break }
         'wide-hp' { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'millisecond-replay/histories/1796580546.run'; break }
         { $_ -in 'observations','build-warning' } { 'Legacy', 'observations/1796546499.run', 'histories/1796503236.run'; break }
-        { $_ -in 'natural-drift','localized','reward-inspection','decisions-long' } { 'Legacy', 'natural-drift/histories'; break }
+        { $_ -in 'natural-drift','localized','reward-inspection','decisions-long','decisions-bridge' } { 'Legacy', 'natural-drift/histories'; break }
         { $_ -in 'timing-entry','entry-inventory' } { 'Legacy', 'entry-inventory/histories'; break }
         'millisecond-replay' { 'Legacy', 'millisecond-replay/histories'; break }
         { $_ -in 'counter-pair','solo-switch' } { 'Legacy', 'counter-pair/histories'; break }

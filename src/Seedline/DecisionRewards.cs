@@ -121,7 +121,7 @@ internal sealed partial class DecisionComparison
             var ancientRelic = eventChoice is { Section: Section.Ancients, Picks: [var relic] } ? relic.Id : null;
             var option = ancientRelic ?? eventChoice?.Picks[0].Id;
             var effect = PromptCardChange(option);
-            var relicGrants = new List<Value>();
+            var relicGrants = new List<(int Room, string Source, Value Relic)>();
             var potionGrants = new List<Value>();
             if (visit.HopperRoom >= 0 && Recovery(run, visit) is { } recovery) yield return recovery;
             foreach (var offer in visit.Offers)
@@ -157,8 +157,14 @@ internal sealed partial class DecisionComparison
                     var ambiguous = !links.UniqueDraw(item.AsObject());
                     if ((string?)item["type"] == "relic")
                     {
+                        // A featured Wongo's purchase already names the relic in the picked option.
+                        if (kind == "grant" && tiedToChoice && option == result.Id)
+                        {
+                            outcomes.Add(result);
+                            continue;
+                        }
                         var claim = Claim(visit, offer, key, result);
-                        yield return claim with { ResultOnly = kind == "grant", Unknown = ambiguous || claim.Unknown };
+                        yield return claim with { Unknown = ambiguous || claim.Unknown };
                         continue;
                     }
                     var section = (string?)item["type"] == "potion" ? Section.PotionRewards : Section.Rewards;
@@ -220,13 +226,15 @@ internal sealed partial class DecisionComparison
                 {
                     foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
                     {
-                        var target = (string?)items[i]!["type"] switch
+                        var value = Item(items[i]!["value"]!);
+                        switch ((string?)items[i]!["type"])
                         {
-                            "potion" => potionGrants,
-                            "relic" when !tiedToChoice => relicGrants,
-                            _ => results
-                        };
-                        target.Add(Item(items[i]!["value"]!));
+                            case "potion": potionGrants.Add(value); break;
+                            case "relic" when !tiedToChoice:
+                                relicGrants.Add(((int)offer["at"]![2]!, RelicSource(offer)!, value));
+                                break;
+                            default: results.Add(value); break;
+                        }
                     }
                 }
                 else if (type == "relic")
@@ -282,7 +290,12 @@ internal sealed partial class DecisionComparison
             }
             yield return new(Section.PotionRewards, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
                 Subject: "Gained");
-            yield return new(Section.Relics, "grants/" + source, floor, [], Results: relicGrants.ToArray());
+            foreach (var group in relicGrants.GroupBy(g => (g.Room, g.Source)))
+                yield return new(Section.Relics, $"grants/{source}/{group.Key.Room}/{group.Key.Source}", floor,
+                    group.Select(g => g.Relic).ToArray(), ResultOnly: true, Room: group.Key.Room)
+                { RelicSource = name(group.Key.Source) };
+            if (UnrepresentedRelics(visit) is { Length: > 0 } pickups)
+                yield return new(Section.Relics, "room relics/" + source, floor, pickups, Unknown: true);
             yield return new(Section.Rewards, "effects/" + source, floor, [], Results: gains.ToArray());
 
             Observation PotionReward(JsonObject offer, string key)
@@ -387,6 +400,33 @@ internal sealed partial class DecisionComparison
         return Outcome(Change($"return/{upgrade}/{enchantment}", stolen, Item(after)));
     }
 
+    // Some histories only record a gain in the room log. Don't infer a draw or a particular choice.
+    private Value[] UnrepresentedRelics(Visit visit)
+    {
+        if (visit.Stats["relic_choices"] is not JsonArray choices) return [];
+        var picked = choices.Where(c => (bool?)c!["was_picked"] == true).Select(c => (string)c!["choice"]!).ToList();
+        foreach (var offer in visit.Offers)
+            foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
+            {
+                var item = offer["items"]![i]!;
+                var relic = (string?)item["type"] switch
+                {
+                    "relic" => item["value"],
+                    "option" => item["value"]?["relic"],
+                    _ => null
+                };
+                if ((string?)relic?["id"] is { } id) picked.Remove(id);
+            }
+        return picked.Select(Label).ToArray();
+    }
+
+    private static string? RelicSource(JsonObject offer)
+    {
+        if ((string?)offer["source"] is { } id && (id.StartsWith("RELIC.", StringComparison.Ordinal) ||
+            id.StartsWith("EVENT.", StringComparison.Ordinal))) return id;
+        return (string?)offer["kind"] == "grant" ? "Auto" : null;
+    }
+
     private Observation Claim(Visit visit, JsonObject offer, string key, Value value)
     {
         var state = RunComparisonOffer.ForItem(offer, 0);
@@ -396,9 +436,10 @@ internal sealed partial class DecisionComparison
         var gold = (string?)offer["items"]![0]!["type"] == "gold";
         return new(gold ? Section.Rewards : Section.Relics, key, visit.Floor, [choice], [value],
             Unknown: state.State is "failed" or "unresolved",
+            ResultOnly: (string?)offer["kind"] == "grant",
             GoldTaken: gold ? state.Taken : null,
             Room: (int)offer["at"]![2]!)
-        { ClaimStatus = status };
+        { ClaimStatus = status, RelicSource = !gold && RelicSource(offer) is { } source ? name(source) : null };
     }
 
     private (Observation Row, Value[] Bought) ShopPotions(Visit visit, List<string> discards, bool used,

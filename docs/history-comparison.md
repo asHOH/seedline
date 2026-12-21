@@ -80,15 +80,19 @@ Small gray dots separate items. A **→** connects an original item to what it b
 
 Shops compare stock and purchases before Egg upgrades and Fresnel Lens enchantments. Different versions stack in the same slot for inspection. When both entry inventories are known, the floor columns show any Membership Card or The Courier active for only one player. The comparison ignores price differences explained by discounts. Buying Membership Card there counts as a purchase. When stock differs and either player made a purchase, the stock symbol sits above the purchase result. **Differences only** keeps both symbols even when the purchases match.
 
-**Ancients** and **Events** show all recorded options for each decision, including Relic Trader exchanges and prices at Wongos. Event names form a column before the options. Consecutive matching steps or consecutive extra steps share a row unless they have separate details. Slashes separate the steps in order.
+**Ancients** and **Events** show all recorded options for each decision, including Relic Trader exchanges and prices at Wongos. Event names form a column before the options. At Slippery Bridge, Endless Conveyor and Abyssal Baths, each decision gets its own row with the choices lined up in columns. At other events, consecutive matches or extra steps can share a row, separated by slashes.
 
 **Rest sites** show Rest and Smith, except that Midas removes Smith. Extra buttons appear when the entry inventory or a recorded action confirms them. A second decision omits the action already taken. Dim buttons may have been disabled. Different buttons alone don’t affect the comparison. Rest matches even when the HP amounts differ. A result mark appears when the histories confirm a Rest bonus in only one run. Parentheses group each run’s confirmed bonus icons. The HP amount appears only when the history separates Rest from other healing. Regal Pillow counts only if it added HP beyond ordinary healing. Stone Humidifier’s max HP gain counts too. Healing on arrival from Eternal Feather doesn’t count.
 
 When the history identifies the targets, event and Ancient decisions include the cards you select, such as the card you upgrade at Spirit Grafter or imbue with Electric Shrymp. With matching offers, choosing the same option but different cards counts as a partial match. For transformations, the choice is which cards you select, even when their replacements are random. If the transformation matches, the selected card appears once. At Wood Carvings this includes the Basic card you chose for Bird or Torus.
 
-Confirmed rewards and automatic card changes follow the Ancient or event choice without repeating a relic named in the choice. Paired choices show only the differences in those outcomes. If only the outcome differs, the row stays visible under **Differences only** with the result symbol. Independent rewards and changes that can’t be tied to one choice stay separate.
+Confirmed rewards and automatic card changes follow the Ancient or event choice without repeating a relic named in the choice. Paired choices show matching relic gains and any other outcomes that differ. If only the outcome differs, the row stays visible under **Differences only** with the result symbol.
 
-**Relic rewards** lists standalone rewards from elites, chests, Dig and other sources, including relics the history cannot link to a particular choice. These icons have no outlines. A shared relic appears once, with **Unclaimed** on the side that left it behind. One white label means both runs left it behind. Purchases stay with the shop, and event trades and confirmed grants stay with the choice. **Other rewards** includes gold differences, separate card changes and the recovery of stolen cards. Outlines show who claimed an offered gold reward.
+**Relic rewards** lists standalone rewards from elites, chests, Dig and other sources. Purchases stay with the shop, and Ancient picks, trades and fixed event rewards stay with their choices. If the history records only the room where you gained a relic, a **?** marks the uncertain comparison.
+
+A shared relic appears once without an outline. Labels follow the relic in run order. A label in your run’s color names the relic or event that gave it to you, such as Pael’s Wing. **Auto** means the exact source of a direct grant wasn’t recorded. **Unclaimed** marks the side that left the relic behind. A white label applies to both runs. Taking the same draw that the other run received automatically counts as a match, so **Differences only** hides it.
+
+**Other rewards** includes gold differences, separate card changes and the recovery of stolen cards. Outlines show who claimed an offered gold reward.
 
 In **Potions**, a matching row shows one list with white labels if all actions, potions and replacements match in order. Separate lists use each run’s color. A gray **←** points from the discarded potions to the new ones. Taking the same potion but giving up different potions is a partial match. Hover each potion to inspect it.
 
@@ -108,7 +112,7 @@ Hover a symbol at the right edge for its meaning.
 
 | Symbol | What it means |
 |---|---|
-| ✓ Match | Decisions and results on this row match. Independent rewards can differ. |
+| ✓ Match | Decisions and results on this row match. For automatic relic gains, only the result is compared. Independent rewards can differ. |
 | × Choice | The decisions differ with no shared pick. The results can still match. |
 | ≈ Partial | They share part of a decision, such as Smith on different cards or some of the same purchases. |
 | Overlapping squares · Offer | The options, prices or rewards differed. Cards and room menus stack changed options. A pick from a different menu isn’t a separate disagreement. |

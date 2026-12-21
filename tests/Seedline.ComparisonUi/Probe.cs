@@ -443,9 +443,10 @@ public static partial class Probe
                 }
                 await Finish(history); return;
             }
-            if (scenario is "decisions" or "decisions-branch" or "decisions-long" or "decisions-wing" or "decisions-shop")
+            if (scenario is "decisions" or "decisions-branch" or "decisions-long" or "decisions-bridge" or "decisions-wing" or "decisions-shop")
             {
                 if (scenario == "decisions-wing") await CheckWing(screen, Local("Sacrifice", "献祭", "獻祭"));
+                else if (scenario == "decisions-bridge") await CheckBridgeFilter(screen);
                 else if (scenario == "decisions-shop") await CheckShopDecisions(screen);
                 else await CheckDecisions(screen, picks, scenario);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "decision comparison leaves both histories unchanged");
@@ -921,6 +922,17 @@ public static partial class Probe
             if (scenario is "potion-cards" or "potion-grants" or "dish-ordinals" or "potion-effects" or "potion-discard" or "fight-ordinals" or "unknown-ordinals" or "event-ordinals" or "compass-ordinals" or "reward-ordinals" or "permanent-ordinals" or "potion-checks" or "transform-ordinals")
             {
                 await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
+                if (scenario == "dish-ordinals")
+                {
+                    Move(new(20, 20));
+                    await Delay(.3);
+                    Click(((Control)screen.FindChild("DecisionToggle", true, false)!).GetGlobalRect().GetCenter());
+                    await Delay(.3);
+                    Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
+                    Move(new(20, 20));
+                    await Screenshot("decisions-dishes");
+                    CheckRepeatedChoices(screen, "ENDLESS_CONVEYOR", 6);
+                }
                 if (scenario is "potion-grants" or "transform-ordinals") await CheckDecisionNotices(screen, scenario);
                 await Finish(history); return;
             }
@@ -2513,6 +2525,57 @@ public static partial class Probe
             "filtering hides sacrifice versus plain skip and other matches but retains different picks");
     }
 
+    private static PanelContainer[] Choices(Control row) => Descendants(row).OfType<PanelContainer>()
+        .Where(p => p.Name.ToString().StartsWith("DecisionChoice")).ToArray();
+
+    private static Control[] EventSteps(Control screen, string title) =>
+        Descendants(screen.FindChild("DecisionScrollRooms", true, false)!).OfType<Label>()
+            .Where(l => l.Name == "DecisionSubject" && l.Text == title).Select(l => l.GetParent().GetParent<Control>()).ToArray();
+
+    private static async Task CheckBridgeFilter(Control screen)
+    {
+        await WaitForComparison(screen);
+        Control At(string name) => (Control)screen.FindChild(name, true, false)!;
+        async Task Press(string name)
+        {
+            Click(At(name).GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await Delay(.4);
+        }
+        Control[] Steps() => EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.SLIPPERY_BRIDGE"));
+        await Press("DecisionToggle");
+        await Press("DecisionTabRooms");
+        var steps = Steps();
+        var list = (ScrollContainer)At("DecisionScrollRooms");
+        list.ScrollVertical = Mathf.RoundToInt(steps[0].GlobalPosition.Y - list.GlobalPosition.Y - 140);
+        await Screenshot("bridge-different-cards");
+        var shared = Choices(steps[0]);
+        var split = Choices(steps[1]);
+        var hold = shared[1].GlobalPosition.X;
+        Check(steps.Length == 2 && Is(steps[0], "Match") && Is(steps[1], "Offer") && split.Length == 3 &&
+            split[0].GlobalPosition.X == split[1].GlobalPosition.X && split[0].GetGlobalRect().End.Y < split[1].GlobalPosition.Y &&
+            shared[0].Size.X > Math.Max(split[0].Size.X, split[1].Size.X) && split[2].GlobalPosition.X == hold,
+            "the wider matched card sets the Hold On column beside the two stacked removals");
+        await Press("DecisionFilter");
+        await Screenshot("bridge-filtered");
+        Check(Steps() is [var remaining] && Is(remaining, "Offer") && Choices(remaining)[2].GlobalPosition.X == hold,
+            "hiding the widest Bridge prompt leaves Hold On in its original column");
+    }
+
+    private static void CheckRepeatedChoices(Control screen, string id, int count)
+    {
+        var title = RunComparisonScreen.DecisionName("EVENT." + id);
+        var rows = EventSteps(screen, title);
+        var choices = rows.Select(Choices).ToArray();
+        Check(rows.Length == count && rows.All(row => Mark(row) != null) && choices.All(pair => pair.Length == 2 &&
+            Math.Abs(pair[0].GetGlobalRect().GetCenter().Y - pair[1].GetGlobalRect().GetCenter().Y) <= 1 &&
+            pair[0].GetGlobalRect().End.X < pair[1].GlobalPosition.X) &&
+            choices.All(pair => pair[0].GlobalPosition.X == choices[0][0].GlobalPosition.X &&
+                pair[1].GlobalPosition.X == choices[0][1].GlobalPosition.X),
+            $"{title} has {count} decision rows with both choices aligned independently of item widths " +
+            $"({string.Join(", ", choices.Select(pair => string.Join("/", pair.Select(p => p.GlobalPosition.X))))})");
+    }
+
     private static async Task CheckDecisions(Control screen, RunPicker[] picks, string scenario)
     {
         var longPair = scenario == "decisions-long";
@@ -2706,8 +2769,6 @@ public static partial class Probe
         Control CardRow() => Rows().Single(row => Values(row).Contains(headbutt) && Values(row).Contains(eye));
         var bottom = list.GetGlobalRect().End.Y;
         var rows = Rows();
-        static PanelContainer[] Choices(Control row) => Descendants(row).OfType<PanelContainer>()
-            .Where(p => p.Name.ToString().StartsWith("DecisionChoice")).ToArray();
         void CheckDecisionLayout(PanelContainer[] laidOutRows)
         {
             var icons = pages.SelectMany(id => Descendants(Page(id))).OfType<TextureRect>()
@@ -2749,6 +2810,19 @@ public static partial class Probe
                 "only selected cards have outlines, and inline results never use selection frames");
         }
         CheckDecisionLayout(rows);
+        (float X, float Width)[] LaneBounds(string id) => Page(id).GetChild<HBoxContainer>(0).GetChildren()
+            .OfType<Control>().Select(lane => (lane.GlobalPosition.X, lane.Size.X)).ToArray();
+        var cardLanes = LaneBounds("Cards");
+        Check(cardLanes.Length == 2 && pages.All(id => LaneBounds(id).SequenceEqual(cardLanes)),
+            "both columns align across all three decision tabs");
+        var cardsScroll = list.GetVScrollBar().Visible;
+        const int rowHeight = 40;
+        Check(pages.All(id => PageRows(id).Min(r => r.Size.Y) == rowHeight),
+            "all three tabs share the same single-line row height");
+        var singleOffer = PageRows("Cards").First(r => r.Size.Y == rowHeight);
+        Check(Descendants(singleOffer).OfType<PanelContainer>().Where(p => p.Name == "DecisionCardFrame" || p.Name == "DecisionSkipFrame")
+            .All(p => Math.Abs(p.GetGlobalRect().GetCenter().Y - singleOffer.GetGlobalRect().GetCenter().Y) <= 1),
+            "single-line card choices and Skip are vertically centered in the row");
         void CheckTotals(string tab, int total, int matches)
         {
             var items = PageRows(tab);
@@ -2987,17 +3061,28 @@ public static partial class Probe
                 "matching claims show both visits and one unframed relic with no extra label");
             var unclaimed = NoticeText.Comparison("Unclaimed");
             var prize = new DecisionComparison.Detail(0, Parts: [new(anchor, new JsonObject { ["id"] = "RELIC.ANCHOR" })]);
+            var wing = RunComparisonScreen.DecisionName("RELIC.PAELS_WING");
+            var automatic = prize with { RelicSource = wing };
+            foreach (var onLeft in new[] { true, false })
+            {
+                var reward = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Relics,
+                    DecisionComparison.Difference.Match, 10, "", 12, "", onLeft ? automatic : prize, onLeft ? prize : automatic),
+                    0, [], []);
+                Check(Values(reward).SequenceEqual(["10", "12", anchor, wing]) &&
+                    Tinted(reward, wing, onLeft ? leftColor : rightColor), "the Wing source follows the shared relic in its run's color");
+                reward.Free();
+            }
             var unresolved = NoticeText.Comparison("unresolved");
             foreach (var (a, b) in new[] { (unclaimed, null), (null, unclaimed), (unclaimed, unclaimed), (unresolved, unclaimed) })
             {
                 var reward = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Relics,
                     a == b ? DecisionComparison.Difference.Match : DecisionComparison.Difference.Choice, 10, "", 12, "",
                     prize with { Status = a }, prize with { Status = b }), 0, [], []);
-                var claimLabels = new[] { "10", "12", a == b ? null : a, anchor, b }.OfType<string>();
+                var claimLabels = new[] { "10", "12", anchor, a == b ? null : a, b }.OfType<string>();
                 Check(Values(reward).SequenceEqual(claimLabels) && Choices(reward).Length == 0 &&
                     (a == null || Tinted(reward, a, a == b ? Colors.White : leftColor)) &&
                     (b == null || Tinted(reward, b, a == b ? Colors.White : rightColor)),
-                    "a shared relic shows different statuses on their own sides and a common status once");
+                    "a shared relic precedes different statuses in run order or a common status once");
                 reward.Free();
             }
             var pact = SaveUtil.CardOrDeprecated(new("CARD", "BURNING_PACT")).Title;
@@ -3165,6 +3250,9 @@ public static partial class Probe
             var shifted = potions.Single(r => r.FindChild("DropShift", true, false) != null);
             var early = $"({NoticeText.Comparison("Early drop")})";
             var bands = (VBoxContainer)shifted.FindChild("DropShift", true, false)!;
+            Check(bands.GetChildren().OfType<Control>().All(strip =>
+                strip.GetGlobalRect().GetCenter().Y == shifted.GlobalPosition.Y + (strip.GetIndex() + .5f) * rowHeight),
+                "each curved potion strip follows the single-line row spacing");
             Check(bands.GetChildren().OfType<Control>().All(strip =>
                 Descendants(strip).OfType<Control>().Where(c => c is Label or TextureRect).All(c =>
                     Math.Abs(c.GetGlobalRect().GetCenter().Y - strip.GetGlobalRect().GetCenter().Y) <= 1)),
@@ -3767,8 +3855,15 @@ public static partial class Probe
             {
                 "decisions" => filtered ? 2 : 10,
                 "decisions-branch" => filtered ? 0 : 11,
-                _ => filtered ? 1 : 15
+                _ => filtered ? 1 : 16
             };
+            if (scenario == "decisions-branch" && !filtered)
+                foreach (var id in new[] { "MIGHTY_WINGS", "FORGOTTEN_SOUL" })
+                {
+                    var title = RunComparisonScreen.DecisionName("RELIC." + id);
+                    Check(Descendants(lane).OfType<TextureRect>().Count(t => t.Name == "DecisionRelicIcon" &&
+                        t.AccessibilityName == title) == 1, "matching event gains show " + title + " once");
+                }
             Check((relics != null) == (count > 0) && other == null,
                 "only nonempty reward sections have headings");
             if (relics != null)
@@ -3778,8 +3873,13 @@ public static partial class Probe
                     items.All(row => row.FindChild("DecisionRelicIcon", true, false) != null && Choices(row).Length == 0 &&
                         !Values(row).Contains("—")),
                     $"{count} unframed standalone relics follow Events with a room icon beside each floor and no placeholder");
+                Check(items.Select(row => ((Control)row.FindChild("DecisionRelicIcon", true, false)!).GlobalPosition.X)
+                    .Distinct().Count() == 1, "standalone relic icons align after the two floor slots regardless of source");
                 if (longPair && !filtered)
                 {
+                    Check(items.Count(r => Is(r, "Match") && Values(r).Contains(RunComparisonScreen.DecisionName("RELIC.POLLINOUS_CORE")) &&
+                        Values(r).Contains(RunComparisonScreen.DecisionName("EVENT.COLOSSAL_FLOWER"))) == 1,
+                        "matching grants without a known option retain the event source");
                     Texture2D[] Sources(string floor) => Descendants(items.Single(r => Values(r)[0] == floor))
                         .OfType<TextureRect>().Where(RoomIcon).Select(t => t.Texture).ToArray();
                     var chest = Sources("10").First();
@@ -3839,6 +3939,7 @@ public static partial class Probe
                 {
                     list.ScrollVertical += Mathf.RoundToInt(grafter.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
                     await Screenshot("decisions-event-steps");
+                    CheckRepeatedChoices(screen, "SLIPPERY_BRIDGE", 2);
                     Check(flower != null && Is(flower, "Match") && Values(flower).Count(v => v == "/") == 2 && Choices(flower).Length == 6 &&
                         Choices(flower).Count(f => Outlined(f, Colors.White)) == 3 &&
                         Tinted(flower, "/", new Color("aeb7c4")) &&
@@ -3937,8 +4038,13 @@ public static partial class Probe
                 !PageRows("Cards").Any(r => Values(r) is ["33", "33", ..]) &&
                 PageRows("Cards").Count(r => r.FindChild("RerollArrow", true, false) != null) == 3,
                 "filtering hides used and unused reroll matches, restores floor markers and links only visible pairs");
+        if (scenario == "decisions-branch")
+            Check(cardsScroll && !list.GetVScrollBar().Visible, "filtering the branching pair removes the Cards scrollbar");
+        await SwitchTo("Potions");
         await SwitchTo("Rooms");
-        CheckDecisionLayout([.. PageRows("Cards"), .. PageRows("Rooms")]);
+        Check(pages.All(id => LaneBounds(id).SequenceEqual(cardLanes)),
+            "filtering keeps both column positions and widths even when the scrollbar disappears");
+        CheckDecisionLayout(Rows());
         await CheckRewardSections(true);
         await SwitchTo("Cards");
         if (!longPair)

@@ -55,7 +55,8 @@ internal sealed partial class RunComparisonScreen
             Name = "DecisionScroll" + id,
             Visible = false,
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Reserve
         };
     }
 
@@ -322,6 +323,8 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
+    private const int DecisionRowHeight = 40;
+    private const int DecisionRowPadding = 3;
     private const int DecisionItemSize = 30;
     private const float DecisionZoom = 1.25f;
 
@@ -341,6 +344,7 @@ internal sealed partial class RunComparisonScreen
         internal bool Shop => line.Section == Section.Shops;
         internal int SourceSlots { get; init; }
         internal float SubjectWidth { get; init; }
+        internal Control? FirstChoiceSlot { get; set; }
         internal Control? RelicActionColumn { get; set; }
         internal Label? RerollLabel { get; set; }
         internal List<DropBand> DropBands { get; } = [];
@@ -411,6 +415,7 @@ internal sealed partial class RunComparisonScreen
         var leftFloors = a.Room.MapPointHistory.SelectMany(act => act).ToArray();
         var rightFloors = b.Room.MapPointHistory.SelectMany(act => act).ToArray();
         var endpoints = new Dictionary<DecisionComparison.PotionTrace, DecisionTarget>();
+        var choiceSlots = new List<(string Event, Control Slot)>();
         var reserveRelicAction = page.Columns.Any(c => c.Contains(Section.Cards)) &&
             sections[Section.Cards].Any(l => l.LeftDetail.RelicAction != null || l.RightDetail.RelicAction != null);
         foreach (var column in page.Columns)
@@ -429,11 +434,10 @@ internal sealed partial class RunComparisonScreen
                 }).DefaultIfEmpty().Max();
                 var subjectWidth = section == Section.Events ? EventNameWidth(sections[section]) : 0;
                 var lines = section == Section.Shops ? DecisionComparison.ShopRows(sections[section]) : sections[section];
-                var visible = lines.Where(line => !differencesOnly || line.Difference != Difference.Match);
-                foreach (var line in section == Section.Events ? DecisionComparison.EventRows(visible) : visible)
+                // Measure even hidden steps of a repeating event so filtering cannot move its second choice.
+                var measured = lines.Where(line => !differencesOnly || line.Difference != Difference.Match || line.RepeatingEvent != null);
+                foreach (var line in section == Section.Events ? DecisionComparison.EventRows(measured) : measured)
                 {
-                    if (first && section != Section.Cards) lane.AddChild(DecisionHeading(section));
-                    first = false;
                     var target = new DecisionTargets(a, b, line)
                     {
                         ReserveRelicAction = reserveRelicAction,
@@ -441,6 +445,18 @@ internal sealed partial class RunComparisonScreen
                         SubjectWidth = subjectWidth
                     };
                     var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target);
+                    if (line.RepeatingEvent is { } key && target.FirstChoiceSlot is { } slot)
+                        choiceSlots.Add((key, slot));
+                    if (differencesOnly && line.Difference == Difference.Match)
+                    {
+                        row.Name = "HiddenStep";
+                        row.Visible = false;
+                        lane.AddChild(row);
+                        row.QueueFree();
+                        continue;
+                    }
+                    if (first && section != Section.Cards) lane.AddChild(DecisionHeading(section));
+                    first = false;
                     lane.AddChild(row);
                     page.Entries.Add(new(line, row, target));
                     foreach (var cell in target.Cells)
@@ -458,6 +474,15 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
+        // The localized font metrics are available only after entering the tree.
+        if (choiceSlots.Count > 0) content.Ready += () =>
+        {
+            foreach (var group in choiceSlots.GroupBy(c => c.Event, c => c.Slot))
+            {
+                var width = group.Max(slot => slot.GetCombinedMinimumSize().X);
+                foreach (var slot in group) slot.CustomMinimumSize = new(width, 0);
+            }
+        };
         if (reserveRelicAction)
             foreach (var link in DecisionComparison.RerollLinks(page.Entries.Select(e => e.Line).ToArray()))
                 LinkReroll(page.Entries[link.From], page.Entries[link.To], link);
@@ -663,16 +688,22 @@ internal sealed partial class RunComparisonScreen
     internal static PanelContainer DecisionRow(DecisionComparison.Line line, int index,
         MapPointHistoryEntry[] leftFloors, MapPointHistoryEntry[] rightFloors, DecisionTargets? targets = null)
     {
-        var row = new PanelContainer { Name = $"DecisionRow{index}", MouseFilter = Control.MouseFilterEnum.Ignore };
+        var row = new PanelContainer
+        {
+            Name = $"DecisionRow{index}",
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            CustomMinimumSize = new(0, DecisionRowHeight)
+        };
         row.AddThemeStyleboxOverride("panel", new StyleBoxFlat
         {
             BgColor = DecisionStripe(index),
-            ContentMarginTop = 3,
-            ContentMarginBottom = 3,
+            ContentMarginTop = DecisionRowPadding,
+            ContentMarginBottom = DecisionRowPadding,
             ContentMarginRight = 8
         });
         var cells = Row(8);
         cells.MouseFilter = Control.MouseFilterEnum.Ignore;
+        cells.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         void Side(HBoxContainer pair, int? floor, string value, DecisionComparison.Detail detail, MapPointHistoryEntry[] floors,
             bool left, bool shared = false)
         {
@@ -696,14 +727,18 @@ internal sealed partial class RunComparisonScreen
                         MouseFilter = Control.MouseFilterEnum.Ignore
                     });
             }
-            if (line.Section == Section.Relics && detail.Parts is [var relic])
+            if (line.Section == Section.Relics && detail.Parts is { } relics)
             {
-                // Place differing claim labels on their run's side of the shared icon.
-                var split = shared && detail.Status != line.RightDetail.Status;
-                if (split && detail.Status != null) side.AddChild(Text(detail.Status, 17, Gold));
-                side.AddChild(DecisionPart(relic, left, targets, tint, floor));
-                var status = split ? line.RightDetail.Status : detail.Status;
-                if (status != null) side.AddChild(Text(status, 17, split ? Blue : tint));
+                // A shared draw can have a different source or claim on each side.
+                static string? Caption(DecisionComparison.Detail d) =>
+                    d.RelicSource == null ? d.Status : d.Status == null ? d.RelicSource : $"{d.RelicSource} · {d.Status}";
+                var first = Caption(detail);
+                var last = shared ? Caption(line.RightDetail) : first;
+                var flow = DecisionFlow(9);
+                AppendParts(flow, relics, left, targets, tint, floor, null);
+                if (first != last && first != null) flow.AddChild(InlineLabel(Text(first, 17, Gold)));
+                if (last != null) flow.AddChild(InlineLabel(Text(last, 17, first != last ? Blue : tint)));
+                side.AddChild(flow);
                 return;
             }
             var text = Column(0);
@@ -793,7 +828,7 @@ internal sealed partial class RunComparisonScreen
             ShopDecision(cells, line, leftFloors, rightFloors, targets);
         else if (line.Shift is { } shift)
         {
-            var block = Column(6);
+            var block = Column(2 * DecisionRowPadding);
             block.Name = "DropShift";
             block.MouseFilter = Control.MouseFilterEnum.Ignore;
             block.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -803,6 +838,7 @@ internal sealed partial class RunComparisonScreen
             {
                 var pair = Row(8);
                 pair.MouseFilter = Control.MouseFilterEnum.Ignore;
+                pair.CustomMinimumSize = new(0, DecisionRowHeight - 2 * DecisionRowPadding);
                 block.AddChild(pair);
                 Pair(pair, checks[i]);
                 // Put the choice symbol at the right end of its curved band.
@@ -861,8 +897,8 @@ internal sealed partial class RunComparisonScreen
                 var last = checks.Length - 1;
                 var a = block.GetChild<Control>(Math.Clamp(left, 0, last)).GetRect();
                 var b = block.GetChild<Control>(Math.Clamp(right, 0, last)).GetRect();
-                var top = Edge(a.Position.Y - 3, b.Position.Y - 3);
-                var bottom = Edge(a.End.Y + 3, b.End.Y + 3);
+                var top = Edge(a.Position.Y - DecisionRowPadding, b.Position.Y - DecisionRowPadding);
+                var bottom = Edge(a.End.Y + DecisionRowPadding, b.End.Y + DecisionRowPadding);
                 band.Shape = [.. top, .. bottom.Reverse()];
                 band.Fill.DrawColoredPolygon(band.Shape, DecisionStripe(index + i));
             };
@@ -877,8 +913,8 @@ internal sealed partial class RunComparisonScreen
             foreach (var strip in block.GetChildren().OfType<Control>())
             {
                 var bounds = strip.GetRect();
-                var top = bounds.Position.Y - 3;
-                var bottom = bounds.End.Y + 3;
+                var top = bounds.Position.Y - DecisionRowPadding;
+                var bottom = bounds.End.Y + DecisionRowPadding;
                 var edge = leftEarly ? Edge(top, bottom) : Edge(bottom, top);
                 block.DrawPolyline(edge, new Color("65707e"), 1.25f, true);
             }
@@ -907,7 +943,9 @@ internal sealed partial class RunComparisonScreen
         if (line.Difference == Difference.Extra)
             icon.SelfModulate = line.LeftFloor != null ? Gold : Blue;
         icon.Name = pickup ? "DropChoiceMark" : "DecisionMark";
-        targets?.Marks.Add(icon, line.ResultAfterMatch ? "Decisions match, but results differ." : symbol.Meaning);
+        var relicGrant = line.LeftDetail.RelicSource != null || line.RightDetail.RelicSource != null;
+        targets?.Marks.Add(icon, line.ResultAfterMatch ? "Decisions match, but results differ." :
+            relicGrant && line.Difference == Difference.Match ? "Results match." : symbol.Meaning);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         icon.CustomMinimumSize = new(32, 25);
@@ -1078,6 +1116,17 @@ internal sealed partial class RunComparisonScreen
         for (int i = 0; i < steps.Length; i++)
         {
             var options = Options(steps[i], split).ToArray();
+            if (line.RepeatingEvent != null && targets != null && options.Length == 2)
+            {
+                // Pad the slot, not the choice outline or its hover target.
+                var slot = Row(0);
+                slot.MouseFilter = Control.MouseFilterEnum.Ignore;
+                slot.AddChild(options[0]);
+                targets.FirstChoiceSlot = slot;
+                Add(slot);
+                Add(options[1]);
+                continue;
+            }
             if (!sequence || options.Length == 0)
             {
                 foreach (var option in options) Add(option);
@@ -1107,6 +1156,7 @@ internal sealed partial class RunComparisonScreen
             firstTarget = false;
         }
 
+        var sharedOutcome = DecisionComparison.SharedActivity(line);
         void Details(DecisionComparison.Detail detail, bool onLeft, int? floor, string value)
         {
             if (floor == null) return;
@@ -1118,7 +1168,8 @@ internal sealed partial class RunComparisonScreen
             }
             if (detail.Status != null) Add(Text(detail.Status, 17, tint));
             var outcomes = detail.Menus == null ? detail.Parts : detail.Outcomes;
-            if (outcomes == null) return;
+            if (outcomes == null || sharedOutcome && !onLeft) return;
+            if (sharedOutcome) tint = Colors.White;
             if (line.Section == Section.Campfires)
             {
                 var healing = Row(5);
