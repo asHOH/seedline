@@ -80,6 +80,12 @@ $pair = (Get-ComparisonFixture decisions -GameBuild $gameBuild).Files
 if ($pair.Count -ne 2) { throw 'Expected two routes for decision checks.' }
 $boots = (Get-ComparisonFixture live-map -GameBuild $gameBuild).Files
 if ($boots.Count -ne 2) { throw 'Expected the two live Boots routes.' }
+$wing = (Get-ComparisonFixture decisions-wing).Files
+$customWing = (Get-ComparisonFixture decisions-wing $boots[0].DirectoryName).Files
+if (($wing.Name | Sort-Object) -join ',' -ne '1797618458.run,1797861591.run' -or
+    (Compare-Object $customWing.FullName $boots.FullName)) {
+    throw 'Use the recorded Wing pair unless a custom directory replaces both runs.'
+}
 $custom = Get-ComparisonFixture live-shop -GameBuild $gameBuild
 $custom.Files = @($boots | Where-Object Name -eq '1797661074.run') + $manual[0]
 Assert-ComparisonFixtureBuild $custom -Automated

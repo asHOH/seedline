@@ -70,6 +70,9 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         { $_ -in 'permanent-ordinals','potion-discard' } { 'Current', 'ordinals/histories'; break }
         'transform-ordinals' { 'Current', 'leaf-draw/histories'; break }
         'dish-ordinals' { 'Current', 'conveyor/histories'; break }
+        { $_ -eq 'decisions-wing' -and !$FixtureDir } {
+            'Current', "$replays/routes/1797618458.run", "$replays/coverage/1797861591.run"; break
+        }
         { $_ -in 'decisions','decisions-wing','decisions-shop' } { 'Current', "$replays/routes"; break }
         'decisions-branch' { 'Current', "$replays/branch"; break }
         'entry-offset' { 'Current', 'live-boots/histories'; break }

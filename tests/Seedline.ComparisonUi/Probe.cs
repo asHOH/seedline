@@ -2584,7 +2584,7 @@ public static partial class Probe
                 actions.All(l => l.Text == sacrifice && l.GlobalPosition.X == action.GlobalPosition.X && l.GetGlobalRect().End.X < skip.GlobalPosition.X),
                 $"chosen and unused {sacrifice} align before Skip with independent run colors ({action.Text})");
             var ordinary = Floor("7");
-            var matched = Floor("24");
+            var matched = Floor("25");
             var unused = (Label)matched.FindChild("DecisionSacrifice", true, false)!;
             Check(Is(chosen, "Match"), "a sacrifice matches the other run's plain skip while both actions remain visible");
             Check(unused.Modulate.A == .6f && Skip(matched).Modulate == unused.Modulate && Skip(ordinary).Modulate == unused.Modulate &&
@@ -2598,8 +2598,9 @@ public static partial class Probe
         await Screenshot("wing-filtered");
         var remaining = Descendants(At("DecisionScrollCards")).OfType<Label>()
             .Where(l => l.Name == "DecisionFloorRight").Select(l => l.Text).ToArray();
-        Check(!remaining.Contains("23") && remaining.Contains("35") && !remaining.Contains("24") && !remaining.Contains("30"),
-            "filtering hides sacrifice versus plain skip and other matches but retains different picks");
+        Check(!remaining.Contains("23") && !remaining.Contains("25") && !remaining.Contains("30") &&
+            remaining.Contains("19") && remaining.Contains("35"),
+            "filtering hides sacrifice versus plain skip on identical offers but keeps different offers and picks");
     }
 
     private static PanelContainer[] Choices(Control row) => Descendants(row).OfType<PanelContainer>()

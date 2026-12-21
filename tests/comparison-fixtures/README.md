@@ -49,7 +49,7 @@ Keep `-Scenario inspection` with a custom `-FixtureDir` to check builds, replaya
 
 `-KeepOpen` launches a fresh profile for the last scenario after the batch passes. Use screenshots for exact probe state. `standard` without overrides opens the default library. Full-map checks restore recorded builds. Large discovery scans can reopen with just their original pair. Simulated choices can persist.
 
-Use `-InspectionOnly -Scenario decisions-wing` to open a focused window without running checks. In Cards, Pael’s Wing sacrifice starts on the right (23), opposite Skip (19). Swap to check colors.
+Use `-InspectionOnly -Scenario decisions-wing` to open a focused window without running checks. In Cards, compare Sacrifice on the right (23) with Skip on the left (19). Swap to check colors.
 
 The manual window starts minimized in the last specified language (`zhs` if omitted, even after an English probe). Once ready, it replaces the previous inspection window across worktrees. Open or reuse the final library after focused checks.
 
