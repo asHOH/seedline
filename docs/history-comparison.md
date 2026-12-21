@@ -15,7 +15,7 @@ Choose **Export diagnostics** above the two runs. To flag a difference, select a
 - **Loading** — The selected run opens immediately. Inspecting a room or item, scrolling, or opening a selector stops automatic pairing. Selectors load remaining runs on demand.
 - **Floor-1 runs:** Excluded from **Inspect / compare** and partner selection; **Play again** follows usual rules.
 - **Eligibility** — Single-player Seedline runs must match seed, character, custom modifier settings and Ascension group (`A0`, `A1–6`, `A7–10`). Standard and Dread can pair. Dread is labeled. Daily and Blitz are excluded.
-- **[Auto-Anthonyology](compatibility.md#tested-mods)** — The balance adjustment setting must match. The adjusted cards can differ.
+- **[Auto-Anthonyology](compatibility.md#integrated-mods)** — The balance adjustment setting must match. The adjusted cards can differ.
 - **Game builds** — Compare played builds by version **and commit**. Any known conflict rejects the pair even with missing data. Incomplete build evidence shows a warning. Main-menu abandonment adds no build. Report differing exact Ascension.
 - **Seedline versions** — Check all versions recorded across both runs, including reloads. Different versions warn without blocking comparison if an update could change same-seed outcomes or how rewards match. Different versions also warn if any predates 0.2.0, is newer than the installed release or is unrecognized.
 - **Dates:** Show years on runs from a prior year ≥11 months ago (consistent format across selected dates and within each dropdown).
