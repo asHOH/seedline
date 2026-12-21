@@ -31,7 +31,7 @@ Before vanilla reveals cells, write changed observations through the game's save
 
 ### Run history and diagnostics
 
-Mark Seedline histories with `seedline: true` based on captured checkpoint state. See [recording](history-recording.md) and [comparison](history-comparison.md).
+Mark Seedline histories with `seedline: true` based on captured checkpoint state. See [recording](history-recording.md), [comparison rules](comparison-rules.md) and [offline analysis](../tools/Seedline.Diagnostics/README.md).
 
 Flush `logs/seedline/decisions.jsonl` after each record. Before a record would push the file past 128 KiB, seal the existing block under `user://seedline-trace`. Keep single records intact up to 8 MiB. The first rotation also imports legacy `decisions.previous.jsonl`.
 
@@ -75,6 +75,8 @@ Pair a log with a [compact history observation](history-recording.md#choosing-pe
 
 ## Mod integration
 
+See [mod integration checks](development.md#mod-integration-checks) for isolated tests in both load orders.
+
 - Allow altered relic/card pool sizes.
 - Bypass multiplayer, Blitz, Daily, unsupported [custom-run modifiers](../design/DESIGN.md#custom-run-modifiers), and opted-out seeded runs (`seedline_inactive: true` on a vanilla save; an absent Seedline checkpoint alone does not opt out).
 - Preserve save-only modifier payloads until their owning mod consumes them before run setup. Require strict loading on Seedline envelopes, and reject unsupported modifiers added mid-run at capture.
@@ -96,8 +98,6 @@ Pair a log with a [compact history observation](history-recording.md#choosing-pe
 - Ignore the pool snapshot and compare only the presence of balance adjustments. Preserve both payloads in the original save and history. Play again restores the switch without copying changes from the previous deck or modifying the user's settings.
 - Use the mod's native history reader for the final deck. Its snapshot omits skipped and removed cards, so capture individual definitions in comparison records and bind them only while reconstructing that card.
 
-Build `tests/Seedline.Checks` in Release, then run `./scripts/check-game.ps1 -GameDir $game -AutoAnthonyDir $anthony` with the packaged mod directory. Repeat with `-AutoAnthonyFirst`.
-
 ### Rewind
 
 [RewindBridge](../src/Seedline/Compatibility/RewindBridge.cs) installs only when Seedline is active and Rewind 0.26.21 has loaded. Keep version-specific reflection and patch registration here. No extra DLL, save fields or packet changes are required.
@@ -106,14 +106,6 @@ Build `tests/Seedline.Checks` in Release, then run `./scripts/check-game.ps1 -Ga
 - Rewind writes a room directly over the primary save before reconstructing the run. Check the bound run ID or opt-out marker during room and redo deserialization, before that write. Recheck the loading flag and replay behavior before supporting another Rewind build.
 - On F9, Rewind’s indented JSON differs from Seedline’s compact snapshot, so cleanup skips [pending Crystal Sphere clues](#retry-observations). Rewind resumes from the checkpoint it deserialized before cleanup.
 - Leave Fair Mode and undo accounting to Rewind. Follow the existing [reload rule](history-recording.md) when the game resumes a checkpoint.
-
-Build `tests/Seedline.Checks` in Release first. Run the [isolated checks](../tests/Seedline.Checks/RewindChecks.cs) with local mod directories containing the corresponding manifests. Repeat with `-RewindFirst` and optionally `-RitsuLibDir` and `-RitsuFirst`.
-
-```powershell
-./scripts/check-game.ps1 -GameDir $game -RewindDir $rewind -DependencyDirs $modConfig
-```
-
-The checks invoke the mod's handlers in-engine. They do not simulate keyboard input or write Rewind's lifetime counters.
 
 ### Modded characters
 

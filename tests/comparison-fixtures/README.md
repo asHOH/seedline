@@ -1,6 +1,6 @@
 # Run comparison fixtures
 
-Run from the repository root in PowerShell 7. The [UI checks](../Seedline.ComparisonUi/) exercise [run comparison](../../docs/history-comparison.md) on a private Windows desktop with disposable profiles.
+Run from the repository root in PowerShell 7. The [UI checks](../Seedline.ComparisonUi/) exercise [run comparison](../../docs/history-comparison.md) on a private Windows desktop with disposable profiles. See [comparison rules](../../docs/comparison-rules.md) for expected matches and [decision tests](../Seedline.Tests/DecisionComparisonTests.cs) for edge cases.
 
 ```powershell
 # Validate recordings and build requirements without launching the game.
@@ -60,6 +60,8 @@ The [fixture selector](../../scripts/comparison-fixtures.ps1) maps scenarios to 
 For the HP chart, hover the heart at the upper right of the route area in `hp-trend`. In `reward-inspection`, hover the original and rerolled cards on floor 19.
 
 In `decisions`, click the cards below the route. Hover the card offer on floors 35 and 27 to highlight fights in different acts. Switch to the flask or chest and try **Differences only**. Choose the character to restore the inventory and check that the funnel is disabled. Use `decisions-branch` for the [Act 1 split](../inspection-histories/branch/) and `decisions-long` for Natural Drift. Check empty tabs in `transform-ordinals`, different end floors in `potion-grants` and incomplete history in `build-warning`.
+
+With the older run on the left in `decisions`, follow floor 14 across Potions. Usage pairs with 14, the drop check with 19 and the Stable Serum choice with 21. Swap runs and check the links in reverse. In `decisions-branch`, preview both versions of Burning Pact on floors 11 and 19. Check that the shared choices and route highlights stay visible.
 
 In `decisions-long`, check the two Slippery Bridge rows and the grouped Colossal Flower choices. In `decisions-bridge`, one run removes Strike instead of Defend. Turn on **Differences only** to hide the wider matching prompt and check that Hold On stays aligned. In `dish-ordinals`, check that the six Endless Conveyor decisions keep both choices aligned after the runs diverge.
 

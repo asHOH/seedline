@@ -1,44 +1,46 @@
 # Development
 
-Local build, validation, and tooling. See [Implementation](implementation.md), [Releasing](releasing.md), and [Workshop scheduler](../workers/workshop-scheduler/README.md).
+## Build, validate and deploy
 
-## Folder responsibilities
-
-- `research/` is for studies that inform gameplay design.
-- Keep reusable checks, fixtures and route notes in `tests/`. Put build and automation scripts in `scripts/`.
-- Use `.cache/` for downloads, isolated game copies, temporary profiles and other files you can recreate.
-- Use `artifacts/` for local packages, previews and results worth keeping. Copy evidence here before clearing a temporary run.
-
-## Offline diagnostics
-
-The [report analyzer](../tools/Seedline.Diagnostics) reads ZIPs locally without extracting them. It needs the .NET SDK from [global.json](../global.json), no game installation. Run from the repository root.
+For full verification, use Windows with Slay the Spire 2 installed, PowerShell 7 and a .NET SDK matching [global.json](../global.json). Run commands from the repository root.
 
 ```powershell
-dotnet run --project tools/Seedline.Diagnostics -- comparison.zip
-dotnet run --project tools/Seedline.Diagnostics -- full.zip --list
-dotnet run --project tools/Seedline.Diagnostics -- full.zip --left 1797340859 --right 1797339016 --floor 15
+$game = 'D:/Games/Slay the Spire 2'
+./scripts/verify.ps1 -GameDir $game
 ```
 
-A comparison ZIP uses the displayed order, preferring each pin over its selected floor. Use `--floor 15` to override both sides or `--floors 15 17` to compare different floors. Without a selection the analyzer scans matching same-floor rooms with recorded draws, potion checks or explicit bypasses. For a full ZIP, choose two single-player Seedline histories by start time or run ID from `--list`.
+This builds Release, checks formatting, runs tests and exercises an isolated game copy. The package goes to `artifacts/Seedline/`. Each game check reports elapsed time and saves `game.log`, `stdout.log` and `stderr.log` beside its `result.json`.
 
-Read each finding separately. A matching draw on another floor establishes correspondence, not the reason for a timing change. Earlier unmatched encounters are route evidence, not proof of a drop check. The analyzer uses recorded checks and unique reward addresses, not RNG simulation. Expected differences require evidence of consumed checks, forcing, effective odds or exclusion. Different results with comparable evidence are unexplained, not proof of a bug. Incomplete histories, incompatible rules, ambiguous draws and missing evidence limit conclusions.
+- Set `-Dotnet '<dotnet.exe>'` to choose the SDK executable. Add `-RitsuLibDir '<package>'` to check [RitsuLib](implementation.md#ritsulib) in both load orders.
+- Close the game before deploying. Add `-Deploy` to verification or run `./scripts/deploy.ps1 -GameDir $game` afterward.
+- On Windows, `./scripts/check-macos.ps1 -GameDir $game -MacApp '<SlayTheSpire2.app>'` builds both Mac architectures and runs the Intel assembly on Windows. Native macOS is untested.
 
-Standard and Dread may be paired. The analyzer requires complete histories with matching Ascension groups, custom modifier settings and verified game and Seedline versions for causal findings. The comparison screen can still display histories with version warnings.
+## Working on a feature
 
-Trace counts include lifecycle records. The analyzer keeps only records on the [saved path](history-recording.md#provenance-and-checkpoints) for explanations, or legacy records with zero recorded reloads and distinct run IDs. It reports records beyond a known cutoff and unverified attempts separately. It compares retained records against each attempt's saved count and warns about missing or duplicate evidence. Legacy coverage is unknown. Missing records never establish a miss. See [decision evidence](implementation.md#auditing-random-decisions).
+| Task | Start here |
+|---|---|
+| Change gameplay | [Gameplay rules and rationale](../design/DESIGN.md), [mechanics clarifications](../.agents/MECHANICS_CLARIFICATIONS.md) and [research](../research/README.md) |
+| Change the UI | Read [UI design](ui-design.md) first. For comparison changes, [inspect the rendered result](../tests/comparison-fixtures/README.md) and leave one manual window open. |
+| Change run comparison | [Player guide](history-comparison.md), [matching rules](comparison-rules.md) and [history recording](history-recording.md) |
+| Investigate a report | [Offline diagnostics](../tools/Seedline.Diagnostics/README.md) requires no game installation. |
+| Change saves or integrations | [State and integration contracts](implementation.md) and [mod checks](#mod-integration-checks) |
+| Publish or maintain the Workshop | [Releasing](releasing.md), [Workshop assets](../workshop/README.md) and [scheduler](../workers/workshop-scheduler/README.md) |
 
-## Build, validate, and deploy
+## Mod integration checks
 
-Requires a .NET SDK matching [global.json](../global.json) and PowerShell 7. From the repo root:
+Build `tests/Seedline.Checks` in Release first. Set the variables below to the local package directories containing the mod manifests. Run the relevant check twice, adding `-AutoAnthonyFirst` or `-RewindFirst` on the second run.
 
 ```powershell
-./scripts/verify.ps1 -GameDir 'D:/Games/Slay the Spire 2'
+./scripts/check-game.ps1 -GameDir $game -AutoAnthonyDir $anthony
+./scripts/check-game.ps1 -GameDir $game -RewindDir $rewind -DependencyDirs $modConfig
 ```
 
-- Runs integration checks against an isolated game copy and writes `artifacts/Seedline/`. Each game check reports elapsed time and saves `game.log`, `stdout.log` and `stderr.log` beside its `result.json`.
-- Flags: `-Dotnet '<dotnet.exe>'`, `-RitsuLibDir '<package>'` (see [RitsuLib](implementation.md#ritsulib)), `-Deploy` (close game first).
-- Standalone deploy after `verify.ps1`: `./scripts/deploy.ps1 -GameDir 'D:/Games/Slay the Spire 2'`.
-- Experimental macOS check (Windows host): `./scripts/check-macos.ps1 -GameDir '<Win game dir>' -MacApp '<SlayTheSpire2.app>'` (builds both Mac arches, runs Intel assembly on Windows; native Mac runtime still untested).
-- Markdown links and anchors: `node scripts/check-markdown-links.mjs` (add `--external` to check HTTP/HTTPS targets).
+[Rewind checks](../tests/Seedline.Checks/RewindChecks.cs) invoke handlers in the engine without simulating keyboard input or writing lifetime counters. To include RitsuLib, add `-RitsuLibDir '<package>'` and optionally `-RitsuFirst`.
 
-To update the [event workbook](StS2_Events.xlsx), run `scripts/build-events.mjs` with a Node runtime that provides `@oai/artifact-tool`, then copy the generated workbook from `artifacts/event-workbook/` into `docs/`.
+## Repository files
+
+Keep reusable checks, fixtures and route notes in `tests/`, automation in `scripts/` and studies in `research/`. Use `.cache/` for disposable game copies, downloads and profiles. Copy evidence worth keeping to `artifacts/` before cleanup.
+
+Check Markdown links and anchors with `node scripts/check-markdown-links.mjs`. Add `--external` for HTTP and HTTPS links.
+
+To update the [event workbook](StS2_Events.xlsx), prepare the [decompiled reference](../AGENTS.md#implementation) for the [generator’s target build](../scripts/build-events.mjs). Its `reference.json` must point to the matching game DLL. Run `node scripts/build-events.mjs` with a runtime providing `@oai/artifact-tool` and copy the workbook from `artifacts/event-workbook/` into `docs/`.

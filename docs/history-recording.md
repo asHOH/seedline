@@ -1,6 +1,6 @@
 # Run history recording
 
-[Comparison](history-comparison.md) adds independently versioned `seedline_comparison` (histories) and `seedline.comparison` (checkpoints) without modifying vanilla fields. Compact only Seedline histories, not global serialization.
+Record observations for [run comparison](comparison-rules.md) in independently versioned `seedline_comparison` (histories) and `seedline.comparison` (checkpoints) without modifying vanilla fields. Compact only Seedline histories, not global serialization.
 
 ## V1 JSON contract
 
@@ -75,7 +75,7 @@ Append `sequence_steps` in execution order on a known one-based floor. Record th
 | Cauldron exemption granted or consumed | `grant` or `expire` | Potion type. Expiry can retire several exemptions at once. |
 | Endless Conveyor dish selection | `accept` or `reject` | Candidate dish ID. Fixed dishes do not roll. |
 
-`potion_cards` keys each batch by the decimal zero-based index of its `use` row in `sequence_steps`. Preserve generation order across draws, including duplicates, declined cards and any definitions. Mark only the picker's returned card `chosen: true`. Skips, automatic grants and unrecorded selections leave all cards unmarked. Display only complete groups of three.
+`potion_cards` keys each batch by the decimal zero-based index of its `use` row in `sequence_steps`. Preserve generation order across draws, including duplicates, declined cards and any definitions. Mark only the picker's returned card `chosen: true`. Skips, automatic grants and unrecorded selections leave all cards unmarked.
 
 `event_rejections` records failed ordinary-event attempts by act and act-local selection ordinal. A failed condition takes no candidate. After a pass, `candidate` identifies the event rejected at `next_position - 1` or is `null` if none remained.
 
@@ -107,7 +107,7 @@ Each snapshot appends its attempt's cutoff to a copy of the inherited `trace_pat
 - **Items:** Refresh available items only; freeze resolved items. Store `EventOption.TextKey` and relic snapshots (not localized titles). Pair transforms/trades with pre-mutation snapshots, never vanilla-list indices. Link rerolls to previous offer, Courier restocks to previous offer/item in that slot, and revealed grants to their option.
 - **Actions:** Reserve run-wide `order` before effects; split mixed outcomes under the same order. Alternatives use exact `CardRewardAlternative.OptionId` with empty `items`. Last action wins per item; otherwise `state` determines status (closed Fake Merchant leftovers are unclaimed). Failures/dismissal do not close offers; departure closes only the popped room/subroom, preserving parent offers after event combat and unfinished offers at death/abandonment.
 - **Relic card pickers.** Record every candidate from Hefty Tablet and Lead Paperweight as one reward per picker. Close the offer on selection or skip and attach the acquisition to the selected item. Hefty Tablet's Injury remains a separate grant. Older histories can identify individual draws without recording the full choice.
-- **Dingy Rug.** Keep the replacement entry for draw matching. For display and group checks, read the original entry embedded in the replacement. Do not merge independent Power or extra-Rare draws into the base group.
+- **Dingy Rug.** Keep the replacement entry with its embedded original entry for [draw and group matching](comparison-rules.md#room-and-reward-numbers).
 - **Capture hooks.** Complete represented items once and record distinct resulting rewards separately. Scope direct grants to the source call. Mark in-combat potion grants `in_combat` and Lasting Candy's extra Power `lasting_candy`. Older rewards may identify it only by generation address. List consumed potions in `combat_hp_loss.potion_uses`.
 
 See [save-size measurements](../research/comparison-save-size/README.md) for storage impact.
