@@ -1,0 +1,16 @@
+{
+  "sha256": "dca9e83eed384a7a2a9a6230efbc9a023b2b82897baadfd3ef55c73048573b1a",
+  "purpose": "target",
+  "seedlineSha256": "817F84DE022FCE296EE9FE8A54397AC9EDA946FC874CEEC24B7A73EBB0546A02",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "selection": "Underdocks and first event The Legends Were True. Take Spoils Map for the hourglass layout in Act 2.",
+  "applied": 718,
+  "choices": [
+    {
+      "suggested": "11/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.NAB_THE_MAP.title",
+      "selected": "11/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.NAB_THE_MAP.title"
+    }
+  ]
+}

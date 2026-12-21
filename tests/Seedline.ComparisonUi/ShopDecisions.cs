@@ -10,7 +10,6 @@ public static partial class Probe
 {
     private static async Task CheckShopDecisions(Control screen)
     {
-        await WaitForComparison(screen);
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
         async Task Press(string name)
         {
@@ -144,6 +143,7 @@ public static partial class Probe
             Move(new(20, 20));
         }
         await Press("DecisionFilter");
+        Check(((Button)At("DecisionFilter")).ButtonPressed, "shop differences filter is active");
         var split = await Visit(0, "shop-different-stock-filtered");
         var splitItems = Items(split);
         Check(Verdict(split, "DecisionMark", "Offer") && Verdict(split, "ShopPurchaseMark", "Match") &&

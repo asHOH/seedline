@@ -3,52 +3,70 @@ param(
     [ValidateNotNullOrEmpty()][string[]]$Scenario = 'standard',
     [switch]$KeepOpen, [switch]$InspectionOnly, [string]$HostDir = '.cache/comparison-ui-host',
     [ValidateNotNullOrEmpty()][ValidateSet('eng','zhs','zht')][string[]]$Language = 'eng',
-    [switch]$WithStandard, [switch]$Parallel
+    [switch]$WithStandard, [switch]$Parallel, [ValidateNotNullOrEmpty()][string]$Reuse, [switch]$Isolated
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
+. "$PSScriptRoot/comparison-hosts.ps1"
 $cases = @(Get-ComparisonCases $Scenario $Language $FixtureDir -WithStandard:$WithStandard -KeepOpen:$KeepOpen -InspectionOnly:$InspectionOnly)
 Add-Type -Path (Join-Path $PSScriptRoot 'ComparisonDesktop.cs')
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $release = Get-Content -Raw -LiteralPath (Join-Path $game 'release_info.json') | ConvertFrom-Json
 
-$runs = @(foreach ($case in $cases) {
-    & "$PSScriptRoot/new-comparison-run.ps1" -Release $release @case
+$phase = [Diagnostics.Stopwatch]::StartNew()
+$sessions = Get-ComparisonSessions $cases -Isolated:($Isolated -or $Reuse -or $KeepOpen -or $InspectionOnly)
+$runs = @(foreach ($session in $sessions) {
+    $case = $session.Cases[0]
+    $retries = @(foreach ($member in $session.Cases) {
+        Get-ComparisonRetry $member $game $HostDir -ExplicitLanguage:$PSBoundParameters.ContainsKey('Language')
+    })
+    try { $run = & "$PSScriptRoot/new-comparison-run.ps1" -Release $release @case }
+    catch { foreach ($retry in $retries) { Write-Host "Rerun: $retry" }; throw }
+    $run.Retries = $retries
+    $run.Members = @($session.Cases.Scenario)
+    $run.Start.Environment['COMPARISON_SCENARIO'] = $run.Members -join ','
+    $run
 })
+Write-Output ('Prepared {0} profile(s) in {1:F2}s.' -f $runs.Count, $phase.Elapsed.TotalSeconds)
 
-# Protect the Release outputs and the shared game cache until all private hosts have their copies.
-$build = [Threading.Mutex]::new($false, 'Local\SeedlineComparisonBuild')
-try {
-    try { $null = $build.WaitOne() } catch [Threading.AbandonedMutexException] {}
+function Initialize-ComparisonHosts {
+    $phase.Restart()
     $runtime = Join-Path $repo $HostDir
     $project = Join-Path $repo 'tests/Seedline.ComparisonUi'
     & dotnet build (Join-Path $project 'Seedline.ComparisonUi.csproj') -c Release --nologo -m:1 "-p:STS2_GAME_DIR=$game"
+    Write-Output ('Comparison build {0:F2}s.' -f $phase.Elapsed.TotalSeconds)
     if ($LASTEXITCODE -ne 0) { throw 'Comparison UI build failed' }
+    $phase.Restart()
     & (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $runtime
     $files = Get-ChildItem -LiteralPath $runtime -File | Where-Object { $_.Extension -in '.dll', '.pck' -or $_.Name -in 'SlayTheSpire2.exe', 'release_info.json' }
     $managed = 'data_sts2_windows_x86_64'
     foreach ($run in $runs) {
-        $hostDir = $run.Start.WorkingDirectory
-        New-Item -ItemType Directory -Path $hostDir -Force | Out-Null
+        $privateHost = $run.Start.WorkingDirectory
+        New-Item -ItemType Directory -Path $privateHost | Out-Null
         foreach ($file in $files) {
-            New-Item -ItemType HardLink -Path (Join-Path $hostDir $file.Name) -Target $file.FullName | Out-Null
+            New-Item -ItemType HardLink -Path (Join-Path $privateHost $file.Name) -Target $file.FullName | Out-Null
         }
-        New-Item -ItemType Junction -Path (Join-Path $hostDir $managed) -Target (Join-Path $runtime $managed) | Out-Null
+        New-Item -ItemType Junction -Path (Join-Path $privateHost $managed) -Target (Join-Path $runtime $managed) | Out-Null
         # A manual window locks its mod DLLs. Only the cached game files are shared.
         foreach ($name in 'Seedline', 'Seedline.Checks') {
-            $modDir = Join-Path $hostDir "mods/$name"
+            $modDir = Join-Path $privateHost "mods/$name"
             New-Item -ItemType Directory -Path $modDir -Force | Out-Null
             $source = if ($name -eq 'Seedline') { Join-Path $repo 'src/Seedline' } else { $project }
             Copy-Item -LiteralPath (Join-Path $source "bin/Release/net9.0/$name.dll"), (Join-Path $source "$name.json") -Destination $modDir -Force
         }
     }
-} finally {
-    $build.ReleaseMutex()
-    $build.Dispose()
+    Write-Output ('Staged private hosts in {0:F2}s.' -f $phase.Elapsed.TotalSeconds)
 }
 
-if (!$InspectionOnly) {
+function Invoke-ComparisonBatch {
+    if ($Reuse) {
+        . "$PSScriptRoot/comparison-reuse.ps1"
+        Initialize-ComparisonReuse $runs $Reuse $game
+    }
+    # Measure time behind the standard gate and local workers separately from contention across worktrees.
+    $dispatch = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($run in $runs) { $run.Dispatch = $dispatch }
     $probe = Join-Path $PSScriptRoot 'invoke-comparison-probe.ps1'
     $pending = $runs
     if ($WithStandard) {
@@ -72,8 +90,7 @@ if (!$InspectionOnly) {
     }
 }
 
-if ($KeepOpen -or $InspectionOnly) {
-    $lastRun = $runs[-1]
+function Open-ComparisonWindow($lastRun, [bool]$ExplicitLanguage) {
     $runDir = $lastRun.Directory
     $start = $lastRun.Start
     $hostDir = $start.WorkingDirectory
@@ -94,7 +111,7 @@ if ($KeepOpen -or $InspectionOnly) {
     $lastRun.InspectionFixtures | Copy-Item -Destination $library
     if ($lastRun.Scenario -eq 'cross-profile') { Initialize-ComparisonProfiles $manualSettings }
     $manual = Get-Content -Raw -LiteralPath (Join-Path $settingsDir 'settings.save') | ConvertFrom-Json -AsHashtable
-    $manual.language = if ($PSBoundParameters.ContainsKey('Language')) { $lastRun.Language } else { 'zhs' }
+    $manual.language = if ($ExplicitLanguage) { $lastRun.Language } else { 'zhs' }
     $manual.target_display = -1
     $manual.window_position = @{ X = -1; Y = -1 }
     $manual.window_size = @{ X = 1280; Y = 720 }
@@ -155,4 +172,26 @@ if ($KeepOpen -or $InspectionOnly) {
         $handoff.ReleaseMutex()
         $handoff.Dispose()
     }
+}
+
+try {
+    # Protect Release outputs and the shared cache until all private hosts have their copies.
+    $build = [Threading.Mutex]::new($false, 'Local\SeedlineComparisonBuild')
+    try {
+        $phase.Restart()
+        try { $null = $build.WaitOne() } catch [Threading.AbandonedMutexException] {}
+        Write-Output ('Build lock wait {0:F2}s.' -f $phase.Elapsed.TotalSeconds)
+        Initialize-ComparisonHosts
+    } finally {
+        $build.ReleaseMutex()
+        $build.Dispose()
+    }
+    if (!$InspectionOnly) { Invoke-ComparisonBatch }
+    if ($KeepOpen -or $InspectionOnly) {
+        try { Open-ComparisonWindow $runs[-1] $PSBoundParameters.ContainsKey('Language') }
+        catch { Write-Output "Rerun: $($runs[-1].Retries[0])"; throw }
+    }
+} finally {
+    # Includes staged siblings that never ran after a failed gate or serial probe.
+    Clear-ComparisonHosts $runs.Directory
 }

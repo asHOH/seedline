@@ -8,6 +8,27 @@ if (($cases | ForEach-Object { "$($_.Scenario)/$($_.Language)" }) -join ',' -ne
     !$cases[-1].KeepOpen -or @($cases | Where-Object KeepOpen).Count -ne 1) {
     throw 'Expected an independent standard check and one final inspection window for the last scenario and language.'
 }
+$gate = Get-ComparisonRetry $cases[0] "D:\Game's files" '.cache/comparison-ui-host' -ExplicitLanguage
+$last = Get-ComparisonRetry $cases[-1] "D:\Game's files" "custom host" -ExplicitLanguage
+if (!$gate.EndsWith(" -GameDir 'D:\Game''s files' -Scenario 'standard' -Language 'eng'") -or
+    !$last.EndsWith(" -Scenario 'decisions-shop' -Language 'zhs' -FixtureDir 'custom' -HostDir 'custom host' -KeepOpen")) {
+    throw "Retries must reproduce the expanded case, including KeepOpen checks. Got $gate and $last"
+}
+$default = Get-ComparisonRetry (Get-ComparisonCases standard eng -KeepOpen) 'game' '.cache/comparison-ui-host'
+if (!$default.EndsWith(" -Scenario 'standard' -KeepOpen")) { throw 'Retry changed the default manual language.' }
+
+$pilot = 'fight-ordinals','event-ordinals','unknown-ordinals','potion-checks','potion-effects'
+$matrix = @(Get-ComparisonCases $pilot eng,zhs -WithStandard)
+$sessions = @(Get-ComparisonSessions $matrix)
+if ($sessions.Count -ne 3 -or $sessions[0].Cases.Scenario -ne 'standard' -or
+    ($sessions[1].Cases.Language -ne 'eng') -or ($sessions[2].Cases.Language -ne 'zhs') -or
+    ($sessions[1].Cases.Scenario -join ',') -ne ($pilot -join ',') -or
+    ($sessions[2].Cases.Scenario -join ',') -ne ($pilot -join ',') -or
+    @(Get-ComparisonSessions $matrix -Isolated).Count -ne 11) { throw 'Expected an isolated gate and one room session per language.' }
+$mixed = @(Get-ComparisonCases fight-ordinals,fight-ordinals,event-ordinals,live-map,unknown-ordinals eng)
+if (((Get-ComparisonSessions $mixed | ForEach-Object { $_.Cases.Scenario -join ',' }) -join '/') -ne
+    'fight-ordinals/fight-ordinals,event-ordinals/live-map/unknown-ordinals') { throw 'Merged a repeat or crossed an isolated case.' }
+
 function Assert-CasesRejected($Options, [string]$Expected) {
     try { Get-ComparisonCases @Options }
     catch {
@@ -19,11 +40,24 @@ function Assert-CasesRejected($Options, [string]$Expected) {
 Assert-CasesRejected @{ Scenario = 'decisions'; Language = 'eng','zhs'; InspectionOnly = $true } '*one scenario in one language*'
 Assert-CasesRejected @{ Scenario = 'decisions,decisions-shop'; Language = 'eng' } '*separate scenario names*'
 Assert-CasesRejected @{ Scenario = 'standard','decisions'; Language = 'eng','zhs' } '*expect English*'
+Assert-CasesRejected @{ Scenario = 'solo-switch'; Language = 'zhs' } '*expect English*'
+Assert-CasesRejected @{ Scenario = 'localized'; Language = 'eng' } '*expect Chinese*'
+Assert-CasesRejected @{ Scenario = 'inspection'; Language = 'eng' } '*InspectionOnly*'
+foreach ($typo in 'decisions-shpo', 'run-end-typo', 'discovery-typo') {
+    try { Get-ComparisonFixture $typo }
+    catch { if ($_.Exception.Message -like 'Unknown comparison scenario*') { continue }; throw }
+    throw "Accepted unknown scenario '$typo'."
+}
 
 # No installed game needed. Exercise the same inputs and build rules as the launcher.
 $compatibility = Get-Content -Raw -LiteralPath "$repo/src/Seedline/GameCompatibility.cs"
 if ($compatibility -notmatch 'ValidatedBuild\s*=\s*"([^"]+)"') { throw 'Missing validated game build.' }
 $gameBuild = $Matches[1]
+# No documented scenario may rely on a fallback fixture.
+$index = ((Get-Content -Raw -LiteralPath "$repo/tests/comparison-fixtures/README.md") -split '### Scenario index')[1]
+foreach ($name in [regex]::Matches(($index -split '### Inventory benchmark')[0], '\x60([a-z0-9-]+)\x60')) {
+    $null = Get-ComparisonFixture $name.Groups[1].Value -GameBuild $gameBuild
+}
 $hostScenarios = 'inspection','replay-entry','replay-profiles','extended-profiles','blocked-replay','active-replay','reset-prompts',
     'run-end-floor-one','run-end-victory','run-end-defeat','run-end-disabled','cross-profile',
     'live-partner-resume','live-route-colors','live-partner-modes','live-map','live-grant','live-landmarks','live-shop','live-map-act2'
@@ -32,7 +66,7 @@ $layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-e
 $historyScenarios = 'standard','observations','build-warning','fight-ordinals','compass-ordinals','hp-trend',
     'decisions','decisions-branch','decisions-long','decisions-bridge','decisions-wing','decisions-shop',
     'reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals','dish-ordinals','potion-grants',
-    'potion-cards','entry-inventory','entry-offset','counter-pair','act-map-legacy','boots-branch','wide-hp','boots-compass',
+    'potion-cards','entry-inventory','timing-entry','entry-offset','counter-pair','act-map-legacy','boots-branch','wide-hp','boots-compass',
     'history-picker-modes','ancient-cards','solo-only','solo-unmatched','discovery-sparse'
 foreach ($scenario in $hostScenarios + $layoutScenarios + $historyScenarios) {
     $fixture = Get-ComparisonFixture $scenario -GameBuild $gameBuild
@@ -59,28 +93,74 @@ Assert-FixtureRejected (Get-ComparisonFixture live-map -GameBuild $otherBuild) "
 Assert-ComparisonFixtureBuild (Get-ComparisonFixture standard -GameBuild $otherBuild)
 Assert-ComparisonFixtureBuild (Get-ComparisonFixture fight-ordinals -GameBuild $otherBuild)
 $legacyDir = 'tests/comparison-fixtures/histories'
+foreach ($scenario in 'boots-branch','wide-hp') {
+    $expected = if ($scenario -eq 'boots-branch') {
+        Get-Item -LiteralPath "$repo/tests/comparison-fixtures/millisecond-replay/histories/1796580527.run",
+            "$repo/tests/comparison-fixtures/boots-branch/1796588684.run"
+    } else { (Get-ComparisonFixture millisecond-replay).Files }
+    $fixed = (Get-ComparisonFixture $scenario $legacyDir).Files
+    if ($fixed.Count -ne 2 -or (Compare-Object $fixed.FullName $expected.FullName)) {
+        throw "$scenario must keep its fixed pair even with a custom directory."
+    }
+}
 Assert-FixtureRejected (Get-ComparisonFixture live-map $legacyDir $gameBuild) "*live-map*running game build $gameBuild*v0.114.0*"
 Assert-FixtureRejected (Get-ComparisonFixture live-map 'tests/inspection-histories' $gameBuild) '*live-map requires 1797661074.run*'
 Assert-FixtureRejected (Get-ComparisonFixture extended-profiles 'tests/inspection-histories/branch' $gameBuild) '*extended-profiles requires 1797361345.run*'
 Assert-FixtureRejected (Get-ComparisonFixture fight-ordinals $legacyDir) '*fight-ordinals*v0.115.0*v0.114.0*'
 
 $manual = (Get-ComparisonFixture inspection -GameBuild $gameBuild).Files
-$pair = @($manual | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).ascension -eq 10 })
-if ($manual.Count -ne 4 -or $pair.Count -ne 2) { throw 'Expected a manual A10 pair and the Candy/Gem pair.' }
+$case = Get-ComparisonCases -Scenario Inspection -Language ZHS -FixtureDir 'tests/inspection-histories/routes' -InspectionOnly
+if ($case.Scenario -cne 'inspection' -or $case.Language -cne 'zhs') { throw 'The game requires lowercase scenario and language names.' }
+$manualRetry = Get-ComparisonRetry $case 'game' '.cache/comparison-ui-host' -ExplicitLanguage
+if ($manualRetry -notlike "& '*check-comparison-ui.ps1' -GameDir 'game' -Scenario 'inspection' -Language 'zhs' -FixtureDir 'tests/inspection-histories/routes' -InspectionOnly") {
+    throw "Invalid inspection command: $manualRetry"
+}
+$customLibrary = (Get-ComparisonFixture $case.Scenario $case.FixtureDir $gameBuild).Files
+if (($customLibrary.Name | Sort-Object) -join ',' -ne '1797618458.run,1797618460.run') {
+    throw 'A custom inspection directory must replace the whole library exactly once.'
+}
+if (($manual.Name | Sort-Object -Unique).Count -ne $manual.Count) { throw 'Inspection filenames collide.' }
+$seeds = $manual | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed } | Group-Object
+if ($seeds.Count -lt 11 -or ($seeds | Where-Object Count -ne 2) -or 'CANDYGEM2330' -notin $seeds.Name) {
+    throw 'Expected eleven distinct inspection pairs including Candy/Gem.'
+}
+$pair = (Get-ComparisonFixture decisions -GameBuild $gameBuild).Files
+if ($pair.Count -ne 2) { throw 'Expected two routes for decision checks.' }
+foreach ($scenario in 'entry-inventory','timing-entry') {
+    if (Compare-Object $pair.FullName (Get-ComparisonFixture $scenario).Files.FullName) {
+        throw "$scenario must use the decision routes."
+    }
+}
 $boots = (Get-ComparisonFixture live-map -GameBuild $gameBuild).Files
 if ($boots.Count -ne 2) { throw 'Expected the two live Boots routes.' }
+$wing = (Get-ComparisonFixture decisions-wing).Files
+$customWing = (Get-ComparisonFixture decisions-wing $boots[0].DirectoryName).Files
+if (($wing.Name | Sort-Object) -join ',' -ne '1797618458.run,1797861591.run' -or
+    (Compare-Object $customWing.FullName $boots.FullName)) {
+    throw 'Use the recorded Wing pair unless a custom directory replaces both runs.'
+}
 $custom = Get-ComparisonFixture live-shop -GameBuild $gameBuild
 $custom.Files = @($boots | Where-Object Name -eq '1797661074.run') + $manual[0]
 Assert-ComparisonFixtureBuild $custom -Automated
 $custom.Files += $manual[1]
 Assert-FixtureRejected $custom '*live-shop requires exactly two*'
 Assert-ComparisonFixtureBuild $custom
-foreach ($file in $pair + $boots) {
+$coverage = Get-ChildItem -Path "$repo/tests/inspection-histories/coverage/*.run"
+foreach ($file in $coverage) {
+    if ($file.FullName -notin $manual.FullName) { throw "Missing inspection recording $($file.Name)." }
+}
+foreach ($file in $pair + $boots + $coverage) {
     $evidence = Get-Content -Raw -LiteralPath "$($file.FullName).json" | ConvertFrom-Json
     if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne $evidence.sha256) { throw "History differs from evidence for $($file.Name)." }
+    if ($file -in $coverage -and $evidence.reference) {
+        $original = $manual | Where-Object Name -eq $evidence.reference.file
+        if (!$original -or (Get-FileHash -LiteralPath $original.FullName).Hash -ne $evidence.reference.sha256) {
+            throw "Missing original partner for $($file.Name)."
+        }
+    }
 }
 $a, $b = $pair | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json }
-if ($a.seed -cne $b.seed -or !$a.win -or !$b.win -or
+if ($a.seed -cne $b.seed -or $a.ascension -ne 10 -or $b.ascension -ne 10 -or !$a.win -or !$b.win -or
     $a.seedline_comparison.environments[0].seedline_version -cne $b.seedline_comparison.environments[0].seedline_version) {
     throw 'Expected two same-seed wins on one Seedline version.'
 }

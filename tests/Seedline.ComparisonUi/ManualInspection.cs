@@ -32,9 +32,12 @@ public static partial class Probe
         if (scenario == "solo-only")
             Check(saves.GetAllRunHistoryNames().Count == 1, "solo inspection has exactly one history");
         if (scenario is "inspection" or "discovery-sparse")
-            Check(runs.GroupBy(r => r.History.Seed).Count(group => group.Any(a =>
-                group.Any(b => a != b && RunComparisonData.Problems(a.Setup, b.Setup).Length == 0))) >= 2,
-                "the default and sparse libraries have compatible pairs on two seeds");
+        {
+            var required = scenario == "inspection" ? 3 : 2;
+            var paired = runs.GroupBy(r => r.History.Seed).Count(group => group.Any(a =>
+                group.Any(b => a != b && RunComparisonData.Problems(a.Setup, b.Setup).Length == 0)));
+            Check(paired >= required, $"{scenario} needs compatible pairs on at least {required} seeds, found {paired}");
+        }
 
         saves.PrefsSave.FastMode = FastModeType.Fast;
         saves.SavePrefsFile();

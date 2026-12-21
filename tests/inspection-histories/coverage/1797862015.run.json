@@ -1,0 +1,72 @@
+{
+  "sha256": "54d3b01eb86339020e361433b81840b9707500d4651cc9373e2bb73adc82aca0",
+  "purpose": "partner",
+  "reference": {
+    "file": "1797861911.run",
+    "sha256": "8F6409F5C6131B28E5286BDD3FEB9F3CC7650947A788F1C4E32E265824697FC1"
+  },
+  "seedlineSha256": "7A2081315530A7F4F14324B01AB6C93F9222FC9A52E23E16624AEACD46E677C1",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "selection": "Choose Scroll Boxes instead of Large Capsule and follow the same route to both shops, without a starting Courier.",
+  "applied": 217,
+  "choices": [
+    {
+      "suggested": "1/event/LARGE_CAPSULE.title",
+      "selected": "1/event/SCROLL_BOXES.title"
+    },
+    {
+      "suggested": "2/map/4,1",
+      "selected": "2/map/4,1"
+    },
+    {
+      "suggested": "3/map/4,2",
+      "selected": "3/map/4,2"
+    },
+    {
+      "suggested": "4/map/4,3",
+      "selected": "4/map/4,3"
+    },
+    {
+      "suggested": "5/map/5,4",
+      "selected": "5/map/5,4"
+    },
+    {
+      "suggested": "6/map/5,5",
+      "selected": "6/map/5,5"
+    },
+    {
+      "suggested": "7/map/5,6",
+      "selected": "7/map/5,6"
+    },
+    {
+      "suggested": "8/map/4,7",
+      "selected": "8/map/4,7"
+    },
+    {
+      "suggested": "9/map/5,8",
+      "selected": "9/map/5,8"
+    },
+    {
+      "suggested": "10/map/6,9",
+      "selected": "10/map/4,9"
+    },
+    {
+      "suggested": "11/map/5,10",
+      "selected": "11/map/5,10"
+    },
+    {
+      "suggested": "12/map/4,11",
+      "selected": "12/map/4,11"
+    },
+    {
+      "suggested": "13/map/4,12",
+      "selected": "13/map/4,12"
+    },
+    {
+      "suggested": "14/map/4,13",
+      "selected": "14/map/4,13"
+    }
+  ]
+}

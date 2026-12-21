@@ -1650,12 +1650,22 @@ public class DecisionComparisonTests
         Line Cards() => Assert.Single(Compare(a, b), r => r.Section == Section.Cards);
         Assert.True(Cards() is { Difference: Difference.Match, LeftDetail.RelicAction: null, RightDetail.RelicAction.Picked: false });
 
+        var pick = offer["actions"];
+        var skip = JsonNode.Parse("""[{"items":[],"result":"success","order":1,"alternative":"Skip"}]""")!;
+        offer["actions"] = skip;
+        special["actions"] = skip.DeepClone();
+        var skipped = Cards();
+        Assert.True(skipped is { Difference: Difference.Match, LeftDetail.RelicAction: null, RightDetail.RelicAction.Picked: false });
+        Assert.True(Assert.Single(skipped.LeftDetail.Cards!, c => c.Skip).Picked);
+        Assert.True(Assert.Single(skipped.RightDetail.Cards!, c => c.Skip).Picked);
+
+        offer["actions"] = pick;
         special["actions"] = JsonNode.Parse($$"""[{"items":[],"result":"success","order":1,"alternative":"{{action}}"}]""");
         if (action == "REROLL") special["state"] = "rerolled";
         Assert.Equal(Difference.Choice, Cards().Difference);
         offer["actions"] = new JsonArray();
         Assert.Equal(Difference.Unknown, Cards().Difference);
-        offer["actions"] = JsonNode.Parse("""[{"items":[],"result":"success","order":1,"alternative":"Skip"}]""");
+        offer["actions"] = skip;
         var row = Cards();
         Assert.True(row is { Difference: Difference.Match, Left: "Skipped", RightDetail.RelicAction.Picked: true });
         Assert.Equal(text, row.Right);
@@ -1862,6 +1872,18 @@ public class DecisionComparisonTests
 
     private static Line[] Recoveries(JsonObject left, JsonObject right) => Differences(left, right)
         .Where(r => r.Section == Section.Rewards && r.LeftFloor == 19).ToArray();
+
+    [Fact]
+    public void HopperEscapeAndUnclaimedReturnRemainDistinctOppositeRecovery()
+    {
+        var runs = Runs("inspection");
+        var wing = Assert.Single(runs, r => (string?)r["seed"] == "SEEDLINEIRONCLADFAST3");
+        var docks = runs.Where(r => (string?)r["seed"] == "DOCKS7").ToArray();
+        var escape = Assert.Single(Recoveries(Runs("routes")[0], wing), row => row.Left.Contains("FLASH_OF_STEEL"));
+        Assert.Contains("Lost", escape.Right);
+        var unclaimed = Assert.Single(Recoveries(docks[0], docks[1]), row => row.Left.Contains("PILLAGE"));
+        Assert.Contains("Unclaimed", unclaimed.Right);
+    }
 
     [Fact]
     public void ExpiringCurseInTheHopperFightIsNotATheft()
@@ -2856,7 +2878,7 @@ public class DecisionComparisonTests
     [Fact]
     public void DollRoomShowsTheDollAsEitherAChoiceOrARandomOutcome()
     {
-        var runs = Runs("entry-inventory");
+        var runs = Runs("boots-branch");
         var random = runs[1];
         var menus = random["seedline_comparison"]!["event_menus"]!.AsArray();
         var steps = menus.Where(m => (int)m!["at"]![0]! == 1 && (int)m["at"]![1]! == 9).ToArray();
@@ -2889,7 +2911,7 @@ public class DecisionComparisonTests
     [InlineData("conveyor")]
     [InlineData("natural-drift")]
     [InlineData("candy-gem")]
-    [InlineData("entry-inventory")]
+    [InlineData("boots-branch")]
     public void RelicAcquisitionsAppearOnceInRoomsAndRewards(string set)
     {
         var runs = Runs(set);

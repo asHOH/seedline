@@ -1,0 +1,47 @@
+{
+  "sha256": "e000f15033f5bab04316014d31a96b054bcc90ffe605c7348321e803179b7a54",
+  "purpose": "partner",
+  "reference": {
+    "file": "1797618458.run",
+    "sha256": "2E91F31A1E1AB5639C4DF4CDB8D26F14A3C46F18696B60255D30F7A9C2CB0B33"
+  },
+  "seedlineSha256": "817F84DE022FCE296EE9FE8A54397AC9EDA946FC874CEEC24B7A73EBB0546A02",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "selection": "Opposite the Relic Trader route, take Paels Wing and sacrifice two card rewards after Hopper escapes with Flash of Steel.",
+  "expect": [
+    "19/room/ENCOUNTER.THIEVING_HOPPER_WEAK"
+  ],
+  "applied": 720,
+  "choices": [
+    {
+      "suggested": "2/map/5,1",
+      "selected": "2/map/5,1"
+    },
+    {
+      "suggested": "18/event/PAELS_HORN.title",
+      "selected": "18/event/PAELS_WING.title"
+    },
+    {
+      "suggested": "19/map/6,1",
+      "selected": "19/map/6,1"
+    },
+    {
+      "suggested": "19/alternative/SACRIFICE",
+      "selected": "19/alternative/SACRIFICE"
+    },
+    {
+      "suggested": "20/map/6,2",
+      "selected": "20/map/6,2"
+    },
+    {
+      "suggested": "21/map/6,3",
+      "selected": "21/map/6,3"
+    },
+    {
+      "suggested": "PickOfferCard",
+      "selected": "21/alternative/SACRIFICE"
+    }
+  ]
+}
