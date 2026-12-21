@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $shopPassed = $false
 $timed = @()
 $retries = @()
+$directories = @()
 try {
     & "$PSScriptRoot/check-comparison-ui.ps1" -GameDir $GameDir -Parallel -KeepOpen -Language zhs `
         -Scenario potion-cards,decisions-shop -FixtureDir tests/inspection-histories/routes |
@@ -13,6 +14,7 @@ try {
             if ($_ -match 'rendered UI checks passed for decisions-shop \(zhs\)') { $shopPassed = $true }
             if ($_ -match '^(\S+) \(zhs\) local queue .+s, renderer wait .+s, execution .+s\.$') { $timed += $Matches[1] }
             if ($_ -like 'Rerun: *') { $retries += $_ }
+            if ($_ -match '^Rendering .+ on a private desktop in (.+)$') { $directories += $Matches[1] }
             if ($_ -match 'Manual inspection window ready') { throw 'Opened a window for a failed batch.' }
             $_
         }
@@ -23,7 +25,17 @@ try {
     if ($retries.Count -ne 1 -or $retries[0] -notlike "* -Scenario 'potion-cards' -Language 'zhs' -FixtureDir 'tests/inspection-histories/routes'") {
         throw "Expected a retry for just the failed case without a handoff. Got $retries"
     }
-    Write-Output 'The launcher reported the failed probe, kept its sibling result and skipped inspection.'
+    if ($directories.Count -ne 2) { throw "Expected two private hosts. Got $directories" }
+    foreach ($dir in $directories) {
+        if (Test-Path -LiteralPath (Join-Path $dir 'host')) { throw "Private host left in $dir" }
+        foreach ($file in 'game.log', 'result.json', 'history-entry.png') {
+            if (!(Test-Path -LiteralPath (Join-Path $dir $file))) { throw "Missing $file in $dir" }
+        }
+    }
+    if (!(Test-Path -LiteralPath "$PSScriptRoot/../.cache/comparison-ui-host/data_sts2_windows_x86_64/sts2.dll")) {
+        throw 'Cleanup removed the shared game runtime.'
+    }
+    Write-Output 'The launcher reported the failed probe, kept both sets of evidence, removed the hosts and skipped inspection.'
     return
 }
 throw 'A failed probe did not fail the batch.'

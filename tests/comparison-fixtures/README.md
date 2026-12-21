@@ -23,7 +23,7 @@ Only `standard` rejects incompatible languages before launch. Add `-WithStandard
 
 The launcher reports preparation, build, local queue, renderer wait and execution times. Find screenshots, logs and `result.json` in the printed directory under `.cache/comparison-ui-checks/`. Success requires a passing result and exit code zero. Test normal shutdown manually.
 
-Copy the command after `Rerun` to retry one failure. It retains `-KeepOpen` when that case includes extra inspection checks.
+Copy the command after `Rerun` to retry one failure, including any `-KeepOpen` checks. The launcher removes private builds after use and collects closed manual builds on this worktree’s next run.
 
 Reuse this task’s screenshots only for unchanged code, text, assets, build, fixtures and interactions. Rerun changed assertions. Keep screenshots out of Git.
 

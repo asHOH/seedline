@@ -7,6 +7,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
+. "$PSScriptRoot/comparison-hosts.ps1"
 $cases = @(Get-ComparisonCases $Scenario $Language $FixtureDir -WithStandard:$WithStandard -KeepOpen:$KeepOpen -InspectionOnly:$InspectionOnly)
 Add-Type -Path (Join-Path $PSScriptRoot 'ComparisonDesktop.cs')
 $repo = Split-Path -Parent $PSScriptRoot
@@ -23,12 +24,7 @@ $runs = @(foreach ($case in $cases) {
 })
 Write-Output ('Prepared {0} profile(s) in {1:F2}s.' -f $runs.Count, $phase.Elapsed.TotalSeconds)
 
-# Protect the Release outputs and the shared game cache until all private hosts have their copies.
-$build = [Threading.Mutex]::new($false, 'Local\SeedlineComparisonBuild')
-try {
-    $phase.Restart()
-    try { $null = $build.WaitOne() } catch [Threading.AbandonedMutexException] {}
-    Write-Output ('Build lock wait {0:F2}s.' -f $phase.Elapsed.TotalSeconds)
+function Initialize-ComparisonHosts {
     $phase.Restart()
     $runtime = Join-Path $repo $HostDir
     $project = Join-Path $repo 'tests/Seedline.ComparisonUi'
@@ -40,27 +36,24 @@ try {
     $files = Get-ChildItem -LiteralPath $runtime -File | Where-Object { $_.Extension -in '.dll', '.pck' -or $_.Name -in 'SlayTheSpire2.exe', 'release_info.json' }
     $managed = 'data_sts2_windows_x86_64'
     foreach ($run in $runs) {
-        $hostDir = $run.Start.WorkingDirectory
-        New-Item -ItemType Directory -Path $hostDir -Force | Out-Null
+        $privateHost = $run.Start.WorkingDirectory
+        New-Item -ItemType Directory -Path $privateHost | Out-Null
         foreach ($file in $files) {
-            New-Item -ItemType HardLink -Path (Join-Path $hostDir $file.Name) -Target $file.FullName | Out-Null
+            New-Item -ItemType HardLink -Path (Join-Path $privateHost $file.Name) -Target $file.FullName | Out-Null
         }
-        New-Item -ItemType Junction -Path (Join-Path $hostDir $managed) -Target (Join-Path $runtime $managed) | Out-Null
+        New-Item -ItemType Junction -Path (Join-Path $privateHost $managed) -Target (Join-Path $runtime $managed) | Out-Null
         # A manual window locks its mod DLLs. Only the cached game files are shared.
         foreach ($name in 'Seedline', 'Seedline.Checks') {
-            $modDir = Join-Path $hostDir "mods/$name"
+            $modDir = Join-Path $privateHost "mods/$name"
             New-Item -ItemType Directory -Path $modDir -Force | Out-Null
             $source = if ($name -eq 'Seedline') { Join-Path $repo 'src/Seedline' } else { $project }
             Copy-Item -LiteralPath (Join-Path $source "bin/Release/net9.0/$name.dll"), (Join-Path $source "$name.json") -Destination $modDir -Force
         }
     }
     Write-Output ('Staged private hosts in {0:F2}s.' -f $phase.Elapsed.TotalSeconds)
-} finally {
-    $build.ReleaseMutex()
-    $build.Dispose()
 }
 
-if (!$InspectionOnly) {
+function Invoke-ComparisonBatch {
     # Measure time behind the standard gate and local workers separately from contention across worktrees.
     $dispatch = [Diagnostics.Stopwatch]::StartNew()
     foreach ($run in $runs) { $run.Dispatch = $dispatch }
@@ -171,7 +164,24 @@ function Open-ComparisonWindow($lastRun, [bool]$ExplicitLanguage) {
     }
 }
 
-if ($KeepOpen -or $InspectionOnly) {
-    try { Open-ComparisonWindow $runs[-1] $PSBoundParameters.ContainsKey('Language') }
-    catch { Write-Output "Rerun: $($runs[-1].Retry)"; throw }
+try {
+    # Protect Release outputs and the shared cache until all private hosts have their copies.
+    $build = [Threading.Mutex]::new($false, 'Local\SeedlineComparisonBuild')
+    try {
+        $phase.Restart()
+        try { $null = $build.WaitOne() } catch [Threading.AbandonedMutexException] {}
+        Write-Output ('Build lock wait {0:F2}s.' -f $phase.Elapsed.TotalSeconds)
+        Initialize-ComparisonHosts
+    } finally {
+        $build.ReleaseMutex()
+        $build.Dispose()
+    }
+    if (!$InspectionOnly) { Invoke-ComparisonBatch }
+    if ($KeepOpen -or $InspectionOnly) {
+        try { Open-ComparisonWindow $runs[-1] $PSBoundParameters.ContainsKey('Language') }
+        catch { Write-Output "Rerun: $($runs[-1].Retry)"; throw }
+    }
+} finally {
+    # Includes staged siblings that never ran after a failed gate or serial probe.
+    Clear-ComparisonHosts $runs.Directory
 }
