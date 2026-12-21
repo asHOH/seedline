@@ -22,7 +22,7 @@ public static partial class Probe
             $"room hover highlights {expected ?? "no relic"} only, found {string.Join(", ", lit)}");
     }
 
-    private static async Task CheckRewardOrdinals(Control screen, string scenario, JsonObject[] pair)
+    private static async Task<string> CheckRewardOrdinals(Control screen, string scenario, JsonObject[] pair)
     {
         async Task<Control> Room(int act, int point, string name, int side = 0)
         {
@@ -70,7 +70,8 @@ public static partial class Probe
             "compass-ordinals" => "BOOTSCOMPASS197",
             "unknown-ordinals" or "event-ordinals" or "fight-ordinals" or "potion-effects" or "potion-checks" => "SEEDLINEIRONCLADFAST3",
             "transform-ordinals" => "LEAFDRAW31",
-            _ => "CANDYGEM2330"
+            "reward-ordinals" => "CANDYGEM2330",
+            _ => throw new ArgumentException($"Unknown reward probe '{scenario}'.")
         };
         Check(pair.Length == 2 && pair.All(run => (string?)run["seed"] == expectedSeed), $"{scenario} uses {expectedSeed}");
         async Task Position(int act, int point, string name, params string[] expected)
@@ -97,7 +98,7 @@ public static partial class Probe
                 "choosing Observe Chef keeps it beside the declined dish without a divider");
             var declined = Dishes(other);
             await Inspect(declined.Single(), "dish-declined", Comparison("Dish {0}", 1));
-            return;
+            return "dish-ordinals";
         }
         if (scenario is "potion-cards" or "potion-grants" or "potion-effects" or "potion-discard")
         {
@@ -129,13 +130,14 @@ public static partial class Probe
             {
                 await Effect(1, 11, "effect-attack", "Used · Effect {0}");
                 await Effect(2, 14, "effect-power", "Used · Effect {0}");
+                return "potion-effects";
             }
-            return;
+            return scenario;
         }
         if (scenario == "compass-ordinals")
         {
             await Position(1, 2, "compass-event", Comparison("Ordinary event {0}", 1));
-            return;
+            return "compass-ordinals";
         }
         if (scenario == "event-ordinals")
         {
@@ -143,7 +145,7 @@ public static partial class Probe
             await Position(0, 2, "event-first", Comparison("? roll {0}", 1), Comparison("Ordinary event {0}", 1));
             await Position(1, 12, "event-second", Comparison("? roll {0}", 3), Comparison("Ordinary event {0}", 2));
             await Position(2, 8, "event-third", Comparison("? roll {0}", 4), Comparison("Ordinary event {0}", 3));
-            return;
+            return "event-ordinals";
         }
         if (scenario == "unknown-ordinals")
         {
@@ -151,7 +153,7 @@ public static partial class Probe
             await Position(0, 4, "unknown-fight", Comparison("? roll {0}", 2), Comparison("Normal fight {0}", 2));
             await Position(1, 4, "unknown-reset", Comparison("? roll {0}", 1));
             await Position(2, 11, "unknown-chest", Comparison("? roll {0}", 5));
-            return;
+            return "unknown-ordinals";
         }
         if (scenario == "fight-ordinals")
         {
@@ -163,7 +165,7 @@ public static partial class Probe
             await Position(1, 7, "fight-elite", Comparison("Elite {0}", 1));
             await Position(1, 13, "fight-fourth-elite", Comparison("Elite {0}", 4));
             Check((await Room(0, 16, "fight-boss")).FindChild("RoomPosition", true, false) == null, "boss has no position");
-            return;
+            return "fight-ordinals";
         }
         if (scenario == "potion-checks")
         {
@@ -177,7 +179,7 @@ public static partial class Probe
             Check(Reward(skipped, 0).GetMeta("outcome").AsString() == "skipped", "a dropped potion can be skipped");
             await CheckDrop(skipped, "drop-skipped",
                 Comparison("Check {0} · {1}", 10, Comparison("Dropped")), PotionDraw("Uncommon", 3));
-            return;
+            return "potion-checks";
         }
         if (scenario is "permanent-ordinals" or "transform-ordinals")
         {
@@ -197,7 +199,7 @@ public static partial class Probe
                 await Inspect(Change(await Room(0, 0, "transform-label"), "ANGER"), "transform-label", second);
                 var fixedTip = await Inspect(Change(await Room(0, 2, "transform-fixed"), "TORIC_TOUGHNESS"), "transform-fixed");
                 Check(!fixedTip.Contains(pool), "fixed transformations stay unnumbered");
-                return;
+                return "transform-ordinals";
             }
             await CheckDrop(await Room(0, 8, "drop-forced"), "drop-forced",
                 Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1));
@@ -207,7 +209,7 @@ public static partial class Probe
                 Comparison("{0} · Card {1}", pool, 4));
             await Inspect(Card(await Room(0, 0, "addition-curse", 1), "DOUBT"), "addition-curse",
                 Comparison("{0} · Card {1}", Comparison("Curse pool"), 3));
-            return;
+            return "permanent-ordinals";
         }
 
         Check(Flask(await Room(0, 1, "drop-unknown")) == null, "no drop evidence shows no flask");
@@ -294,5 +296,6 @@ public static partial class Probe
         Move(choices.GetChild<Control>(1).GetGlobalRect().GetCenter());
         await Delay(.2);
         CheckRelicHighlight(screen, null);
+        return "reward-ordinals";
     }
 }

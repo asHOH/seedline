@@ -1,5 +1,6 @@
 param($Run)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/comparison-result.ps1"
 $localWait = $Run.Dispatch.Elapsed.TotalSeconds
 $scenario = $Run.Scenario
 $language = $Run.Language
@@ -35,7 +36,7 @@ $log = Join-Path $runDir 'game.log'
 $gameArgs = '--windowed --resolution 1280x720 --position 100,100 --audio-driver Dummy --force-steam=off'
 $start.Arguments = "$gameArgs --log-file `"$log`""
 
-function Invoke-RenderProbe {
+function Invoke-RenderProbe([string]$Expected) {
     $desktop = [ComparisonDesktop]::new()
     $p = $null
     try {
@@ -54,6 +55,7 @@ function Invoke-RenderProbe {
         }
         $result = Get-Content -Raw -LiteralPath $resultFile | ConvertFrom-Json
         if ($p.ExitCode -ne 0 -or $result.status -ne 'passed') { throw "$Scenario ($Language) failed (exit $($p.ExitCode)). $($result.error) $logNote" }
+        Assert-ComparisonResult $result $runDir $Expected $language
         Write-Output "$($result.checks.Count) rendered UI checks passed for $Scenario ($Language). Screenshots and results in $runDir"
     } finally {
         if ($p -and !$p.HasExited) { $p.Kill(); $p.WaitForExit() }
@@ -80,12 +82,14 @@ try {
     }
     $wait.Stop()
     $execution.Start()
-    Invoke-RenderProbe
     if ($Scenario -eq 'live-partner-resume') {
+        Invoke-RenderProbe 'live-partner-resume/save'
         Move-Item -LiteralPath (Join-Path $runDir 'result.json') -Destination (Join-Path $runDir 'before-restart.json')
         $log = Join-Path $runDir 'continue.log'
         $start.Arguments = "$gameArgs --log-file `"$log`""
-        Invoke-RenderProbe
+        Invoke-RenderProbe 'live-partner-resume/continue'
+    } else {
+        Invoke-RenderProbe $scenario
     }
 } catch {
     Write-Output "Rerun: $($Run.Retry)"

@@ -16,12 +16,12 @@ Inspect full views at normal size in English and Simplified Chinese (`zhs` cover
 
 Pass unquoted comma-separated lists to `-Scenario` and `-Language`. Each combination gets a private desktop, two concurrently with `-Parallel`. Split batches by [probe language](../Seedline.ComparisonUi/Probe.cs).
 
-- **English only** (`eng`, default) — `standard`, `solo-only`, `solo-switch`, `solo-unmatched`, `observations`, `double-boss`, `millisecond-replay`, `boots-compass`, `natural-drift`, `counter-pair`.
+- **English only** (`eng`, default) — `standard`, `solo-switch`, `observations`, `double-boss`, `millisecond-replay`, `boots-compass`, `natural-drift`, `counter-pair`.
 - **Chinese only** — `-Scenario localized -Language zhs`.
 
-Only `standard` rejects incompatible languages before launch. Add `-WithStandard` to run the default English check first with its own fixtures.
+Add `-WithStandard` to run the default English check first with its own fixtures.
 
-The launcher times preparation, build, local queue, renderer wait and execution. It keeps screenshots, logs and `result.json` under `.cache/comparison-ui-checks/`. Success requires a pass and exit code zero. Test normal shutdown manually.
+The launcher reports timings and keeps screenshots, logs and `result.json` under `.cache/comparison-ui-checks/`. Success requires the requested checks and language, intact captures and exit code zero. Test normal shutdown manually.
 
 Copy the command after `Rerun` to retry one failure, including any `-KeepOpen` checks. The launcher removes private builds after use and collects closed manual builds on this worktree’s next run.
 

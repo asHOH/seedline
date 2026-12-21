@@ -29,7 +29,11 @@ public static partial class Probe
             await HistoryReplay.Start(RunComparisonScreen.LoadInspectable(HistoryFile.Personal($"{source}.run"))!);
             Check(saves.LoadRunSave().SaveData?.IsCustomGame == true, "the replay checkpoint retains the Custom Run flag");
             await game.ReturnToMainMenu();
-            if (!manual) return;
+            if (!manual)
+            {
+                Complete("live-partner-resume/save");
+                return;
+            }
         }
 
         MapRouteInk? Overlay()
@@ -129,5 +133,6 @@ public static partial class Probe
         File.WriteAllText(preferenceFile, "{");
         await ContinueSavedRun();
         Check(Overlay() == null, "an unreadable preference does not block Continue");
+        Complete("live-partner-resume/continue");
     }
 }

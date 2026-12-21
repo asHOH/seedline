@@ -4,8 +4,14 @@ function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$
     if ($WithStandard -and $InspectionOnly) { throw '-WithStandard runs checks and cannot be combined with -InspectionOnly.' }
     if ($InspectionOnly -and ($Scenario.Count -ne 1 -or $Language.Count -ne 1)) { throw '-InspectionOnly opens one scenario in one language.' }
     if ($Scenario -match '[,\s]') { throw 'Pass separate scenario names to PowerShell, for example -Scenario decisions,decisions-shop without enclosing quotes.' }
-    if (!$InspectionOnly -and 'standard' -in $Scenario -and ($Language -ne 'eng')) {
-        throw 'The standard rendered checks expect English. Use -Scenario localized for Chinese checks.'
+    if (!$InspectionOnly) {
+        if ('inspection' -in $Scenario) { throw 'Use -InspectionOnly for the inspection library.' }
+        $english = 'standard','solo-switch','observations','double-boss',
+            'millisecond-replay','boots-compass','natural-drift','counter-pair'
+        foreach ($name in $Scenario) {
+            if ($name -in $english -and ($Language -ne 'eng')) { throw "The $name rendered checks expect English." }
+            if ($name -eq 'localized' -and 'eng' -in $Language) { throw 'The localized checks expect Chinese.' }
+        }
     }
     if ($WithStandard -and 'standard' -notin $Scenario) {
         @{ Scenario = 'standard'; Language = 'eng' }
@@ -58,7 +64,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         }
         { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile' } { 'Host', $replays; break }
         # These probes open specific recordings by filename, including with -FixtureDir.
-        { $_ -like 'run-end-*' -or $_ -eq 'extended-profiles' } {
+        { $_ -in 'run-end-victory','run-end-defeat','run-end-disabled','run-end-floor-one','extended-profiles' } {
             $requiredNames = '1797361345.run'
             'Host', $replays; break
         }
@@ -111,7 +117,13 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
             'Mixed', 'histories/1796503033.run', 'histories/1796503236.run',
                 'boots-compass/histories/1796556208.run', 'millisecond-replay/histories/1796580546.run'; break
         }
-        default { 'Legacy', 'histories' }
+        { $_ -in 'standard','run-years','long-duration','portrait-retry','inventory-overflow','seeded-opt-out','act-map-legacy',
+            'vanilla-seed','content-notice','live-no-match','live-unseeded','large-profile','sweep','timing-standard',
+            'discovery-small','discovery-early','discovery-late','discovery-none','discovery-dense','discovery-interrupt',
+            'discovery-same-start','discovery-backup','discovery-legacy','discovery-picker-fallback' } {
+            'Legacy', 'histories'; break
+        }
+        default { throw "Unknown comparison scenario '$Scenario'." }
     }
     $files = @(foreach ($source in $sources) {
         $path = Join-Path $root $source

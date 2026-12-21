@@ -28,6 +28,9 @@ public static partial class Probe
 {
     private static string root = "";
     private static readonly List<string> checks = [];
+    private sealed record Completion(string scenario, int start, int end);
+    private static readonly List<Completion> completed = [];
+    private static void Complete(string scenario, int start = 0) => completed.Add(new(scenario, start, checks.Count));
     private static SceneTree Tree => (SceneTree)Engine.GetMainLoop();
     private static Viewport PointerViewport => captureViewport ?? (Viewport)Tree.Root;
     private static SubViewport? captureViewport;
@@ -235,6 +238,7 @@ public static partial class Probe
         bool manual = ManualInspection;
         string? scenario = System.Environment.GetEnvironmentVariable("COMPARISON_SCENARIO");
         string? failure = null;
+        string? actualLanguage = null;
         try
         {
             await NGame.Instance!.GameStartupComplete;
@@ -244,24 +248,30 @@ public static partial class Probe
                 await OpenManualInspection(scenario);
                 return;
             }
+            actualLanguage = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language;
             // The main menu fades in over two seconds of game time, not wall time.
             await Tree.ToSignal(Tree.CreateTimer(2.1), SceneTreeTimer.SignalName.Timeout);
             Check(DisplayServer.GetName() != "headless", "rendered game");
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
-            if (scenario == "cross-profile") { await CheckCrossProfile(false); return; }
+            if (scenario == "cross-profile") { await CheckCrossProfile(false); Complete("cross-profile"); return; }
             if (scenario is "timing-standard" or "timing-entry")
             {
                 await CheckComparisonTiming(files, scenario == "timing-entry");
+                Complete(scenario);
                 return;
             }
             if (scenario == "inventory-overflow")
             {
                 await CheckInventoryOverflow();
+                Complete("inventory-overflow");
                 return;
             }
-            if (scenario?.StartsWith("discovery-", StringComparison.Ordinal) == true)
+            if (scenario is "discovery-small" or "discovery-early" or "discovery-late" or "discovery-none" or
+                "discovery-sparse" or "discovery-dense" or "discovery-interrupt" or "discovery-same-start" or
+                "discovery-backup" or "discovery-legacy" or "discovery-picker-fallback")
             {
                 await CheckDiscovery(scenario, files.Length);
+                Complete(scenario);
                 return;
             }
             var before = files.ToDictionary(f => f, File.ReadAllText);
@@ -270,24 +280,25 @@ public static partial class Probe
             if (scenario == "portrait-retry")
             {
                 await CheckPortraitRetry(RunComparisonScreen.LoadInspectable(HistoryFile.Personal(Path.GetFileName(files[0])))!);
+                Complete("portrait-retry");
                 return;
             }
-            if (scenario == "content-notice") { await CheckContentNotice(); return; }
-            if (scenario == "reset-prompts") { await CheckResetPrompts(false); return; }
-            if (scenario == "vanilla-seed") { await CheckSeededOptOut(false, vanillaSeed: true); return; }
-            if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); return; }
-            if (scenario == "blocked-replay") { await CheckBlockedReplay(false); return; }
-            if (scenario == "replay-profiles") { await CheckReplayProfiles(false); return; }
-            if (scenario == "extended-profiles") { await CheckExtendedProfiles(false); return; }
-            if (scenario == "active-replay") { await CheckActiveReplay(false); return; }
-            if (scenario is "run-end-victory" or "run-end-defeat" or "run-end-disabled" or "run-end-floor-one") { await CheckRunEnd(scenario, false); return; }
+            if (scenario == "content-notice") { await CheckContentNotice(); Complete("content-notice"); return; }
+            if (scenario == "reset-prompts") { await CheckResetPrompts(false); Complete("reset-prompts"); return; }
+            if (scenario == "vanilla-seed") { await CheckSeededOptOut(false, vanillaSeed: true); Complete("vanilla-seed"); return; }
+            if (scenario == "seeded-opt-out") { await CheckSeededOptOut(false); Complete("seeded-opt-out"); return; }
+            if (scenario == "blocked-replay") { await CheckBlockedReplay(false); Complete("blocked-replay"); return; }
+            if (scenario == "replay-profiles") { await CheckReplayProfiles(false); Complete("replay-profiles"); return; }
+            if (scenario == "extended-profiles") { await CheckExtendedProfiles(false); Complete("extended-profiles"); return; }
+            if (scenario == "active-replay") { await CheckActiveReplay(false); Complete("active-replay"); return; }
+            if (scenario is "run-end-victory" or "run-end-defeat" or "run-end-disabled" or "run-end-floor-one") { await CheckRunEnd(scenario, false); Complete(scenario); return; }
             if (scenario == "live-partner-resume") { await CheckPartnerResume(false); return; }
-            if (scenario is "live-map" or "live-landmarks" or "live-grant") { await CheckLiveMap(before, false, scenario); return; }
-            if (scenario == "live-map-act2") { await CheckActTwoMap(false); return; }
-            if (scenario == "live-shop") { await CheckLiveShop(false); return; }
-            if (scenario == "live-route-colors") { await CheckRouteColors(false); return; }
-            if (scenario == "live-partner-modes") { await CheckPartnerModes(false); return; }
-            if (scenario is "live-no-match" or "live-unseeded") { await CheckHiddenEntry(scenario == "live-unseeded"); return; }
+            if (scenario is "live-map" or "live-landmarks" or "live-grant") { await CheckLiveMap(before, false, scenario); Complete(scenario); return; }
+            if (scenario == "live-map-act2") { await CheckActTwoMap(false); Complete("live-map-act2"); return; }
+            if (scenario == "live-shop") { await CheckLiveShop(false); Complete("live-shop"); return; }
+            if (scenario == "live-route-colors") { await CheckRouteColors(false); Complete("live-route-colors"); return; }
+            if (scenario == "live-partner-modes") { await CheckPartnerModes(false); Complete("live-partner-modes"); return; }
+            if (scenario is "live-no-match" or "live-unseeded") { await CheckHiddenEntry(scenario == "live-unseeded"); Complete(scenario); return; }
             var historyReads = scenario == "large-profile" ? HistoryReads() : 0;
             var opened = Stopwatch.GetTimestamp();
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
@@ -306,7 +317,7 @@ public static partial class Probe
             }
             Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
             bool soloEntry = scenario is "solo-only" or "solo-unmatched";
-            var language = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language;
+            var language = actualLanguage;
             var chinese = language is "zhs" or "zht";
             string Local(string english, string simplified, string traditional) =>
                 language switch { "zhs" => simplified, "zht" => traditional, _ => english };
@@ -382,6 +393,7 @@ public static partial class Probe
                 history.GetNode<NRunHistoryArrowButton>("RightArrow").ForceClick();
                 await Delay(.6);
                 await CheckReplayEntry(replay, before);
+                Complete("replay-entry");
                 return;
             }
             {
@@ -473,7 +485,7 @@ public static partial class Probe
                     CheckTransformRows(reduced, count == 4 ? [4] : [3, 2]);
                     reduced.QueueFree();
                 }
-                await Finish(history); return;
+                await Finish(history, "ancient-cards"); return;
             }
             if (scenario is "decisions" or "decisions-branch" or "decisions-long" or "decisions-bridge" or "decisions-wing" or "decisions-shop")
             {
@@ -482,13 +494,13 @@ public static partial class Probe
                 else if (scenario == "decisions-shop") await CheckShopDecisions(screen);
                 else await CheckDecisions(screen, picks, scenario);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "decision comparison leaves both histories unchanged");
-                await Finish(history); return;
+                await Finish(history, scenario); return;
             }
             if (scenario == "hp-trend")
             {
                 await CheckHpTrend(screen, picks);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "HP trends leave both histories unchanged");
-                await Finish(history); return;
+                await Finish(history, "hp-trend"); return;
             }
             if (scenario == "back-layout")
             {
@@ -559,7 +571,7 @@ public static partial class Probe
                 Check(primary.Selected == first && secondary.Selected == second, "swap exchanged the runs");
                 await CheckTransition("floor", () => Click(((Control)screen.FindChild("SharedMap_0_0", true, false)).GetGlobalRect().GetCenter()));
                 Check(screen.FindChild("InventoryFloor", true, false) != null, "floor selection reached the inventory");
-                await Finish(history); return;
+                await Finish(history, "back-layout"); return;
             }
             if (scenario == "act-map-legacy")
             {
@@ -569,7 +581,7 @@ public static partial class Probe
                 var preview = screen.GetNode<Control>("ActMapPreview");
                 Check(preview.IsVisibleInTree() && preview.Size.X == 2 * 308,
                     "legacy routes stay on separate sheets without a verified layout");
-                await Finish(history); return;
+                await Finish(history, "act-map-legacy"); return;
             }
             if (scenario is "act-map" or "act-map-overlap" or "act-map-underdocks" or "act-map-extra-boss" or "act-map-modifiers" or "act-map-fur-coat" or "act-map-shared-coat")
             {
@@ -673,7 +685,7 @@ public static partial class Probe
                     Move(new(20, 20)); await Delay(.2);
                     Check(!map.IsVisibleInTree(), "leaving the act title hides its map");
                 }
-                await Finish(history); return;
+                await Finish(history, scenario); return;
             }
             if (scenario == "history-picker-modes")
             {
@@ -716,6 +728,7 @@ public static partial class Probe
                 await Delay(.5);
                 Check(secondary.Rows.GetChildCount() == 1 && secondary.Rows.GetChild<Button>(0).AccessibilityName == NoticeText.Comparison("Single run"),
                     "switching the primary to an unmatched seed leaves only Single run in the second selector");
+                Complete("history-picker-modes");
                 return;
             }
             if (scenario == "run-years")
@@ -732,7 +745,7 @@ public static partial class Probe
                 await Screenshot("mixed-year-selector");
                 yearPicker.Rows.GetChild<Button>(-1).EmitSignal(Button.SignalName.Pressed);
                 Check(picks.All(p => p.Text.Length == 16), "selecting the old row restores years on both closed selectors");
-                await Finish(history); return;
+                await Finish(history, "run-years"); return;
             }
             if (scenario == "long-duration")
             {
@@ -740,7 +753,7 @@ public static partial class Probe
                 Check(durations.Contains("25:00:00.0") && durations.Contains("25:00:00"),
                     "25-hour runs retain total hours and their recorded precision");
                 await Screenshot("long-duration");
-                await Finish(history); return;
+                await Finish(history, "long-duration"); return;
             }
             if (scenario == "build-warning")
             {
@@ -753,7 +766,7 @@ public static partial class Probe
                     !labels.Any(l => l.Text == "v0.114.0"), "incomplete provenance opens a comparison without claiming a shared build");
                 await Screenshot("build-warning");
                 await CheckDecisionNotices(screen, scenario);
-                await Finish(history); return;
+                await Finish(history, "build-warning"); return;
             }
             if (scenario == "large-profile")
             {
@@ -765,7 +778,7 @@ public static partial class Probe
                 screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
                 button.ForceClick(); await Delay(.3);
                 Check(history.HasNode("SeedlineComparison") && HistoryReads() == afterOpen, "reopening comparison in the same visit reuses its catalog");
-                await Finish(history); return;
+                await Finish(history, "large-profile"); return;
             }
             if (scenario == "localized")
             {
@@ -831,7 +844,7 @@ public static partial class Probe
                 var soul = MegaCrit.Sts2.Core.Models.ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.ForgottenSoul>().Title.GetFormattedText();
                 Check(soul != "Forgotten Soul" && Descendants(grave).OfType<Label>().Any(l => l.Text.Contains(soul)) &&
                     !Descendants(grave).OfType<Label>().Any(l => l.Text.Contains("Forgotten Soul")), "grave renders the relic name in the display language");
-                await Finish(history); return;
+                await Finish(history, "localized"); return;
             }
             if (scenario is "solo-only" or "solo-unmatched" or "solo-switch")
             {
@@ -867,7 +880,7 @@ public static partial class Probe
                         await WaitForComparison(screen);
                         Check(primary.Selected != 0 && partner.Selected == -1, "switch to the previously skipped seed");
                     }
-                    await Finish(history); return;
+                    await Finish(history, scenario); return;
                 }
                 void CheckSoloLayout(Control progress)
                 {
@@ -930,7 +943,7 @@ public static partial class Probe
                 partner.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed); await WaitForComparison(screen);
                 Check(partner.Selected == initialPartner && Descendants(screen).OfType<GridContainer>().Any(c => c.Name == "CardSlots1"),
                     "choosing a partner restores the two inventories");
-                await Finish(history); return;
+                await Finish(history, "solo-switch"); return;
             }
             int leftIndex = scenario == "observations" ? 0 : 1;
             if (scenario is "double-boss" or "defeat-floor" or "room-spacing")
@@ -955,7 +968,8 @@ public static partial class Probe
             picks[0].Choose(leftIndex); await WaitForComparison(screen);
             if (scenario is "potion-cards" or "potion-grants" or "dish-ordinals" or "potion-effects" or "potion-discard" or "fight-ordinals" or "unknown-ordinals" or "event-ordinals" or "compass-ordinals" or "reward-ordinals" or "permanent-ordinals" or "potion-checks" or "transform-ordinals")
             {
-                await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
+                int start = checks.Count;
+                var handler = await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
                 if (scenario == "dish-ordinals")
                 {
                     Move(new(20, 20));
@@ -966,7 +980,9 @@ public static partial class Probe
                     CheckRepeatedChoices(screen, "ENDLESS_CONVEYOR", 6);
                 }
                 if (scenario is "potion-grants" or "transform-ordinals") await CheckDecisionNotices(screen, scenario);
-                await Finish(history); return;
+                await Finish(history);
+                Complete(handler, start);
+                return;
             }
             if (scenario is "reward-inspection" or "candy-gem")
             {
@@ -1113,7 +1129,7 @@ public static partial class Probe
                     Check(headers.All(l => l.GetLineCount() == 1) && shopTip.GetNode<RichTextLabel>("%Description").GetParsedText() ==
                         NoticeText.Comparison("Source: {0}", NoticeText.Comparison("Shop {0}", 3)), "long names stay on one line at the third shop");
                     await CheckCofferDraws(screen);
-                    await Finish(history); return;
+                    await Finish(history, "candy-gem"); return;
                 }
                 async Task CheckPanelCard(string name, string expected)
                 {
@@ -1290,7 +1306,7 @@ public static partial class Probe
                     lastRestock = tip;
                 }
                 box.QueueFree();
-                await Finish(history); return;
+                await Finish(history, "reward-inspection"); return;
             }
             if (scenario == "natural-drift")
             {
@@ -1379,7 +1395,7 @@ public static partial class Probe
                 await Visit(1, 2, 12, "war-paint-elite");
                 Check(HighlightedCards(0).Length == 0 && HighlightedCards(1).SequenceEqual(["DEFEND_IRONCLAD+1", "FLAME_BARRIER+1", "STONE_ARMOR+1"]),
                     "floor 46 clears the left upgrades and highlights the right run's two upgrades and acquired Stone Armor+");
-                await Finish(history); return;
+                await Finish(history, "natural-drift"); return;
             }
             if (scenario == "wide-hp")
             {
@@ -1405,7 +1421,7 @@ public static partial class Probe
                 await Screenshot("missing-entry");
                 Click(node.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
                 Check(Descendants(screen).OfType<ComparisonCardRow>().Any(), "clicking the selected floor again restores the final deck");
-                await Finish(history); return;
+                await Finish(history, "wide-hp"); return;
             }
             if (scenario == "boots-branch")
             {
@@ -1420,7 +1436,7 @@ public static partial class Probe
                 Click(map.GetGlobalRect().GetCenter()); await WaitForComparison(screen);
                 Check(screen.FindChild("InventoryFloor", true, false) is Button { Text: "7" },
                     "the first click after dragging the preview selects its floor");
-                await Finish(history); return;
+                await Finish(history, "boots-branch"); return;
             }
             if (scenario is "entry-inventory" or "entry-offset" or "counter-pair")
             {
@@ -1458,7 +1474,7 @@ public static partial class Probe
                     await SelectFloor("SharedMap_2_0");
                     Check(((Button)Named("InventoryFloor")).Text == "36/34", "the Act 3 entrance shows both floor numbers in run order");
                     Move(new(20, 20)); await Screenshot("entry-offset");
-                    await Finish(history); return;
+                    await Finish(history, "entry-offset"); return;
                 }
                 async Task Visit(string name, int floor)
                 {
@@ -1598,7 +1614,7 @@ public static partial class Probe
                     Check(((Button)Named("InventoryFloor")).Text == "49" && scrollbar.Value > 0,
                         "the final boss entry deck scrolls beyond its first page");
                 }
-                await Finish(history); return;
+                await Finish(history, scenario); return;
             }
             if (scenario == "sweep")
             {
@@ -1618,7 +1634,7 @@ public static partial class Probe
                 Check(points.Length >= 12, $"Pointer sweep: {samples.Count} moves, median {samples[samples.Count/2]:F2} ms, p95 {samples[(int)(samples.Count*.95)]:F2} ms");
                 await Delay(.4);
                 Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 2, "last shared node settles to two room panels");
-                await Finish(history); return;
+                await Finish(history, "sweep"); return;
             }
             if (scenario == "millisecond-replay")
             {
@@ -1724,13 +1740,13 @@ public static partial class Probe
                     Descendants(boss).OfType<NPotionHolder>().Any(h => h.Potion?.Model.Title.GetFormattedText() == "Blood Potion"),
                     "Aeonglass retains the victory belt without listing the later Architect potion use");
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves the millisecond replay histories");
-                await Finish(history); return;
+                await Finish(history, "millisecond-replay"); return;
             }
             if (scenario == "boots-compass")
             {
                 await BootsCompass(screen, files);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison preserves all three SpireAdvisor histories");
-                await Finish(history); return;
+                await Finish(history, "boots-compass"); return;
             }
             if (scenario == "observations")
             {
@@ -1741,18 +1757,18 @@ public static partial class Probe
                     "the played Seedline version mismatch appears just right of Standard");
                 var inspect = await Observations(screen, files);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify either generation of history");
-                await Finish(history, inspect); return;
+                await Finish(history, "observations", inspect); return;
             }
             if (scenario == "double-boss")
             {
                 await DoubleBoss(screen, files);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
-                await Finish(history); return;
+                await Finish(history, "double-boss"); return;
             }
             if (scenario == "defeat-floor")
             {
                 await CheckDefeatFloor(screen);
-                await Finish(history); return;
+                await Finish(history, "defeat-floor"); return;
             }
             if (scenario == "room-spacing")
             {
@@ -1768,9 +1784,9 @@ public static partial class Probe
                     Math.Abs((changeStart + changeEnd) / 2 - hp.GetGlobalRect().GetCenter().X) <= 1 &&
                     hp.GetGlobalRect().Position.X - heart.GetGlobalRect().End.X < changeEnd - hp.GetGlobalRect().GetCenter().X,
                     "floor 25 centers damage and healing under 74 HP without a full change-group indent after the heart");
-                await Finish(history); return;
+                await Finish(history, "room-spacing"); return;
             }
-            if (scenario == "standard")
+            if (scenario != "standard") throw new InvalidOperationException($"Unknown comparison scenario '{scenario}'.");
             {
                 var roomsTab = (Button)screen.FindChild("DecisionTabRooms", true, false)!;
                 var inventoryView = (Button)screen.FindChild("InventoryTab", true, false)!;
@@ -2045,7 +2061,7 @@ public static partial class Probe
                 $"Back hotkey closes only comparison (comparison exists={history.GetNodeOrNull<Control>("SeedlineComparison") != null}, history visible={history.IsVisibleInTree()})");
             Check(button.HasFocus(), "controller Back restores focus to Inspect / compare");
             Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "comparison does not modify histories");
-            await Finish(history);
+            await Finish(history, "standard");
         }
         catch (Exception e)
         {
@@ -2058,19 +2074,20 @@ public static partial class Probe
         }
         finally
         {
-            if (!manual) ExitRenderer(failure);
+            if (!manual) ExitRenderer(failure, actualLanguage);
         }
     }
 
     // Only the disposable renderer ends here, after scenario cleanup. SceneTree.Quit
     // can tear down Godot while .NET is still finalizing GodotObject wrappers.
-    private static void ExitRenderer(string? error)
+    private static void ExitRenderer(string? error, string? language)
     {
+        if (completed.Count == 0) error ??= "No comparison handler completed.";
         var status = error == null ? "passed" : "failed";
         try
         {
             File.WriteAllText(Path.Combine(root, "result.json"),
-                JsonSerializer.Serialize(new { status, error, checks }, new JsonSerializerOptions { WriteIndented = true }));
+                JsonSerializer.Serialize(new { status, error, language, completed, checks }, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception e)
         {
@@ -2080,7 +2097,7 @@ public static partial class Probe
         System.Environment.Exit(error == null ? 0 : 1);
     }
 
-    private static async Task Finish(NRunHistory history, Control? inspect = null)
+    private static async Task Finish(NRunHistory history, string? scenario = null, Control? inspect = null)
     {
         if (System.Environment.GetEnvironmentVariable("COMPARISON_KEEP_OPEN") == "1")
         {
@@ -2098,6 +2115,7 @@ public static partial class Probe
             Check(history.GetNode<Control>("SeedlineComparison").IsVisibleInTree(), "comparison left open for manual inspection");
             await Screenshot("interactive");
         }
+        if (scenario != null) Complete(scenario);
     }
     private static async Task CheckRoomDrag(bool pinned = false)
     {

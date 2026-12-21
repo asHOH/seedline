@@ -1,3 +1,5 @@
+. "$PSScriptRoot/comparison-result.ps1"
+
 # Content keys are local to one checkout. Hash the staged inputs, not the current Git revision.
 function Get-ComparisonFileKey([string]$Root, [IO.FileInfo[]]$Files) {
     $hash = [IO.Hashing.XxHash128]::new()
@@ -46,7 +48,7 @@ function Initialize-ComparisonReuse($Runs, [string]$Task, [string]$GameDir) {
         throw 'The comparison host differs from the installed game. Refresh the runtime or choose a new -HostDir.'
     }
     $scripts = foreach ($name in 'check-comparison-ui.ps1','comparison-fixtures.ps1','new-comparison-run.ps1',
-            'invoke-comparison-probe.ps1','comparison-reuse.ps1','ComparisonDesktop.cs','copy-game-files.ps1') {
+            'invoke-comparison-probe.ps1','comparison-reuse.ps1','comparison-result.ps1','ComparisonDesktop.cs','copy-game-files.ps1') {
         Get-Item -LiteralPath (Join-Path $PSScriptRoot $name)
     }
     $common = @($Task, $gameKeys[0], (Get-ComparisonFileKey $PSScriptRoot $scripts),
@@ -55,15 +57,11 @@ function Initialize-ComparisonReuse($Runs, [string]$Task, [string]$GameDir) {
     Write-Output ('Fingerprinting {0} case(s) took {1:F2}s.' -f $eligible.Count, $timer.Elapsed.TotalSeconds)
 }
 
-function Get-ComparisonEvidenceKey([string]$Directory) {
+function Get-ComparisonEvidenceKey($Run, [string]$Directory) {
     $files = @(Get-Item -LiteralPath (Join-Path $Directory 'result.json'), (Join-Path $Directory 'game.log'))
     $result = Get-Content -Raw -LiteralPath $files[0].FullName | ConvertFrom-Json
-    if ($result.status -cne 'passed' -or !$result.checks) { throw 'No passing checks.' }
-    $images = @(Get-ChildItem -LiteralPath $Directory -Filter '*.png' -File)
-    foreach ($check in $result.checks -clike '* screenshot') {
-        if (($check -creplace ' screenshot$', '.png') -cnotin $images.Name) { throw "Missing $check." }
-    }
-    $files += $images
+    Assert-ComparisonResult $result $Directory $Run.Scenario $Run.Language
+    $files += Get-ChildItem -LiteralPath $Directory -Filter '*.png' -File
     Get-ComparisonFileKey $Directory $files
 }
 
@@ -80,7 +78,7 @@ function Find-ComparisonResult($Run, [string]$Record) {
         $directory = Join-Path (Split-Path -Parent $Run.Directory) $id
         $saved = [IO.File]::ReadAllText((Join-Path $directory 'reuse.json')) | ConvertFrom-Json
         if ($saved.key -isnot [string] -or $saved.key -cne $Run.InputKey -or $saved.evidence -isnot [string]) { return }
-        if ($saved.evidence -ceq (Get-ComparisonEvidenceKey $directory)) { $directory }
+        if ($saved.evidence -ceq (Get-ComparisonEvidenceKey $Run $directory)) { $directory }
     } catch {
         # Missing or unreadable evidence is a miss.
         Write-Verbose "Cannot reuse $Record. $($_.Exception.Message)"
@@ -89,6 +87,6 @@ function Find-ComparisonResult($Run, [string]$Record) {
 
 function Save-ComparisonResult($Run) {
     # Only called after both the result and the exit code passed.
-    $saved = @{ key = $Run.InputKey; evidence = Get-ComparisonEvidenceKey $Run.Directory }
+    $saved = @{ key = $Run.InputKey; evidence = Get-ComparisonEvidenceKey $Run $Run.Directory }
     $saved | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Run.Directory 'reuse.json')
 }

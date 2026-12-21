@@ -41,7 +41,8 @@ try {
         if (Test-ComparisonReusable @{ Scenario = $name; Start = $run.Start }) { throw "Must run $name." }
     }
 
-    Set-Content -LiteralPath "$dir/result.json" -Value '{"status":"passed","checks":["entry screenshot"]}'
+    $passed = '{"status":"passed","language":"eng","completed":[{"scenario":"cross-profile","start":0,"end":1}],"checks":["entry screenshot"]}'
+    Set-Content -LiteralPath "$dir/result.json" -Value $passed
     Set-Content -LiteralPath "$dir/game.log", "$dir/entry.png" -Value 'original'
     Start-ComparisonAttempt $run $record
     Save-ComparisonResult $run
@@ -49,6 +50,22 @@ try {
     $differentTask.InputKey = Get-ComparisonInputKey $run @('other-task', $common[1])
     if (Find-ComparisonResult $differentTask $record) { throw 'Accepted evidence from another task.' }
     if ((Find-ComparisonResult $run $record) -ne $dir) { throw 'Missed a passing result.' }
+    foreach ($expected in 'standard', 'live-partner-resume/continue', 'decisions-shop') {
+        try { Assert-ComparisonResult ($passed | ConvertFrom-Json) $dir $expected eng }
+        catch { continue }
+        throw "Accepted cross-profile for $expected."
+    }
+    $run.Language = 'zhs'
+    if (Find-ComparisonResult $run $record) { throw 'Accepted an English result for Chinese.' }
+    $run.Language = 'eng'
+    foreach ($invalid in $passed.Replace('"end":1','"end":0'), '{"status":"passed","checks":["entry screenshot"]}') {
+        try { Assert-ComparisonResult ($invalid | ConvertFrom-Json) $dir cross-profile eng }
+        catch { continue }
+        throw 'Accepted an empty or missing completion.'
+    }
+    $missingShop = $passed.Replace('cross-profile','decisions-shop') | ConvertFrom-Json
+    try { Assert-ComparisonResult $missingShop $dir decisions-shop eng; throw 'Accepted incomplete shop evidence.' }
+    catch { if ($_.Exception.Message -notlike 'Missing shop-* screenshot*') { throw } }
     $later = Join-Path $temp ([guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $later | Out-Null
     try {

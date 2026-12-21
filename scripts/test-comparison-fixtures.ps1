@@ -28,11 +28,24 @@ function Assert-CasesRejected($Options, [string]$Expected) {
 Assert-CasesRejected @{ Scenario = 'decisions'; Language = 'eng','zhs'; InspectionOnly = $true } '*one scenario in one language*'
 Assert-CasesRejected @{ Scenario = 'decisions,decisions-shop'; Language = 'eng' } '*separate scenario names*'
 Assert-CasesRejected @{ Scenario = 'standard','decisions'; Language = 'eng','zhs' } '*expect English*'
+Assert-CasesRejected @{ Scenario = 'solo-switch'; Language = 'zhs' } '*expect English*'
+Assert-CasesRejected @{ Scenario = 'localized'; Language = 'eng' } '*expect Chinese*'
+Assert-CasesRejected @{ Scenario = 'inspection'; Language = 'eng' } '*InspectionOnly*'
+foreach ($typo in 'decisions-shpo', 'run-end-typo', 'discovery-typo') {
+    try { Get-ComparisonFixture $typo }
+    catch { if ($_.Exception.Message -like 'Unknown comparison scenario*') { continue }; throw }
+    throw "Accepted unknown scenario '$typo'."
+}
 
 # No installed game needed. Exercise the same inputs and build rules as the launcher.
 $compatibility = Get-Content -Raw -LiteralPath "$repo/src/Seedline/GameCompatibility.cs"
 if ($compatibility -notmatch 'ValidatedBuild\s*=\s*"([^"]+)"') { throw 'Missing validated game build.' }
 $gameBuild = $Matches[1]
+# No documented scenario may rely on a fallback fixture.
+$index = ((Get-Content -Raw -LiteralPath "$repo/tests/comparison-fixtures/README.md") -split '### Scenario index')[1]
+foreach ($name in [regex]::Matches(($index -split '### Inventory benchmark')[0], '\x60([a-z0-9-]+)\x60')) {
+    $null = Get-ComparisonFixture $name.Groups[1].Value -GameBuild $gameBuild
+}
 $hostScenarios = 'inspection','replay-entry','replay-profiles','extended-profiles','blocked-replay','active-replay','reset-prompts',
     'run-end-floor-one','run-end-victory','run-end-defeat','run-end-disabled','cross-profile',
     'live-partner-resume','live-route-colors','live-partner-modes','live-map','live-grant','live-landmarks','live-shop','live-map-act2'
