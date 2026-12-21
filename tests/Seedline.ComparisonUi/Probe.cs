@@ -921,6 +921,17 @@ public static partial class Probe
             if (scenario is "potion-cards" or "potion-grants" or "dish-ordinals" or "potion-effects" or "potion-discard" or "fight-ordinals" or "unknown-ordinals" or "event-ordinals" or "compass-ordinals" or "reward-ordinals" or "permanent-ordinals" or "potion-checks" or "transform-ordinals")
             {
                 await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
+                if (scenario == "dish-ordinals")
+                {
+                    Move(new(20, 20));
+                    await Delay(.3);
+                    Click(((Control)screen.FindChild("DecisionToggle", true, false)!).GetGlobalRect().GetCenter());
+                    await Delay(.3);
+                    Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
+                    Move(new(20, 20));
+                    await Screenshot("decisions-dishes");
+                    CheckRepeatedChoices(screen, "ENDLESS_CONVEYOR", 6);
+                }
                 if (scenario is "potion-grants" or "transform-ordinals") await CheckDecisionNotices(screen, scenario);
                 await Finish(history); return;
             }
@@ -2513,6 +2524,22 @@ public static partial class Probe
             "filtering hides sacrifice versus plain skip and other matches but retains different picks");
     }
 
+    private static void CheckRepeatedChoices(Control screen, string id, int count)
+    {
+        var title = RunComparisonScreen.DecisionName("EVENT." + id);
+        var rows = Descendants(screen.FindChild("DecisionScrollRooms", true, false)!).OfType<Label>()
+            .Where(l => l.Name == "DecisionSubject" && l.Text == title).Select(l => l.GetParent().GetParent<Control>()).ToArray();
+        var choices = rows.Select(r => Descendants(r).OfType<PanelContainer>()
+            .Where(p => p.Name.ToString().StartsWith("DecisionChoice")).ToArray()).ToArray();
+        Check(rows.Length == count && rows.All(row => Mark(row) != null) && choices.All(pair => pair.Length == 2 &&
+            Math.Abs(pair[0].GetGlobalRect().GetCenter().Y - pair[1].GetGlobalRect().GetCenter().Y) <= 1 &&
+            pair[0].GetGlobalRect().End.X < pair[1].GlobalPosition.X) &&
+            choices.All(pair => pair[0].GlobalPosition.X == choices[0][0].GlobalPosition.X &&
+                pair[1].GlobalPosition.X == choices[0][1].GlobalPosition.X),
+            $"{title} has {count} decision rows with both choices aligned independently of item widths " +
+            $"({string.Join(", ", choices.Select(pair => string.Join("/", pair.Select(p => p.GlobalPosition.X))))})");
+    }
+
     private static async Task CheckDecisions(Control screen, RunPicker[] picks, string scenario)
     {
         var longPair = scenario == "decisions-long";
@@ -3878,6 +3905,7 @@ public static partial class Probe
                 {
                     list.ScrollVertical += Mathf.RoundToInt(grafter.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
                     await Screenshot("decisions-event-steps");
+                    CheckRepeatedChoices(screen, "SLIPPERY_BRIDGE", 2);
                     Check(flower != null && Is(flower, "Match") && Values(flower).Count(v => v == "/") == 2 && Choices(flower).Length == 6 &&
                         Choices(flower).Count(f => Outlined(f, Colors.White)) == 3 &&
                         Tinted(flower, "/", new Color("aeb7c4")) &&

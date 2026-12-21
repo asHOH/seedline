@@ -344,6 +344,7 @@ internal sealed partial class RunComparisonScreen
         internal bool Shop => line.Section == Section.Shops;
         internal int SourceSlots { get; init; }
         internal float SubjectWidth { get; init; }
+        internal Control? FirstChoiceSlot { get; set; }
         internal Control? RelicActionColumn { get; set; }
         internal Label? RerollLabel { get; set; }
         internal List<DropBand> DropBands { get; } = [];
@@ -414,6 +415,7 @@ internal sealed partial class RunComparisonScreen
         var leftFloors = a.Room.MapPointHistory.SelectMany(act => act).ToArray();
         var rightFloors = b.Room.MapPointHistory.SelectMany(act => act).ToArray();
         var endpoints = new Dictionary<DecisionComparison.PotionTrace, DecisionTarget>();
+        var choiceSlots = new List<(string Event, Control Slot)>();
         var reserveRelicAction = page.Columns.Any(c => c.Contains(Section.Cards)) &&
             sections[Section.Cards].Any(l => l.LeftDetail.RelicAction != null || l.RightDetail.RelicAction != null);
         foreach (var column in page.Columns)
@@ -432,11 +434,10 @@ internal sealed partial class RunComparisonScreen
                 }).DefaultIfEmpty().Max();
                 var subjectWidth = section == Section.Events ? EventNameWidth(sections[section]) : 0;
                 var lines = section == Section.Shops ? DecisionComparison.ShopRows(sections[section]) : sections[section];
-                var visible = lines.Where(line => !differencesOnly || line.Difference != Difference.Match);
-                foreach (var line in section == Section.Events ? DecisionComparison.EventRows(visible) : visible)
+                // Measure even hidden steps of a repeating event so filtering cannot move its second choice.
+                var measured = lines.Where(line => !differencesOnly || line.Difference != Difference.Match || line.RepeatingEvent != null);
+                foreach (var line in section == Section.Events ? DecisionComparison.EventRows(measured) : measured)
                 {
-                    if (first && section != Section.Cards) lane.AddChild(DecisionHeading(section));
-                    first = false;
                     var target = new DecisionTargets(a, b, line)
                     {
                         ReserveRelicAction = reserveRelicAction,
@@ -444,6 +445,18 @@ internal sealed partial class RunComparisonScreen
                         SubjectWidth = subjectWidth
                     };
                     var row = DecisionRow(line, page.Entries.Count, leftFloors, rightFloors, target);
+                    if (line.RepeatingEvent is { } key && target.FirstChoiceSlot is { } slot)
+                        choiceSlots.Add((key, slot));
+                    if (differencesOnly && line.Difference == Difference.Match)
+                    {
+                        row.Name = "HiddenStep";
+                        row.Visible = false;
+                        lane.AddChild(row);
+                        row.QueueFree();
+                        continue;
+                    }
+                    if (first && section != Section.Cards) lane.AddChild(DecisionHeading(section));
+                    first = false;
                     lane.AddChild(row);
                     page.Entries.Add(new(line, row, target));
                     foreach (var cell in target.Cells)
@@ -461,6 +474,15 @@ internal sealed partial class RunComparisonScreen
                 }
             }
         }
+        // The localized font metrics are available only after entering the tree.
+        if (choiceSlots.Count > 0) content.Ready += () =>
+        {
+            foreach (var group in choiceSlots.GroupBy(c => c.Event, c => c.Slot))
+            {
+                var width = group.Max(slot => slot.GetCombinedMinimumSize().X);
+                foreach (var slot in group) slot.CustomMinimumSize = new(width, 0);
+            }
+        };
         if (reserveRelicAction)
             foreach (var link in DecisionComparison.RerollLinks(page.Entries.Select(e => e.Line).ToArray()))
                 LinkReroll(page.Entries[link.From], page.Entries[link.To], link);
@@ -1094,6 +1116,17 @@ internal sealed partial class RunComparisonScreen
         for (int i = 0; i < steps.Length; i++)
         {
             var options = Options(steps[i], split).ToArray();
+            if (line.RepeatingEvent != null && targets != null && options.Length == 2)
+            {
+                // Pad the slot, not the choice outline or its hover target.
+                var slot = Row(0);
+                slot.MouseFilter = Control.MouseFilterEnum.Ignore;
+                slot.AddChild(options[0]);
+                targets.FirstChoiceSlot = slot;
+                Add(slot);
+                Add(options[1]);
+                continue;
+            }
             if (!sequence || options.Length == 0)
             {
                 foreach (var option in options) Add(option);

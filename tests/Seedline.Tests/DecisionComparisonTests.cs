@@ -1100,7 +1100,7 @@ public class DecisionComparisonTests
     }
 
     [Fact]
-    public void RepeatedStepsShareAHeadingWithoutHidingALaterFork()
+    public void ColossalFlowerSharesAHeadingWithoutHidingALaterFork()
     {
         var runs = Runs("natural-drift");
         Line[] Flower() => EventRows(Compare(runs[0], runs[1]).Where(r => r.Section == Section.Events && r.LeftFloor == 21)).ToArray();
@@ -1116,16 +1116,47 @@ public class DecisionComparisonTests
     }
 
     [Fact]
-    public void ConveyorComparesTheForkOnlyOnce()
+    public void SlipperyBridgeKeepsEachMatchingDecisionAndItsCardOnOneRow()
+    {
+        var runs = Runs("natural-drift");
+        var rows = EventRows(Compare(runs[0], runs[1]).Where(l => l.LeftDetail.Subject == "EVENT.SLIPPERY_BRIDGE")).ToArray();
+        Assert.Equal(["CARD.EXPECT_A_FIGHT", "CARD.DEFEND_IRONCLAD"], rows.Select(row =>
+        {
+            Assert.Equal(Difference.Match, row.Difference);
+            var first = Assert.Single(row.LeftDetail.Menus!)[0];
+            var card = Assert.Single(first.Parts, p => p.Item != null);
+            Assert.Equal(first.Picked, card.Removed);
+            return (string)card.Item!["id"]!;
+        }));
+    }
+
+    [Fact]
+    public void AbyssalBathsKeepsIdenticalLingerDecisionsSeparate()
+    {
+        var run = Fire(6, "HEAL");
+        run["map_point_history"]![0]![0]!["rooms"]![0] = JsonNode.Parse("""{"room_type":"event","model_id":"EVENT.ABYSSAL_BATHS"}""");
+        run["seedline_comparison"]!["event_menus"] = JsonNode.Parse("""
+            [{"at":[0,0,0],"options":["ABYSSAL_BATHS.pages.INITIAL.options.IMMERSE","ABYSSAL_BATHS.pages.INITIAL.options.ABSTAIN"],"chosen":0},
+             {"at":[0,0,0],"options":["ABYSSAL_BATHS.pages.ALL.options.LINGER","ABYSSAL_BATHS.pages.ALL.options.EXIT_BATHS"],"chosen":0},
+             {"at":[0,0,0],"options":["ABYSSAL_BATHS.pages.ALL.options.LINGER","ABYSSAL_BATHS.pages.ALL.options.EXIT_BATHS"],"chosen":1}]
+            """);
+        var steps = EventRows(Compare(run, run.DeepClone().AsObject()).Where(l => l.Section == Section.Events));
+        Assert.Equal(["IMMERSE", "LINGER", "EXIT_BATHS"], steps.Select(s => Picked(s.LeftDetail).Parts[0].Text.Split('.')[^1]));
+    }
+
+    [Fact]
+    public void ConveyorComparesTheForkOnceAndGivesEachDishItsOwnRow()
     {
         var r = Runs("conveyor");
-        var events = Compare(r[0], r[1]).Where(l => l.Section == Section.Events && l.LeftFloor == 4).ToArray();
-        Assert.Single(events, l => l.Difference == Difference.Choice);
-        Assert.Equal(5, events.Count(l => l.Difference == Difference.Extra));
-        var extra = Assert.Single(EventRows(events), l => l.Difference == Difference.Extra);
-        var steps = extra.LeftDetail.Menus ?? extra.RightDetail.Menus!;
-        Assert.Equal(5, steps.Length);
-        Assert.All(steps, s => Assert.Single(s, o => o.Picked));
+        Line[] Dishes(JsonObject other) => EventRows(Compare(r[0], other)
+            .Where(l => l.Section == Section.Events && l.LeftFloor == 4)).ToArray();
+        var rows = Dishes(r[1]);
+        Assert.Equal(6, rows.Length);
+        Assert.Equal(Difference.Choice, rows[0].Difference);
+        Assert.All(rows.Skip(1), row => Assert.Equal(Difference.Extra, row.Difference));
+        var same = Dishes(r[0].DeepClone().AsObject());
+        Assert.All(same, row => Assert.Equal(Difference.Match, row.Difference));
+        Assert.Equal(rows.Select(row => Picked(row.LeftDetail).Key), same.Select(row => Picked(row.LeftDetail).Key));
     }
 
     private static JsonObject Fire(int floor, string action, int hp = 0, string? target = null, bool boss = false)

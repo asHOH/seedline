@@ -59,6 +59,8 @@ For the HP chart, hover the heart beside Act 1 in `hp-trend`. In `reward-inspect
 
 In `decisions`, click the branching arrows beside the heart. Hover the card offer on floors 35 and 27 to highlight fights in different acts. Switch tabs and try **Differences only**. Use `decisions-branch` for the [Act 1 split](../inspection-histories/branch/) and `decisions-long` for Natural Drift. Check empty tabs in `transform-ordinals`, different end floors in `potion-grants` and incomplete history in `build-warning`.
 
+In `decisions-long`, check the two Slippery Bridge rows and the grouped Colossal Flower choices. In `dish-ordinals`, check that the six Endless Conveyor decisions keep both choices aligned after the runs diverge.
+
 In `decisions-wing`, the left run’s card menus simulate Pael’s Wing after Act 1. Compare its sacrifice on floor 23 with the other run’s skip on floor 19. Swap runs to check the colors and alignment.
 
 In `decisions-shop`, the disposable histories simulate a changed unsold relic on floors 4 and 15 with the same purchases. Turn on **Differences only** to check both verdicts. On floors 37 and 36, one player enters with The Courier and buys two replacements. Check the four restocks, the two different removed cards and the prices, then swap runs.

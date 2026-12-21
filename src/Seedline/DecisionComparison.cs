@@ -42,6 +42,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal JsonObject? CardOffer { get; init; }
         internal ShopVisit? Shop { get; init; }
         internal string? RelicSource { get; init; }
+        internal string? RepeatingEvent { get; init; }
         internal CardOption? RelicAction => Cards?.FirstOrDefault(o => IsRelicAction(o.Id));
         internal bool Rerolled => RelicAction is { Reroll: true, Picked: true };
         internal JsonObject? RerollParent
@@ -62,6 +63,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // Automatic results such as a missed potion drop have no decision to compare.
         internal bool ResultAfterMatch { get; init; }
         internal Line? ShopPurchases { get; init; }
+        internal string? RepeatingEvent => LeftDetail.RepeatingEvent ?? RightDetail.RepeatingEvent;
     }
 
     // Compare saved values, never localized strings. An identity can be shared by two different states.
@@ -112,6 +114,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal MenuOption[]? RestMenu { get; init; }
         internal string? ClaimStatus { get; init; }
         internal string? RelicSource { get; init; }
+        internal string? RepeatingEvent { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
         internal Value[] Choices => TransformTargets == null ? Picks : [.. Picks, .. TransformTargets];
@@ -341,7 +344,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         Line? pending = null;
         foreach (var step in steps)
         {
-            if (pending != null && pending.Difference == step.Difference &&
+            if (pending is { RepeatingEvent: null } && pending.Difference == step.Difference &&
                 pending.LeftFloor == step.LeftFloor && pending.RightFloor == step.RightFloor &&
                 step.Difference is Difference.Match or Difference.Extra &&
                 Simple(pending.LeftDetail) && Simple(pending.RightDetail) && Simple(step.LeftDetail) && Simple(step.RightDetail))
@@ -392,7 +395,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             !outcomes.Any(o => ReferenceEquals(o.TransformTarget, p)))
             .Select(p => p.Inline).ToArray();
         return new(row.Room, row.Subject, Menus: [menu], Status: unresolved ? name("Unresolved") : null,
-            Parts: unresolved || targets.Length == 0 ? null : targets, Outcomes: InlineParts(outcomes.ToArray()));
+            Parts: unresolved || targets.Length == 0 ? null : targets, Outcomes: InlineParts(outcomes.ToArray()))
+        { RepeatingEvent = row.RepeatingEvent };
     }
 
     private Detail Details(Observation row, string text,
@@ -925,6 +929,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         if (visit.Menus.Length == 0 && visit.Offers.All(o => (string?)o["kind"] is not ("ancient" or "trade" or "shop" or "fake_merchant")))
             yield return new(section, visit.Source, visit.Floor, [Label((string)visit.Rooms[0]!["model_id"]!)], Unknown: true);
         var branch = visit.Source;
+        var repeating = visit.Source is "EVENT.SLIPPERY_BRIDGE" or "EVENT.ENDLESS_CONVEYOR" or "EVENT.ABYSSAL_BATHS";
         foreach (var page in visit.Menus)
         {
             var options = page["options"]!.AsArray();
@@ -943,7 +948,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             var picked = index is int n ? menu[n] : Label("Unresolved");
             var forced = options.Count - locked.Count <= 1;
             yield return new(section, branch, visit.Floor, [picked], menu, Unknown: index == null,
-                Subject: subject, Forced: forced);
+                Subject: subject, Forced: forced) { RepeatingEvent = repeating ? visit.Source : null };
             branch += "/" + picked.Key;
         }
     }
