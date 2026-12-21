@@ -199,13 +199,11 @@ internal sealed partial class RunComparisonScreen
             Name = "HpHistoryToggle",
             Icon = DisclosureClosedIcon,
             IconAlignment = HorizontalAlignment.Center,
-            Flat = true,
-            AccessibilityName = Comparison("HP history"),
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand
+            AccessibilityName = Comparison("HP history")
         };
+        // Keep the highlight between the hearts and inside the scroll area without shrinking the click target.
+        toggle.StyleDisclosure(inset: 7);
         toggle.Size = new(40, 40);
-        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
-            toggle.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
         overlay.AddChild(toggle);
         var grid = hpCell.GetParent<GridContainer>();
         var hearts = grid.GetChildren().OfType<HBoxContainer>().SelectMany(metric => metric.GetChildren())

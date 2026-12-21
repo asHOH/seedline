@@ -112,8 +112,37 @@ public static partial class Probe
         return false;
     }
 
-    private static void CheckSeedClick(Control label, string expected)
+    private static float BrightnessAt(Vector2 point)
     {
+        using var image = PointerViewport.GetTexture().GetImage();
+        var sample = (Vector2I)(point * (image.GetSize() / PointerViewport.GetVisibleRect().Size));
+        var color = image.GetPixelv(sample);
+        return (color.R + color.G + color.B) / 3;
+    }
+
+    private static async Task CheckDisclosureHover(Button toggle, string shot)
+    {
+        var bounds = toggle.GetGlobalRect();
+        var corner = bounds.Position + new Vector2(10, 10);
+        var rest = BrightnessAt(corner);
+        Move(bounds.GetCenter());
+        await Screenshot(shot, .2);
+        Check(PointerViewport.GuiGetHoveredControl() == toggle && toggle.GetCursorShape() == Control.CursorShape.Arrow &&
+            toggle.GetGlobalRect() == bounds && toggle.GetThemeStylebox("hover") is StyleBoxFlat { BgColor.A: < 1 } &&
+            BrightnessAt(corner) - rest is > .04f and < .2f,
+            $"{toggle.Name} gets a subtle hover highlight without changing its bounds or the game pointer");
+    }
+
+    private static async Task CheckSeedClick(Control label, string expected, string shot)
+    {
+        float Underline() => BrightnessAt(label.GetGlobalRect().End - new Vector2(10, 3));
+        var bounds = label.GetRect();
+        Move(label.GetGlobalRect().GetCenter());
+        await Screenshot(shot, .2);
+        var hover = Underline();
+        Check(PointerViewport.GuiGetHoveredControl() == label && label.GetCursorShape() == Control.CursorShape.Arrow &&
+            label.GetRect() == bounds, $"hovering {shot} keeps its layout and the game pointer " +
+            $"({PointerViewport.GuiGetHoveredControl()?.Name}, {label.GetCursorShape()}, {bounds} to {label.GetRect()})");
         // Exercise real pointer routing without replacing the user's clipboard.
         var patch = new Harmony("Seedline.Checks.SeedCopy");
         var clipboard = AccessTools.Method(typeof(DisplayServer), nameof(DisplayServer.ClipboardSet));
@@ -125,6 +154,9 @@ public static partial class Probe
             Check(copiedSeeds.SequenceEqual([expected]), $"clicking {label.GetPath()} copies only {expected} once");
         }
         finally { patch.Unpatch(clipboard, HarmonyPatchType.Prefix, patch.Id); }
+        Move(new(20, 20));
+        await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        Check(hover - Underline() > .15f, $"{shot} underlines the seed only while hovered");
     }
 
     private static async Task DismissRoom(string name)
@@ -363,11 +395,11 @@ public static partial class Probe
                     {
                         history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
                         await Delay(.6);
-                        CheckSeedClick(label, Seed(files.Min()!));
+                        await CheckSeedClick(label, Seed(files.Min()!), "previous-seed-hover");
                         history.GetNode<NRunHistoryArrowButton>("RightArrow").ForceClick();
                         await Delay(.6);
                     }
-                    CheckSeedClick(label, Seed(files.Max()!));
+                    await CheckSeedClick(label, Seed(files.Max()!), "history-seed-hover");
                 }
                 var edge = new Vector2(viewport.End.X - 1, entryRect.GetCenter().Y);
                 Move(edge);
@@ -381,7 +413,7 @@ public static partial class Probe
             {
                 var seed = (string)JsonNode.Parse(before[files.Max()!])!["seed"]!;
                 var label = screen.FindChild("ComparisonMetadata", true, false)!.GetChildren().OfType<Label>().Single(l => l.Text == seed);
-                CheckSeedClick(label, seed);
+                await CheckSeedClick(label, seed, "comparison-seed-hover");
             }
             Move(new(20, 20));
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
@@ -531,7 +563,9 @@ public static partial class Probe
             }
             if (scenario == "act-map-legacy")
             {
-                await Hover((Control)screen.FindChild("ActTitle0", true, false), "act-map-legacy");
+                var title = (Control)screen.FindChild("ActTitle0", true, false);
+                await Hover(title, "act-map-legacy");
+                Check(title.GetCursorShape() == Control.CursorShape.Arrow, "the hover-only act map keeps the game pointer");
                 var preview = screen.GetNode<Control>("ActMapPreview");
                 Check(preview.IsVisibleInTree() && preview.Size.X == 2 * 308,
                     "legacy routes stay on separate sheets without a verified layout");
@@ -1355,8 +1389,9 @@ public static partial class Probe
                 var width = box.Size.X;
                 var rightSpace = node.GetViewportRect().End.X - node.GetGlobalRect().End.X;
                 Check(box.GlobalPosition.X >= node.GetGlobalRect().End.X - 1, "collapsed room opens to the right");
-                var toggle = box.FindChild("HpHistoryToggle", true, false) as Button;
-                var click = toggle!.GetGlobalRect().GetCenter();
+                var toggle = (Button)box.FindChild("HpHistoryToggle", true, false)!;
+                await CheckDisclosureHover(toggle, "wide-hp-hover");
+                var click = toggle.GetGlobalRect().GetCenter();
                 Click(click); await Delay(.5);
                 Check(GodotObject.IsInstanceValid(box), "the room stays open when expanding HP history");
                 Check(width < rightSpace && box.Size.X > rightSpace && box.GetGlobalRect().HasPoint(click),
@@ -2237,13 +2272,13 @@ public static partial class Probe
         Check(Descendants(room).OfType<NPotionHolder>().All(h => h.GetParent<NinePatchRect>().GetGlobalRect().Encloses(h.GetGlobalRect())),
             "native potion slots fit inside their scaled belt backgrounds");
         var toggle = Descendants(room).OfType<Button>().Single(c => c.Name == "HpHistoryToggle");
-        Check(toggle.GetThemeStylebox("hover") is StyleBoxEmpty && Descendants(room).Single(n => n.Name == "RoomVitals").IsAncestorOf(toggle),
-            "turn disclosure is in the vitals grid and has no opaque hover fill");
+        Check(Descendants(room).Single(n => n.Name == "RoomVitals").IsAncestorOf(toggle),
+            "turn disclosure is in the vitals grid");
         var hearts = Descendants(vitals).OfType<TextureProgressBar>().Where(t => t.AccessibilityName == "HP").ToArray();
         Check(hearts.Length == 2 && hearts.All(h => h.Modulate.A == 1) && toggle.Size.X >= 40 && toggle.GetGlobalRect().GetCenter().DistanceTo(
             (hearts[0].GetGlobalRect().GetCenter() + hearts[1].GetGlobalRect().GetCenter()) / 2) < 1,
             "the enlarged HP disclosure is centered between two fully opaque hearts");
-        Move(toggle.GetGlobalRect().GetCenter()); await Delay(.2);
+        await CheckDisclosureHover(toggle, "hp-history-hover");
         foreach (var pressed in new[] { true, false })
             PointerViewport.PushInput(new InputEventMouseButton { Position = toggle.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = pressed }, true);
         await Delay(.4);
@@ -2769,6 +2804,9 @@ public static partial class Probe
         Click(boss, MouseButton.Right);
         await Delay(.4);
         var pin = screen.GetNode("PinnedRooms/RoomPanel0");
+        Check(At("SharedMap_0_16").GetCursorShape() == Control.CursorShape.Help &&
+            Descendants(screen).OfType<ComparisonButton>().All(b => b.GetCursorShape() == Control.CursorShape.Arrow),
+            "route nodes use inspect while tabs, disabled filter, floor, pins and other actions keep the game pointer");
         var frame = At("RouteSelection").GetGlobalRect();
         var inventory = (ScrollContainer)At("ComparisonScroll");
         ScrollContainer Page(string id) => (ScrollContainer)At("DecisionScroll" + id);
@@ -2789,7 +2827,8 @@ public static partial class Probe
         var inventoryTop = inventory.GlobalPosition.Y;
         Hover("HpTrend");
         await Delay(.3);
-        Check(At("HpChart0").Visible, "HP appears before decisions");
+        Check(At("HpChart0").Visible && heart.GetCursorShape() == Control.CursorShape.Arrow,
+            "the hover-only HP chart appears before decisions and keeps the game pointer");
         await HoverTab(Tab("Cards"), "Cards");
         Check(!list.Visible && inventory.Visible && !At("HpChart0").Visible, "hover alone does not open the list");
         ToggleCards();

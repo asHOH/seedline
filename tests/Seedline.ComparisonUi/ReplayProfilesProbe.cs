@@ -137,6 +137,8 @@ public static partial class Probe
         panel = ReplayChooser();
         Check(Remember().IsTicked && !panel.GetNode<Button>("Profile1").Disabled && panel.GetNode<Button>("Profile2").Disabled &&
             !panel.YesButton.IsEnabled, "the change control reopens the chooser without selecting a fallback");
+        Check(Descendants(panel).OfType<ComparisonButton>().All(b => b.GetCursorShape() == Control.CursorShape.Arrow),
+            "available and unavailable replay profiles keep the game pointer");
         await Screenshot("replay-change");
         Click(Remember().GetGlobalRect().GetCenter());
         Check(!Remember().IsTicked, "an existing preference can be unchecked");

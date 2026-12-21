@@ -35,6 +35,7 @@ public static partial class Probe
         var list = panel.GetNode<RichTextLabel>("AdditionalContent");
         var modal = NModalContainer.Instance.OpenModal;
         Check(!list.Visible, "additional content starts collapsed");
+        await CheckDisclosureHover(toggle, "notice-hover");
         Click(toggle.GetGlobalRect().GetCenter());
         Move(new(20, 20));
         await Screenshot("notice-expanded");
