@@ -103,8 +103,11 @@ public class DecisionComparisonTests
         var address = new JsonArray("relic identity", "generic", "Common", position).ToJsonString();
         run["seedline_comparison"]!["offers"]!.AsArray().Add(new JsonObject
         {
-            ["at"] = new JsonArray(act, point, 0), ["kind"] = "grant", ["source"] = source,
-            ["state"] = "closed", ["address"] = address,
+            ["at"] = new JsonArray(act, point, 0),
+            ["kind"] = "grant",
+            ["source"] = source,
+            ["state"] = "closed",
+            ["address"] = address,
             ["items"] = new JsonArray(new JsonObject { ["type"] = "relic", ["entry"] = address, ["value"] = new JsonObject { ["id"] = id } }),
             ["actions"] = new JsonArray(new JsonObject { ["items"] = new JsonArray(0), ["order"] = 100 + position, ["result"] = "success" })
         });
