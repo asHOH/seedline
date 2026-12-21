@@ -161,7 +161,5 @@ public static partial class Probe
         Check(LiveMapComparison.ActivePartner?.HistoryId is { Profile: 12, StartTime: 1797361345 } &&
             Numbered(picker), "Continue restores the replay source in profile 12");
         await Screenshot("extended-live", 4);
-        Write("passed");
-        Tree.Quit();
     }
 }
