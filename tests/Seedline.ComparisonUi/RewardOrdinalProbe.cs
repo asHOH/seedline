@@ -289,6 +289,21 @@ public static partial class Probe
                         .Select(id => RunComparisonScreen.DecisionName("RELIC." + id))) &&
                 gains.Select(c => c.GlobalPosition.Y).Distinct().Count() == 1,
                 "Ranwid keeps both pairs of confirmed gains together after the options");
+            var toyBox = RunComparisonScreen.DecisionName("RELIC.TOY_BOX");
+            var box = lane.GetChildren().OfType<PanelContainer>().Single(r =>
+                Descendants(r).OfType<Label>().Any(l => l.Text == toyBox));
+            page.ScrollVertical += Mathf.RoundToInt(box.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
+            await Screenshot("toy-box");
+            var waxIcons = Descendants(box).OfType<TextureRect>().Where(c => c.Name == "DecisionRelicIcon").ToArray();
+            static Texture2D[] Wax(JsonObject run) => run["map_point_history"]![1]![0]!["player_stats"]![0]!["relic_choices"]!
+                .AsArray().Skip(1).Select(c => ModelDb.GetById<RelicModel>(ModelId.Deserialize((string)c!["choice"]!)).Icon).ToArray();
+            var left = Wax(pair[1]);
+            var right = Wax(pair[0]);
+            var shared = left.SequenceEqual(right);
+            Check(waxIcons.Select(i => i.Texture).SequenceEqual(shared ? left : left.Concat(right)) &&
+                waxIcons.Select(i => i.GlobalPosition.Y).Distinct().Count() == 1 &&
+                Descendants(box).OfType<TextureRect>().Single(c => c.Name == "DecisionMark").AccessibilityName ==
+                    Comparison(shared ? "Match" : "Choice"), "Toy Box shows one verdict for the recorded pickup order");
             return "permanent-ordinals";
         }
 

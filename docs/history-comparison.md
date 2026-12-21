@@ -89,6 +89,8 @@ On the right, inspect the recorded options and targets for each Ancient or event
 
 **Relic rewards** includes standalone gains from chests, elites and Dig. Purchases, trades and fixed rewards stay with their choices. A colored label identifies a source for one run, white for both. **Auto** marks a grant without a recorded source. **Unclaimed** identifies who left a relic behind.
 
+Toy Box shows its wax relics in pickup order on one row. They melt in that order, so taking the same relics in a different order counts as one different choice.
+
 **Other rewards** includes gold differences, separate card changes and stolen cards. For Thieving Hopper, compare what changed between theft and recovery. Returning two different cards unchanged counts as a match.
 
 ## Room details

@@ -43,6 +43,66 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void ToyBoxComparesOnePickupSequenceRatherThanFiveDraws()
+    {
+        var runs = Runs("ordinals");
+        Line Box(int first = 0) => Assert.Single(Compare(runs[first], runs[1 - first]),
+            r => r.Section == Section.Relics && (r.LeftFloor == 18 || r.RightFloor == 18));
+        var row = Box();
+        Assert.Equal(Difference.Match, row.Difference);
+        Assert.True(SharedActivity(row));
+        Assert.Equal("RELIC.TOY_BOX", row.LeftDetail.RelicSource);
+        const string order = "RELIC.AMETHYST_AUBERGINE · RELIC.ICE_CREAM · RELIC.VAJRA · RELIC.RED_MASK · RELIC.CENTENNIAL_PUZZLE";
+        Assert.Equal(order, row.Left);
+
+        var offers = ToyBoxOffers(runs[1]);
+        var ice = offers[0]["actions"]![0]!;
+        var mask = offers[1]["actions"]![0]!;
+        var earlier = (int)ice["order"]!;
+        ice["order"] = (int)mask["order"]!;
+        mask["order"] = earlier;
+        row = Box();
+        Assert.Equal(Difference.Choice, row.Difference);
+        Assert.False(SharedActivity(row));
+        Assert.Equal("RELIC.AMETHYST_AUBERGINE · RELIC.RED_MASK · RELIC.VAJRA · RELIC.ICE_CREAM · RELIC.CENTENNIAL_PUZZLE", row.Right);
+        var swapped = Box(1);
+        Assert.Equal((Difference.Choice, row.Right, order), (swapped.Difference, swapped.Left, swapped.Right));
+
+        offers[0]["items"]![0]!["value"]!["props"] = null;
+        Assert.Equal(Difference.Offer, Box().Difference);
+    }
+
+    private static JsonObject[] ToyBoxOffers(JsonObject run) => run["seedline_comparison"]!["offers"]!.AsArray()
+        .OfType<JsonObject>().Where(o => (string?)o["source"] == "RELIC.TOY_BOX").ToArray();
+
+    [Fact]
+    public void ToyBoxKeepsUnclaimedAndUnresolvedRelicsVisible()
+    {
+        var runs = Runs("ordinals");
+        var ice = ToyBoxOffers(runs[1])[0];
+        ice["actions"]!.AsArray().Clear();
+        runs[1]["map_point_history"]![1]![0]!["player_stats"]![0]!["relic_choices"]![2]!["was_picked"] = false;
+        Line Box() => Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Relics && r.RightFloor == 18);
+        var row = Box();
+        Assert.Equal(Difference.Choice, row.Difference);
+        Assert.Equal("RELIC.ICE_CREAM · Unclaimed", row.RightDetail.Parts![^1].Text);
+        ice["state"] = "unresolved";
+        Assert.Equal(Difference.Unknown, Box().Difference);
+    }
+
+    [Fact]
+    public void ToyBoxDoesNotSplitToPairWithOrdinaryDraws()
+    {
+        var runs = Runs("ordinals");
+        foreach (var offer in ToyBoxOffers(runs[1])) offer["source"] = "RelicReward.OnSelect";
+        var rows = Compare(runs[0], runs[1]).Where(r => r.Section == Section.Relics &&
+            (r.LeftFloor == 18 || r.RightFloor == 18)).ToArray();
+        Assert.All(rows, r => Assert.Equal(Difference.Extra, r.Difference));
+        Assert.Equal(5, Assert.Single(rows, r => r.LeftFloor == 18).LeftDetail.Parts!.Count(p => p.Item != null));
+        Assert.Equal(5, rows.Count(r => r.RightFloor == 18));
+    }
+
+    [Fact]
     public void RanwidDistinguishesWaxPaymentsOnlyWhenBothCopiesAreKnown()
     {
         var wax = Runs("ordinals")[1];

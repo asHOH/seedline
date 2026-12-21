@@ -125,6 +125,7 @@ internal sealed partial class DecisionComparison
             var option = ancientRelic ?? eventChoice?.Picks[0].Id;
             var effect = PromptCardChange(option);
             var relicGrants = new List<(int Room, string Source, Value Relic)>();
+            List<JsonObject>? toyBox = null;
             var potionGrants = new List<Value>();
             if (visit.HopperRoom >= 0 && Recovery(run, visit) is { } recovery) yield return recovery;
             foreach (var offer in visit.Offers)
@@ -132,6 +133,11 @@ internal sealed partial class DecisionComparison
                 var kind = (string?)offer["kind"];
                 if (kind is not ("reward" or "grant" or "transform") ||
                     offer["items"] is not JsonArray { Count: > 0 } items || RunComparisonOffer.IsReturnedCard(offer)) continue;
+                if (kind == "reward" && (string?)offer["source"] == "RELIC.TOY_BOX" && (string?)items[0]!["type"] == "relic")
+                {
+                    (toyBox ??= []).Add(offer);
+                    continue;
+                }
                 // Ancient pickup effects record the chosen relic as their source, not the room.
                 var tiedToChoice = eventChoice != null && ((string?)offer["source"] == choiceSource ||
                     kind == "grant" && (string?)items[0]!["type"] == "card" && GrantedByChoiceRelic(offer) ||
@@ -314,6 +320,7 @@ internal sealed partial class DecisionComparison
             }
             yield return new(Section.PotionRewards, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
                 Subject: "Gained");
+            if (toyBox != null) yield return ToyBox(visit, toyBox);
             foreach (var group in relicGrants.GroupBy(g => (g.Room, g.Source)))
                 yield return new(Section.Relics, $"grants/{source}/{group.Key.Room}/{group.Key.Source}", floor,
                     group.Select(g => g.Relic).ToArray(), ResultOnly: true, Room: group.Key.Room)
@@ -487,10 +494,27 @@ internal sealed partial class DecisionComparison
         return (string?)offer["kind"] == "grant" ? "Auto" : null;
     }
 
+    private string? ClaimStatus(RunComparisonOffer.ItemOutcome state) =>
+        state.Taken ? null : name(state.State == "skipped" ? "Unclaimed" : state.State);
+
+    // Wax relics melt in pickup order. Compare the whole sequence as one choice,
+    // independently of the order in which the rewards were offered.
+    private Observation ToyBox(Visit visit, List<JsonObject> offers)
+    {
+        var claims = offers.Select(o => (Relic: Item(o["items"]![0]!["value"]!), Outcome: RunComparisonOffer.ForItem(o, 0)))
+            .OrderBy(c => c.Outcome.AcquisitionOrder ?? int.MaxValue).ToArray();
+        var menu = claims.Select(c => ClaimStatus(c.Outcome) is { } status
+            ? c.Relic with { Suffix = $" · {status}" } : c.Relic).ToArray();
+        var sequence = string.Join("/", claims.Where(c => c.Outcome.Taken).Select(c => c.Relic.Key));
+        return new(Section.Relics, $"toy box/{visit.Source}", visit.Floor, [new(sequence, Join(menu))], menu,
+            Unknown: claims.Any(c => c.Outcome.State is "failed" or "unresolved"), Room: (int)offers[0]["at"]![2]!)
+        { RelicSource = name("RELIC.TOY_BOX") };
+    }
+
     private Observation Claim(Visit visit, JsonObject offer, string key, Value value)
     {
         var state = RunComparisonOffer.ForItem(offer, 0);
-        var status = state.Taken ? null : name(state.State == "skipped" ? "Unclaimed" : state.State);
+        var status = ClaimStatus(state);
         var suffix = status == null ? null : $" · {status}";
         var choice = new Value(state.Taken ? "take" : "pass", value.Text, Faces: value.Faces, Suffix: suffix);
         var gold = (string?)offer["items"]![0]!["type"] == "gold";
