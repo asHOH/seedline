@@ -29,7 +29,9 @@ internal sealed partial class RunComparisonScreen
         preview = null;
     }
 
-    private float InspectionHeight => root.GetViewportRect().Size.Y - scroll.GlobalPosition.Y - 56;
+    private float InspectionTop => (activePage?.Scroll ?? scroll).GlobalPosition.Y;
+    // Pins opened in Inventory keep their height when a decision tab adds a line of history notices.
+    private float InspectionHeight => root.GetViewportRect().Size.Y - InspectionTop - 56 - (comparisonBar.Visible ? 32 : 0);
 
     private void PreviewBesidePin(Visit[] visits)
     {
@@ -77,7 +79,12 @@ internal sealed partial class RunComparisonScreen
         {
             if (pinnedBox == null)
             {
-                pinnedBox = new RoomDetailsBox { Name = "PinnedRooms", MouseFilter = Control.MouseFilterEnum.Pass };
+                pinnedBox = new RoomDetailsBox
+                {
+                    Name = "PinnedRooms",
+                    MouseFilter = Control.MouseFilterEnum.Pass,
+                    DragEnded = PlacePins
+                };
                 root.AddChild(pinnedBox);
                 root.MoveChild(pinnedBox, menuBackdrop.GetIndex());
                 pinnedBox.Resized += PlacePins;
@@ -97,13 +104,13 @@ internal sealed partial class RunComparisonScreen
         var first = pins[0] ?? preview;
         var x = right.Selected == SingleRun && preview == null ? center - pinnedBox.Size.X / 2 :
             first != null ? center - first.Panel.Size.X - 6 : center + 6;
-        pinnedBox.PlacePinned(new(x, scroll.GlobalPosition.Y + 4));
+        pinnedBox.PlacePinned(new(x, InspectionTop + 4), comparisonBar.Visible ? comparisonBar.GetGlobalRect() : null);
     }
 
     private Control AddInspectionPanel(RoomDetailsBox box, Visit visit, float maxHeight, bool pinned)
     {
-        // Both panels in the pinned box sit over inventory text and need the same opaque backdrop.
-        var persistent = pinnedBox != null;
+        // Pins and decision previews can overlap the selectors or comparison text.
+        var persistent = pinnedBox != null || activePage != null;
         var accent = visit.Side == 0 ? new Color(persistent ? "fad890" : "f1cd88") : Blue;
         var button = Button("", $"PinRoom{visit.Side}");
         button.AccessibilityName = Comparison(pinned ? "Unpin room" : "Pin room");

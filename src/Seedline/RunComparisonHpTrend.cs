@@ -99,11 +99,11 @@ internal sealed partial class RunComparisonScreen
             FocusMode = Control.FocusModeEnum.None,
             Size = new(44, 44)
         };
-        static Texture2D Heart(string fill, string outline) => SvgIcon(
-            $"<path fill='#{fill}' stroke-width='3' d='M16 28C13 25 2 19 2 11C2 3 12 2 16 8C20 2 30 3 30 11C30 19 19 25 16 28Z'/>" +
-            "<path stroke='#ffaaa1' stroke-width='2' d='M7 12Q7 8 11 9'/>", new Color(outline), 44);
-        hpTrend.TextureNormal = Heart("cf3947", "dfbb72");
-        hpTrend.TextureHover = Heart("ff5258", "fff0bb");
+        static Texture2D Heart(string fill) => SvgIcon(
+            $"<path fill='#{fill}' stroke-width='2' d='M16 28C13 25 2 19 2 11C2 3 12 2 16 8C20 2 30 3 30 11C30 19 19 25 16 28Z'/>" +
+            "<path stroke='#ffaaa1' stroke-width='2' d='M7 12Q7 8 11 9'/>", Neutral, 44);
+        hpTrend.TextureNormal = Heart("cf3947");
+        hpTrend.TextureHover = Heart("ff5258");
         hpTrend.TextureClickMask = new();
         hpTrend.TextureClickMask.CreateFromImageAlpha(hpTrend.TextureNormal.GetImage());
         canvas.AddChild(hpTrend);
@@ -112,8 +112,8 @@ internal sealed partial class RunComparisonScreen
         {
             if (showingHp == show) return;
             if (show) ClearRoomDetails();
-            selectionFrame.Modulate = show ? Colors.Transparent : Colors.White;
             showingHp = show;
+            UpdateSelectionVisibility();
             foreach (var preview in hpPreviews) preview(show);
         }
         hpTrend.MouseEntered += () => Show(true);

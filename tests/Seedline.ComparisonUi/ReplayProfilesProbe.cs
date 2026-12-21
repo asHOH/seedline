@@ -276,7 +276,5 @@ public static partial class Probe
         Check(new ReplayProfiles().Default == null, "confirming without Remember clears the originating profile's default");
         replay = await History();
         Check(!replay.GetNode<Control>("ReplayProfile").Visible, "the banner no longer shows a remembered profile");
-        Write("passed");
-        Tree.Quit();
     }
 }

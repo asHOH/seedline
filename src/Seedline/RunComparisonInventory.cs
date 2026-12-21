@@ -19,6 +19,25 @@ internal sealed class RunComparisonInventory(JsonObject history, string? fileNam
     internal sealed record CardHistory(int? AcquisitionFloor, int[] UpgradeFloors);
     internal sealed record Copy(JsonNode Value, int? Lost = null, int? FinalIndex = null);
 
+    // Native upgrade and downgrade lists record IDs, not the resulting card.
+    // Only Dingy Dagger can carry an earlier upgrade into the next one.
+    internal static int ChangedLevel(string id, bool upgrade, CheckpointInventory? entry, int downgrades)
+    {
+        if (id == "CARD.DINGY_DAGGER" && entry != null)
+        {
+            var levels = entry.Deck.Where(c => (string?)c["id"] == id)
+                .Select(c => (int?)c["current_upgrade_level"] ?? 0).Where(n => upgrade || n > 0).ToArray();
+            if (levels.Distinct().ToArray() is [var level])
+            {
+                if (!upgrade) return level - 1;
+                // Reflections downgrades before choosing its upgrade targets.
+                if (downgrades == 0) return level + 1;
+                if (downgrades == levels.Length) return level;
+            }
+        }
+        return upgrade ? 1 : 0;
+    }
+
     internal sealed record Side(Copy[] Relics, Copy[] Cards, CardHistory[] Traces, bool Recorded)
     {
         internal int? RelicCount => Recorded ? Relics.Count(copy => copy.Lost == null) : null;

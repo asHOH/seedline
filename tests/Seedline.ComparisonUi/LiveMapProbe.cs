@@ -59,7 +59,6 @@ public static partial class Probe
         Check(scrolls.SetEquals([typeof(Overgrowth), typeof(Underdocks), typeof(Hive), typeof(Glory)]),
             "previous route shown on Overgrowth, Underdocks, Hive and Glory");
         if (manual) File.WriteAllText(Path.Combine(root, "inspection.ready"), "Act 3 previous route on the Glory scroll.");
-        else { Write("passed"); Tree.Quit(); }
     }
 
     private static async Task<(RunPicker Picker, NTickbox Ahead)> OpenRouteSettings()
@@ -184,8 +183,6 @@ public static partial class Probe
             Mathf.IsEqualApprox(picker.GetGlobalRect().End.X, legend.End.X - 32) &&
             map.GetGlobalRect().Encloses(picker.GetGlobalRect()),
             "year-bearing date and Dread victory fit on two lines below the 4:3 map legend");
-        Write("passed");
-        Tree.Quit();
     }
 
     private static bool ShowsLabel(Control control, string text) =>
@@ -267,8 +264,6 @@ public static partial class Probe
         Check(replay?.History.IsCustomGame == true && RunComparisonData.Problems(replay.Setup, original.Setup).Length == 0,
             "the saved custom replay compares with its non-custom source in run history");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "replay leaves source histories unchanged");
-        Write("passed");
-        Tree.Quit();
     }
 
     private static async Task CheckHiddenEntry(bool unseeded)
@@ -290,8 +285,6 @@ public static partial class Probe
                 "unseeded bypass or bounded cached lookup, map opening " + (i + 1));
             map.Close(false);
         }
-        Write("passed");
-        Tree.Quit();
     }
 
     private static void InstallLiveMapPrefix(RunState run, RunComparisonScreen.SavedRun source, int floors = 9)
@@ -372,8 +365,6 @@ public static partial class Probe
                 "removal centers under card five");
         }
         await Screenshot("live-shared-shop");
-        Write("passed");
-        Tree.Quit();
     }
 
     private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual, string scenario)
@@ -453,7 +444,6 @@ public static partial class Probe
             Check(overlay.Marks.Any(m => m.Target is NBossMapPoint && m.Radius > 100) &&
                 overlay.Marks.Any(m => m.Target is NAncientMapPoint && m.Radius > 85), "boss and Ancient have distinct enlarged discs");
             if (manual) File.WriteAllText(Path.Combine(root, "inspection.ready"), "Live map at the Act 1 boss.");
-            else { Write("passed"); Tree.Quit(); }
             return;
         }
         map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle() - 80));
@@ -574,7 +564,5 @@ public static partial class Probe
         await Delay(.2);
         Check(!routeRebuilt, "a deferred resize does not rebuild the route during comparison teardown");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "inspection leaves histories unchanged");
-        Write("passed");
-        Tree.Quit();
     }
 }

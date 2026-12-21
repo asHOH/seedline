@@ -90,6 +90,7 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color BlueRoomFill = new("233c4d");
 
     internal const float RoomHeightFraction = .70f;
+    private const int RoomFrameTop = 16, RoomFrameBottom = 12;
 
     // Keep only the vanilla map-history artwork, not its scripted content or input handling.
     private static readonly Lazy<PackedScene> RoomFrameScene = new(() =>
@@ -117,8 +118,8 @@ internal sealed partial class RunComparisonScreen
         {
             ContentMarginLeft = 20,
             ContentMarginRight = 16,
-            ContentMarginTop = 16,
-            ContentMarginBottom = 12
+            ContentMarginTop = RoomFrameTop,
+            ContentMarginBottom = RoomFrameBottom
         });
         var frame = RoomFrameScene.Value.Instantiate<CanvasGroup>();
         panel.AddChild(frame);
@@ -818,12 +819,13 @@ internal sealed partial class RunComparisonScreen
             frame.SetMeta(RoomDetailsBox.InventoryRelic, id.ToString());
             Removed(frame);
         }
-        void CardAction(CardModel card, string text, Color color, string detail) =>
-            actions.AddChild(WithRoomTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail)));
-        foreach (var card in stats.UpgradedCards.Select(cards.Model))
-            CardAction(card, "↑ " + card.Title, Gain, Comparison("Upgraded"));
-        foreach (var card in stats.DowngradedCards.Select(cards.Model))
-            CardAction(card, "↓ " + card.Title, Loss, Comparison("Downgraded"));
+        void CardAction(CardModel card, Control title, string detail) =>
+            actions.AddChild(WithRoomTip(title, () => new HoverTip(card.TitleLocString, detail)));
+        foreach (var card in stats.UpgradedCards.Select(id =>
+            cards.Changed(id, upgrade: true, downgrades: stats.DowngradedCards.Count(other => other == id))))
+            CardAction(card, Text("↑ " + card.Title, 20, Gain), Comparison("Upgraded"));
+        foreach (var card in stats.DowngradedCards.Select(id => cards.Changed(id, upgrade: false)))
+            CardAction(card, Text("↓ " + card.Title, 20, Loss), Comparison("Downgraded"));
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
                 actions.AddChild(RemovedCard(cards.Read(card), player));
@@ -852,7 +854,9 @@ internal sealed partial class RunComparisonScreen
         {
             var card = cards.Read(change.Card);
             var enchantment = SaveUtil.EnchantmentOrDeprecated(change.Enchantment).Title.GetFormattedText();
-            CardAction(card, $"{card.Title} · {enchantment}", Blue, Comparison("Enchanted with {0}", enchantment));
+            var changeRow = Row(5);
+            AppendItemText(changeRow, $"{card.Title} · {enchantment}", 20, Blue);
+            CardAction(card, changeRow, Comparison("Enchanted with {0}", enchantment));
         }
         foreach (var quest in stats.CompletedQuests.Select(SaveUtil.CardOrDeprecated))
             AddAction(OutcomeMark(true, 20, Gain), WithRoomTip(Text(quest.Title, 20, Gain),
@@ -1066,6 +1070,11 @@ internal sealed partial class RunComparisonScreen
     private static Control MiniCard(CardModel model, Player player)
     {
         model.Owner = player;
+        return MiniCard(model, ImageTint);
+    }
+
+    private static Control MiniCard(CardModel model, Color tint)
+    {
         var face = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
         face.Model = model;
         foreach (var path in new[] { "%TitleLabel", "%EnergyLabel", "%StarLabel" })
@@ -1091,7 +1100,7 @@ internal sealed partial class RunComparisonScreen
         var holder = new Control { CustomMinimumSize = size, MouseFilter = Control.MouseFilterEnum.Ignore };
         face.Scale = Vector2.One * scale;
         face.Position = size / 2;
-        face.Modulate = ImageTint;
+        face.Modulate = tint;
         face.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Disabled;
         face.Ready += () => face.UpdateVisuals(PileType.None, CardPreviewMode.Normal);
         holder.AddChild(face);
@@ -1118,7 +1127,7 @@ internal sealed partial class RunComparisonScreen
             if (type == "card")
             {
                 card = new(item, model, outcome.State, new(title, outcome.Taken));
-                if (shop == null) return RewardFrame(model, player, outcome.State, $"{title} · {Comparison(outcome.State)}");
+                if (shop == null) return RewardFrame(model, player, outcome.State, $"{title} · {Comparison(outcome.Caption)}");
                 visual = MiniCard(model, player);
             }
             else visual = RemovedCard(model, player);
@@ -1139,10 +1148,10 @@ internal sealed partial class RunComparisonScreen
         else
         {
             title = type switch { "option" => EventOptionTitle((string)value!["option_id"]!), "gold" => value!.ToString(), _ => Comparison("Removal") };
-            visual = type == "removal" ? RoomIcon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), title, CardFaceWidth) : Text(title, 18, Muted);
+            visual = type == "removal" ? RemovalIcon(CardFaceWidth) : Text(title, 18, Muted);
         }
         var reward = shop == null && (type is "relic" or "potion" || type == "option" && value?["relic"] != null);
-        var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
+        var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.Caption)}",
             reward: reward);
         if (type == "gold") BindGoldTip(marked, [offer]);
         if (relicId != null && outcome.Taken) marked.SetMeta(RoomDetailsBox.InventoryRelic, relicId.ToString());
@@ -1150,7 +1159,7 @@ internal sealed partial class RunComparisonScreen
         if (type == "potion" && visit != null) shop!.Potions.Add(new(title, outcome.Taken));
         else if (reward || type is "relic" or "potion")
             BindItemTip(marked, item, title, outcome.Taken, shop == null ? (string?)offer["address"] : null, potionDetail, visit);
-        if (card is { } restock && offer["parent"]?["item"] != null)
+        if (card is { } restock && RunComparisonOffer.IsRestock(offer))
             WithRoomTip(marked, () => RestockTip(restock), restock.Name.Acquired);
         if (shop == null || item["initial_price"] == null) return marked;
         var column = Column(0);
@@ -1240,18 +1249,14 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
+    private static TextureRect RemovalIcon(int width) =>
+        RoomIcon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), Comparison("Removal"), width);
+
     private static void Shop(VBoxContainer body, JsonObject[] offers, Player player)
     {
         var stock = offers.Where(RunComparisonOffer.IsStock).ToArray();
-        // Each shelf band shares its width with the cards directly above it.
-        const int gap = 3;
-        var shelves = new GridContainer { Name = "ShopShelves", Columns = 3 };
-        shelves.AddThemeConstantOverride("h_separation", gap);
-        shelves.AddThemeConstantOverride("v_separation", 5);
-        var firstPair = Row(gap); var secondPair = Row(gap); var fifth = Row(gap);
-        var accessories = Column(2);
-        var colorless = Row(gap); var relics = Row(2); var potions = Row(2);
-        var removal = Column(0); var courier = Row(3);
+        var shelves = new ShopShelves();
+        var courier = Row(3);
         var characterCards = new List<OfferCard>();
         var colorlessCards = new List<OfferCard>();
         var initial = stock.FirstOrDefault(o => (string?)o["kind"] == "shop" && o["parent"] == null);
@@ -1263,39 +1268,18 @@ internal sealed partial class RunComparisonScreen
             for (var i = 0; i < items.Count; i++)
             {
                 var item = items[i]!;
-                var row = offer["parent"]?["item"] != null ? (Container)courier : (string?)item["type"] switch
-                {
-                    "card" => (int?)item["slot"] switch { < 2 => firstPair, < 4 => secondPair, 4 => fifth, _ => colorless },
-                    "relic" => relics,
-                    "potion" => potions,
-                    _ => removal
-                };
                 var cell = OfferItem(offer, i, player, out var card, tips);
-                if (card != null && row != courier)
-                    (row == colorless ? colorlessCards : characterCards).Add(card);
-                if (row == relics || row == potions)
-                {
-                    var center = new CenterContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-                    row.AddChild(center);
-                    center.AddChild(cell);
-                }
-                else row.AddChild(cell);
+                if (RunComparisonOffer.IsRestock(offer)) { courier.AddChild(cell); continue; }
+                var row = shelves.Add((string)item["type"]!, (int?)item["slot"], cell);
+                if (card != null) (row == shelves.Colorless ? colorlessCards : characterCards).Add(card);
             }
         }
-        shelves.AddChild(firstPair);
-        shelves.AddChild(secondPair);
-        shelves.AddChild(fifth);
-        shelves.AddChild(colorless);
-        accessories.AddChild(relics);
-        accessories.AddChild(potions);
-        shelves.AddChild(accessories);
-        shelves.AddChild(removal);
-        BindShopRow(shelves, characterCards, firstPair, secondPair, fifth);
-        BindShopRow(shelves, colorlessCards, colorless);
+        BindShopRow(shelves.Grid, characterCards, shelves.FirstPair, shelves.SecondPair, shelves.Fifth);
+        BindShopRow(shelves.Grid, colorlessCards, shelves.Colorless);
         if (tips.Visit is long number && tips.Potions.Count > 0)
-            WithRoomTip(potions, () => (new HoverTip(TipTitle(tips.Potions.Select(n => n.Title)),
+            WithRoomTip(shelves.Potions, () => (new HoverTip(TipTitle(tips.Potions.Select(n => n.Title)),
                 Comparison("Shop {0} · Potions", Number(number))), tips.Potions.ToArray()));
-        body.AddChild(shelves);
+        body.AddChild(shelves.Grid);
         if (courier.GetChildCount() == 0) { courier.Free(); return; }
         var strip = new ScrollContainer
         {

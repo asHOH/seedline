@@ -1,3 +1,29 @@
+function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$FixtureDir,
+                             [switch]$WithStandard, [switch]$KeepOpen, [switch]$InspectionOnly) {
+    if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
+    if ($WithStandard -and $InspectionOnly) { throw '-WithStandard runs checks and cannot be combined with -InspectionOnly.' }
+    if ($InspectionOnly -and ($Scenario.Count -ne 1 -or $Language.Count -ne 1)) { throw '-InspectionOnly opens one scenario in one language.' }
+    if ($Scenario -match '[,\s]') { throw 'Pass separate scenario names to PowerShell, for example -Scenario decisions,decisions-shop without enclosing quotes.' }
+    if (!$InspectionOnly -and 'standard' -in $Scenario -and ($Language -ne 'eng')) {
+        throw 'The standard rendered checks expect English. Use -Scenario localized for Chinese checks.'
+    }
+    if ($WithStandard -and 'standard' -notin $Scenario) {
+        @{ Scenario = 'standard'; Language = 'eng' }
+    } elseif ($WithStandard -and $Scenario[0] -ne 'standard') {
+        throw 'Put standard first or let -WithStandard add it.'
+    }
+    $remaining = $Scenario.Count * $Language.Count
+    foreach ($name in $Scenario) {
+        foreach ($locale in $Language) {
+            $remaining--
+            @{
+                Scenario = $name; Language = $locale; FixtureDir = $FixtureDir
+                InspectionOnly = $InspectionOnly; KeepOpen = $KeepOpen -and $remaining -eq 0
+            }
+        }
+    }
+}
+
 # Paths are relative to tests/comparison-fixtures. The launcher only edits private copies.
 function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$GameBuild) {
     $root = Join-Path $PSScriptRoot '../tests/comparison-fixtures'
@@ -5,7 +31,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
     $requiredNames = @()
     $policy, $sources = switch ($Scenario) {
         # These probes compare a recording to a live run or require Play again.
-        'inspection' { 'Host', "$replays/branch", 'candy-gem/histories'; break }
+        'inspection' { 'Host', "$replays/routes", 'candy-gem/histories'; break }
         { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile' } { 'Host', $replays; break }
         # These probes open specific recordings by filename, including with -FixtureDir.
         { $_ -like 'run-end-*' -or $_ -eq 'extended-profiles' } {
@@ -34,12 +60,15 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         { $_ -in 'permanent-ordinals','potion-discard' } { 'Current', 'ordinals/histories'; break }
         'transform-ordinals' { 'Current', 'leaf-draw/histories'; break }
         'dish-ordinals' { 'Current', 'conveyor/histories'; break }
+        { $_ -in 'decisions','decisions-wing','decisions-shop' } { 'Current', "$replays/routes"; break }
+        'decisions-branch' { 'Current', "$replays/branch"; break }
         { $_ -in 'hp-trend','double-boss','defeat-floor','room-spacing','history-picker-modes' } { 'Legacy', 'a9-a10/histories'; break }
         { $_ -in 'boots-compass','back-layout' } { 'Legacy', 'boots-compass/histories', 'boots-compass/alternate/1796563355.run'; break }
         'compass-ordinals' { 'Legacy', 'boots-compass/histories'; break }
-        { $_ -in 'boots-branch','wide-hp' } { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'boots-branch/1796588684.run'; break }
+        'boots-branch' { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'boots-branch/1796588684.run'; break }
+        'wide-hp' { 'Legacy', 'millisecond-replay/histories/1796580527.run', 'millisecond-replay/histories/1796580546.run'; break }
         { $_ -in 'observations','build-warning' } { 'Legacy', 'observations/1796546499.run', 'histories/1796503236.run'; break }
-        { $_ -in 'natural-drift','localized','reward-inspection' } { 'Legacy', 'natural-drift/histories'; break }
+        { $_ -in 'natural-drift','localized','reward-inspection','decisions-long','decisions-bridge' } { 'Legacy', 'natural-drift/histories'; break }
         { $_ -in 'timing-entry','entry-inventory' } { 'Legacy', 'entry-inventory/histories'; break }
         'millisecond-replay' { 'Legacy', 'millisecond-replay/histories'; break }
         { $_ -in 'counter-pair','solo-switch' } { 'Legacy', 'counter-pair/histories'; break }

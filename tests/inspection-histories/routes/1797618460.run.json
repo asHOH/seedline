@@ -1,0 +1,32 @@
+{
+  "sha256": "e9990c52a0a14c9546f1e34a3e061ccbb7de2babbf443800b1dde1513c471133",
+  "purpose": "partner",
+  "reference": {
+    "file": "1797513936.run",
+    "sha256": "9A373050587B601E152F5FC8FEB15456CD23B949104C84C61B9582E99D7391E5"
+  },
+  "seedlineSha256": "7F6BB5F7C0CE139907398D3028551DCD63ACD4ACF32FFD0528E80E1B35075BEF",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "selection": "A10 right branches across all three acts, including the far right campfire in Act 2.",
+  "applied": 796,
+  "choices": [
+    {
+      "suggested": "2/map/5,1",
+      "selected": "2/map/5,1"
+    },
+    {
+      "suggested": "19/map/6,1",
+      "selected": "19/map/6,1"
+    },
+    {
+      "suggested": "24/map/5,6",
+      "selected": "24/map/6,6"
+    },
+    {
+      "suggested": "35/map/4,1",
+      "selected": "35/map/4,1"
+    }
+  ]
+}

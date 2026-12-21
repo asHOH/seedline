@@ -18,6 +18,7 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens;
+using MegaCrit.Sts2.Core.Nodes.Screens.InspectScreens;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -122,12 +123,14 @@ internal sealed partial class RunComparisonScreen
         internal CheckpointInventory? Entry(int? floor)
         {
             if (floor == null) return null;
-            entries ??= CheckpointInventories.ReadHistory(Json["seedline_comparison"] as JsonObject)
-                .Where(row => row.Kind == "entry").GroupBy(row => row.Floor).ToDictionary(g => g.Key, g => g.Last());
+            entries ??= CheckpointInventories.Entries(Json["seedline_comparison"] as JsonObject);
             return entries.GetValueOrDefault(floor.Value);
         }
     }
-    private sealed record MapNode(int Side, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> MatchKeys);
+    private sealed record MapNode(Visit Visit, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> MatchKeys)
+    {
+        internal int Side => Visit.Side;
+    }
     private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null, int[]? UpgradeFloors = null);
     private static readonly Color Gold = new("dfbb72");
     private static readonly Color Blue = new("82cbd8");
@@ -141,9 +144,10 @@ internal sealed partial class RunComparisonScreen
     private readonly Catalog catalog;
     private List<SavedRun> runs => catalog.Runs;
     private const int SingleRun = -1;
+    private const int PageSideMargin = 40;
     private static string SingleRunLabel => Comparison("Single run");
     private readonly Label screenTitle = Text(Comparison("Run comparison"), 32, Gold);
-    private readonly Godot.Button swap = Button("", "SwapRuns", Neutral);
+    private readonly Godot.Button swap = Button("", "SwapRuns");
     private readonly Godot.Button export = Button(NoticeText.Get("ExportDiagnostics"), "ExportComparison");
     private readonly List<MapNode> maps = [];
     private readonly List<ItemNode> items = [];
@@ -156,9 +160,11 @@ internal sealed partial class RunComparisonScreen
     {
         Name = "ComparisonScroll",
         SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+        VerticalScrollMode = ScrollContainer.ScrollMode.Reserve
     };
     private readonly VBoxContainer routes = Column(8);
+    private readonly NBackButton close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
     private readonly HBoxContainer shared = Row(16);
     private readonly RunPicker left = new() { Name = "LeftRun", KeepRows = true };
     private readonly RunPicker right = new() { Name = "RightRun" };
@@ -193,6 +199,7 @@ internal sealed partial class RunComparisonScreen
     {
         long started = Stopwatch.GetTimestamp();
         parent.AddChild(root);
+        root.AddToGroup(ComparisonScreens);
         root.AddChild(hoverDelay);
         hoverDelay.Timeout += () => { var show = pendingRoom; pendingRoom = null; show?.Invoke(); };
         root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -212,7 +219,7 @@ internal sealed partial class RunComparisonScreen
                 other.EmitSignal(Godot.Button.SignalName.Pressed);
         };
         margin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        foreach (var edge in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + edge, edge is "top" or "bottom" ? 18 : 40);
+        foreach (var edge in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + edge, edge is "top" or "bottom" ? 18 : PageSideMargin);
         var page = Column(8);
         margin.AddChild(page);
         var heading = Row(20);
@@ -255,21 +262,27 @@ internal sealed partial class RunComparisonScreen
         root.AddChild(selectionFrame);
         page.AddChild(routeCenter);
         routeCenter.AddChild(routes);
+        AddDecisionPages(page);
         page.AddChild(scroll);
         scroll.GetVScrollBar().ValueChanged += _ => autoPair = false;
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
-        var close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
         close.Name = "CloseComparison";
         close.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft, Control.LayoutPresetMode.KeepSize);
-        routeCenter.CustomMinimumSize = new(0, close.Size.Y);
         root.AddChild(close);
         close.Released += _ => Close();
         close.Enable();
-        // Native Back targets the bottom of its window. Keep it at Act 2 height instead.
+        // Keep Back stationary at Act 2 height. Short routes must still clear it before the tabs.
         close.Get("_moveTween").As<Tween>().Kill();
         var window = root.GetWindow();
-        void PlaceBack() => close.Position = new(-40, window.GetVisibleRect().Size.Y * .24f - close.Size.Y / 2);
+        void ReserveBackSpace() => routeCenter.CustomMinimumSize = new(0,
+            Math.Max(close.Size.Y, close.GetGlobalRect().End.Y - routeCenter.GlobalPosition.Y));
+        void PlaceBack()
+        {
+            close.Position = new(-40, window.GetVisibleRect().Size.Y * .24f - close.Size.Y / 2);
+            ReserveBackSpace();
+        }
+        routeCenter.ItemRectChanged += ReserveBackSpace;
         window.SizeChanged += PlaceBack;
         PlaceBack();
         root.TreeExiting += () =>
@@ -439,6 +452,7 @@ internal sealed partial class RunComparisonScreen
 
     private void RefreshView()
     {
+        ResetDecisions();
         work.Routes = work.Inventory = null;
         selectedRoom = null;
         pair = null;
@@ -464,8 +478,6 @@ internal sealed partial class RunComparisonScreen
         litItems.Clear();
         var a = runs[left.Selected];
         var b = runs.ElementAtOrDefault(right.Selected);
-        scroll.VerticalScrollMode = b == null
-            ? ScrollContainer.ScrollMode.Reserve : ScrollContainer.ScrollMode.Auto;
         swap.Visible = b != null;
         export.Visible = b != null;
         screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
@@ -476,6 +488,7 @@ internal sealed partial class RunComparisonScreen
         var setup = a.Setup;
         var partner = b?.Setup;
         var problems = partner == null ? [] : RunComparisonData.Problems(setup, partner);
+        if (b == null || problems.Length > 0) ShowPage(null);
         if (problems.Length > 0)
         {
             shared.AddChild(Text(Comparison("These runs cannot be compared"), 22, Muted));
@@ -510,11 +523,13 @@ internal sealed partial class RunComparisonScreen
             .Select(act => RunComparisonData.RouteColumns(leftJson, rightJson, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
         if (b != null) pair = new(a.ComparisonSide(), b.ComparisonSide());
+        if (b != null && routeColumns.FirstOrDefault() is { Length: > 0 })
+            ConfigureDecisions(a, b, pair!, routeColumns);
+        else ShowPage(null);
         var rewardMatches = pair?.Rewards;
         var matches = new[] { RunComparisonData.HoverMatches(a.Json, rewardMatches, a.Records),
             b == null ? null : RunComparisonData.HoverMatches(b.Json, rewardMatches, b.Records) };
         yield return null;
-        routes.CustomMinimumSize = new(Math.Min(root.GetViewportRect().Size.X - 80, 182 + 54 + 68 * Math.Max(0, slots - 1)), 0);
         var peakHp = Math.Max(1, Math.Max(PeakHp(a.Room), b == null ? 0 : PeakHp(b.Room)));
         for (var act = 0; act < routeColumns.Length; act++)
         {
@@ -742,7 +757,27 @@ internal sealed partial class RunComparisonScreen
         canvas.SetMeta("single_row", singleRow);
         var edges = new Node2D();
         canvas.AddChild(edges);
-        var hpTrend = act == 0 && columns.Length != 0 ? ConfigureHpTrend(canvas) : null;
+        if (act == 0)
+        {
+            var heart = columns.Length > 0 ? ConfigureHpTrend(canvas) : null;
+            var preferredWidth = 182 + 54 + 68 * Math.Max(0, slots - 1);
+            void FitRoutes()
+            {
+                // Keep all acts centered and clear of both Back and the HP preview.
+                var inset = Math.Max(close.GetRect().End.X, PageSideMargin + (heart?.Size.X ?? 0)) + 12;
+                var width = Math.Min(preferredWidth, root.Size.X - 2 * inset);
+                routes.CustomMinimumSize = new(width, 0);
+                if (heart != null)
+                {
+                    var gutter = (root.Size.X - width) / 2 - PageSideMargin;
+                    heart.Position = new(canvas.Size.X + gutter - heart.Size.X, (layout.Height - heart.Size.Y) / 2);
+                }
+            }
+            root.Resized += FitRoutes;
+            canvas.Resized += FitRoutes;
+            canvas.TreeExiting += () => root.Resized -= FitRoutes;
+            FitRoutes();
+        }
         var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node, bool WideHover)>();
         void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
         {
@@ -766,8 +801,9 @@ internal sealed partial class RunComparisonScreen
                 outline.Position = center - outline.PivotOffset;
                 outline.Scale *= 1.19f;
             }
-            foreach (var entry in entries)
-                maps.Add(new(entry.Side, Floor(entry.Run, entry.Index), node, matches[entry.Side]![(act, entry.Index)]));
+            var visits = entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray();
+            foreach (var visit in visits)
+                maps.Add(new(visit, Floor(visit.Run, visit.Point), node, matches[visit.Side]![(act, visit.Point)]));
             var hover = new Control
             {
                 Name = entries.Length == 2 ? $"SharedMap_{act}_{slot}" : $"MapHover{side}_{act}_{index}",
@@ -776,7 +812,6 @@ internal sealed partial class RunComparisonScreen
                 MouseDefaultCursorShape = Control.CursorShape.Help
             };
             canvas.AddChild(hover);
-            var visits = entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray();
             void SelectEntry()
             {
                 autoPair = false;
@@ -787,7 +822,8 @@ internal sealed partial class RunComparisonScreen
                 }
                 var col = columns[slot];
                 var room = new SelectedRoom(act, slot, col.A is int x ? Floor(a, x) : null, col.B is int y ? Floor(b!, y) : null);
-                selectedRoom = selectedRoom == room ? null : room;
+                selectedRoom = activePage == null && selectedRoom == room ? null : room;
+                ShowPage(null);
                 PlaceFrame();
                 RenderInventory(a, b);
                 scroll.ScrollVertical = 0;
@@ -813,12 +849,7 @@ internal sealed partial class RunComparisonScreen
             {
                 if (roomDetails?.IsGrabbed == true || pinnedBox?.IsGrabbed == true) return;
                 HighlightMap(node);
-                if (roomOwner == hover || pins[0] != null && pins[1] != null) return;
-                ClearRoomDetails();
-                roomOwner = hover;
-                pendingRoom = pinnedBox != null ? () => PreviewBesidePin(visits) :
-                    () => ShowRoomDetails(hover, visits, pairedUpper);
-                hoverDelay.Start();
+                QueueRoomDetails(hover, visits, besideOwner: pairedUpper);
             }
             void Unfocus() { LeaveRoomDetails(hover); ResetHighlights(); }
             hover.MouseEntered += Focus;
@@ -866,19 +897,10 @@ internal sealed partial class RunComparisonScreen
         {
             if (!GodotObject.IsInstanceValid(canvas) || !canvas.IsInsideTree()) return;
             var gap = Math.Min(68, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
+            var middleY = layout.Height / 2f;
             if (arrangedGap == gap) return;
             arrangedGap = gap;
             ClearChildren(edges);
-            var middleY = layout.Height / 2f;
-            if (hpTrend != null)
-            {
-                // The button floats in the right margin and never enters the route layout.
-                var end = 54 + (columns.Length - 1) * gap;
-                var space = (root.Size.X - routes.CustomMinimumSize.X) / 2 + canvas.Size.X - end;
-                hpTrend.Scale = Vector2.One * Math.Min(1, (space - 4) / hpTrend.Size.X);
-                var size = hpTrend.Size * hpTrend.Scale;
-                hpTrend.Position = new(end + Math.Min(44, space - size.X - 2), middleY - size.Y / 2);
-            }
             if (chart != null)
             {
                 canvas.RemoveChild(chart);
@@ -973,7 +995,17 @@ internal sealed partial class RunComparisonScreen
         roomOwner = null;
     }
 
-    private void ShowRoomDetails(Control owner, Visit[] visits, bool besideOwner)
+    private void QueueRoomDetails(Control owner, Visit[] visits, bool besideOwner = false, Func<Rect2>? listBounds = null)
+    {
+        if (roomOwner == owner || pins[0] != null && pins[1] != null) return;
+        ClearRoomDetails();
+        roomOwner = owner;
+        pendingRoom = pinnedBox != null ? () => PreviewBesidePin(visits) :
+            () => ShowRoomDetails(owner, visits, besideOwner, listBounds);
+        hoverDelay.Start();
+    }
+
+    private void ShowRoomDetails(Control owner, Visit[] visits, bool besideOwner, Func<Rect2>? listBounds)
     {
         NHoverTipSet.Clear();
         autoPair = false;
@@ -982,14 +1014,30 @@ internal sealed partial class RunComparisonScreen
         roomDetails = tip;
         roomOwner = owner;
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
+        var height = root.GetViewportRect().Size.Y;
+        Rect2 Bounds() => listBounds?.Invoke() ?? owner.GetGlobalRect();
+        var bounds = Bounds();
+        var fromList = listBounds != null;
+        var above = fromList && bounds.Position.Y > height - bounds.End.Y;
+        var maxHeight = height * RoomHeightFraction;
+        if (fromList)
+        {
+            // Only a preview opened from the list must leave the entire hovered row clear.
+            var space = above ? bounds.Position.Y : height - bounds.End.Y;
+            maxHeight = Math.Min(maxHeight, space - RoomFrameTop - RoomFrameBottom - RoomDetailsBox.ViewportMargin - RoomDetailsBox.HoverGap);
+        }
         foreach (var visit in visits)
-            AddInspectionPanel(tip, visit, root.GetViewportRect().Size.Y * RoomHeightFraction, false);
-        void Place() => tip.Place(owner.GetGlobalRect(), besideOwner);
+            AddInspectionPanel(tip, visit, maxHeight, false);
+        void Place()
+        {
+            if (!fromList && activePage != null) tip.PlaceBesideRoute(owner.GetGlobalRect(), comparisonBar.GlobalPosition.Y, litNodes);
+            else tip.Place(Bounds(), besideOwner, above);
+        }
         tip.Resized += Place;
         Place();
     }
 
-    private async void LeaveRoomDetails(Control owner)
+    private async void LeaveRoomDetails(Control owner, Control? clip = null)
     {
         if (owner == roomOwner && pendingRoom != null) { ClearRoomDetails(); return; }
         var tip = roomDetails;
@@ -1002,7 +1050,7 @@ internal sealed partial class RunComparisonScreen
             if (tip != roomDetails || !GodotObject.IsInstanceValid(owner)) return;
             if (tip.IsGrabbed) continue;
             var mouse = owner.GetGlobalMousePosition();
-            if (owner.GetGlobalRect().HasPoint(mouse)) return;
+            if (owner.GetGlobalRect().HasPoint(mouse) && (clip == null || clip.GetGlobalRect().HasPoint(mouse))) return;
             if (!tip.GetGlobalRect().HasPoint(mouse)) ClearRoomDetails();
         }
     }
@@ -1113,6 +1161,7 @@ internal sealed partial class RunComparisonScreen
         ResetHighlights();
         activeMap = selected;
         var entries = maps.Where(m => m.Node == selected).ToArray();
+        HighlightDecisions(entries);
         var highlighted = new List<MapNode>(entries);
         foreach (var map in entries)
         {
@@ -1182,6 +1231,7 @@ internal sealed partial class RunComparisonScreen
 
     private void ResetHighlights()
     {
+        ClearDecisionHighlights();
         activeMap = null;
         activeItem = null;
         activeRoomRelic = null;
@@ -1347,6 +1397,18 @@ internal sealed partial class RunComparisonScreen
         return label;
     }
 
+    private static Label ItemDot() => Text("·", 17, new Color("89929c"));
+
+    private static void AppendItemText(HBoxContainer row, string text, int size, Color color)
+    {
+        var pieces = text.Split('·', StringSplitOptions.TrimEntries);
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            if (i > 0) row.AddChild(ItemDot());
+            if (pieces[i].Length > 0) row.AddChild(Text(pieces[i], size, color));
+        }
+    }
+
     private static Label OutcomeMark(bool taken, int size, Color color) =>
         Text(taken ? "✓" : "×", size, color, localizeFont: false);
 
@@ -1387,18 +1449,40 @@ internal sealed partial class RunComparisonScreen
     internal static Godot.Button Button(string text, string name, Color? accent = null)
     {
         var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38), MouseDefaultCursorShape = Control.CursorShape.PointingHand };
-        StyleButton(button, accent ?? Gold);
+        StyleButton(button, accent ?? Neutral);
         return button;
     }
 
-    // Native potion holders create their own tips in OnFocus. Keep their focus behavior and clicks.
+    private static readonly StringName ComparisonScreens = new("SeedlineComparisonScreens");
     private static readonly StringName NoComparisonHoverTip = new("SeedlineNoComparisonHoverTip");
 
     [OptionalPatch("ComparisonHoverTip")]
     [HarmonyPatch(typeof(NHoverTipSet), nameof(NHoverTipSet.CreateAndShow), [typeof(Control), typeof(IEnumerable<IHoverTip>), typeof(HoverTipAlignment)])]
     private static class NativeComparisonHoverTip
     {
-        private static bool Prefix(Control owner) => !owner.IsInGroup(NoComparisonHoverTip);
+        private static bool Prefix(Control owner, ref IEnumerable<IHoverTip> hoverTips)
+        {
+            // Native potion holders create their own tips in OnFocus. Keep their focus behavior and clicks.
+            if (owner.IsInGroup(NoComparisonHoverTip)) return false;
+            if (owner is NInspectCardScreen or NInspectRelicScreen && owner.GetTree().HasGroup(ComparisonScreens))
+                hoverTips = hoverTips.Select(ReadOnlyTip);
+            return true;
+        }
+    }
+
+    // Inspectors also show related items (e.g. Blade Dance shows a Shiv). NHoverTipSet
+    // discovers their canonical models on the active profile, even for another run.
+    private static IHoverTip ReadOnlyTip(IHoverTip tip) => tip switch
+    {
+        CardHoverTip card => new HistoryCardTip(card.Card),
+        HoverTip { CanonicalModel: PotionModel potion } text => new HoverTip(potion.Title, text.Description, text.Icon),
+        HoverTip { CanonicalModel: RelicModel relic } text => new HoverTip(relic.Title, text.Description, text.Icon),
+        _ => tip
+    };
+
+    private sealed class HistoryCardTip(CardModel card) : CardHoverTip(card), IHoverTip
+    {
+        AbstractModel? IHoverTip.CanonicalModel => null;
     }
 
     [OptionalPatch("RunHistoryComparison")]

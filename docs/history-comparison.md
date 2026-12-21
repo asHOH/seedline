@@ -2,6 +2,10 @@
 
 Only [recorded observations](history-recording.md) can establish a match. Eligibility does not imply [gameplay alignment](../design/DESIGN.md#scope).
 
+## Reading comparison highlights
+
+In run history, gold marks the left run and blue marks the right. A white outline marks a shared room. The active tab stays highlighted and underlined even when another tab brightens to show a matching visit.
+
 ## Reporting a difference
 
 Choose **Export diagnostics** above the two runs. To flag a difference, select a floor or pin rooms first. The ZIP includes a screenshot, both histories, selected and pinned floors and available decision records. Missing records may have expired and do not prove a check failed.
@@ -38,9 +42,102 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 - **Visibility:** Show partner visits below the current row by default, or the whole act with **Full route**. Hover left rooms or visible partner visits for panels (both panels when both runs left the node, including differing `?` outcomes).
 - **Mismatched Act 2 layouts:** Draw remaining partner rooms in a hoverable right-edge column aligned at the boss without rejoining. Golden Compass shares only Ancient and opening fight; normal vs. Spoils shares up to five floors from Ancient until the first mismatch or missing incoming path.
 
+## Decisions and rewards
+
+Below the route, choose the character for **Inventory**, the cards for **Cards**, the flask for **Potions** or the chest for **Rooms & Rewards**. Each tab remembers its own scroll position.
+
+- **Inventory** shows your final relics and deck or the entry inventory for the selected floor. Click the floor number to return to the final inventory.
+- **Cards** shows one offer per row in a single column, including picks, skips and rerolls.
+- **Potions** shows the potions used on each visit under **Usage** on the left. **Acquisition** on the right includes drops, grants, purchases, pickups, skips and discards.
+- **Rooms & Rewards** shows rest sites and shops on the left. The right column lists **Ancients**, **Events**, **Relic rewards** and **Other rewards** in that order. Empty sections disappear, including after filtering.
+
+Each decision row compares the two runs. On **Potions** and **Rooms & Rewards**, read the two columns independently. Notices below the list flag incomplete histories and different end floors. Later opportunities without a counterpart aren’t listed individually.
+
+The funnel (**Differences only**) hides checkmarked rows across all three decision tabs and resets them to the top. While filtering, the funnel and the active tab’s underline are gold on the left and blue on the right. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. **Inventory** disables the filter without clearing it.
+
+Read the floor numbers on the left. **Cards**, **Potions** and **Relic rewards** pair each floor with its own map icon, even when both icons match. On curved potion bands each floor stays beside its own action.
+
+The map icon follows the **Rest sites**, **Shops** and **Events** headings instead of repeating on each row. Each Ancient keeps its portrait beside the floor numbers, separate from its offers. **Other rewards** and unusual shop visits show a shared source once and different sources in run order. A **?** keeps its route icon when it reveals a fight, shop or chest. A fight triggered inside an event uses the fight icon.
+
+Hover a row to highlight its rooms. Hover a map node to highlight its rows and any other tabs with results for that visit under the current filter. A shared node highlights both runs’ visits. Hover a row’s floor number or room icon to inspect that run’s room. The preview leaves both sides of the offer visible. In **Rooms & Rewards**, an icon shared by both runs previews both visits. Hover the heart to see HP or click a map node to open its entry inventories. Switching tabs or returning to inventory keeps pinned rooms open.
+
+Every row in **Cards** shows **Skip**. When available, **Sacrifice** (Pael’s Wing) or **Reroll** (Driftwood) appears just before it. Neither action makes the offers different. On matching offers, either action matches a **Skip** by a player who had neither relic. If both players had the relic, skipping and using it are different choices, even when the skip was on a rerolled offer.
+
+Run-colored outlines highlight differences in picks. Gold marks a pick recorded only for the left run and cyan only for the right. A silver outline marks a shared pick, even when the results differ.
+
+**Sacrifice** and **Reroll** use colored text without an outline. Unchosen options are dimmed. When menus differ, read the gold run on top and the blue run below. Shared options appear once. A check at the right edge means the decisions and results match.
+
+Throughout the list, hover a card name or item icon to enlarge the icon and preview the item. Click a card or relic to open the game’s detail view. The arrows step through cards or relics in that row. Hovering shows a relic’s name and description even if the detail view hides them because the active profile hasn’t unlocked or discovered it. Click a potion to see a larger image, its rarity and any related tips.
+
+A curved arrow points from a chosen **Reroll** to its replacement below. Thin lines in the run’s color mark the two rows that share a floor number and room icon. The other run can reach those offers on different floors. Each offer keeps its own comparison mark. If the filter hides one offer, the other keeps its floor without the lines or arrow.
+
+When both runs have Driftwood, follow the gold and cyan arrows for each run. A white arrow links a shared reroll to a shared replacement. When the runs reroll into different rows or reach the same row from different offers, short arrows in the runs’ colors mark the replacements.
+
+Card names are white for base cards and green for upgrades. Throughout the list, a gray trash can marks removed cards and discarded potions. Their icons and card names are muted. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
+
+Upgrades and downgrades show the resulting card, including in previews. At a rest site, the card after the options shows what you made with Smith. For Dingy Dagger, the preview uses the entry deck and the changes in that room to work out the new level. If the level is unclear, it shows a single upgrade or a base card for a downgrade.
+
+The **Shops** section shows the full recorded shelf. Card icons, names and purchase outlines follow the same rules as other decisions. Unsold items are dimmed. A trash can marks each removed card. If only one player removed a card, its outline shows who paid. Different removed cards stack in the same slot. The Courier icon in a run’s floor column marks its restocks in the order they appeared, including replacements left unsold. **Loot** marks a relic claimed after fighting the Fake Merchant.
+
+Prices show what the player paid, or the initial price for an unsold item. A shared price appears once in white. Separate prices use gold for the left run and blue for the right. Hover a card to preview it, a price to compare the initial price with the payment, or the purchase symbol to see purchases in order with removal last.
+
+Small gray dots separate items. A **→** connects an original item to what it became or what you received in exchange. Automatic results after an event or Ancient choice are grouped in parentheses in the run’s color. You can inspect each item separately.
+
+Shops compare stock and purchases before Egg upgrades and Fresnel Lens enchantments. Different versions stack in the same slot for inspection. When both entry inventories are known, the floor columns show any Membership Card or The Courier active for only one player. The comparison ignores price differences explained by discounts. Buying Membership Card there counts as a purchase. When stock differs and either player made a purchase, the stock symbol sits above the purchase result. **Differences only** keeps both symbols even when the purchases match.
+
+**Ancients** and **Events** show all recorded options for each decision, including Relic Trader exchanges and prices at Wongos. Event names form a column before the options. At Slippery Bridge, Endless Conveyor and Abyssal Baths, each decision gets its own row with the choices lined up in columns. At other events, consecutive matches or extra steps can share a row, separated by slashes.
+
+**Rest sites** show Rest and Smith, except that Midas removes Smith. Extra buttons appear when the entry inventory or a recorded action confirms them. A second decision omits the action already taken. Dim buttons may have been disabled. Different buttons alone don’t affect the comparison. Rest matches even when the HP amounts differ. A result mark appears when the histories confirm a Rest bonus in only one run. Parentheses group each run’s confirmed bonus icons. The HP amount appears only when the history separates Rest from other healing. Regal Pillow counts only if it added HP beyond ordinary healing. Stone Humidifier’s max HP gain counts too. Healing on arrival from Eternal Feather doesn’t count.
+
+When the history identifies the targets, event and Ancient decisions include the cards you select, such as the card you upgrade at Spirit Grafter or imbue with Electric Shrymp. With matching offers, choosing the same option but different cards counts as a partial match. For transformations, the choice is which cards you select, even when their replacements are random. If the transformation matches, the selected card appears once. At Wood Carvings this includes the Basic card you chose for Bird or Torus.
+
+Confirmed rewards and automatic card changes follow the Ancient or event choice without repeating a relic named in the choice. Paired choices show matching relic gains and any other outcomes that differ. If only the outcome differs, the row stays visible under **Differences only** with the result symbol.
+
+**Relic rewards** lists standalone rewards from elites, chests, Dig and other sources. Purchases stay with the shop, and Ancient picks, trades and fixed event rewards stay with their choices. If the history records only the room where you gained a relic, a **?** marks the uncertain comparison.
+
+A shared relic appears once without an outline. Labels follow the relic in run order. A label in your run’s color names the relic or event that gave it to you, such as Pael’s Wing. **Auto** means the exact source of a direct grant wasn’t recorded. **Unclaimed** marks the side that left the relic behind. A white label applies to both runs. Taking the same draw that the other run received automatically counts as a match, so **Differences only** hides it.
+
+**Other rewards** includes gold differences, separate card changes and the recovery of stolen cards. Outlines show who claimed an offered gold reward.
+
+In **Potions**, a matching row shows one list with white labels if all actions, potions and replacements match in order. Separate lists use each run’s color. A gray **←** points from the discarded potions to the new ones. Taking the same potion but giving up different potions is a partial match. Hover each potion to inspect it.
+
+For a run with complete history, hover a potion’s pickup to highlight its use or discard, or hover either to find the pickup. Both actions must be in the unfiltered list and clearly refer to the same copy. The tip shows both floors even if the other row is offscreen or hidden by **Differences only**. A shared icon highlights both runs’ known links. The tip lists identical links once and different links in each run’s color. In a replacement, hover the discarded potion to find where you got it, or the new potion to see where it went.
+
+Shop purchases appear in purchase order. Purchases and discards appear on separate lines unless the history confirms an exchange. They’re grouped when you entered with a full belt, used no potions and bought just enough to replace the discards.
+
+Read across for the same potion check. **No drop** means the check missed. When a potion drops, the row shows the recorded action or **Unknown** if the history can’t identify it. **Dropped** means the action appears with other belt changes.
+
+**Early drop** follows the first action when one run reached the same potion draw on an earlier check. Follow each curved band to compare the two decisions at the symbol on the right. Hover either end to highlight both rooms. **Differences only** keeps the group together even when the decisions match. The group ends with **No drop** for a recorded miss or a blank otherwise. An extra draw gets its own **+** row.
+
+A dash means there was no corresponding action. A **+** marks an unmatched visit with potion uses, discards or a belt capacity change, or an extra reward such as the Glowwater Potion from Drowning Beacon. A reward already shown opposite a missed check isn’t listed again. Uncertain records get a **?**. **No drop** requires an actual missed check.
+
+**Used** lists potions in order for the whole visit. Using the same potion during the fight or afterward counts as a match. **Left** means the potion went unclaimed without a confirmed skip. **Lost** means the belt lost a potion without a confirmed discard.
+
+Hover a symbol at the right edge for its meaning.
+
+| Symbol | What it means |
+|---|---|
+| ✓ Match | Decisions and results on this row match. For automatic relic gains, only the result is compared. Independent rewards can differ. |
+| × Choice | The decisions differ with no shared pick. The results can still match. |
+| ≈ Partial | They share part of a decision, such as Smith on different cards or some of the same purchases. |
+| Overlapping squares · Offer | The options, prices or rewards differed. Cards and room menus stack changed options. A pick from a different menu isn’t a separate disagreement. |
+| Fork · Result | The results differ. When the decisions match, the tip says so first. For automatic outcomes such as a missed potion drop, it describes only the result. |
+| + Extra | Only one run had the opportunity. Gold identifies the left run and blue the right. |
+| ? Unknown | The record is incomplete or the match is ambiguous. An unclaimed reward alone doesn’t prove a deliberate skip. |
+
+Card offers and rewards can pair across floors and acts. Rewards from the same sequence pair by draw. Finding the same relic at a chest in one run and an elite in the other can match. Paired gold rewards appear when the amounts or collection differ, or when collection is uncertain. An unmatched gold reward appears only if it was unclaimed or collection is uncertain. Normal fights and elites count gold rewards separately. Chest gold pairs by chest number.
+
+For Thieving Hopper, compare each stolen card with what came back. Two unchanged returns match, as do two cards that each gained an upgrade, even for different cards. If both return upgraded but only one gained an upgrade, the row shows both cards before and after.
+
+Optional campfires pair in visit order within each act between aligned fires. The pre-boss fire stays separate. Shops pair by visit number. A different card removal fee alone still counts as a match. If the runs removed different cards or only one removed a card, the list shows the fee paid. Free potion pickups compare what changed in the belt, ignoring slot numbers. Drinking a new potion right away still counts as a pickup and a use. If belt records are missing, a **?** can accompany a known pickup or skip because the history can’t confirm what each player kept. Taking and discarding a potion before keeping another can match leaving the first potion behind. If the same lone potion reward turns up in different fights, you can still see when one player kept it and the other skipped it.
+
+If one run offered a potion and the other granted the same potion automatically (**Auto**), taking it counts as an **Offer** difference. Skipping it or giving up another potion to take it counts as a **Result** difference.
+
+An unmatched visit can show its rewards and card changes, including upgrades, downgrades, removals and transformations. The list omits matching automatic rewards and forced steps. Some event targets and special rewards aren’t covered. Inspect the rooms for the sequence of changes, including combat timing when recorded. The list doesn’t change live-map agreement or how route nodes match.
+
 ## Route correspondence
 
-- Hover the heart beside Act 1 to trace HP through each act. Numbers show exit HP for the first room of each act and whenever HP changes. Move away to restore the route.
+- Hover the heart at the upper right of the route area to trace HP through each act. Numbers show exit HP for the first room of each act and whenever HP changes. Move away to restore the route.
   - Within a chart, room icons stay the same size across acts, and equal HP changes span the same vertical distance.
   - Each color scale is fixed from 0 to 20 HP, regardless of max HP. Above 20 HP, the line and numbers show how close each run is to its max HP in that room.
   - In single-run inspection, the chart replaces the route without moving the relics or deck. Each act shows its recorded HP range. Room icons keep their original colors. The line and numbers fade from red at zero to orange at 20 HP, then through amber and yellow-green to green at full HP.
@@ -61,13 +158,15 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 
 ## Room inspection
 
-Hover a route node for a preview. Hover a relic gained or lost in the room to highlight it in that run’s displayed inventory. Skipped relics and unbought stock do not highlight anything.
+Hover a route node for a preview. On a decision tab, the preview stays above the tabs when it fits. Taller previews start at the top of the screen and can extend over the list. Over the inventory, the background is translucent when nothing is pinned. On a decision tab or with a room pinned, all room panels are nearly opaque to keep the text readable.
+
+Hover a relic gained or lost in the room to highlight it in that run’s displayed inventory. Skipped relics and unbought stock do not highlight anything.
 
 Right-click to pin or unpin room details below the route. A shared node pins both rooms together unless one side is already pinned, in which case it fills the empty side. Use the pin or close button on either panel to change just that side. Pinning another room on the same side replaces it.
 
-With one room pinned, hover or click another node to preview it beside the pin. A shared node shows the other run's room. The preview stays available for inspection until you choose another room or change the pins. With both rooms pinned, hovering only highlights matches.
+With one room pinned, hover or click another node to preview it beside the pin. A shared node shows the other run's room. The preview closes when you select another room, change the pins, switch tabs or views, or change the filter. With both rooms pinned, hovering only highlights matches.
 
-Drag the panels to move them. Left-click still selects or clears the entry inventory. The live map keeps its usual hover behavior.
+Drag the panels to move them. A pin dropped over the tab icons settles just below them. Left-click still selects or clears the entry inventory. The live map keeps its usual hover behavior.
 
 The header stays visible as you scroll. Back or Escape dismisses pinned rooms before closing comparison.
 

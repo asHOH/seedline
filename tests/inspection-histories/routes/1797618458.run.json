@@ -1,0 +1,32 @@
+{
+  "sha256": "2e91f31a1e1ab5639c4df4cdb8d26f14a3c46f18696b60255d30f7a9c2cb0b33",
+  "purpose": "partner",
+  "reference": {
+    "file": "1797514382.run",
+    "sha256": "DA87D43FCEC5E9610F4DBEB20CB94AFB2569A4AE6A296D515F8BC792FB37C0A6"
+  },
+  "seedlineSha256": "7F6BB5F7C0CE139907398D3028551DCD63ACD4ACF32FFD0528E80E1B35075BEF",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "selection": "A10 left branches in all three acts, including the Act 2 unknown room before the elite.",
+  "applied": 965,
+  "choices": [
+    {
+      "suggested": "2/map/5,1",
+      "selected": "2/map/0,1"
+    },
+    {
+      "suggested": "19/map/6,1",
+      "selected": "19/map/0,1"
+    },
+    {
+      "suggested": "28/map/4,10",
+      "selected": "28/map/3,10"
+    },
+    {
+      "suggested": "35/map/4,1",
+      "selected": "35/map/0,1"
+    }
+  ]
+}

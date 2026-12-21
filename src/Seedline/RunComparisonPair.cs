@@ -22,6 +22,8 @@ internal sealed class RunComparisonPair(RunComparisonPair.Side left, RunComparis
     }
 
     private RewardCorrespondence? rewards;
+    internal JsonObject? LeftRecords => left.Records;
+    internal JsonObject? RightRecords => right.Records;
 
     internal RewardCorrespondence Rewards => rewards ??= new(left.Records, right.Records);
 

@@ -144,6 +144,9 @@ internal sealed class CheckpointInventories
         foreach (var _ in Decode(table)) { }
     }
 
+    internal static Dictionary<int, CheckpointInventory> Entries(JsonObject? comparison) =>
+        ReadHistory(comparison).Where(row => row.Kind == "entry").GroupBy(row => row.Floor).ToDictionary(g => g.Key, g => g.Last());
+
     // Histories are read independently of the strict playable-checkpoint loader.
     internal static CheckpointInventory[] ReadHistory(JsonObject? comparison)
     {

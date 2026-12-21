@@ -88,7 +88,5 @@ public static partial class Probe
             "opening in controller mode focuses Proceed");
         await Pad(JoyButton.B);
         Check(NModalContainer.Instance.OpenModal == null, "Back closes the notice");
-        Write("passed");
-        Tree.Quit();
     }
 }

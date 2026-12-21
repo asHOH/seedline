@@ -136,8 +136,8 @@ public static partial class Probe
         }
         if (scenario == "wide-hp")
         {
-            var (node, _) = await PositionWideHpRoom(screen);
-            node.GrabFocus();
+            WideHpRoom(screen).GrabFocus();
+            CheckRouteOrigins(screen);
         }
         if (scenario == "observations")
             Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover0_0_7" || c.Name == "SharedMap_0_7").GetGlobalRect().GetCenter());
@@ -149,14 +149,5 @@ public static partial class Probe
         File.WriteAllText(Path.Combine(root, "inspection.ready"), ready);
     }
 
-    private static async Task<(Control Node, float Width)> PositionWideHpRoom(Control screen)
-    {
-        var node = (Control)screen.FindChild("MapHover0_0_6", true, false);
-        node.GrabFocus(); await Delay(.5);
-        var width = Descendants(Tree.Root).OfType<RoomDetailsBox>().Single().Size.X;
-        node.ReleaseFocus(); Move(new(20, 20)); await Delay(.5);
-        // Leave room on the right for the collapsed panel, but not the full HP row.
-        node.GetParentControl().GlobalPosition += Vector2.Right * (node.GetViewportRect().End.X - width - 16 - node.GetGlobalRect().End.X);
-        return (node, width);
-    }
+    private static Control WideHpRoom(Control screen) => (Control)screen.FindChild("MapHover0_1_13", true, false);
 }
