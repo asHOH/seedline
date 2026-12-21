@@ -29,10 +29,18 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null,
         PotionTrace? Trace = null, string? Key = null, bool Removed = false);
     internal sealed record MenuOption(string Key, bool Picked, Part[] Parts);
+    internal sealed record ShopItem(string Type, int Slot, JsonNode? Value, int? InitialPrice,
+        RunComparisonOffer.ItemOutcome Outcome, bool Restock)
+    {
+        internal bool Bought => Outcome.State == "bought";
+        internal int? Price => Bought ? Outcome.Paid : InitialPrice;
+    }
+    internal sealed record ShopVisit(ShopItem[] Items, string[]? Discounts, string Receipt, bool Incomplete);
     internal readonly record struct Detail(int Room, string? Subject = null, CardOption[]? Cards = null, string? Status = null,
         PotionAction[]? Potions = null, Part[]? Parts = null, MenuOption[][]? Menus = null, Part[]? Outcomes = null)
     {
         internal JsonObject? CardOffer { get; init; }
+        internal ShopVisit? Shop { get; init; }
         internal CardOption? RelicAction => Cards?.FirstOrDefault(o => IsRelicAction(o.Id));
         internal bool Rerolled => RelicAction is { Reroll: true, Picked: true };
         internal JsonObject? RerollParent
@@ -52,6 +60,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         // Automatic results such as a missed potion drop have no decision to compare.
         internal bool ResultAfterMatch { get; init; }
+        internal Line? ShopPurchases { get; init; }
     }
 
     // Compare saved values, never localized strings. An identity can be shared by two different states.
@@ -96,6 +105,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         internal JsonObject? CardOffer { get; init; }
         internal bool HasCardRelic { get; init; }
         internal Value[]? Discounts { get; init; }
+        internal ShopVisit? Shop { get; init; }
         internal RestEffect? Rest { get; init; }
         // Reconstructed buttons are display context, not recorded offers to compare.
         internal MenuOption[]? RestMenu { get; init; }
@@ -305,6 +315,17 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         return parts.ToArray();
     }
 
+    // A changed offer and the purchase verdict belong to one shelf. Group before
+    // filtering so a matching purchase stays visible alongside a changed offer.
+    internal static IEnumerable<Line> ShopRows(IEnumerable<Line> lines)
+    {
+        foreach (var visit in lines.GroupBy(line => (line.LeftFloor, line.RightFloor)))
+        {
+            var first = visit.First();
+            yield return first with { ShopPurchases = visit.Skip(1).SingleOrDefault() };
+        }
+    }
+
     // Keep branch pairing and filtering per prompt. Only adjacent steps with one common
     // mark and no separate explanation can share an event heading in the list.
     internal static IEnumerable<Line> EventRows(IEnumerable<Line> steps)
@@ -391,7 +412,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         {
             var values = shown ?? row.Actions;
             return new(row.Room, Parts: values.Length > 1 || values.Any(v => v.Faces != null || v.Parts != null)
-                ? InlineParts(values) : null);
+                ? InlineParts(values) : null) { Shop = row.Shop };
         }
         var picks = row.Picks.ToList();
         var options = new List<CardOption>();
@@ -404,6 +425,17 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         // Older menus may omit alternatives. Keep an observed action visible.
         options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true, p.Faces)));
         return new(row.Room, Cards: options.ToArray(), Status: row.Results?.Single().Text) { CardOffer = row.CardOffer };
+    }
+
+    internal static bool SameFace(JsonNode? a, JsonNode? b)
+    {
+        if (JsonNode.DeepEquals(a, b)) return true;
+        if (a is not JsonObject first || b is not JsonObject second) return false;
+        var left = first.DeepClone().AsObject();
+        var right = second.DeepClone().AsObject();
+        RunComparisonInventory.RemoveCardProvenance(left);
+        RunComparisonInventory.RemoveCardProvenance(right);
+        return JsonNode.DeepEquals(left, right);
     }
 
     // A checkmark can cover different payments, card modifiers or purchase orders.
@@ -419,13 +451,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
                 var x = a[i];
                 var y = b[i];
                 if (x.Key != y.Key || x.Removed != y.Removed || x.Prefix != y.Prefix || x.Suffix != y.Suffix) return false;
-                if (JsonNode.DeepEquals(x.Item, y.Item)) continue;
-                if (x.Item is not JsonObject first || y.Item is not JsonObject second) return false;
-                var left = first.DeepClone().AsObject();
-                var right = second.DeepClone().AsObject();
-                RunComparisonInventory.RemoveCardProvenance(left);
-                RunComparisonInventory.RemoveCardProvenance(right);
-                if (!JsonNode.DeepEquals(left, right)) return false;
+                if (!SameFace(x.Item, y.Item)) return false;
             }
             return true;
         }
@@ -919,6 +945,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         var receipt = new List<(int Order, Value Item)>();
         var stock = new List<Value>();
+        var display = new List<ShopItem>();
         var shelves = visit.Offers.Where(RunComparisonOffer.IsStock).ToArray();
         // Only a regular merchant applies discounts. Buying Membership Card changes
         // later payments and restocks, never the terms of the initial offer.
@@ -934,37 +961,41 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         foreach (var shelf in shelves)
         {
             var items = shelf["items"]!.AsArray();
-            foreach (var (i, order) in RunComparisonOffer.AcquiredItems(shelf))
+            var shelfFactor = factor;
+            if (boughtCard != null && shelf["parent"] is { } parent && parent["item"] is JsonValue slot &&
+                shelf.Parent![(int)parent["offer"]!] is JsonObject previous &&
+                RunComparisonOffer.ForItem(previous, (int)slot).AcquisitionOrder >= boughtCard)
+                shelfFactor *= .5m;
+            for (var i = 0; i < items.Count; i++)
             {
                 var item = items[i]!;
                 var outcome = RunComparisonOffer.ForItem(shelf, i);
-                var value = StockItem(item);
-                var removal = (string?)item["type"] == "removal";
+                var type = (string)item["type"]!;
+                var price = (int?)item["initial_price"];
+                display.Add(new(type, (int?)item["slot"] ?? i, item["value"], price, outcome, shelf["parent"]?["item"] != null));
+                var removal = type == "removal";
+                var value = removal ? Label("Removal") : StockItem(item);
+                stock.Add(value with { State = $"{value.State}/{item["slot"]}", Price = price, PriceFactor = shelfFactor });
+                if (outcome.AcquisitionOrder is not int order) continue;
+                if (removal) value = StockItem(item);
                 receipt.Add((order, value with
                 {
                     Id = removal ? "Removal" : value.Id,
                     State = $"{item["type"]}/{value.Key}/{outcome.State}",
                     Price = outcome.Paid,
                     PriceFactor = boughtCard < order ? factor * .5m : factor,
+                    Suffix = outcome.State == "combat_reward" ? $" ({name(outcome.Caption)})" : value.Suffix,
                     Removed = removal
                 }));
-            }
-            var shelfFactor = factor;
-            if (boughtCard != null && shelf["parent"] is { } parent && parent["item"] is JsonValue slot &&
-                shelf.Parent![(int)parent["offer"]!] is JsonObject previous &&
-                RunComparisonOffer.ForItem(previous, (int)slot).AcquisitionOrder >= boughtCard)
-                shelfFactor *= .5m;
-            foreach (var item in items.OfType<JsonObject>())
-            {
-                var value = (string?)item["type"] == "removal" ? Label("Removal") : StockItem(item);
-                var price = (int?)item["initial_price"];
-                stock.Add(value with { State = $"{value.State}/{item["slot"]}", Price = price, PriceFactor = shelfFactor });
             }
         }
         // Show services after merchandise without changing when discounts took effect.
         var purchases = receipt.OrderBy(p => p.Item.Removed).ThenBy(p => p.Order).Select(p => p.Item).ToArray();
-        return new(Section.Shops, visit.Source, visit.Floor, purchases, stock.ToArray(),
-            Unknown: shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed"))
-        { Discounts = discounts?.Select(Label).ToArray() };
+        var incomplete = shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed");
+        return new(Section.Shops, visit.Source, visit.Floor, purchases, stock.ToArray(), Unknown: incomplete)
+        {
+            Discounts = discounts?.Select(Label).ToArray(),
+            Shop = new(display.ToArray(), discounts, Join(purchases), incomplete)
+        };
     }
 }

@@ -56,6 +56,7 @@ internal static class RunComparisonOffer
     internal readonly record struct ItemOutcome(string State, int? AcquisitionOrder, int? Paid)
     {
         internal bool Taken => AcquisitionOrder.HasValue;
+        internal string Caption => State == "combat_reward" ? "Combat reward" : State;
     }
 
     internal static bool IsStock(JsonObject offer) =>

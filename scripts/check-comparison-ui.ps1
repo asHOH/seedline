@@ -140,6 +140,50 @@ if ($Scenario -eq 'reward-ordinals') {
     $stats.gold_gained = 0
     $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
 }
+if ($Scenario -eq 'decisions-shop') {
+    # Change only the disposable routes copies. Keep the actual Clumsy and Injury removals.
+    $path = Join-Path $historyDir '1797618458.run'
+    $history = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+    $first = $history.seedline_comparison.offers.Where({ $_.kind -eq 'shop' })[0]
+    $first.actions = $first.actions[0..1]
+    $first.items[7].value.id = 'RELIC.VAJRA'
+    $first.items[7].initial_price = 153
+    $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
+
+    $path = Join-Path $historyDir '1797618460.run'
+    $history = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+    $record = $history.seedline_comparison
+    $stock = $record.offers.Where({ $_.kind -eq 'shop' })[-1]
+    $service = $record.offers.Where({ $_.kind -eq 'shop_removal' })[-1]
+    $inventory = $record.inventories
+    $entry = $inventory.rows.Where({ $_[0] -eq 37 -and $_[1] -eq 'entry' })[0]
+    $next = $inventory.rows.Where({ $_[0] -eq 38 -and $_[1] -eq 'entry' })[0]
+    $entry[3] += $inventory.states.Count
+    $inventory.states += @(@{ id = 'RELIC.THE_COURIER'; floor_added_to_deck = 36 })
+    $next[3][1]++ # Remove the added relic from the next inventory delta.
+    foreach ($item in $stock.items) { $item.initial_price = [int][Math]::Floor($item.initial_price * .8) }
+    $stock.actions = @(@{ order = 64; items = @(3); result = 'bought'; paid = 20 },
+                       @{ order = 77; items = @(0); result = 'bought'; paid = 19 })
+    $service.items[0].initial_price = $service.actions[0].paid = 40
+    $shopIndex = [array]::IndexOf($record.offers, $stock)
+    # Three successive reveals in slot 3, then a separate replacement in slot 0.
+    $cards = 'ARMAMENTS','TRUE_GRIT','FLAME_BARRIER','HEADBUTT'
+    $prices = 20,19,30,20
+    foreach ($i in 0..3) {
+        $slot = if ($i -eq 3) { 0 } else { 3 }
+        $parent = if ($i -in 0,3) { @{ offer = $shopIndex; item = $slot } } else { @{ offer = $record.offers.Count - 1; item = 0 } }
+        $address = @('Courier card identity', $(if ($i -eq 3) { 'Attack' } else { 'Skill' }),
+            $(if ($i -eq 2) { 'Uncommon' } else { 'Common' }), $(if ($i -eq 1) { 1 } else { 0 })) | ConvertTo-Json -Compress
+        $replacement = @{
+            at = $stock.at; kind = 'shop'; source = 'MerchantEntry.RestockAfterPurchase'; state = 'closed'
+            parent = $parent; address = $address; actions = @()
+            items = @(@{ slot = $slot; type = 'card'; value = @{ id = "CARD.$($cards[$i])" }; entry = $address; initial_price = $prices[$i] })
+        }
+        if ($i -lt 2) { $replacement.actions += @{ order = 65 + $i; items = @(0); result = 'bought'; paid = $prices[$i] } }
+        $record.offers += $replacement
+    }
+    $history | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath $path
+}
 if ($Scenario -eq 'decisions-wing') {
     # Model the extra action on one run's card menus after Pael. Both runs originally skipped this offer.
     $path = Join-Path $historyDir '1797618460.run'

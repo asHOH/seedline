@@ -1044,14 +1044,18 @@ internal sealed partial class RunComparisonScreen
 
     private static Control Trashed(Control visual, string title)
     {
-        var trash = TrashIcon();
+        MarkTrash(visual, TrashIcon());
+        return Marked(visual, "trashed", $"{title} · {Comparison("removed")}");
+    }
+
+    private static void MarkTrash(Control visual, TextureRect trash)
+    {
         CornerMark(visual, trash, "TrashMark");
         // Align the icon's right and bottom edges with the item's inner corner.
         trash.OffsetLeft = -18;
         trash.OffsetRight = 0;
         trash.OffsetTop = -18;
         trash.OffsetBottom = 0;
-        return Marked(visual, "trashed", $"{title} · {Comparison("removed")}");
     }
 
     private static void CornerMark(Control content, Control mark, string name)
@@ -1073,7 +1077,7 @@ internal sealed partial class RunComparisonScreen
         return MiniCard(model, ImageTint);
     }
 
-    private static Control MiniCard(CardModel model, Color tint)
+    private static Control MiniCard(CardModel model, Color tint, int width = CardFaceWidth)
     {
         var face = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
         face.Model = model;
@@ -1095,7 +1099,7 @@ internal sealed partial class RunComparisonScreen
                 label.AddThemeConstantOverride("outline_size", label.GetThemeConstant("outline_size") + 6);
             };
         }
-        var scale = CardFaceWidth / NCard.defaultSize.X;
+        var scale = width / NCard.defaultSize.X;
         var size = NCard.defaultSize * scale;
         var holder = new Control { CustomMinimumSize = size, MouseFilter = Control.MouseFilterEnum.Ignore };
         face.Scale = Vector2.One * scale;
@@ -1127,7 +1131,7 @@ internal sealed partial class RunComparisonScreen
             if (type == "card")
             {
                 card = new(item, model, outcome.State, new(title, outcome.Taken));
-                if (shop == null) return RewardFrame(model, player, outcome.State, $"{title} · {Comparison(outcome.State)}");
+                if (shop == null) return RewardFrame(model, player, outcome.State, $"{title} · {Comparison(outcome.Caption)}");
                 visual = MiniCard(model, player);
             }
             else visual = RemovedCard(model, player);
@@ -1148,10 +1152,10 @@ internal sealed partial class RunComparisonScreen
         else
         {
             title = type switch { "option" => EventOptionTitle((string)value!["option_id"]!), "gold" => value!.ToString(), _ => Comparison("Removal") };
-            visual = type == "removal" ? RoomIcon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), title, CardFaceWidth) : Text(title, 18, Muted);
+            visual = type == "removal" ? RemovalIcon(CardFaceWidth) : Text(title, 18, Muted);
         }
         var reward = shop == null && (type is "relic" or "potion" || type == "option" && value?["relic"] != null);
-        var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.State)}",
+        var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.Caption)}",
             reward: reward);
         if (type == "gold") BindGoldTip(marked, [offer]);
         if (relicId != null && outcome.Taken) marked.SetMeta(RoomDetailsBox.InventoryRelic, relicId.ToString());
@@ -1248,6 +1252,9 @@ internal sealed partial class RunComparisonScreen
             };
         }
     }
+
+    private static TextureRect RemovalIcon(int width) =>
+        RoomIcon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), Comparison("Removal"), width);
 
     private static void Shop(VBoxContainer body, JsonObject[] offers, Player player)
     {

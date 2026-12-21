@@ -72,11 +72,13 @@ Card names are white for base cards and green for upgrades. Throughout the list,
 
 Upgrades and downgrades show the resulting card, including in previews. At a rest site, the card after the options shows what you made with Smith. For Dingy Dagger, the preview uses the entry deck and the changes in that room to work out the new level. If the level is unclear, it shows a single upgrade or a base card for a downgrade.
 
-Shop receipts list purchases in order, with card removal last. Receipts and automatic results have no selection outlines. On checkmarked rows, purchases appear once with white prices if their displayed order, prices and item versions match. Separate prices use gold for the left run and blue for the right. A dash means there’s nothing to list on that side.
+The **Shops** section shows the full recorded shelf. Purchases have amber outlines for the left run, blue for the right and white for both. Unsold items are dimmed. A tilted card with a trash can shows what was removed. Each run’s Courier restocks follow the shelf in the order they appeared, including replacements left unsold. **Loot** marks a relic claimed after fighting the Fake Merchant.
+
+Prices show what the player paid, or the initial price for an unsold item. A shared price appears once in white. Separate prices use gold for the left run and blue for the right. Hover a card to preview it, a price to compare the initial price with the payment, or the purchase symbol to see purchases in order with removal last.
 
 Small gray dots separate items. A **→** connects an original item to what it became or what you received in exchange. Automatic results after an event or Ancient choice are grouped in parentheses in the run’s color. You can inspect each item separately.
 
-Shops compare stock and purchases before Egg upgrades and Fresnel Lens enchantments. Previews keep the versions each player saw. When both entry inventories are known, an icon shows any Membership Card or The Courier active for only one player. The stock comparison omits price differences explained by discounts. When stock differs but purchases match, a separate checkmarked receipt still shows what each player paid. Buying Membership Card there counts as a purchase, not a different offer.
+Shops compare stock and purchases before Egg upgrades and Fresnel Lens enchantments. Different versions stack in the same slot for inspection. When both entry inventories are known, an icon under the floor shows any Membership Card or The Courier active for only one player. The comparison ignores price differences explained by discounts. Buying Membership Card there counts as a purchase. When stock differs and either player made a purchase, the stock symbol sits above the purchase result. **Differences only** keeps both symbols even when the purchases match.
 
 **Ancients** and **Events** show all recorded options for each decision, including Relic Trader exchanges and prices at Wongos. Event names form a column before the options. Consecutive matching steps or consecutive extra steps share a row unless they have separate details. Slashes separate the steps in order.
 
@@ -108,7 +110,7 @@ Hover a symbol at the right edge for its meaning.
 |---|---|
 | ✓ Match | Decisions and results on this row match. Independent rewards can differ. |
 | × Choice | The decisions differ with no shared pick. The results can still match. |
-| ≈ Partial | They share part of a decision, such as Smith on different cards or some of the same purchases. A partial shop receipt lists only the differences. |
+| ≈ Partial | They share part of a decision, such as Smith on different cards or some of the same purchases. |
 | Overlapping squares · Offer | The options, prices or rewards differed. Cards and room menus stack changed options. A pick from a different menu isn’t a separate disagreement. |
 | Fork · Result | The results differ. When the decisions match, the tip says so first. For automatic outcomes such as a missed potion drop, it describes only the result. |
 | + Extra | Only one run had the opportunity. Gold identifies the left run and blue the right. |

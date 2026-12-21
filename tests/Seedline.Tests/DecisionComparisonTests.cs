@@ -270,6 +270,7 @@ public class DecisionComparisonTests
         var same = Assert.Single(Compare(a, b), r => r.Section == Section.Shops);
         Assert.Equal(Difference.Match, same.Difference);
         Assert.Same(card, Assert.Single(same.RightDetail.Parts!).Item);
+        Assert.False(SameFace(same.LeftDetail.Shop!.Items.Single().Value, same.RightDetail.Shop!.Items.Single().Value));
         Assert.False(SharedActivity(same));
         Assert.Equal(1, (int?)card["current_upgrade_level"]);
         var items = b["seedline_comparison"]!["offers"]![0]!["items"]!.AsArray();
@@ -277,6 +278,9 @@ public class DecisionComparisonTests
         var changed = Compare(a, b).Where(r => r.Section == Section.Shops).ToArray();
         Assert.Equal("CARD.ANGER (50)", Assert.Single(changed, r => r.Difference == Difference.Offer).Right);
         Assert.Same(card, Assert.Single(changed, r => r.Difference == Difference.Match).RightDetail.Parts!.Single().Item);
+        var visit = Assert.Single(ShopRows(changed));
+        Assert.Equal(Difference.Match, visit.ShopPurchases!.Difference);
+        Assert.Equal([true, false], visit.RightDetail.Shop!.Items.Select(i => i.Bought));
         items.RemoveAt(1);
         card["id"] = "CARD.ANGER";
         Assert.Contains(Differences(a, b), r => r.Section == Section.Shops && r.Difference == Difference.Offer);
@@ -388,6 +392,32 @@ public class DecisionComparisonTests
         var payment = Assert.Single(rows, r => r.Difference == Difference.Result);
         Assert.True(payment.ResultAfterMatch);
         Assert.False(Assert.Single(rows, r => r.Difference == Difference.Offer).ResultAfterMatch);
+        Assert.Same(payment, Assert.Single(ShopRows(rows)).ShopPurchases);
+    }
+
+    [Fact]
+    public void ShopShelfSeparatesFailedPurchasesAndCombatLootFromPayments()
+    {
+        var run = ShopRun(77);
+        var offer = run["seedline_comparison"]!["offers"]![0]!;
+        offer["kind"] = "fake_merchant";
+        offer["source"] = "EVENT.FAKE_MERCHANT";
+        offer["items"]!.AsArray().Add(JsonNode.Parse("""
+            {"type":"card","value":{"id":"CARD.ANGER"},"slot":1,"initial_price":50}
+            """));
+        offer["actions"] = JsonNode.Parse("""
+            [{"order":1,"result":"failed","items":[0]},{"order":2,"result":"combat_reward","items":[1]}]
+            """);
+        var other = run.DeepClone().AsObject();
+        other["seedline_comparison"]!["offers"] = new JsonArray();
+        var line = Assert.Single(Compare(run, other), r => r.Section == Section.Shops);
+        Assert.Equal(Difference.Unknown, line.Difference);
+        Assert.True(line.RightDetail.Shop!.Incomplete);
+        Assert.Empty(line.RightDetail.Shop.Items);
+        var shop = line.LeftDetail.Shop!;
+        Assert.All(shop.Items, item => Assert.False(item.Bought));
+        Assert.Equal(["stock", "combat_reward"], shop.Items.Select(i => i.Outcome.State));
+        Assert.Equal("CARD.ANGER (Combat reward)", shop.Receipt);
     }
 
     [Fact]
@@ -409,6 +439,11 @@ public class DecisionComparisonTests
                 """));
         var row = Assert.Single(Differences(a, b));
         Assert.Equal((Difference.Partial, "RELIC.MEMBERSHIP_CARD (160)", "—"), (row.Difference, row.Left, row.Right));
+        var left = row.LeftDetail.Shop!;
+        Assert.Equal("RELIC.MEMBERSHIP_CARD (160) · CARD.FLAME_BARRIER (30)", left.Receipt);
+        Assert.Equal((61, 30), (left.Items[0].InitialPrice, left.Items[0].Price));
+        Assert.Equal(30, Assert.Single(left.Items, item => item.Restock).Price);
+        Assert.Equal(61, Assert.Single(row.RightDetail.Shop!.Items, item => item.Restock).Price);
     }
 
     [Fact]

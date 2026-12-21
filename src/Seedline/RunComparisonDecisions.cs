@@ -38,7 +38,12 @@ internal sealed partial class RunComparisonScreen
         return key.Contains('.') ? ModelName(key) : Comparison(key);
     }
 
-    internal sealed record DecisionEntry(DecisionComparison.Line Line, PanelContainer Row, DecisionTargets Targets);
+    internal sealed record DecisionEntry(DecisionComparison.Line Line, PanelContainer Row, DecisionTargets Targets)
+    {
+        // A full shop can exceed the viewport. Keep tips next to the item and clear of its zoomed icon.
+        internal Rect2 TipBounds(Control owner) =>
+            Line.Section == Section.Shops ? owner.GetGlobalRect().Grow(6) : Row.GetGlobalRect();
+    }
 
     private sealed class DecisionPage(string id, string title, params Section[][] columns)
     {
@@ -280,7 +285,7 @@ internal sealed partial class RunComparisonScreen
         return [button, filter];
     }
 
-    internal sealed class DecisionTarget(Control owner, TextureRect icon, Func<AbstractModel> read)
+    internal sealed class DecisionTarget(Control owner, TextureRect? icon, Func<AbstractModel> read)
     {
         private AbstractModel? model;
         private Tween? hover;
@@ -312,6 +317,7 @@ internal sealed partial class RunComparisonScreen
 
         internal void Magnify(bool focused)
         {
+            if (icon == null) return;
             icon.PivotOffset = icon.Size / 2;
             hover = ComparisonInventorySlot.AnimateIcon(icon, hover, focused ? DecisionZoom : 1);
         }
@@ -422,7 +428,8 @@ internal sealed partial class RunComparisonScreen
                     return x == null && y == null ? 0 : x == null || y == null || x == y ? 1 : 2;
                 }).DefaultIfEmpty().Max();
                 var subjectWidth = section == Section.Events ? EventNameWidth(sections[section]) : 0;
-                var visible = sections[section].Where(line => !differencesOnly || line.Difference != Difference.Match);
+                var lines = section == Section.Shops ? DecisionComparison.ShopRows(sections[section]) : sections[section];
+                var visible = lines.Where(line => !differencesOnly || line.Difference != Difference.Match);
                 foreach (var line in section == Section.Events ? DecisionComparison.EventRows(visible) : visible)
                 {
                     if (first && section != Section.Cards) lane.AddChild(DecisionHeading(section));
@@ -585,7 +592,7 @@ internal sealed partial class RunComparisonScreen
                 NGame.Instance!.GetInspectRelicScreen().Open(models.OfType<RelicModel>().ToList(), relic);
                 break;
             case PotionModel potion:
-                InspectDecisionPotion(selected.Owner, entry.Row.GetGlobalRect(), potion);
+                InspectDecisionPotion(selected.Owner, entry.TipBounds(selected.Owner), potion);
                 break;
         }
     }
@@ -596,7 +603,7 @@ internal sealed partial class RunComparisonScreen
     private static void ShowDecisionTip(DecisionEntry entry, Control owner, DecisionTarget? item)
     {
         var model = item?.Model;
-        var row = entry.Row.GetGlobalRect();
+        var row = entry.TipBounds(owner);
         // Native tips carrying a canonical model mark it as discovered on the active profile.
         // Keep the native containers but supply only read-only artwork and text.
         if (model is CardModel card)
@@ -782,6 +789,8 @@ internal sealed partial class RunComparisonScreen
             Side(pair, check.RightFloor, check.Right, check.RightDetail, rightFloors, false);
         }
         if (line.Section == DecisionComparison.Section.Cards) CardMenu(cells, line, leftFloors, rightFloors, targets);
+        else if (line.Section == Section.Shops)
+            ShopDecision(cells, line, leftFloors, rightFloors, targets);
         else if (line.Shift is { } shift)
         {
             var block = Column(6);
@@ -812,7 +821,7 @@ internal sealed partial class RunComparisonScreen
                 Side(cells, line.LeftFloor, line.Left, line.LeftDetail, leftFloors, true, shared: true);
             else Pair(cells, line);
         }
-        if (line.Shift == null) cells.AddChild(DecisionMark(line, targets));
+        if (line.Shift == null && line.Section != Section.Shops) cells.AddChild(DecisionMark(line, targets));
         row.AddChild(cells);
         return row;
     }
@@ -910,6 +919,7 @@ internal sealed partial class RunComparisonScreen
     {
         var visits = Column(2);
         visits.MouseFilter = Control.MouseFilterEnum.Ignore;
+        if (line.Section == Section.Shops) visits.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         strip.AddChild(visits);
         void Visit(int? a, int? b)
         {
@@ -918,8 +928,16 @@ internal sealed partial class RunComparisonScreen
             row.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
             visits.AddChild(row);
             var perRun = line.Section is Section.Cards or Section.Relics || DecisionComparison.IsPotion(line.Section);
-            DecisionFloor(row, a, line.LeftDetail, leftFloors, true, targets, perRun);
-            DecisionFloor(row, b, line.RightDetail, rightFloors, false, targets, perRun);
+            if (line.Section == Section.Shops)
+            {
+                ShopFloor(row, a, line.LeftDetail, line.RightDetail, leftFloors, true, targets);
+                ShopFloor(row, b, line.RightDetail, line.LeftDetail, rightFloors, false, targets);
+            }
+            else
+            {
+                DecisionFloor(row, a, line.LeftDetail, leftFloors, true, targets, perRun);
+                DecisionFloor(row, b, line.RightDetail, rightFloors, false, targets, perRun);
+            }
             var status = a != null ? line.LeftDetail.Status : line.RightDetail.Status;
             if (line.Section == Section.Cards && status != null) row.AddChild(Text(status, 17, Muted));
         }
@@ -1222,7 +1240,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Control DecisionItem(JsonNode state, bool left, DecisionTargets? targets, bool dimmed, Color? choiceColor = null,
         DecisionComparison.PotionTrace? trace = null, int? floor = null, DecisionComparison.PotionTrace? rightTrace = null,
-        bool lost = false)
+        bool lost = false, int iconSize = DecisionItemSize)
     {
         var cell = Row(5);
         cell.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -1236,7 +1254,7 @@ internal sealed partial class RunComparisonScreen
         {
             var relic = RelicModel.FromSerializable(state.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
             if (targets != null) relic.Owner = targets.Run(left).InventoryOwner;
-            icon = RoomIcon(relic.Icon, relic.Title.GetFormattedText(), DecisionItemSize);
+            icon = RoomIcon(relic.Icon, relic.Title.GetFormattedText(), iconSize);
             icon.Name = "DecisionRelicIcon";
             read = () => relic;
         }
@@ -1244,7 +1262,7 @@ internal sealed partial class RunComparisonScreen
         {
             var potion = SaveUtil.PotionOrDeprecated(id).ToMutable();
             if (targets != null) potion.Owner = targets.Run(left).InventoryOwner;
-            icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), DecisionItemSize);
+            icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), iconSize);
             icon.Name = "DecisionPotionIcon";
             read = () => potion;
         }

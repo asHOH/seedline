@@ -443,9 +443,10 @@ public static partial class Probe
                 }
                 await Finish(history); return;
             }
-            if (scenario is "decisions" or "decisions-branch" or "decisions-long" or "decisions-wing")
+            if (scenario is "decisions" or "decisions-branch" or "decisions-long" or "decisions-wing" or "decisions-shop")
             {
                 if (scenario == "decisions-wing") await CheckWing(screen, Local("Sacrifice", "献祭", "獻祭"));
+                else if (scenario == "decisions-shop") await CheckShopDecisions(screen);
                 else await CheckDecisions(screen, picks, scenario);
                 Check(before.All(p => File.ReadAllText(p.Key) == p.Value), "decision comparison leaves both histories unchanged");
                 await Finish(history); return;
@@ -2693,13 +2694,14 @@ public static partial class Probe
         {
             var icons = pages.SelectMany(id => Descendants(Page(id))).OfType<TextureRect>()
                 .Where(t => ItemIcon(t) || RoomIcon(t) || t.Name == "DecisionSectionIcon" || t.Name == "DecisionCardIcon")
-                .GroupBy(t => RoomIcon(t) || t.Name == "DecisionSectionIcon" ? "room" : t.Name.ToString());
+                .GroupBy(t => RoomIcon(t) || t.Name == "DecisionSectionIcon" ? "room" :
+                    t.GetParent().GetParent().Name == "ShopChoice" ? "shop" : t.Name.ToString());
             foreach (var group in icons)
             {
                 var size = group.First().Size;
                 Check(size.X > 0 && size.X == size.Y && group.All(t => t.Size == size && t.Scale.X == t.Scale.Y &&
                     t.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered),
-                    $"{group.Key} icons preserve proportions and share one square size across tabs");
+                    $"{group.Key} icons preserve proportions and share one square size within their layout");
             }
             // Rebuilt tabs have no reliable positions until first displayed.
             Check(laidOutRows.All(row =>
@@ -3044,22 +3046,25 @@ public static partial class Probe
             var dagger = new JsonObject { ["id"] = "CARD.DINGY_DAGGER", ["current_upgrade_level"] = 3 };
             var removedTint = new Color("78828d");
             var removalLabel = NoticeText.Comparison("Removed from deck");
-            var daggerReceipt = new DecisionComparison.Detail(0, Parts: [new("Dingy Dagger", dagger, Suffix: " (75)", Removed: true)]);
+            var daggerReceipt = new DecisionComparison.Detail(0)
+            {
+                Shop = new([new("removal", 13, dagger, 75, new("bought", 1, 75), false)], [], "Dingy Dagger", false)
+            };
             var removal = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Extra,
                 1, "", null, "", daggerReceipt), 0, [], []);
-            Check(Values(removal) is [_, "", var trash, var daggerName, "(75)", "—"] && trash == removalLabel &&
-                daggerName == HistoryCards.Read(dagger).Title && Tinted(removal, daggerName, removedTint) &&
-                removal.FindChild("TrashMark", true, false) is TextureRect { MouseFilter: Control.MouseFilterEnum.Ignore } &&
-                removal.FindChild("DecisionCardIcon", true, false) is TextureRect removedCard && removedCard.Modulate == removedTint &&
-                Tinted(removal, "(75)", leftColor) &&
-                removal.FindChild("DecisionCardFrame", true, false) == null,
-                "a trash mark precedes a muted dagger with its saved tier name, no outline and a run-colored price");
+            var removedCard = Descendants(removal).OfType<NCard>().Single();
+            Check(removedCard.Model!.Title == HistoryCards.Read(dagger).Title &&
+                removal.FindChild("TrashMark", true, false) is TextureRect { MouseFilter: Control.MouseFilterEnum.Ignore } trash &&
+                trash.AccessibilityName == removalLabel && removedCard.GetParent<Control>().Modulate.A < 1 &&
+                removedCard.GetParent<Control>().RotationDegrees > 0 && Tinted(removal, "75", leftColor) &&
+                Outlined((PanelContainer)removal.FindChild("ShopChoice", true, false)!, leftPick),
+                "the tilted, muted dagger keeps its saved tier, trash mark, purchase outline and fee");
             removal.Free();
             var sharedReceipt = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Shops, DecisionComparison.Difference.Match,
                 3, "", 4, "", daggerReceipt, daggerReceipt), 0, [], []);
-            Check(Values(sharedReceipt) is ["3", "4", var markText, var title, "(75)"] && markText == removalLabel &&
-                title == HistoryCards.Read(dagger).Title &&
-                Tinted(sharedReceipt, "(75)", Colors.White), "a shared removal keeps both floors with one card and one neutral price");
+            Check(Descendants(sharedReceipt).OfType<NCard>().Count() == 1 &&
+                Outlined((PanelContainer)sharedReceipt.FindChild("ShopChoice", true, false)!, Colors.White) &&
+                Tinted(sharedReceipt, "75", Colors.White), "a shared removal has one card, a white outline and one neutral fee");
             sharedReceipt.Free();
             var defend = new JsonObject { ["id"] = "CARD.DEFEND_IRONCLAD" };
             var bridge = new DecisionComparison.Line(DecisionComparison.Section.Events, DecisionComparison.Difference.Offer,
@@ -3445,7 +3450,6 @@ public static partial class Probe
                 await Screenshot("decisions-routes");
                 CheckMapHighlights(Descendants(screen).ToArray(), "Map0_2_1", "dfb35c", ("Map1_1_9", "67c7d8"));
                 await DismissRoom("shop preview");
-                var inflame = SaveUtil.CardOrDeprecated(new("CARD", "INFLAME")).Title;
                 await SwitchTo("Rooms");
                 await Screenshot("decisions-rooms");
                 var extras = PageRows("Rooms").Where(r => Is(r, "Extra")).ToArray();
@@ -3533,32 +3537,29 @@ public static partial class Probe
                         await DismissRoom("shared Ancient");
                     }
                 }
-                var purchase = Descendants(list).OfType<Label>()
-                    .Single(l => l.Name == "DecisionCardName" && l.Text == inflame);
-                var receiptItem = purchase.GetParent().GetParent();
-                var price = receiptItem.GetChildren().OfType<Label>().Single(l => l.Text == "(38)");
-                Check(purchase.GetThemeFont("font") == deckFont && receiptItem is HBoxContainer &&
-                    purchase.GetThemeColor("font_color") == new Color("fff6e2") &&
-                    price.GetThemeColor("font_color") == rightColor &&
-                    price.GetThemeFont("font") == sources[0].GetParent().GetChildren().OfType<Label>().First().GetThemeFont("font") &&
-                    price.GlobalPosition.X > purchase.GetGlobalRect().End.X &&
-                    Math.Abs(price.GetGlobalRect().GetCenter().Y - purchase.GetGlobalRect().GetCenter().Y) <= 1,
-                    "shop cards have no outline and their prices keep the comparison font and run color");
+                var purchase = Descendants(list).OfType<NCard>().Single(c => c.Model?.Id.Entry == "INFLAME").GetParent<Control>();
+                var shopFrame = purchase.GetParent<PanelContainer>();
+                var price = shopFrame.GetParent().GetNode<Control>("ShopPrice");
+                Check(Outlined(shopFrame, rightPick) && Tinted(price, "77", leftColor) && Tinted(price, "38", rightColor) &&
+                    price.GlobalPosition.Y >= purchase.GetGlobalRect().End.Y,
+                    "Inflame shows the unsold price and the buyer's payment after Membership Card");
                 var receipt = rows.Single(r => r.IsAncestorOf(purchase));
                 var shopFloor = Descendants(receipt).OfType<Label>().Single(l => l.Name == "DecisionFloorRight");
                 list.ScrollVertical += Mathf.RoundToInt(shopFloor.GetGlobalRect().GetCenter().Y - screen.Size.Y * .55f);
                 await Delay(.2);
                 await InspectFloor(receipt, 1, int.Parse(shopFloor.Text));
                 await DismissRoom("clipped floor");
-                list.ScrollVertical += Mathf.RoundToInt(purchase.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
+                list.ScrollVertical += Mathf.RoundToInt(receipt.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
                 await Delay(.2);
                 Move(purchase.GetGlobalRect().GetCenter());
                 await Delay(.2);
-                Check(purchase.GetLineCount() == 1 && Preview().Model?.Id.Entry == "INFLAME",
-                    "the shop keeps the paid price beside the previewable card name");
+                Check(Preview().Model?.Id.Entry == "INFLAME", "the full shop card opens its own preview");
                 Move(price.GetGlobalRect().GetCenter());
                 await Delay(.2);
-                Check(!Tips().Any(), "the price is outside the card preview target");
+                var prices = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0)
+                    .GetNode<RichTextLabel>("%Description").GetParsedText();
+                Check(prices.Contains(NoticeText.Comparison("Offered for {0}", 77)) &&
+                    prices.Contains(NoticeText.Comparison("Paid {0}", 38)), "native price tips distinguish initial and paid prices");
                 var popper = SaveUtil.RelicOrDeprecated(new("RELIC", "FESTIVE_POPPER"));
                 var relicIcon = Descendants(list).OfType<TextureRect>()
                     .Single(i => i.Name == "DecisionRelicIcon" && i.AccessibilityName == popper.Title.GetFormattedText());
@@ -3843,7 +3844,7 @@ public static partial class Probe
                     "the zoomed badge stays inside the selection while previewing Imbued Flame Barrier");
                 Move(new(20, 20));
             }
-            list.ScrollVertical = Mathf.CeilToInt(lane.Size.Y);
+            list.ScrollVertical = Mathf.Max(0, Mathf.CeilToInt(lane.GetChild<Control>(-1).GetRect().End.Y - list.Size.Y));
             await Screenshot(filtered ? "decisions-relics-filtered" : "decisions-relics");
         }
         await CheckRewardSections(false);

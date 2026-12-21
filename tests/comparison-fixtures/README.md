@@ -53,6 +53,8 @@ In `decisions`, click the branching arrows beside the heart. Hover the card offe
 
 In `decisions-wing`, the left run’s card menus simulate Pael’s Wing after Act 1. Compare its sacrifice on floor 23 with the other run’s skip on floor 19. Swap runs to check the colors and alignment.
 
+In `decisions-shop`, the disposable histories simulate a changed unsold relic on floors 4 and 15 with the same purchases. Turn on **Differences only** to check both verdicts. On floors 37 and 36, one player enters with The Courier and buys two replacements. Check the four restocks, the two different removed cards and the prices, then swap runs.
+
 In `wide-hp`, expand the upper Act 2 elite’s HP history on floor 31. The room should stay under the pointer and the three act starts should line up.
 
 | What to check | Scenarios |
@@ -63,7 +65,7 @@ In `wide-hp`, expand the upper Act 2 elite’s HP history on floor 31. The room 
 | Routes and inventory | `boots-compass`, `boots-branch`, `natural-drift`, `entry-inventory`, `counter-pair`, `inventory-overflow` |
 | Act maps | `act-map`, `act-map-legacy`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
 | Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals`, `compass-ordinals` |
-| Decisions and rewards | `decisions`, `decisions-branch`, `decisions-long`, `decisions-wing` |
+| Decisions and rewards | `decisions`, `decisions-branch`, `decisions-long`, `decisions-wing`, `decisions-shop` |
 | Rewards and cards | `reward-inspection`, `reward-ordinals`, `dish-ordinals`, `permanent-ordinals`, `transform-ordinals`, `ancient-cards`, `candy-gem` |
 | Potions | `potion-checks`, `potion-effects`, `potion-discard`, `potion-cards`, `potion-grants` |
 | Play again and prompts | `replay-entry`, `replay-profiles`, `extended-profiles` (12 slots), `blocked-replay`, `active-replay`, `reset-prompts`, `seeded-opt-out`, `vanilla-seed`, `content-notice` |
