@@ -45,11 +45,13 @@ internal sealed partial class RunComparisonScreen
             Line.Section == Section.Shops ? owner.GetGlobalRect().Grow(6) : Row.GetGlobalRect();
     }
 
-    private sealed class DecisionPage(string id, string title, params Section[][] columns)
+    private sealed class DecisionPage(string id, string title, string icon, params Section[][] columns)
     {
         internal readonly Section[][] Columns = columns;
         internal readonly List<DecisionEntry> Entries = [];
-        internal readonly Godot.Button Tab = Button(Comparison(title), "DecisionTab" + id);
+        internal readonly Godot.Button Tab = Button("", "DecisionTab" + id);
+        internal readonly string Title = title;
+        internal readonly string IconPath = $"res://images/atlases/stats_screen_atlas.sprites/stats_{icon}.tres";
         internal readonly ScrollContainer Scroll = new()
         {
             Name = "DecisionScroll" + id,
@@ -63,57 +65,89 @@ internal sealed partial class RunComparisonScreen
     private readonly DecisionPage[] decisionPages =
     [
         // Keep the offer list the same width as a column on the other tabs.
-        new("Cards", "Cards", [Section.Cards], []),
-        new("Potions", "Potions", [Section.PotionUse], [Section.PotionRewards]),
-        new("Rooms", "Rooms & Rewards", [Section.Campfires, Section.Shops],
+        new("Cards", "Cards", "cards", [Section.Cards], []),
+        new("Potions", "Potions", "potions_seen", [Section.PotionUse], [Section.PotionRewards]),
+        new("Rooms", "Rooms & Rewards", "chest", [Section.Campfires, Section.Shops],
             [Section.Ancients, Section.Events, Section.Relics, Section.Rewards])
     ];
-    private readonly HBoxContainer decisionHeader = Row(8);
+    private readonly HBoxContainer comparisonBar = Row(10);
     private readonly HBoxContainer decisionNotices = Row(18);
-    private DecisionPage activePage = null!;
-    private Godot.Button? decisionToggle;
-    private Godot.Button? decisionFilter;
+    private readonly Godot.Button inventoryTab = Button("", "InventoryTab");
+    private readonly Godot.Button decisionFilter = Button("", "DecisionFilter");
+    private DecisionPage? activePage;
+    private Lazy<DecisionComparison.Line[]>? decisionLines;
     private bool differencesOnly;
     private readonly HashSet<Control> litDecisions = [];
 
     private void AddDecisionPages(VBoxContainer parent)
     {
-        activePage = decisionPages[0];
-        decisionHeader.Name = "DecisionTabs";
-        decisionHeader.Hide();
-        parent.AddChild(decisionHeader);
+        comparisonBar.Name = "ComparisonBar";
+        comparisonBar.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        comparisonBar.Hide();
+        parent.AddChild(comparisonBar);
+        AddTab(inventoryTab, "Inventory", null);
         foreach (var page in decisionPages)
         {
-            var tab = page.Tab;
-            tab.ToggleMode = true;
-            tab.AddThemeColorOverride("font_color", Muted);
-            // Godot sizes the button from its normal style, including the text margins.
-            tab.AddThemeStyleboxOverride("normal", Panel(Colors.Transparent, Colors.Transparent, 0));
-            var selected = Panel(new Color("273849"), Neutral, 0);
-            selected.BorderWidthBottom = 3;
-            tab.AddThemeStyleboxOverride("pressed", selected);
-            tab.AddThemeStyleboxOverride("hover_pressed", selected);
-            tab.Pressed += () =>
-            {
-                tab.ReleaseFocus();
-                tab.SetPressedNoSignal(true);
-                if (activePage == page) return;
-                ClearRoomDetails();
-                ClearPreview();
-                ResetHighlights();
-                activePage.Tab.SetPressedNoSignal(false);
-                activePage.Scroll.Hide();
-                activePage = page;
-                page.Scroll.Show();
-            };
-            decisionHeader.AddChild(tab);
+            page.Tab.Icon = GD.Load<Texture2D>(page.IconPath);
+            AddTab(page.Tab, page.Title, page);
             parent.AddChild(page.Scroll);
             page.Scroll.ItemRectChanged += PlacePins;
         }
-        activePage.Tab.SetPressedNoSignal(true);
-        decisionHeader.AddChild(DecisionRule());
+
+        comparisonBar.AddChild(new ColorRect
+        {
+            Color = new Color("43576a"), CustomMinimumSize = new(1, 28),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore
+        });
+        const string funnel = "<path d='M2 5h24L17 15v8l-6 3V15Z'/>";
+        var unfiltered = SvgIcon(funnel, Neutral, 26);
+        var filtered = SvgIcon(funnel + "<path d='M20 23l3 4 8-11'/>", Colors.White, 26);
+        ConfigureBarButton(decisionFilter, "Differences only");
+        decisionFilter.Icon = unfiltered;
+        decisionFilter.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        decisionFilter.CustomMinimumSize = new(40, 40);
+        decisionFilter.AddThemeStyleboxOverride("disabled", ItemStyle());
+        decisionFilter.AddThemeColorOverride("icon_disabled_color", new Color(Colors.White, .45f));
+        var enabled = ItemStyle();
+        enabled.BgColor = new Color("203342");
+        decisionFilter.AddThemeStyleboxOverride("pressed", enabled);
+        decisionFilter.AddThemeStyleboxOverride("hover_pressed", enabled);
+        decisionFilter.Pressed += () =>
+        {
+            differencesOnly = !differencesOnly;
+            decisionFilter.SetPressedNoSignal(differencesOnly);
+            decisionFilter.Icon = differencesOnly ? filtered : unfiltered;
+            ClearRoomDetails();
+            ClearPreview();
+            ResetHighlights();
+            ClearDecisionRows();
+            ShowPage(activePage);
+        };
+        comparisonBar.AddChild(decisionFilter);
         decisionNotices.Name = "DecisionNotices";
-        decisionHeader.AddChild(decisionNotices);
+        decisionNotices.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        parent.AddChild(decisionNotices);
+        ShowPage(null);
+    }
+
+    private void AddTab(Godot.Button tab, string label, DecisionPage? page)
+    {
+        ConfigureBarButton(tab, label);
+        tab.CustomMinimumSize = new(56, 44);
+        var selected = ItemStyle();
+        selected.BorderColor = Neutral;
+        selected.BorderWidthBottom = 3;
+        tab.AddThemeStyleboxOverride("pressed", selected);
+        tab.AddThemeStyleboxOverride("hover_pressed", selected);
+        tab.Pressed += () =>
+        {
+            autoPair = false;
+            ClearRoomDetails();
+            ClearPreview();
+            ResetHighlights();
+            ShowPage(page);
+        };
+        comparisonBar.AddChild(tab);
     }
 
     private static ColorRect DecisionRule() => new()
@@ -133,7 +167,7 @@ internal sealed partial class RunComparisonScreen
 
     private void HighlightDecisions(MapNode[] visits)
     {
-        if (!decisionHeader.Visible) return;
+        if (activePage == null) return;
         foreach (var page in decisionPages)
         foreach (var entry in page.Entries)
         {
@@ -153,8 +187,8 @@ internal sealed partial class RunComparisonScreen
 
     private void ResetDecisions()
     {
-        decisionToggle = null;
-        decisionFilter = null;
+        comparisonBar.Hide();
+        decisionLines = null;
         ClearDecisionRows();
     }
 
@@ -171,38 +205,34 @@ internal sealed partial class RunComparisonScreen
     }
 
     private void UpdateSelectionVisibility() =>
-        selectionFrame.Modulate = showingHp || decisionHeader.Visible ? Colors.Transparent : Colors.White;
+        selectionFrame.Modulate = showingHp || activePage != null ? Colors.Transparent : Colors.White;
 
-    private void SetDecisionView(bool show)
+    private void ShowPage(DecisionPage? page)
     {
-        if (!show) ClearDecisionHighlights();
-        decisionToggle?.SetPressedNoSignal(show);
-        if (decisionFilter != null) decisionFilter.Visible = show;
-        scroll.Visible = !show;
-        decisionHeader.Visible = activePage.Scroll.Visible = show;
+        if (page != null && page.Scroll.GetChildCount() == 0) BuildDecisionRows();
+        activePage = page;
+        inventoryTab.SetPressedNoSignal(page == null);
+        scroll.Visible = decisionFilter.Disabled = page == null;
+        decisionNotices.Visible = page != null && decisionNotices.GetChildCount() > 0;
+        foreach (var candidate in decisionPages)
+        {
+            candidate.Tab.SetPressedNoSignal(candidate == page);
+            candidate.Scroll.Visible = candidate == page;
+        }
         UpdateSelectionVisibility();
         PlacePins();
     }
 
-    private Godot.Button DecisionButton(Control canvas, string name, string label, Texture2D icon)
+    private void ConfigureBarButton(Godot.Button button, string label)
     {
-        var button = Button("", name);
         button.ToggleMode = true;
         button.AccessibilityName = Comparison(label);
-        button.Icon = icon;
         button.IconAlignment = HorizontalAlignment.Center;
-        button.CustomMinimumSize = new(44, 44);
-        button.Size = button.CustomMinimumSize;
-
-        // Only an active toggle has an outline. Focus can outlast a mouse click.
+        button.AddThemeConstantOverride("icon_max_width", 32);
         var highlight = ItemStyle();
         highlight.BgColor = new Color(Colors.White, .12f);
-        var active = ItemStyle(Neutral);
-        active.BgColor = new Color("344c5d");
         button.AddThemeStyleboxOverride("hover", highlight);
         button.AddThemeStyleboxOverride("focus", highlight);
-        button.AddThemeStyleboxOverride("pressed", active);
-        button.AddThemeStyleboxOverride("hover_pressed", active);
         button.GuiInput += input =>
         {
             if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
@@ -216,7 +246,9 @@ internal sealed partial class RunComparisonScreen
             var flow = set.GetNode<VFlowContainer>("textHoverTipContainer");
             var panel = flow.GetChild<Control>(0);
             // The native description reserves 300 units even for a single short label.
-            panel.GetNode<RichTextLabel>("%Description").CustomMinimumSize = Vector2.Zero;
+            var description = panel.GetNode<RichTextLabel>("%Description");
+            description.CustomMinimumSize = Vector2.Zero;
+            description.HorizontalAlignment = HorizontalAlignment.Center;
             panel.ResetSize();
             flow.Size = new(panel.Size.X, panel.Size.Y + 5);
             var bounds = button.GetGlobalRect();
@@ -229,61 +261,27 @@ internal sealed partial class RunComparisonScreen
         button.FocusExited += HideTip;
         button.Hidden += HideTip;
         button.Pressed += HideTip;
-        canvas.AddChild(button);
-        return button;
     }
 
-    private Godot.Button[] ConfigureDecisions(Control canvas, SavedRun a, SavedRun b, RunComparisonPair runPair,
+    private void ConfigureDecisions(SavedRun a, SavedRun b, RunComparisonPair runPair,
         RunComparisonData.RouteColumn[][] columns)
     {
-        var button = DecisionButton(canvas, "DecisionToggle", "Decisions & rewards", SvgIcon(
-            "<path d='M16 28V18Q16 14 12 14H9Q6 14 6 11V4M1 9L6 4L11 9'/>" +
-            "<path stroke='#82cbd8' d='M16 20V18Q16 14 20 14H23Q26 14 26 11V4M21 9L26 4L31 9'/>" +
-            "<circle fill='#121b26' cx='16' cy='26' r='3'/>"));
-        decisionToggle = button;
-        var filter = DecisionButton(canvas, "DecisionFilter", "Differences only",
-            SvgIcon("<path d='M3 6h26L19 17v8l-6 3V17Z'/>", Neutral));
-        filter.SetPressedNoSignal(differencesOnly);
-        filter.Visible = decisionHeader.Visible;
-        decisionFilter = filter;
-        DecisionComparison.Line[]? lines = null;
-        void Open()
+        decisionLines = new(() => new DecisionComparison(DecisionName).Compare(a.Json, b.Json, runPair, columns));
+        inventoryTab.Icon = CharacterIcon(a.History);
+        comparisonBar.Show();
+        ShowPage(activePage);
+    }
+
+    private void BuildDecisionRows()
+    {
+        var sections = decisionLines!.Value.ToLookup(line => line.Section);
+        foreach (var notice in sections[Section.Coverage])
         {
-            if (activePage.Scroll.GetChildCount() == 0)
-            {
-                lines ??= new DecisionComparison(DecisionName).Compare(a.Json, b.Json, runPair, columns);
-                var sections = lines.ToLookup(line => line.Section);
-                foreach (var notice in sections[Section.Coverage])
-                {
-                    if (notice.Left.Length > 0) decisionNotices.AddChild(Text($"{notice.Left} {notice.LeftFloor}".TrimEnd(), 20, Gold));
-                    if (notice.Right.Length > 0) decisionNotices.AddChild(Text($"{notice.Right} {notice.RightFloor}".TrimEnd(), 20, Blue));
-                }
-                foreach (var page in decisionPages)
-                    page.Scroll.AddChild(DecisionRows(page, sections, a, b));
-            }
-            SetDecisionView(true);
+            if (notice.Left.Length > 0) decisionNotices.AddChild(Text($"{notice.Left} {notice.LeftFloor}".TrimEnd(), 20, Gold));
+            if (notice.Right.Length > 0) decisionNotices.AddChild(Text($"{notice.Right} {notice.RightFloor}".TrimEnd(), 20, Blue));
         }
-        filter.Pressed += () =>
-        {
-            differencesOnly = !differencesOnly;
-            filter.SetPressedNoSignal(differencesOnly);
-            ClearRoomDetails();
-            ClearPreview();
-            ResetHighlights();
-            ClearDecisionRows();
-            Open();
-        };
-        button.Pressed += () =>
-        {
-            autoPair = false;
-            ClearRoomDetails();
-            ClearPreview();
-            ResetHighlights();
-            if (decisionHeader.Visible) SetDecisionView(false);
-            else Open();
-        };
-        if (decisionHeader.Visible) Open();
-        return [button, filter];
+        foreach (var page in decisionPages)
+            page.Scroll.AddChild(DecisionRows(page, sections, runs[left.Selected], runs[right.Selected]));
     }
 
     internal sealed class DecisionTarget(Control owner, TextureRect icon, Func<AbstractModel> read)

@@ -17,7 +17,6 @@ public static partial class Probe
             Move(new(20, 20));
             await Delay(.4);
         }
-        await Press("DecisionToggle");
         await Press("DecisionTabRooms");
         async Task<Control> Visit(int index, string shot)
         {

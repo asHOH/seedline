@@ -926,8 +926,6 @@ public static partial class Probe
                 {
                     Move(new(20, 20));
                     await Delay(.3);
-                    Click(((Control)screen.FindChild("DecisionToggle", true, false)!).GetGlobalRect().GetCenter());
-                    await Delay(.3);
                     Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
                     Move(new(20, 20));
                     await Screenshot("decisions-dishes");
@@ -1693,11 +1691,10 @@ public static partial class Probe
             }
             if (scenario == "standard")
             {
-                var toggle = (Control)screen.FindChild("DecisionToggle", true, false)!;
-                Click(toggle.GetGlobalRect().GetCenter());
+                var roomsTab = (Button)screen.FindChild("DecisionTabRooms", true, false)!;
+                var inventoryView = (Button)screen.FindChild("InventoryTab", true, false)!;
+                Click(roomsTab.GetGlobalRect().GetCenter());
                 await Delay(.4);
-                Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
-                await Delay(.3);
                 var rooms = (ScrollContainer)screen.FindChild("DecisionScrollRooms", true, false)!;
                 var lane = rooms.GetChild(0).GetChild<Control>(1);
                 var headings = lane.GetChildren().OfType<HBoxContainer>().ToArray();
@@ -1707,8 +1704,12 @@ public static partial class Probe
                     "independent card changes stay in Other rewards after Relic rewards");
                 rooms.ScrollVertical = Mathf.CeilToInt(lane.Size.Y);
                 await Screenshot("decisions-other-rewards");
-                Click(toggle.GetGlobalRect().GetCenter());
+                Click(roomsTab.GetGlobalRect().GetCenter());
+                await Delay(.2);
+                Check(roomsTab.ButtonPressed && rooms.IsVisibleInTree(), "reselecting Rooms keeps the current tab open");
+                Click(inventoryView.GetGlobalRect().GetCenter());
                 await Delay(.3);
+                Check(inventoryView.ButtonPressed && !rooms.IsVisibleInTree(), "Inventory restores the two decks");
             }
             var swap = Descendants(screen).OfType<Button>().Single(c => c.Name == "SwapRuns");
             Check(swap.Text == "" && swap.Icon != null, "swap button is icon only");
@@ -2032,15 +2033,22 @@ public static partial class Probe
         Move(start + delta); await Delay(.3);
         Check(box.IsGrabbed && box.GlobalPosition.DistanceTo(origin + delta) < 1,
             $"room details follow the drag without closing (target {target?.GetPath()}, grabbed {box.IsGrabbed}, start {start}, origin {origin}, now {box.GlobalPosition}, size {box.Size}, view {box.GetViewportRect().Size})");
+        var expected = origin + delta;
+        if (pinned && box.GetParent().FindChild("ComparisonBar", true, false) is Control bar &&
+            bar.IsVisibleInTree() && bar.GetGlobalRect().Intersects(box.GetGlobalRect()))
+            expected.Y = bar.GetGlobalRect().End.Y + 4;
         Button(start + delta, false);
         Check(!box.IsGrabbed, "release ends the room drag");
-        Button(start + delta, true);
+        Check(box.GlobalPosition.DistanceTo(expected) < 1, "dropping a pin clears the tab row and preserves other drops");
+        var next = header.GetGlobalRect().GetCenter();
+        Move(next); await Delay(.2);
+        Button(next, true);
         Check(box.IsGrabbed, "room details can be grabbed again");
         box.Notification((int)Node.NotificationApplicationFocusOut);
         Check(!box.IsGrabbed, "losing focus ends the room drag without a button release");
-        Button(start + delta, false);
-        Move(start + delta + new Vector2(2, 2)); await Delay(.2);
-        Check(box.GlobalPosition.DistanceTo(origin + delta) < 1, "the box stays at its dropped position");
+        Button(next, false);
+        Move(next + new Vector2(2, 2)); await Delay(.2);
+        Check(box.GlobalPosition.DistanceTo(expected) < 1, "the box stays at its dropped position");
         Move(new(20, 20)); await Delay(.4);
         Check(GodotObject.IsInstanceValid(box) == pinned, "only pinned rooms stay open after dragging and leaving");
     }
@@ -2365,7 +2373,6 @@ public static partial class Probe
             Move(new(20, 20));
             await Delay(.35);
         }
-        await Press("DecisionToggle");
         await Press("DecisionTabPotions");
         foreach (var swapped in new[] { false, true })
         {
@@ -2409,7 +2416,17 @@ public static partial class Probe
             await Delay(.3);
         }
         string[] Labels(string name) => Descendants(At(name)).OfType<Label>().Where(l => l.IsVisibleInTree()).Select(l => l.Text).ToArray();
-        await Press("DecisionToggle");
+        await DismissRoom("Cards tab");
+        if (scenario == "build-warning")
+        {
+            // A tall room pinned from Inventory must still leave the history notice visible on every tab.
+            Click(At("SharedMap_0_0").GetGlobalRect().GetCenter(), MouseButton.Right);
+            await Delay(.3);
+            foreach (var panel in At("PinnedRooms").GetChildren())
+                RoomScroll(panel).GetChild<Control>(0).CustomMinimumSize = new(0, screen.Size.Y);
+            await Delay(.2);
+        }
+        await Press("DecisionTabCards");
         var notices = Labels("DecisionNotices");
         await Press("DecisionTabPotions");
         if (scenario == "transform-ordinals")
@@ -2429,7 +2446,7 @@ public static partial class Probe
             Check(shops.Length == 2 && shops.All(panel => RoomFloorLabel(panel).Text == "4" &&
                 !panel.GetGlobalRect().Intersects(shop.GetGlobalRect()) && screen.GetGlobalRect().Encloses(panel.GetGlobalRect())) &&
                 Mathf.IsEqualApprox(box.GlobalPosition.Y, RoomDetailsBox.ViewportMargin) &&
-                box.GetGlobalRect().End.Y > At("DecisionTabs").GlobalPosition.Y && shop.GetViewport().GuiGetHoveredControl() == shop,
+                box.GetGlobalRect().End.Y > At("ComparisonBar").GlobalPosition.Y && shop.GetViewport().GuiGetHoveredControl() == shop,
                 "both shop previews start at the top on a short route and leave their shared node clickable");
             var stock = RoomScroll(shops[0]);
             Check(shops.All(RoomFitsWithoutScrolling),
@@ -2455,7 +2472,7 @@ public static partial class Probe
         {
             var end = NoticeText.Comparison("Run end");
             Check(notices.Length == 2 && notices.Contains($"{end} 6") && notices.Contains($"{end} 9"),
-                "both end floors appear once in the shared header");
+                "both end floors appear once in the shared notice");
             Check(Descendants(At("DecisionScrollPotions")).OfType<Label>().Single(l =>
                 l.Text == NoticeText.Comparison("Acquisition")).GlobalPosition.X > screen.Size.X / 2,
                 "acquisition stays on the right when there are no uses");
@@ -2465,6 +2482,16 @@ public static partial class Probe
         await Press("DecisionFilter");
         await Screenshot("decision-notices");
         Check(Labels("DecisionNotices").SequenceEqual(notices), "the same notices remain visible after switching tabs and filtering");
+        var coverage = At("DecisionNotices").GetGlobalRect();
+        if (scenario == "build-warning")
+        {
+            var pins = At("PinnedRooms").GetGlobalRect();
+            Check(pins.End.Y <= coverage.Position.Y && pins.Position.Y >= At("ComparisonBar").GetGlobalRect().End.Y,
+                $"tall pins stay between the icons and the notice (pins {pins}, notice {coverage})");
+        }
+        Check(screen.GetGlobalRect().Encloses(coverage) && coverage.Position.Y >= At("DecisionScrollPotions").GetGlobalRect().End.Y &&
+            Math.Abs(At("ComparisonBar").GetGlobalRect().GetCenter().X - screen.GetGlobalRect().GetCenter().X) <= 1,
+            "coverage stays below the list without shifting the centered icons");
     }
 
     private static readonly Color LeftPick = new("dfb35c");
@@ -2483,7 +2510,7 @@ public static partial class Probe
     {
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
         await WaitForComparison(screen);
-        Click(At("DecisionToggle").GetGlobalRect().GetCenter());
+        Click(At("DecisionTabCards").GetGlobalRect().GetCenter());
         await Delay(.4);
         foreach (var swapped in new[] { false, true })
         {
@@ -2545,7 +2572,6 @@ public static partial class Probe
             await Delay(.4);
         }
         Control[] Steps() => EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.SLIPPERY_BRIDGE"));
-        await Press("DecisionToggle");
         await Press("DecisionTabRooms");
         var steps = Steps();
         var list = (ScrollContainer)At("DecisionScrollRooms");
@@ -2594,7 +2620,7 @@ public static partial class Probe
         }
         Control At(string name) => (Control)screen.FindChild(name, true, false)!;
         void Hover(string name) => Move(At(name).GetGlobalRect().GetCenter());
-        var button = (Button)At("DecisionToggle");
+        var state = (Button)At("InventoryTab");
         var filter = (Button)At("DecisionFilter");
         var heart = At("HpTrend");
         IEnumerable<NHoverTipSet> Tips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
@@ -2626,13 +2652,32 @@ public static partial class Probe
             Check(owner.Text == "" && owner.TooltipText == "" && owner.Icon != null && owner.AccessibilityName == NoticeText.Comparison(text) &&
                 description.GetParsedText() == owner.AccessibilityName &&
                 !panel.GetGlobalRect().Intersects(owner.GetGlobalRect()), $"{text} has a brief native tip and an accessible icon");
-            Check(description.GetLineCount() == 1 && Math.Abs(description.Size.X - description.GetContentWidth()) <= 1 &&
+            // The native frame has a minimum width even for a two-character tab name.
+            Check(description.GetLineCount() == 1 && description.GetContentWidth() <= description.Size.X + 1 &&
+                description.HorizontalAlignment == HorizontalAlignment.Center &&
                 panel.Size.X < NHoverTipSet.hoverTipWidth && Math.Abs(panel.GlobalPosition.Y - owner.GetGlobalRect().End.Y) <= 1 &&
                 Math.Abs(panel.GetGlobalRect().End.X - owner.GetGlobalRect().End.X) <= 1,
-                $"{text} fits the label and stays aligned below its button ({description.Size.X} text, {panel.Size.X} framed)");
+                $"{text} fits the label and stays aligned below its button ({description.GetContentWidth()} of {description.Size.X} text, {panel.GetGlobalRect()} framed, owner {owner.GetGlobalRect()})");
         }
-        Check(button.GlobalPosition.X > heart.GetGlobalRect().End.X && button.Size == heart.Size && button.GetGlobalRect().End.X <= screen.GetGlobalRect().End.X &&
-            !string.IsNullOrEmpty(button.AccessibilityName), "accessible decision button fits beside HP");
+        string[] pages = ["Cards", "Potions", "Rooms"];
+        Button Tab(string id) => (Button)At("DecisionTab" + id);
+        Button[] tabs = [state, .. pages.Select(Tab)];
+        Button[] controls = [.. tabs, filter];
+        var bar = At("ComparisonBar").GetGlobalRect();
+        var positions = controls.Select(b => b.GetGlobalRect()).ToArray();
+        Check(Descendants(At("ComparisonBar")).OfType<Button>().SequenceEqual(controls) &&
+            controls.All(b => b.IsVisibleInTree() && b.Icon != null && b.Text == "" && b.GetGlobalRect().GetCenter().Y == bar.GetCenter().Y) &&
+            positions.Zip(positions.Skip(1)).All(p => p.First.End.X <= p.Second.Position.X) &&
+            Math.Abs((positions[0].Position.X + positions[^1].End.X) / 2 - screen.GetGlobalRect().GetCenter().X) <= 1 &&
+            heart.GetGlobalRect().End.Y < bar.Position.Y && At("FrozenRoutes").GetGlobalRect().End.Y <= bar.Position.Y,
+            "five icons form one centered row below the route");
+        Check(state.Icon == ((Button)At("LeftRun")).Icon && tabs.All(t => t.ButtonPressed == (t == state) && t.Size == state.Size) &&
+            filter.Disabled && filter.Size.X == filter.Size.Y, "the shared character selects inventory and disables the square funnel");
+        Click(filter.GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Screenshot("inventory-final");
+        Check(!filter.ButtonPressed && state.ButtonPressed, "the funnel cannot filter inventory");
+        await CheckToggleTip(state, "Inventory", "inventory-tip");
         string[] Inventory() => Descendants(At("InventoryBody")).Select(node => node switch
         {
             ComparisonCardRow c => $"{c.CardId}/{c.Upgrade}/{c.Amount}",
@@ -2650,8 +2695,6 @@ public static partial class Probe
         var pin = screen.GetNode("PinnedRooms/RoomPanel0");
         var frame = At("RouteSelection").GetGlobalRect();
         var inventory = (ScrollContainer)At("ComparisonScroll");
-        string[] pages = ["Cards", "Potions", "Rooms"];
-        Button Tab(string id) => (Button)At("DecisionTab" + id);
         ScrollContainer Page(string id) => (ScrollContainer)At("DecisionScroll" + id);
         var list = Page("Cards");
         async Task SwitchTo(string id)
@@ -2664,36 +2707,33 @@ public static partial class Probe
                 $"selecting {id} leaves just its page active with no stale preview");
         }
         var route = At("FrozenRoutes").GetGlobalRect();
-        void Toggle() => Click(At("DecisionToggle").GetGlobalRect().GetCenter());
-        bool On() => list.IsVisibleInTree() && !inventory.Visible && ((Button)At("DecisionToggle")).ButtonPressed;
+        void ToggleCards() => Click((inventory.Visible ? Tab("Cards") : state).GetGlobalRect().GetCenter());
+        bool On() => list.IsVisibleInTree() && !inventory.Visible && !filter.Disabled && !state.ButtonPressed &&
+            pages.All(id => Tab(id).ButtonPressed == (Page(id) == list));
+        var inventoryTop = inventory.GlobalPosition.Y;
         Hover("HpTrend");
         await Delay(.3);
         Check(At("HpChart0").Visible, "HP appears before decisions");
-        await CheckToggleTip(button, "Decisions & rewards", "decisions-toggle-tip");
+        await CheckToggleTip(Tab("Cards"), "Cards", "decisions-cards-tip");
         Check(!list.Visible && inventory.Visible && !At("HpChart0").Visible, "hover alone does not open the list");
-        Toggle();
+        ToggleCards();
         await Delay(.4);
-        Check(On() && filter is { Visible: true, ButtonPressed: false } && !Tips().Any() &&
+        Check(On() && filter.IsVisibleInTree() && !filter.ButtonPressed && !Tips().Any() &&
             At("FrozenRoutes").GetGlobalRect() == route && screen.GetNode("PinnedRooms/RoomPanel0") == pin,
             "the list replaces inventories without moving the route or losing the pin");
-        Check(filter.Size == button.Size && filter.GlobalPosition.Y == button.GlobalPosition.Y &&
-            filter.GlobalPosition.X > button.GetGlobalRect().End.X && filter.GetGlobalRect().End.X <= screen.GetGlobalRect().End.X,
-            "the funnel sits beside the decision toggle within the viewport");
-        Check(At("DecisionTabs").Visible && Tab("Cards").ButtonPressed &&
-            At("DecisionTabs").GetGlobalRect().End.Y <= At("PinnedRooms").GlobalPosition.Y,
-            "opening Cards keeps the tab strip above rooms pinned from inventory");
-        Check(pages.Select(Tab).All(tab =>
-        {
-            var selected = tab.GetThemeStylebox("pressed");
-            var width = tab.GetThemeFont("font").GetStringSize(tab.Text, fontSize: tab.GetThemeFontSize("font_size")).X;
-            return width + selected.ContentMarginLeft + selected.ContentMarginRight <= tab.Size.X + 1;
-        }), "each localized tab title fits inside its selected background");
+        Check(At("ComparisonBar").GetGlobalRect() == bar && inventoryTop == list.GlobalPosition.Y &&
+            controls.Select(b => b.GetGlobalRect()).SequenceEqual(positions) && bar.End.Y <= At("PinnedRooms").GlobalPosition.Y,
+            "opening Cards keeps all five icons fixed above rooms pinned from inventory");
+        Check(pages.Select(id => Tab(id).Icon!.ResourcePath).SequenceEqual(
+            new[] { "cards", "potions_seen", "chest" }.Select(name => $"res://images/atlases/stats_screen_atlas.sprites/stats_{name}.tres")),
+            "Cards, Potions and Rooms use the game's cards, flask and chest in order");
+        await CheckToggleTip(Tab("Potions"), "Potions", "decisions-potions-tip");
+        await CheckToggleTip(Tab("Rooms"), "Rooms & Rewards", "decisions-rooms-tip");
         var neutral = new Color("d4d7db");
-        Check(pages.Select(Tab).Append((Button)At("ExportComparison")).All(control =>
-            new[] { "hover", "focus", "pressed" }.All(state =>
-                control.GetThemeStylebox(state) is StyleBoxFlat style && style.BorderColor == neutral)),
-            "controls for the whole comparison use neutral outlines on hover, focus and press");
-        Check(pages.Select(Tab).All(tab => new[] { "pressed", "hover_pressed" }.All(state =>
+        Check(new[] { "hover", "focus", "pressed" }.All(s =>
+            At("ExportComparison").GetThemeStylebox(s) is StyleBoxFlat { BorderWidthBottom: > 0 } style && style.BorderColor == neutral),
+            "Export keeps a neutral outline on hover, focus and press");
+        Check(tabs.All(tab => new[] { "pressed", "hover_pressed" }.All(state =>
             tab.GetThemeStylebox(state) is StyleBoxFlat { BorderWidthBottom: > 0 } style && style.BorderColor == neutral)),
             "the selected tab keeps a neutral underline with or without the pointer over it");
         await SwitchTo("Potions");
@@ -2701,10 +2741,8 @@ public static partial class Probe
         await SwitchTo("Cards");
         Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin, "changing tabs retains the pinned room");
         await CheckToggleTip(filter, "Differences only", "decisions-filter-tip");
-        Check(new[] { button, filter }.All(control =>
-            new[] { "normal", "hover", "focus" }.All(state => control.GetThemeStylebox(state) is StyleBoxFlat { BorderWidthLeft: 0 }) &&
-            new[] { "pressed", "hover_pressed" }.All(state => control.GetThemeStylebox(state) is StyleBoxFlat { BorderWidthLeft: 2 } style &&
-                style.BorderColor == neutral)), "only active toggles have a neutral outline");
+        Check(tabs.All(tab => new[] { "normal", "hover", "focus" }.All(s =>
+            tab.GetThemeStylebox(s) is StyleBoxFlat { BorderWidthBottom: 0 })), "hover and focus never underline inactive tabs");
         if (scenario == "decisions")
         {
             var number = Descendants(list).OfType<Label>().First(l => l.Name == "DecisionFloorLeft" && l.Text == "7");
@@ -2716,13 +2754,13 @@ public static partial class Probe
                 "two pins keep their rooms when hovering a decision floor");
             Click(At("PinRoom1").GetGlobalRect().GetCenter());
             await Delay(.25);
-            Toggle();
+            ToggleCards();
             await Delay(.3);
             await CheckRoomDrag(pinned: true);
-            Toggle();
+            ToggleCards();
             await Delay(.3);
             Check(screen.GetNode("PinnedRooms/RoomPanel0") == pin &&
-                At("DecisionTabs").GetGlobalRect().End.Y <= At("PinnedRooms").GlobalPosition.Y,
+                At("ComparisonBar").GetGlobalRect().End.Y <= At("PinnedRooms").GlobalPosition.Y,
                 "reopening with a dragged pin keeps the decision tabs reachable");
             Move(number.GetGlobalRect().GetCenter());
             await Delay(.35);
@@ -2734,7 +2772,7 @@ public static partial class Probe
         await Delay(.3);
         Check(!screen.HasNode("PinnedRooms") && On(), "rooms can still be unpinned while decisions are open");
         Move(new(20, 20));
-        foreach (var control in new[] { button, filter })
+        foreach (var control in controls)
         {
             control.GrabFocus();
             await Delay(.2);
@@ -2954,7 +2992,7 @@ public static partial class Probe
             var bounds = box.GetGlobalRect();
             foreach (var room in box.GetChildren().Cast<Control>())
                 CheckRoomFrame(room, room.Name == "RoomPanel0" ? 0 : 1, .98f);
-            var tabsTop = At("DecisionTabs").GlobalPosition.Y;
+            var tabsTop = At("ComparisonBar").GlobalPosition.Y;
             var fits = RoomDetailsBox.ViewportMargin + bounds.Size.Y + RoomDetailsBox.HoverGap <= tabsTop;
             Check(box.GetChildren().Select(panel => RoomFloorLabel(panel).Text).SequenceEqual(floors) &&
                 !bounds.Intersects(At(node).GetGlobalRect()) && screen.GetGlobalRect().Encloses(bounds) &&
@@ -3981,14 +4019,15 @@ public static partial class Probe
         var roomsOffset = list.ScrollVertical;
         await SwitchTo("Cards");
         Check(list.ScrollVertical == offset && roomsOffset > 0, "scrolling Rooms leaves Cards at its previous position");
-        Toggle();
+        ToggleCards();
         Move(new(20, 20));
         await Screenshot("decisions-off");
-        Check(!button.ButtonPressed && !button.HasFocus() && !Tips().Any() && !list.Visible && !filter.Visible &&
+        Check(state.ButtonPressed && !Tab("Cards").ButtonPressed && !state.HasFocus() && !Tips().Any() && !list.Visible &&
+            filter.Disabled && controls.Select(b => b.GetGlobalRect()).SequenceEqual(positions) &&
             inventory.Visible && Inventory().SequenceEqual(entry) && At("RouteSelection").Visible &&
             At("RouteSelection").Modulate.A == 1 && At("RouteSelection").GetGlobalRect() == frame,
             "toggling back restores the selected inventory and frame");
-        Toggle();
+        ToggleCards();
         await Delay(.3);
         Check(On() && list.ScrollVertical == offset, "returning to the list restores its scroll position");
         Click(boss);
@@ -4000,18 +4039,18 @@ public static partial class Probe
         inventory.ScrollVertical = 80;
         await Delay(.2);
         var inventoryOffset = inventory.ScrollVertical;
-        Toggle();
+        ToggleCards();
         await Delay(.3);
         for (var i = 0; i < 30; i++) Click(wheel, MouseButton.WheelDown);
         await Screenshot("decisions-bottom");
         Check(PageRows("Cards").Max(r => r.GetGlobalRect().End.Y) <= bottom + 1, "scrolling the list reaches the final row");
         Check(!rows[0].GetGlobalRect().HasPoint(wheel) && rows[0].SelfModulate == Colors.White,
             "scrolling away releases the old row");
-        Toggle();
+        ToggleCards();
         await Delay(.3);
         Check(inventory.ScrollVertical == inventoryOffset && (longPair || inventoryOffset > 0),
             $"restoring the final inventory retains its scroll offset ({inventoryOffset})");
-        Toggle();
+        ToggleCards();
         await Delay(.3);
         (string Tab, int Column, string Mark, string Values)[] Snapshot(bool filtering = false) =>
             pages.SelectMany(id => PageRows(id).Select(row =>
@@ -4025,8 +4064,16 @@ public static partial class Probe
         var unfiltered = Snapshot();
         var expected = Snapshot(filtering: true).Where(r => r.Mark != NoticeText.Comparison("Match")).ToArray();
         void Filter() => Click(At("DecisionFilter").GetGlobalRect().GetCenter());
+        var plainFunnel = filter.Icon;
         Filter();
         await Screenshot("decisions-filtered");
+        Check(filter.Icon != plainFunnel && At("ComparisonBar").GetGlobalRect() == bar,
+            "filtering changes the funnel without moving the controls");
+        ToggleCards();
+        await Delay(.2);
+        Check(state.ButtonPressed && filter.Disabled && filter.ButtonPressed, "Inventory suspends the checked filter without clearing it");
+        ToggleCards();
+        await Delay(.2);
         if (scenario == "decisions")
             Check(!Descendants(Page("Rooms")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Ancients")),
                 "filtering hides the empty Ancients section");
@@ -4081,7 +4128,7 @@ public static partial class Probe
         Click(At("MapHover0_0_6").GetGlobalRect().GetCenter());
         await WaitForComparison(screen);
         CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_6", "dfb35c", ("Map1_0_4", "67c7d8"));
-        Toggle();
+        ToggleCards();
         await Delay(.3);
         var original = captureViewport!.Size2DOverride;
         captureViewport.Size2DOverride = new(original.X + 400, original.Y);
@@ -4141,8 +4188,8 @@ public static partial class Probe
         Move(new(20, 20));
         picks.Single(p => p.Name == "RightRun").Choose(-1);
         await WaitForComparison(screen);
-        Check(screen.FindChild("DecisionToggle", true, false) == null && screen.FindChild("DecisionFilter", true, false) == null &&
-            At("HpTrend").Visible && inventory.Visible && !list.Visible && !At("DecisionTabs").Visible,
+        Check(!At("ComparisonBar").IsVisibleInTree() && controls.All(b => !b.IsVisibleInTree()) &&
+            At("HpTrend").Visible && inventory.Visible && !list.Visible,
             "solo inspection restores inventory and keeps only HP");
     }
 

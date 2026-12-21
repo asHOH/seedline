@@ -13,6 +13,7 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
     private bool moved;
     private bool? onRight;
     internal bool IsGrabbed => grabOffset.HasValue;
+    internal Action? DragEnded { get; init; }
     internal const string InventoryRelic = "inventory_relic";
 
     public RoomDetailsBox() => AddThemeConstantOverride("separation", 12);
@@ -116,7 +117,7 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
                 }
                 grabOffset = surface.GetGlobalTransform() * click.Position - GlobalPosition;
             }
-            else if (IsGrabbed) grabOffset = null;
+            else if (IsGrabbed) EndDrag();
             else return;
         }
         else if (input is InputEventMouseMotion motion && grabOffset is { } offset)
@@ -128,9 +129,15 @@ internal sealed partial class RoomDetailsBox : HBoxContainer
         surface.AcceptEvent();
     }
 
+    private void EndDrag()
+    {
+        grabOffset = null;
+        if (moved) DragEnded?.Invoke();
+    }
+
     public override void _Notification(int what)
     {
-        if (what == NotificationApplicationFocusOut) grabOffset = null;
+        if (what == NotificationApplicationFocusOut && IsGrabbed) EndDrag();
     }
 
     protected override bool HasGodotClassMethod(in godot_string_name method) =>

@@ -44,13 +44,14 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 
 ## Decisions and rewards
 
-Click the branching arrows beside the HP heart to switch between inventories and decisions. The route stays visible above three tabs. Each tab and the inventory remember their own scroll positions.
+Below the route, choose the character for **Inventory**, the cards for **Cards**, the flask for **Potions** or the chest for **Rooms & Rewards**. Hover any icon for its name. Each tab remembers its own scroll position.
 
+- **Inventory** shows your final relics and deck or the entry inventory for the selected floor. Click the floor number to return to the final inventory.
 - **Cards** shows one offer per row in a single column, including picks, skips and rerolls.
 - **Potions** shows the potions used on each visit under **Usage** on the left. **Acquisition** on the right includes drops, grants, purchases, pickups, skips and discards.
 - **Rooms & Rewards** shows rest sites and shops on the left. The right column lists **Ancients**, **Events**, **Relic rewards** and **Other rewards** in that order. Empty sections disappear, including after filtering.
 
-Each row compares the two runs. On **Potions** and **Rooms & Rewards**, read the two columns independently. The funnel beside the arrows (**Differences only**) hides checkmarked rows across all tabs and resets scrolling to the top. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Incomplete histories and different end floors appear beside the tabs. Later opportunities without a counterpart aren’t listed individually.
+Each decision row compares the two runs. On **Potions** and **Rooms & Rewards**, read the two columns independently. The funnel (**Differences only**) hides checkmarked rows across all three decision tabs and resets them to the top. It’s disabled in **Inventory**. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Notices below the list flag incomplete histories and different end floors. Later opportunities without a counterpart aren’t listed individually.
 
 Read the floor numbers on the left. **Cards**, **Potions** and **Relic rewards** pair each floor with its own map icon, even when both icons match. On curved potion bands each floor stays beside its own action.
 
@@ -155,7 +156,7 @@ An unmatched visit can show its rewards and card changes, including upgrades, do
 
 ## Room inspection
 
-Hover a route node for a preview. In Decisions, the preview stays above the tabs when it fits. Taller previews start at the top of the screen and can extend over the list. Over the inventory, the background is translucent when nothing is pinned. In Decisions or with a room pinned, all room panels are nearly opaque to keep the text readable.
+Hover a route node for a preview. On a decision tab, the preview stays above the tabs when it fits. Taller previews start at the top of the screen and can extend over the list. Over the inventory, the background is translucent when nothing is pinned. On a decision tab or with a room pinned, all room panels are nearly opaque to keep the text readable.
 
 Hover a relic gained or lost in the room to highlight it in that run’s displayed inventory. Skipped relics and unbought stock do not highlight anything.
 
@@ -163,7 +164,7 @@ Right-click to pin or unpin room details below the route. A shared node pins bot
 
 With one room pinned, hover or click another node to preview it beside the pin. A shared node shows the other run's room. The preview closes when you select another room, change the pins, switch tabs or views, or change the filter. With both rooms pinned, hovering only highlights matches.
 
-Drag the panels to move them. Left-click still selects or clears the entry inventory. The live map keeps its usual hover behavior.
+Drag the panels to move them. A pin dropped over the tab icons settles just below them. Left-click still selects or clears the entry inventory. The live map keeps its usual hover behavior.
 
 The header stays visible as you scroll. Back or Escape dismisses pinned rooms before closing comparison.
 

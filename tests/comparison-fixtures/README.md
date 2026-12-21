@@ -59,7 +59,7 @@ The [fixture selector](../../scripts/comparison-fixtures.ps1) maps scenarios to 
 
 For the HP chart, hover the heart beside Act 1 in `hp-trend`. In `reward-inspection`, hover the original and rerolled cards on floor 19.
 
-In `decisions`, click the branching arrows beside the heart. Hover the card offer on floors 35 and 27 to highlight fights in different acts. Switch tabs and try **Differences only**. Use `decisions-branch` for the [Act 1 split](../inspection-histories/branch/) and `decisions-long` for Natural Drift. Check empty tabs in `transform-ordinals`, different end floors in `potion-grants` and incomplete history in `build-warning`.
+In `decisions`, click the cards below the route. Hover the card offer on floors 35 and 27 to highlight fights in different acts. Switch to the flask or chest and try **Differences only**. Choose the character to restore the inventory and check that the funnel is disabled. Use `decisions-branch` for the [Act 1 split](../inspection-histories/branch/) and `decisions-long` for Natural Drift. Check empty tabs in `transform-ordinals`, different end floors in `potion-grants` and incomplete history in `build-warning`.
 
 In `decisions-long`, check the two Slippery Bridge rows and the grouped Colossal Flower choices. In `decisions-bridge`, one run removes Strike instead of Defend. Turn on **Differences only** to hide the wider matching prompt and check that Hold On stays aligned. In `dish-ordinals`, check that the six Endless Conveyor decisions keep both choices aligned after the runs diverge.
 

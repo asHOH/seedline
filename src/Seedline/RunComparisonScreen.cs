@@ -259,8 +259,8 @@ internal sealed partial class RunComparisonScreen
         root.AddChild(selectionFrame);
         page.AddChild(routeCenter);
         routeCenter.AddChild(routes);
-        page.AddChild(scroll);
         AddDecisionPages(page);
+        page.AddChild(scroll);
         scroll.GetVScrollBar().ValueChanged += _ => autoPair = false;
         var hotkeys = NHotkeyManager.Instance!;
         hotkeys.AddBlockingScreen(root);
@@ -488,7 +488,7 @@ internal sealed partial class RunComparisonScreen
         var setup = a.Setup;
         var partner = b?.Setup;
         var problems = partner == null ? [] : RunComparisonData.Problems(setup, partner);
-        if (b == null || problems.Length > 0) SetDecisionView(false);
+        if (b == null || problems.Length > 0) ShowPage(null);
         if (problems.Length > 0)
         {
             shared.AddChild(Text(Comparison("These runs cannot be compared"), 22, Muted));
@@ -522,8 +522,10 @@ internal sealed partial class RunComparisonScreen
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
             .Select(act => RunComparisonData.RouteColumns(leftJson, rightJson, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
-        if (routeColumns.FirstOrDefault() is not { Length: > 0 }) SetDecisionView(false);
         if (b != null) pair = new(a.ComparisonSide(), b.ComparisonSide());
+        if (b != null && routeColumns.FirstOrDefault() is { Length: > 0 })
+            ConfigureDecisions(a, b, pair!, routeColumns);
+        else ShowPage(null);
         var rewardMatches = pair?.Rewards;
         var matches = new[] { RunComparisonData.HoverMatches(a.Json, rewardMatches, a.Records),
             b == null ? null : RunComparisonData.HoverMatches(b.Json, rewardMatches, b.Records) };
@@ -534,7 +536,7 @@ internal sealed partial class RunComparisonScreen
         {
             var title = act < a.History.Acts.Count ? SaveUtil.ActOrDeprecated(a.History.Acts[act]).Title.GetFormattedText() :
                 SaveUtil.ActOrDeprecated(b!.History.Acts[act]).Title.GetFormattedText();
-            Route(a, b, act, title, slots, routeColumns, matches, peakHp);
+            Route(a, b, act, title, slots, routeColumns[act], matches, peakHp);
             yield return null;
         }
     }
@@ -734,10 +736,9 @@ internal sealed partial class RunComparisonScreen
         IgnoreMouse(metrics);
     }
 
-    private void Route(SavedRun a, SavedRun? b, int act, string title, int slots, RunComparisonData.RouteColumn[][] allColumns,
+    private void Route(SavedRun a, SavedRun? b, int act, string title, int slots, RunComparisonData.RouteColumn[] columns,
         ILookup<(int Act, int Point), string>?[] matches, int peakHp)
     {
-        var columns = allColumns[act];
         var singleRow = b == null || columns.All(c => c.Shared);
         var layout = LayoutHpChart(b == null ? a.Room : null, act, peakHp);
         var row = Row(12);
@@ -757,8 +758,7 @@ internal sealed partial class RunComparisonScreen
         canvas.SetMeta("single_row", singleRow);
         var edges = new Node2D();
         canvas.AddChild(edges);
-        BaseButton[] controls = act != 0 || columns.Length == 0 ? [] : b == null ? [ConfigureHpTrend(canvas)] :
-            [ConfigureHpTrend(canvas), .. ConfigureDecisions(canvas, a, b, pair!, allColumns)];
+        var heart = act == 0 && columns.Length > 0 ? ConfigureHpTrend(canvas) : null;
         var positions = new List<(int Side, int Slot, Control Hover, NMapPointHistoryEntry Node, bool WideHover)>();
         void Add(int slot, params (SavedRun Run, int Side, int Index)[] entries)
         {
@@ -803,8 +803,8 @@ internal sealed partial class RunComparisonScreen
                 }
                 var col = columns[slot];
                 var room = new SelectedRoom(act, slot, col.A is int x ? Floor(a, x) : null, col.B is int y ? Floor(b!, y) : null);
-                selectedRoom = !decisionHeader.Visible && selectedRoom == room ? null : room;
-                SetDecisionView(false);
+                selectedRoom = activePage == null && selectedRoom == room ? null : room;
+                ShowPage(null);
                 PlaceFrame();
                 RenderInventory(a, b);
                 scroll.ScrollVertical = 0;
@@ -879,23 +879,13 @@ internal sealed partial class RunComparisonScreen
             if (!GodotObject.IsInstanceValid(canvas) || !canvas.IsInsideTree()) return;
             var gap = Math.Min(68, (canvas.Size.X - 54) / Math.Max(1, slots - 1));
             var middleY = layout.Height / 2f;
-            if (controls.Length > 0)
+            if (heart != null)
             {
-                // Reserve the funnel's spot even while hidden. Wrap the toggles together in narrow margins.
                 var end = 54 + (columns.Length - 1) * gap;
                 var space = (root.Size.X - routes.CustomMinimumSize.X) / 2 + canvas.Size.X - end;
-                var step = controls[0].Size.X + 12;
-                var wrap = controls.Length > 1 && space < 3 * step - 8;
-                var width = (wrap ? 2 : controls.Length) * step - 12;
-                var scale = Math.Min(1, (space - 4) / width);
-                var x = end + Math.Min(44, space - width * scale - 2);
-                var y = middleY - controls[0].Size.Y * scale / 2;
-                for (var i = 0; i < controls.Length; i++)
-                {
-                    controls[i].Scale = Vector2.One * scale;
-                    var nextRow = wrap && i > 0;
-                    controls[i].Position = new(x + (nextRow ? i - 1 : i) * step * scale, y + (nextRow ? step * scale : 0));
-                }
+                var scale = Math.Min(1, (space - 4) / heart.Size.X);
+                heart.Scale = Vector2.One * scale;
+                heart.Position = new(end + Math.Min(44, space - heart.Size.X * scale - 2), middleY - heart.Size.Y * scale / 2);
             }
             if (arrangedGap == gap) return;
             arrangedGap = gap;
@@ -950,7 +940,7 @@ internal sealed partial class RunComparisonScreen
             }
         }
         canvas.Resized += Arrange;
-        if (controls.Length > 0)
+        if (heart != null)
         {
             root.Resized += Arrange;
             canvas.TreeExiting += () => root.Resized -= Arrange;
@@ -1034,7 +1024,7 @@ internal sealed partial class RunComparisonScreen
             AddInspectionPanel(tip, visit, maxHeight, false);
         void Place()
         {
-            if (!fromList && decisionHeader.Visible) tip.PlaceBesideRoute(owner.GetGlobalRect(), decisionHeader.GlobalPosition.Y, litNodes);
+            if (!fromList && activePage != null) tip.PlaceBesideRoute(owner.GetGlobalRect(), comparisonBar.GlobalPosition.Y, litNodes);
             else tip.Place(Bounds(), besideOwner, above);
         }
         tip.Resized += Place;
