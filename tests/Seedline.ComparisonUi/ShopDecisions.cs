@@ -145,10 +145,14 @@ public static partial class Probe
         }
         await Press("DecisionFilter");
         var split = await Visit(0, "shop-different-stock-filtered");
+        var splitItems = Items(split);
         Check(Verdict(split, "DecisionMark", "Offer") && Verdict(split, "ShopPurchaseMark", "Match") &&
-            Items(split).Length == 15 && Items(split).Count(i => Picked(i, SharedPickOutline)) == 2,
+            splitItems.Length == 15 && splitItems.Count(i => Picked(i, SharedPickOutline)) == 2,
             "filtering keeps the two versions of an unsold relic and the matching purchase check together");
-        var sword = Items(split).Single(i => Card(i) == Title("SWORD_BOOMERANG"));
+        Check(splitItems.All(i => OpacityWithin(Descendants(Choice(i)).OfType<TextureRect>().First(), i) ==
+                (Picked(i, SharedPickOutline) ? 1f : .6f)),
+            "both purchases stay opaque while unsold stock and the unused removal service fade once to 60%");
+        var sword = splitItems.Single(i => Card(i) == Title("SWORD_BOOMERANG"));
         var name = (Label)sword.FindChild("CardOption", true, false)!;
         var width = name.GetThemeFont("font").GetStringSize(name.Text, fontSize: name.GetThemeFontSize("font_size")).X;
         Check(Fits(sword) && name.Size.Y >= name.GetMinimumSize().Y && (name.GetLineCount() > 1 || width <= name.Size.X + 1),

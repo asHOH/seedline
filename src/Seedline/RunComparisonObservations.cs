@@ -125,7 +125,6 @@ internal sealed partial class RunComparisonScreen
         var hint = kind switch { "entry" => "Combat duration", "victory" => "Time from victory to leaving the floor", _ => "Time on this floor" };
         var row = Metric("timer_icon", value, hint, Muted);
         row.GetChild<TextureRect>(0).CustomMinimumSize = new(16, 16);
-        row.GetChild<TextureRect>(0).SelfModulate = ImageTint;
         row.GetChild<Label>(1).AddThemeFontSizeOverride("font_size", 16);
         return row;
     }
@@ -143,8 +142,7 @@ internal sealed partial class RunComparisonScreen
             PatchMarginTop = 32,
             PatchMarginBottom = 32,
             Size = size,
-            Scale = Vector2.One * scale,
-            Modulate = ImageTint
+            Scale = Vector2.One * scale
         };
         frame.AddChild(belt);
         for (int i = 0; i < slots.Count; i++)

@@ -85,7 +85,6 @@ internal sealed partial class RunComparisonScreen
     private static readonly Color Gain = new("99df9e");
     private static readonly Color Loss = new("ff8a84");
     private static readonly Color HpSeparatorGray = new("858585");
-    private static readonly Color ImageTint = new(1, 1, 1, .85f);
     private static readonly Color GoldRoomFill = new("574b1e");
     private static readonly Color BlueRoomFill = new("233c4d");
 
@@ -149,7 +148,7 @@ internal sealed partial class RunComparisonScreen
         var offers = RunComparisonOffer.AtPoint(records, act, index);
         var shop = offers.Any(RunComparisonOffer.IsStock);
         var color = side == 0 ? Gold : Blue;
-        var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, persistent ? .98f : sideTitle == null ? .7f : .85f);
+        var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, persistent ? .96f : sideTitle == null ? .75f : .85f);
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         // Keep both pin controls outside the scrollbar gutter.
         var fixedHeader = pinButton != null ? Column(0) : null;
@@ -170,7 +169,7 @@ internal sealed partial class RunComparisonScreen
         if (fixedHeader != null) fixedHeader.AddChild(scroll);
         else panel.AddChild(scroll);
         var lastFloor = run.IsFinished && floor == run.TotalFloors;
-        header.AddChild(RoomMetric("floor", floor.ToString(), "Floor", lastFloor && run.Defeated ? Loss : Muted));
+        header.AddChild(Metric("top_bar_floor", floor.ToString(), "Floor", lastFloor && run.Defeated ? Loss : Muted));
         var snapshots = Checkpoints(records, floor).ToArray();
         var combatRoom = point.Rooms.FirstOrDefault(r => r.RoomType.IsCombatRoom());
         var potionChecks = new List<JsonArray>();
@@ -310,13 +309,6 @@ internal sealed partial class RunComparisonScreen
         return panel;
     }
 
-    private static Control RoomMetric(string icon, string value, string hint, Color color)
-    {
-        var metric = Metric("top_bar_" + icon, value, hint, color);
-        metric.GetChild<TextureRect>(0).SelfModulate = ImageTint;
-        return metric;
-    }
-
     private static string? RoomPosition(RoomRun run, int act, int index)
     {
         var points = run.MapPointHistory[act];
@@ -348,7 +340,6 @@ internal sealed partial class RunComparisonScreen
     {
         var icon = Icon(texture, name);
         icon.CustomMinimumSize = new(size, size);
-        icon.SelfModulate = ImageTint;
         return icon;
     }
 
@@ -376,7 +367,6 @@ internal sealed partial class RunComparisonScreen
             {
                 Name = "MonsterPortrait",
                 CustomMinimumSize = PortraitSize,
-                SelfModulate = ImageTint,
                 SizeFlagsVertical = Control.SizeFlags.ShrinkEnd,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
@@ -505,8 +495,7 @@ internal sealed partial class RunComparisonScreen
             FillMode = (int)TextureProgressBar.FillModeEnum.BottomToTop,
             MaxValue = 1,
             Step = 0,
-            Value = HeartFillHeight(hp, maxHp),
-            Modulate = ImageTint
+            Value = HeartFillHeight(hp, maxHp)
         };
         slot.AddChild(heart);
         heart.SetAnchorsPreset(Control.LayoutPreset.Center);
@@ -544,7 +533,7 @@ internal sealed partial class RunComparisonScreen
         void AddTotal(bool show, string icon, string value, string hint, Color color)
         {
             if (!show) { grid.AddChild(new Control()); return; }
-            var metric = RoomMetric(icon, value, hint, color);
+            var metric = Metric("top_bar_" + icon, value, hint, color);
             var number = metric.GetChild<Label>(1);
             number.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             number.HorizontalAlignment = HorizontalAlignment.Right;
@@ -1067,14 +1056,9 @@ internal sealed partial class RunComparisonScreen
         mark.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight, Control.LayoutPresetMode.Minsize);
     }
 
-    private static Control MiniCard(CardModel model, Player player)
+    private static Control MiniCard(CardModel model, Player? player = null)
     {
-        model.Owner = player;
-        return MiniCard(model, ImageTint);
-    }
-
-    private static Control MiniCard(CardModel model, Color tint)
-    {
+        if (player != null) model.Owner = player;
         var face = GD.Load<PackedScene>("res://scenes/cards/card.tscn").Instantiate<NCard>();
         face.Model = model;
         foreach (var path in new[] { "%TitleLabel", "%EnergyLabel", "%StarLabel" })
@@ -1100,7 +1084,6 @@ internal sealed partial class RunComparisonScreen
         var holder = new Control { CustomMinimumSize = size, MouseFilter = Control.MouseFilterEnum.Ignore };
         face.Scale = Vector2.One * scale;
         face.Position = size / 2;
-        face.Modulate = tint;
         face.MouseBehaviorRecursive = Control.MouseBehaviorRecursiveEnum.Disabled;
         face.Ready += () => face.UpdateVisuals(PileType.None, CardPreviewMode.Normal);
         holder.AddChild(face);
@@ -1237,7 +1220,7 @@ internal sealed partial class RunComparisonScreen
     {
         foreach (var row in grid.GetChildren().OfType<Control>().Chunk(grid.Columns))
         {
-            var line = new Line2D { Width = 3, DefaultColor = new Color(.7f, .7f, .7f, .65f), Antialiased = true };
+            var line = new Line2D { Width = 3, DefaultColor = new Color(.7f, .7f, .7f, .6f), Antialiased = true };
             grid.AddChild(line, false, Node.InternalMode.Back);
             grid.SortChildren += () =>
             {
