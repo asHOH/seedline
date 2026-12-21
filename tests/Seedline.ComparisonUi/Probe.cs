@@ -1688,10 +1688,10 @@ public static partial class Probe
                 var rooms = (ScrollContainer)screen.FindChild("DecisionScrollRooms", true, false)!;
                 var lane = rooms.GetChild(0).GetChild<Control>(1);
                 var headings = lane.GetChildren().OfType<HBoxContainer>().ToArray();
-                Check(rooms.Visible && headings[^2].GetChild<Label>(0).Text == "Relics" &&
+                Check(rooms.Visible && headings[^2].GetChild<Label>(0).Text == "Relic rewards" &&
                     headings[^1].GetChild<Label>(0).Text == "Other rewards" &&
                     lane.GetChild(-1).FindChild("DecisionCardName", true, false) != null,
-                    "independent card changes stay in Other rewards after Relics");
+                    "independent card changes stay in Other rewards after Relic rewards");
                 rooms.ScrollVertical = Mathf.CeilToInt(lane.Size.Y);
                 await Screenshot("decisions-other-rewards");
                 Click(toggle.GetGlobalRect().GetCenter());
@@ -3724,7 +3724,7 @@ public static partial class Probe
             HBoxContainer? Heading(string key) => headings.SingleOrDefault(h =>
                 h.GetChild<Label>(0).Text == NoticeText.Comparison(key));
             var events = Heading("Events")!;
-            var relics = Heading("Relics");
+            var relics = Heading("Relic rewards");
             var other = Heading("Other rewards");
             var subjects = Descendants(lane).OfType<Label>().Where(l => l.Name == "DecisionSubject").ToArray();
             Check(subjects.All(s => s.GetParent().FindChild("DecisionRoom", true, false) == null),

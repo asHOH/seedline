@@ -48,11 +48,11 @@ Click the branching arrows beside the HP heart to switch between inventories and
 
 - **Cards** shows one offer per row in a single column, including picks, skips and rerolls.
 - **Potions** shows the potions used on each visit under **Usage** on the left. **Acquisition** on the right includes drops, grants, purchases, pickups, skips and discards.
-- **Rooms & Rewards** shows rest sites and shops on the left. The right column lists **Ancients**, **Events**, **Relics** and **Other rewards** in that order. Empty sections disappear, including after filtering.
+- **Rooms & Rewards** shows rest sites and shops on the left. The right column lists **Ancients**, **Events**, **Relic rewards** and **Other rewards** in that order. Empty sections disappear, including after filtering.
 
 Each row compares the two runs. On **Potions** and **Rooms & Rewards**, read the two columns independently. The funnel beside the arrows (**Differences only**) hides checkmarked rows across all tabs and resets scrolling to the top. Partial matches, changed offers and results, extra opportunities and uncertain records stay visible. Swapping runs keeps the tab and filter. Incomplete histories and different end floors appear beside the tabs. Later opportunities without a counterpart aren’t listed individually.
 
-Read the floor numbers on the left. **Cards**, **Potions** and **Relics** pair each floor with its own map icon, even when both icons match. On curved potion bands each floor stays beside its own action.
+Read the floor numbers on the left. **Cards**, **Potions** and **Relic rewards** pair each floor with its own map icon, even when both icons match. On curved potion bands each floor stays beside its own action.
 
 The map icon follows the **Rest sites**, **Shops** and **Events** headings instead of repeating on each row. Each Ancient keeps its portrait beside the floor numbers, separate from its offers. **Other rewards** and unusual shop visits show a shared source once and different sources in run order. A **?** keeps its route icon when it reveals a fight, shop or chest. A fight triggered inside an event uses the fight icon.
 
@@ -86,7 +86,7 @@ When the history identifies the targets, event and Ancient decisions include the
 
 Confirmed rewards and automatic card changes follow the Ancient or event choice without repeating a relic named in the choice. Paired choices show only the differences in those outcomes. If only the outcome differs, the row stays visible under **Differences only** with the result symbol. Independent rewards and changes that can’t be tied to one choice stay separate.
 
-**Relics** lists standalone relic rewards, including those from elites, chests and Dig. These icons have no outlines. A shared relic appears once, with **Unclaimed** on the side that left it behind. One white label means both runs left it behind. Purchases stay with the shop, and event trades and confirmed grants stay with the choice. **Other rewards** includes gold differences, separate card changes and the recovery of stolen cards. Outlines show who claimed an offered gold reward.
+**Relic rewards** lists standalone rewards from elites, chests, Dig and other sources, including relics the history cannot link to a particular choice. These icons have no outlines. A shared relic appears once, with **Unclaimed** on the side that left it behind. One white label means both runs left it behind. Purchases stay with the shop, and event trades and confirmed grants stay with the choice. **Other rewards** includes gold differences, separate card changes and the recovery of stolen cards. Outlines show who claimed an offered gold reward.
 
 In **Potions**, a matching row shows one list with white labels if all actions, potions and replacements match in order. Separate lists use each run’s color. A gray **←** points from the discarded potions to the new ones. Taking the same potion but giving up different potions is a partial match. Hover each potion to inspect it.
 

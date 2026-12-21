@@ -363,7 +363,7 @@ internal sealed partial class RunComparisonScreen
             Section.PotionRewards => "Acquisition",
             Section.Ancients => "Ancients",
             Section.Events => "Events",
-            Section.Relics => "Relics",
+            Section.Relics => "Relic rewards",
             Section.Rewards => "Other rewards",
             Section.Campfires => "Rest sites",
             _ => "Shops"
