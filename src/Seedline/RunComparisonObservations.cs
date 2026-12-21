@@ -33,7 +33,7 @@ internal sealed partial class RunComparisonScreen
         var hint = Comparison("{0} used to reach this floor.", boots.Title.GetFormattedText());
         var badge = new PanelContainer { Name = $"BootsUse{side}", AccessibilityName = hint, MouseFilter = Control.MouseFilterEnum.Ignore };
         badge.AddThemeStyleboxOverride("panel", ItemStyle());
-        var icon = RoomIcon(boots.Icon, hint, 17);
+        var icon = Icon(boots.Icon, hint, 17);
         icon.MouseFilter = Control.MouseFilterEnum.Ignore;
         badge.AddChild(icon);
         edge.AddChild(badge);

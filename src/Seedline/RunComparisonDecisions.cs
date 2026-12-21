@@ -249,27 +249,10 @@ internal sealed partial class RunComparisonScreen
     {
         button.ToggleMode = true;
         button.AccessibilityName = Comparison(label);
-        button.IconAlignment = HorizontalAlignment.Center;
-        button.AddThemeConstantOverride("icon_max_width", 32);
-        var highlight = ItemStyle();
-        highlight.BgColor = new Color(Colors.White, .12f);
-        button.AddThemeStyleboxOverride("hover", highlight);
-        button.AddThemeStyleboxOverride("focus", highlight);
-        var selected = highlight;
-        if (button == decisionFilter)
-        {
-            selected = ItemStyle(Neutral);
-            selected.BgColor = highlight.BgColor;
-        }
-        button.AddThemeStyleboxOverride("pressed", selected);
-        button.AddThemeStyleboxOverride("hover_pressed", selected);
+        StyleIconButton(button, 32, ItemStyle(), .12f, button == decisionFilter ? ItemStyle(Neutral) : null);
         button.MouseEntered += ClearRoomDetails;
         button.FocusEntered += ClearRoomDetails;
-        button.GuiInput += input =>
-        {
-            if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
-                Callable.From(button.ReleaseFocus).CallDeferred();
-        };
+        ComparisonButton.ReleaseFocusOnClick(button);
     }
 
     private void BindFilterTip()
@@ -1354,7 +1337,7 @@ internal sealed partial class RunComparisonScreen
         {
             var relic = RelicModel.FromSerializable(state.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
             if (targets != null) relic.Owner = targets.Run(left).InventoryOwner;
-            icon = RoomIcon(relic.Icon, relic.Title.GetFormattedText(), DecisionItemSize);
+            icon = Icon(relic.Icon, relic.Title.GetFormattedText(), DecisionItemSize);
             icon.Name = "DecisionRelicIcon";
             read = () => relic;
         }
@@ -1362,7 +1345,7 @@ internal sealed partial class RunComparisonScreen
         {
             var potion = SaveUtil.PotionOrDeprecated(id).ToMutable();
             if (targets != null) potion.Owner = targets.Run(left).InventoryOwner;
-            icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), DecisionItemSize);
+            icon = Icon(potion.Image, potion.Title.GetFormattedText(), DecisionItemSize);
             icon.Name = "DecisionPotionIcon";
             read = () => potion;
         }
@@ -1680,7 +1663,7 @@ internal sealed partial class RunComparisonScreen
     {
         internal TextureRect Icon(string name = "DecisionRoom")
         {
-            var icon = RoomIcon(GD.Load<Texture2D>(Path), Title, RoomSize);
+            var icon = RunComparisonScreen.Icon(GD.Load<Texture2D>(Path), Title, RoomSize);
             icon.Name = name;
             icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             icon.MouseFilter = Control.MouseFilterEnum.Ignore;

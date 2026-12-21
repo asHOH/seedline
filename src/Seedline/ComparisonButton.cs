@@ -13,16 +13,21 @@ internal partial class ComparisonButton : Button
         focus.SetCornerRadiusAll(6);
         focus.SetExpandMarginAll(-inset);
         AddThemeStyleboxOverride("focus", focus);
-        GuiInput += input =>
-        {
-            if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
-                Callable.From(ReleaseFocus).CallDeferred();
-        };
+        ReleaseFocusOnClick(this);
         var highlight = new StyleBoxFlat { BgColor = new Color(Colors.White, .14f) };
         highlight.SetCornerRadiusAll(6);
         highlight.SetExpandMarginAll(-inset);
         foreach (var state in new[] { "hover", "pressed", "hover_pressed" })
             AddThemeStyleboxOverride(state, highlight);
+    }
+
+    internal static void ReleaseFocusOnClick(Button button)
+    {
+        button.GuiInput += input =>
+        {
+            if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+                Callable.From(button.ReleaseFocus).CallDeferred();
+        };
     }
 
     public ComparisonButton()

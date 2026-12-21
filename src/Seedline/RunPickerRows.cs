@@ -101,7 +101,7 @@ internal sealed class RunPickerRows
         dateCell.Name = "RunDate";
         details.AddChild(dateCell);
         var year = date[..5]; // Include the separator in the reserved prefix.
-        var color = new Color("ede7d9");
+        var color = ButtonText;
         var prefix = Text(previousDate?.StartsWith(year, StringComparison.Ordinal) == true ? "" : year, 22, color);
         prefix.Name = "Year";
         dateCell.AddChild(prefix);

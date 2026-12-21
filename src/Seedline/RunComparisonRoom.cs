@@ -193,7 +193,7 @@ internal sealed partial class RunComparisonScreen
             if (path != null || room.ModelId != null)
             {
                 var heading = Row(7);
-                if (path != null) heading.AddChild(RoomIcon(GD.Load<Texture2D>(path), name, 31));
+                if (path != null) heading.AddChild(Icon(GD.Load<Texture2D>(path), name, 31));
                 if (room.ModelId != null) heading.AddChild(Text(name, 22, new Color("c4cbd4")));
                 header.AddChild(heading);
                 if (subroom == 0 && RoomPosition(run, act, index) is { } position)
@@ -271,7 +271,7 @@ internal sealed partial class RunComparisonScreen
             var path = ImageHelper.GetImagePath($"ui/rest_site/option_{rest.ToLowerInvariant()}.png");
             if (ResourceLoader.Exists(path))
             {
-                var face = RoomIcon(GD.Load<Texture2D>(path), title, 56);
+                var face = Icon(GD.Load<Texture2D>(path), title, 56);
                 face.Name = "CampfireChoice";
                 face.CustomMinimumSize = face.Texture.GetSize() * (56f / face.Texture.GetHeight());
                 face.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
@@ -334,13 +334,6 @@ internal sealed partial class RunComparisonScreen
             lines.Add(Comparison(type == RoomType.Monster ? "Normal fight {0}" : "Elite {0}", Number(count)));
         }
         return lines.Count == 0 ? null : Comparison("Act {0} · {1}", act + 1, string.Join("\n", lines));
-    }
-
-    private static TextureRect RoomIcon(Texture2D texture, string name, float size)
-    {
-        var icon = Icon(texture, name);
-        icon.CustomMinimumSize = new(size, size);
-        return icon;
     }
 
     // Native history appends summons after the opening roster. These vanilla encounters
@@ -722,7 +715,7 @@ internal sealed partial class RunComparisonScreen
                 var texture = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Icon : SaveUtil.PotionOrDeprecated(choice.choice).Image;
                 var title = type == "relic" ? SaveUtil.RelicOrDeprecated(choice.choice).Title : SaveUtil.PotionOrDeprecated(choice.choice).Title;
                 var outcome = choice.wasPicked ? "success" : "skipped";
-                var frame = Marked(RoomIcon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {Comparison(outcome)}", reward: true);
+                var frame = Marked(Icon(texture, title.GetFormattedText(), RewardIconSize), outcome, $"{title.GetFormattedText()} · {Comparison(outcome)}", reward: true);
                 if (type == "relic" && choice.wasPicked) frame.SetMeta(RoomDetailsBox.InventoryRelic, choice.choice.ToString());
                 row.AddChild(frame);
             }
@@ -775,14 +768,14 @@ internal sealed partial class RunComparisonScreen
             if (finalBoss && !inFight) continue;
             var potion = SaveUtil.PotionOrDeprecated(id);
             var folded = inFight && potionChanges != null;
-            var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), folded ? PotionChangeSize : RewardIconSize);
+            var icon = Icon(potion.Image, potion.Title.GetFormattedText(), folded ? PotionChangeSize : RewardIconSize);
             BindEffectTip(icon, icon.AccessibilityName, uses[i]);
             AddAction(Text("−", 20, Loss), icon, folded ? potionChanges : actions);
         }
         foreach (var item in combatGrants)
         {
             var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)item["value"]!["id"]!));
-            var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : PotionChangeSize);
+            var icon = Icon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : PotionChangeSize);
             BindItemTip(icon, item, icon.AccessibilityName, taken: true);
             AddAction(Text("+", 20, Gain), icon, potionChanges);
         }
@@ -791,7 +784,7 @@ internal sealed partial class RunComparisonScreen
         {
             var id = stats.PotionDiscarded[i];
             var potion = SaveUtil.PotionOrDeprecated(id);
-            var icon = RoomIcon(potion.Image, potion.Title.GetFormattedText(), RewardIconSize);
+            var icon = Icon(potion.Image, potion.Title.GetFormattedText(), RewardIconSize);
             var traded = tradedPotions.Remove(id.ToString());
             Control owner = traded ? icon : Trashed(icon, potion.Title.GetFormattedText());
             BindEffectTip(owner, icon.AccessibilityName, discards[i]);
@@ -804,7 +797,7 @@ internal sealed partial class RunComparisonScreen
         {
             if (exchanged.Remove(id.ToString())) continue;
             var relic = SaveUtil.RelicOrDeprecated(id);
-            var frame = Marked(RoomIcon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", Comparison("removed"));
+            var frame = Marked(Icon(relic.Icon, relic.Title.GetFormattedText(), 38), "removed", Comparison("removed"));
             frame.SetMeta(RoomDetailsBox.InventoryRelic, id.ToString());
             Removed(frame);
         }
@@ -930,7 +923,7 @@ internal sealed partial class RunComparisonScreen
         static TextureRect RelicIcon(JsonNode saved)
         {
             var relic = RelicModel.FromSerializable(saved.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
-            return RoomIcon(relic.Icon, relic.Title.GetFormattedText(), RewardIconSize);
+            return Icon(relic.Icon, relic.Title.GetFormattedText(), RewardIconSize);
         }
         var items = offer["items"]!.AsArray();
         for (int i = 0; i < items.Count; i++)
@@ -1120,13 +1113,13 @@ internal sealed partial class RunComparisonScreen
             var relic = RelicModel.FromSerializable((type == "option" ? value!["relic"] : value).Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
             title = relic.Title.GetFormattedText();
             relicId = relic.Id;
-            visual = RoomIcon(relic.Icon, title, RewardIconSize);
+            visual = Icon(relic.Icon, title, RewardIconSize);
         }
         else if (type == "potion")
         {
             var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)value!["id"]!));
             title = potion.Title.GetFormattedText();
-            visual = RoomIcon(potion.Image, title, RewardIconSize);
+            visual = Icon(potion.Image, title, RewardIconSize);
         }
         else
         {
@@ -1156,7 +1149,7 @@ internal sealed partial class RunComparisonScreen
     private static TextureRect TrashIcon()
     {
         const string path = "M5 8h22M11 8V4h10v4M8 10l1 18h14l1-18M13 13v11m6-11v11";
-        return RoomIcon(SvgIcon($"<path d='{path}' stroke='#343d47' stroke-width='6'/><path d='{path}' stroke='#aeb7c4' stroke-width='2.8'/>"),
+        return Icon(SvgIcon($"<path d='{path}' stroke='#343d47' stroke-width='6'/><path d='{path}' stroke='#aeb7c4' stroke-width='2.8'/>"),
             Comparison("Discard / remove"), 18);
     }
 
@@ -1195,7 +1188,7 @@ internal sealed partial class RunComparisonScreen
         var actions = offer["actions"]!.AsArray().OfType<JsonObject>().OrderBy(a => (int)a["order"]!).ToArray();
         var alternative = (string?)actions.LastOrDefault()?["alternative"];
         var state = (string?)offer["state"];
-        Control? mark = state == "rerolled" ? RoomIcon(SvgIcon("<path d='M24 14a9 9 0 1 0-1 9m1-16v8h-8'/>"), Comparison("Rerolled"), 28) : alternative?.ToUpperInvariant() switch
+        Control? mark = state == "rerolled" ? Icon(SvgIcon("<path d='M24 14a9 9 0 1 0-1 9m1-16v8h-8'/>"), Comparison("Rerolled"), 28) : alternative?.ToUpperInvariant() switch
         {
             "SACRIFICE" => PaelsWingMark(),
             "SKIP" => null,
@@ -1213,7 +1206,7 @@ internal sealed partial class RunComparisonScreen
     private static TextureRect PaelsWingMark()
     {
         var wing = SaveUtil.RelicOrDeprecated(new("RELIC", "PAELS_WING"));
-        return RoomIcon(wing.Icon, Comparison("Sacrificed to {0}", wing.Title.GetFormattedText()), 32);
+        return Icon(wing.Icon, Comparison("Sacrificed to {0}", wing.Title.GetFormattedText()), 32);
     }
 
     private static void StrikeRerolledRows(GridContainer grid)
@@ -1233,7 +1226,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static TextureRect RemovalIcon(int width) =>
-        RoomIcon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), Comparison("Removal"), width);
+        Icon(GD.Load<Texture2D>("res://images/rooms/merchant_room/card_removal_00.png"), Comparison("Removal"), width);
 
     private static void Shop(VBoxContainer body, JsonObject[] offers, Player player)
     {
