@@ -7,13 +7,16 @@ Run from the repository root in PowerShell 7. The [UI checks](../Seedline.Compar
 ./scripts/test-comparison-fixtures.ps1
 
 $game = '<game directory>'
+# Choose one example.
 ./scripts/check-comparison-ui.ps1 -GameDir $game
 ./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario live-map -Language zhs -WithStandard -KeepOpen
 ```
 
-Choose a [scenario](#scenarios) covering the change. `-WithStandard` runs the default English check first. Check text or layout changes in English and Simplified Chinese (`zhs` covers both Chinese locales). Use `-Scenario localized -Language zhs` for general Chinese layout checks.
+While editing, run the smallest [scenario](#scenarios) that exercises the change. Once the affected code settles, check the other views that share it. For example, iterate on shop shelves with `decisions-shop`, then check real purchases in `decisions` and room previews in `reward-inspection`. `-WithStandard` runs the default English check first.
 
-Inspect the full view at normal size in current screenshots or the [manual window](#manual-inspection-window). Try the changed interaction. For shared behavior, check a related state too, such as run colors after swapping sides.
+Check text or layout in English and Simplified Chinese (`zhs` covers both Chinese locales). Use `-Scenario localized -Language zhs` for general Chinese layout checks. Inspect the full view at normal size in screenshots or the [manual window](#manual-inspection-window). Try the changed interaction and a related state for shared behavior, such as run colors after swapping sides.
+
+Reuse this task’s screenshots when the view and its inputs are unchanged, including code, localized text, assets, game build, fixture and interaction. Rerun changed assertions even when the screenshots still apply.
 
 Automated checks print the directory under `.cache/comparison-ui-checks/` containing logs, `result.json` and any screenshots. Keep screenshots out of Git.
 
@@ -21,7 +24,9 @@ The disposable renderer writes its result after the scenario returns, then exits
 
 ## Manual inspection window
 
-Use `-KeepOpen` to open the selected scenario after checks pass, or `-InspectionOnly` to skip automated checks. The window starts minimized and defaults to Simplified Chinese. Use `-Language eng` for English. Once ready, it replaces the previous inspection window across worktrees and leaves your regular game alone.
+Leave one window open for the final version. Use `-KeepOpen` on the last required check to open the selected scenario after it passes. If checks already passed, keep the matching window or use `-InspectionOnly` to open one without repeating them.
+
+The window starts minimized and defaults to Simplified Chinese. Use `-Language eng` for English. Once ready, it replaces the previous inspection window across worktrees and leaves your regular game alone.
 
 ```powershell
 $game = '<game directory>'
