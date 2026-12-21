@@ -1,9 +1,10 @@
 # Workshop assets
 
-Store copy and release notes for Steam Workshop. See [Releasing](../docs/releasing.md#steam-workshop) for upload and description-update workflows.
+See [Releasing](../docs/releasing.md#steam-workshop) for uploads. Simplified Chinese is authoritative for descriptions and support text.
 
 - `artwork/` — `image.png` thumbnail (< 1 MiB), `gallery/` previews (< 1 MiB each), `source/` originals
-- `descriptions/`, `support/` — BBCode store copy (Chinese authoritative)
+- [Descriptions](descriptions/) and [titles](titles.json) — publish with the [store metadata updater](../docs/releasing.md#store-metadata-updates).
+- [Support](support/) — paste the appropriate language into a [Workshop discussion](https://steamcommunity.com/sharedfiles/filedetails/discussions/3843171761/) or reply. Edit existing posts manually. Neither the release uploader nor the description updater publishes these files.
 - `release-notes/` — bilingual change notes
 - `mod_id.txt` — published item ID for `-Update`
 

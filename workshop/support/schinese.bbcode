@@ -8,8 +8,16 @@
 [/list]
 
 [h2]无法导出时手动收集[/h2]
-在重启游戏前，按平台打开数据目录，将 [b]logs[/b] 以及 [b]steam/<SteamID>/modded/profileN/saves[/b] 中对应档案的 [b]current_run.save[/b] 与 [b]current_run.save.backup[/b]（如有）复制到单独文件夹，压缩为 ZIP 后私发：
+重启游戏前，先打开数据目录。
 [list]
 [*][b]Windows[/b]：按 Win+R 打开 [b]%APPDATA%\SlayTheSpire2[/b]
 [*][b]macOS[/b]：在访达中选择「前往文件夹」，打开 [b]~/Library/Application Support/SlayTheSpire2[/b]
 [/list]
+复制 [b]logs[/b] 文件夹。如有 [b]seedline-trace[/b] 文件夹，也请一并复制，里面有较早的对局记录。
+
+再打开对应存档的 [b]steam/<SteamID>/modded/profileN/saves[/b] 文件夹。如果用 Spirebird Stats 统一了存档，路径中去掉 [b]modded/[/b]。
+[list]
+[*][b]对局对比问题[/b] 请从两局各自的 [b]history[/b] 文件夹中复制对应的 [b].run[/b] 文件，尽量附上截图。跨存档对比时，请按存档分开放置，以免同名文件互相覆盖。
+[*][b]对局中遇到的问题[/b] 请复制 [b]current_run.save[/b] 和 [b]current_run.save.backup[/b]（如有）。
+[/list]
+将复制的文件和日志一起压缩成 ZIP，私发给维护者。

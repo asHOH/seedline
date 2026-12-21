@@ -1,43 +1,52 @@
 # Seedline
 
+[简体中文](README.zh-CN.md)
+
 Seedline is a Slay the Spire 2 mod that keeps same-seed rewards, choices and combat challenges consistent across different routes and decisions. Share a great seed with friends, review the run that ended your win streak or compete fairly on the same seed.
 
-Seedline isolates unrelated random effects inside and outside combat. An extra shuffle in one fight no longer changes your opening hand in the next.
+Unrelated random effects stay separate. An extra shuffle in one fight no longer changes your opening hand in the next.
 
 ## Gameplay changes
 
-- **NoSL:** Designed for everyday play and win streaks, with unnoticeable probability adjustments.
-- **SL:** Much less luck manipulation — fewer within-room rerolls (which identical Strike you play no longer rerolls True Grit's exhaust target) and less control over future luck (reloading to skip Discovery no longer saves its options).
+- **Without reloading (NoSL)** — Probability adjustments should go unnoticed in everyday play and win streaks.
+- **Saving and reloading (SL)** — Switching between identical Strikes won’t change which card True Grit exhausts. Reloading to skip Discovery won’t save its options for a later fight.
 
-See [detailed gameplay changes](design/DESIGN.md#shared-vanilla-deviations). A vanilla-SL mode is planned.
+See [detailed gameplay changes](design/DESIGN.md#shared-vanilla-deviations).
 
 ## Supported setup
 
-- **Requirements:** StS2 **v0.115.0+**, single-player Standard/Dread. Windows supported; macOS (Apple Silicon/Intel) experimental and untested.
-- **Custom & inactive** — Supports **Flight, Murderous, Terminal, Night Terrors, Midas, Big Game Hunter, Character Cards, Hoarder, and Draft** in any combination. Inactive in Multiplayer (partners don't need Seedline), Blitz, Daily, and other custom modifiers.
-- **Seeded runs** — Right-click **Start** to disable Seedline for one run. If the seed matches a run you played without Seedline, you can also right-click **Play with Seedline** in the warning.
-- **Unlocks:** Uses fully unlocked content without altering profile unlocks or Ascension limits. Check **Don't show again** to hide the full-content notice for this profile.
-- **Settings → General → Seedline → Reset prompts** restores the full-content and vanilla seed notices for the current profile. It also clears that profile’s saved **Play again** destination.
+Requires StS2 **v0.115.0+**. Windows is supported. macOS (Apple Silicon and Intel) is experimental and untested. Check [mod compatibility](docs/compatibility.md) before playing.
+
+- **Single-player** — Standard, Dread and Custom runs with any combination of Flight, Murderous, Terminal, Night Terrors, Midas, Big Game Hunter, Character Cards, Hoarder and Draft.
+- **Inactive** — Multiplayer, Blitz, Daily and runs with other custom modifiers. Multiplayer partners don’t need Seedline.
 
 ## Install
 
-Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3843171761) (recommended), or extract `Seedline/` from `Seedline-<version>.zip` ([latest release](https://github.com/asHOH/seedline/releases/latest)) into `mods` while the game is closed:
+Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3843171761) (recommended). For manual installation, download `Seedline-<version>.zip` from the [latest release](https://github.com/asHOH/seedline/releases/latest), close the game and extract `Seedline/` into `mods`.
 
-- **Windows:** `mods` beside `SlayTheSpire2.exe`.
-- **macOS:** `SlayTheSpire2.app` → **Show Package Contents** → `Contents/MacOS/mods`.
+- **Windows** — `mods` beside `SlayTheSpire2.exe`.
+- **macOS** — `SlayTheSpire2.app` → **Show Package Contents** → `Contents/MacOS/mods`.
+
+## Starting a run
+
+- **Unlocks** — All content is available without changing profile unlocks or Ascension limits. Check **Don’t show again** to hide the notice for this profile.
+- **Seeded runs** — Right-click **Start** to disable Seedline for one run. If you played the seed without Seedline before, you can also right-click **Play with Seedline** in the warning.
 
 ## Run history
 
-- **Inspect / compare** — Open a completed Seedline run past floor 1 in **Run History**. Seedline finds the newest matching run across all available profiles. Choose either run to change it, or select **Single run**.
-- **Room details:** Left-click a room to see your deck and relics on entry. Right-click a room to pin its details.
-- **Play again** — Pick another profile or an empty slot to keep replay history and statistics separate. Check **Remember** to skip the chooser next time you replay from this profile. Use the profile icon to change or clear that choice.
-- **Live map** — Follow the original route during a replay. **Full route** shows the rest of the act.
-- **Eligibility:** Same seed, character, modifiers, Ascension group (`A0`, `A1–6`, `A7–10`), and compatible build ([details](docs/history-comparison.md)). For vanilla runs, use mods like [SeedReview](https://github.com/938936/Sts2-SeedReview).
+- **Inspect / compare** — Open a Seedline run that ended past floor 1. Choose **Single run** or compare with the newest [matching run](docs/history-comparison.md#partner-selection) across profiles. Click either run to replace it.
+- **Room details** — Left-click to see your deck and relics on entry. Right-click to pin details.
+- **[Play again](docs/history-comparison.md#play-again)** — Replay here or choose another profile or empty slot to keep history and statistics separate. Check **Remember** to reuse that choice. Use the profile icon to change or clear it.
+- **Live map** — Follow the original route during a replay. **Full route** reveals the rest of the act.
+
+**Settings → General → Seedline → Reset prompts** restores the full-content and vanilla seed notices and clears this profile’s saved replay destination.
+
+For vanilla runs, try [SeedReview](https://github.com/938936/Sts2-SeedReview).
 
 ## Saves & issues
 
-- Keep game version, Seedline, and RitsuLib fixed mid-run ([compatibility and saves](docs/compatibility.md#saves)).
-- Report bugs with steps to reproduce in Steam Workshop discussions (preferred) or QQ group **609823795**. **Send the ZIP privately to the maintainer.** Comparison and mid-run exports include a screenshot.
+- Keep your [game and mod setup](docs/compatibility.md#saves) unchanged mid-run.
+- Report bugs with steps to reproduce in [Workshop discussions](https://steamcommunity.com/sharedfiles/filedetails/discussions/3843171761/) (preferred) or QQ group **609823795**. **Send the ZIP privately to the maintainer.** Comparison and mid-run exports include a screenshot.
   - **Comparison issues** — Select a floor or pin rooms, then choose **Export diagnostics** above the two runs.
   - **Other issues** — Use **Settings → General → Seedline → Export diagnostics**.
 
