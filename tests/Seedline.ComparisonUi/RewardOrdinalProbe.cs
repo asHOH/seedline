@@ -103,6 +103,7 @@ public static partial class Probe
             "compass-ordinals" => "BOOTSCOMPASS197",
             _ when IsRoomProbe(scenario) => "SEEDLINEIRONCLADFAST3",
             "transform-ordinals" => "LEAFDRAW31",
+            "decisions-unclaimed" => "DOCKS7",
             "reward-ordinals" => "CANDYGEM2330",
             _ => throw new ArgumentException($"Unknown reward probe '{scenario}'.")
         };
@@ -112,6 +113,16 @@ public static partial class Probe
             var room = await Room(act, point, name);
             var text = Comparison("Act {0} · {1}", act + 1, string.Join("\n", expected));
             await Inspect((Control)room.FindChild("RoomPosition", true, false), name, text);
+        }
+        if (scenario == "decisions-unclaimed")
+        {
+            var room = await Room(1, 1, "unclaimed-gold", 1);
+            var caption = $"13 {Comparison("Gold")} · {Comparison("Unclaimed")}";
+            var gold = Descendants(room).OfType<PanelContainer>().Single(p => p.AccessibilityName == caption);
+            Check(gold.GetChild<Label>(0).Text == caption && room.GetGlobalRect().Encloses(gold.GetGlobalRect()),
+                "the unclaimed gold reward shows its amount, unit and status inside the room");
+            await Inspect(gold, "unclaimed-gold-tip", Comparison("{0} · Reward {1} · {2} gold", Comparison("Normal fight"), 5, 13));
+            return "decisions-unclaimed";
         }
         if (scenario == "dish-ordinals")
         {

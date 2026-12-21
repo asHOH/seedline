@@ -1048,7 +1048,7 @@ public static partial class Probe
                 }
                 return;
             }
-            if (scenario is "potion-cards" or "potion-grants" or "dish-ordinals" or "potion-discard" or "compass-ordinals" or "reward-ordinals" or "permanent-ordinals" or "transform-ordinals")
+            if (scenario is "potion-cards" or "potion-grants" or "dish-ordinals" or "potion-discard" or "compass-ordinals" or "reward-ordinals" or "permanent-ordinals" or "transform-ordinals" or "decisions-unclaimed")
             {
                 int start = checks.Count;
                 var handler = await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());

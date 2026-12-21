@@ -82,7 +82,7 @@ The manual window starts minimized in the last specified language (`zhs` if omit
 | Routes and inventory | `entry-inventory`, `entry-offset` | `boots-compass`, `boots-branch`, `natural-drift`, `counter-pair`, `inventory-overflow` |
 | Act maps | — | `act-map-legacy` and the Layout probes `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
 | Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals` | `compass-ordinals` |
-| Decisions | `decisions`, `decisions-branch`, `decisions-wing`, `decisions-shop` | `decisions-long`, `decisions-bridge` |
+| Decisions | `decisions`, `decisions-branch`, `decisions-wing`, `decisions-shop`, `decisions-unclaimed` | `decisions-long`, `decisions-bridge` |
 | Rewards and cards | `reward-ordinals`, `dish-ordinals`, `permanent-ordinals`, `transform-ordinals`, `ancient-cards`, `candy-gem` | `reward-inspection` |
 | Potions | `potion-checks`, `potion-effects`, `potion-discard`, `potion-cards`, `potion-grants` | — |
 | Replay and prompts | `replay-entry`, `replay-profiles`, `extended-profiles` (12 slots), `blocked-replay`, `active-replay`, `reset-prompts` | `seeded-opt-out`, `vanilla-seed`, `content-notice` |

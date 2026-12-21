@@ -1098,6 +1098,14 @@ internal sealed partial class RunComparisonScreen
         var value = item["value"];
         var type = (string)item["type"]!;
         var outcome = RunComparisonOffer.ForItem(offer, index);
+        if (type == "gold")
+        {
+            var status = outcome.State == "skipped" ? "Unclaimed" : outcome.Caption;
+            var caption = $"{value} {Comparison("Gold")} · {Comparison(status)}";
+            var gold = Marked(Text(caption, 18, Muted), outcome.State, caption);
+            BindGoldTip(gold, [offer]);
+            return gold;
+        }
         Control visual;
         string title;
         ModelId? relicId = null;
@@ -1129,13 +1137,12 @@ internal sealed partial class RunComparisonScreen
         }
         else
         {
-            title = type switch { "option" => EventOptionTitle((string)value!["option_id"]!), "gold" => value!.ToString(), _ => Comparison("Removal") };
+            title = type == "option" ? EventOptionTitle((string)value!["option_id"]!) : Comparison("Removal");
             visual = type == "removal" ? RemovalIcon(CardFaceWidth) : Text(title, 18, Muted);
         }
         var reward = shop == null && (type is "relic" or "potion" || type == "option" && value?["relic"] != null);
         var marked = type == "removal" && value != null ? visual : Marked(visual, outcome.State, outcome.State == "stock" ? title : $"{title} · {Comparison(outcome.Caption)}",
             reward: reward);
-        if (type == "gold") BindGoldTip(marked, [offer]);
         if (relicId != null && outcome.Taken) marked.SetMeta(RoomDetailsBox.InventoryRelic, relicId.ToString());
         var visit = shop?.Initial == offer ? shop.Visit : null;
         if (type == "potion" && visit != null) shop!.Potions.Add(new(title, outcome.Taken));
