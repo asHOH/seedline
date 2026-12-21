@@ -1424,7 +1424,15 @@ public static partial class Probe
                     }
                 }
                 var marker = Named("RouteSelection");
+                (float X, float Width)[] InventoryBounds() => new[] { "RelicSlots0", "RelicSlots1", "CardSlots0", "CardSlots1" }
+                    .Select(Named).Select(grid => (grid.GlobalPosition.X, grid.Size.X)).ToArray();
+                var finalBounds = InventoryBounds();
+                var scrollbar = ((ScrollContainer)Named("ComparisonScroll")).GetVScrollBar();
+                var finalScrolls = scrollbar.Visible;
                 await Visit("SharedMap_0_0", 1);
+                if (scenario == "entry-inventory")
+                    Check(finalScrolls && !scrollbar.Visible, "switching from Final to floor 1 hides the inventory scrollbar");
+                Check(InventoryBounds().SequenceEqual(finalBounds), "both card and relic grids keep their positions and widths on floor 1");
                 Check(marker.Visible && marker.Size.X == marker.Size.Y && marker.GetGlobalRect().HasPoint(Named("SharedMap_0_0").GetGlobalRect().GetCenter()),
                     "one square marks the shared entry");
                 await Visit("MapHover0_0_6", 7);

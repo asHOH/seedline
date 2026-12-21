@@ -160,7 +160,8 @@ internal sealed partial class RunComparisonScreen
     {
         Name = "ComparisonScroll",
         SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+        VerticalScrollMode = ScrollContainer.ScrollMode.Reserve
     };
     private readonly VBoxContainer routes = Column(8);
     private readonly NBackButton close = GD.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
@@ -477,8 +478,6 @@ internal sealed partial class RunComparisonScreen
         litItems.Clear();
         var a = runs[left.Selected];
         var b = runs.ElementAtOrDefault(right.Selected);
-        scroll.VerticalScrollMode = b == null
-            ? ScrollContainer.ScrollMode.Reserve : ScrollContainer.ScrollMode.Auto;
         swap.Visible = b != null;
         export.Visible = b != null;
         screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
