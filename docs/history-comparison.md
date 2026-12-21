@@ -77,7 +77,7 @@ Card names are white for base cards and green for upgrades. Throughout the list,
 
 Upgrades and downgrades show the resulting card, including in previews. At a rest site, the card after the options shows what you made with Smith. For Dingy Dagger, the preview uses the entry deck and the changes in that room to work out the new level. If the level is unclear, it shows a single upgrade or a base card for a downgrade.
 
-The **Shops** section shows the full recorded shelf. Card icons, names and purchase outlines follow the same rules as other decisions. Unsold items are dimmed. A trash can marks each removed card. The Courier icon in a run’s floor column marks its restocks in the order they appeared, including replacements left unsold. **Loot** marks a relic claimed after fighting the Fake Merchant.
+The **Shops** section shows the full recorded shelf. Card icons, names and purchase outlines follow the same rules as other decisions. Unsold items are dimmed. A trash can marks each removed card. If only one player removed a card, its outline shows who paid. Different removed cards stack in the same slot. The Courier icon in a run’s floor column marks its restocks in the order they appeared, including replacements left unsold. **Loot** marks a relic claimed after fighting the Fake Merchant.
 
 Prices show what the player paid, or the initial price for an unsold item. A shared price appears once in white. Separate prices use gold for the left run and blue for the right. Hover a card to preview it, a price to compare the initial price with the payment, or the purchase symbol to see purchases in order with removal last.
 

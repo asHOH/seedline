@@ -731,11 +731,12 @@ internal sealed partial class RunComparisonScreen
             MouseFilter = Control.MouseFilterEnum.Ignore,
             CustomMinimumSize = new(0, DecisionRowHeight)
         };
+        var padding = line.Section == Section.Shops ? 12 : DecisionRowPadding;
         row.AddThemeStyleboxOverride("panel", new StyleBoxFlat
         {
             BgColor = DecisionStripe(index),
-            ContentMarginTop = DecisionRowPadding,
-            ContentMarginBottom = DecisionRowPadding,
+            ContentMarginTop = padding,
+            ContentMarginBottom = padding,
             ContentMarginRight = 8
         });
         var cells = Row(8);

@@ -117,7 +117,8 @@ internal sealed partial class RunComparisonScreen
             var left = slot.FirstOrDefault(p => p.Left).Item;
             var right = slot.FirstOrDefault(p => !p.Left).Item;
             Control cell;
-            if (left != null && right != null && !DecisionComparison.SameFace(left.Value, right.Value))
+            // An unused removal has no card face. Only two distinct faces need separate cells.
+            if (left?.Value != null && right?.Value != null && !DecisionComparison.SameFace(left.Value, right.Value))
             {
                 var versions = Column(3);
                 versions.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -188,29 +189,30 @@ internal sealed partial class RunComparisonScreen
 
     private static Control ShopCell(ShopItem? a, ShopItem? b, DecisionTargets? targets)
     {
-        var item = a ?? b!;
-        var left = a != null;
+        var type = (a ?? b!).Type;
+        var value = a?.Value ?? b?.Value;
+        var left = a?.Value != null;
         var picked = a?.Bought == true || b?.Bought == true;
         var outline = PickOutline(a?.Bought == true, b?.Bought == true);
         var cell = Column(0);
         cell.Name = "ShopItem";
         cell.MouseFilter = Control.MouseFilterEnum.Ignore;
         cell.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        if (item.Type != "card") cell.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        if (item.Value != null && item.Type is "card" or "removal")
-            cell.AddChild(DecisionItem(item.Value, left, targets, !picked, outline, lost: item.Type == "removal"));
+        if (type != "card") cell.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        if (value != null && type is "card" or "removal")
+            cell.AddChild(DecisionItem(value, left, targets, !picked, outline, lost: type == "removal"));
         else
         {
             Control visual;
-            if (item.Value == null)
+            if (value == null)
             {
                 visual = RemovalIcon(DecisionItemSize);
                 visual.MouseFilter = Control.MouseFilterEnum.Ignore;
                 visual.Modulate = new Color(1, 1, 1, .6f);
                 targets?.Marks.Add(visual, "Removal");
             }
-            else visual = DecisionItem(item.Value, left, targets, a?.Outcome.Taken != true && b?.Outcome.Taken != true);
-            var frame = DecisionChoiceFrame(visual, picked ? outline : null, "ShopChoice");
+            else visual = DecisionItem(value, left, targets, a?.Outcome.Taken != true && b?.Outcome.Taken != true);
+            var frame = DecisionChoiceFrame(visual, picked ? outline : null, "ShopChoice", padding: 2);
             frame.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
             cell.AddChild(frame);
         }

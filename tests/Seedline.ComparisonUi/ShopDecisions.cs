@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
@@ -27,6 +28,9 @@ public static partial class Probe
             list.ScrollVertical += Mathf.RoundToInt(shop.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
             await Screenshot(shot);
             Check(list.GetGlobalRect().Encloses(shop.GetGlobalRect()), "the complete test shelf fits inside the viewport");
+            var row = shop.GetParent().GetParent<PanelContainer>().GetGlobalRect();
+            Check(shop.GlobalPosition.Y - row.Position.Y >= 10 && row.End.Y - shop.GetGlobalRect().End.Y >= 10,
+                "each shop leaves space above its stock and below its last price or restock");
             return shop;
         }
         static PanelContainer Choice(Node node) =>
@@ -48,6 +52,8 @@ public static partial class Probe
             .Select(l => l.Text).ToArray();
         static bool Verdict(Node shop, string mark, string kind) =>
             shop.FindChild(mark, true, false) is TextureRect t && t.AccessibilityName == NoticeText.Comparison(kind);
+        static Control TipPanel() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+            .Single(t => t.IsVisibleInTree()).GetNode("textHoverTipContainer").GetChild<Control>(0);
 
         foreach (var swapped in new[] { false, true })
         {
@@ -56,11 +62,29 @@ public static partial class Probe
                 await Press("SwapRuns");
                 await WaitForComparison(screen);
             }
+            var courier = swapped ? RightPick : LeftPick;
+            var other = swapped ? LeftPick : RightPick;
+            var middle = await Visit(1, swapped ? "shop-removal-left" : "shop-removal-right");
+            var items = Items(middle);
+            var strike = items.Single(i => Card(i) == Title("STRIKE_IRONCLAD"));
+            var fee = strike.GetNode<Control>("ShopPrice");
+            Check(items.Length == 14 && Picked(strike, other) && strike.FindChild("TrashMark", true, false) != null &&
+                Prices(strike) is ["50"] && fee.GetChild<Label>(0).GetThemeColor("font_color") == Colors.White,
+                "floors 20 and 21 share one removal slot with the buyer's outline and one common fee");
+            var icons = Descendants(middle).OfType<PanelContainer>().Where(c => c.Name == "ShopChoice").ToArray();
+            Check(icons.Length == 6 && icons.All(f => f.Size.X == f.Size.Y && f.Size.X > 0),
+                "all three relics and potions have square frames");
+            Move(fee.GetGlobalRect().GetCenter());
+            await Delay(.3);
+            var offered = NoticeText.Comparison("Offered for {0}", 50);
+            var paid = offered + " · " + NoticeText.Comparison("Paid {0}", 50);
+            Check(TipPanel().GetNode<RichTextLabel>("%Description").GetParsedText() ==
+                (swapped ? $"{paid}\n{offered}" : $"{offered}\n{paid}"),
+                "the combined fee explains which run paid and which only saw the offer");
+            Move(new(20, 20));
             var shop = await Visit(2, swapped ? "shop-courier-right" : "shop-courier-left");
             var shelf = shop.FindChild("ShopShelves", true, false)!;
             var stock = Items(shelf);
-            var courier = swapped ? RightPick : LeftPick;
-            var other = swapped ? LeftPick : RightPick;
             var restocks = shop.FindChild(swapped ? "ShopRestocksRight" : "ShopRestocksLeft", true, false)!;
             var revealed = Items(restocks);
             Check(stock.Length == 15 && stock.Count(i => Card(i) != null) == 9 &&
@@ -107,8 +131,7 @@ public static partial class Probe
             var purchase = (Control)shop.FindChild("ShopPurchaseMark", true, false)!;
             Move(purchase.GetGlobalRect().GetCenter());
             await Screenshot("shop-purchases");
-            var panel = Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>().Single(t => t.IsVisibleInTree())
-                .GetNode("textHoverTipContainer").GetChild<Control>(0);
+            var panel = TipPanel();
             var receipt = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
             var order = new[] { "SHRUG_IT_OFF", "ARMAMENTS", "TRUE_GRIT", "ANGER", "CLUMSY" }
                 .Select(id => receipt.IndexOf(Title(id), StringComparison.Ordinal)).ToArray();
@@ -154,6 +177,18 @@ public static partial class Probe
             second.GlobalPosition.Y >= first.Max(i => i.GetGlobalRect().End.Y),
             "wrapped restocks stay within the column and clear the other player's row");
         both.QueueFree();
+
+        var unused = new DecisionComparison.ShopItem("removal", 13, null, 75, new("stock", null, null), false);
+        var removed = new DecisionComparison.ShopItem("removal", 13, new JsonObject { ["id"] = "CARD.STRIKE_IRONCLAD" },
+            50, new("bought", 1, 50), false);
+        var service = new DecisionComparison.Line(DecisionComparison.Section.Shops, DecisionComparison.Difference.Choice,
+            20, "", 21, "", new(0) { Shop = new([unused], [], "", false) }, new(0) { Shop = new([removed], [], "", false) });
+        var targets = new RunComparisonScreen.DecisionTargets(runs[0], runs[1], service);
+        var single = RunComparisonScreen.DecisionRow(service, 0, [], [], targets);
+        Check(Items(single) is [var removal] && Prices(removal) is ["75", "50"] && Picked(removal, RightPick) &&
+            targets.Cells is [var target] && target.Model is CardModel card && card.Owner == runs[1].InventoryOwner,
+            "different fees stay in run order under one removal with the buyer's outline and card preview");
+        single.Free();
 
         // Fake Merchant offers six relics. The same slot can be bought or claimed after combat.
         DecisionComparison.Detail FakeMerchant(bool fight)
