@@ -251,8 +251,9 @@ internal sealed partial class DecisionComparison
                 foreach (var op in new[] { "upgraded_cards", "downgraded_cards" })
                     foreach (var card in visit.Stats[op] as JsonArray ?? [])
                     {
-                        var target = Label((string)card!);
-                        Record(op, new(op + card, target.Text, Faces: target.Faces, Prefix: op == "upgraded_cards" ? "↑" : "↓"),
+                        var upgrade = op == "upgraded_cards";
+                        var target = ChangedCard(run, visit, (string)card!, upgrade);
+                        Record(op, target with { Id = op + card, Prefix = upgrade ? "↑" : "↓" },
                             option == "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR");
                     }
                 foreach (var card in visit.Stats["cards_removed"] as JsonArray ?? [])

@@ -3465,11 +3465,20 @@ public static partial class Probe
                     return Math.Abs(item.GetCenter().Y - l.GetGlobalRect().GetCenter().Y) <= 1;
                 }), "a wrapped event separator always shares a line with the result it introduces");
                 var moltenFist = SaveUtil.CardOrDeprecated(new("CARD", "MOLTEN_FIST")).Title;
-                var fist = Descendants(reflections).OfType<Label>().Single(l => l.Name == "DecisionCardName" && l.Text == moltenFist);
+                var fist = Descendants(reflections).OfType<Label>().Single(l => l.Name == "DecisionCardName" && l.Text == moltenFist + "+");
                 Move(fist.GetGlobalRect().GetCenter());
                 await Screenshot("decisions-reward-card");
-                Check(Preview().Model?.Id.Entry == "MOLTEN_FIST" && fist.GetParent().GetNode<Control>("DecisionCardIcon").Scale.X > 1,
-                    "an inline Reflections upgrade previews the card and magnifies its icon");
+                Check(Preview().Model is { Id.Entry: "MOLTEN_FIST", CurrentUpgradeLevel: 1 } &&
+                    fist.GetThemeColor("font_color") == ComparisonCardRow.TitleColor(1) &&
+                    fist.GetParent().GetNode<Control>("DecisionCardIcon").Scale.X > 1,
+                    "a green Reflections upgrade previews the upgraded card and magnifies its icon");
+                var aggression = SaveUtil.CardOrDeprecated(new("CARD", "AGGRESSION")).Title;
+                var downgraded = Descendants(reflections).OfType<Label>().Single(l => l.Text == aggression);
+                Move(downgraded.GetGlobalRect().GetCenter());
+                await Delay(.3);
+                Check(Preview().Model is { Id.Entry: "AGGRESSION", CurrentUpgradeLevel: 0 } &&
+                    downgraded.GetThemeColor("font_color") == ComparisonCardRow.TitleColor(0),
+                    "a Reflections downgrade shows and previews the base card");
                 Move(new(20, 20));
                 list.ScrollVertical = 0;
                 await Delay(.2);
@@ -3591,8 +3600,10 @@ public static partial class Probe
             Move(smith.GetGlobalRect().GetCenter());
             await Delay(.3);
             Check(Framed(extra, restName, null) && Framed(extra, smithName, leftPick) &&
-                Outlined(Choices(extra)[^1], leftPick) && Preview().Model?.Title == smith.Text,
-                "an unpaired Smith dims Rest and previews the selected target beside the outlined action");
+                Outlined(Choices(extra)[^1], leftPick) && Preview().Model is { CurrentUpgradeLevel: 1 } forged && forged.Title == smith.Text &&
+                smith.GetThemeColor("font_color") == ComparisonCardRow.TitleColor(1) &&
+                Choices(extra)[^1].GlobalPosition.X - Choices(extra)[^2].GetGlobalRect().End.X >= 15,
+                "an unpaired Smith dims Rest and separates the upgraded target and its preview from the options");
             CheckMapHighlights(Descendants(screen).ToArray(), "Map0_0_5", "dfb35c");
             var shared = rows.Single(r => Values(r) is ["16", "16", _, _, _] && Is(r, "Choice"));
             Hover("SharedMap_0_15");
@@ -4489,7 +4500,7 @@ public static partial class Probe
         var camp = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
         var choice = Descendants(camp).OfType<TextureRect>().Single(t => t.Name == "CampfireChoice");
         var upgrade = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("↑ "));
-        Check(choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered && Math.Abs(choice.Size.Aspect() - choice.Texture.GetSize().Aspect()) < .02f && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
+        Check(upgrade.Text.EndsWith('+') && choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered && Math.Abs(choice.Size.Aspect() - choice.Texture.GetSize().Aspect()) < .02f && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
             "campfire shows the uncropped native option before the upgraded card");
         var flames = nodes.OfType<TextureRect>().Where(t => t.Name == "AscensionBadge" && t.IsVisibleInTree()).ToArray();
         Check(flames.Length == 2 && flames.All(t => t.GetChild<Label>(0).GetThemeConstant("outline_size") == 8 && t.MouseFilter == Control.MouseFilterEnum.Ignore && t.TooltipText == "") &&

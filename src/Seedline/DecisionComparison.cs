@@ -444,7 +444,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
     {
         // A selected option can reveal a different card snapshot, such as an upgraded removal.
         internal bool Shared => Left != null && Right != null && Left.Key == Right.Key &&
-            Left.Parts.Select(p => (p.Key, p.Removed)).SequenceEqual(Right.Parts.Select(p => (p.Key, p.Removed)));
+            Left.Parts.Select(Face).SequenceEqual(Right.Parts.Select(Face));
+
+        private static (string?, bool, int) Face(Part part) =>
+            (part.Key, part.Removed, (int?)part.Item?["current_upgrade_level"] ?? 0);
     }
 
     // Targets are chosen copies, not additional alternatives. Match each one once,
@@ -587,6 +590,14 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
         id.StartsWith("RELIC.", StringComparison.Ordinal) || id.StartsWith("POTION.", StringComparison.Ordinal);
 
     private Value Label(string id) => new(id, name(id), Faces: Previewable(id) ? [new JsonObject { ["id"] = id }] : null);
+    private Value ChangedCard(History run, Visit visit, string id, bool upgrade)
+    {
+        var downgrades = (visit.Stats["downgraded_cards"] as JsonArray)?.Count(card => (string?)card == id) ?? 0;
+        var level = RunComparisonInventory.ChangedLevel(id, upgrade, run.Entries.GetValueOrDefault(visit.Floor), downgrades);
+        // The preview shows the result. The decision still compares the selected card ID.
+        return Item(new JsonObject { ["id"] = id, ["current_upgrade_level"] = level }) with { State = "" };
+    }
+
     private Value Item(JsonNode value, bool shopCard = false)
     {
         var id = (string)value["id"]!;
@@ -775,8 +786,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name)
             {
                 if (visit.Stats[targets] is JsonArray { Count: 1 } cards && actions.Count(v => (string?)v == action) == 1)
                 {
-                    var target = cards[0] is JsonObject card ? Item(card) : Label((string)cards[0]!);
-                    picks.Add(target with { Removed = action == "COOK" });
+                    if (action == "SMITH") picks.Add(ChangedCard(run, visit, (string)cards[0]!, upgrade: true));
+                    else
+                    {
+                        var target = cards[0] is JsonObject card ? Item(card) : Label((string)cards[0]!);
+                        picks.Add(target with { Removed = true });
+                    }
                 }
                 else
                 {

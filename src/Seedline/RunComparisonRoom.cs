@@ -821,9 +821,10 @@ internal sealed partial class RunComparisonScreen
         }
         void CardAction(CardModel card, string text, Color color, string detail) =>
             actions.AddChild(WithRoomTip(Text(text, 20, color), () => new HoverTip(card.TitleLocString, detail)));
-        foreach (var card in stats.UpgradedCards.Select(cards.Model))
+        foreach (var card in stats.UpgradedCards.Select(id =>
+            cards.Changed(id, upgrade: true, downgrades: stats.DowngradedCards.Count(other => other == id))))
             CardAction(card, "↑ " + card.Title, Gain, Comparison("Upgraded"));
-        foreach (var card in stats.DowngradedCards.Select(cards.Model))
+        foreach (var card in stats.DowngradedCards.Select(id => cards.Changed(id, upgrade: false)))
             CardAction(card, "↓ " + card.Title, Loss, Comparison("Downgraded"));
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))

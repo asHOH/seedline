@@ -70,7 +70,9 @@ When both runs have Driftwood, follow the amber and blue arrows for each run. A 
 
 Card names are white for base cards and green for upgrades. Throughout the list, a gray trash can marks removed cards and discarded potions. Their icons and card names are muted. If only one run saw an upgraded card, the two versions stack in one column. Each opens its own version. An unclaimed or unresolved reward leaves **Skip** unselected for that run.
 
-Shop receipts list purchases in order, with card removal last. Receipts and automatic results have no selection outlines. On checkmarked rows, purchases appear once with white prices if their displayed order, prices and item versions match. Separate prices use gold for the left run and blue for the right. A dash means there’s nothing to list on that side. If the history records only the card name, as with Smith, the preview shows the base card.
+Upgrades and downgrades show the resulting card, including in previews. At a rest site, the card after the options shows what you made with Smith. For Dingy Dagger, the preview uses the entry deck and the changes in that room to work out the new level. If the level is unclear, it shows a single upgrade or a base card for a downgrade.
+
+Shop receipts list purchases in order, with card removal last. Receipts and automatic results have no selection outlines. On checkmarked rows, purchases appear once with white prices if their displayed order, prices and item versions match. Separate prices use gold for the left run and blue for the right. A dash means there’s nothing to list on that side.
 
 Small gray dots separate items. A **→** connects an original item to what it became or what you received in exchange. Automatic results after an event or Ancient choice are grouped in parentheses in the run’s color. You can inspect each item separately.
 

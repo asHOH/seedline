@@ -1058,7 +1058,19 @@ internal sealed partial class RunComparisonScreen
             Add(group);
             foreach (var option in options.Skip(count)) Add(option);
         }
-        foreach (var target in Options(DecisionComparison.TargetSlots(line), false)) Add(target);
+        var firstTarget = true;
+        foreach (var target in Options(DecisionComparison.TargetSlots(line), false))
+        {
+            if (firstTarget && line.Section == Section.Campfires)
+            {
+                var gap = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                gap.AddThemeConstantOverride("margin_left", 12);
+                gap.AddChild(target);
+                Add(gap);
+            }
+            else Add(target);
+            firstTarget = false;
+        }
 
         void Details(DecisionComparison.Detail detail, bool onLeft, int? floor, string value)
         {

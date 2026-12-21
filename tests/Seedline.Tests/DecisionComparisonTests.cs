@@ -131,7 +131,8 @@ public class DecisionComparisonTests
         Assert.Equal(Section.Ancients, row.Section);
         Assert.Equal(selected ? Difference.Partial : Difference.Result, row.Difference);
         Assert.Contains((selected ? row.LeftDetail.Parts : row.LeftDetail.Outcomes)!,
-            p => p.Prefix == mark && p.Removed == (operation == "cards_removed") && (string?)p.Item?["id"] == "CARD.A");
+            p => p.Prefix == mark && p.Removed == (operation == "cards_removed") && (string?)p.Item?["id"] == "CARD.A" &&
+                (operation != "upgraded_cards" || (int?)p.Item?["current_upgrade_level"] == 1));
     }
 
     [Theory]
@@ -249,7 +250,8 @@ public class DecisionComparisonTests
         Assert.Equal([6, 13], fires.Where(r => r.LeftFloor == null).Select(r => r.RightFloor));
         var smith = Assert.Single(fires, r => r.RightFloor == 6).RightDetail;
         var target = Assert.Single(smith.Parts!, p => p.Item != null);
-        Assert.Equal(target.Text, (string?)target.Item!["id"]);
+        Assert.Equal("CARD.FLASH_OF_STEEL", (string?)target.Item!["id"]);
+        Assert.Equal("CARD.FLASH_OF_STEEL+", target.Text);
         Assert.DoesNotContain(rows, r => r.Difference == Difference.Unknown);
     }
 
@@ -998,13 +1000,13 @@ public class DecisionComparisonTests
         var row = Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Events && r.LeftFloor == 20);
         Assert.Equal(Difference.Partial, row.Difference);
         Assert.Null(row.LeftDetail.Outcomes);
-        Assert.Equal("↑ CARD.FLAME_BARRIER", row.LeftDetail.Parts![^1].Text);
-        Assert.Equal("↑ CARD.TAUNT", row.RightDetail.Parts![^1].Text);
+        Assert.Equal("↑ CARD.FLAME_BARRIER+", row.LeftDetail.Parts![^1].Text);
+        Assert.Equal("↑ CARD.TAUNT+", row.RightDetail.Parts![^1].Text);
 
         var other = runs[0].DeepClone().AsObject();
         other["map_point_history"]![1]![2]!["player_stats"]![0]!["upgraded_cards"]!.AsArray().Add("CARD.BASH");
         var changes = Assert.Single(Compare(runs[0], other), r => r.Section == Section.Rewards && r.RightFloor == 20);
-        Assert.Equal("↑ CARD.FLAME_BARRIER · ↑ CARD.BASH", changes.Right);
+        Assert.Equal("↑ CARD.FLAME_BARRIER+ · ↑ CARD.BASH+", changes.Right);
     }
 
     [Fact]
@@ -1089,6 +1091,46 @@ public class DecisionComparisonTests
             });
         }
         return run;
+    }
+
+    [Fact]
+    public void SmithShowsTheResultWithoutChangingTheChoice()
+    {
+        var plain = Fire(6, "SMITH", target: "CARD.BASH");
+        var smith = Assert.Single(Compare(plain, plain.DeepClone().AsObject()));
+        var part = Assert.Single(smith.LeftDetail.Parts!);
+        Assert.Equal("CARD.BASH+", part.Text);
+        Assert.Equal(1, (int?)part.Item!["current_upgrade_level"]);
+
+        JsonObject Dagger(int level)
+        {
+            var run = Fire(6, "SMITH", target: "CARD.DINGY_DAGGER");
+            new CheckpointInventories(run["seedline_comparison"]!.AsObject()).Record(6, "entry",
+                [new JsonObject { ["id"] = "CARD.DINGY_DAGGER", ["current_upgrade_level"] = level }], [], new());
+            return run;
+        }
+        var row = Assert.Single(Compare(Dagger(2), Dagger(5)));
+        Assert.Equal(Difference.Match, row.Difference);
+        Assert.False(Assert.Single(TargetSlots(row)).Shared);
+        Assert.Equal(3, (int?)row.LeftDetail.Parts![0].Item!["current_upgrade_level"]);
+        Assert.Equal(6, (int?)row.RightDetail.Parts![0].Item!["current_upgrade_level"]);
+    }
+
+    [Fact]
+    public void ReflectionsCanUpgradeTheDaggerItJustDowngraded()
+    {
+        var runs = Runs("routes");
+        var stats = runs[1]["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()).ElementAt(38)!["player_stats"]![0]!;
+        const string id = "CARD.DINGY_DAGGER";
+        stats["downgraded_cards"] = new JsonArray(id);
+        stats["upgraded_cards"] = new JsonArray(id);
+        var records = runs[1]["seedline_comparison"]!.AsObject();
+        records.Remove("inventories");
+        new CheckpointInventories(records).Record(39, "entry",
+            [new JsonObject { ["id"] = id, ["current_upgrade_level"] = 3 }], [], new());
+        var row = Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Events && r.RightFloor == 39);
+        Assert.Contains(row.RightDetail.Outcomes!, p => p.Prefix == "↓" && (int?)p.Item?["current_upgrade_level"] == 2);
+        Assert.Contains(row.RightDetail.Outcomes!, p => p.Prefix == "↑" && (int?)p.Item?["current_upgrade_level"] == 3);
     }
 
     [Fact]
@@ -1395,8 +1437,8 @@ public class DecisionComparisonTests
             Assert.Single(Picked(museum).Parts, p => (string?)p.Item?["id"] == "RELIC.OBSIDIAN_VICE");
             Assert.Equal("CARD.INJURY", (string?)Assert.Single(museum.Outcomes!).Item!["id"]);
             var mirrors = Choice(39, false);
-            Assert.Contains(mirrors.Outcomes!, p => p.Text == "↑ CARD.MOLTEN_FIST");
-            Assert.Contains(mirrors.Outcomes!, p => p.Text == "↓ CARD.AGGRESSION");
+            Assert.Contains(mirrors.Outcomes!, p => p.Text == "↑ CARD.MOLTEN_FIST+" && (int?)p.Item?["current_upgrade_level"] == 1);
+            Assert.Contains(mirrors.Outcomes!, p => p.Text == "↓ CARD.AGGRESSION" && (int?)p.Item?["current_upgrade_level"] == 0);
             Assert.Equal(6, mirrors.Outcomes!.Count(p => p.Item != null));
             Assert.Equal("RELIC.FORGOTTEN_SOUL", (string?)Assert.Single(Choice(42, false).Outcomes!).Item!["id"]);
         }

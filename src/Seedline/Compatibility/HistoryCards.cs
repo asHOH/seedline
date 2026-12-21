@@ -76,7 +76,14 @@ internal static class HistoryCards
             return CardModel.FromSerializable(saved);
         }
 
-        internal CardModel Model(ModelId id) => Find(Run, Number, id) == null
-            ? SaveUtil.CardOrDeprecated(id) : Read(new SerializableCard { Id = id });
+        internal CardModel Changed(ModelId id, bool upgrade, int downgrades = 0)
+        {
+            var entry = id.Entry == "DINGY_DAGGER" ? CheckpointInventories.Entries(Run.Records).GetValueOrDefault(Number) : null;
+            return Read(new SerializableCard
+            {
+                Id = id,
+                CurrentUpgradeLevel = RunComparisonInventory.ChangedLevel(id.ToString(), upgrade, entry, downgrades)
+            });
+        }
     }
 }
