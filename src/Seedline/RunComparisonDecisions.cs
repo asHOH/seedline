@@ -882,8 +882,7 @@ internal sealed partial class RunComparisonScreen
         [Difference.Choice] = (Symbol("M7 7l18 18M25 7L7 25", "f09b8d"), "Decisions differ. Results may match."),
         [Difference.Partial] = (Symbol("M4 12q6-6 12-1t12-1M4 22q6-6 12-1t12-1", "d6d6d6"), "Decisions partly match."),
         [Difference.Offer] = (Symbol("M4 21V4h17M10 10h18v18H10Z", "c8b8ef"), "Options, prices or rewards differ."),
-        [Difference.Result] = (Symbol("M3 16h5c6 0 6-9 12-9h8m-5-5 5 5-5 5M8 16c6 0 6 9 12 9h8m-5-5 5 5-5 5", "87d8c2"),
-            "Results differ."),
+        [Difference.Result] = (Symbol("M5 16H13L26 7M13 16L26 25", "d3c5b2"), "Results differ."),
         [Difference.Extra] = (Symbol("M5 16h22M16 5v22", "ffffff"), "Only one run had this opportunity."),
         [Difference.Unknown] = (Symbol("M9 10a7 7 0 1 1 10 6q-3 2-3 5M16 27v1", "aeb7c4"), "Incomplete records or uncertain pairing."),
         [Difference.End] = (Symbol("M7 28V4h19l-5 7 5 7H7", "aeb7c4"), "Runs ended on different floors.")

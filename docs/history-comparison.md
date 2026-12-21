@@ -110,7 +110,7 @@ Hover a symbol at the right edge for its meaning.
 | × Choice | The decisions differ with no shared pick. The results can still match. |
 | ≈ Partial | They share part of a decision, such as Smith on different cards or some of the same purchases. A partial shop receipt lists only the differences. |
 | Overlapping squares · Offer | The options, prices or rewards differed. Cards and room menus stack changed options. A pick from a different menu isn’t a separate disagreement. |
-| Split arrow · Result | The results differ. When the decisions match, the tip says so first. For automatic outcomes such as a missed potion drop, it describes only the result. |
+| Fork · Result | The results differ. When the decisions match, the tip says so first. For automatic outcomes such as a missed potion drop, it describes only the result. |
 | + Extra | Only one run had the opportunity. Gold identifies the left run and blue the right. |
 | ? Unknown | The record is incomplete or the match is ambiguous. An unclaimed reward alone doesn’t prove a deliberate skip. |
 
