@@ -512,13 +512,33 @@ public static partial class Probe
         }
         await Screenshot("live-route-split");
         var tips = NGame.Instance.HoverTipsContainer!;
+        RoomDetailsBox? LiveRoom() => tips.GetNodeOrNull<RoomDetailsBox>("LiveMapRoomDetails");
         async Task Inspect(int x, int row, int panels, string? shot = null)
         {
-            Move(new(25, 75)); await Delay(.3);
+            Move(new(25, 75));
+            await WaitForDraw($"previous room to close before ({x},{row})", () => LiveRoom() == null);
             var node = Descendants(map).OfType<NMapPoint>().Single(n => n.Point.coord == new MapCoord(x, row));
             var center = node.GetGlobalRect().GetCenter();
-            Move(center); await Delay(.6);
-            var box = tips.GetNodeOrNull<RoomDetailsBox>("LiveMapRoomDetails");
+            Move(center);
+            if (panels == 0)
+            {
+                // Give a stray delayed comparison tip time to appear when Compare is off.
+                await Delay(.6);
+            }
+            else
+            {
+                await WaitForDraw($"room at ({x},{row})", () =>
+                    LiveRoom() is { } room && room.GetChildCount() == panels && RoomReady(room));
+                // The room must survive the next pointer check, including after a portrait resizes it.
+                var pointerCheck = map.GetNode<LiveMapComparison>("LiveMapComparison").GetChildren()
+                    .OfType<Godot.Timer>().Single(t => !t.OneShot);
+                var checkedPointer = false;
+                void Checked() => checkedPointer = true;
+                pointerCheck.Timeout += Checked;
+                try { await WaitForDraw($"pointer check at ({x},{row})", () => checkedPointer); }
+                finally { pointerCheck.Timeout -= Checked; }
+            }
+            var box = LiveRoom();
             Check((box?.GetChildCount() ?? 0) == panels, $"map hover ({x},{row}) shows {panels} comparison panels at {center}; pointer {PointerViewport.GuiGetHoveredControl()?.Name}");
             var native = Descendants(tips).Any(n => n is MegaCrit.Sts2.Core.Nodes.HoverTips.NMapPointHistoryHoverTip);
             if (panels == 0) Check(native, "Compare off restores the native room history tip");
@@ -526,7 +546,7 @@ public static partial class Probe
             {
                 Check(!native, "comparison room details replace the native tip");
                 if (panels == 2) Check(Descendants(box!).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("Current")), "current side uses the short heading");
-                await Screenshot(shot ?? (panels == 1 ? "live-partner-only" : "live-shared"));
+                SaveScreenshot(shot ?? (panels == 1 ? "live-partner-only" : "live-shared"));
             }
         }
         await Inspect(3, 6, 1);
