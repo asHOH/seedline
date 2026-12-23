@@ -64,8 +64,10 @@ internal static class GameModels
         specs.Select(s => Method(s.Type, s.Method, async: true)).OfType<MethodBase>();
 
     internal static IEnumerable<MethodBase> DeclaredAsyncMethods(params string[] typeNames) =>
-        typeNames.Select(Type).OfType<Type>()
-            .SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+        DeclaredAsyncMethods(typeNames.Select(Type).OfType<Type>());
+
+    internal static IEnumerable<MethodBase> DeclaredAsyncMethods(IEnumerable<Type> types) =>
+        types.SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             .Where(m => m.GetCustomAttribute<AsyncStateMachineAttribute>() != null);
 
     private static PropertyInfo PropertyInfo(object instance, string name) =>

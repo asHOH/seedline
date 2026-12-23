@@ -15,19 +15,53 @@ internal static class CombatGeneration
     private const string FreeThisTurn = "free this turn";
     private const string FreeThisCombat = "free this combat";
     private static readonly AsyncLocal<Type?> source = new();
-    internal static bool IsMetamorphosis => source.Value?.Name == "Metamorphosis";
-    private static readonly string[] sources =
-    [
-        "Cards.Stoke", "Powers.CallOfTheVoidPower", "Relics.ChoicesParadox", "Powers.CalamityPower", "Powers.CreativeAiPower",
-        "Powers.HelloWorldPower", "Cards.Jackpot", "Relics.BigHat", "Cards.BundleOfJoy", "Cards.JackOfAllTrades",
-        "Cards.ManifestAuthority", "Cards.Quasar", "Powers.SpectrumShiftPower", "Relics.OrangeDough", "Relics.Toolbox",
-        "Cards.TheHierophant", "Cards.Discovery", "Cards.MadScience", "Relics.VexingPuzzlebox", "Cards.InfernalBlade",
-        "Relics.Crossbow", "Cards.Distraction", "Cards.Abundance", "Cards.WhiteNoise", "Cards.BlotOutTheSky",
-        "Cards.Metamorphosis", "Cards.TheLovers", "Cards.Splash", "Relics.Ocarina"
-    ];
-    private static readonly HashSet<string> freeTurn =
-    ["Discovery", "MadScience", "VexingPuzzlebox", "InfernalBlade", "Crossbow",
-        "Distraction", "Abundance", "WhiteNoise", "BlotOutTheSky", "Splash"];
+    private static readonly Type? metamorphosis;
+    internal static bool IsMetamorphosis => source.Value is { } active && active == metamorphosis;
+    internal static IReadOnlyDictionary<Type, string> CostGroups { get; }
+
+    static CombatGeneration()
+    {
+        var groups = new Dictionary<Type, string>();
+        Type? Register(string model, string group)
+        {
+            var type = GameModels.Type(model);
+            if (type != null) groups.Add(type, group);
+            return type;
+        }
+
+        Register("Cards.Stoke", Ordinary);
+        Register("Powers.CallOfTheVoidPower", Ordinary);
+        Register("Relics.ChoicesParadox", Ordinary);
+        Register("Powers.CalamityPower", Ordinary);
+        Register("Powers.CreativeAiPower", Ordinary);
+        Register("Powers.HelloWorldPower", Ordinary);
+        Register("Cards.Jackpot", Ordinary);
+        Register("Relics.BigHat", Ordinary);
+        Register("Cards.BundleOfJoy", Ordinary);
+        Register("Cards.JackOfAllTrades", Ordinary);
+        Register("Cards.ManifestAuthority", Ordinary);
+        Register("Cards.Quasar", Ordinary);
+        Register("Powers.SpectrumShiftPower", Ordinary);
+        Register("Relics.OrangeDough", Ordinary);
+        Register("Relics.Toolbox", Ordinary);
+        Register("Cards.TheHierophant", Ordinary);
+        Register("Cards.TheLovers", Ordinary);
+        Register("Relics.Ocarina", Ordinary);
+
+        Register("Cards.Discovery", FreeThisTurn);
+        Register("Cards.MadScience", FreeThisTurn);
+        Register("Relics.VexingPuzzlebox", FreeThisTurn);
+        Register("Cards.InfernalBlade", FreeThisTurn);
+        Register("Relics.Crossbow", FreeThisTurn);
+        Register("Cards.Distraction", FreeThisTurn);
+        Register("Cards.Abundance", FreeThisTurn);
+        Register("Cards.WhiteNoise", FreeThisTurn);
+        Register("Cards.BlotOutTheSky", FreeThisTurn);
+        Register("Cards.Splash", FreeThisTurn);
+
+        metamorphosis = Register("Cards.Metamorphosis", FreeThisCombat);
+        CostGroups = groups;
+    }
 
     private static CardModel Draw(Player player, string group, (string Id, IReadOnlyList<CardModel> Cards) pool,
         IEnumerable<CardModel> eligible)
@@ -67,8 +101,7 @@ internal static class CombatGeneration
             return result;
         if (eligible.Length == 0)
             throw new InvalidOperationException("No eligible combat card generation.");
-        var name = generator.Name;
-        var group = freeTurn.Contains(name) ? FreeThisTurn : name == "Metamorphosis" ? FreeThisCombat : Ordinary;
+        var group = CostGroups[generator];
         // Even mixed-character requests (The Lovers and Splash) draw from a single sharing pool.
         var pool = SequencePool(player, group, eligible[0].Pool);
         for (var i = 0; i < (distinct ? Math.Min(count, eligible.Length) : count); i++)
@@ -82,7 +115,7 @@ internal static class CombatGeneration
     [HarmonyPatch]
     internal static class Sources
     {
-        internal static IEnumerable<MethodBase> TargetMethods() => GameModels.DeclaredAsyncMethods(sources);
+        internal static IEnumerable<MethodBase> TargetMethods() => GameModels.DeclaredAsyncMethods(CostGroups.Keys);
         private static void Prefix(object __instance, out Type? __state)
         {
             __state = source.Value;
