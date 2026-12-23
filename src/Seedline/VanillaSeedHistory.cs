@@ -20,8 +20,9 @@ internal static class VanillaSeedHistory
         var account = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
         string DirectoryFor(int profile, bool modded) =>
             Path.Combine(account, RunHistorySaveManager.GetHistoryPath(profile, modded));
-        var directories = Enumerable.Range(1, ProfileSlots.NativeCount).Select(n => DirectoryFor(n, false))
-            .Concat(ProfileSlots.Current.Numbers.Select(n => DirectoryFor(n, true))).ToArray();
+        var modded = UserDataPathProvider.IsRunningModded;
+        var directories = Enumerable.Range(1, ProfileSlots.NativeCount).Select(n => DirectoryFor(n, !modded))
+            .Concat(ProfileSlots.ForHistory.Numbers.Select(n => DirectoryFor(n, modded))).ToArray();
         return Task.Run(() => Matches(directories, SeedHelper.CanonicalizeSeed(seed), superseded));
     }
 
