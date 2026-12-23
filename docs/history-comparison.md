@@ -118,13 +118,15 @@ Hover rewards to follow the same sequence across different routes. Sequence numb
 - Hover a used, discarded or traded potion for its effect number. Each card-generating potion type and Snecko Oil count separately. Picking one up doesn’t advance its count, but skipping one or being blocked by Sozu does. Cauldron can prevent an advance. A complete tip shows all three generated cards, with the recorded pick in green.
 - Hover gold for the base amount and reward number. Bonuses can change the floor total. If you collected a reward but gained no gold, hover the starting total.
 
-### Card reward tips
+For relics, potions, card groups and separately drawn cards, the stairs icon shows where each run saw the same reward at the same position in its sequence. Skipped rewards count. An extra card can match even when the rest of the offer differs. Shop stock has no floor comparison.
 
-Hover a card group for its source, names and group number. The stairs icon shows where each run saw the offer, regardless of which cards you picked. **7 / 5** means floor 7 on the left and floor 5 on the right. A colored **-** means there’s no visible match for the whole offer.
+**7 / 5** means floor 7 on the left and floor 5 on the right. A colored **-** means there’s no visible match. If the other run’s recording is incomplete and no match is known, the floor row stays hidden.
 
 On the live map, gold is your run and blue is your partner’s. Matches include earlier acts and visible rooms in the current act. A dash can turn into a floor number as you progress or reveal more of the route.
 
-**No Rares** can include three Commons. **Common only** identifies a fixed-rarity group. Rerolling can advance the group or switch to **One Rare**. **(all characters)** marks a separate pool.
+### Card reward tips
+
+Hover a card group for its source, names and group number. **No Rares** can include three Commons. **Common only** identifies a fixed-rarity group. Rerolling can advance the group or switch to **One Rare**. **(all characters)** marks a separate pool.
 
 Hover separately drawn cards for their own positions, including Lasting Candy’s Power and extra Rares. Dingy Rug replacements keep the original positions. Transformations and direct additions share a count within each pool. In card reward tips, green names mean cards that entered your deck. See [how numbers are assigned](comparison-rules.md#room-and-reward-numbers).
 

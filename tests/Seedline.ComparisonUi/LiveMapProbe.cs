@@ -374,10 +374,16 @@ public static partial class Probe
         var room = tips.GetNode<Control>($"LiveMapRoomDetails/RoomPanel{side}");
         var grid = Descendants(room).OfType<GridContainer>().Single(g => g.HasMeta("offer_items") &&
             Descendants(g).OfType<NCard>().Any());
-        Move(grid.GetChild<Control>(1).GetGlobalRect().GetCenter());
+        await InspectLiveReward(grid.GetChild<Control>(1), name, floors);
+    }
+
+    private static async Task InspectLiveReward(Control owner, string name, (int?, int?)? floors, int detailLines = 2)
+    {
+        var tips = NGame.Instance!.HoverTipsContainer!;
+        Move(owner.GetGlobalRect().GetCenter());
         await Screenshot(name);
         var set = Descendants(tips).OfType<NHoverTipSet>().Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
-        CheckCardFloors(set.GetNode("textHoverTipContainer").GetChild(0).GetNode<RichTextLabel>("%Description"), floors);
+        CheckRewardFloors(set.GetNode("textHoverTipContainer").GetChild(0).GetNode<RichTextLabel>("%Description"), floors, detailLines);
     }
 
     private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual, string scenario)
@@ -520,7 +526,20 @@ public static partial class Probe
         }
         await Inspect(3, 6, 1);
         Check(tips.HasNode("LiveMapRoomDetails/RoomPanel1"), "partner-only node shows the partner's room");
-        if (shifted) await InspectLiveCards(1, "live-ordinary", (7, 7));
+        if (shifted)
+        {
+            var rewards = tips.GetNode("LiveMapRoomDetails/RoomPanel1").FindChild("RoomRewards", true, false);
+            await InspectLiveReward(rewards.GetChild<Control>(0), "live-relic", (null, 7));
+            await InspectLiveReward(rewards.GetChild<Control>(1), "live-potion", (7, 7), 3);
+            await InspectLiveCards(1, "live-ordinary", (7, 7));
+            var records = RunCheckpoints.Require(run).Comparison.Records;
+            records["complete"] = false;
+            await Inspect(3, 6, 1, "live-incomplete-room");
+            rewards = tips.GetNode("LiveMapRoomDetails/RoomPanel1").FindChild("RoomRewards", true, false);
+            await InspectLiveReward(rewards.GetChild<Control>(0), "live-incomplete-relic", null);
+            await InspectLiveReward(rewards.GetChild<Control>(1), "live-known-potion", (7, 7), 3);
+            records["complete"] = true;
+        }
         await Inspect(1, 6, 1, "live-current-only");
         Check(tips.HasNode("LiveMapRoomDetails/RoomPanel0"), "current-only node shows the current run's room");
         await Inspect(2, 7, 2);

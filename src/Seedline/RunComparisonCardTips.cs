@@ -37,29 +37,9 @@ internal sealed partial class RunComparisonScreen
 
     private sealed record OfferCard(JsonNode Item, CardModel Model, string State, TipName Name);
 
-    internal sealed class CardFloorLinks(RunComparisonPair pair, RoomRun left, RoomRun right,
-        Func<int, int, int, bool>? visible = null)
-    {
-        internal string? Describe(JsonObject offer, int side, int floor)
-        {
-            var partner = side == 0 ? right : left;
-            var match = "-";
-            if (pair.Rewards.CardOffer(offer) is { SameOutcome: true, Other: var other } &&
-                visible?.Invoke(1 - side, other.Act, other.Point) != false)
-                match = partner.Floor(other.Act, other.Point).ToString();
-            else if ((bool?)partner.Records?["complete"] != true || partner.Records["offers"] is not JsonArray ||
-                !pair.Rewards.UniqueCardOffer(offer)) return null;
-            var here = floor.ToString();
-            var (first, second) = side == 0 ? (here, match) : (match, here);
-            const string icon = "[img width=24]res://images/atlases/ui_atlas.sprites/top_bar/top_bar_floor.tres[/img]";
-            var slash = $"[font_size={TipSeparatorSize}]{TipText(TipNameSeparator, Muted)}[/font_size]";
-            return $"{icon} {TipText(first, Gold)}{slash}{TipText(second, Blue)}";
-        }
-    }
-
     // Keep one native hover owner across adjacent cards from the same group.
     // Split the space between different draws at the midpoint, including Candy's extra card.
-    private static void BindRewardTips(GridContainer grid, JsonObject offer, OfferCard?[] cards, Func<JsonObject, string?>? groupNote)
+    private static void BindRewardTips(GridContainer grid, JsonObject offer, OfferCard?[] cards, RewardFloors floors)
     {
         var draws = cards.Select(c => RewardCorrespondence.ReadCardDraw(c?.Item)).ToArray();
         var address = draws.Any(d => d?.Kind is "card triple" or "card offer") ? RewardCorrespondence.ReadCardGroup(offer) : null;
@@ -80,7 +60,7 @@ internal sealed partial class RunComparisonScreen
             var owner = WithRoomTip(new Control(), () =>
             {
                 if (group == null || GroupDescription(group) is not { } description)
-                    return (RewardTip(offer, card, draw), [card.Name]);
+                    return (RewardTip(offer, card, draw, floors), [card.Name]);
 
                 var names = slots.Select(i => cards[i]!.Name).ToArray();
                 var source = group.Sequence.Scope == "SCROLL_BOXES" ? ModelName("RELIC.SCROLL_BOXES") : RewardSource(offer);
@@ -90,8 +70,7 @@ internal sealed partial class RunComparisonScreen
                     source += " · " + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
                     if (replaced.Length < names.Length) source += " · " + string.Join(TipText(TipNameSeparator, Muted), replaced);
                 }
-                var detail = $"{SourceLine(source)}\n{description}";
-                if (groupNote?.Invoke(offer) is { } floors) detail += "\n" + floors;
+                var detail = $"{SourceLine(source)}\n{description}{floors.Group(offer)}";
                 return (new HoverTip(TipTitle(names.Select(n => n.Title)), detail)
                 { ShouldOverrideTextOverflow = true }, names);
             });
@@ -113,7 +92,7 @@ internal sealed partial class RunComparisonScreen
         return table == null ? null : LocString.GetIfExists(table, id + ".title")?.GetFormattedText();
     }
 
-    private static HoverTip RewardTip(JsonObject offer, OfferCard reward, RewardCorrespondence.CardDraw? draw)
+    private static HoverTip RewardTip(JsonObject offer, OfferCard reward, RewardCorrespondence.CardDraw? draw, RewardFloors floors)
     {
         var (item, card, state, name) = reward;
         var source = CardSource((string?)offer["source"]);
@@ -122,7 +101,8 @@ internal sealed partial class RunComparisonScreen
             return new(title, SourceLine(Comparison("Stolen card offered back")) + "\n" + Comparison(state));
         if ((string?)offer["kind"] == "transform" && item["original"] is { } original)
         {
-            return new(title, SourceLine(source) + "\n" + TransformationDetail(HistoryCards.Read(original).Title, draw));
+            var detail = TransformationDetail(HistoryCards.Read(original).Title, draw);
+            return new(title, SourceLine(source) + "\n" + detail + (draw == null ? "" : floors.Draw(item)));
         }
 
         if (draw != null && DrawDescription(offer, card, draw) is { } description)
@@ -130,7 +110,8 @@ internal sealed partial class RunComparisonScreen
             source = draw.Source == "SCROLL_BOXES" ? ModelName("RELIC.SCROLL_BOXES") :
                 RunComparisonOffer.IsCandy(offer, item) ? ModelName("RELIC.LASTING_CANDY") : RewardSource(offer);
             if (draw.Rug) source += " · " + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
-            return new(title, SourceLine(source) + "\n" + description);
+            return new(title, SourceLine(source) + "\n" + description + floors.Draw(item))
+            { ShouldOverrideTextOverflow = true };
         }
         if (card.Id.Entry == "LANTERN_KEY") source = Comparison("Quest card");
         return new(title, SourceLine(source) + "\n" + Comparison(state));

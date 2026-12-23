@@ -154,7 +154,7 @@ internal sealed partial class RunComparisonScreen
     private readonly List<ItemNode> items = [];
     private sealed record SelectedRoom(int Act, int Slot, int? FloorA, int? FloorB);
     private SelectedRoom? selectedRoom;
-    private CardFloorLinks? cardFloors;
+    private RewardFloorLinks? rewardFloors;
     private readonly RouteSelectionFrame selectionFrame = new() { Name = "RouteSelection", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
     private VBoxContainer body = null!;
     private readonly ScrollContainer scroll = new()
@@ -454,7 +454,7 @@ internal sealed partial class RunComparisonScreen
         work.Routes = work.Inventory = null;
         selectedRoom = null;
         ResetNavigation();
-        cardFloors = null;
+        rewardFloors = null;
         selectionFrame.Clear();
         ClearPins();
         NHoverTipSet.Clear();
@@ -525,7 +525,7 @@ internal sealed partial class RunComparisonScreen
         if (b != null)
         {
             pair = new(a.ComparisonSide(), b.ComparisonSide());
-            cardFloors = new(pair, a.Room, b.Room);
+            rewardFloors = new(pair, a.Room, b.Room);
         }
         if (pair != null && b != null && routeColumns.FirstOrDefault() is { Length: > 0 })
             ConfigureDecisions(a, b, pair, routeColumns);

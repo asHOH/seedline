@@ -1157,9 +1157,9 @@ public static partial class Probe
                             $"{name} shows acquired cards in green and all other names in white");
                         var bodyText = Descendants(tip).OfType<RichTextLabel>()
                             .Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0);
-                        if (group)
+                        if (group || floors != null)
                         {
-                            CheckCardFloors(bodyText, floors);
+                            CheckRewardFloors(bodyText, floors);
                             Check(labels.All(l => l.GetLineCount() == 1) && bodyText.GetLineCount() == (floors == null ? 2 : 3) &&
                                 !bodyText.GetGlobalRect().Intersects(grid.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()),
                                 $"{name} keeps the title and each body row on one line outside the panels");
@@ -1187,14 +1187,14 @@ public static partial class Probe
                         Move(new((baseCard.End.X + candyCard.Position.X) / 2, baseCard.GetCenter().Y));
                         await Delay(.1);
                         Check(CardTips().Count() == 1, "no empty gap between the shared group and the Candy draw");
-                        var extra = await Inspect(grid, 3, name + "-candy");
+                        var extra = await Inspect(grid, 3, name + "-candy", floors: floors);
                         var pool = Local("(all characters)", "（全角色池）", "（全角色池）");
                         var groupText = NoticeText.Comparison("Source: {0}", Local("Card Reward", "卡牌奖励", "卡牌獎勵"));
                         Check(group.Split('\n') is [var from, var sequence, _] && from == groupText &&
                             sequence.Contains(pool) == (side == 0) &&
-                            extra.Split('\n') is [var candySource, var power] && power.Contains(pool) == (side == 0) &&
+                            extra.Split('\n') is [var candySource, var power, _] && power.Contains(pool) == (side == 0) &&
                             candySource == NoticeText.Comparison("Source: {0}", Local("Lasting Candy", "吃不完的糖", "吃不完的糖")),
-                            $"only the group has a floor row alongside its source and sequence ({group}, {extra})");
+                            $"the group and Candy draw keep separate sources and sequences ({group}, {extra})");
                         Check(CardTips().Single() != owner &&
                             extra.Contains(Local(side == 0 ? "Card 1" : "Card 3", side == 0 ? "第1张" : "第3张", side == 0 ? "第1張" : "第3張")),
                             $"{name} distinguishes the extra Power and its pool ({extra})");
@@ -1203,14 +1203,14 @@ public static partial class Probe
                     }
                     var boss = await OfferAt(0, 0, 16, "boss-room");
                     await Inspect(boss, 1, "boss-group", group: true, picked: 2, floors: (17, 17));
-                    await Inspect(boss, 3, "boss-candy");
+                    await Inspect(boss, 3, "boss-candy", floors: (17, 17));
                     var rare = await OfferAt(0, 1, 7, "one-rare-room");
                     await Inspect(rare, 1, "one-rare-group", group: true, picked: 1, floors: (25, null));
                     var change = await OfferAt(0, 0, 2, "transform-room");
                     await Inspect(change, 0, "transform-tip", picked: 0);
                     var eventCards = await OfferAt(1, 1, 13, "philosophers-room");
-                    var first = await Inspect(eventCards, 0, "philosophers-first", picked: 0);
-                    var second = await Inspect(eventCards, 1, "philosophers-second");
+                    var first = await Inspect(eventCards, 0, "philosophers-first", picked: 0, floors: (null, 31));
+                    var second = await Inspect(eventCards, 1, "philosophers-second", floors: (null, 31));
                     Check(first != second, "individually drawn event cards keep their own positions");
                     await Hover(VisitNode(0, 2, 2), "third-shop");
                     var shelf = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails/RoomPanel0").FindChild("ShopShelves", true, false);
@@ -1314,7 +1314,7 @@ public static partial class Probe
                     Check(rewardCard.TooltipText == "" && CardTips().Count() == 1 &&
                         detail.GetParsedText().StartsWith(expected + "\n", StringComparison.Ordinal),
                         $"native card reward tip shows group {7 + i} on floor 19");
-                    CheckCardFloors(detail, (19, i == 0 ? 19 : 23));
+                    CheckRewardFloors(detail, (19, i == 0 ? 19 : 23));
                     await CheckSharedTip(rewards[i].GetChildren().Cast<Control>().ToArray(), $"group {7 + i}");
                 }
                 Move(new(20, 20)); await Delay(.3);
@@ -1411,7 +1411,7 @@ public static partial class Probe
                     var panel = CardTips().Single().GetNode("textHoverTipContainer").GetChild(0);
                     var body = panel.GetNode<RichTextLabel>("%Description");
                     Check(body.Text.Split('\n')[1].Contains($"[color=#ffffff]{number}[/color]"), $"{name} keeps the group white");
-                    CheckCardFloors(body, floors);
+                    CheckRewardFloors(body, floors);
                 }
                 await CheckGroup(VisitNode(0, 0, 6), 0, "ordinary-left", 2, (7, 5));
                 await CheckGroup(VisitNode(1, 0, 4), 1, "ordinary-right", 2, (7, 5));
@@ -1730,9 +1730,9 @@ public static partial class Probe
                         var detail = Descendants(tip).OfType<RichTextLabel>().Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0);
                         var expected = slot == 3 ? "Source: Lasting Candy\nRare Power · Card 1" :
                             "Source: Card Reward\nRare only · Group 1";
-                        if (slot != 3) CheckCardFloors(detail, (17, null));
+                        CheckRewardFloors(detail, (17, slot == 3 ? 33 : null));
                         var text = detail.GetParsedText();
-                        Check((slot == 3 ? text == expected : text.StartsWith(expected + "\n", StringComparison.Ordinal)) &&
+                        Check(text.StartsWith(expected + "\n", StringComparison.Ordinal) &&
                             !detail.GetGlobalRect().Intersects(candyOffer.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()),
                             $"slot {slot} has its own draw position outside both panels ({detail.GetParsedText()}, {detail.GetGlobalRect()}, {candyOffer.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()})");
                     }

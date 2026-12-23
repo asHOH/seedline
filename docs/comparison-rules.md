@@ -54,8 +54,6 @@ Ignore Sacrifice and Reroll when testing menu equality. On equivalent menus eith
 
 Reroll resolves the original. Two rerolls agree even if their replacements differ. Pair the replacement by its own address, possibly with an ordinary later offer. Keep one-to-one replacements directly below the original. For branches or converging links, identify each run’s replacement separately. Filtering one endpoint removes the connector, never the other verdict.
 
-In card group tips, show both floors for a unique whole offer matching by address, saved cards and bundles, including equal floors. Keep gold first regardless of hover side. On the live map, allow earlier acts and visible visits in this act only. For a unique group with no visible match, show a dash in the other run’s color if its recording is complete. Otherwise omit the row.
-
 ### Rest sites
 
 Within each act, reserve the pre-boss fire for its counterpart. Pair optional fires in shared or aligned route columns, even on different paths. In each gap between paired fires, pair the remaining visits in order. Leave surplus visits unmatched. Compare successive actions within a visit in order.
@@ -135,6 +133,8 @@ Only Final aligns stacks across runs. Preserve relic acquisition order, prioriti
 ### Room and reward numbers
 
 Display recorded positions starting at 1. A filtered draw can skip positions. Never substitute the order of display or acquisition.
+
+In non-shop reward tips, match card groups by unique whole offer address, saved cards and bundles. Match relics, potions and separately drawn cards by unique draw address and saved value, regardless of pickup. Show both floors, even when equal, with gold first. On the live map, allow earlier acts and visible visits in this act only. For a unique offer or draw with no visible match, show a dash in the other run’s color if its recording is complete. Otherwise omit the row.
 
 - **Rooms.** Golden Compass and Lantern Key force events without room-type rolls. Golden Compass still consumes an ordinary event. Ancients and War Historian Repy do not. Endless Conveyor’s fixed Seapunk Salad takes no random position.
 - **Relics and potions.** Use the original pool and rarity even after borrowing. Separate generic rewards, shops and Courier restocks. Alchemize, Entropic Brew and Delicate Frond share another potion pool. The initial shop potions share one tip. Ordinary shop relics can shift independently of shop number, including after Wongos.
