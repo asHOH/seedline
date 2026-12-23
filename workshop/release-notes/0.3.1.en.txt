@@ -1,0 +1,6 @@
+[b]v0.3.1[/b]
+
+Run comparison and the live map now show the floors where the same reward appeared in each run.
+Decision comparison now shows whether players made the same choice even when their options differed.
+Improved compatibility with Better Save Slots.
+Fixed incorrect rest site comparisons in custom runs.

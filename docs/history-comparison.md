@@ -138,7 +138,7 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 
 Choose the current profile, another profile or an empty slot. Confirming switches to that profile and leaves it active for **Continue**. It receives the save, history and some statistics. Replays leave win streaks and Ascension progress unchanged.
 
-- **Remember** saves the destination for the profile you replay from. Use the profile icon to change it. To choose each time, uncheck **Remember** and start a replay. **Settings → General → Seedline → Reset prompts** clears it without starting a run and restores hidden notices.
+- **Remember** saves the destination for the profile you replay from. Use the profile icon to change it. To choose each time, uncheck **Remember** and start a replay. If your saved destination is [hidden until restart](compatibility.md#integrated-mods), leaving **Remember** unchecked keeps your default. **Settings → General → Seedline → Reset prompts** clears it without starting a run and restores hidden notices.
 - A single-player save blocks only its own profile. Choose another destination once or cancel without changing your default. If either profile was deleted or replaced, Seedline asks again. During a run you can inspect history but can’t start a replay.
 
 ## Live map comparison
