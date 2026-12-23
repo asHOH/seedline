@@ -8,6 +8,9 @@ internal readonly record struct ProfileSlots(int Active, int Count)
     internal const int NativeCount = ProfileSaveManager.maxProfileCount;
     internal static Func<int> ModdedCount { get; set; } = () => NativeCount;
 
+    // Shared save paths change where histories live, not which slots are enabled.
+    internal static ProfileSlots ForHistory => new(SaveManager.Instance.CurrentProfileId, ModdedCount());
+
     internal static ProfileSlots Current => new(SaveManager.Instance.CurrentProfileId,
         UserDataPathProvider.IsRunningModded ? ModdedCount() : NativeCount);
 
