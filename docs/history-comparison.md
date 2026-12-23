@@ -120,7 +120,7 @@ Hover rewards to follow the same sequence across different routes. Numbers start
 
 ### Card reward tips
 
-Hover a card group for its source, names and group number. **No Rares** can include three Commons. **Common only** identifies a fixed-rarity group. Rerolling can advance the group or switch to **One Rare**. **(all characters)** marks a separate pool.
+Hover a card group for its source, names and group number. If the other run saw the same cards on an earlier reroll, the tip names the run and floor. **No Rares** can include three Commons. **Common only** identifies a fixed-rarity group. Rerolling can advance the group or switch to **One Rare**. **(all characters)** marks a separate pool.
 
 Hover separately drawn cards for their own positions, including Lasting Candy’s Power and extra Rares. Dingy Rug replacements keep the original positions. Transformations and direct additions share a count within each pool. In room tips, green names mean cards that entered your deck. See [how numbers are assigned](comparison-rules.md#room-and-reward-numbers).
 

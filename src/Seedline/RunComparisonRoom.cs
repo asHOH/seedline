@@ -138,7 +138,7 @@ internal sealed partial class RunComparisonScreen
         RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle);
 
     internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight,
-        string? sideTitle = null, Control? pinButton = null, bool persistent = false)
+        string? sideTitle = null, Control? pinButton = null, bool persistent = false, Func<JsonObject, string?>? groupNote = null)
     {
         using var cards = HistoryCards.Enter(run.History);
         var point = run.MapPointHistory[act][index];
@@ -301,9 +301,9 @@ internal sealed partial class RunComparisonScreen
                 // Share layout only. Each card keeps its own recorded outcome and hover tip.
                 var grid = new GridContainer { Columns = CardColumns(i - start) };
                 body.AddChild(grid);
-                for (var slot = start; slot < i; slot++) DrawOffer(grid, offers[slot], player);
+                for (var slot = start; slot < i; slot++) DrawOffer(grid, offers[slot], player, groupNote);
             }
-            else DrawOffer(body, offer, player);
+            else DrawOffer(body, offer, player, groupNote);
         }
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
         RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor), steps, paymentEntry);
@@ -1179,7 +1179,7 @@ internal sealed partial class RunComparisonScreen
         return (kind, source, (int)offer["at"]![2]!);
     }
 
-    private static void DrawOffer(Container body, JsonObject offer, Player player)
+    private static void DrawOffer(Container body, JsonObject offer, Player player, Func<JsonObject, string?>? groupNote = null)
     {
         var items = offer["items"]!.AsArray();
         if (items.Count == 0 || IsCollectedGold(offer)) return;
@@ -1197,7 +1197,7 @@ internal sealed partial class RunComparisonScreen
             var cards = new OfferCard?[group.Length];
             for (var slot = 0; slot < group.Length; slot++)
                 grid.AddChild(OfferItem(offer, group[slot], player, out cards[slot]));
-            BindRewardTips(grid, offer, cards);
+            BindRewardTips(grid, offer, cards, groupNote);
             if ((string?)offer["state"] == "rerolled") StrikeRerolledRows(grid);
             body.AddChild(grid);
         }

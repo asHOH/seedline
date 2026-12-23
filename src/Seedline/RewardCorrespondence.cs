@@ -17,6 +17,9 @@ internal sealed class RewardCorrespondence
     private readonly Dictionary<JsonObject, Match<Offer>> offers = [];
     private readonly Dictionary<JsonObject, Match<Draw>> draws = [];
     internal Match<Offer>? CardOffer(JsonObject offer) => offers.GetValueOrDefault(offer);
+    internal Offer? MatchingReroll(JsonObject offer) =>
+        CardOffer(offer) is { SameOutcome: true, Other: var other } &&
+        RunComparisonOffer.RerollParent(other.Record, other.Index) != null ? other : null;
     internal bool UniqueCardOffer(JsonObject offer) => a.Unique(offer) != null || b.Unique(offer) != null;
     internal Match<Draw>? Item(JsonObject item) => draws.GetValueOrDefault(item);
     internal bool UniqueDraw(JsonObject item) => a.UniqueDraw(item) || b.UniqueDraw(item);
@@ -65,10 +68,8 @@ internal sealed class RewardCorrespondence
     private Offer? EarlierReplacement(Recorded run, Offer current, Offer other)
     {
         if (CardOffer(other.Record) is not { SameOutcome: true, Other: var replacement } ||
-            replacement.Index >= current.Index || run.Rows is not { } rows ||
-            RunComparisonOffer.RerollParent(rows, replacement.Index) is not int parent ||
-            run.Unique(rows[parent] as JsonObject) is not { } original ||
-            !JsonNode.DeepEquals(original.Record["at"], replacement.Record["at"]) ||
+            replacement.Index >= current.Index ||
+            run.Unique(RunComparisonOffer.RerollParent(replacement.Record, replacement.Index)) is not { } original ||
             CardOffer(original.Record) is not { Other: var baseline } || baseline.Index >= other.Index ||
             (string?)baseline.Record["state"] != "closed") return null;
 
@@ -146,7 +147,6 @@ internal sealed class RewardCorrespondence
 
     private sealed class Recorded
     {
-        internal JsonArray? Rows;
         internal Offer? Unique(JsonObject? row) =>
             row?["address"] is JsonValue key && key.TryGetValue<string>(out var address) &&
             Offers.GetValueOrDefault(address) is { } found && ReferenceEquals(found.Record, row) ? found : null;
@@ -161,7 +161,6 @@ internal sealed class RewardCorrespondence
     {
         var index = new Recorded();
         if (!RunComparisonData.KnownSchema(records) || records?["offers"] is not JsonArray list) return index;
-        index.Rows = list;
         for (int i = 0; i < list.Count; i++)
         {
             if (list[i] is not JsonObject row || RunComparisonOffer.IsReturnedCard(row) || row["items"] is not JsonArray { Count: > 0 } items ||

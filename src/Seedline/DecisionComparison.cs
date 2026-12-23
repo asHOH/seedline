@@ -46,16 +46,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal string? RepeatingEvent { get; init; }
         internal CardOption? RelicAction => Cards?.FirstOrDefault(o => IsRelicAction(o.Id));
         internal bool Rerolled => RelicAction is { Reroll: true, Picked: true };
-        internal JsonObject? RerollParent
-        {
-            get
-            {
-                if (CardOffer?["parent"] == null || CardOffer.Parent is not JsonArray offers ||
-                    RunComparisonOffer.RerollParent(offers, offers.IndexOf(CardOffer)) is not int index ||
-                    !JsonNode.DeepEquals(offers[index]!["at"], CardOffer["at"])) return null;
-                return offers[index]!.AsObject();
-            }
-        }
+        internal JsonObject? RerollParent => RunComparisonOffer.RerollParent(CardOffer);
     }
     internal sealed record DropShift(bool LeftEarly, Line[] Following);
     internal sealed record Line(Section Section, Difference Difference, int? LeftFloor, string Left, int? RightFloor, string Right,

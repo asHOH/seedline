@@ -1395,6 +1395,25 @@ public static partial class Probe
                     lastRestock = tip;
                 }
                 box.QueueFree();
+                async Task CheckRerollNote(int side, int point, string name, string expected)
+                {
+                    await Hover(VisitNode(side, 1, point), name + "-room");
+                    var room = NGame.Instance!.HoverTipsContainer!.GetNode($"RoomDetails/RoomPanel{side}");
+                    var group = Descendants(room).OfType<GridContainer>().Single(g => g.HasMeta("offer_items") &&
+                        Descendants(g).OfType<NCard>().Any());
+                    Move(group.GetChild<Control>(1).GetGlobalRect().GetCenter());
+                    await Screenshot(name);
+                    var text = CardTips().Single().GetNode("textHoverTipContainer").GetChild(0)
+                        .GetNode<RichTextLabel>("%Description").GetParsedText();
+                    Check(text.Split('\n') is [_, _, var note] && note == expected, $"{name} shows only '{expected}' after the group number");
+                }
+                // Both see group 10 on floor 27. Only group 12 has an earlier reroll (29 vs 31).
+                await CheckRerollNote(1, 9, "same-floor-reroll", NoticeText.Comparison("The same group can appear on different floors."));
+                await CheckRerollNote(1, 13, "earlier-reroll-1", NoticeText.Comparison("Left saw these cards after rerolling on floor {0}.", 29));
+                await DismissRoom("swap runs");
+                Click(((Control)screen.FindChild("SwapRuns", true, false)).GetGlobalRect().GetCenter());
+                await WaitForComparison(screen);
+                await CheckRerollNote(0, 13, "earlier-reroll-0", NoticeText.Comparison("Right saw these cards after rerolling on floor {0}.", 29));
                 await Finish(history, "reward-inspection"); return;
             }
             if (scenario == "natural-drift")

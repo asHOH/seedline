@@ -150,7 +150,26 @@ public class RewardCorrespondenceTests
         Assert.Equal(5, matches.CardOffer(next)!.Other.Point);
         Assert.False(matches.CardOffer(next)!.SameOutcome);
         Assert.Same(next, matches.CardOffer(later)!.Other.Record);
+        Assert.Null(matches.MatchingReroll(later));
         Assert.False(matches.Item(next["items"]![0]!.AsObject())!.SameOutcome);
+    }
+
+    [Fact]
+    public void ARecordedRerollNeedsNoSubsequentOfferToIdentifyItsCards()
+    {
+        var old = Offer(Triple, 1, Card(Entry));
+        old["state"] = "rerolled";
+        var replacement = Offer(Replacement, 1, Card(Candy));
+        replacement["parent"] = new JsonObject { ["offer"] = 0 };
+        var later = Offer(Replacement, 5, Card(Candy));
+        var left = Records(old, replacement);
+        var right = Records(later);
+        var matches = new RewardCorrespondence(left, right);
+        Assert.Same(replacement, matches.MatchingReroll(later)!.Record);
+        Assert.Null(matches.MatchingReroll(replacement));
+
+        old["at"]![2] = 1;
+        Assert.Null(new RewardCorrespondence(left, right).MatchingReroll(later));
     }
 
     [Theory]

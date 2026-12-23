@@ -37,9 +37,19 @@ internal sealed partial class RunComparisonScreen
 
     private sealed record OfferCard(JsonNode Item, CardModel Model, string State, TipName Name);
 
+    private string? RerollNote(JsonObject offer, int side, int floor)
+    {
+        if (pair?.Rewards.MatchingReroll(offer) is not { } other) return null;
+        var partner = runs[side == 0 ? right.Selected : left.Selected].Room;
+        var earlier = partner.Floor(other.Act, other.Point);
+        if (earlier >= floor) return null;
+        return Comparison(side == 0 ? "Right saw these cards after rerolling on floor {0}." :
+            "Left saw these cards after rerolling on floor {0}.", $"[gold]{earlier}[/gold]");
+    }
+
     // Keep one native hover owner across adjacent cards from the same group.
     // Split the space between different draws at the midpoint, including Candy's extra card.
-    private static void BindRewardTips(GridContainer grid, JsonObject offer, OfferCard?[] cards)
+    private static void BindRewardTips(GridContainer grid, JsonObject offer, OfferCard?[] cards, Func<JsonObject, string?>? groupNote)
     {
         var draws = cards.Select(c => RewardCorrespondence.ReadCardDraw(c?.Item)).ToArray();
         var address = draws.Any(d => d?.Kind is "card triple" or "card offer") ? RewardCorrespondence.ReadCardGroup(offer) : null;
@@ -70,7 +80,7 @@ internal sealed partial class RunComparisonScreen
                     source += " · " + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
                     if (replaced.Length < names.Length) source += " · " + string.Join($"[color=#{Muted.ToHtml(false)}]{TipNameSeparator}[/color]", replaced);
                 }
-                var note = Comparison("The same group can appear on different floors.");
+                var note = groupNote?.Invoke(offer) ?? Comparison("The same group can appear on different floors.");
                 return (new HoverTip(TipTitle(names.Select(n => n.Title)), $"{SourceLine(source)}\n{description}\n[color=#{Muted.ToHtml(false)}]{note}[/color]")
                 { ShouldOverrideTextOverflow = true }, names);
             });

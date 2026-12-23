@@ -54,6 +54,8 @@ Ignore Sacrifice and Reroll when testing menu equality. On equivalent menus eith
 
 Reroll resolves the original. Two rerolls agree even if their replacements differ. Pair the replacement by its own address, possibly with an ordinary later offer. Keep one-to-one replacements directly below the original. For branches or converging links, identify each run’s replacement separately. Filtering one endpoint removes the connector, never the other verdict.
 
+In history room tips, name the other run and its earlier floor when the whole offer matches by address and saved cards and the other offer links to a reroll in its own room. This identifies where the cards appeared without attributing later differences to that reroll.
+
 ### Rest sites
 
 Within each act, reserve the pre-boss fire for its counterpart. Pair optional fires in shared or aligned route columns, even on different paths. In each gap between paired fires, pair the remaining visits in order. Leave surplus visits unmatched. Compare successive actions within a visit in order.

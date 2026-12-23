@@ -123,9 +123,9 @@ internal sealed partial class RunComparisonScreen
             ? "<path d='M8 8L24 24M8 24L24 8'/>"
             : "<path d='M14 5L27 18M16 7L9 15L5 16L16 27L17 23L25 16M10 22L4 28'/>", accent);
         button.Pressed += () => TogglePins(visit);
-        var panel = RoomPanel(visit.Run.Room, visit.Run.InventoryOwner, visit.Side, visit.Act, visit.Point,
-            maxHeight, pinButton: button, persistent: persistent);
         var floor = visit.Run.Room.Floor(visit.Act, visit.Point);
+        var panel = RoomPanel(visit.Run.Room, visit.Run.InventoryOwner, visit.Side, visit.Act, visit.Point,
+            maxHeight, pinButton: button, persistent: persistent, groupNote: offer => RerollNote(offer, visit.Side, floor));
         box.AddPanel(panel, (owner, id) =>
         {
             void Leave()
