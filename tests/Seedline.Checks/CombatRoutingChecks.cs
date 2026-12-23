@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.CardSelection;
@@ -28,8 +29,34 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static void CheckPileRoutingCoverage()
+    {
+        var selectors = typeof(CardSelectCmd).GetMethods().Where(m => m.Name == nameof(CardSelectCmd.FromCombatPile)).ToArray();
+        var forwarder = RewardPatches.AsyncMethod(selectors.Single(m => m.GetParameters().Length == 4));
+        var callers = RewardMaterialization.CallersOf(selectors).Where(m => m != forwarder &&
+            PatchProcessor.GetOriginalInstructions(m).Any(c => selectors.Any(s => c.Calls(s)))).ToHashSet();
+        foreach (var (source, operation) in CombatRouting.SourceContext.Operations)
+        {
+            var model = source.DeclaringType!;
+            var expected = model.Name switch
+            {
+                nameof(Cleanse) => "exhaust",
+                nameof(Charge) or nameof(Seance) => "transformation",
+                nameof(CosmicIndifference) or nameof(Headbutt) or nameof(WahKi) => "choice:" + ModelDb.GetId(model).Entry,
+                _ => "retrieval"
+            };
+            var patches = Harmony.GetPatchInfo(source);
+            Assert(callers.Remove(RewardPatches.AsyncMethod((MethodInfo)source)) && operation == expected &&
+                patches?.Prefixes.Any(p => p.PatchMethod.DeclaringType == typeof(CombatRouting.SourceContext)) == true &&
+                patches.Finalizers.Any(p => p.PatchMethod.DeclaringType == typeof(CombatRouting.SourceContext)),
+                $"{model.Name}.{source.Name} scopes combat pile routing to {expected}");
+        }
+        Assert(callers.Count == 0, $"uncovered combat pile callers: {string.Join(", ", callers.Select(m => m.DeclaringType))}");
+    }
+
     private static async Task CheckCombatRouting()
     {
+        CheckPileRoutingCoverage();
         string? expected = null;
         for (var branch = 0; branch < 2; branch++)
         {
@@ -662,12 +689,12 @@ public static partial class Checks
                 await ((Task)AccessTools.Method(typeof(DecisionsDecisions), "OnPlay")
                     .Invoke(decisions, [new ThrowingPlayerChoiceContext(), play])!).WaitAsync(TimeSpan.FromSeconds(15));
             }
-            Assert(expectedState != null && CombatRouting.Operation(decisions) == "play" && CombatCards.Info(decisionTarget).Key == decisionKey &&
+            Assert(expectedState != null && CombatRouting.HandOperation(decisions) == "play" && CombatCards.Info(decisionTarget).Key == decisionKey &&
                 Clocks() == JsonSerializer.Serialize(expectedState) &&
                 CombatManager.Instance.History.CardPlaysFinished.Count() == previousPlays + decisions.DynamicVars.Repeat.IntValue,
                 "Decisions, Decisions shares manual play clocks and its repeated auto-plays consume only the initial choice renewal");
-            Assert(CombatRouting.Operation(ModelDb.Card<Recall>()) != "retrieval" &&
-                CombatRouting.Operation(ModelDb.Card<ThinkingAhead>()) != CombatRouting.Operation(ModelDb.Card<Recall>()),
+            Assert(CombatRouting.HandOperation(ModelDb.Card<Recall>()) != "retrieval" &&
+                CombatRouting.HandOperation(ModelDb.Card<ThinkingAhead>()) != CombatRouting.HandOperation(ModelDb.Card<Recall>()),
                 "returns to draw-pile top retain source-specific choice scopes");
             before = Clocks();
             using (RunManager.Instance.CardSelectorStack.PushSelector(player, new VakuuCardSelector()))
