@@ -18,6 +18,8 @@ internal sealed class ProfileReadStore(ISaveStore store) : ISaveStore
     internal MigrationManager Migrations => migrations ??= new(this);
 
     public bool FileExists(string path) => store.FileExists(path);
+    internal bool CloudFileExists(string path) => store is CloudSaveStore cloud &&
+        cloud.HasUserEnabledCloudSync() && cloud.CloudStore.FileExists(path);
     public bool DirectoryExists(string path) => store.DirectoryExists(path);
     public string[] GetFilesInDirectory(string directoryPath) => store.GetFilesInDirectory(directoryPath);
     public string? ReadFile(string path) => store.ReadFile(path);

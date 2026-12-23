@@ -5,10 +5,53 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Test;
 using Seedline;
 
 public static partial class Probe
 {
+    private sealed class ReplayCloud() : MockCloudGodotFileIo("remote"), ICloudSaveStore
+    {
+        internal bool FailLookup;
+        bool ISaveStore.FileExists(string path) => FailLookup ? throw new IOException("Cloud unavailable") : FileExists(path);
+    }
+
+    private static void CheckCloudReplay()
+    {
+        var local = new MockGodotFileIo("local") { getCurrentTime = () => DateTimeOffset.UtcNow };
+        var remote = new ReplayCloud { getCurrentTime = () => DateTimeOffset.UtcNow };
+        var saves = new SaveManager(new CloudSaveStore(local, remote));
+        SaveManager.MockInstanceForTesting(saves);
+        try
+        {
+            saves.InitProfileId(5);
+            saves.InitProgressData();
+            var current = new ReplayProfiles().Origin;
+            var choice = new ReplayProfiles.Choice(current, current, ReplayProfiles.PreferenceChange.Remember);
+            choice.ApplyPreferenceAfterStart();
+            Check(new ReplayProfiles().Default is { Number: 5, CanStart: true }, "empty shared slot accepts a remembered replay");
+
+            var path = RunSaveManager.GetRunSavePath(5, RunSaveManager.runSaveFileName);
+            remote.WriteFile(path, "unfinished");
+            var blocked = new ReplayProfiles();
+            Check(blocked.Default is { Busy: true } && !choice.Matches(blocked) && blocked.Slots[0].CanStart &&
+                !saves.HasRunSave && remote.ReadFile(path) == "unfinished",
+                "a cloud-only run blocks both the shortcut and a pending confirmation without changing either store");
+            remote.FailLookup = true;
+            var failed = new ReplayProfiles();
+            Check(failed.Default is { Unavailable: true } && !choice.Matches(failed) && failed.Slots[0].CanStart,
+                "a failed cloud check blocks only the affected destination");
+            remote.hasUserEnabledCloudSync = false;
+            Check(choice.Matches(new ReplayProfiles()), "a stale cloud cache does not block a local replay with sync disabled");
+
+            remote.hasUserEnabledCloudSync = true;
+            saves.InitProfileId(3);
+            saves.InitProgressData();
+            Check(new ReplayProfiles().Origin.CanStart, "the last native slot needs no extra cloud lookup");
+        }
+        finally { SaveManager.ClearInstanceForTesting(); }
+    }
+
     private static async Task CheckSharedProfiles(string account, string source, Action<int> switchProfile)
     {
         string DirectoryFor(int slot) => Path.Combine(account, RunHistorySaveManager.GetHistoryPath(slot));
@@ -30,6 +73,7 @@ public static partial class Probe
             switchProfile(5);
             File.Copy(source, Path.Combine(DirectoryFor(5), "5.run"));
             CheckPartner(4);
+            CheckCloudReplay();
             var remembered = new ReplayProfiles.Choice(origin, new ReplayProfiles().Origin, ReplayProfiles.PreferenceChange.Remember);
             remembered.ApplyPreferenceAfterStart();
             switchProfile(4);

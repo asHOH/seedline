@@ -93,7 +93,7 @@ internal sealed partial class RunComparisonScreen
         }
 
         NHoverTipSet.Remove(replay.GetNode<ReplayProfileButton>("ReplayProfile"));
-        ChooseReplayProfile(profiles, !edit && profiles.Default?.Busy == true, choice =>
+        ChooseReplayProfile(profiles, !edit && profiles.Default is { CanStart: false }, choice =>
         {
             if (catalog.Selected == source) RequestReplay(history, edit, choice);
         });

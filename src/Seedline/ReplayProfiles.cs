@@ -30,8 +30,23 @@ internal sealed class ReplayProfiles
     {
         var saves = SaveManager.Instance;
         var store = ProfileReadStore.For(saves);
-        Origin = new(saves.CurrentProfileId, saves.Progress.UniqueId, saves.Progress.TotalPlaytime, saves.HasRunSave);
-        Slots = ProfileSlots.ForReplay.Numbers
+        var profiles = ProfileSlots.ForReplay;
+        Origin = new(profiles.Active, saves.Progress.UniqueId, saves.Progress.TotalPlaytime, saves.HasRunSave);
+        // The active slot can be outside the range downloaded at startup. Saves still write to the cloud.
+        if (profiles.Active > profiles.Count && !Origin.Busy)
+        {
+            try
+            {
+                var path = RunSaveManager.GetRunSavePath(profiles.Active, RunSaveManager.runSaveFileName);
+                Origin = Origin with { Busy = store?.CloudFileExists(path) == true, Unavailable = store == null };
+            }
+            catch (Exception error)
+            {
+                Log.Warn($"Seedline: could not check cloud run for profile {profiles.Active}: {error.Message}");
+                Origin = Origin with { Unavailable = true };
+            }
+        }
+        Slots = profiles.Numbers
             .Select(n => n == Origin.Number ? Origin : Inspect(store, n)).ToArray();
         try
         {
