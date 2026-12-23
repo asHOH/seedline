@@ -169,7 +169,7 @@ public static partial class Checks
         var description = ForeseerOffer(entry);
         Assert(Offers[^1].Copied && Offers.Count == offersBefore + 1, "RF completed a copied-inventory prediction");
         var retry = new Harmony("Seedline.Checks.ForeseerRetry");
-        retry.Patch(AccessTools.Method(ForeseerType("OutOfCombat.MerchantRestockPrediction"), "TryPredictWithRuntime"),
+        retry.Patch(AccessTools.Method(ForeseerType("OutOfCombat.Runtime.RuntimeMerchantRestockPrediction"), "TryPredict"),
             postfix: new HarmonyMethod(typeof(Checks), nameof(RequestForeseerRetry)));
         try
         {
