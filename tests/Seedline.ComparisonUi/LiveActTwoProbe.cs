@@ -21,10 +21,10 @@ public static partial class Probe
             [], normal.Seed, normal.GameMode, false, normal.Ascension);
         await RunManager.Instance.SetActInternal(1);
         var map = NMapScreen.Instance!;
-        var coords = new RunComparisonScreen.SavedRun(normal).Json;
+        var records = new RunComparisonScreen.SavedRun(normal).Records;
         for (var i = 0; i < 12; i++)
         {
-            var (x, y) = RunComparisonData.Coordinate(coords, 1, i)!.Value;
+            var (x, y) = RunComparisonData.RecordedCoordinate(records, 1, i)!.Value;
             run.AddVisitedMapCoord(new(x, y));
             run.ActFloor = y + 1;
             var e = normal.MapPointHistory[1][i];
@@ -100,7 +100,7 @@ public static partial class Probe
         LiveMapComparison.SelectReplay(run, earlier);
         map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 1).AsSingle()));
         await Delay(.8);
-        var fight = RunComparisonData.Coordinate(coords, 1, 1)!.Value;
+        var fight = RunComparisonData.RecordedCoordinate(records, 1, 1)!.Value;
         Move(Descendants(map).OfType<NMapPoint>().Single(n => n.Point.coord == new MapCoord(fight.Column, fight.Row))
             .GetGlobalRect().GetCenter());
         await Delay(.6);
@@ -128,7 +128,7 @@ public static partial class Probe
         MapPoint? prior = null;
         for (; prefix < 5; prefix++)
         {
-            var xy = RunComparisonData.Coordinate(coords, 1, prefix)!.Value;
+            var xy = RunComparisonData.RecordedCoordinate(records, 1, prefix)!.Value;
             var p = prefix == 0 ? run.Map.StartingMapPoint : run.Map.GetPoint(new(xy.Column, xy.Row));
             if (p == null || p.PointType != normal.MapPointHistory[1][prefix].MapPointType || prior != null && !prior.Children.Contains(p)) break;
             prior = p;
@@ -136,7 +136,7 @@ public static partial class Probe
         Split(prefix, 16);
         if (prefix > 1)
         {
-            var xy = RunComparisonData.Coordinate(coords, 1, 1)!.Value;
+            var xy = RunComparisonData.RecordedCoordinate(records, 1, 1)!.Value;
             run.Map.GetPoint(new(xy.Column, xy.Row))!.PointType = MapPointType.Shop;
             map.Close(false);
             map.Open(true);

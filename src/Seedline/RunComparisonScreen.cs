@@ -44,8 +44,9 @@ internal sealed partial class RunComparisonScreen
         internal JsonObject Json => json ??= DisplayHistory();
         internal JsonObject? Records { get; } = RunHistoryLabels.ComparisonRecords(history) is { } records &&
             RunComparisonData.KnownSchema(records) ? records : null;
+        internal HistoryView View => new(Json, Records);
         private RunComparisonInventory? inventory;
-        internal RunComparisonInventory Inventory => inventory ??= new(Json, HistoryId.File.Name);
+        internal RunComparisonInventory Inventory => inventory ??= new(View, HistoryId.File.Name);
         private Player? inventoryOwner;
         internal Player InventoryOwner => inventoryOwner ??= CreatePreviewOwner(history.Players[0].Character);
         private RoomRun? room;
@@ -106,20 +107,15 @@ internal sealed partial class RunComparisonScreen
         private JsonObject DisplayHistory()
         {
             // Routes and inventory read the migrated player's items and room history.
-            // Comparison records are already JSON. Don't encode and parse them again.
             static JsonNode Project<T>(T value) => JsonSerializer.SerializeToNode(value, JsonSerializationUtility.GetTypeInfo<T>())!;
-            var view = new JsonObject
+            return new JsonObject
             {
                 ["start_time"] = history.StartTime,
                 ["ascension"] = history.Ascension,
                 ["players"] = Project(history.Players),
-                ["map_point_history"] = Project(history.MapPointHistory)
+                ["map_point_history"] = Project(history.MapPointHistory),
+                ["modifiers"] = Setup.Modifiers
             };
-            if (Records != null)
-                view[RunHistoryLabels.ComparisonName] = Records.DeepClone();
-            // Keep the inventory tie-break independent of modifier listing order.
-            view["modifiers"] = Setup.Modifiers;
-            return view;
         }
         internal RunComparisonData.Setup Setup => setup ??= new(RunHistoryLabels.IsSeedline(history), history.Players.Count,
             history.Players[0].Character.ToString(), history.Seed, SupportsMode(history.GameMode), history.Ascension, RunComparisonData.BuildFromRecords(Records),
@@ -958,7 +954,7 @@ internal sealed partial class RunComparisonScreen
                     if (line.GetParent() == null) edges.AddChild(line);
                     var run = side == 0 ? a : b!;
                     var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + (side == 0 ? columns[i].A : columns[i].B)!.Value + 1;
-                    AddBootsMarker(line, run.Json["seedline_comparison"], floor, side, new Vector2((start.X + end.X) / 2, i == previous + 1 ? (start.Y + end.Y) / 2 : start.Y), common && columns[previous].Shared && columns[i].Shared);
+                    AddBootsMarker(line, run.Records, floor, side, new Vector2((start.X + end.X) / 2, i == previous + 1 ? (start.Y + end.Y) / 2 : start.Y), common && columns[previous].Shared && columns[i].Shared);
                 }
             }
         }

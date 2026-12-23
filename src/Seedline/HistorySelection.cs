@@ -2,8 +2,7 @@ using static Seedline.RunComparisonScreen;
 
 namespace Seedline;
 
-// One saved-history view. Match against the same offer objects as the room panels,
-// never the copies embedded in the inventory and route projection.
+// One saved-history view. All panels share the same recorded offers.
 internal sealed class HistorySelection
 {
     internal SavedRun Left { get; }
@@ -18,7 +17,7 @@ internal sealed class HistorySelection
         Left = left;
         Right = right;
         Columns = Enumerable.Range(0, Math.Max(left.History.MapPointHistory.Count, right?.History.MapPointHistory.Count ?? 0))
-            .Select(act => RunComparisonData.RouteColumns(left.Json, right?.Json, act)).ToArray();
+            .Select(act => RunComparisonData.RouteColumns(left.View, right?.View, act)).ToArray();
         if (right == null)
         {
             matches = [RunComparisonData.HoverMatches(left.Json, left.Records)];

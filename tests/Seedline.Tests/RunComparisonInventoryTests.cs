@@ -13,6 +13,13 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         ["seedline_comparison"] = new JsonObject { ["offers"] = new JsonArray() }
     };
 
+    private static HistoryView Split(JsonObject history)
+    {
+        var records = history["seedline_comparison"]!.AsObject();
+        history.Remove("seedline_comparison");
+        return new(history, records);
+    }
+
     private static JsonObject Card(string entry, string id = "CARD.STRIKE", int floor = 2) => new()
     {
         ["id"] = id,
@@ -99,8 +106,9 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
     public void TradedWaxRelicKeepsItsPickupFloorAndPreTradeState()
     {
         var run = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ordinals", "1797426572.run")))!.AsObject();
-        var records = run["seedline_comparison"]!.AsObject();
-        var inventory = new RunComparisonInventory(run);
+        var view = Split(run);
+        var records = view.Records!;
+        var inventory = new RunComparisonInventory(view);
         var mask = inventory.Entry(43)!.UniqueActiveRelic("RELIC.RED_MASK")!;
         foreach (var side in new[] { inventory.Final(null).Left, inventory.AtEntry(inventory.Entry(44), null, null).Left })
         {
@@ -110,7 +118,7 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         }
 
         records.Remove("inventories");
-        JsonNode LostMask() => Assert.Single(RunComparisonInventory.Final(run, null).Left.Relics, r => r.Lost == 43).Value;
+        JsonNode LostMask() => Assert.Single(new RunComparisonInventory(view).Final(null).Left.Relics, r => r.Lost == 43).Value;
         Assert.Null(LostMask()["props"]);
         run["map_point_history"]![2]![9]!["rooms"]![0]!["model_id"] = "EVENT.RELIC_TRADER";
         var trade = JsonNode.Parse("""
@@ -149,6 +157,31 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         var reverse = b.Final(a);
         Assert.Equal(forward.RelicSlots.Select(s => (s.A, s.B)), reverse.RelicSlots.Select(s => (s.B, s.A)));
         Assert.Equal(forward.RelicSlots, a.Final(b).RelicSlots);
+    }
+
+    [Theory]
+    [InlineData(1, 2, 2, 1)] // Run ID wins over the earlier field in the serialized records.
+    [InlineData(1, 1, 1, 2)] // With the same ID, records win over modifier listing order.
+    public void SameTimeAndFilenameOrderByRunIdThenRecordsThenModifiers(int idA, int idB, int elapsedA, int elapsedB)
+    {
+        RunComparisonInventory Run(int id, int elapsed, string first, string second)
+        {
+            var history = History("card", new JsonObject { ["id"] = "CARD.BASH" });
+            history["start_time"] = 42L;
+            var view = Split(history);
+            view.Records!["elapsed_ms"] = elapsed;
+            view.Records["run_id"] = $"00000000-0000-0000-0000-{id:D12}";
+            history["modifiers"] = new JsonArray(new JsonObject { ["id"] = first }, new JsonObject { ["id"] = second });
+            return new(view, "same.run");
+        }
+
+        // With no acquisition evidence the copies occupy separate slots in stable run order.
+        var forward = Run(idA, elapsedA, "Z", "A").Final(Run(idB, elapsedB, "A", "Z"));
+        var reverse = Run(idB, elapsedB, "A", "Z").Final(Run(idA, elapsedA, "Z", "A"));
+        Assert.Equal(2, forward.CardSlots.Length);
+        Assert.Equal(2, reverse.CardSlots.Length);
+        Assert.Single(forward.CardSlots[0].A);
+        Assert.Single(reverse.CardSlots[0].B);
     }
 
     [Fact]
@@ -296,7 +329,7 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         Offer(a, "chest-0", "reward", "relic", ("a", "RELIC.A", 0));
         Offer(b, "chest-0", "reward", "relic", ("b", "RELIC.B", 0));
         b["seedline_comparison"]!["offers"]![0]!["at"]![1] = 4;
-        var slot = Assert.Single(RunComparisonInventory.Final(a, b).RelicSlots);
+        var slot = Assert.Single(new RunComparisonInventory(Split(a)).Final(new(Split(b))).RelicSlots);
         Assert.Equal(0, slot.A); Assert.Equal(0, slot.B);
     }
 

@@ -297,7 +297,7 @@ public static partial class Probe
             var entry = source.History.MapPointHistory[0][i];
             if (i >= (run.MapPointHistory.FirstOrDefault()?.Count ?? 0))
             {
-                var (x, y) = RunComparisonData.Coordinate(source.Json, 0, i)!.Value;
+                var (x, y) = RunComparisonData.RecordedCoordinate(source.Records, 0, i)!.Value;
                 run.AddVisitedMapCoord(new(x, y));
                 run.ActFloor = y + 1;
                 run.AppendToMapPointHistory(entry.MapPointType, entry.Rooms[0].RoomType, entry.Rooms[0].ModelId);

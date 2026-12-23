@@ -127,6 +127,14 @@ public static partial class Checks
         };
         var first = Rest(24, [], new JsonArray(Offer(0, 0)));
         var second = Rest(24, [], new JsonArray(Offer(1, 1)));
+        var records = RunHistoryLabels.ComparisonRecords(first.History)!;
+        var before = records.ToJsonString();
+        var reopened = new RunComparisonScreen.SavedRun(first.History);
+        var pillow = records["inventories"]!["states"]![0];
+        foreach (var run in new[] { first, reopened })
+            Assert(ReferenceEquals(run.Records, records) && !run.Json.ContainsKey(RunHistoryLabels.ComparisonName) &&
+                ReferenceEquals(run.Entry(1)!.Relics.Single(), pillow),
+                "each display projects only native fields and reads the original checkpoint states");
         var solo = new HistorySelection(first, null, new(key => key));
         Assert(solo.Decisions == null && solo.RewardFloors == null && !solo.HoverMatches(0, 0, 0).Contains(key),
             "solo history does not link an offer to itself");
@@ -144,6 +152,8 @@ public static partial class Checks
         var ambiguous = new HistorySelection(first, duplicate, new(key => key));
         Assert(!ambiguous.HoverMatches(0, 0, 0).Contains(key) && !ambiguous.HoverMatches(1, 0, 1).Contains(key),
             "an ambiguous address suppresses hover links in both runs");
+        Assert(records.Parent == null && records.ToJsonString() == before,
+            "reopening and swapping histories neither reparents nor edits the original records");
     }
 
     private static void CheckHistory(SerializableRun snapshot)
@@ -201,9 +211,15 @@ public static partial class Checks
             Assert(RunHistoryLabels.IsSeedline(fallback) && fallback.Seed == history.Seed && RunHistoryLabels.ComparisonRecords(fallback) == null,
                 "an unreadable optional comparison does not prevent loading the marked history");
         }
-        var future = WithComparison("""{"schema_version":2,"extra":true}""");
-        Assert(new RunComparisonScreen.SavedRun(future).Records == null &&
-            (bool?)JsonNode.Parse(JsonSerializationUtility.ToJson(future))![RunHistoryLabels.ComparisonName]!["extra"] == true,
+        var future = WithComparison("""{"schema_version":2,"extra":true,"inventories":{"states":[],"rows":[[1,"entry",[0,0],[0,0]]]}}""");
+        foreach (var fallback in new[] { ordinary, future })
+        {
+            var run = new RunComparisonScreen.SavedRun(fallback);
+            Assert(run.Records == null && run.Entry(1) == null && !run.Json.ContainsKey(RunHistoryLabels.ComparisonName) &&
+                run.Inventory.Final(null).Left.DeckCount == fallback.Players[0].Deck.Count(),
+                "missing and unsupported records leave the native final inventory available");
+        }
+        Assert((bool?)JsonNode.Parse(JsonSerializationUtility.ToJson(future))![RunHistoryLabels.ComparisonName]!["extra"] == true,
             "unknown comparison schemas round-trip without being displayed");
         manager.SaveHistory(ordinary);
         Assert(store.ReadFile(path) == JsonSerializationUtility.ToJson(ordinary),

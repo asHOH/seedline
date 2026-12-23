@@ -4832,7 +4832,7 @@ public static partial class Probe
         }
 
         var columns = Enumerable.Range(0, drift.History.MapPointHistory.Count)
-            .Select(act => RunComparisonData.RouteColumns(drift.Json, drift.Json, act)).ToArray();
+            .Select(act => RunComparisonData.RouteColumns(drift.View, drift.View, act)).ToArray();
         var lines = new DecisionComparison(RunComparisonScreen.DecisionName).Compare(drift.Json, drift.Json, new(Side(true), Side(false)), columns)
             .Where(l => l.Section == DecisionComparison.Section.Cards).ToArray();
         var floors = drift.Room.MapPointHistory.SelectMany(act => act).ToArray();

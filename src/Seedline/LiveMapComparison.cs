@@ -393,7 +393,7 @@ internal sealed partial class LiveMapComparison : Control
         {
             var entry = partnerPoints[i];
             var type = entry.MapPointType;
-            var xy = RunComparisonData.Coordinate(partner.Json, act, i);
+            var xy = RunComparisonData.RecordedCoordinate(partner.Records, act, i);
             var row = xy?.Row ?? i;
             var liveRow = LiveActRows.OnLiveMap(row, boss.row, golden, liveGolden);
             if (!showAhead && liveRow >= currentRow) break;
