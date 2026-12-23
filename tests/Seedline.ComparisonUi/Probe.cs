@@ -1852,8 +1852,9 @@ public static partial class Probe
                 Check(mapNodes.OfType<ComparisonCardRow>().Where(c => c.Name.ToString().StartsWith("Card1_") && c.Name.ToString().EndsWith("_PYRE"))
                     .Any(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0),
                     "hovering Smith highlights Pyre in the deck");
-                var linked = new RewardCorrespondence(ordered[0]["seedline_comparison"]!.AsObject(), ordered[1]["seedline_comparison"]!.AsObject());
-                var hopperKeys = RunComparisonData.HoverMatches(ordered[1], linked)[(1, 1)].ToArray();
+                var hopperRecords = ordered[1]["seedline_comparison"]!.AsObject();
+                var linked = new RewardCorrespondence(ordered[0]["seedline_comparison"]!.AsObject(), hopperRecords);
+                var hopperKeys = RunComparisonData.HoverMatches(ordered[1], hopperRecords, linked)[(1, 1)].ToArray();
                 var hopperOffers = ordered[1]["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>()
                     .Where(o => o["at"] is JsonArray at && (int)at[0]! == 1 && (int)at[1]! == 1).ToArray();
                 Check(!hopperKeys.Contains((string)hopperOffers.Single(RunComparisonOffer.IsReturnedCard)["address"]!) &&
