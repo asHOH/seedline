@@ -150,17 +150,19 @@ public static partial class Checks
 
         // Demonstrate the default hook's reread independently of the strict Seedline loader.
         var selected = RunCheckpoints.Decode(olderJson, saves.SchemaVersion);
-        CallRitsu("RunData.Patches.RunSavedDataLoadRunSavePatch", "Postfix", saves, new ReadSaveResult<SerializableRun>(selected));
+        var selection = new ReadSaveResult<SerializableRun>(selected);
+        CallRitsu("RunData.Patches.RunSavedDataLoadRunSavePatch", "Postfix", saves, selection);
         Assert(JsonNode.DeepEquals(RitsuDocument(selected), JsonNode.Parse(newerJson)!["_ritsulib"]),
             "negative control: default RitsuLib hook replaces backup payload with primary payload");
+        var load = AccessTools.Method(typeof(RunSaveManager), nameof(RunSaveManager.LoadRunSave));
+        var postfix = Harmony.GetPatchInfo(load)!.Postfixes.Single(p => p.owner == ModEntry.Id).PatchMethod;
+        postfix.Invoke(null, [selection]);
+        Assert(JsonNode.DeepEquals(olderPayload, RitsuDocument(selected)), "Seedline load postfix restores the selected backup payload");
+
+        CallRitsu("RunData.Patches.RunSavedDataLoadRunSavePatch", "Postfix", saves, selection);
         await saves.SaveRun(selected, false);
         Assert(JsonNode.DeepEquals(JsonNode.Parse(store.ReadFile(path)!)!["_ritsulib"], olderPayload),
             "writes use the frozen payload even if RitsuLib's attached document changes");
-
-        selected = RunCheckpoints.Decode(olderJson, saves.SchemaVersion);
-        CallRitsu("RunData.Patches.RunSavedDataLoadRunSavePatch", "Postfix", saves, new ReadSaveResult<SerializableRun>(selected));
-        RitsuBridge.Attach(selected, RunCheckpoints.Require(selected).Ritsu);
-        Assert(JsonNode.DeepEquals(olderPayload, RitsuDocument(selected)), "bridge restores selected payload after RitsuLib's primary reread");
 
         foreach (var primary in new string?[] { newerJson, null, "", "{torn" })
         {
