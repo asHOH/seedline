@@ -30,7 +30,7 @@ internal sealed class ReplayProfiles
     {
         var saves = SaveManager.Instance;
         var store = ProfileReadStore.For(saves);
-        var profiles = ProfileSlots.ForReplay;
+        var profiles = ProfileSlots.ForReplay(store);
         Origin = new(profiles.Active, saves.Progress.UniqueId, saves.Progress.TotalPlaytime, saves.HasRunSave);
         // The active slot can be outside the range downloaded at startup. Saves still write to the cloud.
         if (profiles.Active > profiles.Count && !Origin.Busy)

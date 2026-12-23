@@ -21,6 +21,8 @@ public static partial class Probe
         var local = new MockGodotFileIo("local") { getCurrentTime = () => DateTimeOffset.UtcNow };
         var remote = new ReplayCloud { getCurrentTime = () => DateTimeOffset.UtcNow };
         var saves = new SaveManager(new CloudSaveStore(local, remote));
+        var startup = ProfileSlots.StartupCount;
+        var enabled = ProfileSlots.EnabledCount;
         SaveManager.MockInstanceForTesting(saves);
         try
         {
@@ -48,8 +50,50 @@ public static partial class Probe
             saves.InitProfileId(3);
             saves.InitProgressData();
             Check(new ReplayProfiles().Origin.CanStart, "the last native slot needs no extra cloud lookup");
+
+            UserDataPathProvider.IsRunningModded = true;
+            remote.FailLookup = false;
+            saves.InitProfileId(4);
+            saves.InitProgressData();
+            ProfileSlots.StartupCount = 4;
+            ProfileSlots.EnabledCount = () => 5;
+            var progress = ProgressSaveManager.GetProgressPathForProfile(5);
+            remote.WriteFile(progress, "remote progress");
+            Check(ProfileSlots.ForHistory.Count == 5 && new ReplayProfiles().Slots.Length == 4 &&
+                !local.FileExists(progress) && remote.ReadFile(progress) == "remote progress",
+                "expanding before opening history cannot offer a profile with cloud-only progress");
+            remote.hasUserEnabledCloudSync = false;
+            var expanded = new ReplayProfiles();
+            Check(expanded.Slots.Single(s => s.Number == 5).CanStart, "sync disabled allows new local slots immediately");
+            saves.InitProfileId(5);
+            saves.InitProgressData();
+            var pending = new ReplayProfiles.Choice(expanded.Origin, new ReplayProfiles().Origin,
+                ReplayProfiles.PreferenceChange.Remember);
+            pending.ApplyPreferenceAfterStart();
+            remote.hasUserEnabledCloudSync = true;
+            var run = RunSaveManager.GetRunSavePath(5, RunSaveManager.runSaveFileName);
+            remote.WriteFile(run, "unfinished");
+            Check(new ReplayProfiles().Slots.Single(s => s.Number == 5).Busy,
+                "the active slot above the startup limit retains its cloud check");
+            remote.DeleteFile(run);
+            saves.InitProfileId(4);
+            saves.InitProgressData();
+            Check(new ReplayProfiles().Default == null && !pending.Matches(new ReplayProfiles()),
+                "a remembered destination cannot bypass the startup limit");
+            ProfileSlots.StartupCount = 5;
+            ProfileSlots.EnabledCount = () => 4;
+            Check(!pending.Matches(new ReplayProfiles()), "reducing the count invalidates a pending replay");
+            ProfileSlots.EnabledCount = () => 5;
+            Check(new ReplayProfiles().Default?.Number == 5 && pending.Matches(new ReplayProfiles()),
+                "restoring a startup slot needs no restart");
         }
-        finally { SaveManager.ClearInstanceForTesting(); }
+        finally
+        {
+            ProfileSlots.StartupCount = startup;
+            ProfileSlots.EnabledCount = enabled;
+            UserDataPathProvider.IsRunningModded = false;
+            SaveManager.ClearInstanceForTesting();
+        }
     }
 
     private static async Task CheckSharedProfiles(string account, string source, Action<int> switchProfile)
@@ -112,11 +156,12 @@ public static partial class Probe
         var saves = SaveManager.Instance;
         var account = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
         // The stock fixture runs without any other mods. Also exercise a configured host unchanged.
-        var initial = ProfileSlots.ForReplay.Count;
+        var initial = ProfileSlots.EnabledCount();
         var stock = ModManager.GetLoadedMods().All(m => m.manifest?.id is ModEntry.Id or "Seedline.Checks");
         if (stock) ProfileSlots.EnabledCount = () => 12;
         var extended = ProfileSlots.EnabledCount;
-        Check(ProfileSlots.ForReplay.Count == 12, $"twelve replay slots available (host supplied {initial})");
+        Check(ProfileSlots.StartupCount == initial && new ReplayProfiles().Slots.Length == 12,
+            $"twelve replay slots available (host supplied {initial})");
         saves.SaveProgressFile();
         var origin = new ReplayProfiles().Origin;
         void Switch(int number)
