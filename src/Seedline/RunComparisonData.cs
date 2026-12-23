@@ -13,10 +13,10 @@ internal static class RunComparisonData
     }
 
     internal static ILookup<(int Act, int Point), string> HoverMatches(JsonObject history,
-        RewardCorrespondence? rewards = null, JsonObject? records = null)
+        JsonObject? records, RewardCorrespondence? rewards = null)
     {
         var matches = new List<((int, int) Point, string Key)>();
-        var offers = ((records ?? history["seedline_comparison"])?["offers"] as JsonArray ?? []).OfType<JsonObject>()
+        var offers = (records?["offers"] as JsonArray ?? []).OfType<JsonObject>()
             .Where(o => o["at"] is JsonArray && (string?)o["kind"] is "reward" or "grant" && !RunComparisonOffer.IsReturnedCard(o))
             .ToLookup(o => ((int)o["at"]![0]!, (int)o["at"]![1]!));
 

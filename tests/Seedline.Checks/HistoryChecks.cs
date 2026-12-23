@@ -74,9 +74,9 @@ public static partial class Checks
             "the colliding personal history is still available");
     }
 
-    private static void CheckRestModifiers(string json)
+    private static void CheckHistorySelection(string json)
     {
-        RunComparisonScreen.SavedRun Rest(int healed, params string[] modifiers)
+        RunComparisonScreen.SavedRun Rest(int healed, string[] modifiers, JsonArray? offers = null)
         {
             var root = JsonNode.Parse(json)!.AsObject();
             root["modifiers"] = new JsonArray(modifiers.Select(id => new JsonObject { ["id"] = id }).ToArray());
@@ -88,6 +88,7 @@ public static partial class Checks
             var state = new ComparisonState(complete: true);
             state.EnterEnvironment(0, ModEntry.GameBuild, ModEntry.Version, []);
             var records = state.ToHistory(Guid.NewGuid(), 0);
+            if (offers != null) records["offers"] = offers;
             new CheckpointInventories(records).Record(1, "entry", [], [new JsonObject { ["id"] = "RELIC.REGAL_PILLOW" }], new());
             root[RunHistoryLabels.ComparisonName] = records;
             return new(JsonSerializationUtility.FromJson<RunHistory>(root.ToJsonString()).SaveData!);
@@ -96,18 +97,53 @@ public static partial class Checks
         DecisionComparison.Line Compare(RunComparisonScreen.SavedRun a, RunComparisonScreen.SavedRun b)
         {
             Assert(RunComparisonData.Problems(a.Setup, b.Setup).Length == 0, "rest histories have compatible settings");
-            return new DecisionComparison(key => key).Compare(a.Json, b.Json, new(a.ComparisonSide(), b.ComparisonSide()),
-                [RunComparisonData.RouteColumns(a.Json, b.Json, 0)]).Single(row => row.Section == DecisionComparison.Section.Campfires);
+            var selection = new HistorySelection(a, b, new(key => key));
+            return selection.Decisions!.Value.Single(row => row.Section == DecisionComparison.Section.Campfires);
         }
 
-        var plain = Compare(Rest(24), Rest(25));
+        var plain = Compare(Rest(24, []), Rest(25, []));
         Assert(plain.LeftDetail.Menus![0].Any(o => o.Key == "rest/SMITH") && plain.Difference == DecisionComparison.Difference.Result,
             "ordinary rest sites include Smith and count healing beyond 30% with Regal Pillow");
-        var modified = Compare(Rest(24, "MODIFIER.MIDAS", "MODIFIER.NIGHT_TERRORS"),
-            Rest(25, "MODIFIER.NIGHT_TERRORS", "MODIFIER.MIDAS"));
+        var modified = Compare(Rest(24, ["MODIFIER.MIDAS", "MODIFIER.NIGHT_TERRORS"]),
+            Rest(25, ["MODIFIER.NIGHT_TERRORS", "MODIFIER.MIDAS"]));
         Assert(modified.LeftDetail.Menus![0] is [{ Key: "rest/HEAL" }] && modified.RightDetail.Menus![0] is [{ Key: "rest/HEAL" }] &&
             modified.Difference == DecisionComparison.Difference.Match,
             "saved Midas removes Smith and Night Terrors excludes the Pillow bonus regardless of modifier order");
+
+        const string key = """["card triple","IRONCLAD","non-Rare",4]""";
+        JsonObject Offer(int point, int upgrade) => new()
+        {
+            ["at"] = new JsonArray(0, point, 0),
+            ["kind"] = "reward",
+            ["source"] = "CardReward.OnSelect",
+            ["address"] = key,
+            ["state"] = "closed",
+            ["actions"] = new JsonArray(),
+            ["items"] = new JsonArray(new JsonObject
+            {
+                ["type"] = "card",
+                ["value"] = new JsonObject { ["id"] = "CARD.BASH", ["current_upgrade_level"] = upgrade }
+            })
+        };
+        var first = Rest(24, [], new JsonArray(Offer(0, 0)));
+        var second = Rest(24, [], new JsonArray(Offer(1, 1)));
+        var solo = new HistorySelection(first, null, new(key => key));
+        Assert(solo.Decisions == null && solo.RewardFloors == null && !solo.HoverMatches(0, 0, 0).Contains(key),
+            "solo history does not link an offer to itself");
+        foreach (var (a, b, point) in new[] { (first, second, 0), (second, first, 1) })
+        {
+            var selection = new HistorySelection(a, b, new(key => key));
+            var offer = a.Room.Records!["offers"]![0]!.AsObject();
+            Assert(selection.Decisions is { IsValueCreated: false } &&
+                selection.HoverMatches(0, 0, point).Contains(key) && selection.HoverMatches(1, 0, 1 - point).Contains(key) &&
+                selection.RewardFloors!.Pair.Rewards.CardOffer(offer) is { Kind: RewardCorrespondence.MatchKind.CardVariant } match &&
+                ReferenceEquals(match.Other.Record, b.Room.Records!["offers"]![0]),
+                "hover and room tips link the same original offers in either order before opening decisions");
+        }
+        var duplicate = Rest(24, [], new JsonArray(Offer(0, 0), Offer(1, 0)));
+        var ambiguous = new HistorySelection(first, duplicate, new(key => key));
+        Assert(!ambiguous.HoverMatches(0, 0, 0).Contains(key) && !ambiguous.HoverMatches(1, 0, 1).Contains(key),
+            "an ambiguous address suppresses hover links in both runs");
     }
 
     private static void CheckHistory(SerializableRun snapshot)
@@ -135,7 +171,7 @@ public static partial class Checks
         manager.SaveHistory(history);
         var path = RunHistorySaveManager.GetHistoryPath(1) + $"/{history.StartTime}.run";
         var json = store.ReadFile(path)!;
-        CheckRestModifiers(json);
+        CheckHistorySelection(json);
         var root = JsonNode.Parse(json)!.AsObject();
         Assert(root[RunHistoryLabels.SavedName]!.GetValue<bool>() && history.Seed == snapshot.SerializableRng.Seed,
             "new history stores an optional marker without changing the seed");

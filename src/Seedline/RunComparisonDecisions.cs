@@ -307,11 +307,15 @@ internal sealed partial class RunComparisonScreen
         button.Hidden += HideTip;
     }
 
-    private void ConfigureDecisions(SavedRun a, SavedRun b, RunComparisonPair runPair,
-        RunComparisonData.RouteColumn[][] columns)
+    private void ConfigureDecisions(HistorySelection selection)
     {
-        decisionLines = new(() => new DecisionComparison(DecisionName, PaymentTitle).Compare(a.Json, b.Json, runPair, columns));
-        inventoryTab.Icon = CharacterIcon(a.History);
+        decisionLines = selection.Decisions;
+        if (decisionLines == null)
+        {
+            ShowPage(null);
+            return;
+        }
+        inventoryTab.Icon = CharacterIcon(selection.Left.History);
         comparisonBar.Show();
         ShowPage(activePage);
     }

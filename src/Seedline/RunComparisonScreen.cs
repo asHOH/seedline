@@ -519,32 +519,22 @@ internal sealed partial class RunComparisonScreen
         var settings = a.Settings;
         if (settings.Count > 0) shared.AddChild(Text(string.Join(", ", settings.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : Comparison("Unknown modifier"))), 21, Muted));
         yield return null;
-        var leftJson = a.Json;
+        // Project each history in its own render slice before assembling the selection.
+        _ = a.Json;
         yield return null;
-        var rightJson = b?.Json;
+        _ = b?.Json;
         yield return null;
-        var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
-            .Select(act => RunComparisonData.RouteColumns(leftJson, rightJson, act)).ToArray();
-        var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
-        RunComparisonPair? pair = null;
-        if (b != null)
-        {
-            pair = new(a.ComparisonSide(), b.ComparisonSide());
-            rewardFloors = new(pair, a.Room, b.Room);
-        }
-        if (pair != null && b != null && routeColumns.FirstOrDefault() is { Length: > 0 })
-            ConfigureDecisions(a, b, pair, routeColumns);
-        else ShowPage(null);
-        var rewardMatches = pair?.Rewards;
-        var matches = new[] { RunComparisonData.HoverMatches(a.Json, rewardMatches, a.Records),
-            b == null ? null : RunComparisonData.HoverMatches(b.Json, rewardMatches, b.Records) };
+        var selection = new HistorySelection(a, b, new DecisionComparison(DecisionName, PaymentTitle));
+        rewardFloors = selection.RewardFloors;
+        ConfigureDecisions(selection);
         yield return null;
+        var slots = selection.Columns.Select(c => c.Length).DefaultIfEmpty().Max();
         var peakHp = Math.Max(1, Math.Max(PeakHp(a.Room), b == null ? 0 : PeakHp(b.Room)));
-        for (var act = 0; act < routeColumns.Length; act++)
+        for (var act = 0; act < selection.Columns.Length; act++)
         {
             var title = act < a.History.Acts.Count ? SaveUtil.ActOrDeprecated(a.History.Acts[act]).Title.GetFormattedText() :
                 SaveUtil.ActOrDeprecated(b!.History.Acts[act]).Title.GetFormattedText();
-            Route(a, b, act, title, slots, routeColumns[act], matches, peakHp);
+            Route(selection, act, title, slots, peakHp);
             yield return null;
         }
     }
@@ -752,9 +742,11 @@ internal sealed partial class RunComparisonScreen
         IgnoreMouse(metrics);
     }
 
-    private void Route(SavedRun a, SavedRun? b, int act, string title, int slots, RunComparisonData.RouteColumn[] columns,
-        ILookup<(int Act, int Point), string>?[] matches, int peakHp)
+    private void Route(HistorySelection selection, int act, string title, int slots, int peakHp)
     {
+        var a = selection.Left;
+        var b = selection.Right;
+        var columns = selection.Columns[act];
         var singleRow = b == null || columns.All(c => c.Shared);
         var layout = LayoutHpChart(b == null ? a.Room : null, act, peakHp);
         var row = Row(12);
@@ -821,7 +813,7 @@ internal sealed partial class RunComparisonScreen
             }
             var visits = entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray();
             foreach (var visit in visits)
-                maps.Add(new(visit, Floor(visit.Run, visit.Point), node, matches[visit.Side]![(act, visit.Point)]));
+                maps.Add(new(visit, Floor(visit.Run, visit.Point), node, selection.HoverMatches(visit.Side, act, visit.Point)));
             var hover = new Control
             {
                 Name = entries.Length == 2 ? $"SharedMap_{act}_{slot}" : $"MapHover{side}_{act}_{index}",
