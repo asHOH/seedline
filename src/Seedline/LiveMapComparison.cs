@@ -306,12 +306,14 @@ internal sealed partial class LiveMapComparison : Control
     {
         var setup = CurrentSetup();
         var pinned = partners.Select(p => p.Run.HistoryId.File).ToHashSet();
+        var readHint = HistoryLibrary.PersonalHints();
         var tree = GetTree();
         foreach (var file in HistoryLibrary.Current.Files(HistorySource.Personal).Take(RecentHistoryLimit))
         {
             if (pinned.Contains(file)) continue;
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             if (!IsInstanceValid(this) || !IsInsideTree()) return;
+            if (readHint?.Invoke(file) is { } hint && (!hint.Marked || hint.Seed != setup.Seed)) continue;
             LoadPartner(file, setup);
         }
     }

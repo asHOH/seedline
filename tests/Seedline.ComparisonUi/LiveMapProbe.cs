@@ -282,8 +282,10 @@ public static partial class Probe
             for (int j = 0; j < LiveMapComparison.RecentHistoryLimit + 5; j++)
                 await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
             Check(!map.HasNode("MapLegend/RouteSettings"), "no partner panel under the map legend");
-            Check(HistoryReads() - before == (unseeded ? 0 : LiveMapComparison.RecentHistoryLimit),
-                "unseeded bypass or bounded cached lookup, map opening " + (i + 1));
+            var reads = HistoryReads() - before;
+            Check(unseeded ? reads == 0 : reads == 1 && HistoryReads("1796503238.run") == 1,
+                (unseeded ? "unseeded run skips discovery" : "only the tenth, legacy history loads, not the matching eleventh") +
+                ", map opening " + (i + 1));
             map.Close(false);
         }
     }

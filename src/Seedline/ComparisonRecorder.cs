@@ -16,11 +16,19 @@ internal static class ComparisonRecorder
     {
         internal RunState Run { get; } = run;
         internal int Index { get; } = index;
-        internal AbstractRoom? Room { get; } = room;
+        internal AbstractRoom? Room { get; private set; } = room;
         internal JsonObject Data => RunCheckpoints.Require(Run).Comparison.Offers[Index]!.AsObject();
         internal JsonArray Items => Data["items"]!.AsArray();
         internal bool Open => Data["state"]!.GetValue<string>() == "unresolved";
         internal void Close(string state = "closed") => Data["state"] = state;
+
+        internal bool LeaveRoom(AbstractRoom departed)
+        {
+            if (Room != departed) return false;
+            Room = null;
+            if (Open) Close();
+            return true;
+        }
     }
 
     internal sealed record Item(Offer Offer, int Index)
@@ -33,7 +41,8 @@ internal static class ComparisonRecorder
     private sealed class Recording(ComparisonState state)
     {
         internal List<Offer> Offers { get; } = [];
-        internal Dictionary<AbstractModel, Item> Models { get; } = new(ReferenceEqualityComparer.Instance);
+        // A delayed acquisition can still refer to a closed offer while its model is alive.
+        internal ConditionalWeakTable<AbstractModel, Item> Models { get; } = new();
         internal int NextOrder = state.Offers.SelectMany(o => o!["actions"]!.AsArray())
             .Select(a => a!["order"]!.GetValue<int>() + 1).DefaultIfEmpty().Max();
     }
@@ -104,7 +113,7 @@ internal static class ComparisonRecorder
         return item;
     }
 
-    internal static void Bind(AbstractModel model, Item item) => Runtime(item.Offer.Run).Models[model] = item;
+    internal static void Bind(AbstractModel model, Item item) => Runtime(item.Offer.Run).Models.AddOrUpdate(model, item);
 
     internal static Item? Find(Player player, AbstractModel model)
     {
@@ -190,7 +199,7 @@ internal static class ComparisonRecorder
     internal static void CloseRoom(RunState run, AbstractRoom room)
     {
         if (run.IsGameOver || RunManager.Instance.IsAbandoned) return;
-        foreach (var offer in Runtime(run).Offers.Where(o => o.Room == room && o.Open)) offer.Close();
+        Runtime(run).Offers.RemoveAll(offer => offer.LeaveRoom(room));
         if (ComparisonLifecycle.Location(run, room) is { } at)
             foreach (var offer in RunCheckpoints.Require(run).Comparison.Offers)
                 if (JsonNode.DeepEquals(offer!["at"], at) && offer["state"]!.GetValue<string>() == "unresolved") offer["state"] = "closed";

@@ -244,11 +244,12 @@ public static partial class Probe
     }
 
     // Counts successful native history loads, not metadata reads or failed attempts.
-    private static int HistoryReads()
+    private static int HistoryReads(string? file = null)
     {
         using var stream = File.Open(Path.Combine(root, "game.log"), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().Split("Successfully loaded run history:", StringSplitOptions.None).Length - 1;
+        var marker = "Successfully loaded run history:" + (file == null ? "" : " " + file);
+        return reader.ReadToEnd().Split(marker, StringSplitOptions.None).Length - 1;
     }
 
     private static async Task Run()
