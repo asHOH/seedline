@@ -51,6 +51,8 @@ Set `ForeseerDir` to embed the optional [combat](../src/Seedline.Foreseer/Combat
 
 RF handles bypassed runs, allied targets, combat for modded characters and decisions outside this table. It does not simulate Countdown. Unadapted choices such as Beat Down's attack selection can affect later predictions.
 
+When Random Foreseer's clairvoyance reveals the [Crystal Sphere](../tests/Seedline.Checks/Foreseer/ForeseerCrystalSphere.cs) board through the fog, Seedline [locks the layout and card rarities](../design/SL.md#crystal-sphere).
+
 #### Build and check
 
 In a separate checkout of [RF `5eee062`](https://github.com/hotwords123/StS2.RandomForeseer/tree/5eee062617966fdc5f30008ac373edecb4304c79), [configure `local.props`](https://github.com/hotwords123/StS2.RandomForeseer/blob/5eee062617966fdc5f30008ac373edecb4304c79/README.en.md#build-from-source) and run `dotnet build .\RandomForeseer.csproj -c Release -o .\artifacts\build`.

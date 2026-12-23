@@ -44,6 +44,17 @@ internal sealed class CrystalSphereSymmetry
     internal static CrystalSphereSymmetry For(CrystalSphereMinigame game) =>
         states.GetValue(game, g => new(g, Entry(g)?.CrystalSphere ?? CrystalSphereObservations.Empty));
 
+    internal static Action<NCrystalSphereScreen, CrystalSphereMinigame, Action>? WatchClairvoyance;
+
+    private void ObserveBoard()
+    {
+        if (Observations.SecondBanner != null) return;
+        // Encode the displayed permutation using the same original card ranks as an ordinary retry.
+        int Holder(CardRarity value) => Array.FindIndex(cards, card => rarity(card) == value);
+        Observations = new(1 << orientation, Holder(rarities[0]), Holder(rarities[1]));
+        Entry(game)?.Record(Observations);
+    }
+
     private static readonly AccessTools.FieldRef<CrystalSphereCardReward, CardRarity> rarity =
         AccessTools.FieldRefAccess<CrystalSphereCardReward, CardRarity>("_rarity");
     private static readonly AccessTools.FieldRef<CrystalSphereItem, Vector2I> position =
@@ -220,10 +231,11 @@ internal sealed class CrystalSphereSymmetry
         private static void Prefix(CrystalSphereMinigame ____entity, out CrystalSphereSymmetry? __state) =>
             __state = RunScope.Bypasses(____entity.Owner.RunState) ? null : For(____entity);
 
-        private static void Postfix(CrystalSphereSymmetry? __state, Control ____itemsContainer)
+        private static void Postfix(NCrystalSphereScreen __instance, CrystalSphereSymmetry? __state, Control ____itemsContainer)
         {
-            if (__state != null)
-                __state.nodes = ____itemsContainer.GetChildren().OfType<NCrystalSphereItem>().ToDictionary(node => nodeItem(node));
+            if (__state == null) return;
+            __state.nodes = ____itemsContainer.GetChildren().OfType<NCrystalSphereItem>().ToDictionary(node => nodeItem(node));
+            WatchClairvoyance?.Invoke(__instance, __state.game, __state.ObserveBoard);
         }
     }
 }

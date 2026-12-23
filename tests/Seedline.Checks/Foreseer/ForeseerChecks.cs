@@ -78,6 +78,7 @@ public static partial class Checks
         {
             await CheckForeseerEvents();
             await CheckForeseerPotionRewards();
+            await CheckForeseerCrystalSphere();
         }
         foreach (var seed in new[] { "FORESEER", "FORESEER2" })
         {

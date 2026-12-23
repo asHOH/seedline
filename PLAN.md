@@ -24,7 +24,7 @@ Community verification is welcome.
 
 ## Exploring
 
-- [ ] Support [Random Foreseer](https://steamcommunity.com/sharedfiles/filedetails/?id=3747531952) predictions without affecting gameplay or advancing random state. Respect settings and Fair Mode. See [API pilot](docs/development.md#random-foreseer-api-pilot).
+- [ ] Support [Random Foreseer](https://steamcommunity.com/sharedfiles/filedetails/?id=3747531952) predictions without advancing random state. Respect settings and Fair Mode. See [API pilot](docs/development.md#random-foreseer-api-pilot).
 - [ ] Measure route overlap, reward agreement at corresponding opportunities and decision agreement given equivalent options. Exclude unknowns and report unexplained differences separately.
 - [ ] Filter crowded comparisons by rewards, decisions, shops, combat or unexplained differences.
 - [ ] Add room and decision notes with optional export.

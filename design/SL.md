@@ -16,6 +16,8 @@ Save the observations below with the current checkpoint; they expire at the next
 
 Both payment options share observations. Count each accepted divination in full, even if interrupted.
 
+Random Foreseer's clairvoyance reveals the entire board through the fog. The layout and card rarities stay fixed from then on, including after reload.
+
 **Reflections:** preserve earlier attempts' player-visible content at each exposed board coordinate, including empty cells. Test cleared-cell symmetry only within the current attempt.
 
 **Card rarity:** banner discovery order spans all attempts.
