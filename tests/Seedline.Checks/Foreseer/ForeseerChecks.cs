@@ -74,7 +74,11 @@ public static partial class Checks
             prefix: new HarmonyMethod(typeof(Checks), nameof(BeginForeseerNotification)),
             finalizer: new HarmonyMethod(typeof(Checks), nameof(EndGoldUiNotification)));
         TestMode.IsOn = true;
-        if (Enabled) await CheckForeseerEvents();
+        if (Enabled)
+        {
+            await CheckForeseerEvents();
+            await CheckForeseerPotionRewards();
+        }
         foreach (var seed in new[] { "FORESEER", "FORESEER2" })
         {
             var actual = await ForeseerAttack(seed, 0);

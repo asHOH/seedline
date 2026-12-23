@@ -5,7 +5,8 @@ using RandomForeseer.Api;
 namespace Seedline.Foreseer;
 
 using Preview = (Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> Restock,
-    Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform);
+    Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform,
+    Func<IReadOnlyList<PotionModel>, PotionModel?> PickReward);
 
 internal sealed class Potions(Preview preview) : RunDecisionProvider
 {
@@ -19,5 +20,9 @@ internal sealed class Potions(Preview preview) : RunDecisionProvider
 
     public override Decision<PotionModel> PickUniformPotion(UniformPotionContext context) =>
         preview.PickUniform(context.Candidates) is { } potion
+            ? Decision.Handled(potion) : Decision<PotionModel>.Unsupported;
+
+    public override Decision<PotionModel> PickPotionReward(PotionRewardContext context) =>
+        preview.PickReward(context.Candidates) is { } potion
             ? Decision.Handled(potion) : Decision<PotionModel>.Unsupported;
 }

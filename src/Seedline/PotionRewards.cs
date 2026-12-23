@@ -32,10 +32,11 @@ internal static class PotionRewards
     private static RandomAddress IdentityAddress(string source, PotionRarity rarity) =>
         RandomAddress.For("potion identity", source, rarity.ToString());
 
-    private static PotionSupply CopySupply(CheckpointState state, string source, bool uniform = false)
+    private static PotionSupply CopySupply(CheckpointState state, string source, bool includeUniform = false)
     {
         var random = new RandomState(state.Seed);
-        random.Commit(RarityAddress(source, uniform), state.Random);
+        random.Commit(RarityAddress(source), state.Random);
+        if (includeUniform) random.Commit(RarityAddress(source, uniform: true), state.Random);
         var rewards = new RewardState();
         foreach (var rarity in new[] { PotionRarity.Common, PotionRarity.Uncommon, PotionRarity.Rare })
         {
@@ -105,7 +106,7 @@ internal static class PotionRewards
     internal sealed class Preview(CheckpointState state)
     {
         private readonly PotionSupply courier = CopySupply(state, Courier);
-        private readonly PotionSupply events = CopySupply(state, "generic", uniform: true);
+        private readonly PotionSupply generic = CopySupply(state, "generic", includeUniform: true);
 
         internal (PotionModel Potion, int Price)? Restock(IReadOnlyList<PotionModel> candidates)
         {
@@ -114,9 +115,12 @@ internal static class PotionRewards
             return (draw.Model, ShopRewards.PotionPrice(draw.Model.Rarity, ShopRewards.PriceRoll(courier.Seed, draw.Entry!)));
         }
 
+        internal PotionModel? PickReward(IReadOnlyList<PotionModel> candidates) =>
+            DrawFrom(generic, "generic", candidates, candidates, DrawMode.Forecast)?.Model;
+
         // The six events pass the full pool or all potions of one rarity.
         internal PotionModel? PickUniform(IReadOnlyList<PotionModel> candidates) =>
-            DrawFrom(events, "generic", candidates, candidates, DrawMode.Forecast, FixedRarity(candidates), uniform: true)?.Model;
+            DrawFrom(generic, "generic", candidates, candidates, DrawMode.Forecast, FixedRarity(candidates), uniform: true)?.Model;
     }
 
     private static async Task<PotionProcureResult> Grant(Player player, string source, bool combat,

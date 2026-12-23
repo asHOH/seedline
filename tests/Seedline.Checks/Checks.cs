@@ -50,8 +50,8 @@ public static partial class Checks
                 var legacy = smoke == "legacy";
                 var rf = ModManager.GetLoadedMods().SingleOrDefault(m => m.manifest?.id == "RandomForeseer");
                 Assert((rf != null) == legacy && rf?.errors is not { Count: > 0 } &&
-                    rf?.assemblies.Any(a => a.GetType("RandomForeseer.Api.RunDecisionProvider")?.GetMethod("PickUniformPotion") != null) != true,
-                    legacy ? "older RF without event potion support loaded" : "RF is absent");
+                    rf?.assemblies.Any(a => a.GetType("RandomForeseer.Api.RunDecisionProvider")?.GetMethod("PickPotionReward") != null) != true,
+                    legacy ? "older RF without ordinary potion reward support loaded" : "RF is absent");
                 Assert(ModEntry.GameBuild != "" && ModManager.GetLoadedMods().Any(m => m.manifest?.id == ModEntry.Id && m.errors is not { Count: > 0 }) &&
                     typeof(ModEntry).Assembly.GetManifestResourceNames().Contains("Seedline.Foreseer.dll") &&
                     !AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Seedline.Foreseer"),

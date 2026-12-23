@@ -18,21 +18,23 @@ internal static class ForeseerBridge
             ? null : (new EnemyTargetPreview(combat).Pick, CombatOrbs.Preview(combat));
 
     private static (Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> Restock,
-        Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform)? CreatePotions(IRunState run)
+        Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform,
+        Func<IReadOnlyList<PotionModel>, PotionModel?> PickReward)? CreatePotions(IRunState run)
     {
         if (run is not RunState live || RunScope.Bypasses(live) || RunCheckpoints.Find(live) is not { } state) return null;
         var preview = new PotionRewards.Preview(state);
-        return (preview.Restock, preview.PickUniform);
+        return (preview.Restock, preview.PickUniform, preview.PickReward);
     }
 
     private static void Install(Mod mod)
     {
         try
         {
-            // The release and both API prototypes report 0.20.1.
+            // The release and API prototypes all report 0.20.1.
             if (!mod.assemblies.Any(a => a.GetType("RandomForeseer.Api.PredictionApi") is { } api &&
                 api.GetMethod("RegisterCombatProvider") != null && api.GetMethod("RegisterRunProvider") != null &&
-                a.GetType("RandomForeseer.Api.RunDecisionProvider")?.GetMethod("PickUniformPotion") != null &&
+                a.GetType("RandomForeseer.Api.RunDecisionProvider") is { } run &&
+                run.GetMethod("PickUniformPotion") != null && run.GetMethod("PickPotionReward") != null &&
                 a.GetType("RandomForeseer.Api.CombatDecisionProvider") is { } combat &&
                 combat.GetMethod("PickOrb") != null && combat.GetMethod("OnRandomOrbChanneled") != null))
                 return;

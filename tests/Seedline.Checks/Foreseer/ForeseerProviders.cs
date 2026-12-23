@@ -23,6 +23,7 @@ internal static class ForeseerProviders
     internal static List<Hit> Hits { get; } = [];
     internal static List<Offer> Offers { get; } = [];
     internal static List<PotionModel> EventPotions { get; } = [];
+    internal static List<(int Attempt, PotionModel Potion, bool Copied)> RewardPotions { get; } = [];
     internal static List<(string Source, ModelId Id)> OrbPicks { get; } = [];
     internal static List<ModelId> Channels { get; } = [];
 
@@ -108,6 +109,14 @@ internal static class ForeseerProviders
 
     private sealed class RecordingPotions(int attempt, RunDecisionProvider provider) : RunDecisionProvider
     {
+        public override Decision<PotionModel> PickPotionReward(PotionRewardContext context)
+        {
+            var result = provider.PickPotionReward(context);
+            if (result.Kind == DecisionKind.Handled)
+                RewardPotions.Add((attempt, result.Value, context.Player.RunState != RunManager.Instance.DebugOnlyGetState()));
+            return result;
+        }
+
         public override Decision<PotionModel> PickUniformPotion(UniformPotionContext context)
         {
             var result = provider.PickUniformPotion(context);
