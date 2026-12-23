@@ -48,11 +48,11 @@ internal sealed partial class RunComparisonScreen
         {
             var text = detail;
             if (step is { Action: "use", Cards: { Count: 3 } cards })
-                text += "\n" + string.Join(TipNameSeparator, cards.Select(card =>
+                text += "\n" + string.Join(TipText(TipNameSeparator, Muted), cards.Select(card =>
                 {
                     using var scope = HistoryCards.Enter(null, card);
                     var name = ModelName((string)card!["id"]!);
-                    return (bool?)card["chosen"] == true ? $"[color=#{Gain.ToHtml(false)}]{name}[/color]" : name;
+                    return TipText(name, (bool?)card["chosen"] == true ? Gain : Colors.White);
                 }));
             return new HoverTip(TipTitle([title]), text);
         });

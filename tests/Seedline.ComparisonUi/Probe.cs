@@ -1104,7 +1104,7 @@ public static partial class Probe
                 IEnumerable<NHoverTipSet> CardTips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
                     .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
                 static bool HasCardColor(Label label, bool acquired) =>
-                    label.GetThemeColor("font_color").ToHtml(false) == (acquired ? "99df9e" : "efc851");
+                    label.GetThemeColor("font_color").ToHtml(false) == (acquired ? "99df9e" : "ffffff");
                 Label[] CardHeading(Node panel, string[] names)
                 {
                     var title = panel.GetNode<Label>("%Title");
@@ -1153,7 +1153,7 @@ public static partial class Probe
                         var names = Descendants(grid).OfType<NCard>().Select(c => c.Model!.Title).ToArray();
                         var labels = CardHeading(panel, group ? names.Take(3).ToArray() : [names[slot]]);
                         Check(labels.Select((label, i) => HasCardColor(label, i == picked)).All(matches => matches),
-                            $"{name} shows acquired cards in green and all other names in gold");
+                            $"{name} shows acquired cards in green and all other names in white");
                         var bodyText = Descendants(tip).OfType<RichTextLabel>()
                             .Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0);
                         if (group)
@@ -1395,25 +1395,39 @@ public static partial class Probe
                     lastRestock = tip;
                 }
                 box.QueueFree();
-                async Task CheckRerollNote(int side, int point, string name, string expected)
+                async Task CheckRerollNote(Control node, int side, string name, int number, string? partner = null)
                 {
-                    await Hover(VisitNode(side, 1, point), name + "-room");
+                    await Hover(node, name + "-room");
                     var room = NGame.Instance!.HoverTipsContainer!.GetNode($"RoomDetails/RoomPanel{side}");
                     var group = Descendants(room).OfType<GridContainer>().Single(g => g.HasMeta("offer_items") &&
                         Descendants(g).OfType<NCard>().Any());
                     Move(group.GetChild<Control>(1).GetGlobalRect().GetCenter());
                     await Screenshot(name);
-                    var text = CardTips().Single().GetNode("textHoverTipContainer").GetChild(0)
-                        .GetNode<RichTextLabel>("%Description").GetParsedText();
-                    Check(text.Split('\n') is [_, _, var note] && note == expected, $"{name} shows only '{expected}' after the group number");
+                    var panel = CardTips().Single().GetNode("textHoverTipContainer").GetChild(0);
+                    var body = panel.GetNode<RichTextLabel>("%Description");
+                    var color = side == 0 ? "82cbd8" : "dfbb72";
+                    const string reroll = "{0} saw these cards after rerolling on floor {1}.";
+                    var expected = partner == null ? NoticeText.Comparison("The same group can appear on different floors.") :
+                        NoticeText.Comparison(reroll, partner, 29);
+                    Check(body.GetParsedText().Split('\n') is [_, _, var message] && message == expected,
+                        $"{name} shows only '{expected}' after the group number");
+                    var markup = partner == null ? expected : NoticeText.Comparison(reroll,
+                        $"[color=#{color}]{partner}[/color]", $"[color=#{color}]29[/color]");
+                    Check(body.Text.Split('\n') is [_, var position, var note] &&
+                        position.Contains($"[color=#ffffff]{number}[/color]") && note == $"[color=#aeb7c4]{markup}[/color]",
+                        $"{name} keeps the group white and colors only the referenced run and floor in {body.Text}");
                 }
                 // Both see group 10 on floor 27. Only group 12 has an earlier reroll (29 vs 31).
-                await CheckRerollNote(1, 9, "same-floor-reroll", NoticeText.Comparison("The same group can appear on different floors."));
-                await CheckRerollNote(1, 13, "earlier-reroll-1", NoticeText.Comparison("Left saw these cards after rerolling on floor {0}.", 29));
+                await CheckRerollNote(VisitNode(1, 1, 9), 1, "same-floor-reroll", 10);
+                await CheckRerollNote(VisitNode(1, 1, 13), 1, "earlier-reroll-1", 12, Local("Left", "左侧", "左側"));
                 await DismissRoom("swap runs");
                 Click(((Control)screen.FindChild("SwapRuns", true, false)).GetGlobalRect().GetCenter());
                 await WaitForComparison(screen);
-                await CheckRerollNote(0, 13, "earlier-reroll-0", NoticeText.Comparison("Right saw these cards after rerolling on floor {0}.", 29));
+                await CheckRerollNote(VisitNode(0, 1, 13), 0, "earlier-reroll-0", 12, Local("Right", "右侧", "右側"));
+                await DismissRoom("single run");
+                picks.Single(p => p.Name == "RightRun").Choose(-1);
+                await WaitForComparison(screen);
+                await CheckRerollNote((Control)screen.FindChild("MapHover0_1_13", true, false), 0, "solo-group", 12);
                 await Finish(history, "reward-inspection"); return;
             }
             if (scenario == "natural-drift")

@@ -43,8 +43,8 @@ internal sealed partial class RunComparisonScreen
         var partner = runs[side == 0 ? right.Selected : left.Selected].Room;
         var earlier = partner.Floor(other.Act, other.Point);
         if (earlier >= floor) return null;
-        return Comparison(side == 0 ? "Right saw these cards after rerolling on floor {0}." :
-            "Left saw these cards after rerolling on floor {0}.", $"[gold]{earlier}[/gold]");
+        var (label, color) = side == 0 ? (ComparisonLabel("RightRun", "Right"), Blue) : (ComparisonLabel("LeftRun", "Left"), Gold);
+        return Comparison("{0} saw these cards after rerolling on floor {1}.", TipText(label, color), TipText(earlier.ToString(), color));
     }
 
     // Keep one native hover owner across adjacent cards from the same group.
@@ -78,10 +78,10 @@ internal sealed partial class RunComparisonScreen
                 if (replaced.Length > 0)
                 {
                     source += " · " + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
-                    if (replaced.Length < names.Length) source += " · " + string.Join($"[color=#{Muted.ToHtml(false)}]{TipNameSeparator}[/color]", replaced);
+                    if (replaced.Length < names.Length) source += " · " + string.Join(TipText(TipNameSeparator, Muted), replaced);
                 }
                 var note = groupNote?.Invoke(offer) ?? Comparison("The same group can appear on different floors.");
-                return (new HoverTip(TipTitle(names.Select(n => n.Title)), $"{SourceLine(source)}\n{description}\n[color=#{Muted.ToHtml(false)}]{note}[/color]")
+                return (new HoverTip(TipTitle(names.Select(n => n.Title)), $"{SourceLine(source)}\n{description}\n{TipText(note, Muted)}")
                 { ShouldOverrideTextOverflow = true }, names);
             });
             grid.AddChild(owner, false, Node.InternalMode.Back);

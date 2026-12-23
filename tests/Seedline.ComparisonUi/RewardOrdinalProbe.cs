@@ -158,8 +158,8 @@ public static partial class Probe
                 Check(await Inspect(owner, name) == expected, $"{name} shows only the recorded effect and card names in order");
                 if (titles.Length == 0) return;
                 var markup = TipPanel(VisibleTips().Single()).GetNode<RichTextLabel>("%Description").Text;
-                var line = string.Join(" / ", titles.Select((title, i) =>
-                    cards[i] == chosen ? $"[color=#99df9e]{title}[/color]" : title));
+                var line = string.Join("[color=#aeb7c4] / [/color]", titles.Select((title, i) =>
+                    $"[color=#{(cards[i] == chosen ? "99df9e" : "ffffff")}]{title}[/color]"));
                 Check(markup.EndsWith(line, StringComparison.OrdinalIgnoreCase), $"{name} colors only {chosen ?? "no card"} green in {markup}");
             }
             if (scenario == "potion-cards")
@@ -343,8 +343,14 @@ public static partial class Probe
         CheckRelicHighlight(screen, "Relic0_HORN_CLEAT");
         await Inspect(ShopStock(await Room(0, 3, "relic-shop"), 0, 0), "relic-shop", Comparison("Shop pool"),
             Comparison("{0} · Relic {1}", Comparison("Rare"), 1));
+        var stockTip = TipPanel(VisibleTips().Single());
+        Check(stockTip.GetNode<Label>("%Title").GetThemeColor("font_color") == Colors.White &&
+            stockTip.GetNode<RichTextLabel>("%Description").Text.Contains("[color=#ffffff]1[/color]"),
+            "an unbought relic and its draw number are white");
         CheckRelicHighlight(screen, null);
         await Inspect(ShopStock(await Room(1, 3, "relic-bought", 1), 0, 1), "relic-bought", Comparison("Shop pool"));
+        Check(TipPanel(VisibleTips().Single()).GetNode<Label>("%Title").GetThemeColor("font_color").ToHtml(false) == "99df9e",
+            "a purchased relic has a green title");
         CheckRelicHighlight(screen, "Relic1_PARRYING_SHIELD");
         var exclusive = await Inspect(ShopStock(await Room(1, 3, "relic-exclusive"), 0, 2), "relic-exclusive");
         Check(exclusive == Comparison("Shop {0} · Exclusive relic", 2), "the exclusive relic uses just the shop number");

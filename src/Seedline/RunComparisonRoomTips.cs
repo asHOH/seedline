@@ -9,7 +9,10 @@ namespace Seedline;
 internal sealed partial class RunComparisonScreen
 {
     private const string TipNameSeparator = " / ";
-    private readonly record struct TipName(string Title, bool Acquired);
+    private readonly record struct TipName(string Title, bool Acquired)
+    {
+        internal Color Tint => Acquired ? Gain : Colors.White;
+    }
 
     private static Control WithRoomTip(Control owner, Func<HoverTip> tip, bool acquired = false) =>
         WithRoomTip(owner, () =>
@@ -36,7 +39,7 @@ internal sealed partial class RunComparisonScreen
             var rightSpace = owner.GetViewportRect().Size.X - rooms.End.X;
             var available = Math.Max(NHoverTipSet.hoverTipWidth, Math.Max(rooms.Position.X, rightSpace));
             if (names.Length > 1) LayoutTipNames(panel, available, names);
-            else if (names[0].Acquired) panel.GetNode<Label>("%Title").AddThemeColorOverride("font_color", Gain);
+            else panel.GetNode<Label>("%Title").AddThemeColorOverride("font_color", names[0].Tint);
             if (panel.Size.X > available)
             {
                 panel.GetNode<Label>("%Title").AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -79,7 +82,7 @@ internal sealed partial class RunComparisonScreen
                 heading.AddChild(slash);
                 remaining -= slash.GetCombinedMinimumSize().X;
             }
-            var name = Text(item.Title, size, item.Acquired ? Gain : title.GetThemeColor("font_color"));
+            var name = Text(item.Title, size, item.Tint);
             name.AddThemeFontOverride("font", title.GetThemeFont("font"));
             heading.AddChild(name);
             labels.Add(name);
@@ -106,7 +109,9 @@ internal sealed partial class RunComparisonScreen
         panel.ResetSize();
     }
 
-    private static string Number(long index) => $"[gold]{(ulong)index + 1}[/gold]";
+    private static string TipText(string text, Color color) => $"[color=#{color.ToHtml(false)}]{text}[/color]";
+
+    private static string Number(long index) => TipText(((ulong)index + 1).ToString(), Colors.White);
 
     // Native HoverTip takes a LocString title. Keep the template constant and the names per tip.
     private static LocString TipTitle(IEnumerable<string> names)

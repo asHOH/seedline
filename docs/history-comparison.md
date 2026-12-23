@@ -111,7 +111,7 @@ Inspect a room for changes in order, including effects the decision tabs can’t
 
 Hover the room name or icon for its position within the act. Normal fights and elites count separately, including those behind **?** nodes. Bosses and fights inside events don’t count. A **?** can have both a room-type roll and an ordinary event number. Hover an Endless Conveyor dish to see its draw number. Rejected dishes can leave gaps.
 
-Hover rewards to follow the same sequence across different routes. Numbers start at 1 and can differ from the order you saw the items. A missing number means the position is unknown or the item has no roll.
+Hover rewards to follow the same sequence across different routes. Sequence numbers appear in white and start at 1. They can differ from the order you saw the items. A missing number means the position is unknown or the item has no roll.
 
 - A chest’s gold and relic share a chest number. The relic also has its own position within its rarity. Shop potions and the shop-exclusive relic show the shop number.
 - A combat potion has a drop check and a separate draw number. A crossed flask marks a missed check. Guaranteed drops have no check number.
@@ -120,9 +120,9 @@ Hover rewards to follow the same sequence across different routes. Numbers start
 
 ### Card reward tips
 
-Hover a card group for its source, names and group number. If the other run saw the same cards on an earlier reroll, the tip names the run and floor. **No Rares** can include three Commons. **Common only** identifies a fixed-rarity group. Rerolling can advance the group or switch to **One Rare**. **(all characters)** marks a separate pool.
+Hover a card group for its source, names and group number. If the other run saw the same cards on an earlier reroll, the tip shows that run and floor in gold for Left or blue for Right. **No Rares** can include three Commons. **Common only** identifies a fixed-rarity group. Rerolling can advance the group or switch to **One Rare**. **(all characters)** marks a separate pool.
 
-Hover separately drawn cards for their own positions, including Lasting Candy’s Power and extra Rares. Dingy Rug replacements keep the original positions. Transformations and direct additions share a count within each pool. In room tips, green names mean cards that entered your deck. See [how numbers are assigned](comparison-rules.md#room-and-reward-numbers).
+Hover separately drawn cards for their own positions, including Lasting Candy’s Power and extra Rares. Dingy Rug replacements keep the original positions. Transformations and direct additions share a count within each pool. In card reward tips, green names mean cards that entered your deck. See [how numbers are assigned](comparison-rules.md#room-and-reward-numbers).
 
 ## Play again
 
