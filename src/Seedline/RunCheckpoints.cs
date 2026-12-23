@@ -116,7 +116,7 @@ internal static class RunCheckpoints
         try
         {
             CheckLiveScope(run);
-            var state = Require(save);
+            var state = RequireValidated(save);
             if (run.Rng.StringSeed != state.Seed)
                 throw new InvalidDataException($"Seedline checkpoint seed mismatch: saved={state.Seed}, live={run.Rng.StringSeed}.");
             RitsuBridge.ValidateRestored(run, state.Ritsu);
@@ -151,6 +151,9 @@ internal static class RunCheckpoints
     internal static CheckpointState Require(RunState run) => runs.TryGetValue(run, out var state)
         ? state : throw new InvalidOperationException("Seedline state is missing from this run.");
 
+    internal static CheckpointState Require(SerializableRun save) => Find(save)
+        ?? throw new InvalidDataException("Seedline state is missing. Start a new run with the mod enabled.");
+
     internal static CheckpointState? Find(RunState run) => runs.TryGetValue(run, out var state) ? state : null;
     internal static CheckpointState? Find(SerializableRun save) => snapshots.TryGetValue(save, out var state) ? state : null;
 
@@ -172,17 +175,16 @@ internal static class RunCheckpoints
     internal static string Describe(SerializableRun save) =>
         $"run={(snapshots.TryGetValue(save, out var state) ? state.RunId.ToString() : "unknown")}; seed={save.SerializableRng?.Seed}; act_index={save.CurrentActIndex}; floor={save.MapPointHistory?.Sum(act => act?.Count ?? 0)}; reloads={save.NumReloads}";
 
-    internal static CheckpointState Require(SerializableRun save)
+    private static CheckpointState RequireValidated(SerializableRun save)
     {
-        if (!snapshots.TryGetValue(save, out var state))
-            throw new InvalidDataException("Seedline state is missing. Start a new run with the mod enabled.");
+        var state = Require(save);
         Validate(save, state);
         return state;
     }
 
     internal static byte[] Encode(SerializableRun save)
     {
-        Require(save);
+        RequireValidated(save);
         var info = JsonSerializationUtility.GetTypeInfo<SerializableRun>();
         // Do not replace a good file if another initializer cached the vanilla contract before our patch.
         if (!info.Properties.Any(p => p.Name == "seedline" && p.CustomConverter is CheckpointJson.StateConverter))

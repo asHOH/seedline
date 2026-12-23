@@ -11,7 +11,7 @@ With modded characters, rewards, shops, chests, base-game rooms, events and enem
 These mods have dedicated Seedline integration:
 
 - **[Auto-Anthonyology (东尼算法)](https://steamcommunity.com/sharedfiles/filedetails/?id=3786611028)** — Works with **Replace Starting Cards** and **Biweekly (?) Balance Adjustments**. Auto-Anthonyology controls its own randomness, so its adjustments and reward replacements can differ between runs. If it updates ahead of Seedline, integration (including Balance Adjustments, Pandora's Box alignment, comparison and **Play again**) is disabled until Seedline updates.
-- **[Better Save Slots](https://steamcommunity.com/sharedfiles/filedetails/?id=3747533700)** — Extra save slots work with **Play again**, run comparison and live map partners.
+- **[Better Save Slots](https://steamcommunity.com/sharedfiles/filedetails/?id=3747533700)** — Run comparison and the live map can find runs in extra slots. With separate saves and Steam Cloud on, **Play again** hides slots above the startup count until you restart so their cloud saves can download. The current slot stays listed. If modded and unmodded saves share a folder, **Play again** is limited to slots 1–3 and the current slot.
 - **[Rewind (皮皮倒带)](https://steamcommunity.com/sharedfiles/filedetails/?id=3747557762)** — Supports turn rewinds, and room rewinds using checkpoints created with Seedline. If Rewind updates ahead of Seedline, avoid turn and room rewinds until Seedline updates. Rewinding a defeat may leave the loss in run history or profile statistics.
 - **[RitsuLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3747602295)** — Optional. Seedline preserves compatible RitsuLib run save data and warns on untested versions.
 

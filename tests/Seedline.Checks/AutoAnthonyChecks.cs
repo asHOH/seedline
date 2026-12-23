@@ -117,12 +117,13 @@ public static partial class Checks
         var setup = savedRun.Setup;
         var replay = RunModifiers.Settings(history.Modifiers);
         Assert(HistoryReplay.CanReplay(history) && history.Modifiers.Count == 2 && replay.Count == 1 &&
-            replay[0].Id == modifier.Id && replay[0].Props == null && setup.Modifiers.Count == 1,
+            replay[0].Id == modifier.Id && replay[0].Props == null && setup.Modifiers.Count == 1 &&
+            JsonNode.DeepEquals(savedRun.Json["modifiers"], setup.Modifiers),
             "history keeps both payloads but compares and replays only the balance switch");
         var regular = new SerializableModifier { Id = new("MODIFIER", "FLIGHT") };
         Assert(RunModifiers.Settings([.. history.Modifiers, regular]).Last() == regular &&
             !RunModifiers.SupportsHistory(new() { Id = new("MODIFIER", "UNKNOWN") }), "unrelated modifier settings and restrictions survive");
-        var deck = RunComparisonInventory.Final(savedRun.Json, null).Left.Cards;
+        var deck = savedRun.Inventory.Final(null).Left.Cards;
         var generatedCard = deck.Select(savedRun.Card).First(HistoryCards.NeedsBinding);
         Assert((bool)AccessTools.Property(generatedCard.GetType(), "IsHistoricalCard").GetValue(generatedCard)! &&
             AccessTools.Field(AccessTools.TypeByName("AutoAnthony.Patches.RunHistoryCards"), "CurrentPage").GetValue(null) == null,

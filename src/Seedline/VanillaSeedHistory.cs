@@ -20,8 +20,11 @@ internal static class VanillaSeedHistory
         var account = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
         string DirectoryFor(int profile, bool modded) =>
             Path.Combine(account, RunHistorySaveManager.GetHistoryPath(profile, modded));
-        var directories = Enumerable.Range(1, ProfileSlots.NativeCount).Select(n => DirectoryFor(n, false))
-            .Concat(ProfileSlots.Current.Numbers.Select(n => DirectoryFor(n, true))).ToArray();
+        var slots = ProfileSlots.ForHistory;
+        var modded = UserDataPathProvider.IsRunningModded;
+        // Only the current folder can have an active profile beyond the enabled range.
+        var directories = slots.Numbers.Select(n => DirectoryFor(n, modded))
+            .Concat(Enumerable.Range(1, slots.Count).Select(n => DirectoryFor(n, !modded))).ToArray();
         return Task.Run(() => Matches(directories, SeedHelper.CanonicalizeSeed(seed), superseded));
     }
 

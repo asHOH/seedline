@@ -83,9 +83,9 @@ See [mod integration checks](development.md#mod-integration-checks) for isolated
 
 ### RitsuLib
 
-[RitsuBridge](../src/Seedline/RitsuBridge.cs) was verified on 0.6.23 in both load orders (allowlisted without warning: 0.6.14–0.6.16, 0.6.23). Support current-schema run/player `RunSavedData` slots only (no model-attached data, slot migrations, custom piles, or third-party mod compatibility). RitsuLib does not alter Seedline's RNG or state format.
+[RitsuBridge](../src/Seedline/RitsuBridge.cs) was verified with RitsuLib 0.6.23 and 0.6.24 in both load orders on StS2 v0.115.0. Support current-schema run/player `RunSavedData` slots only (no model-attached data, slot migrations, custom piles, or third-party mod compatibility). RitsuLib does not alter Seedline's RNG or state format.
 
-- Warn once per session on untested RitsuLib versions while keeping activation and checkpoint validation enabled.
+- Warn once per session on other RitsuLib versions while keeping activation and checkpoint validation enabled.
 - Envelope presence must match activation (including empty envelopes); validate live slot values before setup since retained JSON can hide failed imports.
 - Write captured bytes before RitsuLib's injection context, and reattach the selected payload after its primary reread.
 

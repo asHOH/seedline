@@ -34,9 +34,9 @@ uv run --python 3.14.2 gallery/animations/render.py build
 uv run --python 3.14.2 gallery/animations/render.py check
 ```
 
-The check verifies the original GIFs and silent MP4 masters. Keep the masters in `output/workshop-animations/review/`. The original `upload/` GIFs run for 16.6 seconds. Keep the short 30 fps cuts in [the gallery](artwork/gallery/) so they finish before Steam advances.
+The check verifies the original GIFs and silent MP4 masters. Keep the masters in `output/workshop-animations/review/`. The original `upload/` GIFs run for 16.6 seconds. For [the gallery](artwork/gallery/), make the short cuts at 30 fps, then extend only the final frame delay so each loop lasts exactly 5.00 seconds.
 
-- **Shuffle** — 640 × 360, 4.2 seconds. Use master frames 248–317 and 400–455 inclusive, with a 160-color palette.
-- **Route** — 704 × 396, 4.6 seconds. Sample the original route scene by linearly interpolating these output-to-source frame pairs, then hold the elite room through frame 137. `0→17, 15→32, 19→36, 43→71, 46→77, 64→103, 66→108, 82→133, 88→141`.
+- **Shuffle** — 640 × 360. Use master frames 248–317 and 400–455 inclusive, with a 160-color palette. Set the final frame delay to 0.83 seconds.
+- **Route** — 704 × 396. Sample the original route scene by linearly interpolating these output-to-source frame pairs, then hold the elite room through frame 137. `0→17, 15→32, 19→36, 43→71, 46→77, 64→103, 66→108, 82→133, 88→141`. Set the final frame delay to 0.43 seconds.
 
 Both descriptions embed the complete 640 × 360, 30 fps animations from Steam Cloud (`seedline-workshop/3843171761/`). Keep those files available and leave a blank line before each `[img]` tag.

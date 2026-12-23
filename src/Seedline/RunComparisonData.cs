@@ -3,6 +3,12 @@ using MegaCrit.Sts2.Core.Entities.Ascension;
 
 namespace Seedline;
 
+// Saved runs project native fields separately. Raw history files already contain both parts.
+internal readonly record struct HistoryView(JsonObject History, JsonObject? Records)
+{
+    internal HistoryView(JsonObject history) : this(history, history["seedline_comparison"] as JsonObject) { }
+}
+
 // Eligibility reads recorded facts, never the currently installed game or mods.
 internal static class RunComparisonData
 {
@@ -13,10 +19,10 @@ internal static class RunComparisonData
     }
 
     internal static ILookup<(int Act, int Point), string> HoverMatches(JsonObject history,
-        RewardCorrespondence? rewards = null, JsonObject? records = null)
+        JsonObject? records, RewardCorrespondence? rewards = null)
     {
         var matches = new List<((int, int) Point, string Key)>();
-        var offers = ((records ?? history["seedline_comparison"])?["offers"] as JsonArray ?? []).OfType<JsonObject>()
+        var offers = (records?["offers"] as JsonArray ?? []).OfType<JsonObject>()
             .Where(o => o["at"] is JsonArray && (string?)o["kind"] is "reward" or "grant" && !RunComparisonOffer.IsReturnedCard(o))
             .ToLookup(o => ((int)o["at"]![0]!, (int)o["at"]![1]!));
 
@@ -78,11 +84,16 @@ internal static class RunComparisonData
         return keys;
     }
 
-    internal static RouteColumn[] RouteColumns(JsonObject a, JsonObject? b, int act)
+    internal static RouteColumn[] RouteColumns(JsonObject a, JsonObject? b, int act) =>
+        RouteColumns(new HistoryView(a), b == null ? null : new HistoryView(b), act);
+
+    internal static RouteColumn[] RouteColumns(HistoryView first, HistoryView? second, int act)
     {
+        var a = first.History;
         var left = (a["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
-        if (b == null)
+        if (second is not { } partner)
             return left.Select((point, i) => new RouteColumn(i, point?["rooms"] is JsonArray { Count: > 0 } ? i : null, null, false, false)).ToArray();
+        var b = partner.History;
         var right = (b["map_point_history"] as JsonArray)?.ElementAtOrDefault(act) as JsonArray ?? [];
         string? Type(JsonArray points, int? i) => i is { } index ? (points.ElementAtOrDefault(index)?["rooms"] as JsonArray)?
             .FirstOrDefault()?["room_type"]?.GetValue<string>() : null;
@@ -110,8 +121,8 @@ internal static class RunComparisonData
             var preBossRest = sameTypes && typeA == "rest_site" &&
                 (Type(left, ai + 1) == "boss" || Type(right, bi + 1) == "boss");
             var anchor = sameTypes && (preBossRest || mapA is "ancient" or "boss");
-            var coordinate = Coordinate(a, act, ai ?? -1);
-            var samePosition = coordinate != null && coordinate == Coordinate(b, act, bi ?? -1);
+            var coordinate = RecordedCoordinate(first.Records, act, ai ?? -1);
+            var samePosition = coordinate != null && coordinate == RecordedCoordinate(partner.Records, act, bi ?? -1);
             var differentResolution = !differentMaps && samePosition && typeA != null && typeB != null && typeA != typeB &&
                 mapA == "unknown" && mapB == "unknown";
             return new RouteColumn(i, ai, bi, anchor || sameTypes && samePosition && !differentMaps, differentResolution);
@@ -245,9 +256,9 @@ internal static class RunComparisonData
     internal static bool UsedBootsOnFloor(JsonNode? records, int floor) =>
         records?["winged_boots_floors"] is JsonArray used && used.Any(f => (int)f! == floor);
 
-    internal static (int Column, int Row)? Coordinate(JsonObject history, int act, int point)
+    internal static (int Column, int Row)? RecordedCoordinate(JsonObject? records, int act, int point)
     {
-        if (act < 0 || point < 0 || history["seedline_comparison"]?["map_coords"] is not JsonArray coords || act >= coords.Count ||
+        if (act < 0 || point < 0 || records?["map_coords"] is not JsonArray coords || act >= coords.Count ||
             coords[act] is not JsonArray points || point >= points.Count || points[point] is not JsonArray { Count: 2 } xy)
             return null;
         return (xy[0]!.GetValue<int>(), xy[1]!.GetValue<int>());

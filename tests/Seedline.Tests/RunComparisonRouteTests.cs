@@ -27,8 +27,8 @@ public class RunComparisonRouteTests
         firstAct[1]!["map_point_type"] = "unknown";
         a["map_point_history"]!.AsArray().Add(History((2, "shop"))["map_point_history"]![0]!.DeepClone());
         var b = History((3, "shop"), (3, "shop"));
-        var left = RunComparisonData.HoverMatches(a);
-        var right = RunComparisonData.HoverMatches(b);
+        var left = RunComparisonData.HoverMatches(a, null);
+        var right = RunComparisonData.HoverMatches(b, null);
         Assert.Equal(left[(0, 1)].Single(), right[(0, 0)].Single());
         Assert.Equal(left[(1, 0)].Single(), right[(0, 1)].Single());
         Assert.NotEqual(left[(0, 0)].Single(), right[(0, 0)].Single());
@@ -44,10 +44,14 @@ public class RunComparisonRouteTests
         points[0]!["player_stats"] = JsonNode.Parse("""[{"gold_gained":12}]"""); // Maw Bank, not a chest reward.
         run["seedline_comparison"]!["offers"] = JsonNode.Parse("""[{"kind":"grant","source":"OneOffSynchronizer.DoTreasureRoomRewards","at":[0,1,0],"items":[{"type":"gold"}]}]""");
         points[2]!["player_stats"] = JsonNode.Parse("""[{"relic_choices":[{"choice":"RELIC.GIRYA","was_picked":false}]}]""");
-        var matches = RunComparisonData.HoverMatches(run);
+        var matches = RunComparisonData.HoverMatches(run, run["seedline_comparison"]!.AsObject());
         Assert.Empty(matches[(0, 0)]);
         Assert.Equal("""["chest",0]""", matches[(0, 1)].Single());
         Assert.Equal("""["chest",1]""", matches[(0, 2)].Single());
+        // Without original records, only the native relic choice establishes a chest.
+        var native = RunComparisonData.HoverMatches(run, null);
+        Assert.Empty(native[(0, 1)]);
+        Assert.Equal("""["chest",0]""", native[(0, 2)].Single());
     }
 
     [Fact]
@@ -72,15 +76,15 @@ public class RunComparisonRouteTests
         records["offers"] = new JsonArray(offer);
         var other = records.DeepClone().AsObject();
         other["offers"]![0]!["at"]![1] = 1;
-        var matches = RunComparisonData.HoverMatches(run, new RewardCorrespondence(records, other));
+        var matches = RunComparisonData.HoverMatches(run, records, new RewardCorrespondence(records, other));
         Assert.Equal(new[] { "lift:1", "smith:CARD.BASH" }, matches[(0, 0)].Order());
         Assert.Equal("lift:2", matches[(0, 1)].Single());
         Assert.Equal("dig:RELIC.ANCHOR", matches[(0, 2)].Single());
         Assert.Equal(key, matches[(0, 3)].Single());
         other["offers"]!.AsArray().Add(offer.DeepClone());
-        Assert.Empty(RunComparisonData.HoverMatches(run, new RewardCorrespondence(records, other))[(0, 3)]);
+        Assert.Empty(RunComparisonData.HoverMatches(run, records, new RewardCorrespondence(records, other))[(0, 3)]);
         points[0]!["player_stats"]![0]!["upgraded_cards"]!.AsArray().Add("CARD.STRIKE");
-        Assert.Equal("lift:1", RunComparisonData.HoverMatches(run)[(0, 0)].Single());
+        Assert.Equal("lift:1", RunComparisonData.HoverMatches(run, records)[(0, 0)].Single());
     }
 
     [Theory]
@@ -101,7 +105,7 @@ public class RunComparisonRouteTests
             [{"kind":"reward","address":"[\"card triple\",\"IRONCLAD\",\"non-Rare\",0]",
               "at":[0,0,0],"items":[{"type":"card","value":{"id":"CARD.BASH"}}]}]
             """);
-        var matches = RunComparisonData.HoverMatches(run, new RewardCorrespondence(records, records.DeepClone().AsObject()));
+        var matches = RunComparisonData.HoverMatches(run, records, new RewardCorrespondence(records, records.DeepClone().AsObject()));
         Assert.Single(matches[(0, 0)]);
         Assert.Empty(matches[(0, 1)]);
     }

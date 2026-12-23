@@ -89,6 +89,8 @@ public class RunComparisonDataTests
     [InlineData("0.2.18", "0.2.18", false)]
     [InlineData("0.2.18", "0.3.0", false)]
     [InlineData("0.2.17", "0.3.0", true)]
+    [InlineData("0.3.0", "0.3.1", false)]
+    [InlineData("0.2.17", "0.3.1", true)]
     [InlineData("0.1.12", "0.1.10", true)]
     [InlineData("0.2.13", "99.0.0", true)]
     [InlineData("0.2.13", "0.2.13-beta", true)]
@@ -247,9 +249,11 @@ public class RunComparisonDataTests
     {
         var h = History();
         var before = h.ToJsonString();
-        Assert.Equal((2, 0), RunComparisonData.Coordinate(h, 0, 0));
-        Assert.Null(RunComparisonData.Coordinate(h, 0, 1));
-        Assert.Null(RunComparisonData.Coordinate(h, 2, 0));
+        var records = h["seedline_comparison"]!.AsObject();
+        Assert.Equal((2, 0), RunComparisonData.RecordedCoordinate(records, 0, 0));
+        Assert.Null(RunComparisonData.RecordedCoordinate(records, 0, 1));
+        Assert.Null(RunComparisonData.RecordedCoordinate(records, 2, 0));
+        Assert.Null(RunComparisonData.RecordedCoordinate(null, 0, 0));
         Assert.Empty(Problems(h, History()));
         Assert.Equal(before, h.ToJsonString());
     }

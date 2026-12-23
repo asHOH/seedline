@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Xunit;
+using static Seedline.RewardCorrespondence.MatchKind;
 
 namespace Seedline.Tests;
 
@@ -145,12 +146,70 @@ public class RewardCorrespondenceTests
         var later = Offer(Replacement, 5, Card(Candy));
         later["items"]![0]!["value"]!["current_upgrade_level"] = 1;
         var matches = new RewardCorrespondence(Records(old, next), Records(original, later));
-        Assert.True(matches.CardOffer(old)!.SameOutcome);
+        Assert.Equal(Exact, matches.CardOffer(old)!.Kind);
         Assert.Same(original, matches.CardOffer(old)!.Other.Record);
         Assert.Equal(5, matches.CardOffer(next)!.Other.Point);
-        Assert.False(matches.CardOffer(next)!.SameOutcome);
+        Assert.Equal(CardVariant, matches.CardOffer(next)!.Kind);
         Assert.Same(next, matches.CardOffer(later)!.Other.Record);
-        Assert.False(matches.Item(next["items"]![0]!.AsObject())!.SameOutcome);
+        Assert.Equal(CardVariant, matches.CardOffer(later)!.Kind);
+        Assert.Equal(CardVariant, matches.Item(next["items"]![0]!.AsObject())!.Kind);
+    }
+
+    [Fact]
+    public void CardVariantsPreserveTheWholeOfferAndEachIndependentDraw()
+    {
+        var plain = Card(Candy);
+        var enchanted = Card(Candy);
+        enchanted["value"]!["enchantment"] = new JsonObject { ["id"] = "ENCHANTMENT.GLAM", ["amount"] = 1 };
+        var a = Offer(Triple, 1, Card(Entry), plain);
+        var b = Offer(Triple, 5, Card(Entry), enchanted);
+        var left = Records(a);
+        var right = Records(b);
+        var pair = new RewardCorrespondence(left, right);
+        Assert.Equal(CardVariant, pair.CardOffer(a)!.Kind);
+        Assert.Equal(CardVariant, pair.Item(enchanted)!.Kind);
+        Assert.Equal(Exact, pair.Item(a["items"]![0]!.AsObject())!.Kind);
+        Assert.Null(plain["value"]!["enchantment"]);
+        Assert.NotNull(enchanted["value"]!["enchantment"]);
+
+        b["items"]![0]!["value"]!["current_upgrade_level"] = 1;
+        Assert.Equal(CardVariant, new RewardCorrespondence(left, right).CardOffer(b)!.Kind);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"CARD.BARRICADE"}""")]
+    [InlineData("""{"id":"CARD.INFLAME","props":{"ints":[{"name":"Progress","value":1}]}}""")]
+    public void ACardVariantCannotMaskOtherRewardDifferences(string changed)
+    {
+        var plain = Card(Candy);
+        var other = Card(Candy);
+        other["value"] = JsonNode.Parse(changed);
+        var a = Offer(Triple, 1, Card(Entry), plain);
+        var b = Offer(Triple, 5, Card(Entry), other);
+        b["items"]![0]!["value"]!["current_upgrade_level"] = 1;
+        var pair = new RewardCorrespondence(Records(a), Records(b));
+        Assert.Equal(Different, pair.CardOffer(a)!.Kind);
+        Assert.Equal(Different, pair.Item(plain)!.Kind);
+    }
+
+    [Fact]
+    public void ACardMatchIsSymmetricAndIndependentOfTheRerollLink()
+    {
+        var old = Offer(Triple, 1, Card(Entry));
+        old["state"] = "rerolled";
+        var replacement = Offer(Replacement, 1, Card(Candy));
+        replacement["parent"] = new JsonObject { ["offer"] = 0 };
+        var later = Offer(Replacement, 5, Card(Candy));
+        var left = Records(old, replacement);
+        var right = Records(later);
+        var matches = new RewardCorrespondence(left, right);
+        Assert.Same(old, RunComparisonOffer.RerollParent(replacement));
+        Assert.True(matches.CardOffer(later) is { Kind: Exact, Other.Point: 1 });
+        Assert.True(matches.CardOffer(replacement) is { Kind: Exact, Other.Point: 5 });
+
+        old["at"]![2] = 1;
+        Assert.Null(RunComparisonOffer.RerollParent(replacement));
+        Assert.Equal(Exact, new RewardCorrespondence(left, right).CardOffer(later)!.Kind);
     }
 
     [Theory]

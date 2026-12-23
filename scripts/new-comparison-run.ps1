@@ -349,11 +349,18 @@ if (!$InspectionOnly -and $Scenario -in 'large-profile', 'live-no-match', 'live-
     $sample = Get-Content -Raw -LiteralPath (Join-Path $historyDir '1796503236.run') | ConvertFrom-Json -AsHashtable
     $sample.Remove('seedline')
     $sample.Remove('seedline_comparison')
-    # One newer vanilla history and 97 older ones surround the two eligible fixtures.
-    $stamps = if ($Scenario -eq 'large-profile') { @(1796503237) + (1796502935..1796503031) } else { 1796503237..1796503334 }
+    $live = $Scenario -ne 'large-profile'
+    $stamps = if ($live) { (1796502945..1796503031) + (1796503237..1796503247) } else { @(1796503237) + (1796502935..1796503031) }
     foreach ($stamp in $stamps) {
-        $sample.start_time = $stamp
-        $sample | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir "$stamp.run")
+        $row = $sample.Clone()
+        $row.start_time = $stamp
+        if ($live) {
+            # The newest file has another seed. The tenth needs migration. The eleventh matches without build evidence.
+            if ($stamp -eq 1796503247) { $row.seedline = $true; $row.seed = 'UNRELATED' }
+            if ($stamp -eq 1796503238) { $row.schema_version = 11 }
+            if ($stamp -eq 1796503237) { $row.seedline = $true }
+        }
+        $row | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath (Join-Path $historyDir "$stamp.run")
     }
 }
 $templates = @{}

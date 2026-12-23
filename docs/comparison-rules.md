@@ -32,11 +32,13 @@ A Smith highlight can point to a different visit from the one used to [compare c
 One decision resolves one independent opportunity, including required targets. Taking gold, taking a relic and picking a card on one screen are separate. A bundle or multi-pick from one menu is one decision. Rest followed by a Dream Catcher offer is two. Dig produces one decision and one result. Backing out, reopening a menu and failed attempts add no decisions.
 
 1. **Pair opportunities before comparing picks.** Require a unique counterpart in each run. Swapping sides must reverse the same pairs. Similar items, nearby floors or identical choices alone establish nothing.
-2. **Compare the offers.** Preserve counts, bundles, meaningful item state, alternatives, locks, prices and known selection constraints. Ignore interchangeable copies and presentation order. Show picks from unequal menus with the changed offer, without grading them as a separate disagreement. Shops have separate receipts.
+2. **Compare the offers.** Preserve counts, bundles, meaningful item state, alternatives, locks, prices and known selection constraints. Ignore interchangeable copies and presentation order. Keep unequal offers as differences. Indicate matching, partly matching or different choices within the offer mark, never as a second disagreement. Shops have separate receipts.
 3. **Compare actions and chosen targets.** Partial agreement needs a shared part, such as the same operation on different targets. Two unrelated single picks disagree. Preserve order where it changes options or results.
 4. **Compare results independently.** Keep a changed result visible after a matching action. Random targets, automatic grants and blanket effects have no choice to grade. Sharing a floor alone cannot attribute an effect to a choice.
 
 Use the final resolution of each offer. A closed, untaken offer is unclaimed. An interrupted choice is unresolved. Neither proves a skip. Keep observed actions when options or causes are unknown. Ambiguity or incomplete coverage cannot establish an extra opportunity.
+
+Compare choices within a changed offer for resolved card pickers, event and Ancient prompts with known required targets, and two confirmed manual pickups of gold or relics. Leave the mark empty for forced actions, automatic grants or insufficient evidence.
 
 Show each comparison once, ordered within its section by the earlier floor. Keep pairs across acts and different run lengths. Suppress unpaired opportunities beyond the other run’s end. Report incomplete recording once across the decision tabs. Distinguish an empty tab from a filter hiding every row.
 
@@ -46,11 +48,11 @@ Include matching decisions, relic gains, card grants tied to a choice, uses and 
 
 Pair permanent pickers by unique [offer address](../design/DESIGN.md#reward-offer-addresses), including event, relic and boss offers. Ignore observation counters and Hopper returns. A shared extra card cannot pair two menus. A grant can establish a draw but only two actual pickers establish comparable choices.
 
-Compare saved card states and counts, excluding acquisition metadata. Match exact copies before stacking different versions. Compare selections as bundles, multisets of cards or the final alternative. Different versions of one card or overlapping selections can partially match.
+Compare saved card states and counts, excluding acquisition metadata. Match exact copies before stacking different versions. Compare selections as bundles, multisets of cards or the final alternative. Across changed offers, corresponding picks can differ in upgrades or enchantments. Picking different versions available in both menus gives partial agreement, as do overlapping selections.
 
 Grade **Unopened** as Skip while showing the two actions separately. This applies to a closed, non-rerolled reward with Skip available and no recorded action. For other unclaimed rewards on equivalent menus, taking a card or bundle on the opposite side gives a different result. Otherwise the decision is unknown.
 
-Ignore Sacrifice and Reroll when testing menu equality. On equivalent menus either matches Skip only if the skipper held neither relevant relic. Driftwood still counts on its replacement even without a Reroll button.
+Ignore Sacrifice and Reroll when testing menu equality. Either matches Skip only if the skipper held neither relevant relic. Driftwood still counts on its replacement even without a Reroll button.
 
 Reroll resolves the original. Two rerolls agree even if their replacements differ. Pair the replacement by its own address, possibly with an ordinary later offer. Keep one-to-one replacements directly below the original. For branches or converging links, identify each run’s replacement separately. Filtering one endpoint removes the connector, never the other verdict.
 
@@ -133,6 +135,10 @@ Only Final aligns stacks across runs. Preserve relic acquisition order, prioriti
 ### Room and reward numbers
 
 Display recorded positions starting at 1. A filtered draw can skip positions. Never substitute the order of display or acquisition.
+
+In non-shop reward tips, match card groups by unique whole offer address, saved cards and bundles. Match relics, potions and separately drawn cards by unique draw address and saved value, regardless of pickup. For floor matching only, ignore card upgrades and enchantments. Flag those differences beside the paired floors.
+
+Show both floors, even when equal, with gold first. On the live map, allow earlier acts and visible visits in this act only. For a unique offer or draw with no visible match, show a dash in the other run’s color if its recording is complete. Otherwise omit the row.
 
 - **Rooms.** Golden Compass and Lantern Key force events without room-type rolls. Golden Compass still consumes an ordinary event. Ancients and War Historian Repy do not. Endless Conveyor’s fixed Seapunk Salad takes no random position.
 - **Relics and potions.** Use the original pool and rarity even after borrowing. Separate generic rewards, shops and Courier restocks. Alchemize, Entropic Brew and Delicate Frond share another potion pool. The initial shop potions share one tip. Ordinary shop relics can shift independently of shop number, including after Wongos.

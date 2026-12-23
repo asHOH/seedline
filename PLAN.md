@@ -12,7 +12,7 @@ Current behavior is documented in [Run comparison](docs/history-comparison.md) a
 
 - [ ] Start a separate replay from any compatible floor-entry checkpoint. Restore gameplay and random state and compare against the original run.
 - [ ] Automate same-seed checks for corresponding reward opportunities across floors. Vary the number and order of fights, shops and events.
-- [ ] Highlight unique cross-floor relic and potion matches from recorded draws.
+- [ ] Highlight matching rooms on the route when recorded relic or potion draws identify a unique match across floors.
 - [ ] Extend [history recording](docs/history-recording.md) to explain more reward differences. Keep older histories readable and mark missing evidence as unknown.
 
 ## Awaiting external verification

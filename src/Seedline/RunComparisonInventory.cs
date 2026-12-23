@@ -4,8 +4,11 @@ using System.Text.Json;
 namespace Seedline;
 
 // One immutable history snapshot. Its indexes can be reused with different partners and floors.
-internal sealed class RunComparisonInventory(JsonObject history, string? fileName = null)
+internal sealed class RunComparisonInventory(HistoryView view, string? fileName = null)
 {
+    internal RunComparisonInventory(JsonObject history, string? fileName = null) : this(new HistoryView(history), fileName) { }
+
+    private readonly HistoryView run = view;
     internal sealed record Slot(int? A, int? B);
     internal sealed record CardSlot(int[] A, int[] B);
     private sealed record Item(int Index, string? Id, string Source, string? Entry, int Floor, int Position);
@@ -57,13 +60,21 @@ internal sealed class RunComparisonInventory(JsonObject history, string? fileNam
     private Side FinalSide()
     {
         if (final != null) return final;
-        return final = ReadSide(FinalCopies(history, "relics"), FinalCopies(history, "deck"), int.MaxValue);
+        return final = ReadSide(FinalCopies(run.History, "relics"), FinalCopies(run.History, "deck"), int.MaxValue);
     }
 
-    private JsonObject History => history;
+    // Preserve the former projection's property order only when all run identifiers tie.
+    private string OrderKey()
+    {
+        if (run.Records == null || run.History.ContainsKey("seedline_comparison")) return run.History.ToJsonString();
+        var fields = new OrderedDictionary<string, JsonNode?>(run.History);
+        var modifiers = fields.IndexOf("modifiers");
+        fields.Insert(modifiers < 0 ? fields.Count : modifiers, "seedline_comparison", run.Records);
+        return JsonSerializer.Serialize(fields);
+    }
 
     internal CheckpointInventory? Entry(int floor) =>
-        (entries ??= CheckpointInventories.Entries(history["seedline_comparison"] as JsonObject)).GetValueOrDefault(floor);
+        (entries ??= CheckpointInventories.Entries(run.Records)).GetValueOrDefault(floor);
 
     internal View Final(RunComparisonInventory? other)
     {
@@ -71,10 +82,10 @@ internal sealed class RunComparisonInventory(JsonObject history, string? fileNam
         if (other == null) return InSavedOrder(left, null);
         var right = other.FinalSide();
         // Resolve ambiguous matches in a stable run order, even when the selectors swap.
-        int order = Nullable.Compare((long?)history["start_time"], (long?)other.History["start_time"]);
+        int order = Nullable.Compare((long?)run.History["start_time"], (long?)other.run.History["start_time"]);
         if (order == 0) order = string.CompareOrdinal(name, other.name);
-        if (order == 0) order = string.CompareOrdinal((string?)history["seedline_comparison"]?["run_id"], (string?)other.History["seedline_comparison"]?["run_id"]);
-        if (order == 0 && !ReferenceEquals(history, other.History)) order = string.CompareOrdinal(history.ToJsonString(), other.History.ToJsonString());
+        if (order == 0) order = string.CompareOrdinal((string?)run.Records?["run_id"], (string?)other.run.Records?["run_id"]);
+        if (order == 0 && run != other.run) order = string.CompareOrdinal(OrderKey(), other.OrderKey());
         bool reverse = order > 0;
         var (firstRun, secondRun, first, second) = reverse ? (other, this, right, left) : (this, other, left, right);
         var relics = AlignRelics(firstRun.Items(first.Relics, "relic", "A"), secondRun.Items(second.Relics, "relic", "B"));
@@ -114,7 +125,7 @@ internal sealed class RunComparisonInventory(JsonObject history, string? fileNam
         if ((string?)point["rooms"]?[0]?["model_id"] == "EVENT.RELIC_TRADER")
         {
             var act = point.Parent!.AsArray();
-            var offers = RunComparisonOffer.AtPoint(history["seedline_comparison"] as JsonObject,
+            var offers = RunComparisonOffer.AtPoint(run.Records,
                 act.Parent!.AsArray().IndexOf(act), act.IndexOf(point));
             foreach (var offer in offers.Where(o => (string?)o["kind"] == "trade"))
                 foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
@@ -133,7 +144,7 @@ internal sealed class RunComparisonInventory(JsonObject history, string? fileNam
         var returns = new Dictionary<(string Address, int Floor), int?>();
         var upgrades = new List<(string Id, int Floor)>();
         int floor = 0;
-        foreach (var point in history["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()))
+        foreach (var point in run.History["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()))
         {
             if (++floor >= beforeFloor) break;
             var stats = point?["player_stats"]?[0];
@@ -386,9 +397,9 @@ internal sealed class RunComparisonInventory(JsonObject history, string? fileNam
     private Dictionary<(string Type, string Key), List<Acquisition>> IndexAcquisitions()
     {
         var index = new Dictionary<(string, string), List<Acquisition>>();
-        if (history["seedline_comparison"]?["offers"] is not JsonArray offers) return index;
+        if (run.Records?["offers"] is not JsonArray offers) return index;
         var starts = new List<int> { 0 };
-        foreach (var act in history["map_point_history"]!.AsArray()) starts.Add(starts[^1] + act!.AsArray().Count);
+        foreach (var act in run.History["map_point_history"]!.AsArray()) starts.Add(starts[^1] + act!.AsArray().Count);
         foreach (var offer in offers.OfType<JsonObject>())
         {
             if (RunComparisonOffer.IsReturnedCard(offer) || offer["items"] is not JsonArray { Count: > 0 } entries) continue;

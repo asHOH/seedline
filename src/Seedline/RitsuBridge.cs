@@ -18,8 +18,8 @@ internal static class RitsuBridge
     private static readonly Lazy<Type?> frameworkType = new(() =>
     {
         var framework = AccessTools.TypeByName("STS2RitsuLib.RitsuLibFramework");
-        if (framework != null && framework.Assembly.GetName().Version is not { Major: 0, Minor: 6, Build: 14 or 15 or 16 or 23, Revision: 0 })
-            Log.Warn($"Seedline: untested RitsuLib version {framework.Assembly.GetName().Version}; continuing with checkpoint validation enabled.");
+        if (framework != null && framework.Assembly.GetName().Version is not { Major: 0, Minor: 6, Build: 23 or 24, Revision: 0 })
+            Log.Warn($"Seedline: unverified RitsuLib version {framework.Assembly.GetName().Version}. Checkpoint validation remains enabled.");
         return framework;
     });
 

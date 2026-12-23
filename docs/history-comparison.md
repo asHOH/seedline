@@ -54,12 +54,12 @@ With two runs selected, choose the cards, flask or chest below the route. The ch
 | ✓ Match | The decisions and their recorded results agree. An automatic gain can match on the result alone. |
 | × Choice | The players chose differently from equivalent options. |
 | ≈ Partial | Part of the decision agrees, such as Smith on different cards. |
-| Overlapping squares · Offer | The options, prices or rewards differed. Different picks here needn’t mean the players disagreed on equal terms. |
+| Purple squares · Offer | The options, prices or rewards differed. Inside the squares, ✓ means the choices matched, ≈ means they partly matched and × means they differed. Empty squares show no choice comparison. |
 | Fork · Result | The outcome differed. Hover to see whether the actions matched. |
 | + Extra | Only the run in that color had this opportunity. |
 | ? Unknown | The record is incomplete or the match is ambiguous. |
 
-The funnel turns on **Differences only** across all three tabs. It hides matching rows and returns each list to the top. A match stays with a related difference in a shop or linked potion group. The split gold and blue underline shows filtering is on. Each tab remembers its scroll position. Swapping runs keeps the tab and filter. Inventory disables the funnel without clearing it.
+The funnel turns on **Differences only** across all three tabs. It hides matching rows and returns each list to the top. Different offers stay visible even when the choices match. A match stays with a related difference in a shop or linked potion group. The split gold and blue underline shows filtering is on. Each tab remembers its scroll position. Swapping runs keeps the tab and filter. Inventory disables the funnel without clearing it.
 
 - Hover a row to locate its rooms. Hover a floor or room icon to inspect that visit. A shared icon previews both. Hover a route node to highlight visible matches and other tabs with matching rows under the current filter.
 - Hover an item to preview it. Click a card or relic for details and use the arrows to browse that row. Hovering can reveal a relic’s description even if your profile hasn’t discovered it. Click a potion for its rarity and tips.
@@ -69,7 +69,9 @@ A notice below the list flags incomplete histories. Past the earlier end, only o
 
 ### Cards
 
-Read one offer per row. Shared options appear once. Changed options stack with gold above blue. Green names indicate upgrades. Each version has its own preview. **Unopened** marks a card reward left behind without a recorded action. It counts as **Skip** for comparison, but only an explicit skip highlights Skip. An unfinished choice selects neither.
+Read one offer per row. Shared options appear once. Changed options stack with gold above blue. Green names indicate upgrades. Each version has its own preview. Picking the same card can show a ✓ inside the squares even if only one run offered it upgraded or enchanted.
+
+**Unopened** marks a card reward left behind without a recorded action. It counts as **Skip** for comparison, but only an explicit skip highlights Skip. An unfinished choice selects neither.
 
 **Sacrifice** and **Reroll** can match a skip by someone who had neither Pael’s Wing nor Driftwood. Follow a curved arrow to the replacement offer. Each offer has its own verdict. When rerolls lead to different rows, follow each run’s colored arrows. White links a shared reroll to a shared replacement.
 
@@ -111,18 +113,24 @@ Inspect a room for changes in order, including effects the decision tabs can’t
 
 Hover the room name or icon for its position within the act. Normal fights and elites count separately, including those behind **?** nodes. Bosses and fights inside events don’t count. A **?** can have both a room-type roll and an ordinary event number. Hover an Endless Conveyor dish to see its draw number. Rejected dishes can leave gaps.
 
-Hover rewards to follow the same sequence across different routes. Numbers start at 1 and can differ from the order you saw the items. A missing number means the position is unknown or the item has no roll.
+Hover rewards to follow the same sequence across different routes. Sequence numbers appear in white and start at 1. They can differ from the order you saw the items. A missing number means the position is unknown or the item has no roll.
 
 - A chest’s gold and relic share a chest number. The relic also has its own position within its rarity. Shop potions and the shop-exclusive relic show the shop number.
 - A combat potion has a drop check and a separate draw number. A crossed flask marks a missed check. Guaranteed drops have no check number.
 - Hover a used, discarded or traded potion for its effect number. Each card-generating potion type and Snecko Oil count separately. Picking one up doesn’t advance its count, but skipping one or being blocked by Sozu does. Cauldron can prevent an advance. A complete tip shows all three generated cards, with the recorded pick in green.
 - Hover gold for the base amount and reward number. Bonuses can change the floor total. If you collected a reward but gained no gold, hover the starting total.
 
+For relics, potions, card groups and separately drawn cards, the stairs icon shows where each run saw the same reward at the same position in its sequence. Skipped rewards count. An extra card can match even when the rest of the offer differs. Shop stock has no floor comparison.
+
+**7 / 5** means floor 7 on the left and floor 5 on the right. **(Options differ)** means the same cards appeared with different upgrades or enchantments. A colored **-** means there’s no visible match. If the other run’s recording is incomplete and no match is known, the floor row stays hidden.
+
+On the live map, gold is your run and blue is your partner’s. Matches include earlier acts and visible rooms in the current act. A dash can turn into a floor number as you progress or reveal more of the route.
+
 ### Card reward tips
 
 Hover a card group for its source, names and group number. **No Rares** can include three Commons. **Common only** identifies a fixed-rarity group. Rerolling can advance the group or switch to **One Rare**. **(all characters)** marks a separate pool.
 
-Hover separately drawn cards for their own positions, including Lasting Candy’s Power and extra Rares. Dingy Rug replacements keep the original positions. Transformations and direct additions share a count within each pool. In room tips, green names mean cards that entered your deck. See [how numbers are assigned](comparison-rules.md#room-and-reward-numbers).
+Hover separately drawn cards for their own positions, including Lasting Candy’s Power and extra Rares. Dingy Rug replacements keep the original positions. Transformations and direct additions share a count within each pool. In card reward tips, green names mean cards that entered your deck. See [how numbers are assigned](comparison-rules.md#room-and-reward-numbers).
 
 ## Play again
 
@@ -130,7 +138,7 @@ Start a fresh Custom Run with the original seed, character, acts, mode, Ascensio
 
 Choose the current profile, another profile or an empty slot. Confirming switches to that profile and leaves it active for **Continue**. It receives the save, history and some statistics. Replays leave win streaks and Ascension progress unchanged.
 
-- **Remember** saves the destination for the profile you replay from. Use the profile icon to change it. To choose each time, uncheck **Remember** and start a replay. **Settings → General → Seedline → Reset prompts** clears it without starting a run and restores hidden notices.
+- **Remember** saves the destination for the profile you replay from. Use the profile icon to change it. To choose each time, uncheck **Remember** and start a replay. If your saved destination is [hidden until restart](compatibility.md#integrated-mods), leaving **Remember** unchecked keeps your default. **Settings → General → Seedline → Reset prompts** clears it without starting a run and restores hidden notices.
 - A single-player save blocks only its own profile. Choose another destination once or cancel without changing your default. If either profile was deleted or replaced, Seedline asks again. During a run you can inspect history but can’t start a replay.
 
 ## Live map comparison

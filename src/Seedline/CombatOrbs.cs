@@ -30,7 +30,7 @@ internal static class CombatOrbs
 
     private static OrbModel Choose(Rng rng)
     {
-        if (RunScope.IsBypassed || CharacterCompatibility.IsModdedRun) return OrbModel.GetRandomOrb(rng);
+        if (CharacterCompatibility.UseVanillaPlayerActions) return OrbModel.GetRandomOrb(rng);
         var scope = CombatStateScope.Require(CombatManager.Instance.DebugOnlyGetState()!);
         var address = scope.For("orb type");
         var before = scope.Random.Position(address);

@@ -2,11 +2,54 @@ using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.HoverTips;
 using static Seedline.NoticeText;
+using MatchKind = Seedline.RewardCorrespondence.MatchKind;
 
 namespace Seedline;
 
 internal sealed partial class RunComparisonScreen
 {
+    internal sealed record RewardFloorLinks(RunComparisonPair Pair, RoomRun Left, RoomRun Right,
+        Func<int, int, int, bool>? Visible = null);
+
+    private readonly record struct RewardFloors(RewardFloorLinks? Links, int Side, int Floor)
+    {
+        internal string Group(JsonObject offer)
+        {
+            if (Links == null) return "";
+            var rewards = Links.Pair.Rewards;
+            var match = rewards.CardOffer(offer);
+            return Row(match?.Other, match?.Kind, rewards.UniqueCardOffer(offer));
+        }
+
+        internal string Draw(JsonNode item)
+        {
+            if (Links == null) return "";
+            var rewards = Links.Pair.Rewards;
+            var match = rewards.Item(item.AsObject());
+            return Row(match?.Other.Offer, match?.Kind, rewards.UniqueDraw(item.AsObject()));
+        }
+
+        private string Row(RewardCorrespondence.Offer? other, MatchKind? kind, bool unique)
+        {
+            if (!unique || Links == null) return "";
+            var partner = Side == 0 ? Links.Right : Links.Left;
+            var match = "-";
+            var note = "";
+            if (other != null && kind != MatchKind.Different && Links.Visible?.Invoke(1 - Side, other.Act, other.Point) != false)
+            {
+                match = partner.Floor(other.Act, other.Point).ToString();
+                if (kind == MatchKind.CardVariant) note = " " + TipText(Comparison("(Options differ)"), Muted);
+            }
+            else if ((bool?)partner.Records?["complete"] != true || partner.Records["offers"] is not JsonArray)
+                return "";
+            var here = Floor.ToString();
+            var (first, second) = Side == 0 ? (here, match) : (match, here);
+            const string icon = "[img width=24]res://images/atlases/ui_atlas.sprites/top_bar/top_bar_floor.tres[/img]";
+            var slash = $"[font_size={TipSeparatorSize}]{TipText(TipNameSeparator, Muted)}[/font_size]";
+            return $"\n{icon} {TipText(first, Gold)}{slash}{TipText(second, Blue)}{note}";
+        }
+    }
+
     private static IEnumerable<JsonArray> PotionChecks(JsonObject? records, int act, int point, int room)
     {
         if (records?["potion_drops"] is not JsonArray checks) yield break;
@@ -48,11 +91,11 @@ internal sealed partial class RunComparisonScreen
         {
             var text = detail;
             if (step is { Action: "use", Cards: { Count: 3 } cards })
-                text += "\n" + string.Join(TipNameSeparator, cards.Select(card =>
+                text += "\n" + string.Join(TipText(TipNameSeparator, Muted), cards.Select(card =>
                 {
                     using var scope = HistoryCards.Enter(null, card);
                     var name = ModelName((string)card!["id"]!);
-                    return (bool?)card["chosen"] == true ? $"[color=#{Gain.ToHtml(false)}]{name}[/color]" : name;
+                    return TipText(name, (bool?)card["chosen"] == true ? Gain : Colors.White);
                 }));
             return new HoverTip(TipTitle([title]), text);
         });
@@ -102,7 +145,7 @@ internal sealed partial class RunComparisonScreen
     private static string ChestNumber(JsonNode parts) => Comparison("Chest {0}", Number((long)parts[1]!));
 
     private static void BindItemTip(Control owner, JsonNode item, string title, bool taken, string? offerAddress = null,
-        string? potionDetail = null, long? shopVisit = null)
+        string? potionDetail = null, long? shopVisit = null, RewardFloors floors = default)
     {
         var offer = RewardAddress.Parse(offerAddress, draw: false);
         var chest = offer is { Purpose: "chest" } source ? ChestNumber(source.Parts) : null;
@@ -113,7 +156,7 @@ internal sealed partial class RunComparisonScreen
         var detail = chest == null ? draw : draw == null ? chest : chest + " · " + draw;
         if (potionDetail != null) detail = detail == null ? potionDetail : potionDetail + "\n" + detail;
         if (detail == null) return;
-        WithRoomTip(owner, () => new HoverTip(TipTitle([title]), detail), taken);
+        WithRoomTip(owner, () => new HoverTip(TipTitle([title]), detail + (draw == null ? "" : floors.Draw(item))), taken);
     }
 
     private static string? ItemDraw(RewardAddress? identity, bool potion, long? shopVisit)

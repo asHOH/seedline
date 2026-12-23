@@ -60,7 +60,7 @@ public static partial class Checks
         var versionWarnings = 0;
         void ObserveVersionWarning(LogLevel level, string message, int skipFrames)
         {
-            if (message.StartsWith("Seedline: untested RitsuLib version", StringComparison.Ordinal))
+            if (level == LogLevel.Warn && message.StartsWith("Seedline: unverified RitsuLib version", StringComparison.Ordinal))
                 versionWarnings++;
         }
         Log.LogCallback += ObserveVersionWarning;
@@ -150,17 +150,19 @@ public static partial class Checks
 
         // Demonstrate the default hook's reread independently of the strict Seedline loader.
         var selected = RunCheckpoints.Decode(olderJson, saves.SchemaVersion);
-        CallRitsu("RunData.Patches.RunSavedDataLoadRunSavePatch", "Postfix", saves, new ReadSaveResult<SerializableRun>(selected));
+        var selection = new ReadSaveResult<SerializableRun>(selected);
+        CallRitsu("RunData.Patches.RunSavedDataLoadRunSavePatch", "Postfix", saves, selection);
         Assert(JsonNode.DeepEquals(RitsuDocument(selected), JsonNode.Parse(newerJson)!["_ritsulib"]),
             "negative control: default RitsuLib hook replaces backup payload with primary payload");
+        var load = AccessTools.Method(typeof(RunSaveManager), nameof(RunSaveManager.LoadRunSave));
+        var postfix = Harmony.GetPatchInfo(load)!.Postfixes.Single(p => p.owner == ModEntry.Id).PatchMethod;
+        postfix.Invoke(null, [selection]);
+        Assert(JsonNode.DeepEquals(olderPayload, RitsuDocument(selected)), "Seedline load postfix restores the selected backup payload");
+
+        CallRitsu("RunData.Patches.RunSavedDataLoadRunSavePatch", "Postfix", saves, selection);
         await saves.SaveRun(selected, false);
         Assert(JsonNode.DeepEquals(JsonNode.Parse(store.ReadFile(path)!)!["_ritsulib"], olderPayload),
             "writes use the frozen payload even if RitsuLib's attached document changes");
-
-        selected = RunCheckpoints.Decode(olderJson, saves.SchemaVersion);
-        CallRitsu("RunData.Patches.RunSavedDataLoadRunSavePatch", "Postfix", saves, new ReadSaveResult<SerializableRun>(selected));
-        RitsuBridge.Attach(selected, RunCheckpoints.Require(selected).Ritsu);
-        Assert(JsonNode.DeepEquals(olderPayload, RitsuDocument(selected)), "bridge restores selected payload after RitsuLib's primary reread");
 
         foreach (var primary in new string?[] { newerJson, null, "", "{torn" })
         {
@@ -257,8 +259,8 @@ public static partial class Checks
         manager.CleanUp();
         Assert(observedWrites > 0, "real store hooks observe complete bytes without a RitsuLib injection context");
         Log.LogCallback -= ObserveVersionWarning;
-        Assert(versionWarnings == (expectedVersion is "0.6.14" or "0.6.15" or "0.6.16" or "0.6.23" ? 0 : 1),
-            "tested RitsuLib versions stay quiet; untested versions warn only once across checkpoint operations");
+        Assert(versionWarnings == (expectedVersion is "0.6.23" or "0.6.24" ? 0 : 1),
+            "only unverified RitsuLib versions warn, once across checkpoint operations");
         monitor.UnpatchAll(monitor.Id);
     }
 

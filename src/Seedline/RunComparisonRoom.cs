@@ -134,16 +134,18 @@ internal sealed partial class RunComparisonScreen
         return panel;
     }
 
-    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null) =>
-        RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle);
+    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null,
+        RewardFloorLinks? rewardFloors = null) =>
+        RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle, rewardFloors: rewardFloors);
 
     internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight,
-        string? sideTitle = null, Control? pinButton = null, bool persistent = false)
+        string? sideTitle = null, Control? pinButton = null, bool persistent = false, RewardFloorLinks? rewardFloors = null)
     {
         using var cards = HistoryCards.Enter(run.History);
         var point = run.MapPointHistory[act][index];
         var stats = point.GetEntry(run.PlayerId);
         var floor = run.Floor(act, index);
+        var floors = new RewardFloors(rewardFloors, side, floor);
         var records = run.Records;
         var offers = RunComparisonOffer.AtPoint(records, act, index);
         var shop = offers.Any(RunComparisonOffer.IsStock);
@@ -265,7 +267,7 @@ internal sealed partial class RunComparisonScreen
         var steps = RoomSequenceStep.AtFloor(records, floor);
         var paymentEntry = point.FirstRoomOfType(RoomType.Event)?.ModelId?.Entry == "RANWID_THE_ELDER"
             ? CheckpointInventories.Entries(records).GetValueOrDefault(floor) : null;
-        EventChoices(body, point, stats, eventOffers, player, menus, steps, paymentEntry);
+        EventChoices(body, point, stats, eventOffers, player, menus, steps, paymentEntry, floors);
         foreach (var rest in stats.RestSiteChoices)
         {
             // Show the native button face without attaching its live rest-site action.
@@ -288,7 +290,7 @@ internal sealed partial class RunComparisonScreen
             body.AddChild(Text(Comparison(RunComparisonOffer.HopperEscape), 18, Muted));
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
-        RoomRewards(rewards, offers, stats, player, potionChecks, steps);
+        RoomRewards(rewards, offers, stats, player, potionChecks, steps, floors);
         for (var i = 0; i < offers.Length;)
         {
             var start = i;
@@ -301,12 +303,12 @@ internal sealed partial class RunComparisonScreen
                 // Share layout only. Each card keeps its own recorded outcome and hover tip.
                 var grid = new GridContainer { Columns = CardColumns(i - start) };
                 body.AddChild(grid);
-                for (var slot = start; slot < i; slot++) DrawOffer(grid, offers[slot], player);
+                for (var slot = start; slot < i; slot++) DrawOffer(grid, offers[slot], player, floors);
             }
-            else DrawOffer(body, offer, player);
+            else DrawOffer(body, offer, player, floors);
         }
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
-        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor), steps, paymentEntry);
+        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor), steps, paymentEntry, floors);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X, RoomContentWidth) + 16),
             Math.Min(body.GetCombinedMinimumSize().Y + headerGap, maxHeight - (fixedHeader != null ? firstHeader.GetCombinedMinimumSize().Y : 0)));
@@ -688,7 +690,7 @@ internal sealed partial class RunComparisonScreen
         offer["items"]!.AsArray().All(i => (string?)i?["type"] is "relic" or "potion");
 
     private static void RoomRewards(GridContainer row, JsonObject[] offers, PlayerMapPointHistoryEntry stats, Player player,
-        List<JsonArray> potionChecks, RoomSequenceStep[] steps)
+        List<JsonArray> potionChecks, RoomSequenceStep[] steps, RewardFloors floors)
     {
         foreach (var type in new[] { "relic", "potion" })
         {
@@ -712,7 +714,7 @@ internal sealed partial class RunComparisonScreen
                     var detail = drop == null ? null : PotionCheckDetail(drop);
                     if (type == "potion" && EffectDetail(RoomSequenceStep.UnclaimedPotion(steps, offers, offer)) is { } effect)
                         detail = detail == null ? effect : detail + "\n" + effect;
-                    row.AddChild(OfferItem(offer, i, player, out _, potionDetail: detail));
+                    row.AddChild(OfferItem(offer, i, player, out _, potionDetail: detail, floors: floors));
                 }
             }
             foreach (var choice in type == "relic" ? stats.RelicChoices : stats.PotionChoices)
@@ -729,7 +731,7 @@ internal sealed partial class RunComparisonScreen
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, JsonNode[] combatGrants, bool finalBoss, HistoryCards.Floor cards, RoomSequenceStep[] steps, CheckpointInventory? paymentEntry)
+    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, JsonNode[] combatGrants, bool finalBoss, HistoryCards.Floor cards, RoomSequenceStep[] steps, CheckpointInventory? paymentEntry, RewardFloors floors)
     {
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
@@ -782,7 +784,7 @@ internal sealed partial class RunComparisonScreen
         {
             var potion = SaveUtil.PotionOrDeprecated(ModelId.Deserialize((string)item["value"]!["id"]!));
             var icon = Icon(potion.Image, potion.Title.GetFormattedText(), potionChanges == null ? RewardIconSize : PotionChangeSize);
-            BindItemTip(icon, item, icon.AccessibilityName, taken: true);
+            BindItemTip(icon, item, icon.AccessibilityName, taken: true, floors: floors);
             AddAction(Text("+", 20, Gain), icon, potionChanges);
         }
         var discards = RoomSequenceStep.PotionActions(steps, stats.PotionDiscarded.Select(id => id.Entry), "discard-or-trade");
@@ -857,7 +859,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static void EventChoices(VBoxContainer body, MapPointHistoryEntry point, PlayerMapPointHistoryEntry stats, JsonObject[] offers,
-        Player player, List<JsonObject> menus, RoomSequenceStep[] steps, CheckpointInventory? paymentEntry)
+        Player player, List<JsonObject> menus, RoomSequenceStep[] steps, CheckpointInventory? paymentEntry, RewardFloors floors)
     {
         var eventKey = point.FirstRoomOfType(RoomType.Event)?.ModelId?.Entry;
         var pages = eventKey switch
@@ -920,14 +922,14 @@ internal sealed partial class RunComparisonScreen
         groups.Visible = groups.GetChildCount() > 0;
         foreach (var offer in offers)
         {
-            if (IsRelicTrade(offer)) DrawRelicTrade(body, offer);
-            else DrawOffer(body, offer, player);
+            if (IsRelicTrade(offer)) DrawRelicTrade(body, offer, floors);
+            else DrawOffer(body, offer, player, floors);
         }
     }
 
     private static bool IsRelicTrade(JsonObject offer) => (string?)offer["kind"] == "trade" && (string?)offer["source"] == "EVENT.RELIC_TRADER";
 
-    private static void DrawRelicTrade(VBoxContainer body, JsonObject offer)
+    private static void DrawRelicTrade(VBoxContainer body, JsonObject offer, RewardFloors floors)
     {
         static TextureRect TradeIcon(JsonNode saved)
         {
@@ -953,7 +955,7 @@ internal sealed partial class RunComparisonScreen
                 payment.SetMeta(RoomDetailsBox.InventoryRelic, (string)item["original"]!["id"]!);
                 replacement.SetMeta(RoomDetailsBox.InventoryRelic, (string)item["value"]!["id"]!);
             }
-            BindItemTip(replacement, item, reward.AccessibilityName, outcome.Taken);
+            BindItemTip(replacement, item, reward.AccessibilityName, outcome.Taken, floors: floors);
             row.AddChild(replacement);
             body.AddChild(row);
         }
@@ -1095,7 +1097,7 @@ internal sealed partial class RunComparisonScreen
     private sealed record ShopTips(JsonObject? Initial, long? Visit, List<TipName> Potions);
 
     private static Control OfferItem(JsonObject offer, int index, Player player, out OfferCard? card,
-        ShopTips? shop = null, string? potionDetail = null)
+        ShopTips? shop = null, string? potionDetail = null, RewardFloors floors = default)
     {
         card = null;
         var item = offer["items"]![index]!;
@@ -1151,7 +1153,7 @@ internal sealed partial class RunComparisonScreen
         var visit = shop?.Initial == offer ? shop.Visit : null;
         if (type == "potion" && visit != null) shop!.Potions.Add(new(title, outcome.Taken));
         else if (reward || type is "relic" or "potion")
-            BindItemTip(marked, item, title, outcome.Taken, shop == null ? (string?)offer["address"] : null, potionDetail, visit);
+            BindItemTip(marked, item, title, outcome.Taken, shop == null ? (string?)offer["address"] : null, potionDetail, visit, floors);
         if (card is { } restock && RunComparisonOffer.IsRestock(offer))
             WithRoomTip(marked, () => RestockTip(restock), restock.Name.Acquired);
         if (shop == null || item["initial_price"] == null) return marked;
@@ -1179,7 +1181,7 @@ internal sealed partial class RunComparisonScreen
         return (kind, source, (int)offer["at"]![2]!);
     }
 
-    private static void DrawOffer(Container body, JsonObject offer, Player player)
+    private static void DrawOffer(Container body, JsonObject offer, Player player, RewardFloors floors)
     {
         var items = offer["items"]!.AsArray();
         if (items.Count == 0 || IsCollectedGold(offer)) return;
@@ -1196,8 +1198,8 @@ internal sealed partial class RunComparisonScreen
             grid.SetMeta("offer_items", true);
             var cards = new OfferCard?[group.Length];
             for (var slot = 0; slot < group.Length; slot++)
-                grid.AddChild(OfferItem(offer, group[slot], player, out cards[slot]));
-            BindRewardTips(grid, offer, cards);
+                grid.AddChild(OfferItem(offer, group[slot], player, out cards[slot], floors: floors));
+            BindRewardTips(grid, offer, cards, floors);
             if ((string?)offer["state"] == "rerolled") StrikeRerolledRows(grid);
             body.AddChild(grid);
         }

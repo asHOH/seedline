@@ -41,7 +41,7 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
         get
         {
             var saves = SaveManager.Instance;
-            var slots = ProfileSlots.Current;
+            var slots = ProfileSlots.ForHistory;
             if (current is { } cached && cached.Saves == saves && cached.Slots == slots)
                 return cached.Library;
             var library = Open(saves, slots);
@@ -95,7 +95,7 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
         var store = AccessTools.Field(typeof(SaveManager), "_saveStore")?.GetValue(saves);
         if (store?.GetType() == typeof(CloudSaveStore)) store = ((CloudSaveStore)store).LocalStore;
         if (store is not GodotFileIo local || local.GetType() != typeof(GodotFileIo)) return null;
-        var slots = ProfileSlots.Current;
+        var slots = ProfileSlots.ForHistory;
         var directories = slots.Numbers.ToDictionary(
             id => id == slots.Active ? 0 : id,
             id => ProjectSettings.GlobalizePath(local.GetFullPath(RunHistorySaveManager.GetHistoryPath(id))));

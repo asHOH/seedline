@@ -26,6 +26,7 @@ internal sealed partial class LiveMapComparison : Control
     private bool showAhead;
     private bool comparisonEnabled;
     private readonly Dictionary<Control, (int Current, int Partner)> visits = [];
+    private RunComparisonScreen.RewardFloorLinks? rewardFloors;
     private RunState run = null!;
     private NMapScreen map = null!;
     private SavedRun? partner;
@@ -305,12 +306,14 @@ internal sealed partial class LiveMapComparison : Control
     {
         var setup = CurrentSetup();
         var pinned = partners.Select(p => p.Run.HistoryId.File).ToHashSet();
+        var readHint = HistoryLibrary.PersonalHints();
         var tree = GetTree();
         foreach (var file in HistoryLibrary.Current.Files(HistorySource.Personal).Take(RecentHistoryLimit))
         {
             if (pinned.Contains(file)) continue;
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
             if (!IsInstanceValid(this) || !IsInsideTree()) return;
+            if (readHint?.Invoke(file) is { } hint && (!hint.Marked || hint.Seed != setup.Seed)) continue;
             LoadPartner(file, setup);
         }
     }
@@ -343,6 +346,7 @@ internal sealed partial class LiveMapComparison : Control
     {
         ClearTip();
         visits.Clear();
+        rewardFloors = null;
         if (GodotObject.IsInstanceValid(ink)) { ink!.Hide(); ink.QueueFree(); }
         ink = null;
         var act = run.CurrentActIndex;
@@ -355,10 +359,14 @@ internal sealed partial class LiveMapComparison : Control
             if (coord != run.CurrentMapCoord && coord.row >= 0 && coord.row < pointCount && nodes.TryGetValue(coord, out var node))
                 visits[node] = (coord.row, -1);
         }
-        if (partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id || act >= partner.History.MapPointHistory.Count) return;
-        var partnerPoints = partner.History.MapPointHistory[act];
         var records = RunCheckpoints.Require(run).Comparison.Records;
         var pair = new RunComparisonPair(new(records, n => LiveRooms(run, records, n)), partner.ComparisonSide());
+        // Current-act visibility follows the mapped visits, including detached partner nodes.
+        bool VisibleVisit(int side, int otherAct, int point) => otherAct < act || otherAct == act &&
+            visits.Values.Any(v => (side == 0 ? v.Current : v.Partner) == point);
+        rewardFloors = new(pair, RoomRun.FromLive(run, records), partner.Room, VisibleVisit);
+        if (partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id || act >= partner.History.MapPointHistory.Count) return;
+        var partnerPoints = partner.History.MapPointHistory[act];
         var golden = RunComparisonData.GoldenCompassAct(partner.Json) == act;
         var liveGolden = run.Map is GoldenPathActMap || run.Map is SavedActMap &&
             run.Players[0].Relics.Any(r => r.Id.Entry == "GOLDEN_COMPASS" && GameModels.Property<int>(r, "GoldenPathAct") == act);
@@ -385,7 +393,7 @@ internal sealed partial class LiveMapComparison : Control
         {
             var entry = partnerPoints[i];
             var type = entry.MapPointType;
-            var xy = RunComparisonData.Coordinate(partner.Json, act, i);
+            var xy = RunComparisonData.RecordedCoordinate(partner.Records, act, i);
             var row = xy?.Row ?? i;
             var liveRow = LiveActRows.OnLiveMap(row, boss.row, golden, liveGolden);
             if (!showAhead && liveRow >= currentRow) break;
@@ -509,8 +517,9 @@ internal sealed partial class LiveMapComparison : Control
         var height = GetViewportRect().Size.Y * RunComparisonScreen.RoomHeightFraction;
         if (index.Current >= 0)
             tip.AddPanel(RunComparisonScreen.RoomPanel(RoomRun.FromLive(run, RunCheckpoints.Require(run).Comparison.Records),
-                DisplayOwner(), 0, act, index.Current, height, sideTitle: Comparison("Current")));
-        if (index.Partner >= 0) tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index.Partner, height, sideTitle: Comparison("Partner")));
+                DisplayOwner(), 0, act, index.Current, height, sideTitle: Comparison("Current"), rewardFloors: rewardFloors));
+        if (index.Partner >= 0)
+            tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index.Partner, height, sideTitle: Comparison("Partner"), rewardFloors: rewardFloors));
         var box = tip;
         void Place()
         {

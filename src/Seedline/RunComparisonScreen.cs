@@ -35,14 +35,18 @@ internal sealed partial class RunComparisonScreen
     internal sealed class SavedRun(RunHistory history, HistoryFile? file = null)
     {
         private JsonObject? json;
+        private List<SerializableModifier>? settings;
+        private RunComparisonData.Setup? setup;
         internal RunHistory History => history;
+        internal List<SerializableModifier> Settings => settings ??= RunModifiers.Settings(history.Modifiers);
         internal HistoryId HistoryId { get; } = HistoryId.From(history.StartTime, file);
         internal bool Defeated => !history.Win && !history.WasAbandoned;
         internal JsonObject Json => json ??= DisplayHistory();
         internal JsonObject? Records { get; } = RunHistoryLabels.ComparisonRecords(history) is { } records &&
             RunComparisonData.KnownSchema(records) ? records : null;
+        internal HistoryView View => new(Json, Records);
         private RunComparisonInventory? inventory;
-        internal RunComparisonInventory Inventory => inventory ??= new(Json, HistoryId.File.Name);
+        internal RunComparisonInventory Inventory => inventory ??= new(View, HistoryId.File.Name);
         private Player? inventoryOwner;
         internal Player InventoryOwner => inventoryOwner ??= CreatePreviewOwner(history.Players[0].Character);
         private RoomRun? room;
@@ -103,22 +107,19 @@ internal sealed partial class RunComparisonScreen
         private JsonObject DisplayHistory()
         {
             // Routes and inventory read the migrated player's items and room history.
-            // Comparison records are already JSON. Don't encode and parse them again.
             static JsonNode Project<T>(T value) => JsonSerializer.SerializeToNode(value, JsonSerializationUtility.GetTypeInfo<T>())!;
-            var view = new JsonObject
+            return new JsonObject
             {
                 ["start_time"] = history.StartTime,
                 ["ascension"] = history.Ascension,
                 ["players"] = Project(history.Players),
-                ["map_point_history"] = Project(history.MapPointHistory)
+                ["map_point_history"] = Project(history.MapPointHistory),
+                ["modifiers"] = Setup.Modifiers
             };
-            if (Records != null)
-                view[RunHistoryLabels.ComparisonName] = Records.DeepClone();
-            return view;
         }
-        internal RunComparisonData.Setup Setup => new(RunHistoryLabels.IsSeedline(history), history.Players.Count,
+        internal RunComparisonData.Setup Setup => setup ??= new(RunHistoryLabels.IsSeedline(history), history.Players.Count,
             history.Players[0].Character.ToString(), history.Seed, SupportsMode(history.GameMode), history.Ascension, RunComparisonData.BuildFromRecords(Records),
-            JsonSerializer.SerializeToNode(RunModifiers.Settings(history.Modifiers), JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
+            JsonSerializer.SerializeToNode(Settings, JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
 
         internal CheckpointInventory? Entry(int? floor) => floor == null ? null : Inventory.Entry(floor.Value);
     }
@@ -154,7 +155,7 @@ internal sealed partial class RunComparisonScreen
     private readonly List<ItemNode> items = [];
     private sealed record SelectedRoom(int Act, int Slot, int? FloorA, int? FloorB);
     private SelectedRoom? selectedRoom;
-    private RunComparisonPair? pair;
+    private RewardFloorLinks? rewardFloors;
     private readonly RouteSelectionFrame selectionFrame = new() { Name = "RouteSelection", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
     private VBoxContainer body = null!;
     private readonly ScrollContainer scroll = new()
@@ -454,7 +455,7 @@ internal sealed partial class RunComparisonScreen
         work.Routes = work.Inventory = null;
         selectedRoom = null;
         ResetNavigation();
-        pair = null;
+        rewardFloors = null;
         selectionFrame.Clear();
         ClearPins();
         NHoverTipSet.Clear();
@@ -511,30 +512,25 @@ internal sealed partial class RunComparisonScreen
         if (b == null || a.History.GameMode == b.History.GameMode) shared.AddChild(Text(Comparison(a.History.GameMode.ToString()), 21, Muted));
         if (b != null && RunComparisonData.MismatchedRecordVersions(a.Records, b.Records) is { } versions) shared.AddChild(Text(Comparison("Seedline version mismatch ({0})", versions), 21, Gold));
         if (unverifiedBuild) shared.AddChild(Text(Comparison("Game build unverified"), 21, Gold));
-        var settings = RunModifiers.Settings(a.History.Modifiers);
+        var settings = a.Settings;
         if (settings.Count > 0) shared.AddChild(Text(string.Join(", ", settings.Select(m => m.Id is { } id ? SaveUtil.ModifierOrDeprecated(id).Title.GetFormattedText() : Comparison("Unknown modifier"))), 21, Muted));
         yield return null;
-        var leftJson = a.Json;
+        // Project each history in its own render slice before assembling the selection.
+        _ = a.Json;
         yield return null;
-        var rightJson = b?.Json;
+        _ = b?.Json;
         yield return null;
-        var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
-            .Select(act => RunComparisonData.RouteColumns(leftJson, rightJson, act)).ToArray();
-        var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
-        if (b != null) pair = new(a.ComparisonSide(), b.ComparisonSide());
-        if (b != null && routeColumns.FirstOrDefault() is { Length: > 0 })
-            ConfigureDecisions(a, b, pair!, routeColumns);
-        else ShowPage(null);
-        var rewardMatches = pair?.Rewards;
-        var matches = new[] { RunComparisonData.HoverMatches(a.Json, rewardMatches, a.Records),
-            b == null ? null : RunComparisonData.HoverMatches(b.Json, rewardMatches, b.Records) };
+        var selection = new HistorySelection(a, b, new DecisionComparison(DecisionName, PaymentTitle));
+        rewardFloors = selection.RewardFloors;
+        ConfigureDecisions(selection);
         yield return null;
+        var slots = selection.Columns.Select(c => c.Length).DefaultIfEmpty().Max();
         var peakHp = Math.Max(1, Math.Max(PeakHp(a.Room), b == null ? 0 : PeakHp(b.Room)));
-        for (var act = 0; act < routeColumns.Length; act++)
+        for (var act = 0; act < selection.Columns.Length; act++)
         {
             var title = act < a.History.Acts.Count ? SaveUtil.ActOrDeprecated(a.History.Acts[act]).Title.GetFormattedText() :
                 SaveUtil.ActOrDeprecated(b!.History.Acts[act]).Title.GetFormattedText();
-            Route(a, b, act, title, slots, routeColumns[act], matches, peakHp);
+            Route(selection, act, title, slots, peakHp);
             yield return null;
         }
     }
@@ -742,9 +738,11 @@ internal sealed partial class RunComparisonScreen
         IgnoreMouse(metrics);
     }
 
-    private void Route(SavedRun a, SavedRun? b, int act, string title, int slots, RunComparisonData.RouteColumn[] columns,
-        ILookup<(int Act, int Point), string>?[] matches, int peakHp)
+    private void Route(HistorySelection selection, int act, string title, int slots, int peakHp)
     {
+        var a = selection.Left;
+        var b = selection.Right;
+        var columns = selection.Columns[act];
         var singleRow = b == null || columns.All(c => c.Shared);
         var layout = LayoutHpChart(b == null ? a.Room : null, act, peakHp);
         var row = Row(12);
@@ -811,7 +809,7 @@ internal sealed partial class RunComparisonScreen
             }
             var visits = entries.Select(e => new Visit(e.Run, e.Side, act, e.Index)).ToArray();
             foreach (var visit in visits)
-                maps.Add(new(visit, Floor(visit.Run, visit.Point), node, matches[visit.Side]![(act, visit.Point)]));
+                maps.Add(new(visit, Floor(visit.Run, visit.Point), node, selection.HoverMatches(visit.Side, act, visit.Point)));
             var hover = new Control
             {
                 Name = entries.Length == 2 ? $"SharedMap_{act}_{slot}" : $"MapHover{side}_{act}_{index}",
@@ -956,7 +954,7 @@ internal sealed partial class RunComparisonScreen
                     if (line.GetParent() == null) edges.AddChild(line);
                     var run = side == 0 ? a : b!;
                     var floor = run.History.MapPointHistory.Take(act).Sum(p => p.Count) + (side == 0 ? columns[i].A : columns[i].B)!.Value + 1;
-                    AddBootsMarker(line, run.Json["seedline_comparison"], floor, side, new Vector2((start.X + end.X) / 2, i == previous + 1 ? (start.Y + end.Y) / 2 : start.Y), common && columns[previous].Shared && columns[i].Shared);
+                    AddBootsMarker(line, run.Records, floor, side, new Vector2((start.X + end.X) / 2, i == previous + 1 ? (start.Y + end.Y) / 2 : start.Y), common && columns[previous].Shared && columns[i].Shared);
                 }
             }
         }

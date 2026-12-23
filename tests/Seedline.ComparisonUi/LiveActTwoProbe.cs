@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
 using Seedline;
@@ -20,10 +21,10 @@ public static partial class Probe
             [], normal.Seed, normal.GameMode, false, normal.Ascension);
         await RunManager.Instance.SetActInternal(1);
         var map = NMapScreen.Instance!;
-        var coords = new RunComparisonScreen.SavedRun(normal).Json;
+        var records = new RunComparisonScreen.SavedRun(normal).Records;
         for (var i = 0; i < 12; i++)
         {
-            var (x, y) = RunComparisonData.Coordinate(coords, 1, i)!.Value;
+            var (x, y) = RunComparisonData.RecordedCoordinate(records, 1, i)!.Value;
             run.AddVisitedMapCoord(new(x, y));
             run.ActFloor = y + 1;
             var e = normal.MapPointHistory[1][i];
@@ -86,6 +87,25 @@ public static partial class Probe
         Check(NGame.Instance.HoverTipsContainer!.GetNodeOrNull<RoomDetailsBox>("LiveMapRoomDetails")?.GetChildCount() == 1,
             $"detached floor opens just its partner room at {icon.GetGlobalRect()}; hovered {PointerViewport.GuiGetHoveredControl()?.Name}");
         Move(new(30, 50));
+        // A partner who stopped in Act 1 can still have seen an Act 2 reward.
+        golden.MapPointHistory.RemoveRange(1, golden.MapPointHistory.Count - 1);
+        var earlier = new RunComparisonScreen.SavedRun(golden);
+        var cards = RunComparisonOffer.AtPoint(earlier.Records, 0, 1)
+            .Single(o => (string?)o["source"] == "CardReward.OnSelect").DeepClone();
+        cards["at"]![0] = 1;
+        RunCheckpoints.Require(run).Comparison.Records["offers"]!.AsArray().Add(cards);
+        var firstAct = (List<MapPointHistoryEntry>)run.MapPointHistory[0];
+        firstAct.Clear();
+        firstAct.AddRange(normal.MapPointHistory[0]);
+        LiveMapComparison.SelectReplay(run, earlier);
+        map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 1).AsSingle()));
+        await Delay(.8);
+        var fight = RunComparisonData.RecordedCoordinate(records, 1, 1)!.Value;
+        Move(Descendants(map).OfType<NMapPoint>().Single(n => n.Point.coord == new MapCoord(fight.Column, fight.Row))
+            .GetGlobalRect().GetCenter());
+        await Delay(.6);
+        await InspectLiveCards(0, "live-earlier-act", (19, 2));
+        Move(new(30, 50));
         await Select(normal);
         run.Map = new GoldenPathActMap(run);
         map.SetMap(run.Map, run.Rng.Seed, true);
@@ -108,7 +128,7 @@ public static partial class Probe
         MapPoint? prior = null;
         for (; prefix < 5; prefix++)
         {
-            var xy = RunComparisonData.Coordinate(coords, 1, prefix)!.Value;
+            var xy = RunComparisonData.RecordedCoordinate(records, 1, prefix)!.Value;
             var p = prefix == 0 ? run.Map.StartingMapPoint : run.Map.GetPoint(new(xy.Column, xy.Row));
             if (p == null || p.PointType != normal.MapPointHistory[1][prefix].MapPointType || prior != null && !prior.Children.Contains(p)) break;
             prior = p;
@@ -116,7 +136,7 @@ public static partial class Probe
         Split(prefix, 16);
         if (prefix > 1)
         {
-            var xy = RunComparisonData.Coordinate(coords, 1, 1)!.Value;
+            var xy = RunComparisonData.RecordedCoordinate(records, 1, 1)!.Value;
             run.Map.GetPoint(new(xy.Column, xy.Row))!.PointType = MapPointType.Shop;
             map.Close(false);
             map.Open(true);

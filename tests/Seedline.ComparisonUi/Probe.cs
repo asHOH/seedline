@@ -244,11 +244,12 @@ public static partial class Probe
     }
 
     // Counts successful native history loads, not metadata reads or failed attempts.
-    private static int HistoryReads()
+    private static int HistoryReads(string? file = null)
     {
         using var stream = File.Open(Path.Combine(root, "game.log"), FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite);
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().Split("Successfully loaded run history:", StringSplitOptions.None).Length - 1;
+        var marker = "Successfully loaded run history:" + (file == null ? "" : " " + file);
+        return reader.ReadToEnd().Split(marker, StringSplitOptions.None).Length - 1;
     }
 
     private static async Task Run()
@@ -1104,7 +1105,7 @@ public static partial class Probe
                 IEnumerable<NHoverTipSet> CardTips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
                     .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
                 static bool HasCardColor(Label label, bool acquired) =>
-                    label.GetThemeColor("font_color").ToHtml(false) == (acquired ? "99df9e" : "efc851");
+                    label.GetThemeColor("font_color").ToHtml(false) == (acquired ? "99df9e" : "ffffff");
                 Label[] CardHeading(Node panel, string[] names)
                 {
                     var title = panel.GetNode<Label>("%Title");
@@ -1144,7 +1145,8 @@ public static partial class Probe
                         return Descendants(panel).OfType<GridContainer>().First(g => g.HasMeta("offer_items") &&
                             Descendants(g).OfType<NCard>().Any());
                     }
-                    async Task<string> Inspect(GridContainer grid, int slot, string name, bool group = false, int? picked = null)
+                    async Task<string> Inspect(GridContainer grid, int slot, string name, bool group = false, int? picked = null,
+                        (int? Left, int? Right)? floors = null)
                     {
                         Move(grid.GetChild<Control>(slot).GetGlobalRect().GetCenter());
                         await Screenshot(name);
@@ -1153,14 +1155,16 @@ public static partial class Probe
                         var names = Descendants(grid).OfType<NCard>().Select(c => c.Model!.Title).ToArray();
                         var labels = CardHeading(panel, group ? names.Take(3).ToArray() : [names[slot]]);
                         Check(labels.Select((label, i) => HasCardColor(label, i == picked)).All(matches => matches),
-                            $"{name} shows acquired cards in green and all other names in gold");
+                            $"{name} shows acquired cards in green and all other names in white");
                         var bodyText = Descendants(tip).OfType<RichTextLabel>()
                             .Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0);
-                        if (group)
-                            Check(labels.All(l => l.GetLineCount() == 1) && bodyText.GetLineCount() == 3 &&
-                                bodyText.Text.Contains("[color=#aeb7c4]", StringComparison.OrdinalIgnoreCase) &&
+                        if (group || floors != null)
+                        {
+                            CheckRewardFloors(bodyText, floors);
+                            Check(labels.All(l => l.GetLineCount() == 1) && bodyText.GetLineCount() == (floors == null ? 2 : 3) &&
                                 !bodyText.GetGlobalRect().Intersects(grid.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()),
-                                $"{name} has a single-line title and three lines including a muted reminder outside the panels");
+                                $"{name} keeps the title and each body row on one line outside the panels");
+                        }
                         return bodyText.GetParsedText();
                     }
                     await Hover(VisitNode(0, 2, 0), "maul-pair");
@@ -1172,9 +1176,10 @@ public static partial class Probe
                         var name = side == 0 ? "gem" : "no-gem";
                         var grid = await OfferAt(side, 1, 2, name + "-room");
                         int? picked = side == 0 ? null : 2;
-                        var group = await Inspect(grid, 0, name + "-group", group: true, picked: picked);
+                        (int?, int?) floors = side == 0 ? (20, null) : (null, 20);
+                        var group = await Inspect(grid, 0, name + "-group", group: true, picked: picked, floors: floors);
                         var owner = CardTips().Single();
-                        var third = await Inspect(grid, 2, name + "-third", group: true, picked: picked);
+                        var third = await Inspect(grid, 2, name + "-third", group: true, picked: picked, floors: floors);
                         Check(group == third && CardTips().Single() == owner &&
                             group.Contains(Local(side == 0 ? "Group 2" : "Group 6", side == 0 ? "第2组" : "第6组", side == 0 ? "第2組" : "第6組")),
                             $"{name} keeps one group tip across the first three cards ({group})");
@@ -1183,30 +1188,30 @@ public static partial class Probe
                         Move(new((baseCard.End.X + candyCard.Position.X) / 2, baseCard.GetCenter().Y));
                         await Delay(.1);
                         Check(CardTips().Count() == 1, "no empty gap between the shared group and the Candy draw");
-                        var extra = await Inspect(grid, 3, name + "-candy");
+                        var extra = await Inspect(grid, 3, name + "-candy", floors: floors);
                         var pool = Local("(all characters)", "（全角色池）", "（全角色池）");
                         var groupText = NoticeText.Comparison("Source: {0}", Local("Card Reward", "卡牌奖励", "卡牌獎勵"));
-                        Check(group.Split('\n') is [var from, var sequence, var note] && from == groupText &&
-                            sequence.Contains(pool) == (side == 0) && note == NoticeText.Comparison("The same group can appear on different floors.") &&
-                            extra.Split('\n') is [var candySource, var power] && power.Contains(pool) == (side == 0) &&
+                        Check(group.Split('\n') is [var from, var sequence, _] && from == groupText &&
+                            sequence.Contains(pool) == (side == 0) &&
+                            extra.Split('\n') is [var candySource, var power, _] && power.Contains(pool) == (side == 0) &&
                             candySource == NoticeText.Comparison("Source: {0}", Local("Lasting Candy", "吃不完的糖", "吃不完的糖")),
-                            $"source, sequence, pool and group note stay on their own lines ({group}, {extra})");
+                            $"the group and Candy draw keep separate sources and sequences ({group}, {extra})");
                         Check(CardTips().Single() != owner &&
                             extra.Contains(Local(side == 0 ? "Card 1" : "Card 3", side == 0 ? "第1张" : "第3张", side == 0 ? "第1張" : "第3張")),
                             $"{name} distinguishes the extra Power and its pool ({extra})");
-                        var reopened = await Inspect(grid, 0, name + "-reopened", group: true, picked: picked);
+                        var reopened = await Inspect(grid, 0, name + "-reopened", group: true, picked: picked, floors: floors);
                         Check(reopened == group, $"{name} restores the group tip after leaving the extra Power");
                     }
                     var boss = await OfferAt(0, 0, 16, "boss-room");
-                    await Inspect(boss, 1, "boss-group", group: true, picked: 2);
-                    await Inspect(boss, 3, "boss-candy");
+                    await Inspect(boss, 1, "boss-group", group: true, picked: 2, floors: (17, 17));
+                    await Inspect(boss, 3, "boss-candy", floors: (17, 17));
                     var rare = await OfferAt(0, 1, 7, "one-rare-room");
-                    await Inspect(rare, 1, "one-rare-group", group: true, picked: 1);
+                    await Inspect(rare, 1, "one-rare-group", group: true, picked: 1, floors: (25, null));
                     var change = await OfferAt(0, 0, 2, "transform-room");
                     await Inspect(change, 0, "transform-tip", picked: 0);
                     var eventCards = await OfferAt(1, 1, 13, "philosophers-room");
-                    var first = await Inspect(eventCards, 0, "philosophers-first", picked: 0);
-                    var second = await Inspect(eventCards, 1, "philosophers-second");
+                    var first = await Inspect(eventCards, 0, "philosophers-first", picked: 0, floors: (null, 31));
+                    var second = await Inspect(eventCards, 1, "philosophers-second", floors: (null, 31));
                     Check(first != second, "individually drawn event cards keep their own positions");
                     await Hover(VisitNode(0, 2, 2), "third-shop");
                     var shelf = NGame.Instance!.HoverTipsContainer!.GetNode("RoomDetails/RoomPanel0").FindChild("ShopShelves", true, false);
@@ -1305,11 +1310,12 @@ public static partial class Probe
                     Move(rewardCard.GetGlobalRect().GetCenter());
                     await Screenshot($"card-reward-{i}");
                     var expected = NoticeText.Comparison("Source: {0}", Local("Card Reward", "卡牌奖励", "卡牌獎勵")) + "\n"
-                        + Local($"No Rares · Group {7 + i}", $"无稀有牌 第{7 + i}组", $"無稀有牌 第{7 + i}組")
-                        + "\n" + NoticeText.Comparison("The same group can appear on different floors.");
+                        + Local($"No Rares · Group {7 + i}", $"无稀有牌 第{7 + i}组", $"無稀有牌 第{7 + i}組");
+                    var detail = CardTips().Single().GetNode("textHoverTipContainer").GetChild(0).GetNode<RichTextLabel>("%Description");
                     Check(rewardCard.TooltipText == "" && CardTips().Count() == 1 &&
-                        Descendants(CardTips().Single()).OfType<RichTextLabel>().Any(l => l.GetParsedText() == expected),
+                        detail.GetParsedText().StartsWith(expected + "\n", StringComparison.Ordinal),
                         $"native card reward tip shows group {7 + i} on floor 19");
+                    CheckRewardFloors(detail, (19, i == 0 ? 19 : 23));
                     await CheckSharedTip(rewards[i].GetChildren().Cast<Control>().ToArray(), $"group {7 + i}");
                 }
                 Move(new(20, 20)); await Delay(.3);
@@ -1395,6 +1401,31 @@ public static partial class Probe
                     lastRestock = tip;
                 }
                 box.QueueFree();
+                async Task CheckGroup(Control node, int side, string name, int number, (int?, int?)? floors)
+                {
+                    await Hover(node, name + "-room");
+                    var room = NGame.Instance!.HoverTipsContainer!.GetNode($"RoomDetails/RoomPanel{side}");
+                    var group = Descendants(room).OfType<GridContainer>().Single(g => g.HasMeta("offer_items") &&
+                        Descendants(g).OfType<NCard>().Any());
+                    Move(group.GetChild<Control>(1).GetGlobalRect().GetCenter());
+                    await Screenshot(name);
+                    var panel = CardTips().Single().GetNode("textHoverTipContainer").GetChild(0);
+                    var body = panel.GetNode<RichTextLabel>("%Description");
+                    Check(body.Text.Split('\n')[1].Contains($"[color=#ffffff]{number}[/color]"), $"{name} keeps the group white");
+                    CheckRewardFloors(body, floors);
+                }
+                await CheckGroup(VisitNode(0, 0, 6), 0, "ordinary-left", 2, (7, 5));
+                await CheckGroup(VisitNode(1, 0, 4), 1, "ordinary-right", 2, (7, 5));
+                await CheckGroup(VisitNode(1, 1, 9), 1, "same-floor-reroll", 10, (27, 27));
+                await CheckGroup(VisitNode(1, 1, 13), 1, "earlier-reroll-1", 12, (29, 31));
+                await DismissRoom("swap runs");
+                Click(((Control)screen.FindChild("SwapRuns", true, false)).GetGlobalRect().GetCenter());
+                await WaitForComparison(screen);
+                await CheckGroup(VisitNode(0, 1, 13), 0, "earlier-reroll-0", 12, (31, 29));
+                await DismissRoom("single run");
+                picks.Single(p => p.Name == "RightRun").Choose(-1);
+                await WaitForComparison(screen);
+                await CheckGroup((Control)screen.FindChild("MapHover0_1_13", true, false), 0, "solo-group", 12, null);
                 await Finish(history, "reward-inspection"); return;
             }
             if (scenario == "natural-drift")
@@ -1699,8 +1730,10 @@ public static partial class Probe
                             .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
                         var detail = Descendants(tip).OfType<RichTextLabel>().Single(l => l.IsVisibleInTree() && l.GetParsedText().Length > 0);
                         var expected = slot == 3 ? "Source: Lasting Candy\nRare Power · Card 1" :
-                            "Source: Card Reward\nRare only · Group 1\nThe same group can appear on different floors.";
-                        Check(detail.GetParsedText() == expected &&
+                            "Source: Card Reward\nRare only · Group 1";
+                        CheckRewardFloors(detail, (17, slot == 3 ? 33 : null));
+                        var text = detail.GetParsedText();
+                        Check(text.StartsWith(expected + "\n", StringComparison.Ordinal) &&
                             !detail.GetGlobalRect().Intersects(candyOffer.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()),
                             $"slot {slot} has its own draw position outside both panels ({detail.GetParsedText()}, {detail.GetGlobalRect()}, {candyOffer.GetAncestorOfType<RoomDetailsBox>()!.GetGlobalRect()})");
                     }
@@ -1820,8 +1853,9 @@ public static partial class Probe
                 Check(mapNodes.OfType<ComparisonCardRow>().Where(c => c.Name.ToString().StartsWith("Card1_") && c.Name.ToString().EndsWith("_PYRE"))
                     .Any(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0),
                     "hovering Smith highlights Pyre in the deck");
-                var linked = new RewardCorrespondence(ordered[0]["seedline_comparison"]!.AsObject(), ordered[1]["seedline_comparison"]!.AsObject());
-                var hopperKeys = RunComparisonData.HoverMatches(ordered[1], linked)[(1, 1)].ToArray();
+                var hopperRecords = ordered[1]["seedline_comparison"]!.AsObject();
+                var linked = new RewardCorrespondence(ordered[0]["seedline_comparison"]!.AsObject(), hopperRecords);
+                var hopperKeys = RunComparisonData.HoverMatches(ordered[1], hopperRecords, linked)[(1, 1)].ToArray();
                 var hopperOffers = ordered[1]["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>()
                     .Where(o => o["at"] is JsonArray at && (int)at[0]! == 1 && (int)at[1]! == 1).ToArray();
                 Check(!hopperKeys.Contains((string)hopperOffers.Single(RunComparisonOffer.IsReturnedCard)["address"]!) &&
@@ -2682,12 +2716,10 @@ public static partial class Probe
             var row = rows.Single(r => Descendants(r).OfType<Label>().Any(l => l.Text == (swapped ? "20" : "19")));
             page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
             await Screenshot(swapped ? "coffer-swapped-filtered" : "coffer-pickups");
-            Move(Mark(row)!.GetGlobalRect().GetCenter());
-            await Delay(.35);
+            await CheckOfferTip(row, swapped ? "offer-auto-swapped" : "offer-auto", "Offers differ. Choices can’t be compared.");
             string Description() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
                 .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion()).GetNode("textHoverTipContainer")
                 .GetChild<Control>(0).GetNode<RichTextLabel>("%Description").GetParsedText();
-            Check(Description() == NoticeText.Comparison("Options, prices or rewards differ."), "the mark explains the offer difference");
             var icon = Descendants(row).OfType<TextureRect>().First(t => t.Name == "DecisionPotionIcon");
             Move(icon.GetGlobalRect().GetCenter());
             await Screenshot(swapped ? "coffer-dexterity" : "coffer-cure");
@@ -2809,6 +2841,17 @@ public static partial class Probe
 
     private static TextureRect? Mark(Control row) => row.FindChild("DecisionMark", true, false) as TextureRect;
     private static bool Is(Control row, string kind) => Mark(row)?.AccessibilityName == NoticeText.Comparison(kind);
+    private static async Task CheckOfferTip(Control row, string name, string meaning)
+    {
+        Move(Mark(row)!.GetGlobalRect().GetCenter());
+        await Screenshot(name);
+        var panel = Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+            .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion()).GetNode("textHoverTipContainer").GetChild<Control>(0);
+        Check(Is(row, "Offer") && panel.GetNode<RichTextLabel>("%Description").GetParsedText() == NoticeText.Comparison(meaning) &&
+            !panel.GetGlobalRect().Intersects(row.GetGlobalRect()), $"{name} explains the choice without covering the offer");
+        Move(new(20, 20));
+    }
+
     private static bool Outlined(PanelContainer frame, Color? color) => frame.GetThemeStylebox("panel") is StyleBoxFlat style &&
         (color == null ? style.BorderWidthLeft == 0 :
             style.BorderColor == color && style.BorderWidthLeft >= 2 && style.CornerRadiusTopLeft > 0);
@@ -2853,6 +2896,17 @@ public static partial class Probe
                 Outlined(unopened.GetParent<PanelContainer>(), color) && unopened.GetThemeColor("font_color") == color &&
                 unopened.Modulate.A == 1 && skip.Modulate.A == .6f && Outlined(skip.GetParent<PanelContainer>(), null),
                 "Uppercut and Unopened follow their runs while Skip stays unselected");
+            if (swapped)
+            {
+                Click(((Control)screen.FindChild("DecisionFilter", true, false)!).GetGlobalRect().GetCenter());
+                Move(new(20, 20));
+                await Delay(.3);
+            }
+            var variant = (Control)Descendants(page).OfType<Label>().Single(l => l.IsVisibleInTree() && l.Text == "28" &&
+                l.Name == (swapped ? "DecisionFloorRight" : "DecisionFloorLeft")).FindParent("DecisionRow*");
+            page.ScrollVertical += Mathf.RoundToInt(variant.GlobalPosition.Y - page.GlobalPosition.Y - 70);
+            await Delay(.3);
+            await CheckOfferTip(variant, swapped ? "offer-match-swapped" : "offer-match", "Offers differ. Choices match.");
         }
         var card = new DecisionComparison.CardOption("card", "card", "Card", false);
         var skipOption = new DecisionComparison.CardOption("alternative/Skip", "skip", "Skip", false);
@@ -3859,6 +3913,7 @@ public static partial class Probe
             Check(NGame.Instance.HoverTipsContainer.GetNodeOrNull<Control>("RoomDetails") == room,
                 "the stacked offer's preview stays open when entered");
             await DismissRoom("card hover");
+            await CheckOfferTip(changed, "offer-choice", "Offers differ. Choices differ.");
             var secondStack = menus.Single(r => r != changed && Is(r, "Offer"));
             await InspectFloor(secondStack, 1, 14);
             await Screenshot("decisions-second-stack");
@@ -4777,7 +4832,7 @@ public static partial class Probe
         }
 
         var columns = Enumerable.Range(0, drift.History.MapPointHistory.Count)
-            .Select(act => RunComparisonData.RouteColumns(drift.Json, drift.Json, act)).ToArray();
+            .Select(act => RunComparisonData.RouteColumns(drift.View, drift.View, act)).ToArray();
         var lines = new DecisionComparison(RunComparisonScreen.DecisionName).Compare(drift.Json, drift.Json, new(Side(true), Side(false)), columns)
             .Where(l => l.Section == DecisionComparison.Section.Cards).ToArray();
         var floors = drift.Room.MapPointHistory.SelectMany(act => act).ToArray();

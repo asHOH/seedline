@@ -11,6 +11,26 @@ using static Seedline.NoticeText;
 
 public static partial class Probe
 {
+    private static void CheckRewardFloors(RichTextLabel body, (int? Left, int? Right)? floors, int detailLines = 2,
+        bool optionsDiffer = false)
+    {
+        var lines = body.GetParsedText().Split('\n');
+        if (floors is not { } pair)
+        {
+            Check(lines.Length == detailLines && !body.Text.Contains("top_bar_floor"), $"no floor comparison: {body.Text}");
+            return;
+        }
+        const string slash = "[font_size=15][color=#aeb7c4] / [/color][/font_size]";
+        var left = pair.Left?.ToString() ?? "-";
+        var right = pair.Right?.ToString() ?? "-";
+        var numbers = $"[color=#dfbb72]{left}[/color]{slash}[color=#82cbd8]{right}[/color]";
+        var note = optionsDiffer ? Comparison("(Options differ)") : "";
+        var suffix = optionsDiffer ? $" [color=#aeb7c4]{note}[/color]" : "";
+        Check(lines.Length == detailLines + 1 && lines[^1].Trim() == $"{left} / {right} {note}".TrimEnd() &&
+            body.Text.EndsWith($"top_bar_floor.tres[/img] {numbers}{suffix}", StringComparison.Ordinal),
+            $"the floor icon precedes the gold and blue floors in run order: {body.Text}");
+    }
+
     private static Control ShopStock(Node room, int row, int index) =>
         room.FindChild("ShopShelves", true, false).GetChild(4).GetChild(row).GetChild(index).GetChild<Control>(0);
 
@@ -40,6 +60,9 @@ public static partial class Probe
             .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion()).ToArray();
 
         static Control TipPanel(NHoverTipSet tip) => tip.GetNode("textHoverTipContainer").GetChild<Control>(0);
+
+        static void Floors((int?, int?)? floors, int detailLines = 2) =>
+            CheckRewardFloors(TipPanel(VisibleTips().Single()).GetNode<RichTextLabel>("%Description"), floors, detailLines);
 
         static async Task<string> Inspect(Control owner, string name, params string[] expected)
         {
@@ -87,12 +110,13 @@ public static partial class Probe
         static Node? Flask(Control room) => room.FindChild("PotionDrop", true, false);
         static string PotionDraw(string rarity, int number) => Comparison("Reward pool") + "\n" +
             Comparison("{0} · Potion {1}", Comparison(rarity), number);
-        static async Task CheckDrop(Control room, string name, string check, string draw)
+        static async Task CheckDrop(Control room, string name, string check, string draw, int floor)
         {
             Check(Flask(room) == null, $"{name} has no separate flask");
             var reward = Reward(room, 0);
             var tip = await Inspect(reward, name);
-            Check(tip == check + "\n" + draw, $"{name} combines the check and the draw on the potion");
+            Check(tip.StartsWith(check + "\n" + draw + "\n", StringComparison.Ordinal), $"{name} combines the check and the draw on the potion");
+            Floors((floor, floor), 3);
         }
         var expectedSeed = scenario switch
         {
@@ -114,6 +138,9 @@ public static partial class Probe
             var text = Comparison("Act {0} · {1}", act + 1, string.Join("\n", expected));
             await Inspect((Control)room.FindChild("RoomPosition", true, false), name, text);
         }
+        static Control Card(Control room, string id) =>
+            Descendants(room).OfType<NCard>().Single(c => c.Model!.Id.Entry == id).GetParent<Control>();
+
         if (scenario == "decisions-unclaimed")
         {
             var room = await Room(1, 1, "unclaimed-gold", 1);
@@ -124,6 +151,14 @@ public static partial class Probe
             Check(gold.GetChild<Label>(0).Text == caption && room.GetGlobalRect().Encloses(gold.GetGlobalRect()),
                 "the unclaimed gold reward shows its amount, unit and status inside the room");
             await Inspect(gold, "unclaimed-gold-tip", Comparison("{0} · Reward {1} · {2} gold", Comparison("Normal fight"), 5, 13));
+            foreach (var (side, act, point) in new[] { (0, 1, 10), (1, 2, 1) })
+            {
+                var name = $"enchanted-offer-{side}";
+                await Inspect(Card(await Room(act, point, name, side), "SHRUG_IT_OFF"), name);
+                var body = TipPanel(VisibleTips().Single()).GetNode<RichTextLabel>("%Description");
+                CheckRewardFloors(body, (28, 35), optionsDiffer: true);
+                Check(body.GetLineCount() == 3, "the muted note fits beside both floors");
+            }
             return "decisions-unclaimed";
         }
         if (scenario == "dish-ordinals")
@@ -158,8 +193,8 @@ public static partial class Probe
                 Check(await Inspect(owner, name) == expected, $"{name} shows only the recorded effect and card names in order");
                 if (titles.Length == 0) return;
                 var markup = TipPanel(VisibleTips().Single()).GetNode<RichTextLabel>("%Description").Text;
-                var line = string.Join(" / ", titles.Select((title, i) =>
-                    cards[i] == chosen ? $"[color=#99df9e]{title}[/color]" : title));
+                var line = string.Join("[color=#aeb7c4] / [/color]", titles.Select((title, i) =>
+                    $"[color=#{(cards[i] == chosen ? "99df9e" : "ffffff")}]{title}[/color]"));
                 Check(markup.EndsWith(line, StringComparison.OrdinalIgnoreCase), $"{name} colors only {chosen ?? "no card"} green in {markup}");
             }
             if (scenario == "potion-cards")
@@ -220,17 +255,15 @@ public static partial class Probe
             Check(Flask(miss) == slot, "a missed check occupies the potion reward slot");
             await Inspect(slot, "drop-miss", Comparison("Check {0} · {1}", 1, Comparison("No drop")));
             await CheckDrop(await Room(0, 6, "drop-hit"), "drop-hit",
-                Comparison("Check {0} · {1}", 3, Comparison("Dropped")), PotionDraw("Uncommon", 1));
+                Comparison("Check {0} · {1}", 3, Comparison("Dropped")), PotionDraw("Uncommon", 1), 7);
             var skipped = await Room(1, 3, "drop-skipped");
             Check(Reward(skipped, 0).GetMeta("outcome").AsString() == "skipped", "a dropped potion can be skipped");
             await CheckDrop(skipped, "drop-skipped",
-                Comparison("Check {0} · {1}", 10, Comparison("Dropped")), PotionDraw("Uncommon", 3));
+                Comparison("Check {0} · {1}", 10, Comparison("Dropped")), PotionDraw("Uncommon", 3), 21);
             return "potion-checks";
         }
         if (scenario is "permanent-ordinals" or "transform-ordinals")
         {
-            static Control Card(Control room, string id) =>
-                Descendants(room).OfType<NCard>().Single(c => c.Model!.Id.Entry == id).GetParent<Control>();
             var ironclad = ModelDb.AllCharacters.Single(c => c.Id.Entry == "IRONCLAD");
             var pool = Comparison("{0} pool", ironclad.Title.GetFormattedText());
             if (scenario == "transform-ordinals")
@@ -240,8 +273,11 @@ public static partial class Probe
                 var first = Comparison("{0} · Card {1}", pool, 1);
                 var second = Comparison("{0} · Card {1}", pool, 2);
                 await Inspect(Card(await Room(0, 0, "transform-pyre"), "PYRE"), "transform-pyre", first);
+                Floors((1, 1), 3);
                 await Inspect(Card(await Room(0, 0, "transform-shared", 1), "PYRE"), "transform-shared", first);
+                Floors((1, 1));
                 await Inspect(Card(await Room(0, 0, "transform-anger"), "ANGER"), "transform-anger", second);
+                Floors((1, null), 3);
                 await Inspect(Change(await Room(0, 0, "transform-label"), "ANGER"), "transform-label", second);
                 var fixedTip = await Inspect(Change(await Room(0, 2, "transform-fixed"), "TORIC_TOUGHNESS"), "transform-fixed");
                 Check(!fixedTip.Contains(pool), "fixed transformations stay unnumbered");
@@ -271,13 +307,17 @@ public static partial class Probe
             Check(IsWax(Descendants(wax).OfType<TextureRect>().Single(i => i.AccessibilityName == mask)),
                 "the removal in Ranwid's room shows the wax payment");
             await CheckDrop(await Room(0, 8, "drop-forced"), "drop-forced",
-                Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1));
+                Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1), 9);
             await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",
                 Comparison("{0} · Card {1}", pool, 4));
             await Inspect(Card(await Room(0, 0, "addition-bones", 1), "FEED"), "addition-bones",
                 Comparison("{0} · Card {1}", pool, 4));
+            Floors((1, 1));
+            await Inspect(Card(await Room(0, 0, "addition-fixed", 1), "NEOWS_FURY"), "addition-fixed");
+            Floors(null);
             await Inspect(Card(await Room(0, 0, "addition-curse", 1), "DOUBT"), "addition-curse",
                 Comparison("{0} · Card {1}", Comparison("Curse pool"), 3));
+            Floors((null, 1));
             await DismissRoom("Ranwid");
             Click(((Control)screen.FindChild("SwapRuns", true, false)!).GetGlobalRect().GetCenter());
             await WaitForComparison(screen);
@@ -301,6 +341,7 @@ public static partial class Probe
             var row = EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.RANWID_THE_ELDER")).Single();
             page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
             await Screenshot("ranwid-decisions");
+            await CheckOfferTip(row, "offer-partial", "Offers differ. Choices partly match.");
             var payments = Choices(row);
             Check(payments.Select(c => Descendants(c).OfType<Label>().First().Text).SequenceEqual(titles) &&
                 payments.Select(c => Descendants(c).OfType<TextureRect>().SingleOrDefault()?.AccessibilityName)
@@ -341,16 +382,29 @@ public static partial class Probe
         await Inspect(Reward(await Room(0, 10, "relic-elite"), 0), "relic-elite", Comparison("Reward pool"),
             Comparison("{0} · Relic {1}", Comparison("Uncommon"), 2));
         CheckRelicHighlight(screen, "Relic0_HORN_CLEAT");
+        Floors((11, 11));
+        await Inspect(Reward(await Room(1, 13, "relic-shifted"), 0), "relic-shifted", Comparison("Reward pool"));
+        Floors((31, 40));
         await Inspect(ShopStock(await Room(0, 3, "relic-shop"), 0, 0), "relic-shop", Comparison("Shop pool"),
             Comparison("{0} · Relic {1}", Comparison("Rare"), 1));
+        var stockTip = TipPanel(VisibleTips().Single());
+        Floors(null);
+        Check(stockTip.GetNode<Label>("%Title").GetThemeColor("font_color") == Colors.White &&
+            stockTip.GetNode<RichTextLabel>("%Description").Text.Contains("[color=#ffffff]1[/color]"),
+            "an unbought relic and its draw number are white");
         CheckRelicHighlight(screen, null);
         await Inspect(ShopStock(await Room(1, 3, "relic-bought", 1), 0, 1), "relic-bought", Comparison("Shop pool"));
+        Check(TipPanel(VisibleTips().Single()).GetNode<Label>("%Title").GetThemeColor("font_color").ToHtml(false) == "99df9e",
+            "a purchased relic has a green title");
         CheckRelicHighlight(screen, "Relic1_PARRYING_SHIELD");
         var exclusive = await Inspect(ShopStock(await Room(1, 3, "relic-exclusive"), 0, 2), "relic-exclusive");
         Check(exclusive == Comparison("Shop {0} · Exclusive relic", 2), "the exclusive relic uses just the shop number");
 
         var unknown = await Inspect(Reward(await Room(0, 1, "potion-first"), 0), "potion-first");
-        Check(unknown == PotionDraw("Common", 1), "a missing check leaves only the draw");
+        Check(unknown.StartsWith(PotionDraw("Common", 1) + "\n", StringComparison.Ordinal), "a missing check leaves the draw without a check");
+        Floors((2, 2));
+        await Inspect(Reward(await Room(1, 1, "potion-shifted"), 0), "potion-shifted", PotionDraw("Uncommon", 2));
+        Floors((19, 18));
         await Inspect(Reward(await Room(0, 10, "potion-elite"), 1), "potion-elite", Comparison("Reward pool"),
             Comparison("{0} · Potion {1}", Comparison("Common"), 3));
         foreach (var (act, point, visit) in new[] { (0, 3, 1), (2, 2, 3) })

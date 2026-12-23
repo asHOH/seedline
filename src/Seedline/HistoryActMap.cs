@@ -225,7 +225,7 @@ internal sealed partial class RunComparisonScreen
                 var entry = entries[i];
                 if (entry.Rooms.FirstOrDefault() is not { } room) { previous = null; continue; }
                 var type = entry.MapPointType;
-                var at = RunComparisonData.Coordinate(run.Json, act, i);
+                var at = RunComparisonData.RecordedCoordinate(run.Records, act, i);
                 // Without recorded coordinates, keep the route in a separate lane rather than guessing branches.
                 var coord = at is { } p ? new MapCoord(p.Column, p.Row) : new MapCoord(Unlocated, i);
                 if (i == 0 && at != null && coord == map?.StartingMapPoint.coord)

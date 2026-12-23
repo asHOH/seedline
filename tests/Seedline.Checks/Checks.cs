@@ -280,8 +280,21 @@ public static partial class Checks
             Assert(SameState(RunCheckpoints.Require(loaded), provenance) && RunCheckpoints.Encode(loaded).SequenceEqual(original), $"{synchronous}: complete snapshot round-trip");
             loaded.NumReloads++;
             await manager.SaveRun(loaded, false);
-            Assert(SameState(RunCheckpoints.Require(manager.LoadRunSave().SaveData!), provenance), $"{synchronous}: rewrite without active run");
+            var rewritten = manager.LoadRunSave().SaveData!;
+            Assert(SameState(RunCheckpoints.Require(rewritten), provenance), $"{synchronous}: rewrite without active run");
             Assert(store.ReadFile(path + ".backup") == Encoding.UTF8.GetString(original), $"{synchronous}: backup contains both halves");
+            var primary = store.ReadFile(path);
+            rewritten.NumReloads = -1;
+            try
+            {
+                await manager.SaveRun(rewritten, false);
+                throw new Exception("A checkpoint corrupted after loading was written.");
+            }
+            catch (InvalidDataException)
+            {
+                Assert(savedEvents == 2 && store.ReadFile(path) == primary && store.ReadFile(path + ".backup") == Encoding.UTF8.GetString(original),
+                    $"{synchronous}: rejected rewrite preserves both checkpoints and suppresses Saved");
+            }
             store.WriteFile(path, "{torn");
             Assert(manager.LoadRunSave().SaveData!.NumReloads == snapshot.NumReloads + 1, $"{synchronous}: torn primary recovers paired backup");
             store.DeleteFile(path);
@@ -312,6 +325,21 @@ public static partial class Checks
     {
         var path = RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName);
         var json = Encoding.UTF8.GetString(original);
+        var changed = RunCheckpoints.Decode(json, schema);
+        var run = RunState.FromSerializable(changed);
+        changed.NumReloads = -1;
+        Assert(RunCheckpoints.Require(changed).RunId == RunCheckpoints.Require(snapshot).RunId,
+            "snapshot lookup retains provenance without revalidating mutable run data");
+        try
+        {
+            RunCheckpoints.Restore(run, changed);
+            throw new Exception("A checkpoint corrupted after reconstruction was restored.");
+        }
+        catch (InvalidDataException)
+        {
+            Assert(RunCheckpoints.Find(run) == null, "restore rejects a changed checkpoint before attaching live state");
+        }
+
         (bool Envelope, string[] Ids)[] invalidModifiers =
         [
             (false, ["bad-id"]), (false, ["MODIFIER_MODEL.TEST"]),

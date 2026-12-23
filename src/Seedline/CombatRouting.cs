@@ -19,7 +19,7 @@ internal static class CombatRouting
 {
     internal static bool IsChoicePatch(Type type) => type == typeof(GeneratedChoice) || type == typeof(HandChoice) ||
         type == typeof(UpgradeChoice) || type == typeof(PileChoice);
-    private static readonly AsyncLocal<AbstractModel?> source = new();
+    private static readonly AsyncLocal<string?> pileOperation = new();
     private static readonly ConditionalWeakTable<MonsterModel, object> theftFinished = new();
 
     internal static bool Protected(CardModel card) => card.Id.Entry is "GENETIC_ALGORITHM" or "THE_SCYTHE" or "SHOW_OFF" ||
@@ -91,19 +91,16 @@ internal static class CombatRouting
         }
     }
 
-    internal static string Operation(AbstractModel model, CardType? selectedType = null) => model.GetType().Name switch
+    internal static string HandOperation(AbstractModel model, CardType? selectedType = null) => model.GetType().Name switch
     {
         "DecisionsDecisions" => "play",
         "TheHermit" => selectedType == CardType.Curse ? "exhaust" : "discard",
         "Acrobatics" or "DaggerThrow" or "GamblersBrew" or "GamblingChip" or "HiddenDaggers" or
             "Prepared" or "Survivor" or "ToolsOfTheTradePower" => "discard",
-        "Ashwater" or "Brand" or "BurningPact" or "Cleanse" or "Purity" or "Scavenge" or
+        "Ashwater" or "Brand" or "BurningPact" or "Purity" or "Scavenge" or
             "ToastyMittens" or "TrueGrit" or "TyrannyPower" => "exhaust",
-        "Dredge" or "DropletOfPrecognition" or "ForegoneConclusionPower" or "Graveblast" or
-            "Hologram" or "KiChant" or "LiquidMemories" or "LockedIn" or "NeowsFury" or
-            "SecretTechnique" or "SecretWeapon" or "SeekerStrike" or "StratagemPower" or "Tutor" or "Wish" => "retrieval",
         "Armaments" => "upgrade",
-        "Begone" or "Charge" or "EntropyPower" or "Florescence" or "Guards" or "Seance" => "transformation",
+        "Begone" or "EntropyPower" or "Florescence" or "Guards" => "transformation",
         _ => "choice:" + model.Id.Entry
     };
 
@@ -145,7 +142,7 @@ internal static class CombatRouting
         {
             var clicked = (await task).ToArray();
             if (clicked.Length > 0)
-                new Choice(eligible).Commit(clicked, Operation(source, clicked[0].Type));
+                new Choice(eligible).Commit(clicked, HandOperation(source, clicked[0].Type));
             return clicked;
         }
     }
@@ -189,8 +186,8 @@ internal static class CombatRouting
             m.Name == nameof(CardSelectCmd.FromCombatPile) && m.GetParameters().Length == 5);
         private static void Prefix(CardPile pile, Player player, Func<CardModel, bool>? filter, out (PileSelection? Previous, PileSelection? Current) __state)
         {
-            var current = RouteChoices(player) ? new PileSelection(Operation(source.Value
-                ?? throw new InvalidOperationException("Missing combat pile choice source.")), Eligible(pile, filter)) : null;
+            var current = RouteChoices(player) ? new PileSelection(pileOperation.Value
+                ?? throw new InvalidOperationException("Missing combat pile choice source."), Eligible(pile, filter)) : null;
             __state = (pendingChoice.Value, current);
             pendingChoice.Value = current;
         }
@@ -231,26 +228,37 @@ internal static class CombatRouting
 
     // Context follows asynchronous continuations; nested sources restore their caller's context.
     [HarmonyPatch]
-    private static class SourceContext
+    internal static class SourceContext
     {
-        private static IEnumerable<MethodBase> TargetMethods()
+        internal static readonly IReadOnlyDictionary<MethodBase, string> Operations;
+
+        static SourceContext()
         {
-            string[] cards = ["Cards.Charge", "Cards.Cleanse", "Cards.CosmicIndifference", "Cards.Dredge",
-                "Cards.Graveblast", "Cards.Headbutt", "Cards.Hologram", "Cards.KiChant", "Cards.LockedIn", "Cards.NeowsFury",
-                "Cards.Seance", "Cards.SecretTechnique", "Cards.SecretWeapon", "Cards.SeekerStrike", "Cards.Tutor", "Cards.WahKi", "Cards.Wish"];
-            return cards.Select(c => GameModels.Method(c, "OnPlay")).OfType<MethodBase>()
-                .Concat(GameModels.Methods(
-                    ("Potions.DropletOfPrecognition", "OnUse"),
-                    ("Potions.LiquidMemories", "OnUse"),
-                    ("Powers.ForegoneConclusionPower", "BeforeHandDraw"),
-                    ("Powers.StratagemPower", "AfterShuffle")));
+            var operations = new Dictionary<MethodBase, string>();
+            void Register(string? operation, string method, params string[] models)
+            {
+                foreach (var model in models)
+                    if (GameModels.Method(model, method) is { } target)
+                        operations.Add(target, operation ?? "choice:" + ModelDb.GetId(target.DeclaringType!).Entry);
+            }
+            Register("retrieval", "OnPlay", "Cards.Dredge", "Cards.Graveblast", "Cards.Hologram", "Cards.KiChant",
+                "Cards.LockedIn", "Cards.NeowsFury", "Cards.SecretTechnique", "Cards.SecretWeapon", "Cards.SeekerStrike", "Cards.Tutor", "Cards.Wish");
+            Register("retrieval", "OnUse", "Potions.DropletOfPrecognition", "Potions.LiquidMemories");
+            Register("retrieval", "BeforeHandDraw", "Powers.ForegoneConclusionPower");
+            Register("retrieval", "AfterShuffle", "Powers.StratagemPower");
+            Register("exhaust", "OnPlay", "Cards.Cleanse");
+            Register("transformation", "OnPlay", "Cards.Charge", "Cards.Seance");
+            Register(null, "OnPlay", "Cards.CosmicIndifference", "Cards.Headbutt", "Cards.WahKi");
+            Operations = operations;
         }
-        private static void Prefix(AbstractModel __instance, out AbstractModel? __state)
+
+        private static IEnumerable<MethodBase> TargetMethods() => Operations.Keys;
+        private static void Prefix(MethodBase __originalMethod, out string? __state)
         {
-            __state = source.Value;
-            source.Value = __instance;
+            __state = pileOperation.Value;
+            pileOperation.Value = Operations[__originalMethod];
         }
-        private static void Finalizer(AbstractModel? __state) => source.Value = __state;
+        private static void Finalizer(string? __state) => pileOperation.Value = __state;
     }
 
     [HarmonyPatch]
