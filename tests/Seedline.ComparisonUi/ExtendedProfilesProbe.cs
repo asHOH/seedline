@@ -9,6 +9,51 @@ using Seedline;
 
 public static partial class Probe
 {
+    private static async Task CheckSharedProfiles(string account, string source, Action<int> switchProfile)
+    {
+        string DirectoryFor(int slot) => Path.Combine(account, RunHistorySaveManager.GetHistoryPath(slot));
+        var extended = ProfileSlots.ModdedCount;
+        UserDataPathProvider.IsRunningModded = false;
+        try
+        {
+            void CheckPartner(int slot)
+            {
+                var file = new HistoryFile(HistorySource.Personal, $"{slot}.run", slot);
+                Check(HistoryLibrary.Current.Files(HistorySource.Personal).Contains(file) &&
+                    HistoryLibrary.PersonalHints()!(file)?.Marked == true &&
+                    RunComparisonScreen.LoadInspectable(file, 1797361345)?.HistoryId.File == file,
+                    $"shared slot {slot} is discoverable and reloads as a live partner");
+            }
+            switchProfile(4);
+            File.Copy(source, Path.Combine(DirectoryFor(4), "4.run"));
+            var origin = new ReplayProfiles().Origin;
+            switchProfile(5);
+            File.Copy(source, Path.Combine(DirectoryFor(5), "5.run"));
+            CheckPartner(4);
+            var remembered = new ReplayProfiles.Choice(origin, new ReplayProfiles().Origin, ReplayProfiles.PreferenceChange.Remember);
+            remembered.ApplyPreferenceAfterStart();
+            switchProfile(4);
+            CheckPartner(5);
+            var replay = new ReplayProfiles();
+            Check(replay.Origin.SameProfile(origin) && replay.Slots.Select(s => s.Number).SequenceEqual([1, 2, 3, 4]) &&
+                replay.Default == null && !remembered.Matches(replay),
+                "a readable shared slot cannot become a replay destination through a remembered choice");
+
+            File.WriteAllText(Path.Combine(DirectoryFor(5), "1.run"), """{"seed":"SHARED"}""");
+            Check(await VanillaSeedHistory.Matches("SHARED") && !await VanillaSeedHistory.Matches("BASEGAME"),
+                "only the active save folder contributes extra slots to vanilla seed warnings");
+            ProfileSlots.ModdedCount = () => 4;
+            Check(!HistoryLibrary.Current.Files(HistorySource.Personal).Any(f => f.Profile == 5) &&
+                !await VanillaSeedHistory.Matches("SHARED"), "reducing the shared slot count hides slot 5");
+        }
+        finally
+        {
+            ProfileSlots.ModdedCount = extended;
+            UserDataPathProvider.IsRunningModded = true;
+            switchProfile(1);
+        }
+    }
+
     private static async Task CheckExtendedProfiles(bool manual)
     {
         var game = NGame.Instance!;
@@ -16,8 +61,8 @@ public static partial class Probe
         var account = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
         // The stock fixture runs without any other mods. Also exercise a configured host unchanged.
         var initial = ProfileSlots.ForReplay.Count;
-        if (ModManager.GetLoadedMods().All(m => m.manifest?.id is ModEntry.Id or "Seedline.Checks"))
-            ProfileSlots.ModdedCount = () => 12;
+        var stock = ModManager.GetLoadedMods().All(m => m.manifest?.id is ModEntry.Id or "Seedline.Checks");
+        if (stock) ProfileSlots.ModdedCount = () => 12;
         var extended = ProfileSlots.ModdedCount;
         Check(ProfileSlots.ForReplay.Count == 12, $"twelve replay slots available (host supplied {initial})");
         saves.SaveProgressFile();
@@ -54,6 +99,7 @@ public static partial class Probe
         Check(new ReplayProfiles().Default?.Number == 12 && HistoryLibrary.Current.Load(other) != null &&
             HistoryLibrary.PersonalHints()!(other)?.Marked == true && await VanillaSeedHistory.Matches("BASEGAME"),
             "restoring the count refreshes readers, hints, seed warnings and remembered destinations");
+        if (stock && !manual) await CheckSharedProfiles(account, Path.Combine(historyDir, name), Switch);
         File.Delete(seedFile);
         if (!manual)
         {
