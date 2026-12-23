@@ -29,35 +29,22 @@ internal static class CombatGeneration
             return type;
         }
 
-        Register("Cards.Stoke", Ordinary);
-        Register("Powers.CallOfTheVoidPower", Ordinary);
-        Register("Relics.ChoicesParadox", Ordinary);
-        Register("Powers.CalamityPower", Ordinary);
-        Register("Powers.CreativeAiPower", Ordinary);
-        Register("Powers.HelloWorldPower", Ordinary);
-        Register("Cards.Jackpot", Ordinary);
-        Register("Relics.BigHat", Ordinary);
-        Register("Cards.BundleOfJoy", Ordinary);
-        Register("Cards.JackOfAllTrades", Ordinary);
-        Register("Cards.ManifestAuthority", Ordinary);
-        Register("Cards.Quasar", Ordinary);
-        Register("Powers.SpectrumShiftPower", Ordinary);
-        Register("Relics.OrangeDough", Ordinary);
-        Register("Relics.Toolbox", Ordinary);
-        Register("Cards.TheHierophant", Ordinary);
-        Register("Cards.TheLovers", Ordinary);
-        Register("Relics.Ocarina", Ordinary);
+        void RegisterGroup(string group, params string[] models)
+        {
+            foreach (var model in models) Register(model, group);
+        }
 
-        Register("Cards.Discovery", FreeThisTurn);
-        Register("Cards.MadScience", FreeThisTurn);
-        Register("Relics.VexingPuzzlebox", FreeThisTurn);
-        Register("Cards.InfernalBlade", FreeThisTurn);
-        Register("Relics.Crossbow", FreeThisTurn);
-        Register("Cards.Distraction", FreeThisTurn);
-        Register("Cards.Abundance", FreeThisTurn);
-        Register("Cards.WhiteNoise", FreeThisTurn);
-        Register("Cards.BlotOutTheSky", FreeThisTurn);
-        Register("Cards.Splash", FreeThisTurn);
+        RegisterGroup(Ordinary,
+            "Cards.Stoke", "Powers.CallOfTheVoidPower", "Relics.ChoicesParadox", "Powers.CalamityPower",
+            "Powers.CreativeAiPower", "Powers.HelloWorldPower", "Cards.Jackpot", "Relics.BigHat",
+            "Cards.BundleOfJoy", "Cards.JackOfAllTrades", "Cards.ManifestAuthority", "Cards.Quasar",
+            "Powers.SpectrumShiftPower", "Relics.OrangeDough", "Relics.Toolbox", "Cards.TheHierophant",
+            "Cards.TheLovers", "Relics.Ocarina");
+
+        RegisterGroup(FreeThisTurn,
+            "Cards.Discovery", "Cards.MadScience", "Relics.VexingPuzzlebox", "Cards.InfernalBlade",
+            "Relics.Crossbow", "Cards.Distraction", "Cards.Abundance", "Cards.WhiteNoise",
+            "Cards.BlotOutTheSky", "Cards.Splash");
 
         metamorphosis = Register("Cards.Metamorphosis", FreeThisCombat);
         CostGroups = groups;
