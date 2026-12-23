@@ -33,7 +33,7 @@ internal static class PermanentSelection
 
     internal static IEnumerable<CardModel> UpgradeBatch(IEnumerable<CardModel> cards, int count)
     {
-        if (RunScope.IsBypassed || CharacterCompatibility.IsModdedRun) return cards.Take(count);
+        if (CharacterCompatibility.UseVanillaPlayerActions) return cards.Take(count);
         var eligible = cards.ToArray();
         var selected = Select(eligible, count, Upgrade, preserveForced: true);
         if (eligible.Length > count)
@@ -42,7 +42,7 @@ internal static class PermanentSelection
         return selected;
     }
 
-    internal static CardModel? UpgradeOne(Rng rng, IEnumerable<CardModel> cards) => RunScope.IsBypassed || CharacterCompatibility.IsModdedRun
+    internal static CardModel? UpgradeOne(Rng rng, IEnumerable<CardModel> cards) => CharacterCompatibility.UseVanillaPlayerActions
         ? rng.NextItem(cards) : UpgradeBatch(cards, 1).FirstOrDefault();
 
     private static void RefillUpgrade(CardModel card)
@@ -57,7 +57,7 @@ internal static class PermanentSelection
     }
 
     internal static CardModel? DowngradeOne(Rng rng, IEnumerable<CardModel> cards) =>
-        RunScope.IsBypassed || CharacterCompatibility.IsModdedRun ? rng.NextItem(cards) : RefillDowngrade(rng, Select(cards, 1, Downgrade, preserveForced: true).FirstOrDefault());
+        CharacterCompatibility.UseVanillaPlayerActions ? rng.NextItem(cards) : RefillDowngrade(rng, Select(cards, 1, Downgrade, preserveForced: true).FirstOrDefault());
 
     internal static CardModel? RefillDowngrade(Rng rng, CardModel? card)
     {

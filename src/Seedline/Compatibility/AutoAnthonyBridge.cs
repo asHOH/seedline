@@ -132,7 +132,7 @@ internal static class AutoAnthonyBridge
 
     private static IEnumerable<CardTransformation> Defer(IEnumerable<CardModel> cards, Func<CardModel, CardTransformation> transform)
     {
-        if (RunScope.IsBypassed || CharacterCompatibility.IsModdedRun) return cards.Select(transform);
+        if (CharacterCompatibility.UseVanillaPlayerActions) return cards.Select(transform);
         // A removal leaves a temporary status whose only pool member is itself. It has no legal transform.
         // Keep all other AutoAnthony targets and let CardCmd.Transform resolve them as one permanent batch.
         return cards.Where(c => c.Id.Entry != "DEPRECATED_CARD").Select(c => new CardTransformation(c));

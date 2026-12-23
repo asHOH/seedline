@@ -116,7 +116,7 @@ internal static class PermanentGeneration
         private static List<CardModel> Resolve(IEnumerable<CardModel> selected)
         {
             var cards = selected.ToList();
-            if (RunScope.IsBypassed || CharacterCompatibility.IsModdedRun) return cards;
+            if (CharacterCompatibility.UseVanillaPlayerActions) return cards;
             foreach (var item in Prepare(cards.Select(c => new CardTransformation(c))))
                 prepared.Add(item.Original, item.Replacement!);
             return cards;
@@ -140,7 +140,7 @@ internal static class PermanentGeneration
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) => RewardPatches.Replace(instructions,
             m => m.DeclaringType == typeof(Enumerable) && m.Name == nameof(Enumerable.Select), AccessTools.Method(typeof(PandoraBatch), nameof(Deferred)));
         private static IEnumerable<CardTransformation> Deferred(IEnumerable<CardModel> cards, Func<CardModel, CardTransformation> transform) =>
-            RunScope.IsBypassed || CharacterCompatibility.IsModdedRun ? cards.Select(transform) : cards.Select(c => new CardTransformation(c));
+            CharacterCompatibility.UseVanillaPlayerActions ? cards.Select(transform) : cards.Select(c => new CardTransformation(c));
     }
 
     [HarmonyPatch]

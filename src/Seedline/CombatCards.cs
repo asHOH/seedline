@@ -157,7 +157,7 @@ internal static class CombatCards
         {
             __state = (grant.Value, HandEntries.CurrentBatch);
             var pileType = __1 is CardPile pile ? pile.Type : (PileType)__1;
-            if (!pileType.IsCombatPile() || RunScope.IsBypassed || CharacterCompatibility.IsModdedRun)
+            if (!pileType.IsCombatPile() || CharacterCompatibility.UseVanillaPlayerActions)
                 return;
 
             // Enumerating a factory can create cards. Track the same instances the command will add.
