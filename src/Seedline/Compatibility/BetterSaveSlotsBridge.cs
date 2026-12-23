@@ -16,7 +16,7 @@ internal static class BetterSaveSlotsBridge
             var settings = assembly.GetType("BetterSaveSlots.Configuration.BetterSaveSlotsSettings", true)!;
             var getter = settings.GetProperty("EffectiveSlotCount")?.GetMethod
                 ?? throw new MissingMemberException(settings.FullName, "EffectiveSlotCount");
-            ProfileSlots.ModdedCount = getter.CreateDelegate<Func<int>>();
+            ProfileSlots.EnabledCount = getter.CreateDelegate<Func<int>>();
         }
         catch (Exception error)
         {

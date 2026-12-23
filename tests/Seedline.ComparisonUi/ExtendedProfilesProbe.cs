@@ -12,7 +12,7 @@ public static partial class Probe
     private static async Task CheckSharedProfiles(string account, string source, Action<int> switchProfile)
     {
         string DirectoryFor(int slot) => Path.Combine(account, RunHistorySaveManager.GetHistoryPath(slot));
-        var extended = ProfileSlots.ModdedCount;
+        var extended = ProfileSlots.EnabledCount;
         UserDataPathProvider.IsRunningModded = false;
         try
         {
@@ -42,13 +42,13 @@ public static partial class Probe
             File.WriteAllText(Path.Combine(DirectoryFor(5), "1.run"), """{"seed":"SHARED"}""");
             Check(await VanillaSeedHistory.Matches("SHARED") && !await VanillaSeedHistory.Matches("BASEGAME"),
                 "only the active save folder contributes extra slots to vanilla seed warnings");
-            ProfileSlots.ModdedCount = () => 4;
+            ProfileSlots.EnabledCount = () => 4;
             Check(!HistoryLibrary.Current.Files(HistorySource.Personal).Any(f => f.Profile == 5) &&
                 !await VanillaSeedHistory.Matches("SHARED"), "reducing the shared slot count hides slot 5");
         }
         finally
         {
-            ProfileSlots.ModdedCount = extended;
+            ProfileSlots.EnabledCount = extended;
             UserDataPathProvider.IsRunningModded = true;
             switchProfile(1);
         }
@@ -62,8 +62,8 @@ public static partial class Probe
         // The stock fixture runs without any other mods. Also exercise a configured host unchanged.
         var initial = ProfileSlots.ForReplay.Count;
         var stock = ModManager.GetLoadedMods().All(m => m.manifest?.id is ModEntry.Id or "Seedline.Checks");
-        if (stock) ProfileSlots.ModdedCount = () => 12;
-        var extended = ProfileSlots.ModdedCount;
+        if (stock) ProfileSlots.EnabledCount = () => 12;
+        var extended = ProfileSlots.EnabledCount;
         Check(ProfileSlots.ForReplay.Count == 12, $"twelve replay slots available (host supplied {initial})");
         saves.SaveProgressFile();
         var origin = new ReplayProfiles().Origin;
@@ -83,7 +83,7 @@ public static partial class Probe
         var occupied = Path.Combine(account, RunSaveManager.GetRunSavePath(11, RunSaveManager.runSaveFileName));
         Directory.CreateDirectory(Path.GetDirectoryName(occupied)!);
         File.WriteAllText(occupied + ".backup", "occupied");
-        ProfileSlots.ModdedCount = () => 3;
+        ProfileSlots.EnabledCount = () => 3;
         var fallback = new ReplayProfiles();
         Check(fallback.Slots.Select(s => s.Number).SequenceEqual([1, 2, 3, 12]) &&
             new ReplayProfiles.Choice(fallback.Origin, fallback.Origin).Matches(fallback),
@@ -95,7 +95,7 @@ public static partial class Probe
         File.WriteAllText(seedFile, """{"seed":"BASEGAME"}""");
         Check(new ReplayProfiles().Default == null && HistoryLibrary.Current.Load(other) == null &&
             !await VanillaSeedHistory.Matches("BASEGAME"), "hidden profiles are not offered or searched");
-        ProfileSlots.ModdedCount = extended;
+        ProfileSlots.EnabledCount = extended;
         Check(new ReplayProfiles().Default?.Number == 12 && HistoryLibrary.Current.Load(other) != null &&
             HistoryLibrary.PersonalHints()!(other)?.Marked == true && await VanillaSeedHistory.Matches("BASEGAME"),
             "restoring the count refreshes readers, hints, seed warnings and remembered destinations");
