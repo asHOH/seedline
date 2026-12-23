@@ -82,6 +82,32 @@ public static partial class Probe
         if (!condition) throw new Exception(label);
         checks.Add(label);
     }
+    private static async Task WaitForDraw(string state, Func<bool> ready)
+    {
+        var clock = Stopwatch.StartNew();
+        do
+        {
+            await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (clock.Elapsed.TotalSeconds > 4) throw new TimeoutException("Waiting for " + state);
+        } while (!ready());
+    }
+
+    private static async Task WaitForHistory(NRunHistory history, NConfirmButton inspect, NConfirmButton replay)
+    {
+        static bool Sliding(NConfirmButton button) => button.Visible &&
+            button.Get("_moveTween").AsGodotObject() is Tween slide && slide.IsRunning();
+        var contents = history.GetNode<Control>("ScreenContents");
+        await WaitForDraw("history fade and banner slides", () =>
+            contents.IsVisibleInTree() && contents.Modulate.A == 1 && contents.Position.IsEqualApprox(Vector2.Zero) &&
+            !Sliding(inspect) && !Sliding(replay));
+
+        // A banner can slide under the desktop pointer. Move away after it stops.
+        Move(new(20, 20));
+        static bool AtRest(NConfirmButton button) => !button.Visible ||
+            button.Scale.IsEqualApprox(Vector2.One) && button.GetNode<Control>("Outline").Modulate.A == 0;
+        await WaitForDraw("resting history banners", () => AtRest(inspect) && AtRest(replay));
+    }
+
     private static async Task Screenshot(string name, double delay = .6)
     {
         await Delay(delay);
@@ -192,6 +218,11 @@ public static partial class Probe
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
         }
     }
+    // Monster portraits are captured asynchronously after the panel opens.
+    private static bool RoomReady(Control room) =>
+        !room.IsQueuedForDeletion() && room.IsVisibleInTree() && room.GetGlobalRect().HasArea() &&
+        !Descendants(room).OfType<TextureRect>().Any(t => t.Name == "MonsterPortrait" && t.Texture == null);
+
     private static async Task Hover(Control control, string name)
     {
         await DismissRoom(name);
@@ -205,14 +236,20 @@ public static partial class Probe
             var previous = Room();
             Move(control.GetGlobalRect().GetCenter());
             var deadline = Stopwatch.StartNew();
-            // Monster portraits are captured asynchronously after the panel opens.
-            while (Room() is not { } room || room == previous || !room.IsVisibleInTree() || !room.GetGlobalRect().HasArea() ||
-                Descendants(room).OfType<TextureRect>().Any(t => t.Name == "MonsterPortrait" && t.Texture == null))
+            while (Room() is not { } room || room == previous || !RoomReady(room))
             {
                 if (deadline.Elapsed > TimeSpan.FromSeconds(4)) throw new TimeoutException("Room did not finish rendering for " + name);
                 await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
             }
             await Screenshot(name, 0);
+        }
+        else if (target.StartsWith("ActTitle"))
+        {
+            var screen = control.FindParent("SeedlineComparison");
+            Move(control.GetGlobalRect().GetCenter());
+            await WaitForDraw(name, () => screen.GetNodeOrNull<Control>("ActMapPreview") is { } preview &&
+                preview.IsVisibleInTree() && preview.GetGlobalRect().HasArea());
+            SaveScreenshot(name);
         }
         else
         {
@@ -328,16 +365,14 @@ public static partial class Probe
             var opened = Stopwatch.GetTimestamp();
             var history = NGame.Instance.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
             var openTime = Stopwatch.GetElapsedTime(opened);
-            await Delay(2);
             var button = history.GetNode<NConfirmButton>("CompareSeedlineRuns");
-            // Measure resting banners even if the desktop pointer started over one.
-            Move(new(20, 20));
-            await Delay(.6);
+            var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
+            await WaitForHistory(history, button, replay);
             if (scenario == "large-profile")
             {
                 Check(!button.IsVisibleInTree() && HistoryReads() == historyReads + 1, $"opening a 100-history profile on a vanilla run loads just that run ({openTime.TotalMilliseconds:F0} ms)");
                 history.GetNode<NRunHistoryArrowButton>("LeftArrow").ForceClick();
-                await Delay(.6);
+                await WaitForHistory(history, button, replay);
                 Check(HistoryReads() == historyReads + 2, "browsing to a Seedline history loads just the selected run");
             }
             Check(button.IsVisibleInTree() && button.GetGlobalRect().Intersects(Tree.Root.GetVisibleRect()), "history entry button visible");
@@ -356,11 +391,10 @@ public static partial class Probe
                 var tipLayer = NGame.Instance.HoverTipsContainer!;
                 var visibleTips = tipLayer.GetChildren().OfType<CanvasItem>().Where(t => t.Visible).ToList();
                 foreach (var tip in visibleTips) tip.Hide();
-                try { await Screenshot("history-entry"); }
+                try { await Screenshot("history-entry", 0); }
                 finally { foreach (var tip in visibleTips) if (GodotObject.IsInstanceValid(tip)) tip.Show(); }
             }
             var entryRect = button.GetGlobalRect();
-            var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
             var viewport = history.GetViewportRect();
             var fixtureBuild = System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURE_BUILD");
             if (fixtureBuild != ModEntry.GameBuild)
@@ -734,7 +768,8 @@ public static partial class Probe
                     }
                     if (scenario == "act-map-modifiers" && act == 1)
                         Check(HasMarker(3, 8, red), "the unvisited Spoils treasure has the red quest marker");
-                    Move(new(20, 20)); await Delay(.2);
+                    Move(new(20, 20));
+                    await Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                     Check(!map.IsVisibleInTree(), "leaving the act title hides its map");
                 }
                 await Finish(history, scenario); return;

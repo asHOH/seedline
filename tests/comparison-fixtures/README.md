@@ -14,7 +14,13 @@ $game = '<game directory>'
 
 Inspect full views at normal size in English and Simplified Chinese (`zhs` covers both Chinese locales). Try the changed interaction and a related state such as swapping runs. Fill gaps manually.
 
-Pass unquoted comma-separated lists to `-Scenario` and `-Language`. `-Parallel` runs two private desktops. Consecutive fight, event and unknown ordinals, `potion-checks` and `potion-effects` share one renderer per language unless using `-Isolated`, `-KeepOpen` or `-Reuse`.
+Pass unquoted comma-separated lists to `-Scenario` and `-Language`. Each scenario runs in every listed language unless you append `:eng`, `:zhs` or `:zht` to select just one. This command builds once and runs four scenario and language pairs.
+
+```powershell
+./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario observations:eng,localized:zhs,decisions-shop -Language eng,zhs -Parallel
+```
+
+`-Parallel` runs two private desktops. Consecutive fight, event and unknown ordinals, `potion-checks` and `potion-effects` share one renderer per language unless using `-Isolated`, `-KeepOpen` or `-Reuse`.
 
 - **English only** (`eng`, default) — `standard`, `solo-switch`, `observations`, `double-boss`, `millisecond-replay`, `boots-compass`, `natural-drift`, `counter-pair`.
 - **Chinese only** — `-Scenario localized -Language zhs`.
@@ -53,7 +59,7 @@ Keep `-Scenario inspection` with a custom `-FixtureDir` to check builds, replaya
 
 Use `-InspectionOnly -Scenario decisions-wing` to open a focused window without running checks. In Cards, compare Sacrifice on the right (23) with Skip on the left (19). Swap to check colors.
 
-The manual window starts minimized in the last specified language (`zhs` if omitted, even after an English probe). Once ready, it replaces the previous inspection window across worktrees. Open or reuse the final library after focused checks.
+The manual window starts minimized. It uses the final scenario’s language suffix, then the last `-Language` value, defaulting to `zhs` if neither is set. Once ready, it replaces the previous inspection window across worktrees. Open or reuse the final library after focused checks.
 
 ## Fixture sets
 

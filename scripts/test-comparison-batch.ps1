@@ -1,6 +1,23 @@
 param([Parameter(Mandatory)][string]$GameDir)
 $ErrorActionPreference = 'Stop'
 
+# Reject the legacy pair before rendering. Only an explicit English suffix changes the default Chinese window.
+foreach ($scenario in 'decisions:eng','decisions') {
+    $retry = $null
+    try {
+        & "$PSScriptRoot/check-comparison-ui.ps1" -GameDir $GameDir -Scenario $scenario -KeepOpen `
+            -FixtureDir tests/comparison-fixtures/histories 6>&1 |
+            ForEach-Object { if ($_ -like 'Rerun: *') { $retry = [string]$_ } }
+        throw 'Expected the legacy histories to fail validation.'
+    } catch {
+        if ($_.Exception.Message -notlike 'decisions requires *') { throw }
+    }
+    $language = if ($scenario -eq 'decisions:eng') { " -Language 'eng'" } else { '' }
+    if ($retry -notlike "* -Scenario 'decisions'$language -FixtureDir 'tests/comparison-fixtures/histories' -KeepOpen") {
+        throw "Retry changed the inspection language for $scenario. Got $retry"
+    }
+}
+
 # The routes pair passes shop checks but deliberately fails the potion probe's seed check.
 # Even if the last check succeeds, a failed sibling must prevent the manual handoff.
 $shopPassed = $false

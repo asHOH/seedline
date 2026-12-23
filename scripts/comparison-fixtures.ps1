@@ -4,32 +4,35 @@ function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$
                              [switch]$WithStandard, [switch]$KeepOpen, [switch]$InspectionOnly) {
     if ($KeepOpen -and $InspectionOnly) { throw 'Use -KeepOpen to run checks first, or -InspectionOnly to skip them, not both.' }
     if ($WithStandard -and $InspectionOnly) { throw '-WithStandard runs checks and cannot be combined with -InspectionOnly.' }
-    if ($InspectionOnly -and ($Scenario.Count -ne 1 -or $Language.Count -ne 1)) { throw '-InspectionOnly opens one scenario in one language.' }
     if ($Scenario -match '[,\s]') { throw 'Pass separate scenario names to PowerShell, for example -Scenario decisions,decisions-shop without enclosing quotes.' }
-    if (!$InspectionOnly) {
-        if ('inspection' -in $Scenario) { throw 'Use -InspectionOnly for the inspection library.' }
-        $english = 'standard','solo-switch','observations','double-boss',
-            'millisecond-replay','boots-compass','natural-drift','counter-pair'
-        foreach ($name in $Scenario) {
-            if ($name -in $english -and ($Language -ne 'eng')) { throw "The $name rendered checks expect English." }
-            if ($name -eq 'localized' -and 'eng' -in $Language) { throw 'The localized checks expect Chinese.' }
+    $english = 'standard','solo-switch','observations','double-boss',
+        'millisecond-replay','boots-compass','natural-drift','counter-pair'
+    $cases = @(foreach ($item in $Scenario) {
+        $name, $override = $item -split ':', 2
+        if (!$name -or ($null -ne $override -and $override -notin 'eng','zhs','zht')) {
+            throw "Invalid scenario '$item'. Use a name or name:eng, name:zhs or name:zht."
         }
-    }
-    if ($WithStandard -and 'standard' -notin $Scenario) {
-        @{ Scenario = 'standard'; Language = 'eng' }
-    } elseif ($WithStandard -and $Scenario[0] -ne 'standard') {
-        throw 'Put standard first or let -WithStandard add it.'
-    }
-    $remaining = $Scenario.Count * $Language.Count
-    foreach ($name in $Scenario) {
-        foreach ($locale in $Language) {
-            $remaining--
+        $locales = $override ?? $Language
+        if (!$InspectionOnly) {
+            if ($name -eq 'inspection') { throw 'Use -InspectionOnly for the inspection library.' }
+            if ($name -in $english -and ($locales -ne 'eng')) { throw "The $name rendered checks expect English." }
+            if ($name -eq 'localized' -and 'eng' -in $locales) { throw 'The localized checks expect Chinese.' }
+        }
+        foreach ($locale in $locales) {
             @{
                 Scenario = $name.ToLowerInvariant(); Language = $locale.ToLowerInvariant(); FixtureDir = $FixtureDir
-                InspectionOnly = $InspectionOnly; KeepOpen = $KeepOpen -and $remaining -eq 0
+                InspectionOnly = $InspectionOnly; KeepOpen = $false
             }
         }
+    })
+    if ($InspectionOnly -and $cases.Count -ne 1) { throw '-InspectionOnly opens one scenario in one language.' }
+    if ($WithStandard -and 'standard' -notin $cases.Scenario) {
+        @{ Scenario = 'standard'; Language = 'eng' }
+    } elseif ($WithStandard -and $cases[0].Scenario -ne 'standard') {
+        throw 'Put standard first or let -WithStandard add it.'
     }
+    $cases[-1].KeepOpen = [bool]$KeepOpen
+    $cases
 }
 
 function Get-ComparisonSessions($Cases, [switch]$Isolated) {
