@@ -31,7 +31,7 @@ internal sealed class ReplayProfiles
         var saves = SaveManager.Instance;
         var store = ProfileReadStore.For(saves);
         Origin = new(saves.CurrentProfileId, saves.Progress.UniqueId, saves.Progress.TotalPlaytime, saves.HasRunSave);
-        Slots = ProfileSlots.Current.Numbers
+        Slots = ProfileSlots.ForReplay.Numbers
             .Select(n => n == Origin.Number ? Origin : Inspect(store, n)).ToArray();
         try
         {

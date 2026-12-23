@@ -15,11 +15,11 @@ public static partial class Probe
         var saves = SaveManager.Instance;
         var account = ProjectSettings.GlobalizePath(UserDataPathProvider.GetAccountScopedBasePath(null));
         // The stock fixture runs without any other mods. Also exercise a configured host unchanged.
-        var initial = ProfileSlots.Current.Count;
+        var initial = ProfileSlots.ForReplay.Count;
         if (ModManager.GetLoadedMods().All(m => m.manifest?.id is ModEntry.Id or "Seedline.Checks"))
             ProfileSlots.ModdedCount = () => 12;
         var extended = ProfileSlots.ModdedCount;
-        Check(ProfileSlots.Current.Count == 12, $"twelve slots available (host supplied {initial})");
+        Check(ProfileSlots.ForReplay.Count == 12, $"twelve replay slots available (host supplied {initial})");
         saves.SaveProgressFile();
         var origin = new ReplayProfiles().Origin;
         void Switch(int number)

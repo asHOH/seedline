@@ -11,7 +11,8 @@ internal readonly record struct ProfileSlots(int Active, int Count)
     // Shared save paths change where histories live, not which slots are enabled.
     internal static ProfileSlots ForHistory => new(SaveManager.Instance.CurrentProfileId, ModdedCount());
 
-    internal static ProfileSlots Current => new(SaveManager.Instance.CurrentProfileId,
+    // Better Save Slots skips cloud downloads for shared extra slots. A missing local save may still exist online.
+    internal static ProfileSlots ForReplay => new(SaveManager.Instance.CurrentProfileId,
         UserDataPathProvider.IsRunningModded ? ModdedCount() : NativeCount);
 
     internal IEnumerable<int> Numbers
