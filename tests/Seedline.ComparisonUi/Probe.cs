@@ -2714,12 +2714,10 @@ public static partial class Probe
             var row = rows.Single(r => Descendants(r).OfType<Label>().Any(l => l.Text == (swapped ? "20" : "19")));
             page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
             await Screenshot(swapped ? "coffer-swapped-filtered" : "coffer-pickups");
-            Move(Mark(row)!.GetGlobalRect().GetCenter());
-            await Delay(.35);
+            await CheckOfferTip(row, swapped ? "offer-auto-swapped" : "offer-auto", "Offers differ. Choices can’t be compared.");
             string Description() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
                 .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion()).GetNode("textHoverTipContainer")
                 .GetChild<Control>(0).GetNode<RichTextLabel>("%Description").GetParsedText();
-            Check(Description() == NoticeText.Comparison("Options, prices or rewards differ."), "the mark explains the offer difference");
             var icon = Descendants(row).OfType<TextureRect>().First(t => t.Name == "DecisionPotionIcon");
             Move(icon.GetGlobalRect().GetCenter());
             await Screenshot(swapped ? "coffer-dexterity" : "coffer-cure");
@@ -2841,6 +2839,17 @@ public static partial class Probe
 
     private static TextureRect? Mark(Control row) => row.FindChild("DecisionMark", true, false) as TextureRect;
     private static bool Is(Control row, string kind) => Mark(row)?.AccessibilityName == NoticeText.Comparison(kind);
+    private static async Task CheckOfferTip(Control row, string name, string meaning)
+    {
+        Move(Mark(row)!.GetGlobalRect().GetCenter());
+        await Screenshot(name);
+        var panel = Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+            .Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion()).GetNode("textHoverTipContainer").GetChild<Control>(0);
+        Check(Is(row, "Offer") && panel.GetNode<RichTextLabel>("%Description").GetParsedText() == NoticeText.Comparison(meaning) &&
+            !panel.GetGlobalRect().Intersects(row.GetGlobalRect()), $"{name} explains the choice without covering the offer");
+        Move(new(20, 20));
+    }
+
     private static bool Outlined(PanelContainer frame, Color? color) => frame.GetThemeStylebox("panel") is StyleBoxFlat style &&
         (color == null ? style.BorderWidthLeft == 0 :
             style.BorderColor == color && style.BorderWidthLeft >= 2 && style.CornerRadiusTopLeft > 0);
@@ -2885,6 +2894,17 @@ public static partial class Probe
                 Outlined(unopened.GetParent<PanelContainer>(), color) && unopened.GetThemeColor("font_color") == color &&
                 unopened.Modulate.A == 1 && skip.Modulate.A == .6f && Outlined(skip.GetParent<PanelContainer>(), null),
                 "Uppercut and Unopened follow their runs while Skip stays unselected");
+            if (swapped)
+            {
+                Click(((Control)screen.FindChild("DecisionFilter", true, false)!).GetGlobalRect().GetCenter());
+                Move(new(20, 20));
+                await Delay(.3);
+            }
+            var variant = (Control)Descendants(page).OfType<Label>().Single(l => l.IsVisibleInTree() && l.Text == "28" &&
+                l.Name == (swapped ? "DecisionFloorRight" : "DecisionFloorLeft")).FindParent("DecisionRow*");
+            page.ScrollVertical += Mathf.RoundToInt(variant.GlobalPosition.Y - page.GlobalPosition.Y - 70);
+            await Delay(.3);
+            await CheckOfferTip(variant, swapped ? "offer-match-swapped" : "offer-match", "Offers differ. Choices match.");
         }
         var card = new DecisionComparison.CardOption("card", "card", "Card", false);
         var skipOption = new DecisionComparison.CardOption("alternative/Skip", "skip", "Skip", false);
@@ -3891,6 +3911,7 @@ public static partial class Probe
             Check(NGame.Instance.HoverTipsContainer.GetNodeOrNull<Control>("RoomDetails") == room,
                 "the stacked offer's preview stays open when entered");
             await DismissRoom("card hover");
+            await CheckOfferTip(changed, "offer-choice", "Offers differ. Choices differ.");
             var secondStack = menus.Single(r => r != changed && Is(r, "Offer"));
             await InspectFloor(secondStack, 1, 14);
             await Screenshot("decisions-second-stack");

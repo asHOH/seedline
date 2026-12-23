@@ -72,14 +72,15 @@ internal sealed class RewardCorrespondence
     {
         if (JsonNode.DeepEquals(x["value"], y["value"])) return MatchKind.Exact;
         if ((string?)x["type"] != "card") return MatchKind.Different;
-        static JsonObject BaseCard(JsonNode item)
-        {
-            var card = item["value"]!.DeepClone().AsObject();
-            card.Remove("current_upgrade_level");
-            card.Remove("enchantment");
-            return card;
-        }
-        return JsonNode.DeepEquals(BaseCard(x), BaseCard(y)) ? MatchKind.CardVariant : MatchKind.Different;
+        return JsonNode.DeepEquals(BaseCard(x["value"]!), BaseCard(y["value"]!)) ? MatchKind.CardVariant : MatchKind.Different;
+    }
+
+    internal static JsonObject BaseCard(JsonNode value)
+    {
+        var card = value.DeepClone().AsObject();
+        card.Remove("current_upgrade_level");
+        card.Remove("enchantment");
+        return card;
     }
 
     // Establish only a single skipped position. An ordinal gap alone proves no cause.

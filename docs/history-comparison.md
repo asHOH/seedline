@@ -54,12 +54,12 @@ With two runs selected, choose the cards, flask or chest below the route. The ch
 | ✓ Match | The decisions and their recorded results agree. An automatic gain can match on the result alone. |
 | × Choice | The players chose differently from equivalent options. |
 | ≈ Partial | Part of the decision agrees, such as Smith on different cards. |
-| Overlapping squares · Offer | The options, prices or rewards differed. Different picks here needn’t mean the players disagreed on equal terms. |
+| Purple squares · Offer | The options, prices or rewards differed. Inside the squares, ✓ means the choices matched, ≈ means they partly matched and × means they differed. Empty squares show no choice comparison. |
 | Fork · Result | The outcome differed. Hover to see whether the actions matched. |
 | + Extra | Only the run in that color had this opportunity. |
 | ? Unknown | The record is incomplete or the match is ambiguous. |
 
-The funnel turns on **Differences only** across all three tabs. It hides matching rows and returns each list to the top. A match stays with a related difference in a shop or linked potion group. The split gold and blue underline shows filtering is on. Each tab remembers its scroll position. Swapping runs keeps the tab and filter. Inventory disables the funnel without clearing it.
+The funnel turns on **Differences only** across all three tabs. It hides matching rows and returns each list to the top. Different offers stay visible even when the choices match. A match stays with a related difference in a shop or linked potion group. The split gold and blue underline shows filtering is on. Each tab remembers its scroll position. Swapping runs keeps the tab and filter. Inventory disables the funnel without clearing it.
 
 - Hover a row to locate its rooms. Hover a floor or room icon to inspect that visit. A shared icon previews both. Hover a route node to highlight visible matches and other tabs with matching rows under the current filter.
 - Hover an item to preview it. Click a card or relic for details and use the arrows to browse that row. Hovering can reveal a relic’s description even if your profile hasn’t discovered it. Click a potion for its rarity and tips.
@@ -69,7 +69,9 @@ A notice below the list flags incomplete histories. Past the earlier end, only o
 
 ### Cards
 
-Read one offer per row. Shared options appear once. Changed options stack with gold above blue. Green names indicate upgrades. Each version has its own preview. **Unopened** marks a card reward left behind without a recorded action. It counts as **Skip** for comparison, but only an explicit skip highlights Skip. An unfinished choice selects neither.
+Read one offer per row. Shared options appear once. Changed options stack with gold above blue. Green names indicate upgrades. Each version has its own preview. Picking the same card can show a ✓ inside the squares even if only one run offered it upgraded or enchanted.
+
+**Unopened** marks a card reward left behind without a recorded action. It counts as **Skip** for comparison, but only an explicit skip highlights Skip. An unfinished choice selects neither.
 
 **Sacrifice** and **Reroll** can match a skip by someone who had neither Pael’s Wing nor Driftwood. Follow a curved arrow to the replacement offer. Each offer has its own verdict. When rerolls lead to different rows, follow each run’s colored arrows. White links a shared reroll to a shared replacement.
 

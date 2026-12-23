@@ -54,6 +54,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     {
         // Automatic results such as a missed potion drop have no decision to compare.
         internal bool ResultAfterMatch { get; init; }
+        internal Difference? OfferChoice { get; init; }
         internal bool HasUnopened => LeftDetail.Unopened || RightDetail.Unopened;
         internal Line? ShopPurchases { get; init; }
         internal string? RepeatingEvent => LeftDetail.RepeatingEvent ?? RightDetail.RepeatingEvent;
@@ -70,6 +71,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal string Key => $"{Id}|{State}|{(Id == "Removal" ? null : Price)}";
         internal decimal? PriceFactor { get; init; }
         internal string? PaymentState { get; init; }
+        internal string? ExchangeSide { get; init; }
         internal bool Matches(Value other)
         {
             if (Id != other.Id || State != other.State) return false;
@@ -549,14 +551,39 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         return row.Subject == null || IsPotion(row.Section) ? text : $"{row.Subject} · {text}";
     }
 
+    private static Difference CardOfferChoice(Value[] left, Value[] right, Value[] leftOnly, Value[] rightOnly, bool shared)
+    {
+        // A bundle is one pick. Ignore the order of its cards, not their multiplicity.
+        static IEnumerable<string> Bundles(Value[] picks) => picks.Select(p => string.Join("/",
+            p.Faces!.Select(f => ItemState(f, baseCard: true).ToJsonString()).Order(StringComparer.Ordinal))).Order(StringComparer.Ordinal);
+        static bool AllChanged(Value[] picks, Value[] changed) =>
+            picks.All(p => p.Faces != null) && Changes(picks, changed).Left.Length == 0;
+        static IEnumerable<string> Ids(Value[] picks) =>
+            picks.SelectMany(p => p.Faces ?? []).Select(f => (string)f["id"]!);
+
+        // Picking different versions that were available in both menus still only partly agrees.
+        if (AllChanged(left, leftOnly) && AllChanged(right, rightOnly) && Bundles(left).SequenceEqual(Bundles(right)))
+            return Difference.Match;
+        return shared || Ids(left).Intersect(Ids(right)).Any() ? Difference.Partial : Difference.Choice;
+    }
+
+    private static bool ComparableOffer(Observation row)
+    {
+        if (row.Forced || row.ResultOnly || row.Picks.Length == 0) return false;
+        if (IsEvent(row.Section))
+            return !PromptCardChange(row.Picks[0].Id).Chosen || row.Choices.Length > 1;
+        // A closed reward can be unclaimed without a recorded decision to pass.
+        return row.Section is Section.Relics or Section.Rewards && row.Picks is [{ Id: "take" }];
+    }
+
     private void ComparePair(Action<Line> emit, Observation a, Observation b)
     {
         Value[]? leftOutcomes = null, rightOutcomes = null;
         void Add(Difference kind, string left, string right, Value[]? showLeft = null, Value[]? showRight = null,
-            bool resultAfterMatch = false) =>
+            bool resultAfterMatch = false, Difference? offerChoice = null) =>
             emit(new(a.Section, kind, a.Floor, left, b.Floor, right,
                 Details(a, left, showLeft, leftOutcomes), Details(b, right, showRight, rightOutcomes))
-            { ResultAfterMatch = resultAfterMatch });
+            { ResultAfterMatch = resultAfterMatch, OfferChoice = offerChoice });
         void Delta(Difference kind, Value[] left, Value[] right, bool resultAfterMatch = false) =>
             Add(kind, left.Length == 0 ? "—" : Join(left), right.Length == 0 ? "—" : Join(right), left, right, resultAfterMatch);
         var (m, n) = Changes(a.Menu ?? [], b.Menu ?? []);
@@ -569,7 +596,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         var choicesA = a.Choices;
         var choicesB = b.Choices;
         var (x, y) = Changes(choicesA, choicesB);
-        var shared = a.Picks.Any(l => b.Picks.Any(r => r.Id == l.Id));
+        var shared = a.Picks.Any(l => b.Picks.Any(r =>
+            r.Id == l.Id || l.ExchangeSide != null && r.ExchangeSide == l.ExchangeSide));
         if (a.Section == Section.Cards)
         {
             // Compare the original cards independently of the relic buttons. Keep each actual
@@ -586,7 +614,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             var kind = a.Unknown || b.Unknown ? Difference.Unknown : changedOffer ? Difference.Offer :
                 choicesA.Length == 0 ? AgainstUnclaimed(choicesB) : choicesB.Length == 0 ? AgainstUnclaimed(choicesA) :
                 sameChoice ? Difference.Match : shared ? Difference.Partial : Difference.Choice;
-            Add(kind, Describe(a), Describe(b));
+            Difference? choice = kind != Difference.Offer || choicesA.Length == 0 || choicesB.Length == 0 ? null :
+                sameChoice ? Difference.Match : CardOfferChoice(x, y, m, n, shared);
+            Add(kind, Describe(a), Describe(b), offerChoice: choice);
             return;
         }
         if (a.Forced && b.Forced && m.Length + n.Length == 0) return;
@@ -627,7 +657,12 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             if (x.Length + y.Length == 0 && a.Picks.Length > 0)
                 Add(Difference.Match, Describe(a), Describe(b));
         }
-        else if (m.Length + n.Length > 0) Add(Difference.Offer, Describe(a), Describe(b));
+        else if (m.Length + n.Length > 0)
+        {
+            Difference? choice = !ComparableOffer(a) || !ComparableOffer(b) ? null :
+                x.Length + y.Length == 0 ? Difference.Match : shared ? Difference.Partial : Difference.Choice;
+            Add(Difference.Offer, Describe(a), Describe(b), offerChoice: choice);
+        }
         if (x.Length + y.Length > 0 && (m.Length + n.Length == 0 || a.Section == Section.Shops))
         {
             var costOnly = a.Section == Section.Shops &&
@@ -655,12 +690,18 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         return Item(new JsonObject { ["id"] = id, ["current_upgrade_level"] = level }) with { State = "" };
     }
 
+    private static JsonObject ItemState(JsonNode value, bool baseCard = false)
+    {
+        var state = baseCard ? RewardCorrespondence.BaseCard(value) : value.DeepClone().AsObject();
+        RunComparisonInventory.RemoveCardProvenance(state);
+        state.Remove("slot_index");
+        return state;
+    }
+
     private Value Item(JsonNode value, bool shopCard = false)
     {
         var id = (string)value["id"]!;
-        var state = value.AsObject().DeepClone().AsObject();
-        RunComparisonInventory.RemoveCardProvenance(state);
-        state.Remove("slot_index");
+        var state = ItemState(value);
         // Shop cards have no natural upgrades or enchantments. Eggs and Fresnel Lens
         // can also refresh unsold cards mid-visit. Keep the actual face for inspection.
         if (shopCard)
@@ -926,13 +967,14 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             return choice with
             {
                 State = $"{option}/{choice.State}/{item["initial_price"]}",
+                ExchangeSide = item["initial_price"] is { } cost ? $"{option}/{cost}" : null,
                 Suffix = item["initial_price"] is { } price ? $" ({price})" : null
             };
         }
         var selected = Item(value);
         if (item["original"] is not { } original) return selected;
         var outgoing = Item(original);
-        return Change(outgoing.Id, outgoing, selected, outgoing.State + selected.Key);
+        return Change(outgoing.Id, outgoing, selected, outgoing.State + selected.Key) with { ExchangeSide = selected.Id };
     }
 
     internal const string RanwidOptions = "RANWID_THE_ELDER.pages.INITIAL.options.";
@@ -986,11 +1028,13 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
                 var labels = parts.Select(Label).ToArray();
                 labels[^1] = labels[^1] with { Suffix = suffix };
                 // This menu stores the potion and offered card type instead of the option key.
-                if (visit.Source == "EVENT.THE_FUTURE_OF_POTIONS" && labels is [{ Faces: [JsonObject potion] } costLabel, var type] &&
-                    paymentTitle?.Invoke(FuturePotionOption, potion) is { Length: > 0 } insert)
-                    return new Value(parts[0], $"{insert} · {Join(labels)}", state)
-                    { Parts = [new(insert), costLabel.Inline, new("·"), type.Inline] };
-                return new Value(parts[0], Join(labels), state) { Parts = InlineParts(labels) };
+                var choice = new Value(parts[0], Join(labels), state) { Parts = InlineParts(labels) };
+                if (visit.Source != "EVENT.THE_FUTURE_OF_POTIONS" || labels is not [{ Faces: [JsonObject potion] } costLabel, var type])
+                    return choice;
+                choice = choice with { ExchangeSide = type.Id };
+                return paymentTitle?.Invoke(FuturePotionOption, potion) is { Length: > 0 } insert
+                    ? choice with { Caption = $"{insert} · {choice.Caption}", Parts = [new(insert), costLabel.Inline, new("·"), type.Inline] }
+                    : choice;
             }).ToArray();
             int? index = (int?)page["chosen"];
             var picked = index is int n ? menu[n] : Label("Unresolved");

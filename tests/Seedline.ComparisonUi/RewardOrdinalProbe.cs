@@ -341,6 +341,7 @@ public static partial class Probe
             var row = EventSteps(screen, RunComparisonScreen.DecisionName("EVENT.RANWID_THE_ELDER")).Single();
             page.ScrollVertical += Mathf.RoundToInt(row.GetGlobalRect().GetCenter().Y - page.GetGlobalRect().GetCenter().Y);
             await Screenshot("ranwid-decisions");
+            await CheckOfferTip(row, "offer-partial", "Offers differ. Choices partly match.");
             var payments = Choices(row);
             Check(payments.Select(c => Descendants(c).OfType<Label>().First().Text).SequenceEqual(titles) &&
                 payments.Select(c => Descendants(c).OfType<TextureRect>().SingleOrDefault()?.AccessibilityName)
