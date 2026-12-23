@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.HoverTips;
 using static Seedline.NoticeText;
+using MatchKind = Seedline.RewardCorrespondence.MatchKind;
 
 namespace Seedline;
 
@@ -17,7 +18,7 @@ internal sealed partial class RunComparisonScreen
             if (Links == null) return "";
             var rewards = Links.Pair.Rewards;
             var match = rewards.CardOffer(offer);
-            return Row(match is { SameOutcome: true } ? match.Other : null, rewards.UniqueCardOffer(offer));
+            return Row(match?.Other, match?.Kind, rewards.UniqueCardOffer(offer));
         }
 
         internal string Draw(JsonNode item)
@@ -25,23 +26,27 @@ internal sealed partial class RunComparisonScreen
             if (Links == null) return "";
             var rewards = Links.Pair.Rewards;
             var match = rewards.Item(item.AsObject());
-            return Row(match is { SameOutcome: true } ? match.Other.Offer : null, rewards.UniqueDraw(item.AsObject()));
+            return Row(match?.Other.Offer, match?.Kind, rewards.UniqueDraw(item.AsObject()));
         }
 
-        private string Row(RewardCorrespondence.Offer? other, bool unique)
+        private string Row(RewardCorrespondence.Offer? other, MatchKind? kind, bool unique)
         {
             if (!unique || Links == null) return "";
             var partner = Side == 0 ? Links.Right : Links.Left;
             var match = "-";
-            if (other != null && Links.Visible?.Invoke(1 - Side, other.Act, other.Point) != false)
+            var note = "";
+            if (other != null && kind != MatchKind.Different && Links.Visible?.Invoke(1 - Side, other.Act, other.Point) != false)
+            {
                 match = partner.Floor(other.Act, other.Point).ToString();
+                if (kind == MatchKind.CardVariant) note = " " + TipText(Comparison("(Options differ)"), Muted);
+            }
             else if ((bool?)partner.Records?["complete"] != true || partner.Records["offers"] is not JsonArray)
                 return "";
             var here = Floor.ToString();
             var (first, second) = Side == 0 ? (here, match) : (match, here);
             const string icon = "[img width=24]res://images/atlases/ui_atlas.sprites/top_bar/top_bar_floor.tres[/img]";
             var slash = $"[font_size={TipSeparatorSize}]{TipText(TipNameSeparator, Muted)}[/font_size]";
-            return $"\n{icon} {TipText(first, Gold)}{slash}{TipText(second, Blue)}";
+            return $"\n{icon} {TipText(first, Gold)}{slash}{TipText(second, Blue)}{note}";
         }
     }
 

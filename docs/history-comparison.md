@@ -120,7 +120,7 @@ Hover rewards to follow the same sequence across different routes. Sequence numb
 
 For relics, potions, card groups and separately drawn cards, the stairs icon shows where each run saw the same reward at the same position in its sequence. Skipped rewards count. An extra card can match even when the rest of the offer differs. Shop stock has no floor comparison.
 
-**7 / 5** means floor 7 on the left and floor 5 on the right. A colored **-** means there’s no visible match. If the other run’s recording is incomplete and no match is known, the floor row stays hidden.
+**7 / 5** means floor 7 on the left and floor 5 on the right. **(Options differ)** means the same cards appeared with different upgrades or enchantments. A colored **-** means there’s no visible match. If the other run’s recording is incomplete and no match is known, the floor row stays hidden.
 
 On the live map, gold is your run and blue is your partner’s. Matches include earlier acts and visible rooms in the current act. A dash can turn into a floor number as you progress or reveal more of the route.
 

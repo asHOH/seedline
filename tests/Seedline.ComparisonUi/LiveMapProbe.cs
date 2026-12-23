@@ -368,22 +368,24 @@ public static partial class Probe
         await Screenshot("live-shared-shop");
     }
 
-    private static async Task InspectLiveCards(int side, string name, (int?, int?) floors)
+    private static async Task InspectLiveCards(int side, string name, (int?, int?) floors, bool optionsDiffer = false)
     {
         var tips = NGame.Instance!.HoverTipsContainer!;
         var room = tips.GetNode<Control>($"LiveMapRoomDetails/RoomPanel{side}");
         var grid = Descendants(room).OfType<GridContainer>().Single(g => g.HasMeta("offer_items") &&
             Descendants(g).OfType<NCard>().Any());
-        await InspectLiveReward(grid.GetChild<Control>(1), name, floors);
+        await InspectLiveReward(grid.GetChild<Control>(1), name, floors, optionsDiffer: optionsDiffer);
     }
 
-    private static async Task InspectLiveReward(Control owner, string name, (int?, int?)? floors, int detailLines = 2)
+    private static async Task InspectLiveReward(Control owner, string name, (int?, int?)? floors, int detailLines = 2,
+        bool optionsDiffer = false)
     {
         var tips = NGame.Instance!.HoverTipsContainer!;
         Move(owner.GetGlobalRect().GetCenter());
         await Screenshot(name);
         var set = Descendants(tips).OfType<NHoverTipSet>().Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
-        CheckRewardFloors(set.GetNode("textHoverTipContainer").GetChild(0).GetNode<RichTextLabel>("%Description"), floors, detailLines);
+        CheckRewardFloors(set.GetNode("textHoverTipContainer").GetChild(0).GetNode<RichTextLabel>("%Description"),
+            floors, detailLines, optionsDiffer);
     }
 
     private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual, string scenario)
@@ -406,6 +408,7 @@ public static partial class Probe
             CardsAt(live, 7)["at"]![1] = 8;
             var later = CardsAt(source.Records!, 10).DeepClone();
             later["at"]![1] = 7;
+            later["items"]![0]!["value"]!["current_upgrade_level"] = 1;
             live["offers"]!.AsArray().Add(later);
         }
         var map = NMapScreen.Instance!;
@@ -597,7 +600,7 @@ public static partial class Probe
             map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle() - 80));
             await Delay(.8);
             await Inspect(2, 7, 2, "live-revealed-room");
-            await InspectLiveCards(0, "live-revealed", (8, 11));
+            await InspectLiveCards(0, "live-revealed", (8, 11), optionsDiffer: true);
             await InspectLiveCards(1, "live-unfinished", (null, 8));
             Move(new(25, 75)); await Delay(.2);
         }

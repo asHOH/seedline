@@ -11,7 +11,8 @@ using static Seedline.NoticeText;
 
 public static partial class Probe
 {
-    private static void CheckRewardFloors(RichTextLabel body, (int? Left, int? Right)? floors, int detailLines = 2)
+    private static void CheckRewardFloors(RichTextLabel body, (int? Left, int? Right)? floors, int detailLines = 2,
+        bool optionsDiffer = false)
     {
         var lines = body.GetParsedText().Split('\n');
         if (floors is not { } pair)
@@ -23,8 +24,10 @@ public static partial class Probe
         var left = pair.Left?.ToString() ?? "-";
         var right = pair.Right?.ToString() ?? "-";
         var numbers = $"[color=#dfbb72]{left}[/color]{slash}[color=#82cbd8]{right}[/color]";
-        Check(lines.Length == detailLines + 1 && lines[^1].Trim() == $"{left} / {right}" &&
-            body.Text.EndsWith($"top_bar_floor.tres[/img] {numbers}", StringComparison.Ordinal),
+        var note = optionsDiffer ? Comparison("(Options differ)") : "";
+        var suffix = optionsDiffer ? $" [color=#aeb7c4]{note}[/color]" : "";
+        Check(lines.Length == detailLines + 1 && lines[^1].Trim() == $"{left} / {right} {note}".TrimEnd() &&
+            body.Text.EndsWith($"top_bar_floor.tres[/img] {numbers}{suffix}", StringComparison.Ordinal),
             $"the floor icon precedes the gold and blue floors in run order: {body.Text}");
     }
 
@@ -135,6 +138,9 @@ public static partial class Probe
             var text = Comparison("Act {0} · {1}", act + 1, string.Join("\n", expected));
             await Inspect((Control)room.FindChild("RoomPosition", true, false), name, text);
         }
+        static Control Card(Control room, string id) =>
+            Descendants(room).OfType<NCard>().Single(c => c.Model!.Id.Entry == id).GetParent<Control>();
+
         if (scenario == "decisions-unclaimed")
         {
             var room = await Room(1, 1, "unclaimed-gold", 1);
@@ -145,6 +151,14 @@ public static partial class Probe
             Check(gold.GetChild<Label>(0).Text == caption && room.GetGlobalRect().Encloses(gold.GetGlobalRect()),
                 "the unclaimed gold reward shows its amount, unit and status inside the room");
             await Inspect(gold, "unclaimed-gold-tip", Comparison("{0} · Reward {1} · {2} gold", Comparison("Normal fight"), 5, 13));
+            foreach (var (side, act, point) in new[] { (0, 1, 10), (1, 2, 1) })
+            {
+                var name = $"enchanted-offer-{side}";
+                await Inspect(Card(await Room(act, point, name, side), "SHRUG_IT_OFF"), name);
+                var body = TipPanel(VisibleTips().Single()).GetNode<RichTextLabel>("%Description");
+                CheckRewardFloors(body, (28, 35), optionsDiffer: true);
+                Check(body.GetLineCount() == 3, "the muted note fits beside both floors");
+            }
             return "decisions-unclaimed";
         }
         if (scenario == "dish-ordinals")
@@ -250,8 +264,6 @@ public static partial class Probe
         }
         if (scenario is "permanent-ordinals" or "transform-ordinals")
         {
-            static Control Card(Control room, string id) =>
-                Descendants(room).OfType<NCard>().Single(c => c.Model!.Id.Entry == id).GetParent<Control>();
             var ironclad = ModelDb.AllCharacters.Single(c => c.Id.Entry == "IRONCLAD");
             var pool = Comparison("{0} pool", ironclad.Title.GetFormattedText());
             if (scenario == "transform-ordinals")

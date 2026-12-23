@@ -11,7 +11,8 @@ internal sealed class RewardCorrespondence
     internal sealed record Sequence(string Scope, string? Category);
     internal sealed record Position(Sequence Sequence, long Index);
     internal sealed record Draw(Offer Offer, JsonObject Item);
-    internal sealed record Match<T>(T Other, bool SameOutcome);
+    internal enum MatchKind { Different, CardVariant, Exact }
+    internal sealed record Match<T>(T Other, MatchKind Kind);
 
     private readonly Recorded a, b;
     private readonly Dictionary<JsonObject, Match<Offer>> offers = [];
@@ -28,16 +29,16 @@ internal sealed class RewardCorrespondence
         foreach (var (key, x) in a.Offers)
         {
             if (x == null || b.Offers.GetValueOrDefault(key) is not { } y) continue;
-            var same = SameCards(x.Record, y.Record);
-            offers[x.Record] = new(y, same);
-            offers[y.Record] = new(x, same);
+            var kind = CompareOffer(x.Record, y.Record);
+            offers[x.Record] = new(y, kind);
+            offers[y.Record] = new(x, kind);
         }
         foreach (var (key, x) in a.Draws)
         {
             if (x == null || b.Draws.GetValueOrDefault(key) is not { } y) continue;
-            var same = JsonNode.DeepEquals(x.Item["value"], y.Item["value"]);
-            draws[x.Item] = new(y, same);
-            draws[y.Item] = new(x, same);
+            var kind = CompareItem(x.Item, y.Item);
+            draws[x.Item] = new(y, kind);
+            draws[y.Item] = new(x, kind);
         }
     }
 
@@ -47,24 +48,44 @@ internal sealed class RewardCorrespondence
     {
         if (a.Unique(left) is not { } x || b.Unique(right) is not { } y)
             return new(Outcome.InsufficientEvidence);
-        if (SameCards(x.Record, y.Record)) return new(Outcome.Match);
+        if (CompareOffer(x.Record, y.Record) == MatchKind.Exact) return new(Outcome.Match);
         var reroll = EarlierReplacement(a, x, y) ?? EarlierReplacement(b, y, x);
         return reroll == null ? new(Outcome.UnexplainedDifference) : new(Outcome.ExplainedDifference, reroll);
     }
 
-    private static bool SameCards(JsonObject x, JsonObject y)
+    private static MatchKind CompareOffer(JsonObject x, JsonObject y)
     {
         var first = x["items"]!.AsArray();
         var second = y["items"]!.AsArray();
-        return JsonNode.DeepEquals(x["bundles"], y["bundles"]) &&
-            first.Count == second.Count && first.Zip(second).All(pair =>
-                JsonNode.DeepEquals(pair.First!["value"], pair.Second!["value"]));
+        if (first.Count != second.Count || !JsonNode.DeepEquals(x["bundles"], y["bundles"])) return MatchKind.Different;
+        var kind = MatchKind.Exact;
+        for (var i = 0; i < first.Count; i++)
+        {
+            var item = CompareItem(first[i]!, second[i]!);
+            if (item == MatchKind.Different) return item;
+            if (item == MatchKind.CardVariant) kind = item;
+        }
+        return kind;
+    }
+
+    private static MatchKind CompareItem(JsonNode x, JsonNode y)
+    {
+        if (JsonNode.DeepEquals(x["value"], y["value"])) return MatchKind.Exact;
+        if ((string?)x["type"] != "card") return MatchKind.Different;
+        static JsonObject BaseCard(JsonNode item)
+        {
+            var card = item["value"]!.DeepClone().AsObject();
+            card.Remove("current_upgrade_level");
+            card.Remove("enchantment");
+            return card;
+        }
+        return JsonNode.DeepEquals(BaseCard(x), BaseCard(y)) ? MatchKind.CardVariant : MatchKind.Different;
     }
 
     // Establish only a single skipped position. An ordinal gap alone proves no cause.
     private Offer? EarlierReplacement(Recorded run, Offer current, Offer other)
     {
-        if (CardOffer(other.Record) is not { SameOutcome: true, Other: var replacement } ||
+        if (CardOffer(other.Record) is not { Kind: MatchKind.Exact, Other: var replacement } ||
             replacement.Index >= current.Index ||
             run.Unique(RunComparisonOffer.RerollParent(replacement.Record, replacement.Index)) is not { } original ||
             CardOffer(original.Record) is not { Other: var baseline } || baseline.Index >= other.Index ||

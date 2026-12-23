@@ -134,7 +134,9 @@ Only Final aligns stacks across runs. Preserve relic acquisition order, prioriti
 
 Display recorded positions starting at 1. A filtered draw can skip positions. Never substitute the order of display or acquisition.
 
-In non-shop reward tips, match card groups by unique whole offer address, saved cards and bundles. Match relics, potions and separately drawn cards by unique draw address and saved value, regardless of pickup. Show both floors, even when equal, with gold first. On the live map, allow earlier acts and visible visits in this act only. For a unique offer or draw with no visible match, show a dash in the other run’s color if its recording is complete. Otherwise omit the row.
+In non-shop reward tips, match card groups by unique whole offer address, saved cards and bundles. Match relics, potions and separately drawn cards by unique draw address and saved value, regardless of pickup. For floor matching only, ignore card upgrades and enchantments. Flag those differences beside the paired floors.
+
+Show both floors, even when equal, with gold first. On the live map, allow earlier acts and visible visits in this act only. For a unique offer or draw with no visible match, show a dash in the other run’s color if its recording is complete. Otherwise omit the row.
 
 - **Rooms.** Golden Compass and Lantern Key force events without room-type rolls. Golden Compass still consumes an ordinary event. Ancients and War Historian Repy do not. Endless Conveyor’s fixed Seapunk Salad takes no random position.
 - **Relics and potions.** Use the original pool and rarity even after borrowing. Separate generic rewards, shops and Courier restocks. Alchemize, Entropic Brew and Delicate Frond share another potion pool. The initial shop potions share one tip. Ordinary shop relics can shift independently of shop number, including after Wongos.
