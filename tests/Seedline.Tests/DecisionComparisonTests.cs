@@ -563,7 +563,7 @@ public class DecisionComparisonTests
         otherOffers[1]!["items"]![0]!["value"]!["id"] = "RELIC.B";
         changed["map_point_history"]![0]![0]!["player_stats"]![0]!["relic_choices"]![0]!["choice"] = "RELIC.B";
         Assert.True(Assert.Single(Differences(run, changed), r => r.Section == Section.Events) is
-            { Difference: Difference.Offer, OfferChoice: Difference.Partial });
+        { Difference: Difference.Offer, OfferChoice: Difference.Partial });
 
         offers[0]!["actions"]![0]!["items"]![0] = 1;
         offers[1]!["parent"]!["item"] = 1;
