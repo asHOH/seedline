@@ -54,7 +54,7 @@ Ignore Sacrifice and Reroll when testing menu equality. On equivalent menus eith
 
 Reroll resolves the original. Two rerolls agree even if their replacements differ. Pair the replacement by its own address, possibly with an ordinary later offer. Keep one-to-one replacements directly below the original. For branches or converging links, identify each run’s replacement separately. Filtering one endpoint removes the connector, never the other verdict.
 
-In history room tips, name the other run and its earlier floor when the whole offer matches by address and saved cards and the other offer links to a reroll in its own room. This identifies where the cards appeared without attributing later differences to that reroll.
+In card group tips, show both floors for a unique whole offer matching by address, saved cards and bundles, including equal floors. Keep gold first regardless of hover side. On the live map, allow earlier acts and visible visits in this act only. For a unique group with no visible match, show a dash in the other run’s color if its recording is complete. Otherwise omit the row.
 
 ### Rest sites
 

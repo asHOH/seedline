@@ -37,14 +37,24 @@ internal sealed partial class RunComparisonScreen
 
     private sealed record OfferCard(JsonNode Item, CardModel Model, string State, TipName Name);
 
-    private string? RerollNote(JsonObject offer, int side, int floor)
+    internal sealed class CardFloorLinks(RunComparisonPair pair, RoomRun left, RoomRun right,
+        Func<int, int, int, bool>? visible = null)
     {
-        if (pair?.Rewards.MatchingReroll(offer) is not { } other) return null;
-        var partner = runs[side == 0 ? right.Selected : left.Selected].Room;
-        var earlier = partner.Floor(other.Act, other.Point);
-        if (earlier >= floor) return null;
-        var (label, color) = side == 0 ? (ComparisonLabel("RightRun", "Right"), Blue) : (ComparisonLabel("LeftRun", "Left"), Gold);
-        return Comparison("{0} saw these cards after rerolling on floor {1}.", TipText(label, color), TipText(earlier.ToString(), color));
+        internal string? Describe(JsonObject offer, int side, int floor)
+        {
+            var partner = side == 0 ? right : left;
+            var match = "-";
+            if (pair.Rewards.CardOffer(offer) is { SameOutcome: true, Other: var other } &&
+                visible?.Invoke(1 - side, other.Act, other.Point) != false)
+                match = partner.Floor(other.Act, other.Point).ToString();
+            else if ((bool?)partner.Records?["complete"] != true || partner.Records["offers"] is not JsonArray ||
+                !pair.Rewards.UniqueCardOffer(offer)) return null;
+            var here = floor.ToString();
+            var (first, second) = side == 0 ? (here, match) : (match, here);
+            const string icon = "[img width=24]res://images/atlases/ui_atlas.sprites/top_bar/top_bar_floor.tres[/img]";
+            var slash = $"[font_size={TipSeparatorSize}]{TipText(TipNameSeparator, Muted)}[/font_size]";
+            return $"{icon} {TipText(first, Gold)}{slash}{TipText(second, Blue)}";
+        }
     }
 
     // Keep one native hover owner across adjacent cards from the same group.
@@ -80,8 +90,9 @@ internal sealed partial class RunComparisonScreen
                     source += " · " + Comparison("Replaced by {0}", ModelName("RELIC.DINGY_RUG"));
                     if (replaced.Length < names.Length) source += " · " + string.Join(TipText(TipNameSeparator, Muted), replaced);
                 }
-                var note = groupNote?.Invoke(offer) ?? Comparison("The same group can appear on different floors.");
-                return (new HoverTip(TipTitle(names.Select(n => n.Title)), $"{SourceLine(source)}\n{description}\n{TipText(note, Muted)}")
+                var detail = $"{SourceLine(source)}\n{description}";
+                if (groupNote?.Invoke(offer) is { } floors) detail += "\n" + floors;
+                return (new HoverTip(TipTitle(names.Select(n => n.Title)), detail)
                 { ShouldOverrideTextOverflow = true }, names);
             });
             grid.AddChild(owner, false, Node.InternalMode.Back);

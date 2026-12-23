@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards;
+using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Potions;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Rooms;
@@ -367,6 +368,18 @@ public static partial class Probe
         await Screenshot("live-shared-shop");
     }
 
+    private static async Task InspectLiveCards(int side, string name, (int?, int?) floors)
+    {
+        var tips = NGame.Instance!.HoverTipsContainer!;
+        var room = tips.GetNode<Control>($"LiveMapRoomDetails/RoomPanel{side}");
+        var grid = Descendants(room).OfType<GridContainer>().Single(g => g.HasMeta("offer_items") &&
+            Descendants(g).OfType<NCard>().Any());
+        Move(grid.GetChild<Control>(1).GetGlobalRect().GetCenter());
+        await Screenshot(name);
+        var set = Descendants(tips).OfType<NHoverTipSet>().Single(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
+        CheckCardFloors(set.GetNode("textHoverTipContainer").GetChild(0).GetNode<RichTextLabel>("%Description"), floors);
+    }
+
     private static async Task CheckLiveMap(Dictionary<string, string> originals, bool manual, string scenario)
     {
         var landmarks = scenario == "live-landmarks";
@@ -375,7 +388,20 @@ public static partial class Probe
         HistoryReplay.MarkSeeded(player);
         var run = await NGame.Instance!.StartNewSingleplayerRun(player, false, sample.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
             [], sample.Seed, sample.GameMode, false, sample.Ascension);
-        InstallLiveMapPrefix(run, new(sample));
+        var source = new RunComparisonScreen.SavedRun(sample);
+        InstallLiveMapPrefix(run, source);
+        var shifted = !manual && scenario == "live-map";
+        if (shifted)
+        {
+            // Live 8 matches partner 11. Partner 8 matches the current, unfinished live 9.
+            var live = RunCheckpoints.Require(run).Comparison.Records;
+            static JsonObject CardsAt(JsonObject records, int point) =>
+                RunComparisonOffer.AtPoint(records, 0, point).Single(o => (string?)o["source"] == "CardReward.OnSelect");
+            CardsAt(live, 7)["at"]![1] = 8;
+            var later = CardsAt(source.Records!, 10).DeepClone();
+            later["at"]![1] = 7;
+            live["offers"]!.AsArray().Add(later);
+        }
         var map = NMapScreen.Instance!;
         map.SetMap(run.Map, run.Rng.Seed, true);
         if (landmarks)
@@ -494,6 +520,7 @@ public static partial class Probe
         }
         await Inspect(3, 6, 1);
         Check(tips.HasNode("LiveMapRoomDetails/RoomPanel1"), "partner-only node shows the partner's room");
+        if (shifted) await InspectLiveCards(1, "live-ordinary", (7, 7));
         await Inspect(1, 6, 1, "live-current-only");
         Check(tips.HasNode("LiveMapRoomDetails/RoomPanel0"), "current-only node shows the current run's room");
         await Inspect(2, 7, 2);
@@ -505,6 +532,7 @@ public static partial class Probe
             Check(belt.SequenceEqual(["STRENGTH_POTION", side == 0 ? "ENERGY_POTION" : null]),
                 $"floor 8 side {side} uses its own run's potion belt");
         }
+        if (shifted) await InspectLiveCards(0, "live-hidden", (8, null));
         map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 3).AsSingle()));
         await Delay(.8);
         await Inspect(0, 3, 2, "live-tablet");
@@ -545,6 +573,15 @@ public static partial class Probe
         ahead.ForceToggleTick(); await Delay(.2);
         Check(Ink().Marks.Any(m => m.Index > 8), "look-ahead reveals remaining recorded route");
         Check(!Ink().Marks.Any(m => m.Index >= 8 && m.Match), "current and future discs stay blue");
+        if (shifted)
+        {
+            map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 6).AsSingle() - 80));
+            await Delay(.8);
+            await Inspect(2, 7, 2, "live-revealed-room");
+            await InspectLiveCards(0, "live-revealed", (8, 11));
+            await InspectLiveCards(1, "live-unfinished", (null, 8));
+            Move(new(25, 75)); await Delay(.2);
+        }
         map.Close(false); map.Open(true); await Delay(.4);
         Check(Ink().Marks.Count > 8, "same selection and look-ahead after reopening");
         (picker, ahead) = await OpenRouteSettings();

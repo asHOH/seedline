@@ -11,6 +11,23 @@ using static Seedline.NoticeText;
 
 public static partial class Probe
 {
+    private static void CheckCardFloors(RichTextLabel body, (int? Left, int? Right)? floors)
+    {
+        var lines = body.GetParsedText().Split('\n');
+        if (floors is not { } pair)
+        {
+            Check(lines.Length == 2, $"only the source and group appear without a comparison: {body.Text}");
+            return;
+        }
+        const string slash = "[font_size=15][color=#aeb7c4] / [/color][/font_size]";
+        var left = pair.Left?.ToString() ?? "-";
+        var right = pair.Right?.ToString() ?? "-";
+        var numbers = $"[color=#dfbb72]{left}[/color]{slash}[color=#82cbd8]{right}[/color]";
+        Check(lines is [_, _, var row] && row.Trim() == $"{left} / {right}" &&
+            body.Text.EndsWith($"top_bar_floor.tres[/img] {numbers}", StringComparison.Ordinal),
+            $"the floor icon precedes the gold and blue floors in run order: {body.Text}");
+    }
+
     private static Control ShopStock(Node room, int row, int index) =>
         room.FindChild("ShopShelves", true, false).GetChild(4).GetChild(row).GetChild(index).GetChild<Control>(0);
 

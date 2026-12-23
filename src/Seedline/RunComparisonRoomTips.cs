@@ -9,6 +9,7 @@ namespace Seedline;
 internal sealed partial class RunComparisonScreen
 {
     private const string TipNameSeparator = " / ";
+    private const int TipSeparatorSize = 15;
     private readonly record struct TipName(string Title, bool Acquired)
     {
         internal Color Tint => Acquired ? Gain : Colors.White;
@@ -78,7 +79,7 @@ internal sealed partial class RunComparisonScreen
         {
             if (labels.Count > 0)
             {
-                var slash = Text(TipNameSeparator, 15, Muted);
+                var slash = Text(TipNameSeparator, TipSeparatorSize, Muted);
                 heading.AddChild(slash);
                 remaining -= slash.GetCombinedMinimumSize().X;
             }

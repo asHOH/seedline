@@ -134,16 +134,18 @@ internal sealed partial class RunComparisonScreen
         return panel;
     }
 
-    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null) =>
-        RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle);
+    internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null,
+        CardFloorLinks? cardFloors = null) =>
+        RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle, cardFloors: cardFloors);
 
     internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight,
-        string? sideTitle = null, Control? pinButton = null, bool persistent = false, Func<JsonObject, string?>? groupNote = null)
+        string? sideTitle = null, Control? pinButton = null, bool persistent = false, CardFloorLinks? cardFloors = null)
     {
         using var cards = HistoryCards.Enter(run.History);
         var point = run.MapPointHistory[act][index];
         var stats = point.GetEntry(run.PlayerId);
         var floor = run.Floor(act, index);
+        string? GroupNote(JsonObject offer) => cardFloors?.Describe(offer, side, floor);
         var records = run.Records;
         var offers = RunComparisonOffer.AtPoint(records, act, index);
         var shop = offers.Any(RunComparisonOffer.IsStock);
@@ -301,9 +303,9 @@ internal sealed partial class RunComparisonScreen
                 // Share layout only. Each card keeps its own recorded outcome and hover tip.
                 var grid = new GridContainer { Columns = CardColumns(i - start) };
                 body.AddChild(grid);
-                for (var slot = start; slot < i; slot++) DrawOffer(grid, offers[slot], player, groupNote);
+                for (var slot = start; slot < i; slot++) DrawOffer(grid, offers[slot], player, GroupNote);
             }
-            else DrawOffer(body, offer, player, groupNote);
+            else DrawOffer(body, offer, player, GroupNote);
         }
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
         RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor), steps, paymentEntry);

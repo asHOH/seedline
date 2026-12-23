@@ -125,7 +125,7 @@ internal sealed partial class RunComparisonScreen
         button.Pressed += () => TogglePins(visit);
         var floor = visit.Run.Room.Floor(visit.Act, visit.Point);
         var panel = RoomPanel(visit.Run.Room, visit.Run.InventoryOwner, visit.Side, visit.Act, visit.Point,
-            maxHeight, pinButton: button, persistent: persistent, groupNote: offer => RerollNote(offer, visit.Side, floor));
+            maxHeight, pinButton: button, persistent: persistent, cardFloors: cardFloors);
         box.AddPanel(panel, (owner, id) =>
         {
             void Leave()

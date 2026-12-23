@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
 using Seedline;
@@ -85,6 +86,25 @@ public static partial class Probe
         Move(icon.GetGlobalRect().GetCenter()); await Delay(.6);
         Check(NGame.Instance.HoverTipsContainer!.GetNodeOrNull<RoomDetailsBox>("LiveMapRoomDetails")?.GetChildCount() == 1,
             $"detached floor opens just its partner room at {icon.GetGlobalRect()}; hovered {PointerViewport.GuiGetHoveredControl()?.Name}");
+        Move(new(30, 50));
+        // A partner who stopped in Act 1 can still have seen an Act 2 reward.
+        golden.MapPointHistory.RemoveRange(1, golden.MapPointHistory.Count - 1);
+        var earlier = new RunComparisonScreen.SavedRun(golden);
+        var cards = RunComparisonOffer.AtPoint(earlier.Records, 0, 1)
+            .Single(o => (string?)o["source"] == "CardReward.OnSelect").DeepClone();
+        cards["at"]![0] = 1;
+        RunCheckpoints.Require(run).Comparison.Records["offers"]!.AsArray().Add(cards);
+        var firstAct = (List<MapPointHistoryEntry>)run.MapPointHistory[0];
+        firstAct.Clear();
+        firstAct.AddRange(normal.MapPointHistory[0]);
+        LiveMapComparison.SelectReplay(run, earlier);
+        map.Set("_targetDragPos", new Vector2(0, map.Call("GetRowScrollPos", 1).AsSingle()));
+        await Delay(.8);
+        var fight = RunComparisonData.Coordinate(coords, 1, 1)!.Value;
+        Move(Descendants(map).OfType<NMapPoint>().Single(n => n.Point.coord == new MapCoord(fight.Column, fight.Row))
+            .GetGlobalRect().GetCenter());
+        await Delay(.6);
+        await InspectLiveCards(0, "live-earlier-act", (19, 2));
         Move(new(30, 50));
         await Select(normal);
         run.Map = new GoldenPathActMap(run);

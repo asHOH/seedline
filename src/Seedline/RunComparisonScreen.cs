@@ -154,7 +154,7 @@ internal sealed partial class RunComparisonScreen
     private readonly List<ItemNode> items = [];
     private sealed record SelectedRoom(int Act, int Slot, int? FloorA, int? FloorB);
     private SelectedRoom? selectedRoom;
-    private RunComparisonPair? pair;
+    private CardFloorLinks? cardFloors;
     private readonly RouteSelectionFrame selectionFrame = new() { Name = "RouteSelection", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
     private VBoxContainer body = null!;
     private readonly ScrollContainer scroll = new()
@@ -454,7 +454,7 @@ internal sealed partial class RunComparisonScreen
         work.Routes = work.Inventory = null;
         selectedRoom = null;
         ResetNavigation();
-        pair = null;
+        cardFloors = null;
         selectionFrame.Clear();
         ClearPins();
         NHoverTipSet.Clear();
@@ -521,9 +521,14 @@ internal sealed partial class RunComparisonScreen
         var routeColumns = Enumerable.Range(0, Math.Max(a.History.MapPointHistory.Count, b?.History.MapPointHistory.Count ?? 0))
             .Select(act => RunComparisonData.RouteColumns(leftJson, rightJson, act)).ToArray();
         var slots = routeColumns.Select(c => c.Length).DefaultIfEmpty().Max();
-        if (b != null) pair = new(a.ComparisonSide(), b.ComparisonSide());
-        if (b != null && routeColumns.FirstOrDefault() is { Length: > 0 })
-            ConfigureDecisions(a, b, pair!, routeColumns);
+        RunComparisonPair? pair = null;
+        if (b != null)
+        {
+            pair = new(a.ComparisonSide(), b.ComparisonSide());
+            cardFloors = new(pair, a.Room, b.Room);
+        }
+        if (pair != null && b != null && routeColumns.FirstOrDefault() is { Length: > 0 })
+            ConfigureDecisions(a, b, pair, routeColumns);
         else ShowPage(null);
         var rewardMatches = pair?.Rewards;
         var matches = new[] { RunComparisonData.HoverMatches(a.Json, rewardMatches, a.Records),
