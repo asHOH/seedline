@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/comparison-fixtures.ps1"
 . "$PSScriptRoot/comparison-hosts.ps1"
 $cases = @(Get-ComparisonCases $Scenario $Language $FixtureDir -WithStandard:$WithStandard -KeepOpen:$KeepOpen -InspectionOnly:$InspectionOnly)
+$explicitWindowLanguage = $PSBoundParameters.ContainsKey('Language') -or $Scenario[-1].Contains(':')
 Add-Type -Path (Join-Path $PSScriptRoot 'ComparisonDesktop.cs')
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
@@ -19,7 +20,7 @@ $sessions = Get-ComparisonSessions $cases -Isolated:($Isolated -or $Reuse -or $K
 $runs = @(foreach ($session in $sessions) {
     $case = $session.Cases[0]
     $retries = @(foreach ($member in $session.Cases) {
-        Get-ComparisonRetry $member $game $HostDir -ExplicitLanguage:$PSBoundParameters.ContainsKey('Language')
+        Get-ComparisonRetry $member $game $HostDir -ExplicitLanguage:$explicitWindowLanguage
     })
     try { $run = & "$PSScriptRoot/new-comparison-run.ps1" -Release $release @case }
     catch { foreach ($retry in $retries) { Write-Host "Rerun: $retry" }; throw }
@@ -188,7 +189,7 @@ try {
     }
     if (!$InspectionOnly) { Invoke-ComparisonBatch }
     if ($KeepOpen -or $InspectionOnly) {
-        try { Open-ComparisonWindow $runs[-1] $PSBoundParameters.ContainsKey('Language') }
+        try { Open-ComparisonWindow $runs[-1] $explicitWindowLanguage }
         catch { Write-Output "Rerun: $($runs[-1].Retries[0])"; throw }
     }
 } finally {

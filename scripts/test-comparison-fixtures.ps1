@@ -17,6 +17,15 @@ if (!$gate.EndsWith(" -GameDir 'D:\Game''s files' -Scenario 'standard' -Language
 $default = Get-ComparisonRetry (Get-ComparisonCases standard eng -KeepOpen) 'game' '.cache/comparison-ui-host'
 if (!$default.EndsWith(" -Scenario 'standard' -KeepOpen")) { throw 'Retry changed the default manual language.' }
 
+$selected = @(Get-ComparisonCases -Scenario Observations:ENG,localized:zhs,decisions,decisions:eng -Language eng,zhs -WithStandard -KeepOpen)
+if (($selected | ForEach-Object { "$($_.Scenario)/$($_.Language)" }) -join ',' -cne
+    'standard/eng,observations/eng,localized/zhs,decisions/eng,decisions/zhs,decisions/eng' -or
+    !$selected[-1].KeepOpen -or @($selected | Where-Object KeepOpen).Count -ne 1) {
+    throw 'Expected only the requested language overrides, preserving order, repeats and the final handoff.'
+}
+$gated = @(Get-ComparisonCases -Scenario standard:eng,localized:zhs -Language zhs -WithStandard)
+if ($gated.Count -ne 2 -or $gated[0].Scenario -ne 'standard') { throw 'Duplicated the explicit standard gate.' }
+
 $pilot = 'fight-ordinals','event-ordinals','unknown-ordinals','potion-checks','potion-effects'
 $matrix = @(Get-ComparisonCases $pilot eng,zhs -WithStandard)
 $sessions = @(Get-ComparisonSessions $matrix)
@@ -43,6 +52,13 @@ Assert-CasesRejected @{ Scenario = 'standard','decisions'; Language = 'eng','zhs
 Assert-CasesRejected @{ Scenario = 'solo-switch'; Language = 'zhs' } '*expect English*'
 Assert-CasesRejected @{ Scenario = 'localized'; Language = 'eng' } '*expect Chinese*'
 Assert-CasesRejected @{ Scenario = 'inspection'; Language = 'eng' } '*InspectionOnly*'
+Assert-CasesRejected @{ Scenario = 'inspection:zhs'; Language = 'eng' } '*InspectionOnly*'
+Assert-CasesRejected @{ Scenario = 'standard:zhs'; Language = 'eng' } '*expect English*'
+Assert-CasesRejected @{ Scenario = 'localized:eng'; Language = 'zhs' } '*expect Chinese*'
+Assert-CasesRejected @{ Scenario = 'localized:zhs','standard:eng'; Language = 'eng'; WithStandard = $true } '*standard first*'
+foreach ($invalid in 'decisions:', ':eng', 'decisions:en', 'decisions:eng:zhs') {
+    Assert-CasesRejected @{ Scenario = $invalid; Language = 'eng' } 'Invalid scenario*'
+}
 foreach ($typo in 'decisions-shpo', 'run-end-typo', 'discovery-typo') {
     try { Get-ComparisonFixture $typo }
     catch { if ($_.Exception.Message -like 'Unknown comparison scenario*') { continue }; throw }
