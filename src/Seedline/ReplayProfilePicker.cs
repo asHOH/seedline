@@ -105,7 +105,7 @@ internal sealed partial class RunComparisonScreen
         internal static readonly Texture2D Unselected = SvgIcon("<circle cx='16' cy='16' r='11'/>", Muted);
     }
 
-    private static void ChooseReplayProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch)
+    internal static void ChooseReplayProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch)
     {
         var popup = NGenericPopup.Create()!;
         NModalContainer.Instance!.Add(popup);
@@ -174,7 +174,7 @@ internal sealed partial class RunComparisonScreen
             var change = remember?.IsTicked switch
             {
                 true => ReplayProfiles.PreferenceChange.Remember,
-                false => ReplayProfiles.PreferenceChange.Forget,
+                false when !profiles.DefaultAwaitsRestart => ReplayProfiles.PreferenceChange.Forget,
                 _ => ReplayProfiles.PreferenceChange.Keep
             };
             var choice = new ReplayProfiles.Choice(profiles.Origin, selected, change);

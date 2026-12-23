@@ -25,6 +25,7 @@ internal sealed class ReplayProfiles
     internal Slot[] Slots { get; }
     internal Slot Origin { get; }
     internal Slot? Default { get; }
+    internal bool DefaultAwaitsRestart { get; }
 
     internal ReplayProfiles()
     {
@@ -52,8 +53,12 @@ internal sealed class ReplayProfiles
         {
             var storage = ModStorage.For(ModEntry.Id);
             var name = new PromptPreferences(Origin.Number).ReplayProfile;
-            if (storage.Exists(name) && storage.ReadText(name) is { } json)
-                Default = JsonSerializer.Deserialize<Preference>(json)?.Resolve(Origin, Slots);
+            if (storage.Exists(name) && storage.ReadText(name) is { } json &&
+                JsonSerializer.Deserialize<Preference>(json) is { } preference)
+            {
+                Default = preference.Resolve(Origin, Slots);
+                DefaultAwaitsRestart = preference.OriginId == Origin.Id && profiles.AwaitsRestart(preference.Destination);
+            }
         }
         catch (Exception error) { Log.Warn($"Seedline: could not read replay profile: {error.Message}"); }
     }

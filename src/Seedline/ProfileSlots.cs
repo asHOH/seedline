@@ -13,6 +13,9 @@ internal readonly record struct ProfileSlots(int Active, int Count)
     // Shared save paths change where histories live, not which slots are enabled.
     internal static ProfileSlots ForHistory => new(SaveManager.Instance.CurrentProfileId, EnabledCount());
 
+    private int PendingThrough { get; init; }
+    internal bool AwaitsRestart(int number) => number != Active && number > Count && number <= PendingThrough;
+
     // Better Save Slots only downloads extra profiles at startup, and only for separate saves.
     internal static ProfileSlots ForReplay(ProfileReadStore? store)
     {
@@ -24,7 +27,7 @@ internal readonly record struct ProfileSlots(int Active, int Count)
             if (count <= StartupCount || store?.CloudSyncEnabled == false) return new(active, count);
         }
         catch (Exception error) { Log.Warn($"Seedline: could not check cloud sync: {error.Message}"); }
-        return new(active, StartupCount);
+        return new(active, StartupCount) { PendingThrough = count };
     }
 
     internal IEnumerable<int> Numbers

@@ -16,7 +16,7 @@ public static partial class Probe
         bool ISaveStore.FileExists(string path) => FailLookup ? throw new IOException("Cloud unavailable") : FileExists(path);
     }
 
-    private static void CheckCloudReplay()
+    private static async Task CheckCloudReplay()
     {
         var local = new MockGodotFileIo("local") { getCurrentTime = () => DateTimeOffset.UtcNow };
         var remote = new ReplayCloud { getCurrentTime = () => DateTimeOffset.UtcNow };
@@ -78,9 +78,23 @@ public static partial class Probe
             remote.DeleteFile(run);
             saves.InitProfileId(4);
             saves.InitProgressData();
-            Check(new ReplayProfiles().Default == null && !pending.Matches(new ReplayProfiles()),
+            var capped = new ReplayProfiles();
+            Check(capped.Default == null && !pending.Matches(capped),
                 "a remembered destination cannot bypass the startup limit");
+            ReplayProfiles.Choice? fallback = null;
+            RunComparisonScreen.ChooseReplayProfile(capped, false, choice => fallback = choice);
+            await Delay(.6);
+            var panel = ReplayChooser();
+            Check(!panel.HasNode("Profile5") && !panel.GetNode<LabeledTickbox>("RememberProfile").IsTicked,
+                "the hidden destination is not offered or selected");
+            await Screenshot("extended-replay-capped");
+            panel.YesButton.ForceClick();
+            await Delay(.5);
+            Check(fallback?.Destination.Number == 4 && fallback.Matches(new ReplayProfiles()),
+                "confirming without changing Remember chooses the current profile");
+            fallback!.ApplyPreferenceAfterStart();
             ProfileSlots.StartupCount = 5;
+            Check(new ReplayProfiles().Default?.Number == 5, "a fallback replay preserves the destination across restart");
             ProfileSlots.EnabledCount = () => 4;
             Check(!pending.Matches(new ReplayProfiles()), "reducing the count invalidates a pending replay");
             ProfileSlots.EnabledCount = () => 5;
@@ -117,7 +131,7 @@ public static partial class Probe
             switchProfile(5);
             File.Copy(source, Path.Combine(DirectoryFor(5), "5.run"));
             CheckPartner(4);
-            CheckCloudReplay();
+            await CheckCloudReplay();
             var remembered = new ReplayProfiles.Choice(origin, new ReplayProfiles().Origin, ReplayProfiles.PreferenceChange.Remember);
             remembered.ApplyPreferenceAfterStart();
             switchProfile(4);
