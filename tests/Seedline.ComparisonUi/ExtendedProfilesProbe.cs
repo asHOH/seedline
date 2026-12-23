@@ -40,11 +40,17 @@ public static partial class Probe
                 "a readable shared slot cannot become a replay destination through a remembered choice");
 
             File.WriteAllText(Path.Combine(DirectoryFor(5), "1.run"), """{"seed":"SHARED"}""");
-            Check(await VanillaSeedHistory.Matches("SHARED") && !await VanillaSeedHistory.Matches("BASEGAME"),
-                "only the active save folder contributes extra slots to vanilla seed warnings");
+            Check(await VanillaSeedHistory.Matches("SHARED") && await VanillaSeedHistory.Matches("BASEGAME") &&
+                !HistoryLibrary.Current.Files(HistorySource.Personal).Any(f => f.Profile == 12),
+                "seed warnings include the separate slot 12 without offering its runs for comparison");
+            switchProfile(12);
+            CheckPartner(5);
+            File.WriteAllText(Path.Combine(DirectoryFor(12), "1.run"), """{"seed":"ACTIVE"}""");
             ProfileSlots.EnabledCount = () => 4;
             Check(!HistoryLibrary.Current.Files(HistorySource.Personal).Any(f => f.Profile == 5) &&
                 !await VanillaSeedHistory.Matches("SHARED"), "reducing the shared slot count hides slot 5");
+            Check(await VanillaSeedHistory.Matches("ACTIVE") && !await VanillaSeedHistory.Matches("BASEGAME"),
+                "only the active slot 12 remains visible after reducing the count");
         }
         finally
         {
@@ -52,6 +58,8 @@ public static partial class Probe
             UserDataPathProvider.IsRunningModded = true;
             switchProfile(1);
         }
+        Check(await VanillaSeedHistory.Matches("SHARED"),
+            "seed warnings still find shared slot 5 after returning to separate saves");
     }
 
     private static async Task CheckExtendedProfiles(bool manual)
