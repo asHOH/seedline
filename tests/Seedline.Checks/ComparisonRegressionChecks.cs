@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HarmonyLib;
@@ -9,6 +10,7 @@ using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Encounters;
+using MegaCrit.Sts2.Core.Models.Potions;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rewards;
@@ -28,6 +30,7 @@ public static partial class Checks
         using var selection = CardSelectorStack.SetTestSelector(selector);
         try
         {
+            CheckDepartedOffers();
             await CheckWingedBootsFloors();
             await CheckComparisonSourceEdges(selector);
             foreach (var reroll in new[] { false, true })
@@ -124,6 +127,38 @@ public static partial class Checks
         {
             RewardsSet.testSelector = previous;
             RunManager.Instance.CleanUp();
+        }
+    }
+
+    private static void CheckDepartedOffers()
+    {
+        RunManager.Instance.CleanUp();
+        var run = StartGoldRun();
+        var delayed = ModelDb.Potion<BlockPotion>().ToMutable();
+        var (room, skipped, closed) = Depart(run, delayed);
+        GC.Collect();
+        Assert(!room.IsAlive && !skipped.IsAlive && !closed.IsAlive,
+            "the recorder releases the departed room, unclaimed model and finished offer during the run");
+        var item = ComparisonRecorder.Acquisition(run.Players[0], delayed)!;
+        var offers = RunCheckpoints.Require(run).Comparison.Offers;
+        Assert(offers.Count == 2 && (string?)offers[0]!["state"] == "rerolled" &&
+            (string?)offers[1]!["state"] == "closed" && item.Offer.Index == 1 && item.Index == 0,
+            "a delayed acquisition still resolves to the original closed offer after room exit");
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static (WeakReference, WeakReference, WeakReference) Depart(RunState run, PotionModel delayed)
+        {
+            var player = run.Players[0];
+            var room = new MerchantRoom();
+            run.AppendToMapPointHistory(MapPointType.Shop, RoomType.Shop, null);
+            run.PushRoom(room);
+            var skipped = ModelDb.Potion<StrengthPotion>().ToMutable();
+            var first = ComparisonRecorder.Begin(player, "reward", "test", [skipped])!;
+            first.Close("rerolled");
+            ComparisonRecorder.Begin(player, "reward", "test", [delayed], parent: first);
+            run.PopCurrentRoom();
+            ComparisonRecorder.CloseRoom(run, room);
+            return (new(room), new(skipped), new(first));
         }
     }
 
