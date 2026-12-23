@@ -74,6 +74,42 @@ public static partial class Checks
             "the colliding personal history is still available");
     }
 
+    private static void CheckRestModifiers(string json)
+    {
+        RunComparisonScreen.SavedRun Rest(int healed, params string[] modifiers)
+        {
+            var root = JsonNode.Parse(json)!.AsObject();
+            root["modifiers"] = new JsonArray(modifiers.Select(id => new JsonObject { ["id"] = id }).ToArray());
+            root["map_point_history"] = JsonNode.Parse($$"""
+                [[{"map_point_type":"rest_site","rooms":[{"room_type":"rest_site"}],
+                   "player_stats":[{"rest_site_choices":["HEAL"],"max_hp":83,"hp_healed":{{healed}}}]},
+                  {"map_point_type":"boss","rooms":[{"room_type":"boss"}],"player_stats":[{}]}]]
+                """);
+            var state = new ComparisonState(complete: true);
+            state.EnterEnvironment(0, ModEntry.GameBuild, ModEntry.Version, []);
+            var records = state.ToHistory(Guid.NewGuid(), 0);
+            new CheckpointInventories(records).Record(1, "entry", [], [new JsonObject { ["id"] = "RELIC.REGAL_PILLOW" }], new());
+            root[RunHistoryLabels.ComparisonName] = records;
+            return new(JsonSerializationUtility.FromJson<RunHistory>(root.ToJsonString()).SaveData!);
+        }
+
+        DecisionComparison.Line Compare(RunComparisonScreen.SavedRun a, RunComparisonScreen.SavedRun b)
+        {
+            Assert(RunComparisonData.Problems(a.Setup, b.Setup).Length == 0, "rest histories have compatible settings");
+            return new DecisionComparison(key => key).Compare(a.Json, b.Json, new(a.ComparisonSide(), b.ComparisonSide()),
+                [RunComparisonData.RouteColumns(a.Json, b.Json, 0)]).Single(row => row.Section == DecisionComparison.Section.Campfires);
+        }
+
+        var plain = Compare(Rest(24), Rest(25));
+        Assert(plain.LeftDetail.Menus![0].Any(o => o.Key == "rest/SMITH") && plain.Difference == DecisionComparison.Difference.Result,
+            "ordinary rest sites include Smith and count healing beyond 30% with Regal Pillow");
+        var modified = Compare(Rest(24, "MODIFIER.MIDAS", "MODIFIER.NIGHT_TERRORS"),
+            Rest(25, "MODIFIER.NIGHT_TERRORS", "MODIFIER.MIDAS"));
+        Assert(modified.LeftDetail.Menus![0] is [{ Key: "rest/HEAL" }] && modified.RightDetail.Menus![0] is [{ Key: "rest/HEAL" }] &&
+            modified.Difference == DecisionComparison.Difference.Match,
+            "saved Midas removes Smith and Night Terrors excludes the Pillow bonus regardless of modifier order");
+    }
+
     private static void CheckHistory(SerializableRun snapshot)
     {
         var probe = new Harmony("Seedline.Checks.History");
@@ -99,6 +135,7 @@ public static partial class Checks
         manager.SaveHistory(history);
         var path = RunHistorySaveManager.GetHistoryPath(1) + $"/{history.StartTime}.run";
         var json = store.ReadFile(path)!;
+        CheckRestModifiers(json);
         var root = JsonNode.Parse(json)!.AsObject();
         Assert(root[RunHistoryLabels.SavedName]!.GetValue<bool>() && history.Seed == snapshot.SerializableRng.Seed,
             "new history stores an optional marker without changing the seed");

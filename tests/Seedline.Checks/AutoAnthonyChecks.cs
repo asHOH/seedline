@@ -117,7 +117,8 @@ public static partial class Checks
         var setup = savedRun.Setup;
         var replay = RunModifiers.Settings(history.Modifiers);
         Assert(HistoryReplay.CanReplay(history) && history.Modifiers.Count == 2 && replay.Count == 1 &&
-            replay[0].Id == modifier.Id && replay[0].Props == null && setup.Modifiers.Count == 1,
+            replay[0].Id == modifier.Id && replay[0].Props == null && setup.Modifiers.Count == 1 &&
+            JsonNode.DeepEquals(savedRun.Json["modifiers"], setup.Modifiers),
             "history keeps both payloads but compares and replays only the balance switch");
         var regular = new SerializableModifier { Id = new("MODIFIER", "FLIGHT") };
         Assert(RunModifiers.Settings([.. history.Modifiers, regular]).Last() == regular &&
