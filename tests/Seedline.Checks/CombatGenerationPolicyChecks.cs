@@ -1,3 +1,4 @@
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Combat;
@@ -20,8 +21,58 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static void CheckCombatGenerationCoverage()
+    {
+        var distinct = AccessTools.Method(typeof(CardFactory), nameof(CardFactory.GetDistinctForCombat));
+        var repeat = AccessTools.Method(typeof(CardFactory), nameof(CardFactory.GetForCombat));
+        var freeTurn = AccessTools.Method(typeof(CardModel), nameof(CardModel.SetToFreeThisTurn));
+        var freeCombat = AccessTools.Method(typeof(CardModel), nameof(CardModel.SetToFreeThisCombat));
+        var largesse = RewardPatches.AsyncMethod(typeof(Largesse), "OnPlay");
+        var potions = PotionEffects.Sources.TargetMethods().Cast<MethodInfo>().Select(RewardPatches.AsyncMethod).ToHashSet();
+        var wrappers = CombatGeneration.Sources.TargetMethods().Cast<MethodInfo>()
+            .ToDictionary(m => (MethodBase)RewardPatches.AsyncMethod(m));
+        var seen = new HashSet<Type>();
+
+        // Match the actual state machine, including private helpers such as Mad Science's ExecuteRider.
+        foreach (var caller in RewardMaterialization.CallersOf([distinct, repeat]))
+        {
+            var body = PatchProcessor.GetOriginalInstructions(caller);
+            if (!body.Any(c => c.Calls(distinct) || c.Calls(repeat)) || caller == largesse)
+                continue;
+            if (caller is MethodInfo method && potions.Remove(method))
+            {
+                Assert(!PatchProcessor.GetCurrentInstructions(caller).Any(c => c.Calls(distinct) || c.Calls(repeat)),
+                    $"{caller.DeclaringType} routes combat generation through potion effects");
+                continue;
+            }
+
+            if (!wrappers.TryGetValue(caller, out var wrapper))
+                throw new InvalidOperationException($"Uncovered combat factory caller: {caller.DeclaringType}.{caller.Name}");
+            var model = wrapper.DeclaringType!;
+            seen.Add(model);
+            var patches = Harmony.GetPatchInfo(wrapper);
+            foreach (var owner in new[] { typeof(CombatGeneration), typeof(CombatCards) })
+                Assert(patches?.Prefixes.Any(p => p.PatchMethod.DeclaringType?.DeclaringType == owner) == true &&
+                    patches.Finalizers.Any(p => p.PatchMethod.DeclaringType?.DeclaringType == owner),
+                    $"{owner.Name} scopes {model.Name}.{wrapper.Name}");
+
+            // The validated game applies discounts directly in the factory caller. Review changes to this pattern.
+            var expected = (body.Any(c => c.Calls(freeTurn)), body.Any(c => c.Calls(freeCombat))) switch
+            {
+                (false, false) => "ordinary costs",
+                (true, false) => "free this turn",
+                (false, true) => "free this combat",
+                _ => throw new InvalidOperationException($"Ambiguous combat generation costs: {model.Name}.{wrapper.Name}")
+            };
+            Assert(CombatGeneration.CostGroups[model] == expected, $"{model.Name}.{wrapper.Name} uses {expected}");
+        }
+        Assert(potions.Count == 0 && seen.SetEquals(CombatGeneration.CostGroups.Keys),
+            "every registered combat and potion generator calls a combat factory");
+    }
+
     private static async Task CheckCombatGenerationPolicy()
     {
+        CheckCombatGenerationCoverage();
         foreach (var (seed, character) in new (string, CharacterModel)[]
             { ("GENERATION0", ModelDb.Character<Ironclad>()), ("GENERATION1", ModelDb.Character<Fool>()) })
         {
@@ -98,6 +149,10 @@ public static partial class Checks
                     () => Play<InfernalBlade>(), "Infernal Blade after skipped Discovery");
                 Assert(generated.Single().EnergyCost.GetWithModifiers(CostModifiers.All) == 0, "Infernal Blade applies its free-this-turn effect");
                 await Offer<Abundance>("free this turn", ownId, own, own.Where(c => c.Type == CardType.Power), skip: false, upgradedResults: true);
+                generated = await Generated("free this turn", ownId, own, own.Where(c => c.Type == CardType.Power), 1, true,
+                    () => Play<WhiteNoise>(), "White Noise after Abundance");
+                Assert(hand.Cards.SequenceEqual(generated) && generated.Single().EnergyCost.GetWithModifiers(CostModifiers.All) == 0,
+                    "White Noise adds a free Power to hand");
                 var puzzlebox = (VexingPuzzlebox)ModelDb.Relic<VexingPuzzlebox>().ToMutable();
                 player.AddRelicInternal(puzzlebox);
                 await Generated("free this turn", ownId, own, own, 1, true,
