@@ -38,3 +38,13 @@ node "$tool/fixture.mjs" clean $run   # Add --delete after preserving unique dia
 ```
 
 Commit only the `.run` and its `.run.json` evidence. Use `node "$tool/fixture.mjs" compare <left.run> <right.run>` for route divergence, endings and notable floors. Matching recorded gameplay cannot prove identical combat inputs.
+
+## Record floor checkpoints
+
+Add `-RecordEntries` to an uninterrupted playthrough to export the original floor-entry and combat-victory saves for storage studies. The recorder checks the sequence and destinations against the finished history. Sort the workspace’s `checkpoints/*.json` files by name for play order. Keep raw saves local.
+
+```powershell
+& "$tool/run.ps1" @paths -Seed DOCKS2819 -StopFloor 3 -Expect '2/room/ENCOUNTER.CORPSE_SLUGS_WEAK' -RecordEntries
+```
+
+Expect three entries and one victory, including both `002.entry.json` and `002.victory.json`. Use only recordings from successful runs of the script.

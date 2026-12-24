@@ -29,7 +29,7 @@ public static class Probe
 {
     private sealed record Request(string seed, int ascension, string[] acts, string[] picks, int stopFloor,
         int start, int count, string neow, string firstPotion, string act1, string firstEvent,
-        string act2Relic, string[] act2Fights, string firstRelic);
+        string act2Relic, string[] act2Fights, string firstRelic, bool recordEntries);
     private static readonly string Root = System.Environment.GetEnvironmentVariable("GENERATION_ROOT")
         ?? throw new InvalidOperationException("Missing isolated profile");
     private static readonly List<object> choices = [];
@@ -169,6 +169,7 @@ public static class Probe
         auto.Enabled = false;
         var player = Ironclad();
         HistoryReplay.MarkSeeded(player);
+        using var recorder = request.recordEntries ? new EntryRecorder() : null;
         run = await NGame.Instance!.StartNewSingleplayerRun(player, true, Acts(request.seed, request.acts), [],
             request.seed, GameMode.Standard, false, request.ascension);
         for (var i = 0; loop.AskReply == null && i < 600; i++) await Delay(.1);
@@ -196,6 +197,7 @@ public static class Probe
             await Delay(.2);
         }
         await Delay(5);
+        recorder?.Export(Root);
         File.WriteAllText(Path.Combine(Root, "result.json"), JsonSerializer.Serialize(new
         {
             applied = Assist.Applied, failed = Assist.Failed, choices

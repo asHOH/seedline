@@ -8,9 +8,11 @@ param(
     [ValidateSet('OVERGROWTH','UNDERDOCKS')][string]$Act1 = '', [string]$FirstEvent = '',
     [string]$Act2Relic = '', [string[]]$Act2Fights = @(),
     [string[]]$Pick = @(), [string[]]$Expect = @(), [ValidateRange(0,100)][int]$StopFloor,
-    [string]$Selection = '', [ValidateSet('partner','control','target')][string]$Purpose
+    [string]$Selection = '', [ValidateSet('partner','control','target')][string]$Purpose,
+    [switch]$RecordEntries
 )
 $ErrorActionPreference = 'Stop'
+if ($RecordEntries -and $Count) { throw 'Seed searches do not play or record floor entries.' }
 $acts = @()
 if (!$Purpose) { $Purpose = if ($FromHistory) { 'partner' } else { 'target' } }
 if ($Purpose -ne 'target' -and !$FromHistory) { throw 'Partners and controls require -FromHistory.' }
@@ -68,6 +70,7 @@ try {
         advisorSha256=(Get-FileHash -LiteralPath "$mods/SpireAdvisor/SpireAdvisor.dll").Hash
     }
     if ($FromHistory) { $request.reference = $reference }
+    if ($RecordEntries) { $request.recordEntries = $true }
     $port = 47839
     if (!$Count) {
         $request.model = Split-Path $model -Leaf
@@ -136,6 +139,7 @@ try {
         if ($LASTEXITCODE) { throw "Validation failed. Inspect $root" }
     }
     else { Get-Content -LiteralPath "$root/result.json" }
+    if ($RecordEntries) { Write-Output "Checkpoints in $root/checkpoints" }
 } finally {
     foreach ($child in $process,$server) {
         if ($child -and !$child.HasExited) { $child.Kill($true); $child.WaitForExit() }
