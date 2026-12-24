@@ -69,22 +69,38 @@ foreach ($typo in 'decisions-shpo', 'run-end-typo', 'discovery-typo') {
 $compatibility = Get-Content -Raw -LiteralPath "$repo/src/Seedline/GameCompatibility.cs"
 if ($compatibility -notmatch 'ValidatedBuild\s*=\s*"([^"]+)"') { throw 'Missing validated game build.' }
 $gameBuild = $Matches[1]
-# No documented scenario may rely on a fallback fixture.
-$index = ((Get-Content -Raw -LiteralPath "$repo/tests/comparison-fixtures/README.md") -split '### Scenario index')[1]
-foreach ($name in [regex]::Matches(($index -split '### Inventory benchmark')[0], '\x60([a-z0-9-]+)\x60')) {
-    $null = Get-ComparisonFixture $name.Groups[1].Value -GameBuild $gameBuild
+# Check each scenario against the source build at the top of its column.
+$readme = Get-Content -Raw -LiteralPath "$repo/tests/comparison-fixtures/README.md"
+$sections = $readme -split '(?m)^### Scenario index\s*$'
+if ($sections.Count -ne 2) { throw 'Expected one Scenario index in the fixture guide.' }
+$table = @(($sections[1] -split '(?m)^#')[0] -split '\r?\n' -match '^\|')
+if ($table.Count -lt 3) { throw 'Missing or empty scenario table.' }
+$columns = $table[0].Trim().Trim('|').Split('|').Trim() -replace ' sources$', ''
+$sources = @{}
+foreach ($row in $table | Select-Object -Skip 2) {
+    $cells = $row.Trim().Trim('|').Split('|')
+    if ($cells.Count -ne $columns.Count) { throw "Invalid scenario row: $row" }
+    for ($i = 1; $i -lt $cells.Count; $i++) {
+        foreach ($name in [regex]::Matches($cells[$i], '\x60([^\x60]+)\x60')) {
+            $sources.Add($name.Groups[1].Value, $columns[$i])
+        }
+    }
 }
 $hostScenarios = 'inspection','replay-entry','replay-profiles','extended-profiles','blocked-replay','active-replay','reset-prompts',
     'run-end-floor-one','run-end-victory','run-end-defeat','run-end-disabled','cross-profile',
     'live-partner-resume','live-route-colors','live-partner-modes','live-map','live-grant','live-landmarks','live-shop','live-map-act2'
 $layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-extra-boss','act-map-overlap',
     'act-map-underdocks','act-map-modifiers'
-$historyScenarios = 'standard','observations','build-warning','fight-ordinals','compass-ordinals','hp-trend',
+$historyScenarios = 'observations','build-warning','compass-ordinals','hp-trend','double-boss','defeat-floor','room-spacing',
     'decisions','decisions-branch','decisions-long','decisions-bridge','decisions-wing','decisions-shop','decisions-unclaimed',
     'reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals','dish-ordinals','potion-grants',
-    'potion-cards','entry-inventory','timing-entry','entry-offset','counter-pair','act-map-legacy','boots-branch','wide-hp','boots-compass',
-    'history-picker-modes','ancient-cards','solo-only','solo-unmatched','discovery-sparse'
-foreach ($scenario in $hostScenarios + $layoutScenarios + $historyScenarios) {
+    'potion-cards','potion-discard','entry-inventory','timing-entry','entry-offset','counter-pair','boots-branch','wide-hp','boots-compass',
+    'history-picker-modes','ancient-cards','solo-only','solo-unmatched','solo-switch','discovery-sparse',
+    'back-layout','candy-gem','localized','millisecond-replay','natural-drift'
+foreach ($scenario in $hostScenarios + $layoutScenarios + $historyScenarios + $roomProbes + $standardHistoryProbes) {
+    if ($scenario -ne 'inspection' -and !$sources.ContainsKey($scenario)) { throw "Missing scenario index entry for $scenario." }
+}
+foreach ($scenario in @('inspection') + $sources.Keys) {
     $fixture = Get-ComparisonFixture $scenario -GameBuild $gameBuild
     if (($scenario -in $hostScenarios) -ne ($fixture.Policy -eq 'Host') -or
         ($scenario -in $layoutScenarios) -ne ($fixture.Policy -eq 'Layout') -or
@@ -92,6 +108,12 @@ foreach ($scenario in $hostScenarios + $layoutScenarios + $historyScenarios) {
         throw "Unexpected build policy for $scenario."
     }
     Assert-ComparisonFixtureBuild $fixture -Automated:($scenario -ne 'inspection')
+    if ($fixture.Policy -eq 'Mixed') {
+        # Only the fixed inputs are indexed. Extra discovery histories may use any build.
+        Assert-ComparisonFixtureBuild @{ Scenario = $scenario; Files = $fixture.Files; Build = $sources[$scenario] }
+    } elseif ($scenario -ne 'inspection' -and $fixture.Build -cne $sources[$scenario]) {
+        throw "$scenario is indexed under $($sources[$scenario]) but uses $($fixture.Build)."
+    }
 }
 
 function Assert-FixtureRejected($Fixture, [string]$Expected) {

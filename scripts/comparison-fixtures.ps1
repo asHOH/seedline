@@ -1,4 +1,8 @@
 $roomProbes = 'fight-ordinals','event-ordinals','unknown-ordinals','potion-checks','potion-effects'
+$standardHistoryProbes = 'standard','run-years','long-duration','portrait-retry','inventory-overflow','seeded-opt-out','act-map-legacy',
+    'vanilla-seed','content-notice','live-no-match','live-unseeded','large-profile','sweep','timing-standard',
+    'discovery-small','discovery-early','discovery-late','discovery-none','discovery-dense','discovery-interrupt',
+    'discovery-same-start','discovery-backup','discovery-legacy','discovery-picker-fallback'
 
 function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$FixtureDir,
                              [switch]$WithStandard, [switch]$KeepOpen, [switch]$InspectionOnly) {
@@ -143,12 +147,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
             'Mixed', 'histories/1796503033.run', 'histories/1796503236.run',
                 'boots-compass/histories/1796556208.run', 'millisecond-replay/histories/1796580546.run'; break
         }
-        { $_ -in 'standard','run-years','long-duration','portrait-retry','inventory-overflow','seeded-opt-out','act-map-legacy',
-            'vanilla-seed','content-notice','live-no-match','live-unseeded','large-profile','sweep','timing-standard',
-            'discovery-small','discovery-early','discovery-late','discovery-none','discovery-dense','discovery-interrupt',
-            'discovery-same-start','discovery-backup','discovery-legacy','discovery-picker-fallback' } {
-            'Legacy', 'histories'; break
-        }
+        { $_ -in $standardHistoryProbes } { 'Legacy', 'histories'; break }
         default { throw "Unknown comparison scenario '$Scenario'." }
     }
     $files = @(foreach ($source in $sources) {

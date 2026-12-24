@@ -9,6 +9,7 @@ Start with the smallest relevant [scenario](#scenario-index). Check related view
 ```powershell
 $game = '<game directory>'
 ./scripts/test-comparison-fixtures.ps1  # Validate fixture selection without launching the game.
+node --test tools/Seedline.RunGeneration/fixture.test.mjs  # After changing recordings or generation rules.
 ./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario decisions-shop -Language eng,zhs -Parallel
 ```
 
