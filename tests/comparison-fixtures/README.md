@@ -67,6 +67,8 @@ Find each pair by seed. Comparisons list the earlier recording first. Floors cou
 | `FLASK378` A1 | Same Attack Potion offers on 3 versus 2, no recorded pick versus Anger. The second use on 3 picks Uppercut. |
 | `FLASK586` A1 | Both receive Orobic Acid on 2. Only the later run uses it on 3, granting three cards without an individual pick. |
 
+Preserving these exact comparisons requires **at least six pairs**. Runs on the same seed meet the same Ancient in Act 2 and take one option each. Pael’s Wing needs one pair. Orobas needs two (Gem versus Coffer, then Driftwood) and Tezcatara needs two (Compass versus Cocoa, then Toy Box on both sides). The one-act view needs a sixth pair. Other cases may require more.
+
 When [replacing runs](generation.md), verify the observed outcomes even if floors change. Check [focused probes](#scenario-index) separately before replacing their inputs.
 
 ### Focused inspection
