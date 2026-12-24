@@ -65,8 +65,6 @@ Find each pair by seed. Comparisons list the earlier recording first. Floors cou
 | `LEAFDRAW31` A1 | Shared Pyre and one-sided Anger on 1, unnumbered fixed transformation on 3, shared shop on 4 and an empty Potions tab in a one-act comparison. |
 | `BELT981556` A1 | Same route through 4. Both take Orobic Acid on 2. Only the later run uses it on 3, granting three cards without a pick. On 4 compare buying dishes versus Observe Chef. Check draws 1, 3, 5, 6 and 7, the fixed salad and the declined first dish. |
 
-Preserving these exact comparisons requires **at least six pairs**. Runs on the same seed meet the same Ancient in Act 2 and take one option each. Pael’s Wing needs one pair. Orobas needs two (Gem versus Coffer, then Driftwood) and Tezcatara needs two (Compass versus Cocoa, then Toy Box on both sides). The one-act view needs a sixth pair. Other cases may require more.
-
 When [replacing runs](generation.md), verify the observed outcomes even if floors change. Check [focused probes](#scenario-index) separately before replacing their inputs.
 
 ### Focused inspection

@@ -23,6 +23,8 @@ Follow [0.2.16](../workshop/release-notes/0.2.16.zh-CN.txt). Lead with new featu
 
 ## 2. Publish
 
+For Workshop release uploads, install ModUploader at `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe`.
+
 Sync any Chinese note edits to English and rerun `generate-workshop-notes.ps1`. For notes alone, restage the Workshop update. Repackage changes to code, manifests, `LICENSE` or dependencies. Never reuse a published version. Commit all release changes before tagging.
 
 ### GitHub
@@ -43,8 +45,6 @@ Once Steam accepts a release or [metadata update](#store-metadata-updates), repo
 
 1. Run `./scripts/prepare-workshop.ps1 -Update` to reuse [workshop/mod_id.txt](../workshop/mod_id.txt) and preserve online text and visibility. Add `-IncludeGallery` to sync previews, deleting missing images.
 2. With Steam running, use `./scripts/upload-workshop-update.ps1 -Workspace <workspace> -GameDir 'D:/Games/Slay the Spire 2'`. Repeat any staging `-Archive` argument.
-
-For initial publication, stage without `-Update`, run `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe upload -w <workspace>` and save the new `mod_id.txt` in `workshop/`. Uploader v0.2.0 writes English page text only. Change notes are bilingual.
 
 `workshop.json` targets `public-beta` via `minBranch`/`maxBranch`. If an otherwise successful upload reports `Failed to set required game versions!`, set the bounds in Workshop Change Notes.
 
@@ -87,7 +87,7 @@ Neither command changes binaries, visibility or change notes. If a submission ti
 
 #### Optional search after a title change
 
-After approval, `python3 -B -X utf8 scripts/workshop_search.py` checks the item ID and local titles. Limit a partial check with `--language english` or `--language schinese`. Expect first place for `seedline` in both languages and `不歪种神器` in Chinese, and page one for `复盘` in Chinese. Warnings concern search only.
+After approval, `python3 -B -X utf8 scripts/workshop_search.py` checks the item ID and local titles. Use `--language english` or `--language schinese` to check one language. Warnings concern search only.
 
 When changing the Workshop search logic, run the offline tests with `python3 -B -X utf8 scripts/test-workshop-search.py`.
 

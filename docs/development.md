@@ -19,25 +19,25 @@ Full verification also checks formatting, runs script tests, exercises an isolat
 
 ## Documentation map
 
-Keep the full rule or procedure in one place. Give other readers the summary they need and link to the details where possible.
+Keep each rule or procedure in one place. Summarize for other readers and link where possible.
 
 | Topic | Readers | What belongs where |
 |---|---|---|
-| Getting started | Players | The [README](../README.md) covers setup, supported modes, everyday controls and bug reports. [Compatibility and saves](compatibility.md) covers other mods and save safety. |
-| Workshop | Prospective and current players | [Titles](../workshop/titles.json) and [descriptions](../workshop/descriptions/) present features, limits and announced plans. [Support](../workshop/support/) explains what to send with a bug report, including when export fails. |
-| Releases | Players | [Release notes](releases/) and [Workshop notes](../workshop/release-notes/) summarize player-visible changes by version. Keep ongoing instructions in the player guides. |
-| Planning | Contributors and players | The [roadmap](../PLAN.md) tracks priorities, proposals and outstanding verification. See the player guides for current behavior. |
-| Gameplay | Designers and developers | [Gameplay design](../design/DESIGN.md) defines rules and rationale. [Save/load](../design/SL.md) specifies reload exceptions. [Card order](../design/CARD_ORDER.md) defines how to rank cards. |
-| Evidence | Designers and reviewers | [Mechanics clarifications](../.agents/MECHANICS_CLARIFICATIONS.md) document verified edge cases. The [event workbook](StS2_Events.xlsx) lists vanilla events and their conditions. [Research](../research/README.md) collects studies, methods and results. |
-| UI | Designers and developers | Read [UI design](ui-design.md) first for shared principles. Keep feature-specific rules in the feature’s documentation. Explain controls in its player guide. |
-| Run comparison | Players | [Run comparison and replay](history-comparison.md) explains which runs qualify, how to use the controls and what the results mean. |
-| Run comparison | Developers and reviewers | [Comparison rules](comparison-rules.md) apply the player guide’s eligibility requirements and define matching, display and evidence rules. [History recording](history-recording.md) defines what to capture and how to save it. |
-| Comparison UI checks | Testers | The [fixture guide](../tests/comparison-fixtures/README.md) covers scenarios and input overrides for automated and manual checks. For comparison UI changes, [inspect the result and leave one manual window open](../tests/comparison-fixtures/README.md#manual-inspection-window). Use [fixture generation](../tests/comparison-fixtures/generation.md) to create recordings. |
-| Saves and integrations | Developers | [Implementation](implementation.md) defines checkpoint, diagnostic and mod integration contracts. See [mod integration checks](#mod-integration-checks) for test procedures. |
-| Building and testing | Contributors | This guide covers [local builds, verification and deployment](#build-validate-and-deploy) as well as [repository files and cache cleanup](#repository-files). |
-| Investigating reports | Maintainers | [Offline diagnostics](../tools/Seedline.Diagnostics/README.md) explains how to analyze reports and interpret findings without installing the game. |
-| Publishing | Maintainers | [Releasing](releasing.md) covers preparation, translation and publication. [Workshop assets](../workshop/README.md) covers store materials and artwork. The [scheduler guide](../workers/workshop-scheduler/README.md) explains how to collect subscriber and ranking data. |
-| Agent workflow | Coding agents | [Agent rules](../AGENTS.md) set workflow and editing constraints. |
+| Getting started | Players | [README](../README.md) — setup, supported modes, controls and bug reports. [Compatibility and saves](compatibility.md) — other mods and save safety. |
+| Workshop | Prospective and current players | [Titles](../workshop/titles.json) and [descriptions](../workshop/descriptions/) — features, limits and announced plans. [Support](../workshop/support/) — what to send, including when export fails. |
+| Releases | Players | [Release notes](releases/) and [Workshop notes](../workshop/release-notes/) — player-visible changes by version. |
+| Planning | Contributors and players | [Roadmap](../PLAN.md) — priorities, proposals and outstanding verification. |
+| Gameplay | Designers and developers | [Rules and rationale](../design/DESIGN.md) · [Reload exceptions](../design/SL.md) · [Card processing order](../design/CARD_ORDER.md) |
+| Evidence | Designers and reviewers | [Mechanics clarifications](../.agents/MECHANICS_CLARIFICATIONS.md) · [Vanilla events and conditions](StS2_Events.xlsx) · [Research methods and results](../research/README.md) |
+| UI | Designers and developers | [UI design](ui-design.md) — shared principles. Feature docs cover screen-specific rules. Player guides explain controls. |
+| Run comparison | Players | [Run comparison and replay](history-comparison.md) — eligibility, controls and interpreting results. |
+| Run comparison | Developers and reviewers | [Comparison rules](comparison-rules.md) — matching, display and evidence. [History recording](history-recording.md) — what to capture and how to save it. |
+| Comparison UI checks | Testers | [Scenarios and input overrides](../tests/comparison-fixtures/README.md) · [Manual inspection](../tests/comparison-fixtures/README.md#manual-inspection-window) · [SpireAdvisor fixture generation](../tests/comparison-fixtures/generation.md) |
+| Saves and integrations | Developers | [Checkpoint, diagnostic and mod integration contracts](implementation.md) · [Mod integration checks](#mod-integration-checks) |
+| Building and testing | Contributors | [Local builds, verification and deployment](#build-validate-and-deploy) · [Repository files and cache cleanup](#repository-files) |
+| Investigating reports | Maintainers | [Offline diagnostics](../tools/Seedline.Diagnostics/README.md) — analyzing reports without a game installation. |
+| Publishing | Maintainers | [Release preparation, translation and publication](releasing.md) · [Workshop assets](../workshop/README.md) · [Subscriber and ranking data collection](../workers/workshop-scheduler/README.md) |
+| Agent workflow | Coding agents | [Workflow and editing constraints](../AGENTS.md) |
 
 ## Mod integration checks
 

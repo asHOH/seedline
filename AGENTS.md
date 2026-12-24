@@ -6,7 +6,6 @@
 - Remove your task’s one-off files once no process, review or follow-up needs them.
 - Beyond required checks, run a costlier check only if it can catch a plausible failure that cheaper checks would miss.
 - For comparison UI changes, [inspect the rendered result](tests/comparison-fixtures/README.md) and leave one manual inspection window running.
-- [Generating SpireAdvisor fixtures](tests/comparison-fixtures/generation.md)
 - **Releases** ([workflow](docs/releasing.md)): "Prepare a release commit" = update docs/versions without committing; "Publish" = commit, push, tag, GitHub release, and Workshop submission.
 
 ## Documentation

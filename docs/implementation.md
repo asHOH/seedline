@@ -56,22 +56,22 @@ Trace numbers are decimal strings. Compare them numerically with history values.
 
 Pair a log with a [compact history observation](history-recording.md#choosing-persistent-evidence) only when it meets the persistence criteria. Exercise a success, a rejected or bypassed path and checkpoint replay where applicable. Verify unchanged RNG positions against the pre-existing gameplay contract.
 
-| Decision | Evidence |
+| Trace record | Evidence |
 |---|---|
-| Combat potion checks | `potion-drop` records encounter when known, room type, check ordinal, roll, base chance, bonus, result and next base chance. Forced drops preserve base chance and have null ordinal, positions and roll. `potion-generation` identifies the potion. |
-| Bypassed potion checks | `potion-drop-bypassed` records encounter and reason (last-act boss, tutorial, replaced or empty rewards, or direct progression without rewards). No miss or ordinal enters history. Replacement rewards can still grant potions. |
-| Unknown map point | `unknown-room` records allowed rooms, stored odds before and after, act-local ordinal, roll and outcome. Forced events preserve odds and consume no roll. |
-| Event selection | Ordinary `event-choice` attempts share one act-local ordinal. A failed condition spends an attempt without taking an ID. A rejected candidate advances the ID position. Fallback and Lantern Key identify their source. |
-| Two-Tailed Rat | `rat-summon-check` records the roll and chance when eligible. Both are null when blocked. |
-| Card rarity | `card-reward` already records rarity state before and after, including progress toward a Rare when none appears. |
-| Triple slots | `card-slot` records requested and effective rarity and the exact eligible cards after earlier picks. The broader `card-reward` pool alone cannot establish slot eligibility. |
-| Direct potion grants | Compare the preview in `potion-generation` with `potion-grant-result` and `potion-grant-commit`. Failed grants do not advance the live supply. |
-| Potion effects | `potion-effect` distinguishes use, discard or trade, skipped rewards and blocked claims. The counter stays fixed when an exemption is spent. `cauldron-exemption` shows grants and expiry. |
-| Endless Conveyor | Each `dish-selection` consumes a roll even if the candidate is rejected. |
-| Merchant cards | `shop-card` separates requested rarity, the original result, hook modification and eligibility fallback. Only a rolled Courier restock advances a shared rarity counter. |
-| Individual card rewards | `individual-card-rarity` records roll and fallback. Event RNG has no Seedline counter. `rug-color` records the subsequent color choice for Lasting Candy with Rug. |
-| Relics and potions | `relic-rarity` and `potion-generation` record their rarity roll separately from the resulting identity draw. |
-| Random orbs | `orb-type` previews the current position. Only a successful channel commits it. |
+| `potion-drop` | Encounter when known, room type, ordinal, roll, base chance, bonus, result and next base chance. Forced drops have null ordinal, positions and roll. |
+| `potion-drop-bypassed` | Encounter and reason. A bypass is not a miss and has no ordinal. Replacement rewards can still grant potions. |
+| `unknown-room` | Allowed rooms, odds before and after, act-local ordinal, roll and outcome. Forced events have no roll. |
+| `event-choice` | Ordinary attempts share an act-local ordinal. A failed condition sets `passed` to false. A rejected `candidate` advances `nextPosition` but leaves `selected` null. Check `source` for fallback or Lantern Key. |
+| `rat-summon-check` | Roll and chance, both null when blocked. |
+| `card-reward` | Rarity state before and after, including progress toward a Rare. |
+| `card-slot` | Requested and effective rarity. Use this slot’s eligible cards after earlier picks, not the full `card-reward` pool. |
+| `potion-grant-result`, `potion-grant-commit` | Follow each `potion-generation` preview in trace order. The live commit can precede the `acquired` result. Failed grants can repeat the same preview. |
+| `potion-effect`, `cauldron-exemption` | Action (use, discard or trade, skip, block), counter and exemptions before and after. Exemption records show grants and expiry. |
+| `dish-selection` | Endless Conveyor roll, candidate and `accepted` flag, including rejected draws. |
+| `shop-card` | Requested, original, hook-modified and final rarity after eligibility fallback. Only rolled Courier restocks have counter positions. |
+| `individual-card-rarity`, `rug-color` | Rarity roll and fallback. Event RNG has no Seedline counter. Lasting Candy with Rug has a separate color roll. |
+| `relic-rarity`, `potion-generation` | Distinguish the rarity roll from the identity draw. |
+| `orb-type` | `preview` distinguishes a proposed orb from a successful channel. |
 
 ## Mod integration
 
