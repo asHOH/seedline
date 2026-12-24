@@ -167,6 +167,7 @@ try {
     $null = Get-Item -LiteralPath "$three/1797514382.run", "$three/1797358573.run"
 
     Test-ProfileOverride 'tests/inspection-histories/branch' '*overlapping filenames*'
+    Test-ProfileOverride 'tests/comparison-fixtures/live-boots/histories' '*Profile 3*BOOTSCOMPASS197*' -InspectionOnly
     $customPair = New-Item -ItemType Directory -Path "$($profiles.Directory)/pair"
     $profiles.InspectionFixtures | Copy-Item -Destination $customPair.FullName
     # A tie with the newer Candy Gem run keeps the active profile first. A lower name does not.
@@ -178,8 +179,12 @@ try {
     Test-ProfileOverride $customPair.FullName '*between the colliding runs*'
     Test-ProfileOverride $customPair.FullName -InspectionOnly
     # Underscore sorts after dot in ordinal order, unlike a culture-sensitive sort.
-    Rename-Item -LiteralPath $renamed.FullName -NewName "$($active.BaseName)_1.run"
+    $renamed = Rename-Item -LiteralPath $renamed.FullName -NewName "$($active.BaseName)_1.run" -PassThru
     Test-ProfileOverride $customPair.FullName '*between the colliding runs*'
+    # The newest file can be local and still pair with Candy Gem in Profile 3.
+    $newest = Rename-Item -LiteralPath $renamed.FullName -NewName '1797661169.run' -PassThru
+    Copy-Item -LiteralPath $candy.FullName -Destination $newest.FullName -Force
+    Test-ProfileOverride $customPair.FullName -InspectionOnly
 
     $cross = Get-ComparisonFixture cross-profile -GameBuild $gameBuild
     function Assert-ProfilesRejected([string]$Expected) {

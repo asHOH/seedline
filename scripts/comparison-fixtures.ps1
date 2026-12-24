@@ -194,9 +194,15 @@ function Assert-ComparisonProfiles($Fixture, [string]$Account, [switch]$Inspecti
     if ($one.Count -ne 3 -or $two.Count -ne 1 -or $three.Count -ne 3) {
         throw 'cross-profile needs 3, 1 and 3 histories in profiles 1, 2 and 3. Check -FixtureDir for overlapping filenames.'
     }
-    # Manual inspection stops after the initial pairing, before the ordered picker checks.
+    # Manual inspection only needs the initial pairing. The game decides full partner eligibility.
     if ($InspectionOnly) {
-        Assert-ComparisonFixtureBuild $Fixture ($one + $two + $three)
+        $local = Assert-ComparisonFixtureBuild $Fixture $one -PassThru
+        Assert-ComparisonFixtureBuild $Fixture $two
+        $foreign = Assert-ComparisonFixtureBuild $Fixture $three -PassThru
+        $seed = $local[0].seed
+        if (!$seed -or $seed -cnotin $foreign.seed) {
+            throw "cross-profile needs a Profile 3 partner for the newest Profile 1 run on seed $seed. Check -FixtureDir."
+        }
         return
     }
     # HistoryLibrary merges by descending ordinal filename, active profile first on ties.
