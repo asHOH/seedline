@@ -71,7 +71,7 @@ while (!$lease) {
 try {
     # Keep the installed game and its saves outside the test host.
     if ($game -ne $hostDir) {
-        & (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $hostDir
+        $hostDir = & "$PSScriptRoot/copy-game-files.ps1" -GameDir $game -HostDir $hostDir -RuntimeCache "$repo/.cache/game-runtime"
     }
     if ($IntelMacGameAssembly) {
         Copy-Item -LiteralPath $IntelMacGameAssembly -Destination (Join-Path $hostDir 'data_sts2_windows_x86_64/sts2.dll') -Force

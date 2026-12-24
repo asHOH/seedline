@@ -33,20 +33,22 @@ Write-Output ('Prepared {0} profile(s) in {1:F2}s.' -f $runs.Count, $phase.Elaps
 
 function Initialize-ComparisonHosts {
     $phase.Restart()
-    $runtime = Join-Path $repo $HostDir
     $project = Join-Path $repo 'tests/Seedline.ComparisonUi'
     & dotnet build (Join-Path $project 'Seedline.ComparisonUi.csproj') -c Release --nologo -m:1 "-p:STS2_GAME_DIR=$game"
     Write-Output ('Comparison build {0:F2}s.' -f $phase.Elapsed.TotalSeconds)
     if ($LASTEXITCODE -ne 0) { throw 'Comparison UI build failed' }
     $phase.Restart()
-    & (Join-Path $PSScriptRoot 'copy-game-files.ps1') -GameDir $game -HostDir $runtime
+    $runtime = & "$PSScriptRoot/copy-game-files.ps1" -GameDir $game -HostDir (Join-Path $repo $HostDir) -RuntimeCache "$repo/.cache/game-runtime"
+    Write-Output "Comparison runtime: $runtime"
     $files = Get-ChildItem -LiteralPath $runtime -File | Where-Object { $_.Extension -in '.dll', '.pck' -or $_.Name -in 'SlayTheSpire2.exe', 'release_info.json' }
     $managed = 'data_sts2_windows_x86_64'
     foreach ($run in $runs) {
         $privateHost = $run.Start.WorkingDirectory
         New-Item -ItemType Directory -Path $privateHost | Out-Null
         foreach ($file in $files) {
-            New-Item -ItemType HardLink -Path (Join-Path $privateHost $file.Name) -Target $file.FullName | Out-Null
+            $destination = Join-Path $privateHost $file.Name
+            try { New-Item -ItemType HardLink -Path $destination -Target $file.FullName | Out-Null }
+            catch { [IO.File]::Copy($file.FullName, $destination) }
         }
         New-Item -ItemType Junction -Path (Join-Path $privateHost $managed) -Target (Join-Path $runtime $managed) | Out-Null
         # A manual window locks its mod DLLs. Only the cached game files are shared.

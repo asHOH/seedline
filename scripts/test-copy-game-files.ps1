@@ -66,4 +66,59 @@ try {
     if (!$failed) { throw 'A failed game-file copy was silently accepted.' }
 }
 finally { $handle.Dispose() }
+
+# Two independent suites can cold-start together. The installed files must stay independent.
+$copier = "$PSScriptRoot/copy-game-files.ps1"
+$cache = "$fixture/runtime cache"
+$roots = "$fixture/first suite", "$fixture/second suite"
+$hosts = @($roots | ForEach-Object -Parallel {
+    $ErrorActionPreference = 'Stop'
+    & $using:copier -GameDir $using:gameDir -HostDir $_ -RuntimeCache $using:cache
+} -ThrottleLimit 2)
+if ($hosts.Count -ne 2 -or $hosts[0] -eq $hosts[1] -or
+    (Split-Path -Leaf $hosts[0]) -ne (Split-Path -Leaf $hosts[1])) { throw 'Expected two hosts for one build.' }
+$first, $second = $hosts
+$firstRoot = Split-Path -Parent $first
+foreach ($name in 'SlayTheSpire2.exe', 'game.pck') {
+    $original = [IO.File]::ReadAllText("$gameDir/$name")
+    # An exclusive handle on one name must lock its sibling but not the installation.
+    $lock = [IO.File]::Open("$first/$name", 'Open', 'Read', 'None')
+    try {
+        $blocked = $false
+        try { [IO.File]::ReadAllText("$second/$name") | Out-Null }
+        catch [IO.IOException] { $blocked = ($_.Exception.HResult -band 0xffff) -eq 32 }
+        if (!$blocked -or [IO.File]::ReadAllText("$gameDir/$name") -ne $original) {
+            throw "Expected only suite copies to share $name."
+        }
+    } finally { $lock.Dispose() }
+    if ([IO.File]::ReadAllText("$second/$name") -ne $original) { throw "Incomplete shared $name." }
+}
+$warmLock = [IO.File]::Open("$gameDir/game.pck", 'Open', 'Read', 'None')
+try {
+    $warm = & $copier -GameDir $gameDir -HostDir $firstRoot -RuntimeCache $cache
+    if ($warm -ne $first) { throw 'Unchanged game started another generation.' }
+} finally { $warmLock.Dispose() }
+
+# The Intel Mac compatibility check replaces the managed assembly in just its own host.
+[IO.File]::WriteAllText("$second/$managedName/sts2.dll", 'private override')
+if ([IO.File]::ReadAllText("$first/$managedName/sts2.dll") -eq 'private override') {
+    throw 'Managed assemblies leaked between suites.'
+}
+
+# An open comparison window can keep the old build locked across an update.
+$locked = [IO.File]::Open("$first/game.pck", 'Open', 'Read', 'Read')
+try {
+    [IO.File]::WriteAllText("$gameDir/$managedName/sts2.dll", 'updated assembly')
+    $updated = & $copier -GameDir $gameDir -HostDir $firstRoot -RuntimeCache $cache
+    if ($updated -eq $first -or [IO.File]::ReadAllText("$updated/$managedName/sts2.dll") -ne 'updated assembly' -or
+        [IO.File]::ReadAllText("$first/$managedName/sts2.dll") -ne 'reverted') {
+        throw 'A managed-only update changed the previous runtime.'
+    }
+    [IO.File]::WriteAllText("$gameDir/game.pck", 'new pack')
+    $next = & $copier -GameDir $gameDir -HostDir $firstRoot -RuntimeCache $cache
+    if ($next -eq $updated -or [IO.File]::ReadAllText("$next/game.pck") -ne 'new pack' -or
+        [IO.File]::ReadAllText("$first/game.pck") -ne 'must be copied again') {
+        throw 'A runtime update did not isolate the previous generation.'
+    }
+} finally { $locked.Dispose() }
 Write-Output 'Game-file copy checks passed.'

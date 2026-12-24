@@ -24,6 +24,7 @@ $shopPassed = $false
 $timed = @()
 $retries = @()
 $directories = @()
+$runtime = $null
 try {
     & "$PSScriptRoot/check-comparison-ui.ps1" -GameDir $GameDir -Parallel -KeepOpen -Language zhs `
         -Scenario potion-cards,decisions-shop -FixtureDir tests/inspection-histories/routes |
@@ -32,6 +33,7 @@ try {
             if ($_ -match '^(\S+) \(zhs\) local queue .+s, renderer wait .+s, execution .+s\.$') { $timed += $Matches[1] }
             if ($_ -like 'Rerun: *') { $retries += $_ }
             if ($_ -match '^Rendering .+ on a private desktop in (.+)$') { $directories += $Matches[1] }
+            if ($_ -match '^Comparison runtime: (.+)$') { $runtime = $Matches[1] }
             if ($_ -match 'Manual inspection window ready') { throw 'Opened a window for a failed batch.' }
             $_
         }
@@ -49,7 +51,7 @@ try {
             if (!(Test-Path -LiteralPath (Join-Path $dir $file))) { throw "Missing $file in $dir" }
         }
     }
-    if (!(Test-Path -LiteralPath "$PSScriptRoot/../.cache/comparison-ui-host/data_sts2_windows_x86_64/sts2.dll")) {
+    if (!$runtime -or !(Test-Path -LiteralPath "$runtime/data_sts2_windows_x86_64/sts2.dll")) {
         throw 'Cleanup removed the shared game runtime.'
     }
     Write-Output 'The launcher reported the failed probe, kept both sets of evidence, removed the hosts and skipped inspection.'
