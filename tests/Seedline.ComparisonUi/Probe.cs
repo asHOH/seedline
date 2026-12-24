@@ -206,6 +206,12 @@ public static partial class Probe
         Check(hover - Underline() > .15f, $"{shot} underlines the seed only while hovered");
     }
 
+    private static string VisitTargetName(JsonObject left, JsonObject right, int side, int act, int point)
+    {
+        var column = RunComparisonData.RouteColumns(left, right, act).Single(c => (side == 0 ? c.A : c.B) == point);
+        return column.Shared ? $"SharedMap_{act}_{column.Index}" : $"MapHover{side}_{act}_{point}";
+    }
+
     private static async Task DismissRoom(string name)
     {
         var tips = NGame.Instance!.HoverTipsContainer!;
@@ -1097,8 +1103,7 @@ public static partial class Probe
                 var pair = files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray();
                 Control VisitNode(int side, int act, int index)
                 {
-                    var col = RunComparisonData.RouteColumns(pair[0], pair[1], act).Single(c => (side == 0 ? c.A : c.B) == index);
-                    var name = col.Shared ? $"SharedMap_{act}_{col.Index}" : $"MapHover{side}_{act}_{index}";
+                    var name = VisitTargetName(pair[0], pair[1], side, act, index);
                     return Descendants(screen).OfType<Control>().Single(c => c.Name == name);
                 }
                 var route = Descendants(screen).ToArray();
@@ -1439,6 +1444,7 @@ public static partial class Probe
                 await DismissRoom("swap runs");
                 Click(((Control)screen.FindChild("SwapRuns", true, false)).GetGlobalRect().GetCenter());
                 await WaitForComparison(screen);
+                Array.Reverse(pair);
                 await CheckGroup(VisitNode(0, 1, 13), 0, "earlier-reroll-0", 12, (31, 29));
                 await DismissRoom("single run");
                 picks.Single(p => p.Name == "RightRun").Choose(-1);
@@ -1455,8 +1461,7 @@ public static partial class Probe
                 int Floor(int side, int act, int index) => runs[side]["map_point_history"]!.AsArray().Take(act).Sum(a => a!.AsArray().Count) + index + 1;
                 async Task<Control> Visit(int side, int act, int index, string shot)
                 {
-                    var column = RunComparisonData.RouteColumns(runs[0], runs[1], act).Single(c => (side == 0 ? c.A : c.B) == index);
-                    var name = column.Shared ? $"SharedMap_{act}_{column.Index}" : $"MapHover{side}_{act}_{index}";
+                    var name = VisitTargetName(runs[0], runs[1], side, act, index);
                     await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == name), shot);
                     return Descendants(Tree.Root).OfType<Control>().Single(c => c.Name == $"RoomPanel{side}" && c.IsVisibleInTree());
                 }
@@ -1764,8 +1769,7 @@ public static partial class Probe
                     foreach (var floor in new[] { 21, 22, 23 })
                     {
                         int index = floor - histories[0]["map_point_history"]![0]!.AsArray().Count - 1;
-                        var col = RunComparisonData.RouteColumns(histories[0], histories[1], 1).Single(c => c.A == index);
-                        await SelectFloor(col.Shared ? $"SharedMap_1_{col.Index}" : $"MapHover0_1_{index}");
+                        await SelectFloor(VisitTargetName(histories[0], histories[1], 0, 1, index));
                         for (int side = 0; side < 2; side++)
                         {
                             var cards = Descendants(Named($"CardSlots{side}")).OfType<ComparisonCardRow>().ToArray();
@@ -1860,11 +1864,9 @@ public static partial class Probe
                 var room = Descendants(screen).OfType<Control>().Single(c => c.Name == "SharedMap_1_0");
                 await Hover(room, "act-two-ancient");
                 var ordered = records.OrderBy(r => (long)r["start_time"]!).ToArray();
-                var columns = RunComparisonData.RouteColumns(ordered[0], ordered[1], 2);
                 async Task<PanelContainer> Visit(int index, string shot)
                 {
-                    var col = columns.Single(c => c.B == index);
-                    var id = col.Shared ? $"SharedMap_2_{col.Index}" : $"MapHover1_2_{index}";
+                    var id = VisitTargetName(ordered[0], ordered[1], 1, 2, index);
                     await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == id), shot);
                     return Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
                 }
@@ -2157,8 +2159,8 @@ public static partial class Probe
                 Check(portrait.CustomMinimumSize == new Vector2(97.5f, 80) && portrait.Texture is ImageTexture && still?.IsInvisible() == false &&
                     !Descendants(elite).OfType<NCreatureVisuals>().Any(), "Phrog is a visible still; its summoned Wriggler is not displayed");
             Check(((StyleBoxFlat)rewardCells[0].GetThemeStylebox("panel")).BorderColor == new Color("99df9e"), "ordinary taken relic has the green reward outline");
-            var bashEvent = RunComparisonData.RouteColumns(recorded[0], recorded[1], 0).Single(c => c.A == 2);
-            await Hover(all.OfType<Control>().Single(c => c.Name == (bashEvent.Shared ? $"SharedMap_0_{bashEvent.Index}" : "MapHover0_0_2")), "event-upgrade-hover");
+            var bashEvent = VisitTargetName(recorded[0], recorded[1], 0, 0, 2);
+            await Hover(all.OfType<Control>().Single(c => c.Name == bashEvent), "event-upgrade-hover");
             Check(all.OfType<ComparisonCardRow>().Where(c => c.Name.ToString().StartsWith("Card0_") && c.Name.ToString().EndsWith("_BASH"))
                 .Any(c => ((StyleBoxFlat)c.GetParent<PanelContainer>().GetThemeStylebox("panel")).BorderWidthLeft > 0),
                 "hovering the upgrade event highlights Bash in the acquiring run's deck");
@@ -5445,8 +5447,7 @@ public static partial class Probe
         await Delay(.3);
         async Task<PanelContainer> CocoaRoom(int act, int index, string screenshot)
         {
-            var column = RunComparisonData.RouteColumns(records[1], cocoa, act).Single(c => c.B == index);
-            var name = column.Shared ? $"SharedMap_{act}_{column.Index}" : $"MapHover1_{act}_{index}";
+            var name = VisitTargetName(records[1], cocoa, 1, act, index);
             await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == name), screenshot);
             return Descendants(Tree.Root).OfType<PanelContainer>().Single(c => c.IsVisibleInTree() && c.Name == "RoomPanel1");
         }

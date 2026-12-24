@@ -50,8 +50,7 @@ public static partial class Probe
     {
         async Task<Control> Room(int act, int point, string name, int side = 0)
         {
-            var column = RunComparisonData.RouteColumns(pair[0], pair[1], act).Single(c => (side == 0 ? c.A : c.B) == point);
-            var node = column.Shared ? $"SharedMap_{act}_{column.Index}" : $"MapHover{side}_{act}_{point}";
+            var node = VisitTargetName(pair[0], pair[1], side, act, point);
             await Hover(Descendants(screen).OfType<Control>().Single(c => c.Name == node), name + "-room");
             return NGame.Instance!.HoverTipsContainer!.GetNode<Control>($"RoomDetails/RoomPanel{side}");
         }
