@@ -117,8 +117,13 @@ if ($Scenario -eq 'discovery-sparse') {
 }
 $inspectionFixtures = @(Get-ChildItem -LiteralPath $historyDir -Filter '*.run' -File)
 if ($Scenario -eq 'cross-profile') {
-    Initialize-ComparisonProfiles $settingsDir
-    Assert-ComparisonFixtureBuild $fixture (Get-ChildItem -LiteralPath $settingsDir -Recurse -File -Filter '*.run')
+    try {
+        Initialize-ComparisonProfiles $settingsDir
+        Assert-ComparisonProfiles $fixture $settingsDir -InspectionOnly:$InspectionOnly
+    } catch {
+        Remove-ComparisonProfileStage $runDir
+        throw
+    }
 }
 if ($Scenario -eq 'reward-ordinals') {
     # Model a blocked gold gain on the disposable right-hand copy only.

@@ -182,7 +182,53 @@ function Initialize-ComparisonProfiles([string]$Account) {
     $collision | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath "$two/1797513936.run"
 }
 
-function Assert-ComparisonFixtureBuild($Fixture, [IO.FileInfo[]]$Files = $Fixture.Files, [switch]$Automated) {
+function Assert-ComparisonProfiles($Fixture, [string]$Account, [switch]$InspectionOnly) {
+    function Get-ProfileHistories([int]$Profile) {
+        $files = @(Get-ChildItem -LiteralPath "$Account/modded/profile$Profile/saves/history" -File -Filter '*.run')
+        [Array]::Sort($files, [Comparison[object]]{ param($a, $b) [string]::CompareOrdinal($b.Name, $a.Name) })
+        $files
+    }
+    $one = @(Get-ProfileHistories 1)
+    $two = @(Get-ProfileHistories 2)
+    $three = @(Get-ProfileHistories 3)
+    if ($one.Count -ne 3 -or $two.Count -ne 1 -or $three.Count -ne 3) {
+        throw 'cross-profile needs 3, 1 and 3 histories in profiles 1, 2 and 3. Check -FixtureDir for overlapping filenames.'
+    }
+    # Manual inspection stops after the initial pairing, before the ordered picker checks.
+    if ($InspectionOnly) {
+        Assert-ComparisonFixtureBuild $Fixture ($one + $two + $three)
+        return
+    }
+    # HistoryLibrary merges by descending ordinal filename, active profile first on ties.
+    if ($one[0].Name -cne $two[0].Name -or [string]::CompareOrdinal($three[0].Name, $one[0].Name) -le 0 -or
+        [string]::CompareOrdinal($one[2].Name, $three[1].Name) -lt 0) {
+        throw 'cross-profile needs the input pair between the colliding runs and the unrelated histories in the picker. Check -FixtureDir.'
+    }
+    $active, $collision, $partners = Assert-ComparisonFixtureBuild $Fixture ($one[0], $two[0], $one[1], $one[2], $three[0]) -PassThru
+    $others = Assert-ComparisonFixtureBuild $Fixture $three[1..2] -PassThru
+    if (!$active.seed -or $collision.seed -cne $active.seed -or $partners.Where({ $_.seed -cne $active.seed }).Count -or
+        $active.seed -cin $others.seed) {
+        throw "cross-profile needs five runs on seed $($active.seed) and two unrelated histories. Check -FixtureDir."
+    }
+    $route = $active.seedline_comparison.map_coords
+    $otherRoute = $collision.seedline_comparison.map_coords
+    if (!$active.start_time -or $collision.start_time -ne $active.start_time -or !$route -or !$otherRoute -or
+        (ConvertTo-Json -InputObject $route -Compress -Depth 4) -ceq (ConvertTo-Json -InputObject $otherRoute -Compress -Depth 4)) {
+        throw 'cross-profile needs a different route with the same filename and start time in profile 2.'
+    }
+}
+
+function Remove-ComparisonProfileStage([string]$Directory) {
+    $root = Get-Item -LiteralPath $Directory
+    $checks = Join-Path (Split-Path -Parent $PSScriptRoot) '.cache/comparison-ui-checks'
+    if ($root.Parent.FullName -ne $checks -or $root.Name -notmatch '^[a-f0-9]{32}$' -or
+        $root.LinkType -or $root.Parent.LinkType -or $root.Parent.Parent.LinkType -or (Test-Path -LiteralPath "$Directory/host")) {
+        throw "Not a disposable comparison profile stage in $checks."
+    }
+    Remove-Item -LiteralPath $root.FullName -Recurse -Force
+}
+
+function Assert-ComparisonFixtureBuild($Fixture, [IO.FileInfo[]]$Files = $Fixture.Files, [switch]$Automated, [switch]$PassThru) {
     $scenario = $Fixture.Scenario
     if (!$Files) { throw "No histories for $scenario. Check -FixtureDir." }
     if ($Fixture.Policy -eq 'Mixed') { return }
@@ -200,6 +246,7 @@ function Assert-ComparisonFixtureBuild($Fixture, [IO.FileInfo[]]$Files = $Fixtur
             $required = if ($Fixture.Policy -eq 'Host') { "the running game build $build" } else { $build }
             throw "$scenario requires $required in every environment. $($file.Name) records $observed. Check -FixtureDir or regenerate the histories."
         }
+        if ($PassThru) { $history }
     }
     foreach ($name in $Fixture.RequiredNames) {
         if ($name -notin $Files.Name) { throw "$scenario requires $name. Check -FixtureDir." }

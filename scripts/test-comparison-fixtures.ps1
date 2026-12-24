@@ -146,6 +146,59 @@ Assert-FixtureRejected (Get-ComparisonFixture live-map 'tests/inspection-histori
 Assert-FixtureRejected (Get-ComparisonFixture extended-profiles 'tests/inspection-histories/branch' $gameBuild) '*extended-profiles requires 1797361345.run*'
 Assert-FixtureRejected (Get-ComparisonFixture fight-ordinals $legacyDir) '*fight-ordinals*v0.115.0*v0.114.0*'
 
+# Stage the actual multi-profile library without building or starting the game.
+$version, $commit = $gameBuild.Split('/')
+$options = @{ Release = @{ version = $version; commit = $commit }; Scenario = 'cross-profile'; Language = 'eng' }
+function Test-ProfileOverride([string]$Directory, [string]$Expected, [switch]$InspectionOnly) {
+    try { $stage = & "$PSScriptRoot/new-comparison-run.ps1" @options -FixtureDir $Directory -InspectionOnly:$InspectionOnly }
+    catch { if ($Expected -and $_.Exception.Message -like $Expected) { return }; throw }
+    Remove-ComparisonProfileStage $stage.Directory
+    if ($Expected) { throw "Invalid cross-profile override accepted. Expected $Expected" }
+}
+$profiles = & "$PSScriptRoot/new-comparison-run.ps1" @options
+try {
+    $account = Join-Path $profiles.Directory 'SlayTheSpire2/default/1'
+    $one = "$account/modded/profile1/saves/history"
+    $two = "$account/modded/profile2/saves/history"
+    $three = "$account/modded/profile3/saves/history"
+    # CrossProfileProbe opens these recordings by name.
+    $active = Get-Item -LiteralPath "$one/1797513936.run"
+    $collision = Get-Item -LiteralPath "$two/1797513936.run"
+    $null = Get-Item -LiteralPath "$three/1797514382.run", "$three/1797358573.run"
+
+    Test-ProfileOverride 'tests/inspection-histories/branch' '*overlapping filenames*'
+    $customPair = New-Item -ItemType Directory -Path "$($profiles.Directory)/pair"
+    $profiles.InspectionFixtures | Copy-Item -Destination $customPair.FullName
+    # A tie with the newer Candy Gem run keeps the active profile first. A lower name does not.
+    $original = Join-Path $customPair.FullName $profiles.InspectionFixtures[0].Name
+    $candy = (Get-ComparisonFixture candy-gem).Files | Sort-Object Name -Descending | Select-Object -First 1
+    $renamed = Rename-Item -LiteralPath $original -NewName $candy.Name -PassThru
+    Test-ProfileOverride $customPair.FullName
+    $renamed = Rename-Item -LiteralPath $renamed.FullName -NewName '0.run' -PassThru
+    Test-ProfileOverride $customPair.FullName '*between the colliding runs*'
+    Test-ProfileOverride $customPair.FullName -InspectionOnly
+    # Underscore sorts after dot in ordinal order, unlike a culture-sensitive sort.
+    Rename-Item -LiteralPath $renamed.FullName -NewName "$($active.BaseName)_1.run"
+    Test-ProfileOverride $customPair.FullName '*between the colliding runs*'
+
+    $cross = Get-ComparisonFixture cross-profile -GameBuild $gameBuild
+    function Assert-ProfilesRejected([string]$Expected) {
+        try { Assert-ComparisonProfiles $cross $account }
+        catch { if ($_.Exception.Message -like $Expected) { return }; throw }
+        throw "Invalid cross-profile library accepted. Expected $Expected"
+    }
+    Copy-Item -LiteralPath $active.FullName -Destination $collision.FullName -Force
+    Assert-ProfilesRejected '*different route*'
+    Copy-Item -LiteralPath $profiles.InspectionFixtures[0].FullName -Destination $collision.FullName -Force
+    Assert-ProfilesRejected '*same filename and start time*'
+    Copy-Item -LiteralPath $candy.FullName -Destination $collision.FullName -Force
+    Assert-ProfilesRejected '*five runs on seed*'
+    Copy-Item -LiteralPath (Get-ComparisonFixture standard).Files[0].FullName -Destination $collision.FullName -Force
+    Assert-ProfilesRejected "*running game build $gameBuild*"
+} finally {
+    Remove-ComparisonProfileStage $profiles.Directory
+}
+
 $manual = (Get-ComparisonFixture inspection -GameBuild $gameBuild).Files
 $case = Get-ComparisonCases -Scenario Inspection -Language ZHS -FixtureDir 'tests/inspection-histories/routes' -InspectionOnly
 if ($case.Scenario -cne 'inspection' -or $case.Language -cne 'zhs') { throw 'The game requires lowercase scenario and language names.' }
