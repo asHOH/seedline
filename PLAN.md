@@ -5,15 +5,12 @@ Current behavior is documented in [Run comparison](docs/history-comparison.md) a
 ## Next
 
 - [ ] Compare more [event targets, trades and delayed effects](docs/comparison-rules.md#ancients-and-events) with known sources.
-- [ ] Explain same-room reward differences from existing histories, including earlier rerolls. Distinguish missing evidence from unexplained differences.
 - [ ] Export runs and import read-only copies outside personal history and statistics. Support comparison, replay and live route display.
 
 ## Planned
 
 - [ ] Start a separate replay from any compatible floor-entry checkpoint. Restore gameplay and random state and compare against the original run.
-- [ ] Automate same-seed checks for corresponding reward opportunities across floors. Vary the number and order of fights, shops and events.
-- [ ] Highlight matching rooms on the route when recorded relic or potion draws identify a unique match across floors.
-- [ ] Extend [history recording](docs/history-recording.md) to explain more reward differences. Keep older histories readable and mark missing evidence as unknown.
+- [ ] Explain reward differences using recorded evidence. Extend [history recording](docs/history-recording.md) where needed. Distinguish missing evidence from unexplained differences.
 
 ## Awaiting external verification
 
