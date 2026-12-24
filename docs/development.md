@@ -13,6 +13,8 @@ Add `-Fast` for just the Release build and foundation tests. It leaves the packa
 
 Full verification also checks formatting, runs script tests, exercises an isolated game copy and packages to `artifacts/Seedline/`. Each game check reports elapsed time and saves `game.log`, `stdout.log` and `stderr.log` beside its `result.json`.
 
+After a Release build, run `./scripts/check-game.ps1 -GameDir $game -FloorReplay` separately to check the [floor replay prototype](implementation.md#floor-replay-prototype). It records a combat and a normal Continue, then restarts the isolated game to test launch failures, compare draws and finish an independent run. The first process's evidence uses the `record-` prefix.
+
 - Set `-Dotnet '<dotnet.exe>'` to choose the SDK executable. Add `-RitsuLibDir '<package>'` to check [RitsuLib](implementation.md#ritsulib) in both load orders.
 - Close the game before deploying. Add `-Deploy` to full verification or run `./scripts/deploy.ps1 -GameDir $game` afterward.
 - On Windows, `./scripts/check-macos.ps1 -GameDir $game -MacApp '<SlayTheSpire2.app>'` builds both Mac architectures and runs the Intel assembly on Windows. Native macOS is untested.

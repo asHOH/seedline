@@ -7,6 +7,7 @@ param(
     [string]$AutoAnthonyDir,
     [switch]$AutoAnthonyFirst,
     [switch]$Prewarm,
+    [switch]$FloorReplay,
     [ValidateSet('Before', 'After', 'Disabled')][string]$DeactivationOrder,
     [ValidateSet('HextechRunes', 'CardAscension')][string]$DeactivationMod = 'HextechRunes',
     [string]$DeactivationModDir,
@@ -18,6 +19,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $suite = if ($AutoAnthonyDir) { 'autoanthony' } elseif ($RewindDir) { 'rewind' } elseif ($IntelMacGameAssembly) { 'mac-intel' } elseif ($DeactivationOrder) { 'deactivation' } elseif ($RitsuLibDir) { 'ritsu' } elseif ($Prewarm) { 'prewarm' } else { 'standalone' }
+if ($FloorReplay -and $suite -ne 'standalone') { throw 'Run -FloorReplay separately from other game checks.' }
 $hostDir = Join-Path $repo ".cache/$suite-host"
 $runDir = Join-Path $repo (".cache/$suite-checks/" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $runDir -Force | Out-Null
@@ -147,35 +149,46 @@ try {
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $process = $stdout = $stderr = $null
-    try {
-        $stdout = [IO.File]::Create("$runDir/stdout.log")
-        $stderr = [IO.File]::Create("$runDir/stderr.log")
-        $process = [System.Diagnostics.Process]::Start($start)
-        # Drain both pipes concurrently so a full pipe cannot block the game.
-        $outTask = $process.StandardOutput.BaseStream.CopyToAsync($stdout)
-        $errTask = $process.StandardError.BaseStream.CopyToAsync($stderr)
-        $timedOut = !$process.WaitForExit(180000)
-        if ($timedOut) { $process.Kill($true) } else { $exitCode = $process.ExitCode }
-        if (![Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($outTask, $errTask), 10000)) {
-            throw "Game log capture timed out. Inspect $runDir"
-        }
-    } finally {
-        if ($process) {
-            if (!$process.HasExited) {
-                $process.Kill($true)
-                $process.WaitForExit()
+    # Only the floor replay check needs a cold launch after recording its source.
+    $phases = if ($FloorReplay) { 'record', 'fork' } else { '' }
+    foreach ($phase in $phases) {
+        $start.Environment['SEEDLINE_FLOOR_CHECKS'] = $phase
+        $process = $stdout = $stderr = $null
+        try {
+            $stdout = [IO.File]::Create("$runDir/stdout.log")
+            $stderr = [IO.File]::Create("$runDir/stderr.log")
+            $process = [System.Diagnostics.Process]::Start($start)
+            # Drain both pipes concurrently so a full pipe cannot block the game.
+            $outTask = $process.StandardOutput.BaseStream.CopyToAsync($stdout)
+            $errTask = $process.StandardError.BaseStream.CopyToAsync($stderr)
+            $timedOut = !$process.WaitForExit(180000)
+            if ($timedOut) { $process.Kill($true) } else { $exitCode = $process.ExitCode }
+            if (![Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($outTask, $errTask), 10000)) {
+                throw "Game log capture timed out. Inspect $runDir"
             }
-            $process.Dispose()
+        } finally {
+            if ($process) {
+                if (!$process.HasExited) {
+                    $process.Kill($true)
+                    $process.WaitForExit()
+                }
+                $process.Dispose()
+            }
+            if ($stdout) { $stdout.Dispose() }
+            if ($stderr) { $stderr.Dispose() }
         }
-        if ($stdout) { $stdout.Dispose() }
-        if ($stderr) { $stderr.Dispose() }
+        if ($phase -eq 'record') {
+            if ($timedOut -or $exitCode -or !(Test-Path "$runDir/result.json")) { break }
+            foreach ($file in 'stdout.log', 'stderr.log', 'game.log', 'result.json') {
+                Rename-Item -LiteralPath "$runDir/$file" -NewName "record-$file"
+            }
+        }
     }
 } finally {
     $lease.Dispose()
 }
 
-$label = if ($DeactivationOrder) { "$DeactivationMod $DeactivationOrder" } elseif ($RitsuFirst) { 'RitsuLib first' } else { $suite }
+$label = if ($FloorReplay) { 'floor replay' } elseif ($DeactivationOrder) { "$DeactivationMod $DeactivationOrder" } elseif ($RitsuFirst) { 'RitsuLib first' } else { $suite }
 $summary = "$label ($([math]::Round($timer.Elapsed.TotalSeconds, 1))s)"
 $result = $null
 $resultPath = Join-Path $runDir 'result.json'

@@ -11,7 +11,7 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
-    private static async Task CheckFloorArchive()
+    private static async Task CheckFloorArchive(string? replayRoot = null)
     {
         var manager = RunManager.Instance;
         var game = NGame.Instance!;
@@ -23,6 +23,13 @@ public static partial class Checks
         // Give the entry a real inherited visit without requiring an Ancient choice.
         run.Map.StartingMapPoint.PointType = MapPointType.RestSite;
         await manager.EnterMapCoord(run.Map.StartingMapPoint.coord);
+        if (replayRoot != null)
+        {
+            // The source must have a nonzero reload count to distinguish inheritance from a reset.
+            await game.ReturnToMainMenu();
+            run = await ResumeEntry();
+            await game.LoadRun(run, null);
+        }
         var destination = run.Map.GetPointsInRow(1).First(p => p.PointType == MapPointType.Monster).coord;
         await manager.EnterMapCoord(destination);
         var original = File.ReadAllBytes(SwitchCheckpoint);
@@ -51,9 +58,9 @@ public static partial class Checks
         Assert(OnlyPack() && original.SequenceEqual(recovered),
             "history packs the exact entry bytes without leaving loose entries or a victory archive");
         var source = new RunComparisonScreen.SavedRun(history);
-        var resolved = FloorReplay.Resolve(source, floor);
+        var resolved = FloorReplay.Resolve(source, floor).Save;
         Assert(resolved.FloorReached == 1 && resolved.VisitedMapCoords[^1] == destination && resolved.PreFinishedRoom == null &&
-            RunCheckpoints.Require(resolved).RunId == runId && FloorReplay.Resolve(source, 1).FloorReached == 0,
+            RunCheckpoints.Require(resolved).RunId == runId && FloorReplay.Resolve(source, 1).Save.FloorReached == 0,
             "both visits resolve to the original run before their respective rooms");
         var primary = File.ReadAllBytes(SwitchCheckpoint);
         var reference = FloorReference.Find(records, floor)!.Value;
@@ -115,6 +122,8 @@ public static partial class Checks
                 ComparisonState.FloorEntries(RunCheckpoints.Require(rewrite).Comparison.Records)
                     .SequenceEqual(ComparisonState.FloorEntries(records)) && OnlyPack(),
                 "the reload rewrite preserves the original reference without recapturing it");
+            if (replayRoot != null)
+                File.WriteAllText(Path.Combine(replayRoot, "control.json"), await PlayFloor(resumed));
         }
         finally
         {

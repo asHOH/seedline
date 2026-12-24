@@ -29,7 +29,7 @@ internal readonly record struct FloorReference(Guid Run, Guid Revision, Guid Ent
 
 internal static class FloorReplay
 {
-    internal static SerializableRun Resolve(SavedRun selected, int floor)
+    internal static (SerializableRun Save, Guid Revision) Resolve(SavedRun selected, int floor)
     {
         var saves = SaveManager.Instance;
         var file = selected.HistoryId.File;
@@ -48,7 +48,7 @@ internal static class FloorReplay
 
         var bytes = FloorArchive.Open(reference.Run).Read(reference.Entry)
             ?? throw new InvalidDataException("The archived floor entry is unavailable.");
-        return Decode(new(history, file), floor, reference, bytes);
+        return (Decode(new(history, file), floor, reference, bytes), reference.Revision);
     }
 
     internal static SerializableRun Decode(SavedRun source, int floor, FloorReference reference, byte[] bytes)

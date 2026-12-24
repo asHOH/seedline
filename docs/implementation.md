@@ -29,6 +29,14 @@ Give each travel-entry snapshot a fresh [checkpoint ID](history-recording.md#pro
 
 One background writer stores compressed entries in account-local `ModStorage`, outside Steam Cloud and diagnostic exports. On successful history save, [pack](../src/Seedline/FloorArchive.cs) the referenced entries that are readable and delete only those loose copies after publication. Later branches keep the first pack and any additional loose entries. Match by run and checkpoint ID, checking the pack first. Interruption can leave gaps or duplicates.
 
+### Floor replay prototype
+
+The [internal launcher](../src/Seedline/HistoryReplay.cs) starts a separate seeded Custom Run in the same profile. Use only [isolated checks](development.md#build-validate-and-deploy). There is no player action yet and vanilla can credit inherited progress again.
+
+[Resolve](../src/Seedline/FloorReplay.cs) the exact personal history revision and entry before setup. Require matching settings, destination, game build, compatible Seedline version, available models and complete random streams. These stricter checks apply only to replay. Never replace an occupied Continue or recover a missing entry from a different visit.
+
+Use a fresh run ID and start time. Before room generation, the normal saved-run setup rewrite commits Continue and queues the fork's first entry for archiving. If setup or room loading fails, refresh the menu without deleting a committed save, even if `Saved` threw. See [source metadata](history-recording.md#provenance-and-checkpoints).
+
 ### Retry observations
 
 The optional `seedline.retry_observations` field stores [retained observations](../design/SL.md#retained-observations) for one entry checkpoint. Crystal Sphere stores a four-bit mask of compatible original-board orientations and the first two banner IDs, ranked by original column then row. A reload-count rewrite retains this field. A fresh capture omits it.

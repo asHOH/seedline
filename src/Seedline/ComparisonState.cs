@@ -39,7 +39,7 @@ internal sealed class ComparisonState
     internal JsonObject ToJson() => (JsonObject)data.DeepClone();
     internal JsonObject Records => data;
 
-    // Only the travel snapshot carries this marker. Copies and reload rewrites keep just the IDs.
+    // Only a travel save or the first write of a fork carries this marker. Copies keep just the IDs.
     internal Guid? NewEntryId { get; private set; }
 
     internal void CaptureEntry(int floor)

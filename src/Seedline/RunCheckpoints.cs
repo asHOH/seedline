@@ -65,6 +65,35 @@ internal static class RunCheckpoints
         ReferenceEquals(RunManager.Instance.DebugOnlyGetState(), run) && entries.TryGetValue(run, out var entry) &&
         entry.Matches(run) ? entry : null;
 
+    // Setup writes the entry before the room is appended, too early for CurrentEntry's floor check.
+    internal static bool HasWrittenEntry(RunState run) => entries.TryGetValue(run, out _);
+
+    internal static void Fork(SerializableRun save, HistoryId source, Guid revision, int floor, long startTime)
+    {
+        // Resolve returns a fresh, private snapshot. Keep its full modifier and RitsuLib bindings.
+        var parent = Require(save);
+        var records = parent.Comparison.Records;
+        records["replay_source"] = new JsonObject
+        {
+            ["history"] = JsonSerializer.SerializeToNode(source),
+            ["run_id"] = parent.RunId.ToString(),
+            ["history_revision"] = revision.ToString(),
+            ["floor"] = floor,
+            ["reloads"] = save.NumReloads
+        };
+        records.Remove("trace_path");
+        records.Remove("floor_entries");
+        parent.Comparison.CaptureEntry(floor);
+        save.StartTime = startTime;
+        save.IsCustomGame = true;
+        snapshots.AddOrUpdate(save, parent with
+        {
+            RunId = Guid.NewGuid(),
+            ExplicitSeed = true,
+            CrystalSphere = CrystalSphereObservations.Empty
+        });
+    }
+
     internal static void Start(RunState run)
     {
         if (RunScope.Bypasses(run))

@@ -4,11 +4,13 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Multiplayer;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Audio;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
 
 namespace Seedline;
 
@@ -39,6 +41,59 @@ internal static class HistoryReplay
         h.Modifiers.All(RunModifiers.CanReplay) &&
         !RunComparisonData.BuildFromRecords(RunHistoryLabels.ComparisonRecords(h))
             .ConflictsWith(new(ModEntry.GameBuild, true, false));
+
+    // Prototype entry point for the active profile only. No seed replay fallback.
+    internal static async Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Slot origin)
+    {
+        var manager = RunManager.Instance;
+        var saves = SaveManager.Instance;
+        var game = NGame.Instance!;
+        if (Launching || manager.IsInProgress)
+            throw new InvalidOperationException("A run is already active or starting.");
+        Launching = true;
+        RunState? run = null;
+        try
+        {
+            // A pack can replace loose entries while the player is still on the history screen.
+            await FloorArchive.Pending;
+            var current = new ReplayProfiles().Origin;
+            if (manager.IsInProgress || saves.CurrentRunSaveTask is { IsCompleted: false } ||
+                !origin.SameProfile(current) || !current.CanStart || ProfileReadStore.For(saves) is not { } store)
+                throw new InvalidOperationException("The selected replay profile is no longer available.");
+            var (save, revision) = FloorReplay.Resolve(source, floor);
+            var start = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var history = RunHistorySaveManager.GetHistoryPath(current.Number);
+            // Vanilla deletes a Continue with a matching history on startup.
+            while (start == save.StartTime || store.FileExists(Path.Combine(history, $"{start}.run")) ||
+                store.FileExists(Path.Combine(history, $"{start}.run.backup"))) start++;
+            RunCheckpoints.Fork(save, source.HistoryId, revision, floor, start);
+            run = RunState.FromSerializable(save);
+            if (RunScope.Bypasses(save) || RunScope.Bypasses(run) || run.AscensionLevel != save.Ascension)
+                throw new InvalidDataException("The archived entry could not restore an active Seedline run.");
+
+            await manager.SetUpSavedSingleplayer(run, save);
+            if (!RunCheckpoints.HasWrittenEntry(run))
+                throw new InvalidOperationException("The floor replay did not save its starting entry.");
+            game.ReactionContainer.InitializeNetworking(new NetSingleplayerGameService());
+            await game.LoadRun(run, null);
+            return run;
+        }
+        catch
+        {
+            if (run != null && ReferenceEquals(manager.DebugOnlyGetState(), run))
+            {
+                // Setup assigns State before initializing services. Even a cold cleanup failure
+                // must not prevent the menu from seeing a write committed before Saved threw.
+                manager.SavedMapsToLoad = null;
+                manager.MapDrawingsToLoad = null;
+                try { manager.CleanUp(); }
+                catch (Exception error) { Log.Warn($"Seedline: floor replay cleanup failed: {error.Message}"); }
+                await game.ReturnToMainMenu();
+            }
+            throw;
+        }
+        finally { Launching = false; }
+    }
 
     internal static async Task Start(RunComparisonScreen.SavedRun source, ReplayProfiles.Choice? choice = null)
     {
