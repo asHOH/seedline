@@ -143,7 +143,9 @@ Choose the current profile, another profile or an empty slot. Confirming switche
 
 ## Live map comparison
 
-**Play again** selects the original run as **Partner**, even across profiles or outside the latest ten runs. The exception is a floor-1 replay, which starts with comparison off and no partner. For these replays or manual seeds, turn on **Compare** and choose a match from the ten most recent runs across profiles.
+**Play again** normally selects the original run as **Partner**, even across profiles or outside the latest ten runs.
+
+When you start a floor-1 replay or manually seeded run, **Compare** appears below the map legend only if the ten newest runs across profiles include a match. Turn it on to choose one.
 
 The map shows earlier partner visits by default. **Full route** reveals the rest of the act. Hover a visited room or visible partner room for details. Green means both completed visits agree. Blue also covers unfinished visits and missing evidence. A matching decision alone doesn’t make the room green. See [live map agreement](comparison-rules.md#live-map-agreement).
 
