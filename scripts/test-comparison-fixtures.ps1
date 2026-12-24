@@ -173,6 +173,11 @@ foreach ($scenario in 'entry-inventory','timing-entry') {
 }
 $boots = (Get-ComparisonFixture live-map -GameBuild $gameBuild).Files
 if ($boots.Count -ne 2) { throw 'Expected the two live Boots routes.' }
+foreach ($scenario in 'replay-profiles','run-end-victory','run-end-defeat','run-end-disabled','run-end-floor-one') {
+    $alternate = Get-ComparisonFixture $scenario $boots[0].DirectoryName $gameBuild
+    Assert-ComparisonFixtureBuild $alternate -Automated
+    if (Compare-Object $alternate.Files.FullName $boots.FullName) { throw "$scenario ignored the replacement pair." }
+}
 $wing = (Get-ComparisonFixture decisions-wing).Files
 $customWing = (Get-ComparisonFixture decisions-wing $boots[0].DirectoryName).Files
 if (($wing.Name | Sort-Object) -join ',' -ne '1797618458.run,1797861591.run' -or

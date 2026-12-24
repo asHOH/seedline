@@ -91,9 +91,10 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
             }
             break
         }
-        { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile' } { 'Host', $replays; break }
+        { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile',
+            'run-end-victory','run-end-defeat','run-end-disabled','run-end-floor-one' } { 'Host', $replays; break }
         # These probes open specific recordings by filename, including with -FixtureDir.
-        { $_ -in 'run-end-victory','run-end-defeat','run-end-disabled','run-end-floor-one','extended-profiles' } {
+        'extended-profiles' {
             $requiredNames = '1797361345.run'
             'Host', $replays; break
         }

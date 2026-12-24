@@ -60,6 +60,10 @@ public static partial class Probe
             return;
         }
 
+        // Native history opens the last file in the active profile. Keep its identity across the switch.
+        var newest = saves.GetAllRunHistoryNames()[^1];
+        var expected = HistoryId.From(saves.LoadRunHistory(newest).SaveData!.StartTime,
+            new HistoryFile(HistorySource.Personal, newest, 1));
         await Screenshot("replay-choose");
         Tree.Root.GrabFocus();
         await Pad(JoyButton.DpadDown);
@@ -102,12 +106,12 @@ public static partial class Probe
         Click(panel.YesButton.GetGlobalRect().GetCenter());
         await WaitForReplay(2);
         Check(new ReplayProfiles() is { Default: null, Slots: [{ Busy: false }, { Busy: true }, _] } &&
-            LiveMapComparison.ActivePartner?.HistoryId is { Profile: 1, StartTime: 1797362837 },
+            LiveMapComparison.ActivePartner?.HistoryId == expected,
             "the source is the live partner and the destination does not inherit the source's default");
         await game.ReturnToMainMenu();
         await ContinueSavedRun();
         var (picker, ahead) = await OpenRouteSettings();
-        Check(LiveMapComparison.ActivePartner?.HistoryId is { Profile: 1, StartTime: 1797362837 } &&
+        Check(LiveMapComparison.ActivePartner?.HistoryId == expected &&
             picker.AccessibilityName.Contains(RunPickerRows.ProfileName(1)), "Continue recalls the selected history in Profile 1");
         if (!ahead.IsTicked) ahead.ForceToggleTick();
         await Screenshot("replay-continued", 5);
