@@ -3,6 +3,7 @@
 ## Workflow
 
 - Keep commit messages to one line.
+- Remove your task’s one-off files once no process, review or follow-up needs them.
 - For comparison UI changes, [inspect the rendered result](tests/comparison-fixtures/README.md) and leave one manual inspection window running.
 - [Generating SpireAdvisor fixtures](tests/comparison-fixtures/generation.md)
 - **Releases** ([workflow](docs/releasing.md)): "Prepare a release commit" = update docs/versions without committing; "Publish" = commit, push, tag, GitHub release, and Workshop submission.

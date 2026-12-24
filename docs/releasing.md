@@ -15,7 +15,7 @@ Always verify the package. Repeat [UI inspection](../tests/comparison-fixtures/R
 ./scripts/package-release.ps1 -GameDir 'D:/Games/Slay the Spire 2'
 ```
 
-Keep `artifacts/Seedline-<version>.zip.build.json` local. It records the pre-commit revision, input and archive hashes, and verification output.
+Do not publish `artifacts/Seedline-<version>.zip.build.json`.
 
 ### Release notes
 
@@ -50,7 +50,7 @@ For initial publication, stage without `-Update`, run `.tools/sts2-mod-uploader/
 
 #### Workshop verification
 
-The [upload script](../scripts/upload-workshop-update.ps1) submits once. Keep its workspace in `artifacts/` with `verification-<id>.log` for the outcome and `upload-<id>.log` for errors and late warnings.
+The [upload script](../scripts/upload-workshop-update.ps1) submits once. Check `verification-<id>.log` for the outcome and `upload-<id>.log` for errors and late warnings. You can delete the workspace and its logs once the uploader has exited, the outcome is clear and you've finished any [optional checks](#optional-download-checks).
 
 | Result | What it establishes |
 |---|---|
