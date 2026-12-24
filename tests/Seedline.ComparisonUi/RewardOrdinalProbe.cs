@@ -122,7 +122,7 @@ public static partial class Probe
         {
             "potion-discard" or "permanent-ordinals" => "ORDINAL52976",
             "potion-cards" => "FLASK378",
-            "potion-grants" => "FLASK586",
+            "potion-grants" => "BELT981556",
             "dish-ordinals" => "BELT357",
             "compass-ordinals" => "BOOTSCOMPASS197",
             _ when IsRoomProbe(scenario) => "SEEDLINEIRONCLADFAST3",
@@ -161,7 +161,7 @@ public static partial class Probe
             }
             return "decisions-unclaimed";
         }
-        if (scenario == "dish-ordinals")
+        if (scenario is "dish-ordinals" or "potion-grants")
         {
             static Control[] Dishes(Control room) =>
                 Descendants(room).OfType<Control>().Where(c => c.Name == "DishPosition").ToArray();
@@ -179,7 +179,7 @@ public static partial class Probe
                 "choosing Observe Chef keeps it beside the declined dish without a divider");
             var declined = Dishes(other);
             await Inspect(declined.Single(), "dish-declined", Comparison("Dish {0}", 1));
-            return "dish-ordinals";
+            if (scenario == "dish-ordinals") return scenario;
         }
         if (scenario is "potion-cards" or "potion-grants" or "potion-effects" or "potion-discard")
         {
@@ -204,7 +204,7 @@ public static partial class Probe
                 await Effect(0, 2, "effect-cards-second", "Used · Effect {0}", 1, 2, "UPPERCUT", "DISMANTLE", "THUNDERCLAP", "UPPERCUT");
             }
             else if (scenario == "potion-grants")
-                await Effect(0, 2, "effect-grants", "Used · Effect {0}", 1, 1, null, "POMMEL_STRIKE", "DRUM_OF_BATTLE", "INFLAME");
+                await Effect(0, 2, "effect-grants", "Used · Effect {0}", 1, 1, null, "MOLTEN_FIST", "TAUNT", "BARRICADE");
             else if (scenario == "potion-discard")
                 await Effect(2, 12, "effect-discard", "Discarded or traded · Effect {0}");
             else

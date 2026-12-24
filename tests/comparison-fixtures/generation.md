@@ -17,9 +17,9 @@ $paths = @{ GameDir = '<game directory>'; AdvisorDir = '<unpacked mod>/SpireAdvi
 # Change one early branch, leaving subsequent decisions to Advisor.
 & "$tool/run.ps1" @paths -FromHistory tests/inspection-histories/1797362837.run -Pick '2/map/0,1'
 
-# Route to a potion use and abandon on entry to the next floor.
-$base = 'tests/comparison-fixtures/potion-grants/histories/1797443201.run'
-& "$tool/run.ps1" @paths -FromHistory $base -Pick '1/event/KALEIDOSCOPE.title','2/map/3,1','3/map/2,2','3/potion/OROBIC_ACID' -StopFloor 4
+# Use the potion and observe the chef on the buyer's route.
+$base = 'tests/comparison-fixtures/potion-grants/histories/1798095882.run'
+& "$tool/run.ps1" @paths -FromHistory $base -StopFloor 6 -Pick '1/event/GOLDEN_PEARL.title','2/map/4,1','3/map/5,2','3/potion/OROBIC_ACID','4/map/5,3','4/event/ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF.title','5/map/4,4'
 ```
 
 - **Search** — Preview the first ordinary event, Act 2 Ancient offers, first generic relic reward and first ordinary potion drop and draw with the starting inventory. Eligibility can change during play. Confirm a match with `-Seed <match>` at the same Ascension (default 10). Record criteria with `-Selection`. Fresh seeds without `-Pick` or `-Expect` cannot be promoted.

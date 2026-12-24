@@ -137,8 +137,10 @@ if (($customLibrary.Name | Sort-Object) -join ',' -ne '1797618458.run,1797618460
 }
 if (($manual.Name | Sort-Object -Unique).Count -ne $manual.Count) { throw 'Inspection filenames collide.' }
 $seeds = $manual | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed } | Group-Object
-if ($seeds.Count -lt 11 -or ($seeds | Where-Object Count -ne 2) -or 'CANDYGEM2330' -notin $seeds.Name) {
-    throw 'Expected eleven distinct inspection pairs including Candy/Gem.'
+$expected = 'BOOTSCOMPASS197','SEEDLINEIRONCLADFAST3','NATURALDRIFT201','DOCKS7','CANDYGEM2330',
+    'ORDINAL52976','DELIVERY3922','LEAFDRAW31','BELT981556','FLASK378'
+if (($seeds | Where-Object Count -ne 2) -or (Compare-Object $expected $seeds.Name)) {
+    throw "Unexpected inspection pairs: $($seeds.Name)"
 }
 $pair = (Get-ComparisonFixture decisions -GameBuild $gameBuild).Files
 if ($pair.Count -ne 2) { throw 'Expected two routes for decision checks.' }
@@ -161,7 +163,7 @@ Assert-ComparisonFixtureBuild $custom -Automated
 $custom.Files += $manual[1]
 Assert-FixtureRejected $custom '*live-shop requires exactly two*'
 Assert-ComparisonFixtureBuild $custom
-$coverage = Get-ChildItem -Path "$repo/tests/inspection-histories/coverage/*.run"
+$coverage = Get-ChildItem -Path "$repo/tests/inspection-histories/coverage/*.run","$repo/tests/comparison-fixtures/potion-grants/histories/*.run"
 foreach ($file in $coverage) {
     if ($file.FullName -notin $manual.FullName) { throw "Missing inspection recording $($file.Name)." }
 }

@@ -1,0 +1,47 @@
+{
+  "sha256": "6a7804b0831495f0a749da5c4a7904533358822e7b48daa625801a054303f9e0",
+  "purpose": "target",
+  "seedlineSha256": "2B9F19C472286034CCFAF78329B2A8F268E2B5A76A59D9407DA766369556FEB2",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "applied": 50,
+  "choices": [
+    {
+      "suggested": "1/event/GOLDEN_PEARL.title",
+      "selected": "1/event/GOLDEN_PEARL.title"
+    },
+    {
+      "suggested": "2/map/4,1",
+      "selected": "2/map/4,1"
+    },
+    {
+      "suggested": "3/map/5,2",
+      "selected": "3/map/5,2"
+    },
+    {
+      "suggested": "4/map/5,3",
+      "selected": "4/map/5,3"
+    },
+    {
+      "suggested": "4/event/ENDLESS_CONVEYOR.pages.ALL.options.SUSPICIOUS_CONDIMENT.title",
+      "selected": "4/event/ENDLESS_CONVEYOR.pages.ALL.options.SUSPICIOUS_CONDIMENT.title"
+    },
+    {
+      "suggested": "4/event/ENDLESS_CONVEYOR.pages.ALL.options.JELLY_LIVER.title",
+      "selected": "4/event/ENDLESS_CONVEYOR.pages.ALL.options.JELLY_LIVER.title"
+    },
+    {
+      "suggested": "4/event/ENDLESS_CONVEYOR.pages.ALL.options.CAVIAR.title",
+      "selected": "4/event/ENDLESS_CONVEYOR.pages.ALL.options.CAVIAR.title"
+    },
+    {
+      "suggested": "4/event/ENDLESS_CONVEYOR.pages.ALL.options.SPICY_SNAPPY.title",
+      "selected": "4/event/ENDLESS_CONVEYOR.pages.ALL.options.SPICY_SNAPPY.title"
+    },
+    {
+      "suggested": "4/event/ENDLESS_CONVEYOR.pages.ALL.options.SEAPUNK_SALAD.title",
+      "selected": "4/event/ENDLESS_CONVEYOR.pages.ALL.options.SEAPUNK_SALAD.title"
+    }
+  ]
+}

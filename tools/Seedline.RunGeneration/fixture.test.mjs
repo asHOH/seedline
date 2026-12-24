@@ -67,13 +67,19 @@ test('the requested room, actual selection and intervention log must agree', () 
   assert.throws(() => validate(chef, request(chef), result), /Specify a target/)
 })
 
-test('receiving a potion does not prove it was used', () => {
-  const check = id => {
-    const [h] = load('comparison-fixtures/potion-grants/histories/' + id)
-    return validate(h, { ...request(h), expect: ['3/potion/OROBIC_ACID'] }, result)
+test('only the chef route uses the shared Acid before the Conveyor', () => {
+  const [left] = load('comparison-fixtures/potion-grants/histories/1798095882')
+  const [right] = load('comparison-fixtures/potion-grants/histories/1798095950')
+  const { differentNodes, floors } = compare(left, right)
+  assert.equal(differentNodes, 0)
+  assert.notEqual(floors[0], floors[1])
+  for (const h of [left, right]) {
+    assert.ok(h.map_point_history[0][1].player_stats[0].potion_choices.some(
+      p => p.choice === 'POTION.OROBIC_ACID' && p.was_picked))
   }
-  assert.equal(check('1797443289').purpose, 'target')
-  assert.throws(() => check('1797443201'), /Not recorded/)
+  const check = h => validate(h, { ...request(h), expect: ['3/potion/OROBIC_ACID'] }, result)
+  assert.equal(check(right).purpose, 'target')
+  assert.throws(() => check(left), /Not recorded/)
 })
 
 test('an event chosen on any floor must still match the recorded floor and option', () => {

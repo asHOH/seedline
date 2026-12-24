@@ -81,7 +81,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
             if (!$FixtureDir) {
                 # Pair the Relic Trader run with its Wing partner. Keep the routes probe's pair intact.
                 "$replays/routes/1797618458.run"
-                foreach ($set in 'candy-gem','conveyor','leaf-draw','live-boots','ordinals','potion-cards','potion-grants') {
+                foreach ($set in 'candy-gem','leaf-draw','live-boots','ordinals','potion-cards','potion-grants') {
                     "$set/histories"
                 }
             }
