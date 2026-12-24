@@ -2,9 +2,13 @@ param(
     [Parameter(Mandatory = $true)][string]$GameDir,
     [string]$Dotnet = 'dotnet',
     [string]$RitsuLibDir,
-    [switch]$Deploy
+    [switch]$Deploy,
+    [switch]$Fast
 )
 $ErrorActionPreference = 'Stop'
+if ($Fast -and ($Deploy -or $PSBoundParameters.ContainsKey('RitsuLibDir'))) {
+    throw '-Fast cannot be combined with -Deploy or -RitsuLibDir.'
+}
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 $env:STS2_GAME_DIR = (Resolve-Path -LiteralPath $GameDir).Path
@@ -12,6 +16,25 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
 $env:DOTNET_CLI_HOME = Join-Path $repo '.cache/dotnet-home'
 $env:NUGET_PACKAGES = Join-Path $repo '.cache/nuget'
+
+function Invoke-SolutionBuild {
+    & $Dotnet restore Seedline.slnx --nologo -m:1
+    if ($LASTEXITCODE) { throw 'Restore failed.' }
+    & $Dotnet build Seedline.slnx -c Release --no-restore --nologo -m:1
+    if ($LASTEXITCODE) { throw 'Build failed.' }
+}
+
+function Invoke-FoundationTests {
+    & $Dotnet run --project tests/Seedline.Tests -c Release --no-build -- -noLogo
+    if ($LASTEXITCODE) { throw 'Foundation tests failed.' }
+}
+
+if ($Fast) {
+    Invoke-SolutionBuild
+    Invoke-FoundationTests
+    Write-Output 'Fast checks passed. Package unchanged.'
+    return
+}
 
 & (Join-Path $PSScriptRoot 'test-minimum-game-version.ps1')
 # Workshop timeout tests run in a separate PowerShell process with a fake SDK and private files.
@@ -33,10 +56,7 @@ try {
     & (Join-Path $PSScriptRoot 'test-comparison-reuse.ps1') -GameDir $env:STS2_GAME_DIR
     & (Join-Path $PSScriptRoot 'test-verify-deploy.ps1')
 
-    & $Dotnet restore Seedline.slnx --nologo -m:1
-    if ($LASTEXITCODE) { throw 'Restore failed.' }
-    & $Dotnet build Seedline.slnx -c Release --no-restore --nologo -m:1
-    if ($LASTEXITCODE) { throw 'Build failed.' }
+    Invoke-SolutionBuild
     $workshopJob | Receive-Job -Wait -ErrorAction Stop
 }
 finally {
@@ -52,8 +72,7 @@ $formatJob = Start-ThreadJob -ArgumentList $Dotnet, $repo -ScriptBlock {
 }
 $gameJobs = @()
 try {
-    & $Dotnet run --project tests/Seedline.Tests -c Release --no-build -- -noLogo
-    if ($LASTEXITCODE) { throw 'Foundation tests failed.' }
+    Invoke-FoundationTests
     # Each mode has its own game host. The deactivation cases below share one.
     foreach ($prewarm in $false, $true) {
         $gameJobs += Start-ThreadJob -ArgumentList $PSScriptRoot, $env:STS2_GAME_DIR, $prewarm -ScriptBlock {

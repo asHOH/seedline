@@ -9,10 +9,12 @@ $game = 'D:/Games/Slay the Spire 2'
 ./scripts/verify.ps1 -GameDir $game
 ```
 
-This builds Release, checks formatting, runs tests and exercises an isolated game copy. The package goes to `artifacts/Seedline/`. Each game check reports elapsed time and saves `game.log`, `stdout.log` and `stderr.log` beside its `result.json`.
+Add `-Fast` for just the Release build and foundation tests. It leaves the package unchanged and cannot be combined with `-Deploy` or `-RitsuLibDir`.
+
+Full verification also checks formatting, runs script tests, exercises an isolated game copy and packages to `artifacts/Seedline/`. Each game check reports elapsed time and saves `game.log`, `stdout.log` and `stderr.log` beside its `result.json`.
 
 - Set `-Dotnet '<dotnet.exe>'` to choose the SDK executable. Add `-RitsuLibDir '<package>'` to check [RitsuLib](implementation.md#ritsulib) in both load orders.
-- Close the game before deploying. Add `-Deploy` to verification or run `./scripts/deploy.ps1 -GameDir $game` afterward.
+- Close the game before deploying. Add `-Deploy` to full verification or run `./scripts/deploy.ps1 -GameDir $game` afterward.
 - On Windows, `./scripts/check-macos.ps1 -GameDir $game -MacApp '<SlayTheSpire2.app>'` builds both Mac architectures and runs the Intel assembly on Windows. Native macOS is untested.
 
 ## Working on a feature
