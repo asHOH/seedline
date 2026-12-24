@@ -1,0 +1,126 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MegaCrit.Sts2.Core.Entities.Rngs;
+using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Runs;
+using SavedRun = Seedline.RunComparisonScreen.SavedRun;
+
+namespace Seedline;
+
+// Different endings can share both a run ID and a history filename.
+internal readonly record struct FloorReference(Guid Run, Guid Revision, Guid Entry)
+{
+    internal static FloorReference? Find(JsonObject? records, int floor)
+    {
+        if (!RunComparisonData.KnownSchema(records) ||
+            records!["run_id"] is not JsonValue run || !run.TryGetValue<string>(out var runText) ||
+            !Guid.TryParse(runText, out var runId) || runId == Guid.Empty ||
+            records["history_revision"] is not JsonValue revision || !revision.TryGetValue<string>(out var revisionText) ||
+            !Guid.TryParse(revisionText, out var revisionId) || revisionId == Guid.Empty) return null;
+        foreach (var entry in ComparisonState.FloorEntries(records))
+            if (entry.Floor == floor) return new(runId, revisionId, entry.Id);
+        return null;
+    }
+}
+
+internal static class FloorReplay
+{
+    internal static SerializableRun Resolve(SavedRun selected, int floor)
+    {
+        var saves = SaveManager.Instance;
+        var file = selected.HistoryId.File;
+        if (file is not { Source: HistorySource.Personal, Profile: 0 } ||
+            FloorReference.Find(selected.Records, floor) is not { } reference ||
+            ProfileReadStore.For(saves) is not { } store)
+            throw new InvalidDataException("No local entry for this visit.");
+
+        // The active history reader can write a repair copy. Even a failed launch must be read-only.
+        var histories = new RunHistorySaveManager(saves.CurrentProfileId, store, store.Migrations);
+        if (!histories.LoadAllRunHistoryNames().Contains(file.Name, StringComparer.Ordinal) ||
+            histories.LoadHistory(file.Name) is not { Success: true, SaveData: { } history } ||
+            history.StartTime != selected.HistoryId.StartTime || !RunComparisonScreen.CanCompare(history) ||
+            !HistoryReplay.CanReplay(history) || FloorReference.Find(RunHistoryLabels.ComparisonRecords(history), floor) != reference)
+            throw new InvalidDataException("The selected floor history is unavailable or changed.");
+
+        var bytes = FloorArchive.Open(reference.Run).Read(reference.Entry)
+            ?? throw new InvalidDataException("The archived floor entry is unavailable.");
+        return Decode(new(history, file), floor, reference, bytes);
+    }
+
+    internal static SerializableRun Decode(SavedRun source, int floor, FloorReference reference, byte[] bytes)
+    {
+        using var document = JsonDocument.Parse(bytes);
+        var root = document.RootElement;
+        var save = RunCheckpoints.Decode(root, SaveManager.Instance.GetLatestSchemaVersion<SerializableRun>(), allowUnmarked: false);
+        var state = RunCheckpoints.Require(save);
+        var records = state.Comparison.Records;
+        var history = source.History;
+        if (root.GetProperty("seedline").GetProperty("game_build").GetString() != ModEntry.GameBuild ||
+            records["environments"]!.AsArray().LastOrDefault() is not { } capture ||
+            (string?)capture["game_build"] != ModEntry.GameBuild ||
+            !RunComparisonData.CompatibleVersions([(string)capture["seedline_version"]!, ModEntry.Version]))
+            throw new InvalidDataException("The archived floor entry is incompatible with this build.");
+
+        if (state.RunId != reference.Run || save.StartTime != history.StartTime ||
+            ComparisonState.FloorEntries(records).LastOrDefault() != (floor, reference.Entry) ||
+            save.PreFinishedRoom != null || save.FloorReached != floor - 1)
+            throw new InvalidDataException("The archive does not contain the selected entry.");
+
+        var act = save.CurrentActIndex;
+        var visit = floor - 1 - history.MapPointHistory.Take(act).Sum(points => points.Count);
+        if (history.MapPointHistory.ElementAtOrDefault(act)?.ElementAtOrDefault(visit) is not { } point ||
+            save.VisitedMapCoords is not [.., var destination] ||
+            RunComparisonData.RecordedCoordinate(source.Records, act, visit) != (destination.col, destination.row) ||
+            save.Acts[act].SavedMap is not { } map || new SavedActMap(map).GetPoint(destination)?.PointType != point.MapPointType)
+            throw new InvalidDataException("The archived destination does not match the selected visit.");
+
+        var player = save.Players[0];
+        var settings = JsonSerializer.SerializeToNode(RunModifiers.Settings(save.Modifiers),
+            JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray();
+        if (state.Seed != history.Seed || player.CharacterId != history.Players[0].Character ||
+            save.GameMode != history.GameMode || save.Ascension != history.Ascension ||
+            !save.Acts.Select(a => a.Id).SequenceEqual(history.Acts) ||
+            !RunComparisonData.SameModifiers(settings, source.Setup.Modifiers))
+            throw new InvalidDataException("The archived run settings do not match the selected history.");
+        if (!Enum.GetValues<RunRngType>().All(save.SerializableRng.Rngs.ContainsKey) ||
+            !Enum.GetValues<PlayerRngType>().All(player.Rng.Rngs.ContainsKey) ||
+            !CompleteStreams(root) || !CompleteStreams(root.GetProperty("players")[0]))
+            throw new InvalidDataException("The archived entry has incomplete random streams.");
+        CheckModels(save);
+        return save;
+    }
+
+    // Missing state words deserialize as zero. Check presence before accepting those defaults.
+    private static bool CompleteStreams(JsonElement owner)
+    {
+        var rng = owner.GetProperty("rng");
+        return rng.TryGetProperty("seed", out _) && rng.GetProperty("rngs").EnumerateObject().All(pair =>
+            pair.Value.TryGetProperty("counter", out _) && pair.Value.TryGetProperty("s0", out _) &&
+            pair.Value.TryGetProperty("s1", out _) && pair.Value.TryGetProperty("s2", out _) && pair.Value.TryGetProperty("s3", out _));
+    }
+
+    // Vanilla can drop unknown rooms and relics or substitute deprecated inventory items.
+    private static void CheckModels(SerializableRun save)
+    {
+        static bool Missing(ModelId? id) => id == null || ModelDb.GetByIdOrNull<AbstractModel>(id) == null;
+        var player = save.Players[0];
+        if (player.Deck.Any(c => Missing(c.Id) || c.Enchantment != null && Missing(c.Enchantment.Id)) ||
+            player.Relics.Any(r => Missing(r.Id)) || player.Potions.Any(p => Missing(p.Id)) ||
+            player.RelicGrabBag.RelicIdLists.Values.Concat(save.SerializableSharedRelicGrabBag.RelicIdLists.Values)
+                .Any(pool => pool.Any(Missing)))
+            throw new InvalidDataException("The archived entry requires unavailable items.");
+        foreach (var act in save.Acts)
+        {
+            var rooms = act.SerializableRooms;
+            if (rooms.EventIds.Any(Missing) ||
+                rooms.NormalEncounterIds.Any(id => ModelDb.GetByIdOrNull<EncounterModel>(id)?.RoomType != RoomType.Monster) ||
+                rooms.EliteEncounterIds.Any(id => ModelDb.GetByIdOrNull<EncounterModel>(id)?.RoomType != RoomType.Elite) ||
+                Missing(rooms.BossId) || rooms.SecondBossId != null && Missing(rooms.SecondBossId) || Missing(rooms.AncientId))
+                throw new InvalidDataException("The archived entry requires unavailable rooms.");
+        }
+    }
+}

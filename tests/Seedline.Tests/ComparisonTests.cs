@@ -87,6 +87,28 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void FloorSelectionUsesVisitNumbersAcrossGapsAndDistinguishesEndings()
+    {
+        var state = Started();
+        state.CaptureEntry(1);
+        var first = state.NewEntryId!.Value;
+        state.CaptureEntry(3);
+        var run = Guid.NewGuid();
+        var revision = Guid.NewGuid();
+        var history = state.ToHistory(run, 0);
+        Assert.Null(FloorReference.Find(history, 1));
+        history["history_revision"] = revision.ToString();
+        Assert.Equal(new FloorReference(run, revision, first), FloorReference.Find(history, 1));
+        Assert.Null(FloorReference.Find(history, 2));
+        var third = new FloorReference(run, revision, state.NewEntryId!.Value);
+        Assert.Equal(third, FloorReference.Find(history, 3));
+        history["history_revision"] = Guid.NewGuid().ToString();
+        Assert.NotEqual(third, FloorReference.Find(history, 3));
+        history["history_revision"] = 42;
+        Assert.Null(FloorReference.Find(history, 3));
+    }
+
+    [Fact]
     public void BrokenArchiveReferencesDoNotInvalidateComparisonOrBlockNewEntries()
     {
         var saved = Started().ToJson();

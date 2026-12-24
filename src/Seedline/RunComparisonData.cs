@@ -176,7 +176,7 @@ internal static class RunComparisonData
         return versions.Length > 1 && !CompatibleVersions(versions) ? string.Join(", ", versions) : null;
     }
 
-    private static bool CompatibleVersions(string[] versions)
+    internal static bool CompatibleVersions(string[] versions)
     {
         var first = new Version(0, 2, 0);
         var current = typeof(RunComparisonData).Assembly.GetName().Version!;
@@ -248,9 +248,14 @@ internal static class RunComparisonData
         var group = AscensionGroup(left.Ascension);
         if (group < 0 || group != AscensionGroup(right.Ascension)) problems.Add("Ascension groups must match: A0, A1–6 or A7–10.");
         if (left.Build.ConflictsWith(right.Build)) problems.Add("Both runs must use the same game build throughout.");
-        static JsonArray Ordered(JsonArray mods) => new(mods.OrderBy(m => (string?)m?["id"], StringComparer.Ordinal).Select(m => m?.DeepClone()).ToArray());
-        if (!JsonNode.DeepEquals(Ordered(left.Modifiers), Ordered(right.Modifiers))) problems.Add("Custom modifiers and their settings must match.");
+        if (!SameModifiers(left.Modifiers, right.Modifiers)) problems.Add("Custom modifiers and their settings must match.");
         return problems.ToArray();
+    }
+
+    internal static bool SameModifiers(JsonArray left, JsonArray right)
+    {
+        static JsonArray Ordered(JsonArray mods) => new(mods.OrderBy(m => (string?)m?["id"], StringComparer.Ordinal).Select(m => m?.DeepClone()).ToArray());
+        return JsonNode.DeepEquals(Ordered(left), Ordered(right));
     }
 
     internal static bool UsedBootsOnFloor(JsonNode? records, int floor) =>
