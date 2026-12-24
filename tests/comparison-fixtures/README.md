@@ -46,12 +46,28 @@ $game = '<game directory>'
 
 Keep `-Scenario inspection` with a custom `-FixtureDir` to check builds, replayability and the three-seed minimum. Select runs on the left and read the seed above the route.
 
-- `BOOTSCOMPASS197` (A10, ends on 51 and 49) — compare Act 3 entry on 36 and 34.
-- `SEEDLINEIRONCLADFAST3` — Hopper escapes with Flash of Steel on 19 opposite recovery. Check Pael’s Wing sacrifices on 19 and 21. In the older run, compare entries 31 and 32 for Self-Forming Clay lost at Relic Trader.
-- `NATURALDRIFT201` — The winner rerolls with Driftwood starting on 19. The other run loses to the Queen on 49.
-- `DOCKS7` — Take or refuse Spoils Map on 11. Compare Act 2 layouts and Pillage recovered versus left behind on 19.
-- `DELIVERY3922` — One run has Courier restocks on 5. Both have them on 14.
-- `LEAFDRAW31` (A1, both 4) — transformations and an empty Potions tab.
+### Inspection coverage
+
+Find each pair by seed. Comparisons list the earlier recording first. Floors count from the start of the run.
+
+| Full pair | What to compare |
+|---|---|
+| `BOOTSCOMPASS197` A10 | Winged Boots uses on 7, 14, 15 versus 14, 15, 31. Golden Compass versus Very Hot Cocoa on 18 shifts Act 3 entry to 36 versus 34 and the final floor to 51 versus 49. |
+| `SEEDLINEIRONCLADFAST3` A10 | Flash of Steel recovered versus Hopper escaping with it on 19. Check Self-Forming Clay lost at Relic Trader across entries 31–32 in the earlier run and Pael’s Wing sacrifices on 19 and 21 in the later run. |
+| `NATURALDRIFT201` A10 | Loss to the Queen on 49 versus victory. Follow the winner’s Driftwood rerolls from 19 to their replacement offers. |
+| `DOCKS7` A10 | Take versus refuse Spoils Map on 11 and compare Act 2 layouts. On 19 check Pillage recovered versus left unclaimed with gold, and Uppercut picked versus an unopened reward. Compare plain Shrug It Off on 28 with Glam on 35. |
+| `CANDYGEM2330` A1 | Prismatic Gem versus Alchemical Coffer on 18. Separate Lasting Candy’s extra Power from the three-card offers across pools on 20. Trace potion pickups versus automatic grants to later uses. Compare relic, potion and gold sources across chests, fights and shops. Check numbered event cards on 31 in the later run and six transformations per side on 34. |
+| `ORDINAL52976` A1 | Arcane Scroll directly versus through Neow’s Bones on 1. Check shared Feed and the later run’s fixed Neow’s Fury and numbered Doubt. Compare both Toy Box wax sets from 18 and Ranwid payments of Tuning Fork on 45 versus wax Red Mask on 43. Check the Attack Potion discard on 46. |
+
+| Short pair | What to compare |
+|---|---|
+| `DELIVERY3922` A10 | Courier on 1 versus 9. Count restocks on 5 (one side only) and 14 (twice versus once). |
+| `LEAFDRAW31` A1 | Shared Pyre and one-sided Anger on 1, unnumbered fixed transformation on 3, shared shop on 4 and an empty Potions tab in a one-act comparison. |
+| `BELT357` A1 | Same route, buying dishes versus Observe Chef on 4. Check draws 1, 3, 5, 6 and 7, the fixed salad and the declined first dish. |
+| `FLASK378` A1 | Same Attack Potion offers on 3 versus 2, no recorded pick versus Anger. The second use on 3 picks Uppercut. |
+| `FLASK586` A1 | Both receive Orobic Acid on 2. Only the later run uses it on 3, granting three cards without an individual pick. |
+
+When [replacing runs](generation.md), verify the observed outcomes even if floors change. Check [focused probes](#scenario-index) separately before replacing their inputs.
 
 ### Focused inspection
 
