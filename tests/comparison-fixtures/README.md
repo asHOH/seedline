@@ -4,7 +4,7 @@ Use PowerShell 7 on Windows from the repository root. See [controls](../../docs/
 
 ## Automated checks
 
-Start with the smallest relevant [scenario](#scenario-index). Check related views once the change settles. Older recordings work where accepted. **Play again** stays hidden across builds.
+When you need in-game evidence, start with the smallest relevant [scenario](#scenario-index). Older recordings work where accepted. **Play again** stays hidden across builds.
 
 ```powershell
 $game = '<game directory>'
@@ -13,7 +13,7 @@ node --test tools/Seedline.RunGeneration/fixture.test.mjs  # After changing reco
 ./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario decisions-shop -Language eng,zhs -Parallel
 ```
 
-Inspect full views at normal size in English and Simplified Chinese (`zhs` covers both Chinese locales). Try the changed interaction and a related state such as swapping runs. Fill gaps manually.
+Once player-facing UI changes settle, inspect the changed and related views in full at normal size in English and Simplified Chinese (`zhs` covers both Chinese locales). Try the changed interaction and a related state such as swapping runs. Fill gaps manually.
 
 Pass unquoted comma-separated lists to `-Scenario` and `-Language`. Each scenario runs in every listed language unless you append `:eng`, `:zhs` or `:zht` to select just one. This command builds once and runs four scenario and language pairs.
 
@@ -28,7 +28,7 @@ Pass unquoted comma-separated lists to `-Scenario` and `-Language`. Each scenari
 
 Add `-WithStandard` to run the default English check first with its own fixtures.
 
-The launcher reports timings and keeps screenshots, logs and `result.json` under `.cache/comparison-ui-checks/`. Success requires the requested checks and language, intact captures and exit code zero. Test normal shutdown manually.
+The launcher reports timings and keeps screenshots, logs and `result.json` under `.cache/comparison-ui-checks/`. Success requires the requested checks and language, intact captures and exit code zero. Test normal shutdown manually if the change could affect it.
 
 Copy the command after `Rerun` to retry one failure, including any `-KeepOpen` checks. The launcher removes private builds after use and collects closed manual builds on this worktree’s next run.
 
@@ -36,7 +36,7 @@ Add `-Reuse shop-review` from the first run, choosing a unique task name. Unchan
 
 ## Manual inspection window
 
-Leave **one window open on the final build with at least three replayable pairs on distinct seeds**. Match the installed game version and commit. Use older manual recordings only for compatibility checks.
+For player-facing UI changes, leave **one window open on the final build with at least three replayable pairs on distinct seeds**. Match the installed game version and commit. Use older manual recordings only for compatibility checks.
 
 The default library has five full pairs and three shorter pairs on v0.115.0/5b7e59a8.
 
@@ -75,7 +75,7 @@ When [replacing runs](generation.md), verify the observed outcomes even if floor
 
 Use `-InspectionOnly -Scenario decisions-wing` to open a focused window without running checks. In Cards, compare Sacrifice on the right (23) with Skip on the left (19). Swap to check colors.
 
-The manual window starts minimized. It uses the final scenario’s language suffix, then the last `-Language` value, defaulting to `zhs` if neither is set. Once ready, it replaces the previous inspection window across worktrees. Open or reuse the final library after focused checks.
+The manual window starts minimized. It uses the final scenario’s language suffix, then the last `-Language` value, defaulting to `zhs` if neither is set. Once ready, it replaces the previous inspection window across worktrees. For UI handoff, open or reuse the final library after focused checks.
 
 ## Fixture sets
 
