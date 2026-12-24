@@ -12,19 +12,30 @@ using SavedRun = Seedline.RunComparisonScreen.SavedRun;
 
 public static partial class Probe
 {
-    // The visible date omits seconds, so two different runs can have the same label.
+    // The visible date omits seconds. Compare the accessible label as well.
+    private static string RunEndLabel(SavedRun run) =>
+        RunPickerRows.AccessibleName(RunComparisonScreen.FormatDate(run.History), run);
+
     private static bool ShowsRunEndPartner(RunPicker picker, SavedRun partner) =>
         picker.Text == RunComparisonScreen.FormatDate(partner.History) &&
-        picker.AccessibilityName == RunPickerRows.AccessibleName(picker.Text, partner);
+        picker.AccessibilityName == RunEndLabel(partner);
 
     private static async Task CheckRunEnd(string scenario, bool manual)
     {
         var saves = SaveManager.Instance;
         saves.SetFtuesEnabled(false);
         // Replay the older history so choosing the newest match would be wrong.
-        var originals = saves.GetAllRunHistoryNames()
+        var originals = saves.GetAllRunHistoryNames().Order(StringComparer.Ordinal)
             .Select(name => new SavedRun(saves.LoadRunHistory(name).SaveData!, HistoryFile.Personal(name))).ToArray();
         var partner = originals[0];
+        if (!manual && scenario is "run-end-victory" or "run-end-defeat")
+        {
+            Check(originals.All(run => RunComparisonScreen.CanCompare(run.History)) &&
+                RunComparisonData.Problems(partner.Setup, originals[1].Setup).Length == 0,
+                $"{scenario} needs a newer eligible match for the replay source");
+            Check(RunEndLabel(partner) != RunEndLabel(originals[1]),
+                $"{scenario} needs distinguishable partner labels");
+        }
         saves.Progress.WongoPoints = 1968;
         await HistoryReplay.Start(partner);
         if (scenario == "run-end-disabled")
