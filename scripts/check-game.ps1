@@ -10,6 +10,7 @@ param(
     [ValidateSet('Before', 'After', 'Disabled')][string]$DeactivationOrder,
     [ValidateSet('HextechRunes', 'CardAscension')][string]$DeactivationMod = 'HextechRunes',
     [string]$DeactivationModDir,
+    [string]$SwitchSave,
     [string[]]$DependencyDirs = @(),
     [string]$IntelMacGameAssembly
 )
@@ -139,6 +140,7 @@ try {
     $start.Environment['SEEDLINE_RITSU_FIRST'] = if ($RitsuFirst) { '1' } else { '0' }
     $start.Environment['SEEDLINE_DEACTIVATION_ORDER'] = $DeactivationOrder
     $start.Environment['SEEDLINE_DEACTIVATION_MOD'] = $DeactivationMod
+    $start.Environment['SEEDLINE_SWITCH_SAVE'] = $SwitchSave
     foreach ($argument in '--headless', '--audio-driver', 'Dummy', '--force-steam=off', '--log-file', (Join-Path $runDir 'game.log')) {
         $start.ArgumentList.Add($argument)
     }

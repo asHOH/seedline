@@ -12,7 +12,7 @@ State and integration contracts for developers. See [Development](development.md
 | `CardOffers` | Tracks offers and key assignment. |
 | `CardHistory` | Stores frozen removals. |
 
-Append saved card metadata after ordinary property IDs and before bit widths finalize so solo checksums/replays preserve it without shifting IDs; exclude it from the multiplayer hash.
+Run saves use `props.seedline_occurrence` so vanilla ignores it. Also read legacy `SeedlineOccurrence` strings. For solo checksums and replays, append the property ID after ordinary IDs and before bit widths finalize. Exclude it from the multiplayer hash.
 
 ### Checkpoint contract
 

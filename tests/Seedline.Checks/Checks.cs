@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using HarmonyLib;
@@ -172,6 +173,7 @@ public static partial class Checks
     private static async Task CheckCheckpointJson(SerializableRun snapshot, byte[] original)
     {
         var expected = JsonNode.Parse(original);
+        CheckCheckpointCards(snapshot, original);
         foreach (var json in new[] { JsonSerializationUtility.ToJson(snapshot), await JsonSerializationUtility.SerializeAsync(snapshot) })
         {
             Assert(JsonNode.DeepEquals(JsonNode.Parse(json), expected), "game JSON writes the complete compact checkpoint payload");
@@ -204,6 +206,43 @@ public static partial class Checks
         legacy["seedline"]!["schema_version"] = 2;
         Assert(!JsonSerializationUtility.FromJson<SerializableRun>(legacy.ToJsonString()).Success,
             "game JSON cannot silently discard an unsupported Seedline checkpoint");
+    }
+
+    private static void CheckCheckpointCards(SerializableRun snapshot, byte[] original)
+    {
+        // Standalone player JSON uses the same named properties as previously released saves.
+        var old = JsonNode.Parse(original)!;
+        old["players"] = JsonSerializer.SerializeToNode(snapshot.Players, JsonSerializationUtility.GetTypeInfo<List<SerializablePlayer>>());
+        var legacy = old["players"]![0]!["deck"]![0]!["props"]!["strings"]![0]!;
+        Assert((string?)legacy["name"] == CardOccurrences.SavedName &&
+            RunCheckpoints.Encode(RunCheckpoints.Decode(old.ToJsonString(), snapshot.SchemaVersion)).SequenceEqual(original),
+            "legacy card metadata loads and rewrites to the same portable checkpoint");
+        old.AsObject().Remove("seedline");
+        var store = new MockGodotFileIo("legacy-occurrences");
+        store.WriteFile("legacy", old.ToJsonString());
+        Assert(CheckpointStore.Read(store, "legacy", snapshot.SchemaVersion).Status == ReadSaveStatus.ValidationFailed,
+            "stripping a legacy checkpoint cannot turn it into an ordinary run");
+
+        foreach (var occurrenceFirst in new[] { false, true })
+        {
+            var root = JsonNode.Parse(original)!;
+            var props = root["players"]![0]!["deck"]![0]!["props"]!.AsObject();
+            var json = (string)props["seedline_occurrence"]!;
+            var strings = new JsonArray(new JsonObject { ["name"] = "Other", ["value"] = "kept" });
+            props.Insert(occurrenceFirst ? 1 : 0, "strings", strings);
+            var loaded = RunCheckpoints.Decode(root.ToJsonString(), snapshot.SchemaVersion);
+            var restored = loaded.Players[0].Deck[0].Props!.strings!;
+            Assert(restored is [{ name: "Other", value: "kept" }, { name: CardOccurrences.SavedName }] &&
+                restored[1].value == json && JsonNode.DeepEquals(root, JsonNode.Parse(RunCheckpoints.Encode(loaded))),
+                "ordinary card strings and occurrence survive either field order");
+            strings.Add(legacy.DeepClone());
+            var conflict = root.ToJsonString();
+            store.WriteFile("mixed", original);
+            store.WriteFile("mixed", conflict);
+            Assert(CheckpointStore.Read(store, "mixed", snapshot.SchemaVersion).Status == ReadSaveStatus.ValidationFailed &&
+                store.ReadFile("mixed") == conflict && store.ReadFile("mixed.backup") == Encoding.UTF8.GetString(original),
+                "dual occurrence fields in either order reject without overwriting or falling back");
+        }
     }
 
     private static bool spirebirdReceivedSnapshot;
@@ -287,10 +326,15 @@ public static partial class Checks
             RoomType = RoomType.Monster,
             ParentEventId = ModelDb.Event<BattlewornDummy>().Id,
             IsPreFinished = true,
+            ExtraRewards = new() { [1] = [new() { SpecialCard = snapshot.Players[0].Deck[0] }] },
             ShouldResumeParentEvent = true,
             EncounterState = new Dictionary<string, string> { ["test_payload"] = "preserved" }
         };
-        var parent = RunCheckpoints.Decode(Encoding.UTF8.GetString(RunCheckpoints.Encode(snapshot)), schema).PreFinishedRoom!;
+        var encoded = RunCheckpoints.Encode(snapshot);
+        var parent = RunCheckpoints.Decode(Encoding.UTF8.GetString(encoded), schema).PreFinishedRoom!;
+        Assert(JsonNode.Parse(encoded)!["pre_finished_room"]!["extra_rewards"]!["1"]![0]!["special_card"]!["props"]!["seedline_occurrence"] != null &&
+            parent.ExtraRewards[1].Single().SpecialCard!.Props!.strings!.Single().name == CardOccurrences.SavedName,
+            "pre-finished room card rewards use the portable format and retain their occurrence");
         Assert(parent.ParentEventId == snapshot.PreFinishedRoom.ParentEventId && parent.IsPreFinished && parent.EncounterState["test_payload"] == "preserved", "parent-event reconstruction payload round-trip");
         snapshot.PreFinishedRoom = null;
     }
@@ -401,6 +445,8 @@ public static partial class Checks
             root => root["players"]![0]!["deck"] = null,
             root => root["players"]![0]!["deck"]![0] = null,
             root => root["players"]![0]!["deck"]![0]!["id"] = null,
+            root => root["players"]![0]!["deck"]![0]!["props"]!["seedline_occurrence"] = null,
+            root => root["players"]![0]!["deck"]![0]!["props"]!["seedline_occurrence"] = "broken",
             root => root["players"]![0]!["relics"] = null,
             root => root["players"]![0]!["relics"]![0] = null,
             root => root["players"]![0]!["potions"] = new JsonArray((JsonNode?)null),

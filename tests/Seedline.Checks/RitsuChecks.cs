@@ -167,7 +167,7 @@ public static partial class Checks
         var ordinary = JsonNode.Parse(olderJson)!.AsObject();
         ordinary.Remove("seedline");
         foreach (var card in ordinary["players"]![0]!["deck"]!.AsArray())
-            InventoryProjection.Clean(card!.AsObject());
+            card!["props"]!.AsObject().Remove("seedline_occurrence");
         store.DeleteFile(path);
         store.WriteFile(path + ".backup", ordinary.ToJsonString());
         var inactive = saves.LoadRunSave().SaveData!;

@@ -71,6 +71,7 @@ $formatJob = Start-ThreadJob -ArgumentList $Dotnet, $repo -ScriptBlock {
     if ($LASTEXITCODE) { throw 'Formatting check failed.' }
 }
 $gameJobs = @()
+$switchSave = Join-Path $repo ".cache/switch-$([guid]::NewGuid()).save"
 try {
     Invoke-FoundationTests
     # Each mode has its own game host. The deactivation cases below share one.
@@ -82,8 +83,10 @@ try {
         }
     }
     foreach ($mod in 'HextechRunes', 'CardAscension') {
-        foreach ($order in 'Before', 'After', 'Disabled') {
-            & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -DeactivationOrder $order -DeactivationMod $mod
+        # With the incompatible fixture disabled, Seedline writes the run for the next unpatched process.
+        foreach ($order in 'Disabled', 'Before', 'After') {
+            $handoff = if ($mod -eq 'HextechRunes' -and $order -ne 'After') { $switchSave }
+            & (Join-Path $PSScriptRoot 'check-game.ps1') -GameDir $env:STS2_GAME_DIR -DeactivationOrder $order -DeactivationMod $mod -SwitchSave $handoff
         }
     }
     $gameJobs | Receive-Job -Wait -ErrorAction Stop
@@ -94,6 +97,7 @@ try {
     $formatJob | Receive-Job -Wait -ErrorAction Stop
 }
 finally {
+    if (Test-Path -LiteralPath $switchSave) { Remove-Item -LiteralPath $switchSave }
     foreach ($job in $gameJobs + $formatJob) {
         $job | Stop-Job
         # ThreadJob can still report a nonterminal state after Stop-Job returns.
