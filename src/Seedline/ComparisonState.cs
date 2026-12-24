@@ -39,6 +39,37 @@ internal sealed class ComparisonState
     internal JsonObject ToJson() => (JsonObject)data.DeepClone();
     internal JsonObject Records => data;
 
+    // Only the travel snapshot carries this marker. Copies and reload rewrites keep just the IDs.
+    internal Guid? NewEntryId { get; private set; }
+
+    internal void CaptureEntry(int floor)
+    {
+        NewEntryId = Guid.NewGuid();
+        var rows = (data["floor_entries"] ??= new JsonArray()).AsArray();
+        rows.Add(new JsonArray(floor, NewEntryId.Value.ToString()));
+    }
+
+    internal void CommitEntry(ComparisonState snapshot) =>
+        data["floor_entries"] = snapshot.data["floor_entries"]!.DeepClone();
+
+    // A broken optional archive reference must not invalidate Continue or the comparison.
+    internal static (int Floor, Guid Id)[] FloorEntries(JsonObject records)
+    {
+        if (records["floor_entries"] is not JsonArray rows) return [];
+        var entries = new (int Floor, Guid Id)[rows.Count];
+        var previous = 0;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i] is not JsonArray { Count: 2 } row ||
+                row[0] is not JsonValue number || !number.TryGetValue<int>(out var floor) || floor <= previous ||
+                row[1] is not JsonValue value || !value.TryGetValue<string>(out var text) ||
+                !Guid.TryParse(text, out var id) || id == Guid.Empty) return [];
+            entries[i] = (floor, id);
+            previous = floor;
+        }
+        return entries;
+    }
+
     internal JsonObject ToHistory(Guid runId, int reloads)
     {
         var result = ToJson();
@@ -222,6 +253,7 @@ internal sealed class ComparisonState
         if (JsonNode.Parse(element.GetRawText()) is not JsonObject root)
             throw new InvalidDataException("Expected comparison records.");
         ValidateRecords(root);
+        if (FloorEntries(root).Length == 0) root.Remove("floor_entries");
         if (root.TryGetPropertyValue("inventories", out var inventory)) CheckpointInventories.Validate(inventory);
         return new(root);
     }

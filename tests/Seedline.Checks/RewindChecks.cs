@@ -89,6 +89,8 @@ public static partial class Checks
             sphereRun.CurrentActIndex = 1;
             sphereRun.Players[0].Gold = 200;
             await NGame.Instance.LoadRun(sphereRun, null);
+            await manager.EnterMapCoord(sphereRun.Map.GetAllMapPoints().First(p => p.PointType == MapPointType.RestSite).coord);
+            var prior = ComparisonState.FloorEntries(RunCheckpoints.Require(sphereRun).Comparison.Records).Single();
             // Force only the encounter. Let room entry create both saves and the event generate its board.
             var destination = sphereRun.Map.GetAllMapPoints().First(p => p.PointType == MapPointType.Unknown).coord;
             var odds = sphereRun.Odds.UnknownMapPoint;
@@ -98,6 +100,8 @@ public static partial class Checks
             pool.Conditions.Clear();
             pool.Conditions["gold 100"] = new EventCondition { Order = ["CRYSTAL_SPHERE"], Remaining = 1 };
             await manager.EnterMapCoord(destination);
+            Assert(ComparisonState.FloorEntries(RunCheckpoints.Require(sphereRun).Comparison.Records).Length == 2,
+                "both travel entries commit before the room rewind");
 
             async Task<CrystalSphereMinigame> PayGold()
             {
@@ -130,6 +134,10 @@ public static partial class Checks
             Assert(RunCheckpoints.Require(Active()).RunId == RunCheckpoints.Require(sphereRun).RunId &&
                 Active().CurrentMapCoord == destination && SavedClues() == CrystalSphereObservations.Empty,
                 "F9 restores the same room's original checkpoint without later discoveries");
+            // Rewind snapshots the room before the travel save adds the current floor's ID.
+            Assert(ComparisonState.FloorEntries(RunCheckpoints.Require(Active()).Comparison.Records).Single() == prior &&
+                ComparisonState.FloorEntries(RunCheckpoints.Require(SaveManager.Instance.LoadRunSave().SaveData!).Comparison.Records).Single() == prior,
+                "F9 restores prior entries without borrowing the later ID from the primary");
             var after = await PayGold();
             Assert(CrystalSphereSymmetry.For(after).Observations == CrystalSphereObservations.Empty,
                 "F9 clears both prior orientation constraints and banner order on the new board");

@@ -23,6 +23,12 @@ Store vanilla, Seedline, and required RitsuLib state in one checkpoint at the [m
 - **Failure handling:** Reject missing/incompatible state, invalid run data, or incompatible version/setup while preserving files. Capture/write/restore failures abort without overwriting prior checkpoints. Emit `Saved` only after a successful write.
 - **Save & cloud ops:** Delegate discovery, deletion, cleanup, and cloud ops to game facilities. Ordinary cloud writes exclude `.backup`; `CloudSaveStore.OverwriteCloudWithLocal` bypasses backup/repair filtering. Cloud handling is covered by simulated tests; live Steam Cloud sync is unverified.
 
+### Local floor archive
+
+Give each travel-entry snapshot a fresh [checkpoint ID](history-recording.md#provenance-and-checkpoints). After the local save commits and before `Saved`, publish the list to the matching live attempt and queue the original bytes. Later saves and reloads carry the list without archiving again. Continue does not depend on these files.
+
+One background writer stores compressed entries in account-local `ModStorage`, outside Steam Cloud and diagnostic exports. On successful history save, [pack](../src/Seedline/FloorArchive.cs) the referenced entries that are readable and delete only those loose copies after publication. Later branches keep the first pack and any additional loose entries. Match by run and checkpoint ID, checking the pack first. Interruption can leave gaps or duplicates.
+
 ### Retry observations
 
 The optional `seedline.retry_observations` field stores [retained observations](../design/SL.md#retained-observations) for one entry checkpoint. Crystal Sphere stores a four-bit mask of compatible original-board orientations and the first two banner IDs, ranked by original column then row. A reload-count rewrite retains this field. A fresh capture omits it.
@@ -105,6 +111,7 @@ See [mod integration checks](development.md#mod-integration-checks) for isolated
 - Rewind copies its combat replay for turn selection, branching and defeat recovery. Keep the latest complete packet and a frozen JSON copy of its entry in memory. Read a fresh entry only during Rewind playback after matching the exact packet and, when available, the live run ID. Run both hooks after RitsuLib’s replay payload handling.
 - Rewind writes a room directly over the primary save before reconstructing the run. Check the bound run ID or opt-out marker during room and redo deserialization, before that write. Recheck the loading flag and replay behavior before supporting another Rewind build.
 - On F9, Rewind’s indented JSON differs from Seedline’s compact snapshot, so cleanup skips [pending Crystal Sphere clues](#retry-observations). Rewind resumes from the checkpoint it deserialized before cleanup.
+- Rewind takes its room snapshot before the primary travel save. F9 restores the earlier [entry IDs](#local-floor-archive) in that snapshot. The restored destination itself has no ID. Never borrow one from the discarded branch.
 - Leave Fair Mode and undo accounting to Rewind. Follow the existing [reload rule](history-recording.md) when the game resumes a checkpoint.
 
 ### Modded characters

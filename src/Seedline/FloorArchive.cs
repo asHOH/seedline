@@ -3,11 +3,12 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.IO.Hashing;
 using System.Text.Json;
+using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
 
 namespace Seedline;
 
-// The caller serializes writes, with the committed history last. Checkpoint bytes are opaque here.
+// Checkpoint bytes are opaque here.
 internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<string, byte[]?> read,
     Func<string, byte[], bool> write, Func<string, bool> delete)
 {
@@ -15,6 +16,27 @@ internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<s
     private const int MaxExpanded = 32 * 1024 * 1024;
     private readonly record struct Entry(Guid Id, int Length);
     private sealed record Manifest(int Version, Guid Run, Entry[] Entries);
+
+    private static readonly object gate = new();
+    internal static Task Pending { get; private set; } = Task.CompletedTask;
+
+    // Bind account storage on the caller thread. Pack behind the writes already accepted for the run.
+    internal static void Enqueue(Guid runId, Action<FloorArchive> work)
+    {
+        FloorArchive archive;
+        try { archive = Open(runId); }
+        catch (Exception error)
+        {
+            Log.Warn($"Seedline: floor archive unavailable: {error.Message}");
+            return;
+        }
+        lock (gate)
+            Pending = Pending.ContinueWith(_ =>
+            {
+                try { work(archive); }
+                catch (Exception error) { Log.Warn($"Seedline: floor archive update failed: {error.Message}"); }
+            }, TaskScheduler.Default);
+    }
 
     internal static FloorArchive Open(Guid runId)
     {

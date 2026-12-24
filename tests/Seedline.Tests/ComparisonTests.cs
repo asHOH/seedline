@@ -64,6 +64,41 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void OnlyCommittedEntriesFollowTheSelectedCheckpoint()
+    {
+        var live = Started();
+        var first = live.Copy();
+        first.CaptureEntry(2);
+        Assert.Empty(ComparisonState.FloorEntries(live.Records));
+        live.CommitEntry(first);
+        var backup = Read(live.ToJson());
+        Assert.Null(backup.NewEntryId);
+
+        var next = live.Copy();
+        next.CaptureEntry(4);
+        live.CommitEntry(next);
+        var branch = backup.Copy();
+        branch.CaptureEntry(4);
+        Assert.NotEqual(next.NewEntryId, branch.NewEntryId);
+        var shared = (2, first.NewEntryId!.Value);
+        Assert.Equal([shared], ComparisonState.FloorEntries(backup.Records));
+        Assert.Equal([shared, (4, next.NewEntryId!.Value)], ComparisonState.FloorEntries(live.Records));
+        Assert.Equal([shared, (4, branch.NewEntryId!.Value)], ComparisonState.FloorEntries(branch.Records));
+    }
+
+    [Fact]
+    public void BrokenArchiveReferencesDoNotInvalidateComparisonOrBlockNewEntries()
+    {
+        var saved = Started().ToJson();
+        saved["floor_entries"] = new JsonArray(new JsonArray(1, "broken"));
+        var restored = Read(saved);
+        Assert.True(restored.Complete);
+        Assert.Empty(ComparisonState.FloorEntries(restored.Records));
+        restored.CaptureEntry(2);
+        Assert.Equal(2, Assert.Single(ComparisonState.FloorEntries(restored.Records)).Floor);
+    }
+
+    [Fact]
     public void EnvironmentsDeduplicateAdjacentValuesAndLocateChanges()
     {
         var state = Started();

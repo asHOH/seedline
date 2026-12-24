@@ -35,7 +35,16 @@ internal static class RunHistoryLabels
         if (RunCheckpoints.Find(run) is { } state)
         {
             marked.AddOrUpdate(history, marker);
-            comparisons.AddOrUpdate(history, state.Comparison.ToHistory(state.RunId, run.NumReloads));
+            var records = state.Comparison.ToHistory(state.RunId, run.NumReloads);
+            // A menu abandonment can end before the saved destination became a visit.
+            if (records["floor_entries"] is JsonArray rows)
+            {
+                var visits = run.FloorReached;
+                while (rows.Count > 0 && rows[^1]![0]!.GetValue<int>() > visits) rows.RemoveAt(rows.Count - 1);
+                if (rows.Count == 0) records.Remove("floor_entries");
+                else records["history_revision"] = Guid.NewGuid().ToString();
+            }
+            comparisons.AddOrUpdate(history, records);
         }
         return history;
     }
@@ -56,6 +65,14 @@ internal static class RunHistoryLabels
             RewardPatches.Replace(instructions, m => m.DeclaringType == typeof(JsonSerializationUtility) &&
                 m.Name == nameof(JsonSerializationUtility.ToJson),
                 AccessTools.Method(typeof(RunHistoryLabels), nameof(SerializeHistory)));
+
+        private static void Postfix(RunHistory history)
+        {
+            if (!IsSeedline(history) || ComparisonRecords(history) is not { } records ||
+                !RunComparisonData.KnownSchema(records) || !Guid.TryParse((string?)records["run_id"], out var runId)) return;
+            var ids = ComparisonState.FloorEntries(records).Select(e => e.Id).ToArray();
+            if (ids.Length > 0) FloorArchive.Enqueue(runId, archive => archive.Pack(ids));
+        }
     }
 
     [HarmonyPatch(typeof(RunHistoryUtilities), nameof(RunHistoryUtilities.CreateRunHistoryEntry))]

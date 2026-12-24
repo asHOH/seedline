@@ -147,6 +147,7 @@ public static partial class Checks
             await CheckGameplayRewards();
             CheckDecisionEvidence();
             CheckDecisionRecordingCost();
+            await CheckFloorArchive();
             await FinishChecks(root);
         }
         catch (Exception error)
@@ -314,8 +315,13 @@ public static partial class Checks
             Assert(manager.HasRunSave && manager.LoadRunSave().Success, $"{synchronous}: backup-only discovery and recovery");
             var otherProfile = new RunSaveManager(2, store, new MigrationManager(store), synchronous);
             Assert(!otherProfile.HasRunSave, $"{synchronous}: profile isolation");
+            var capture = RunCheckpoints.Require(loaded).Comparison;
+            capture.CaptureEntry(1);
             store.ShouldFailWrites = true;
             await ExpectFailure(() => manager.SaveRun(loaded, false));
+            await FloorArchive.Pending;
+            Assert(FloorArchive.Open(provenance.RunId).Read(capture.NewEntryId!.Value) == null,
+                $"{synchronous}: failed primary does not archive the travel snapshot");
             Assert(savedEvents == 2 && store.FileExists(path + ".backup"), $"{synchronous}: failed write preserves checkpoint and suppresses Saved");
             store.ShouldFailWrites = false;
             manager.DeleteCurrentRun();

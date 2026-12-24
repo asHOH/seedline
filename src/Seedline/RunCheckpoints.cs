@@ -52,10 +52,11 @@ internal static class RunCheckpoints
 
     // A ToSave for a replay is not a checkpoint. Publish only after the store commits
     // the entry (or its reload-count rewrite) for the still-active attempt.
-    internal static void Written(TraceAttempt? attempt, CheckpointStore.Entry? entry)
+    internal static void Written(TraceAttempt? attempt, CheckpointStore.Entry? entry, ComparisonState snapshot)
     {
         if (attempt == null || RunManager.Instance.DebugOnlyGetState() is not { } run ||
-            !ReferenceEquals(Find(run)?.Attempt, attempt)) return;
+            Find(run) is not { } live || !ReferenceEquals(live.Attempt, attempt)) return;
+        if (snapshot.NewEntryId != null) live.Comparison.CommitEntry(snapshot);
         if (entry == null) entries.Remove(run);
         else entries.AddOrUpdate(run, entry);
     }

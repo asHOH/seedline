@@ -128,6 +128,7 @@ internal static class ComparisonLifecycle
                 RunCheckpoints.Location(save) is not { } location) return save;
             var run = manager.DebugOnlyGetState()!;
             var live = RunCheckpoints.Require(run).Comparison;
+            if (room == null) snapshot.Comparison.CaptureEntry(location.Floor);
             var player = save.Players[0];
             var milliseconds = snapshot.Comparison.CheckpointMilliseconds;
             var slots = new string?[player.MaxPotionSlotCount];
