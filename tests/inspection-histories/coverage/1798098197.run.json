@@ -1,15 +1,15 @@
 {
-  "sha256": "0384ff005da3f000911f0bb347bde83ba03176c99ae2075d96127294256f3de9",
+  "sha256": "8dee7201f9ddde7c3af31543305673f0f435c87db1ed47dda301a55861566577",
   "purpose": "partner",
   "reference": {
-    "file": "1798096244.run",
-    "sha256": "29A625646FEB8E9779D50F4F78FF8456966176DB23E668692A136A2DA74AE374"
+    "file": "1798098014.run",
+    "sha256": "52537F331E02876A219127A5F573E8F3FC893CA6245751D02782A8F60364F5F4"
   },
-  "seedlineSha256": "5CD17EFDE50F6E23CF8289B1A21312807104F39CB5FB9294CBCDCECA62D98498",
+  "seedlineSha256": "217E5E8D199E1F348EE7574797173B02F2C573BA21049CBAA846BC07A04E1DD8",
   "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
   "model": "ironclad-4m-ema.pt",
   "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
-  "applied": 765,
+  "applied": 766,
   "choices": [
     {
       "suggested": "1/event/SCROLL_BOXES.title",
@@ -40,8 +40,36 @@
       "selected": "22/event/ROOM_FULL_OF_CHEESE.pages.INITIAL.options.GORGE.title"
     },
     {
+      "suggested": "28/potion/POWER_POTION",
+      "selected": "28/potion/ATTACK_POTION"
+    },
+    {
+      "suggested": "28/alternative/REROLL",
+      "selected": "28/alternative/REROLL"
+    },
+    {
+      "suggested": "30/alternative/REROLL",
+      "selected": "30/alternative/REROLL"
+    },
+    {
+      "suggested": "PlayCard",
+      "selected": "33/potion/ATTACK_POTION"
+    },
+    {
       "suggested": "34/event/JEWELRY_BOX.title",
       "selected": "34/event/JEWELRY_BOX.title"
+    },
+    {
+      "suggested": "35/card/BLOODLETTING",
+      "selected": "35/card/BLOODLETTING"
+    },
+    {
+      "suggested": "36/alternative/REROLL",
+      "selected": "36/alternative/REROLL"
+    },
+    {
+      "suggested": "43/alternative/REROLL",
+      "selected": "43/alternative/REROLL"
     }
   ]
 }

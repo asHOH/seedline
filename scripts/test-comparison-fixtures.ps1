@@ -138,7 +138,7 @@ if (($customLibrary.Name | Sort-Object) -join ',' -ne '1797618458.run,1797618460
 if (($manual.Name | Sort-Object -Unique).Count -ne $manual.Count) { throw 'Inspection filenames collide.' }
 $seeds = $manual | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed } | Group-Object
 $expected = 'BOOTSCOMPASS197','SEEDLINEIRONCLADFAST3','DOCKS82200','CANDYGEM2330',
-    'ORDINAL52976','DELIVERY3922','LEAFDRAW31','BELT981556','FLASK378'
+    'ORDINAL52976','DELIVERY3922','LEAFDRAW31','BELT981556'
 if (($seeds | Where-Object Count -ne 2) -or (Compare-Object $expected $seeds.Name)) {
     throw "Unexpected inspection pairs: $($seeds.Name)"
 }

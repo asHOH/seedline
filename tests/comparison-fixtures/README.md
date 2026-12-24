@@ -37,7 +37,7 @@ Add `-Reuse shop-review` from the first run, choosing a unique task name. Unchan
 
 Leave **one window open on the final build with at least three replayable pairs on distinct seeds**. Match the installed game version and commit. Use older manual recordings only for compatibility checks.
 
-The default library has five full pairs and four shorter pairs on v0.115.0/5b7e59a8.
+The default library has five full pairs and three shorter pairs on v0.115.0/5b7e59a8.
 
 ```powershell
 $game = '<game directory>'
@@ -54,7 +54,7 @@ Find each pair by seed. Comparisons list the earlier recording first. Floors cou
 |---|---|
 | `BOOTSCOMPASS197` A10 | Winged Boots uses on 7, 14, 15 versus 14, 15, 31. Golden Compass versus Very Hot Cocoa on 18 shifts Act 3 entry to 36 versus 34 and the final floor to 51 versus 49. |
 | `SEEDLINEIRONCLADFAST3` A10 | Flash of Steel recovered versus Hopper escaping with it on 19. Check Self-Forming Clay lost at Relic Trader across entries 31–32 in the earlier run and Pael’s Wing sacrifices on 19 and 21 in the later run. |
-| `DOCKS82200` A10 | Refuse versus take Spoils Map on 3 and compare Act 2 layouts. On 19 check Fight Me and gold left unclaimed versus recovered, and an unopened reward versus Havoc. Follow Driftwood rerolls from 21 to their replacements. Compare Glam Bloodletting on 38 versus plain on 35, then defeat by the Queen versus victory on 49. |
+| `DOCKS82200` A10 | Refuse versus take Spoils Map on 3 and compare Act 2 layouts. On 19 check Fight Me and gold left unclaimed versus recovered, and an unopened reward versus Havoc. Follow Driftwood rerolls from 21 to their replacements. Compare identical Attack Potion offers on 30 versus 28, no recorded pick versus Conflagration. Both pick Fight Me on the second use, on 45 versus 33. Compare Glam Bloodletting on 38 versus plain on 35, then defeat by the Queen versus victory on 49. |
 | `CANDYGEM2330` A1 | Prismatic Gem versus Alchemical Coffer on 18. Separate Lasting Candy’s extra Power from the three-card offers across pools on 20. Trace potion pickups versus automatic grants to later uses. Compare relic, potion and gold sources across chests, fights and shops. Check numbered event cards on 31 in the later run and six transformations per side on 34. |
 | `ORDINAL52976` A1 | Arcane Scroll directly versus through Neow’s Bones on 1. Check shared Feed and the later run’s fixed Neow’s Fury and numbered Doubt. Compare both Toy Box wax sets from 18 and Ranwid payments of Tuning Fork on 45 versus wax Red Mask on 43. Check the Attack Potion discard on 46. |
 
@@ -63,7 +63,6 @@ Find each pair by seed. Comparisons list the earlier recording first. Floors cou
 | `DELIVERY3922` A10 | Courier on 1 versus 9. Count restocks on 5 (one side only) and 14 (twice versus once). |
 | `LEAFDRAW31` A1 | Shared Pyre and one-sided Anger on 1, unnumbered fixed transformation on 3, shared shop on 4 and an empty Potions tab in a one-act comparison. |
 | `BELT981556` A1 | Same route through 4. Both take Orobic Acid on 2. Only the later run uses it on 3, granting three cards without a pick. On 4 compare buying dishes versus Observe Chef. Check draws 1, 3, 5, 6 and 7, the fixed salad and the declined first dish. |
-| `FLASK378` A1 | Same Attack Potion offers on 3 versus 2, no recorded pick versus Anger. The second use on 3 picks Uppercut. |
 
 Preserving these exact comparisons requires **at least six pairs**. Runs on the same seed meet the same Ancient in Act 2 and take one option each. Pael’s Wing needs one pair. Orobas needs two (Gem versus Coffer, then Driftwood) and Tezcatara needs two (Compass versus Cocoa, then Toy Box on both sides). The one-act view needs a sixth pair. Other cases may require more.
 

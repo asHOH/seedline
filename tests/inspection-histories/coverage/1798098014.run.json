@@ -1,11 +1,14 @@
 {
-  "sha256": "29a625646feb8e9779d50f4f78ff8456966176db23e668692a136a2da74ae374",
+  "sha256": "52537f331e02876a219127a5f573e8f3fc893ca6245751d02782a8f60364f5f4",
   "purpose": "target",
-  "seedlineSha256": "2B9F19C472286034CCFAF78329B2A8F268E2B5A76A59D9407DA766369556FEB2",
+  "seedlineSha256": "217E5E8D199E1F348EE7574797173B02F2C573BA21049CBAA846BC07A04E1DD8",
   "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
   "model": "ironclad-4m-ema.pt",
   "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
-  "applied": 718,
+  "expect": [
+    "30/potion/ATTACK_POTION"
+  ],
+  "applied": 737,
   "choices": [
     {
       "suggested": "1/event/SCROLL_BOXES.title",
@@ -32,8 +35,16 @@
       "selected": "19/reward/LEAVE_HOPPER"
     },
     {
+      "suggested": "SelectCard",
+      "selected": "30/attack-potion/SKIP"
+    },
+    {
       "suggested": "34/event/GLITTER.title",
       "selected": "34/event/GLITTER.title"
+    },
+    {
+      "suggested": "40/rest/HEAL",
+      "selected": "40/rest/SMITH"
     }
   ]
 }

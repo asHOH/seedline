@@ -92,27 +92,67 @@ test('an event chosen on any floor must still match the recorded floor and optio
   assert.throws(() => validate(chef, { ...plan, picks: ['5/' + choice] }, log(4)), /Unmatched/)
 })
 
+const [loss] = load('inspection-histories/coverage/1798098014')
+const [win] = load('inspection-histories/coverage/1798098197')
+
 test('the same Hopper reward is unopened on defeat and picked before the winner’s rerolls', () => {
-  const [loss] = load('inspection-histories/coverage/1798096244')
-  const [win] = load('inspection-histories/coverage/1798096638')
   const left = coverage(loss), right = coverage(win)
   assert.equal(left.ending, 'defeat')
   assert.equal(loss.killed_by_encounter, 'ENCOUNTER.QUEEN_BOSS')
   assert.equal(right.ending, 'win')
+  assert.deepEqual(compare(loss, win).floors, [49, 49])
   assert.deepEqual(left.spoilsMap, [])
   assert.deepEqual(right.spoilsMap, [3])
   assert.deepEqual(left.hopper, { floor: 19, outcome: 'unclaimed' })
   assert.deepEqual(right.hopper, { floor: 19, outcome: 'recovered' })
+  const hopper = h => h.map_point_history[1][1].player_stats[0]
+  for (const h of [loss, win]) assert.equal(hopper(h).cards_removed[0].id, 'CARD.FIGHT_ME')
+  assert.equal(hopper(loss).gold_gained, 0)
+  assert.equal(hopper(win).gold_gained, 10)
   assert.deepEqual(right.rerolls, [21, 24, 28, 30, 36, 43])
-  const reward = h => h.seedline_comparison.offers.find(o =>
-    o.source === 'CardReward.OnSelect' && o.at[0] === 1 && o.at[1] === 1)
-  assert.equal(reward(loss).address, reward(win).address)
-  assert.equal(reward(loss).state, 'closed')
-  assert.deepEqual(reward(loss).actions, [])
+  for (const source of ['GoldReward.OnSelect', 'CardReward.OnSelect']) {
+    const reward = h => h.seedline_comparison.offers.find(o =>
+      o.source === source && o.at[0] === 1 && o.at[1] === 1)
+    const left = reward(loss), right = reward(win)
+    assert.equal(left.address, right.address)
+    assert.equal(left.state, 'closed')
+    assert.deepEqual(left.actions, [])
+    assert.equal(right.actions.at(-1).result, 'success')
+  }
   const picked = (h, card) => validate(h, { ...request(h), expect: ['19/card/' + card] }, result)
   picked(win, 'HAVOC')
   assert.throws(() => picked(win, 'ASHEN_STRIKE'), /Not recorded/)
   assert.throws(() => picked(loss, 'HAVOC'), /Not recorded/)
+
+  const bloodletting = (h, floor) => h.map_point_history.flat()[floor - 1].player_stats[0].card_choices
+    .find(c => c.was_picked && c.card.id === 'CARD.BLOODLETTING').card
+  assert.equal(bloodletting(loss, 38).enchantment.id, 'ENCHANTMENT.GLAM')
+  assert.equal(bloodletting(win, 35).enchantment, undefined)
+})
+
+test('Attack Potion offers match across floors, with only the first pick differing', () => {
+  const uses = h => {
+    const { sequence_steps, potion_cards } = h.seedline_comparison
+    return sequence_steps.flatMap(([floor, address, before, , action], i) =>
+      address === '["potion effect","ATTACK_POTION"]' && action === 'use'
+        ? [[floor, before, potion_cards[i].map(c => c.id), potion_cards[i].filter(c => c.chosen).map(c => c.id)]]
+        : [])
+  }
+  const first = ['CARD.HOWL_FROM_BEYOND', 'CARD.CONFLAGRATION', 'CARD.PERFECTED_STRIKE']
+  const second = ['CARD.HOWL_FROM_BEYOND', 'CARD.BODY_SLAM', 'CARD.FIGHT_ME']
+  assert.deepEqual(uses(loss), [[30, 0, first, []], [45, 1, second, ['CARD.FIGHT_ME']]])
+  assert.deepEqual(uses(win), [[28, 0, first, ['CARD.CONFLAGRATION']], [33, 1, second, ['CARD.FIGHT_ME']]])
+})
+
+test('interventions require a completed smith and a recorded Attack Potion offer without a pick', () => {
+  const h = structuredClone(loss)
+  const check = step => validate(h, { ...request(h), expect: [step] }, result)
+  check('40/rest/SMITH')
+  assert.throws(() => check('40/rest/HEAL'), /Not recorded/)
+  check('30/attack-potion/SKIP')
+  assert.throws(() => check('45/attack-potion/SKIP'), /Not recorded/)
+  delete h.seedline_comparison.potion_cards
+  assert.throws(() => check('30/attack-potion/SKIP'), /Not recorded/)
 })
 
 test('inspection pairs expose actual sacrifices and individual shop restocks', () => {
