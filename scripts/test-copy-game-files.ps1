@@ -79,20 +79,21 @@ if ($hosts.Count -ne 2 -or $hosts[0] -eq $hosts[1] -or
     (Split-Path -Leaf $hosts[0]) -ne (Split-Path -Leaf $hosts[1])) { throw 'Expected two hosts for one build.' }
 $first, $second = $hosts
 $firstRoot = Split-Path -Parent $first
-foreach ($name in 'SlayTheSpire2.exe', 'game.pck') {
+function Assert-SharedAsset([string]$name, [string]$otherHost) {
     $original = [IO.File]::ReadAllText("$gameDir/$name")
     # An exclusive handle on one name must lock its sibling but not the installation.
     $lock = [IO.File]::Open("$first/$name", 'Open', 'Read', 'None')
     try {
         $blocked = $false
-        try { [IO.File]::ReadAllText("$second/$name") | Out-Null }
+        try { [IO.File]::ReadAllText("$otherHost/$name") | Out-Null }
         catch [IO.IOException] { $blocked = ($_.Exception.HResult -band 0xffff) -eq 32 }
         if (!$blocked -or [IO.File]::ReadAllText("$gameDir/$name") -ne $original) {
             throw "Expected only suite copies to share $name."
         }
     } finally { $lock.Dispose() }
-    if ([IO.File]::ReadAllText("$second/$name") -ne $original) { throw "Incomplete shared $name." }
+    if ([IO.File]::ReadAllText("$otherHost/$name") -ne $original) { throw "Incomplete shared $name." }
 }
+foreach ($name in 'SlayTheSpire2.exe', 'game.pck') { Assert-SharedAsset $name $second }
 $warmLock = [IO.File]::Open("$gameDir/game.pck", 'Open', 'Read', 'None')
 try {
     $warm = & $copier -GameDir $gameDir -HostDir $firstRoot -RuntimeCache $cache
@@ -105,15 +106,22 @@ if ([IO.File]::ReadAllText("$first/$managedName/sts2.dll") -eq 'private override
     throw 'Managed assemblies leaked between suites.'
 }
 
-# An open comparison window can keep the old build locked across an update.
+# A managed-only update needs a new host without rereading the installed pack.
+[IO.File]::WriteAllText("$gameDir/$managedName/sts2.dll", 'updated assembly')
+$warmLock = [IO.File]::Open("$gameDir/game.pck", 'Open', 'Read', 'None')
 $locked = [IO.File]::Open("$first/game.pck", 'Open', 'Read', 'Read')
 try {
-    [IO.File]::WriteAllText("$gameDir/$managedName/sts2.dll", 'updated assembly')
     $updated = & $copier -GameDir $gameDir -HostDir $firstRoot -RuntimeCache $cache
     if ($updated -eq $first -or [IO.File]::ReadAllText("$updated/$managedName/sts2.dll") -ne 'updated assembly' -or
         [IO.File]::ReadAllText("$first/$managedName/sts2.dll") -ne 'reverted') {
         throw 'A managed-only update changed the previous runtime.'
     }
+} finally { $locked.Dispose(); $warmLock.Dispose() }
+foreach ($name in 'SlayTheSpire2.exe', 'game.pck') { Assert-SharedAsset $name $updated }
+
+# An open comparison window can keep the old build locked across an update.
+$locked = [IO.File]::Open("$first/game.pck", 'Open', 'Read', 'Read')
+try {
     [IO.File]::WriteAllText("$gameDir/game.pck", 'new pack')
     $next = & $copier -GameDir $gameDir -HostDir $firstRoot -RuntimeCache $cache
     if ($next -eq $updated -or [IO.File]::ReadAllText("$next/game.pck") -ne 'new pack' -or
@@ -121,4 +129,16 @@ try {
         throw 'A runtime update did not isolate the previous generation.'
     }
 } finally { $locked.Dispose() }
+Assert-SharedAsset 'SlayTheSpire2.exe' $next
+
+# A different release can ship different bytes with the same size and timestamp.
+$stamp = (Get-Item -LiteralPath "$gameDir/game.pck").LastWriteTimeUtc
+[IO.File]::WriteAllText("$gameDir/game.pck", 'new data')
+[IO.File]::SetLastWriteTimeUtc("$gameDir/game.pck", $stamp)
+[IO.File]::WriteAllText("$gameDir/release_info.json", 'release2')
+$release = & $copier -GameDir $gameDir -HostDir $firstRoot -RuntimeCache $cache
+if ([IO.File]::ReadAllText("$release/game.pck") -ne 'new data' -or
+    [IO.File]::ReadAllText("$next/game.pck") -ne 'new pack') {
+    throw 'Reused an asset across different releases.'
+}
 Write-Output 'Game-file copy checks passed.'

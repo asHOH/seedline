@@ -43,6 +43,8 @@ Build `tests/Seedline.Checks` in Release first. Set the variables below to the l
 
 Keep reusable checks, fixtures and route notes in `tests/`, automation in `scripts/` and studies in `research/`. Use `.cache/` for disposable game copies, downloads and profiles. Copy evidence worth keeping to `artifacts/` before cleanup.
 
+Before removing cached game copies, stop the checks and close the inspection windows that use them, including in other worktrees. Remove `.cache/game-runtime/`, the `.cache/<suite>-host/` directories (including `.cache/comparison-ui-host/`), any custom host copies and leftover `.cache/comparison-ui-checks/<id>/host/` directories. Hard-linked files occupy space until the last link is gone.
+
 Check Markdown links and anchors with `node scripts/check-markdown-links.mjs`. Add `--external` for HTTP and HTTPS links.
 
 To update the [event workbook](StS2_Events.xlsx), prepare the [decompiled reference](../AGENTS.md#implementation) for the [generator’s target build](../scripts/build-events.mjs). Its `reference.json` must point to the matching game DLL. Run `node scripts/build-events.mjs` with a runtime providing `@oai/artifact-tool` and copy the workbook from `artifacts/event-workbook/` into `docs/`.
