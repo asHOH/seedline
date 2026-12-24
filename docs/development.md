@@ -17,16 +17,27 @@ Full verification also checks formatting, runs script tests, exercises an isolat
 - Close the game before deploying. Add `-Deploy` to full verification or run `./scripts/deploy.ps1 -GameDir $game` afterward.
 - On Windows, `./scripts/check-macos.ps1 -GameDir $game -MacApp '<SlayTheSpire2.app>'` builds both Mac architectures and runs the Intel assembly on Windows. Native macOS is untested.
 
-## Working on a feature
+## Documentation map
 
-| Task | Start here |
-|---|---|
-| Change gameplay | [Gameplay rules and rationale](../design/DESIGN.md), [mechanics clarifications](../.agents/MECHANICS_CLARIFICATIONS.md) and [research](../research/README.md) |
-| Change the UI | Read [UI design](ui-design.md) first. For comparison changes, [inspect the rendered result](../tests/comparison-fixtures/README.md) and leave one manual window open. |
-| Change run comparison | [Player guide](history-comparison.md), [matching rules](comparison-rules.md) and [history recording](history-recording.md) |
-| Investigate a report | [Offline diagnostics](../tools/Seedline.Diagnostics/README.md) requires no game installation. |
-| Change saves or integrations | [State and integration contracts](implementation.md) and [mod checks](#mod-integration-checks) |
-| Publish or maintain the Workshop | [Releasing](releasing.md), [Workshop assets](../workshop/README.md) and [scheduler](../workers/workshop-scheduler/README.md) |
+Keep the full rule or procedure in one place. Give other readers the summary they need and link to the details where possible.
+
+| Topic | Readers | What belongs where |
+|---|---|---|
+| Getting started | Players | The [README](../README.md) covers setup, supported modes, everyday controls and bug reports. [Compatibility and saves](compatibility.md) covers other mods and save safety. |
+| Workshop | Prospective and current players | [Titles](../workshop/titles.json) and [descriptions](../workshop/descriptions/) present features, limits and announced plans. [Support](../workshop/support/) explains what to send with a bug report, including when export fails. |
+| Releases | Players | [Release notes](releases/) and [Workshop notes](../workshop/release-notes/) summarize player-visible changes by version. Keep ongoing instructions in the player guides. |
+| Planning | Contributors and players | The [roadmap](../PLAN.md) tracks priorities, proposals and outstanding verification. See the player guides for current behavior. |
+| Gameplay | Designers and developers | [Gameplay design](../design/DESIGN.md) defines rules and rationale. [Save/load](../design/SL.md) specifies reload exceptions. [Card order](../design/CARD_ORDER.md) defines how to rank cards. |
+| Evidence | Designers and reviewers | [Mechanics clarifications](../.agents/MECHANICS_CLARIFICATIONS.md) document verified edge cases. The [event workbook](StS2_Events.xlsx) lists vanilla events and their conditions. [Research](../research/README.md) collects studies, methods and results. |
+| UI | Designers and developers | Read [UI design](ui-design.md) first for shared principles. Keep feature-specific rules in the feature’s documentation. Explain controls in its player guide. |
+| Run comparison | Players | [Run comparison and replay](history-comparison.md) explains which runs qualify, how to use the controls and what the results mean. |
+| Run comparison | Developers and reviewers | [Comparison rules](comparison-rules.md) apply the player guide’s eligibility requirements and define matching, display and evidence rules. [History recording](history-recording.md) defines what to capture and how to save it. |
+| Comparison UI checks | Testers | The [fixture guide](../tests/comparison-fixtures/README.md) covers scenarios and input overrides for automated and manual checks. For comparison UI changes, [inspect the result and leave one manual window open](../tests/comparison-fixtures/README.md#manual-inspection-window). Use [fixture generation](../tests/comparison-fixtures/generation.md) to create recordings. |
+| Saves and integrations | Developers | [Implementation](implementation.md) defines checkpoint, diagnostic and mod integration contracts. See [mod integration checks](#mod-integration-checks) for test procedures. |
+| Building and testing | Contributors | This guide covers [local builds, verification and deployment](#build-validate-and-deploy) as well as [repository files and cache cleanup](#repository-files). |
+| Investigating reports | Maintainers | [Offline diagnostics](../tools/Seedline.Diagnostics/README.md) explains how to analyze reports and interpret findings without installing the game. |
+| Publishing | Maintainers | [Releasing](releasing.md) covers preparation, translation and publication. [Workshop assets](../workshop/README.md) covers store materials and artwork. The [scheduler guide](../workers/workshop-scheduler/README.md) explains how to collect subscriber and ranking data. |
+| Agent workflow | Coding agents | [Agent rules](../AGENTS.md) set workflow and editing constraints. |
 
 ## Mod integration checks
 

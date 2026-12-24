@@ -13,19 +13,16 @@
 
 English is authoritative except Workshop pages (Chinese). Edit only authoritative docs unless preparing a release. Keep player-facing docs and release notes free of technical details.
 
-- [PLAN.md](PLAN.md) tracks upcoming work and priorities. Remove shipped items when preparing a release.
-- [Gameplay design](design/DESIGN.md) defines gameplay rules and their rationale. Check player-facing claims against its definitions.
-- Read and follow [UI design](docs/ui-design.md) before any UI work. Humans maintain this guide. Edit it only on explicit request and verify it stays under 150 words, including headings. Keep feature-specific rules in each feature’s documentation.
-- [Run comparison](docs/history-comparison.md) guides players. [Comparison rules](docs/comparison-rules.md) define matching and evidence requirements. [History recording](docs/history-recording.md) defines the saved data and recording rules.
-- [README](README.md) covers setup and everyday use. [Workshop descriptions](workshop/descriptions/) cover public features, limitations and announced plans.
-- [Release notes](docs/releases/) summarize changes by version.
+- Use the [documentation map](docs/development.md#documentation-map) to check whether a change leaves readers with missing or outdated guidance. When adding or trimming text, ask what its absence would change or leave unclear for those readers.
+- Check player-facing claims against the definitions in [gameplay design](design/DESIGN.md).
+- Read and follow [UI design](docs/ui-design.md) before any UI work. Humans maintain this guide. Edit it only on explicit request and verify it stays under 150 words, including headings.
 
 ## Gameplay design
 
 - Read the [goals and principles](design/DESIGN.md#goals-and-principles), scope, global rules and affected policies first. Keep UI out of `design/`. Assess tradeoffs against goals and deviations against preservation. Report policy conflicts. For ambiguities or surprising consequences of verified mechanics, show the smallest distinguishing example and ask before editing.
 - Ground mechanics claims in code/references and check [mechanics clarifications](.agents/MECHANICS_CLARIFICATIONS.md).
 - Follow [Document hierarchy](design/DESIGN.md#document-hierarchy). Put requirements in policies (intent/scope first, baseline last, rationale beside rules) and explanations in notes.
-- Define shared behavior once, state exceptions and omit what defaults, inherited policies or earlier rules imply. When trimming, ask what removing each sentence would change or leave unclear.
+- Define shared behavior once, state exceptions and omit what defaults, inherited policies or earlier rules imply.
 - Use brief gameplay wording (no untracked-file refs), established terms (define new names before use), edge cases/exceptional sources, and `purpose` before `sharing scope` in address expressions.
 
 ## Implementation
