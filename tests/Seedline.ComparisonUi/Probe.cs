@@ -1088,23 +1088,6 @@ public static partial class Probe
             {
                 int start = checks.Count;
                 var handler = await CheckRewardOrdinals(screen, scenario, files.Order(StringComparer.Ordinal).Select(f => JsonNode.Parse(before[f])!.AsObject()).ToArray());
-                if (scenario == "dish-ordinals")
-                {
-                    await DismissRoom("Rooms tab");
-                    Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
-                    Move(new(20, 20));
-                    await Screenshot("decisions-dishes");
-                    CheckRepeatedChoices(screen, "ENDLESS_CONVEYOR", 6);
-                    var lane = screen.FindChild("DecisionScrollRooms", true, false)!.GetChild(0).GetChild(1);
-                    var neow = lane.GetChildren().OfType<PanelContainer>().First();
-                    foreach (var id in new[] { "RELIC.WHETSTONE", "RELIC.CLOAK_CLASP" })
-                    {
-                        var icon = Descendants(lane).OfType<TextureRect>().Single(c => c.AccessibilityName == RunComparisonScreen.DecisionName(id));
-                        Check(neow.IsAncestorOf(icon), $"the confirmed Large Capsule reward {id} appears only beside Neow's choice");
-                    }
-                }
-                if (scenario is "potion-grants" or "transform-ordinals") await CheckDecisionNotices(screen, scenario);
-                if (scenario == "decisions-unclaimed") await CheckUnclaimedCards(screen);
                 await Finish(history);
                 Complete(handler, start);
                 return;

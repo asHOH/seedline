@@ -159,6 +159,7 @@ public static partial class Probe
                 CheckRewardFloors(body, (28, 35), optionsDiffer: true);
                 Check(body.GetLineCount() == 3, "the muted note fits beside both floors");
             }
+            await CheckUnclaimedCards(screen);
             return "decisions-unclaimed";
         }
         if (scenario is "dish-ordinals" or "potion-grants")
@@ -179,7 +180,22 @@ public static partial class Probe
                 "choosing Observe Chef keeps it beside the declined dish without a divider");
             var declined = Dishes(other);
             await Inspect(declined.Single(), "dish-declined", Comparison("Dish {0}", 1));
-            if (scenario == "dish-ordinals") return scenario;
+            if (scenario == "dish-ordinals")
+            {
+                await DismissRoom("Rooms tab");
+                Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
+                Move(new(20, 20));
+                await Screenshot("decisions-dishes");
+                CheckRepeatedChoices(screen, "ENDLESS_CONVEYOR", 6);
+                var lane = screen.FindChild("DecisionScrollRooms", true, false)!.GetChild(0).GetChild(1);
+                var neow = lane.GetChildren().OfType<PanelContainer>().First();
+                foreach (var id in new[] { "RELIC.WHETSTONE", "RELIC.CLOAK_CLASP" })
+                {
+                    var icon = Descendants(lane).OfType<TextureRect>().Single(c => c.AccessibilityName == RunComparisonScreen.DecisionName(id));
+                    Check(neow.IsAncestorOf(icon), $"the confirmed Large Capsule reward {id} appears only beside Neow's choice");
+                }
+                return scenario;
+            }
         }
         if (scenario is "potion-cards" or "potion-grants" or "potion-effects" or "potion-discard")
         {
@@ -204,7 +220,10 @@ public static partial class Probe
                 await Effect(0, 2, "effect-cards-second", "Used · Effect {0}", 1, 2, "UPPERCUT", "DISMANTLE", "THUNDERCLAP", "UPPERCUT");
             }
             else if (scenario == "potion-grants")
+            {
                 await Effect(0, 2, "effect-grants", "Used · Effect {0}", 1, 1, null, "MOLTEN_FIST", "TAUNT", "BARRICADE");
+                await CheckDecisionNotices(screen, scenario);
+            }
             else if (scenario == "potion-discard")
                 await Effect(2, 12, "effect-discard", "Discarded or traded · Effect {0}");
             else
@@ -281,6 +300,7 @@ public static partial class Probe
                 await Inspect(Change(await Room(0, 0, "transform-label"), "ANGER"), "transform-label", second);
                 var fixedTip = await Inspect(Change(await Room(0, 2, "transform-fixed"), "TORIC_TOUGHNESS"), "transform-fixed");
                 Check(!fixedTip.Contains(pool), "fixed transformations stay unnumbered");
+                await CheckDecisionNotices(screen, scenario);
                 return "transform-ordinals";
             }
             static bool IsWax(TextureRect icon) =>
