@@ -761,7 +761,7 @@ public static partial class Probe
                     if (scenario is "act-map-fur-coat" or "act-map-shared-coat")
                     {
                         var ink = scenario == "act-map-shared-coat" ? red : swapped ? gold : blue;
-                        Check(new (int C, int R)[] { (3,8), (1,9), (0,6), (4,12), (1,8), (5,12), (4,10), (2,11) }
+                        Check(new (int C, int R)[] { (3, 8), (1, 9), (0, 6), (4, 12), (1, 8), (5, 12), (4, 10), (2, 11) }
                             .All(p => HasMarker(p.C, p.R, ink)) && !HasMarker(3, 10, ink), $"all eight Fur Coat Xs use {ink}, not an ordinary fight");
                         var border = scenario == "act-map-shared-coat" ? "a48e74" : swapped ? "574b1e" : "233c4d";
                         Check(HasMarker(3, 8, border, border: true), $"the Fur Coat marker retains its two-tone artwork on the route disc ({border})");
@@ -1411,7 +1411,7 @@ public static partial class Probe
                 var restocks = restocked.Records!["offers"]!.AsArray();
                 AddCourierCards(restocks);
                 restocks[^1]!["actions"]!.AsArray().Add(new JsonObject
-                    { ["order"] = 200, ["items"] = new JsonArray(0), ["result"] = "bought", ["paid"] = 37 });
+                { ["order"] = 200, ["items"] = new JsonArray(0), ["result"] = "bought", ["paid"] = 37 });
                 var box = new RoomDetailsBox { Position = new(30, 30) };
                 screen.AddChild(box);
                 box.AddPanel(RunComparisonScreen.RoomPanel(restocked, 0, 0, 3, 960));
@@ -1633,8 +1633,13 @@ public static partial class Probe
                 {
                     var at = control.GetGlobalRect().GetCenter();
                     Move(at);
-                    foreach (var down in new[] { true, false }) PointerViewport.PushInput(new InputEventMouseButton {
-                        Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down }, true);
+                    foreach (var down in new[] { true, false }) PointerViewport.PushInput(new InputEventMouseButton
+                    {
+                        Position = at,
+                        GlobalPosition = at,
+                        ButtonIndex = MouseButton.Left,
+                        Pressed = down
+                    }, true);
                 }
                 Control Named(string name) => Descendants(screen).OfType<Control>().Single(n => n.Name == name);
                 var finalText = Local("Final", "最终", "最終");
@@ -1852,7 +1857,7 @@ public static partial class Probe
                         await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
                     }
                 samples.Sort();
-                Check(points.Length >= 12, $"Pointer sweep: {samples.Count} moves, median {samples[samples.Count/2]:F2} ms, p95 {samples[(int)(samples.Count*.95)]:F2} ms");
+                Check(points.Length >= 12, $"Pointer sweep: {samples.Count} moves, median {samples[samples.Count / 2]:F2} ms, p95 {samples[(int)(samples.Count * .95)]:F2} ms");
                 await Delay(.4);
                 Check(Descendants(Tree.Root).OfType<Control>().Count(c => c.Name.ToString().StartsWith("RoomPanel") && c.IsVisibleInTree()) == 2, "last shared node settles to two room panels");
                 await Finish(history, "sweep"); return;
@@ -2352,8 +2357,13 @@ public static partial class Probe
         var header = Descendants(box).OfType<Control>().First(c => c.Name == "RoomHeader");
         var start = header.GetGlobalRect().GetCenter();
         var origin = box.GlobalPosition;
-        void Button(Vector2 point, bool down) => PointerViewport.PushInput(new InputEventMouseButton {
-            Position = point, GlobalPosition = point, ButtonIndex = MouseButton.Left, Pressed = down }, true);
+        void Button(Vector2 point, bool down) => PointerViewport.PushInput(new InputEventMouseButton
+        {
+            Position = point,
+            GlobalPosition = point,
+            ButtonIndex = MouseButton.Left,
+            Pressed = down
+        }, true);
         Move(start); await Delay(.2);
         var target = PointerViewport.GuiGetHoveredControl();
         Button(start, true);
@@ -2595,10 +2605,16 @@ public static partial class Probe
         var point = record["map_point_history"]![0]![2]!;
         point["rooms"]![0]!["model_id"] = "EVENT.COLORFUL_PHILOSOPHERS";
         const string prefix = "COLORFUL_PHILOSOPHERS.pages.INITIAL.options.";
-        point["player_stats"]![0]!["event_choices"] = new JsonArray(new JsonObject {
-            ["title"] = new JsonObject { ["key"] = prefix + "RED.title", ["table"] = "events" } });
-        obs["event_menus"] = new JsonArray(new JsonObject { ["at"] = new JsonArray(0, 2, 0),
-            ["options"] = new JsonArray(prefix + "GREEN", prefix + "RED", prefix + "GREEN"), ["chosen"] = 1 });
+        point["player_stats"]![0]!["event_choices"] = new JsonArray(new JsonObject
+        {
+            ["title"] = new JsonObject { ["key"] = prefix + "RED.title", ["table"] = "events" }
+        });
+        obs["event_menus"] = new JsonArray(new JsonObject
+        {
+            ["at"] = new JsonArray(0, 2, 0),
+            ["options"] = new JsonArray(prefix + "GREEN", prefix + "RED", prefix + "GREEN"),
+            ["chosen"] = 1
+        });
         RunComparisonScreen.SavedRun Read() => new(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!);
         var panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
         screen.AddChild(panel); await Delay(.2);
@@ -2620,8 +2636,10 @@ public static partial class Probe
         const string leave = "ENDLESS_CONVEYOR.pages.GRAB_SOMETHING_OFF_THE_BELT.options.LEAVE";
         obs["event_menus"] = new JsonArray(new[] { "CLAM_ROLL", "CAVIAR", "CLAM_ROLL" }.Select((id, i) => (JsonNode)new JsonObject
         {
-            ["at"] = new JsonArray(0, 2, 0), ["options"] = new JsonArray(dish + id, i == 0 ?
-                "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF" : leave), ["chosen"] = i == 2 ? 1 : 0
+            ["at"] = new JsonArray(0, 2, 0),
+            ["options"] = new JsonArray(dish + id, i == 0 ?
+                "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF" : leave),
+            ["chosen"] = i == 2 ? 1 : 0
         }).ToArray());
         panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
         screen.AddChild(panel);
@@ -3795,7 +3813,9 @@ public static partial class Probe
             offered.Free();
             var missing = RunComparisonScreen.DecisionRow(bridge with
             {
-                LeftDetail = bridge.LeftDetail with { Subject = "Bridge" }, Right = "Bridge", RightDetail = default,
+                LeftDetail = bridge.LeftDetail with { Subject = "Bridge" },
+                Right = "Bridge",
+                RightDetail = default,
                 Difference = DecisionComparison.Difference.Unknown
             }, 0, [], []);
             Check(Values(missing).Count(t => t == "Bridge") == 1 && Tinted(missing, NoticeText.Comparison("Unknown"), rightColor),
@@ -4575,7 +4595,7 @@ public static partial class Probe
                 await Delay(.3);
                 if (!filtered) await Screenshot("decisions-enchanted-hover");
                 Check(cardBack.Scale.X > 1 && ClearBadge() && Descendants(Tips().Single()).OfType<NCard>().Single().Model is
-                    { Id.Entry: "FLAME_BARRIER", Enchantment.Id.Entry: "IMBUED" },
+                { Id.Entry: "FLAME_BARRIER", Enchantment.Id.Entry: "IMBUED" },
                     "the zoomed badge stays inside the selection while previewing Imbued Flame Barrier");
                 Move(new(20, 20));
             }
@@ -4861,7 +4881,9 @@ public static partial class Probe
             }
             var records = new JsonObject
             {
-                ["schema_version"] = drift.Records!["schema_version"]!.DeepClone(), ["complete"] = true, ["offers"] = offers
+                ["schema_version"] = drift.Records!["schema_version"]!.DeepClone(),
+                ["complete"] = true,
+                ["offers"] = offers
             };
             return RunComparisonPair.Side.History(drift.Json, records);
         }
@@ -4895,8 +4917,12 @@ public static partial class Probe
         var mirror = Sample(first.GetGlobalRect().End.X + 12);
         var reversed = new[] { lines[split.From], lines[split.To] }.Select(line => line with
         {
-            LeftFloor = line.RightFloor, RightFloor = line.LeftFloor, Left = line.Right, Right = line.Left,
-            LeftDetail = line.RightDetail, RightDetail = line.LeftDetail
+            LeftFloor = line.RightFloor,
+            RightFloor = line.LeftFloor,
+            Left = line.Right,
+            Right = line.Left,
+            LeftDetail = line.RightDetail,
+            RightDetail = line.LeftDetail
         }).ToArray();
         var pair = reversed.Select((line, i) => Entry(mirror, line, i)).ToArray();
         RunComparisonScreen.LinkReroll(pair[0], pair[1], DecisionComparison.RerollLinks(reversed).Single());
@@ -4906,7 +4932,7 @@ public static partial class Probe
         await Screenshot("decisions-two-driftwoods");
         first.GetParent<Control>().Show();
         Check(links is [{ Left: false, Right: true }, { Left: true, Right: false }, { Left: false, Right: true },
-                { Left: true, Right: true }, { Separate: true }, { Separate: true }] &&
+        { Left: true, Right: true }, { Separate: true }, { Separate: true }] &&
             entries.Length == 9 && lines.All(l => l.Difference != DecisionComparison.Difference.Unknown) &&
             Descendants(sample).OfType<Control>().Count(c => c.Name == "RerollArrow") == 6,
             "two Driftwoods alternate rerolls, share a reroll and then receive distinct replacement offers");
@@ -5053,7 +5079,10 @@ public static partial class Probe
             var center = icon.GetGlobalRect().GetCenter();
             PointerViewport.PushInput(new InputEventMouseButton
             {
-                Position = center, GlobalPosition = center, ButtonIndex = MouseButton.Left, Pressed = down
+                Position = center,
+                GlobalPosition = center,
+                ButtonIndex = MouseButton.Left,
+                Pressed = down
             }, true);
             await Delay(.2);
             Check(Shown("HpChart2") && At("HpRoom0_2_14") == miniature && !node.Visible,
@@ -5580,7 +5609,7 @@ public static partial class Probe
                     if (changes.Length == 0) continue;
                     if (column == 1)
                         Check(changes.All(l => l.GetThemeColor("font_color") == new Color(l.Text switch
-                            { "+" => "99df9e", "−" => "ff8a84", _ => "dfbb72" })),
+                        { "+" => "99df9e", "−" => "ff8a84", _ => "dfbb72" })),
                             $"floor {floor} gold changes color the sign by direction and keep the amount gold");
                     var total = Descendants(cells[column]).OfType<Label>().First();
                     var center = (changes[0].GetGlobalRect().Position.X + changes[^1].GetGlobalRect().End.X) / 2;

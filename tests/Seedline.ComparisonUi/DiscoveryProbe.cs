@@ -105,7 +105,7 @@ public static partial class Probe
         await Draw();
         back ??= screen.GetNode<NBackButton>("CloseComparison");
         Check(back.IsVisibleInTree() && back.GetGlobalRect().Intersects(screen.GetViewportRect()) && back.IsEnabled &&
-            HistoryReads() == firstRead, $"first frame has Back before other reads ({clock.Elapsed.TotalMilliseconds:F0} ms, bounds={back.GetGlobalRect()}, enabled={back.IsEnabled}, reads={HistoryReads()-firstRead})");
+            HistoryReads() == firstRead, $"first frame has Back before other reads ({clock.Elapsed.TotalMilliseconds:F0} ms, bounds={back.GetGlobalRect()}, enabled={back.IsEnabled}, reads={HistoryReads() - firstRead})");
         if (interrupt)
         {
             // Interrupt a long stretch of non-Seedline files, then inspect a different history.

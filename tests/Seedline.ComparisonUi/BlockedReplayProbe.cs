@@ -84,8 +84,13 @@ public static partial class Probe
         Check(AtRest(), "hovering a locked replay leaves its size, outline and image unchanged");
         foreach (var down in new[] { true, false })
         {
-            PointerViewport.PushInput(new InputEventMouseButton { Position = point, GlobalPosition = point,
-                ButtonIndex = MouseButton.Left, Pressed = down }, true);
+            PointerViewport.PushInput(new InputEventMouseButton
+            {
+                Position = point,
+                GlobalPosition = point,
+                ButtonIndex = MouseButton.Left,
+                Pressed = down
+            }, true);
             await Delay(.15);
             Check(AtRest(), $"locked replay has no {(down ? "press" : "release")} animation");
         }
