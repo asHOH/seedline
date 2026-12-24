@@ -1,0 +1,47 @@
+{
+  "sha256": "0384ff005da3f000911f0bb347bde83ba03176c99ae2075d96127294256f3de9",
+  "purpose": "partner",
+  "reference": {
+    "file": "1798096244.run",
+    "sha256": "29A625646FEB8E9779D50F4F78FF8456966176DB23E668692A136A2DA74AE374"
+  },
+  "seedlineSha256": "5CD17EFDE50F6E23CF8289B1A21312807104F39CB5FB9294CBCDCECA62D98498",
+  "advisorSha256": "9C451231A4FA5702D4823EAEF277FD8F2A89F566F7024C3C2595FD574FC34F46",
+  "model": "ironclad-4m-ema.pt",
+  "modelSha256": "843ACAD778268CAC5F5C5AFE5C0C412D9AE7FD4C30AC6397B58D4082A114FC17",
+  "applied": 765,
+  "choices": [
+    {
+      "suggested": "1/event/SCROLL_BOXES.title",
+      "selected": "1/event/SCROLL_BOXES.title"
+    },
+    {
+      "suggested": "2/map/2,1",
+      "selected": "2/map/5,1"
+    },
+    {
+      "suggested": "3/map/5,2",
+      "selected": "3/map/5,2"
+    },
+    {
+      "suggested": "3/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.NAB_THE_MAP.title",
+      "selected": "3/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.NAB_THE_MAP.title"
+    },
+    {
+      "suggested": "18/event/ARCHAIC_TOOTH.title",
+      "selected": "18/event/DRIFTWOOD.title"
+    },
+    {
+      "suggested": "19/alternative/REROLL",
+      "selected": "19/card/HAVOC"
+    },
+    {
+      "suggested": "22/event/ROOM_FULL_OF_CHEESE.pages.INITIAL.options.SEARCH.title",
+      "selected": "22/event/ROOM_FULL_OF_CHEESE.pages.INITIAL.options.GORGE.title"
+    },
+    {
+      "suggested": "34/event/JEWELRY_BOX.title",
+      "selected": "34/event/JEWELRY_BOX.title"
+    }
+  ]
+}

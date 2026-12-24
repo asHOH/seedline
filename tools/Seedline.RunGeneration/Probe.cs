@@ -128,6 +128,8 @@ public static class Probe
             return $"{floor}/potion/{run.Players[0].PotionSlots[action.Source.Index]!.Id.Entry}";
         if (d.Kind == DecisionKind.CardReward && action.Source.Object is CardRewardAlternative alternative)
             return $"{floor}/alternative/{alternative.OptionId}";
+        if (d.Kind == DecisionKind.CardReward && action.Verb == Verb.PickOfferCard && action.Source.Object is CardModel card)
+            return $"{floor}/card/{card.Id.Entry}";
         if (d.Kind == DecisionKind.Reward && action.Verb == Verb.Proceed &&
             run.CurrentRoom?.ModelId?.Entry == "THIEVING_HOPPER_WEAK" &&
             d.Actions.Any(a => a.Source.Object is SpecialCardReward))

@@ -102,6 +102,7 @@ function observed(h, step) {
     case 'room': return point.rooms.some(r => r.model_id === id)
     case 'event': return stats.event_choices?.some(c => c.title.key === id)
     case 'potion': return stats.potion_used?.includes('POTION.' + id)
+    case 'card': return stats.card_choices?.some(c => c.card.id === 'CARD.' + id && c.was_picked)
     case 'alternative': return id === 'REROLL' ? coverage(h).rerolls.includes(+floor)
       : id === 'SACRIFICE' && coverage(h).sacrifices.includes(+floor)
     case 'reward': {

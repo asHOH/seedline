@@ -32,7 +32,7 @@ if ($Count) {
 } elseif ($filtered -or $Start) { throw 'Specify -Count for seed searches.' }
 foreach ($step in $Pick + $Expect) {
     if ($step -cmatch '^any/event/[\w.]+$') { continue }
-    if ($step -cnotmatch '^[1-9]\d*/(map/\d+,\d+|(room|event|potion)/[\w.]+|alternative/(REROLL|SACRIFICE)|reward/LEAVE_HOPPER)$') { throw "Invalid step $step" }
+    if ($step -cnotmatch '^[1-9]\d*/(map/\d+,\d+|(room|event|potion|card)/[\w.]+|alternative/(REROLL|SACRIFICE)|reward/LEAVE_HOPPER)$') { throw "Invalid step $step" }
 }
 if ($Pick -match '/room/') { throw 'Use -Expect for rooms.' }
 if ($Expect -match '^any/') { throw 'Use a numbered floor for -Expect.' }

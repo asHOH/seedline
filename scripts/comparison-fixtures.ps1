@@ -114,7 +114,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
         { $_ -in 'potion-grants','potion-cards' } { 'Current', "$_/histories"; break }
         { $_ -in 'permanent-ordinals','potion-discard' } { 'Current', 'ordinals/histories'; break }
         'transform-ordinals' { 'Current', 'leaf-draw/histories'; break }
-        'decisions-unclaimed' { 'Current', "$replays/coverage/1797861429.run", "$replays/coverage/1797861603.run"; break }
+        'decisions-unclaimed' { 'Current', 'unclaimed/histories/1797861429.run', 'unclaimed/histories/1797861603.run'; break }
         'dish-ordinals' { 'Current', 'conveyor/histories'; break }
         { $_ -eq 'decisions-wing' -and !$FixtureDir } {
             'Current', "$replays/routes/1797618458.run", "$replays/coverage/1797861591.run"; break

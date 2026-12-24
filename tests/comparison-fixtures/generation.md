@@ -26,7 +26,7 @@ $base = 'tests/comparison-fixtures/potion-grants/histories/1798095882.run'
 - **Partner** — `-FromHistory` reuses seed, Ascension and recorded acts. Both generation and promotion require a route split or a difference on a shared completed floor. Use `-Purpose control` for matching gameplay or `-Purpose target` for a standalone check.
 - **Intervention** — `-Pick` selects an offered action once. `-Expect` only checks the history. Prefix each with the run-wide floor starting at 1. Use destination `map/col,row` (zero-based within the act), `event/<title.key>` including Ancients, or `potion/<id>` without `POTION.` (first legal target). Only `-Expect` accepts `room/<model_id>`.
 - **Unknown event floor** — `-Pick 'any/event/THE_LEGENDS_WERE_TRUE.pages.INITIAL.options.NAB_THE_MAP.title'` takes the first matching option and records its floor.
-- **Rewards** — Use `19/alternative/REROLL` or `21/alternative/SACRIFICE` on a card picker. `19/reward/LEAVE_HOPPER` proceeds past **all remaining rewards** while the stolen card is available. An escape doesn't qualify.
+- **Rewards** — Use `19/card/HAVOC`, `21/alternative/REROLL` or `21/alternative/SACRIFICE` on a card picker. `19/reward/LEAVE_HOPPER` proceeds past **all remaining rewards** while the stolen card is available. An escape doesn't qualify.
 
 Compare suggested and selected actions in `result.json`. For the [potion check](README.md#scenarios), use `-Scenario potion-grants -Language zhs -FixtureDir <dir>` with only `$base` and the new history, sorting the new filename second.
 

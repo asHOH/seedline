@@ -137,7 +137,7 @@ if (($customLibrary.Name | Sort-Object) -join ',' -ne '1797618458.run,1797618460
 }
 if (($manual.Name | Sort-Object -Unique).Count -ne $manual.Count) { throw 'Inspection filenames collide.' }
 $seeds = $manual | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).seed } | Group-Object
-$expected = 'BOOTSCOMPASS197','SEEDLINEIRONCLADFAST3','NATURALDRIFT201','DOCKS7','CANDYGEM2330',
+$expected = 'BOOTSCOMPASS197','SEEDLINEIRONCLADFAST3','DOCKS82200','CANDYGEM2330',
     'ORDINAL52976','DELIVERY3922','LEAFDRAW31','BELT981556','FLASK378'
 if (($seeds | Where-Object Count -ne 2) -or (Compare-Object $expected $seeds.Name)) {
     throw "Unexpected inspection pairs: $($seeds.Name)"
@@ -167,11 +167,13 @@ $coverage = Get-ChildItem -Path "$repo/tests/inspection-histories/coverage/*.run
 foreach ($file in $coverage) {
     if ($file.FullName -notin $manual.FullName) { throw "Missing inspection recording $($file.Name)." }
 }
-foreach ($file in $pair + $boots + $coverage) {
+$unclaimed = (Get-ComparisonFixture decisions-unclaimed).Files
+foreach ($file in $pair + $boots + $coverage + $unclaimed) {
     $evidence = Get-Content -Raw -LiteralPath "$($file.FullName).json" | ConvertFrom-Json
     if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne $evidence.sha256) { throw "History differs from evidence for $($file.Name)." }
-    if ($file -in $coverage -and $evidence.reference) {
-        $original = $manual | Where-Object Name -eq $evidence.reference.file
+    if (($file -in $coverage -or $file -in $unclaimed) -and $evidence.reference) {
+        $partners = if ($file -in $unclaimed) { $unclaimed } else { $manual }
+        $original = $partners | Where-Object Name -eq $evidence.reference.file
         if (!$original -or (Get-FileHash -LiteralPath $original.FullName).Hash -ne $evidence.reference.sha256) {
             throw "Missing original partner for $($file.Name)."
         }
