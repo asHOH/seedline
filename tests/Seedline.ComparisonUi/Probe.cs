@@ -3086,6 +3086,195 @@ public static partial class Probe
             $"({string.Join(", ", choices.Select(pair => string.Join("/", pair.Select(p => p.GlobalPosition.X))))})");
     }
 
+    private static ScrollContainer DecisionPage(Control screen, string id) =>
+        (ScrollContainer)screen.FindChild("DecisionScroll" + id, true, false)!;
+
+    private static PanelContainer[] DecisionRows(ScrollContainer page) => Descendants(page).OfType<PanelContainer>()
+        .Where(r => r.Name.ToString().StartsWith("DecisionRow")).ToArray();
+
+    private static IEnumerable<NHoverTipSet> Tips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
+        .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
+
+    private static bool RoomIcon(TextureRect t) => t.Name == "DecisionRoom" || t.GetParent().Name == "DecisionSources";
+    private static bool ItemIcon(Control c) => c.Name == "DecisionPotionIcon" || c.Name == "DecisionRelicIcon";
+
+    private static string[] Values(Control row) => Descendants(row).OfType<Control>().Where(c => c is Label || ItemIcon(c) || c.Name == "TrashMark")
+        .Select(c => c is Label label ? label.Text : c.AccessibilityName).ToArray();
+
+    private static bool Tinted(Control row, string value, Color color) => Descendants(row).OfType<Label>()
+        .Any(l => l.Text == value && l.GetThemeColor("font_color") == color);
+
+    private static bool Framed(Control row, string value, Color? color) => Descendants(row).OfType<Label>().Any(l =>
+        l.Text == value && l.GetParent().GetParent() is PanelContainer frame && Outlined(frame, color) &&
+        (color != null || ((Control)l.GetParent()).Modulate.A < 1));
+
+    private static bool HasVisitIcons(IEnumerable<PanelContainer> rows) => rows.SelectMany(Descendants).OfType<Label>()
+        .Where(l => l.Name.ToString().StartsWith("DecisionFloor") && l.Text != "")
+        .All(l => l.GetParent().GetChildCount() == 2 && l.GetParent().GetChild(1).Name == "DecisionRoom");
+
+    private static async Task CheckRewardSections(Control screen, string scenario, bool filtered)
+    {
+        var longPair = scenario == "decisions-long";
+        var rooms = DecisionPage(screen, "Rooms");
+        var potions = DecisionPage(screen, "Potions");
+        var fixedTitles = new Dictionary<string, string?>
+        {
+            [NoticeText.Comparison("Rest sites")] = ImageHelper.GetRoomIconPath(MapPointType.RestSite, RoomType.RestSite, null),
+            [NoticeText.Comparison("Shops")] = ImageHelper.GetRoomIconPath(MapPointType.Shop, RoomType.Shop, null),
+            [NoticeText.Comparison("Events")] = ImageHelper.GetRoomIconPath(MapPointType.Unknown, RoomType.Event, null)
+        };
+        var titles = new[] { potions, rooms }.SelectMany(page => page.GetChild(0).GetChildren())
+            .SelectMany(column => column.GetChildren().OfType<HBoxContainer>()).ToArray();
+        Check(titles.All(h =>
+        {
+            var title = h.GetChild<Label>(0);
+            var icons = h.GetChildren().OfType<TextureRect>().ToArray();
+            return fixedTitles.TryGetValue(title.Text, out var path)
+                ? icons is [var icon] && icon.GetIndex() == 1 && icon.Texture == GD.Load<Texture2D>(path) &&
+                    icon.GlobalPosition.X >= title.GetGlobalRect().End.X
+                : icons.Length == 0;
+        }), "only rest sites, shops and events have a map icon after the section title");
+        var lane = rooms.GetChild(0).GetChild<Control>(1);
+        var headings = lane.GetChildren().OfType<HBoxContainer>().ToArray();
+        HBoxContainer? Heading(string key) => headings.SingleOrDefault(h =>
+            h.GetChild<Label>(0).Text == NoticeText.Comparison(key));
+        var events = Heading("Events")!;
+        var relics = Heading("Relic rewards");
+        var other = Heading("Other rewards");
+        var subjects = Descendants(lane).OfType<Label>().Where(l => l.Name == "DecisionSubject").ToArray();
+        Check(subjects.All(s => s.GetParent().FindChild("DecisionRoom", true, false) == null),
+            "event headings and names replace generic question marks");
+        var frames = DecisionRows(rooms).SelectMany(Choices)
+            .Where(f => Descendants(f).OfType<TextureRect>().Count(ItemIcon) == 1 && !Descendants(f).OfType<Label>().Any()).ToArray();
+        Check((filtered || frames.Length > 0) && frames.All(f => f.Size == frames[0].Size && f.Size.X == f.Size.Y &&
+            f.Size.X > Descendants(f).OfType<TextureRect>().Single(ItemIcon).Size.X),
+            "selected and muted single icons have the same square frame and size");
+        var starts = subjects.Select(s => Choices(s.GetParent<Control>()).First().GlobalPosition.X).ToArray();
+        Check(starts.Length > 0 && starts.Max() - starts.Min() <= 1 &&
+            subjects.All(s => s.GetGlobalRect().End.X <= starts.Min()), "event options align after a separate name column");
+        var count = scenario switch
+        {
+            "decisions" => filtered ? 2 : 10,
+            "decisions-branch" => filtered ? 0 : 11,
+            _ => filtered ? 1 : 16
+        };
+        if (scenario == "decisions-branch" && !filtered)
+            foreach (var id in new[] { "MIGHTY_WINGS", "FORGOTTEN_SOUL" })
+            {
+                var title = RunComparisonScreen.DecisionName("RELIC." + id);
+                Check(Descendants(lane).OfType<TextureRect>().Count(t => t.Name == "DecisionRelicIcon" &&
+                    t.AccessibilityName == title) == 1, "matching event gains show " + title + " once");
+            }
+        Check((relics != null) == (count > 0) && other == null,
+            "only nonempty reward sections have headings");
+        if (relics != null)
+        {
+            var items = lane.GetChildren().OfType<PanelContainer>().Where(row => row.GetIndex() > relics.GetIndex()).ToArray();
+            Check(events.GetIndex() < relics.GetIndex() && items.Length == count && HasVisitIcons(items) &&
+                items.All(row => row.FindChild("DecisionRelicIcon", true, false) != null && Choices(row).Length == 0 &&
+                    !Values(row).Contains("—")),
+                $"{count} unframed standalone relics follow Events with a room icon beside each floor and no placeholder");
+            Check(items.Select(row => ((Control)row.FindChild("DecisionRelicIcon", true, false)!).GlobalPosition.X)
+                .Distinct().Count() == 1, "standalone relic icons align after the two floor slots regardless of source");
+            if (longPair && !filtered)
+            {
+                Check(items.Count(r => Is(r, "Match") && Values(r).Contains(RunComparisonScreen.DecisionName("RELIC.POLLINOUS_CORE")) &&
+                    Values(r).Contains(RunComparisonScreen.DecisionName("EVENT.COLOSSAL_FLOWER"))) == 1,
+                    "matching grants without a known option retain the event source");
+                Texture2D[] Sources(string floor) => Descendants(items.Single(r => Values(r)[0] == floor))
+                    .OfType<TextureRect>().Where(RoomIcon).Select(t => t.Texture).ToArray();
+                var chest = Sources("10").First();
+                var elite = Sources("11").First();
+                Check(chest != elite && Sources("10").SequenceEqual([chest, chest]) && Sources("11").SequenceEqual([elite, elite]) &&
+                    Sources("41").SequenceEqual([chest, elite]) && Sources("42").SequenceEqual([elite, chest]),
+                    "each relic source stays with its run even when both rooms have the same icon");
+            }
+        }
+        if (longPair)
+        {
+            rooms.ScrollVertical = 0;
+            await Screenshot(filtered ? "decisions-ancient-filtered" : "decisions-ancient-target");
+            var pillow = SaveUtil.RelicOrDeprecated(new("RELIC", "REGAL_PILLOW")).Title.GetFormattedText();
+            var left = rooms.GetChild(0).GetChild(0).GetChildren();
+            var shops = left.OfType<HBoxContainer>()
+                .Single(h => h.GetChild<Label>(0).Text == NoticeText.Comparison("Shops")).GetIndex();
+            var rests = left.OfType<PanelContainer>().Where(r => r.GetIndex() < shops).ToArray();
+            Check(rests.All(r => r.FindChild("DecisionRoom", true, false) == null),
+                "rest sites do not repeat the fire icon");
+            foreach (var key in new[] { "rest/HEAL", "rest/SMITH" })
+            {
+                var label = RunComparisonScreen.DecisionName(key);
+                var buttons = rests.SelectMany(Choices).Where(c => Values(c) is [var text] && text == label).ToArray();
+                Check(buttons.Length > 0 && buttons.Select(c => c.GlobalPosition.X).Distinct().Count() == 1,
+                    $"{key} keeps its column across shared, different and extra actions");
+            }
+            var heal = rests.Single(r => Values(r)[0] == "16");
+            var pillowIcon = Descendants(heal).OfType<TextureRect>().Single(i => ItemIcon(i) && i.AccessibilityName == pillow);
+            var healing = Values(pillowIcon.GetParent().GetParent<Control>());
+            Check(Is(heal, "Result") && healing is [var hp, "(", var bonus, ")"] && bonus == pillow && hp.StartsWith("+34") &&
+                !Values(heal).Any(v => v is "→" or "·") &&
+                Framed(heal, RunComparisonScreen.DecisionName("rest/SMITH"), null) &&
+                rests.Any(r => Values(r)[0] == "43" && Is(r, "Match")) == !filtered,
+                "Rest groups the Pillow in parentheses without arrows or dots on floor 16 and matches on floor 43");
+            if (!filtered)
+            {
+                var shop = left.OfType<PanelContainer>().Single(r => r.GetIndex() > shops && Values(r) is ["14", "4", ..]);
+                Check(Is(shop, "Choice"), "the Frozen Egg shop on floors 14 and 4 shows a purchase difference");
+                Move(Mark(heal)!.GetGlobalRect().GetCenter());
+                await Screenshot("decisions-symbol-result");
+                var resultTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+                Check(resultTip.GetNode<RichTextLabel>("%Description").GetParsedText() ==
+                    NoticeText.Comparison("Decisions match, but results differ."),
+                    "the Rest tip explains the matching decision before the different result");
+                Move(new(20, 20));
+            }
+            var eventRows = lane.GetChildren().OfType<PanelContainer>().Where(r => r.GetIndex() > events.GetIndex() &&
+                r.GetIndex() < relics!.GetIndex()).ToArray();
+            var grafter = eventRows.Single(r => Values(r)[0] == "20");
+            Check(Is(grafter, "Partial") && Values(grafter).Count(v => v == "↑") == 2 &&
+                (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language != "zhs" || grafter.Size.Y < 50),
+                "Spirit Grafter shows both selected targets inline and marks a partial match");
+            var flower = eventRows.SingleOrDefault(r => Values(r)[0] == "21");
+            if (filtered) Check(flower == null, "the shared Colossal Flower path disappears under Differences only");
+            else
+            {
+                rooms.ScrollVertical += Mathf.RoundToInt(grafter.GetGlobalRect().GetCenter().Y - rooms.GetGlobalRect().GetCenter().Y);
+                await Screenshot("decisions-event-steps");
+                CheckRepeatedChoices(screen, "SLIPPERY_BRIDGE", 2);
+                Check(flower != null && Is(flower, "Match") && Values(flower).Count(v => v == "/") == 2 && Choices(flower).Length == 6 &&
+                    Choices(flower).Count(f => Outlined(f, SharedPickOutline)) == 3 &&
+                    Tinted(flower, "/", new Color("aeb7c4")) &&
+                    Descendants(flower).OfType<Label>().Where(l => l.Text == "/").All(l =>
+                        l.GetParent().GetChildCount() > 1 && l.GetParent().GetChild(1) is PanelContainer) &&
+                    flower.Size.Y < (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language == "zhs" ? 50 : 80),
+                    "Colossal Flower shows all three shared menus with muted separators");
+                rooms.ScrollVertical = 0;
+                await Delay(.2);
+            }
+            var shrymp = SaveUtil.RelicOrDeprecated(new("RELIC", "ELECTRIC_SHRYMP")).Title.GetFormattedText();
+            var row = lane.GetChildren().OfType<PanelContainer>().Single(r => Values(r).Contains(shrymp));
+            var card = (Label)row.FindChild("DecisionCardName", true, false)!;
+            Check(row.GetIndex() < events.GetIndex() && Values(row).Contains("18") &&
+                card.Text == SaveUtil.CardOrDeprecated(new("CARD", "FLAME_BARRIER")).Title,
+                "Orobas shows the selected Flame Barrier beside Electric Shrymp");
+            var cardBack = card.GetParent().GetNode<Control>("DecisionCardIcon");
+            var badge = cardBack.GetChildren().OfType<TextureRect>().Single();
+            var selected = Choices(row).Single(c => c.IsAncestorOf(card)).GetGlobalRect();
+            bool ClearBadge() => selected.Grow(-2).Encloses(badge.GetGlobalRect()) &&
+                badge.GetGlobalRect().End.X + 2 <= card.GetGlobalRect().Position.X;
+            Check(ClearBadge(), "the enchantment badge clears the card name and selection border");
+            Move(card.GetGlobalRect().GetCenter());
+            await Delay(.3);
+            if (!filtered) await Screenshot("decisions-enchanted-hover");
+            Check(cardBack.Scale.X > 1 && ClearBadge() && Descendants(Tips().Single()).OfType<NCard>().Single().Model is
+            { Id.Entry: "FLAME_BARRIER", Enchantment.Id.Entry: "IMBUED" },
+                "the zoomed badge stays inside the selection while previewing Imbued Flame Barrier");
+            Move(new(20, 20));
+        }
+        rooms.ScrollVertical = Mathf.Max(0, Mathf.CeilToInt(lane.GetChild<Control>(-1).GetRect().End.Y - rooms.Size.Y));
+        await Screenshot(filtered ? "decisions-relics-filtered" : "decisions-relics");
+    }
+
     private static async Task CheckDecisions(Control screen, RunPicker[] picks, string scenario)
     {
         var longPair = scenario == "decisions-long";
@@ -3106,8 +3295,6 @@ public static partial class Probe
         var filter = (Button)At("DecisionFilter");
         var feedback = (Label)At("DecisionFeedback");
         var heart = At("HpTrend");
-        IEnumerable<NHoverTipSet> Tips() => Descendants(NGame.Instance!.HoverTipsContainer!).OfType<NHoverTipSet>()
-            .Where(t => t.IsVisibleInTree() && !t.IsQueuedForDeletion());
         async Task HoverItem(TextureRect icon, TextureRect? linked = null)
         {
             Move(icon.GetGlobalRect().GetCenter());
@@ -3217,7 +3404,7 @@ public static partial class Probe
             "route nodes use inspect while tabs, disabled filter, floor, pins and other actions keep the game pointer");
         var frame = At("RouteSelection").GetGlobalRect();
         var inventory = (ScrollContainer)At("ComparisonScroll");
-        ScrollContainer Page(string id) => (ScrollContainer)At("DecisionScroll" + id);
+        ScrollContainer Page(string id) => DecisionPage(screen, id);
         var list = Page("Cards");
         async Task SwitchTo(string id)
         {
@@ -3333,24 +3520,14 @@ public static partial class Probe
             feedback.GetThemeColor("font_color").IsEqualApprox(new Color("aeb7c4")) && caption.Position.X > bar.End.X &&
             Math.Abs(caption.GetCenter().Y - bar.GetCenter().Y) <= 1 && screen.GetGlobalRect().Encloses(caption),
             "the muted decision notice sits to the right of the funnel");
-        PanelContainer[] PageRows(string id) => Descendants(Page(id)).OfType<PanelContainer>()
-            .Where(r => r.Name.ToString().StartsWith("DecisionRow")).ToArray();
+        PanelContainer[] PageRows(string id) => DecisionRows(Page(id));
         PanelContainer[] Rows() => pages.SelectMany(PageRows).ToArray();
-        static bool RoomIcon(TextureRect t) => t.Name == "DecisionRoom" || t.GetParent().Name == "DecisionSources";
-        static bool ItemIcon(Control c) => c.Name == "DecisionPotionIcon" || c.Name == "DecisionRelicIcon";
-        string[] Values(Control row) => Descendants(row).OfType<Control>().Where(c => c is Label || ItemIcon(c) || c.Name == "TrashMark")
-            .Select(c => c is Label label ? label.Text : c.AccessibilityName).ToArray();
         var headbutt = SaveUtil.CardOrDeprecated(new("CARD", "HEADBUTT")).Title;
         var eye = SaveUtil.CardOrDeprecated(new("CARD", "EVIL_EYE")).Title;
         var stampede = SaveUtil.CardOrDeprecated(new("CARD", "STAMPEDE")).Title;
         var impervious = SaveUtil.CardOrDeprecated(new("CARD", "IMPERVIOUS")).Title;
         var leftColor = new Color("dfbb72");
         var rightColor = new Color("82cbd8");
-        bool Tinted(Control row, string value, Color color) => Descendants(row).OfType<Label>()
-            .Any(l => l.Text == value && l.GetThemeColor("font_color") == color);
-        bool Framed(Control row, string value, Color? color) => Descendants(row).OfType<Label>().Any(l =>
-            l.Text == value && l.GetParent().GetParent() is PanelContainer frame && Outlined(frame, color) &&
-            (color != null || ((Control)l.GetParent()).Modulate.A < 1));
         Control CardRow() => Rows().Single(row => Values(row).Contains(headbutt) && Values(row).Contains(eye));
         var bottom = list.GetGlobalRect().End.Y;
         var rows = Rows();
@@ -3455,9 +3632,6 @@ public static partial class Probe
             return labels.Length >= 2 && labels[0].Name == "DecisionFloorLeft" && labels[1].Name == "DecisionFloorRight" &&
                 labels.All(l => l.GetGlobalRect().End.X < row.GlobalPosition.X + 125);
         }), "both floor slots lead ordinary potion and room rows");
-        static bool HasVisitIcons(IEnumerable<PanelContainer> rows) => rows.SelectMany(Descendants).OfType<Label>()
-            .Where(l => l.Name.ToString().StartsWith("DecisionFloor") && l.Text != "")
-            .All(l => l.GetParent().GetChildCount() == 2 && l.GetParent().GetChild(1).Name == "DecisionRoom");
         Check(HasVisitIcons(PageRows("Potions")), "each potion visit keeps its source beside its own floor");
         Check(rows.All(r => Descendants(r).OfType<Control>().Where(ItemIcon).All(icon =>
                 !string.IsNullOrEmpty(icon.AccessibilityName) && !Descendants(r).OfType<Label>().Any(l => l.Text == icon.AccessibilityName))),
@@ -4428,166 +4602,7 @@ public static partial class Probe
             $"the hovered row follows scrolling under a stationary pointer ({wheel}, {target?.Name}, {hovered?.Name})");
         var offset = list.ScrollVertical;
         await SwitchTo("Rooms");
-        async Task CheckRewardSections(bool filtered)
-        {
-            var fixedTitles = new Dictionary<string, string?>
-            {
-                [NoticeText.Comparison("Rest sites")] = ImageHelper.GetRoomIconPath(MapPointType.RestSite, RoomType.RestSite, null),
-                [NoticeText.Comparison("Shops")] = ImageHelper.GetRoomIconPath(MapPointType.Shop, RoomType.Shop, null),
-                [NoticeText.Comparison("Events")] = ImageHelper.GetRoomIconPath(MapPointType.Unknown, RoomType.Event, null)
-            };
-            var titles = new[] { "Potions", "Rooms" }.SelectMany(id => Page(id).GetChild(0).GetChildren())
-                .SelectMany(column => column.GetChildren().OfType<HBoxContainer>()).ToArray();
-            Check(titles.All(h =>
-            {
-                var title = h.GetChild<Label>(0);
-                var icons = h.GetChildren().OfType<TextureRect>().ToArray();
-                return fixedTitles.TryGetValue(title.Text, out var path)
-                    ? icons is [var icon] && icon.GetIndex() == 1 && icon.Texture == GD.Load<Texture2D>(path) &&
-                        icon.GlobalPosition.X >= title.GetGlobalRect().End.X
-                    : icons.Length == 0;
-            }), "only rest sites, shops and events have a map icon after the section title");
-            var lane = list.GetChild(0).GetChild<Control>(1);
-            var headings = lane.GetChildren().OfType<HBoxContainer>().ToArray();
-            HBoxContainer? Heading(string key) => headings.SingleOrDefault(h =>
-                h.GetChild<Label>(0).Text == NoticeText.Comparison(key));
-            var events = Heading("Events")!;
-            var relics = Heading("Relic rewards");
-            var other = Heading("Other rewards");
-            var subjects = Descendants(lane).OfType<Label>().Where(l => l.Name == "DecisionSubject").ToArray();
-            Check(subjects.All(s => s.GetParent().FindChild("DecisionRoom", true, false) == null),
-                "event headings and names replace generic question marks");
-            var frames = PageRows("Rooms").SelectMany(Choices)
-                .Where(f => Descendants(f).OfType<TextureRect>().Count(ItemIcon) == 1 && !Descendants(f).OfType<Label>().Any()).ToArray();
-            Check((filtered || frames.Length > 0) && frames.All(f => f.Size == frames[0].Size && f.Size.X == f.Size.Y &&
-                f.Size.X > Descendants(f).OfType<TextureRect>().Single(ItemIcon).Size.X),
-                "selected and muted single icons have the same square frame and size");
-            var starts = subjects.Select(s => Choices(s.GetParent<Control>()).First().GlobalPosition.X).ToArray();
-            Check(starts.Length > 0 && starts.Max() - starts.Min() <= 1 &&
-                subjects.All(s => s.GetGlobalRect().End.X <= starts.Min()), "event options align after a separate name column");
-            var count = scenario switch
-            {
-                "decisions" => filtered ? 2 : 10,
-                "decisions-branch" => filtered ? 0 : 11,
-                _ => filtered ? 1 : 16
-            };
-            if (scenario == "decisions-branch" && !filtered)
-                foreach (var id in new[] { "MIGHTY_WINGS", "FORGOTTEN_SOUL" })
-                {
-                    var title = RunComparisonScreen.DecisionName("RELIC." + id);
-                    Check(Descendants(lane).OfType<TextureRect>().Count(t => t.Name == "DecisionRelicIcon" &&
-                        t.AccessibilityName == title) == 1, "matching event gains show " + title + " once");
-                }
-            Check((relics != null) == (count > 0) && other == null,
-                "only nonempty reward sections have headings");
-            if (relics != null)
-            {
-                var items = lane.GetChildren().OfType<PanelContainer>().Where(row => row.GetIndex() > relics.GetIndex()).ToArray();
-                Check(events.GetIndex() < relics.GetIndex() && items.Length == count && HasVisitIcons(items) &&
-                    items.All(row => row.FindChild("DecisionRelicIcon", true, false) != null && Choices(row).Length == 0 &&
-                        !Values(row).Contains("—")),
-                    $"{count} unframed standalone relics follow Events with a room icon beside each floor and no placeholder");
-                Check(items.Select(row => ((Control)row.FindChild("DecisionRelicIcon", true, false)!).GlobalPosition.X)
-                    .Distinct().Count() == 1, "standalone relic icons align after the two floor slots regardless of source");
-                if (longPair && !filtered)
-                {
-                    Check(items.Count(r => Is(r, "Match") && Values(r).Contains(RunComparisonScreen.DecisionName("RELIC.POLLINOUS_CORE")) &&
-                        Values(r).Contains(RunComparisonScreen.DecisionName("EVENT.COLOSSAL_FLOWER"))) == 1,
-                        "matching grants without a known option retain the event source");
-                    Texture2D[] Sources(string floor) => Descendants(items.Single(r => Values(r)[0] == floor))
-                        .OfType<TextureRect>().Where(RoomIcon).Select(t => t.Texture).ToArray();
-                    var chest = Sources("10").First();
-                    var elite = Sources("11").First();
-                    Check(chest != elite && Sources("10").SequenceEqual([chest, chest]) && Sources("11").SequenceEqual([elite, elite]) &&
-                        Sources("41").SequenceEqual([chest, elite]) && Sources("42").SequenceEqual([elite, chest]),
-                        "each relic source stays with its run even when both rooms have the same icon");
-                }
-            }
-            if (longPair)
-            {
-                list.ScrollVertical = 0;
-                await Screenshot(filtered ? "decisions-ancient-filtered" : "decisions-ancient-target");
-                var pillow = SaveUtil.RelicOrDeprecated(new("RELIC", "REGAL_PILLOW")).Title.GetFormattedText();
-                var left = list.GetChild(0).GetChild(0).GetChildren();
-                var shops = left.OfType<HBoxContainer>()
-                    .Single(h => h.GetChild<Label>(0).Text == NoticeText.Comparison("Shops")).GetIndex();
-                var rests = left.OfType<PanelContainer>().Where(r => r.GetIndex() < shops).ToArray();
-                Check(rests.All(r => r.FindChild("DecisionRoom", true, false) == null),
-                    "rest sites do not repeat the fire icon");
-                foreach (var key in new[] { "rest/HEAL", "rest/SMITH" })
-                {
-                    var label = RunComparisonScreen.DecisionName(key);
-                    var buttons = rests.SelectMany(Choices).Where(c => Values(c) is [var text] && text == label).ToArray();
-                    Check(buttons.Length > 0 && buttons.Select(c => c.GlobalPosition.X).Distinct().Count() == 1,
-                        $"{key} keeps its column across shared, different and extra actions");
-                }
-                var heal = rests.Single(r => Values(r)[0] == "16");
-                var pillowIcon = Descendants(heal).OfType<TextureRect>().Single(i => ItemIcon(i) && i.AccessibilityName == pillow);
-                var healing = Values(pillowIcon.GetParent().GetParent<Control>());
-                Check(Is(heal, "Result") && healing is [var hp, "(", var bonus, ")"] && bonus == pillow && hp.StartsWith("+34") &&
-                    !Values(heal).Any(v => v is "→" or "·") &&
-                    Framed(heal, RunComparisonScreen.DecisionName("rest/SMITH"), null) &&
-                    rests.Any(r => Values(r)[0] == "43" && Is(r, "Match")) == !filtered,
-                    "Rest groups the Pillow in parentheses without arrows or dots on floor 16 and matches on floor 43");
-                if (!filtered)
-                {
-                    var shop = left.OfType<PanelContainer>().Single(r => r.GetIndex() > shops && Values(r) is ["14", "4", ..]);
-                    Check(Is(shop, "Choice"), "the Frozen Egg shop on floors 14 and 4 shows a purchase difference");
-                    Move(Mark(heal)!.GetGlobalRect().GetCenter());
-                    await Screenshot("decisions-symbol-result");
-                    var resultTip = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
-                    Check(resultTip.GetNode<RichTextLabel>("%Description").GetParsedText() ==
-                        NoticeText.Comparison("Decisions match, but results differ."),
-                        "the Rest tip explains the matching decision before the different result");
-                    Move(new(20, 20));
-                }
-                var eventRows = lane.GetChildren().OfType<PanelContainer>().Where(r => r.GetIndex() > events.GetIndex() &&
-                    r.GetIndex() < relics!.GetIndex()).ToArray();
-                var grafter = eventRows.Single(r => Values(r)[0] == "20");
-                Check(Is(grafter, "Partial") && Values(grafter).Count(v => v == "↑") == 2 &&
-                    (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language != "zhs" || grafter.Size.Y < 50),
-                    "Spirit Grafter shows both selected targets inline and marks a partial match");
-                var flower = eventRows.SingleOrDefault(r => Values(r)[0] == "21");
-                if (filtered) Check(flower == null, "the shared Colossal Flower path disappears under Differences only");
-                else
-                {
-                    list.ScrollVertical += Mathf.RoundToInt(grafter.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
-                    await Screenshot("decisions-event-steps");
-                    CheckRepeatedChoices(screen, "SLIPPERY_BRIDGE", 2);
-                    Check(flower != null && Is(flower, "Match") && Values(flower).Count(v => v == "/") == 2 && Choices(flower).Length == 6 &&
-                        Choices(flower).Count(f => Outlined(f, SharedPickOutline)) == 3 &&
-                        Tinted(flower, "/", new Color("aeb7c4")) &&
-                        Descendants(flower).OfType<Label>().Where(l => l.Text == "/").All(l =>
-                            l.GetParent().GetChildCount() > 1 && l.GetParent().GetChild(1) is PanelContainer) &&
-                        flower.Size.Y < (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language == "zhs" ? 50 : 80),
-                        "Colossal Flower shows all three shared menus with muted separators");
-                    list.ScrollVertical = 0;
-                    await Delay(.2);
-                }
-                var shrymp = SaveUtil.RelicOrDeprecated(new("RELIC", "ELECTRIC_SHRYMP")).Title.GetFormattedText();
-                var row = lane.GetChildren().OfType<PanelContainer>().Single(r => Values(r).Contains(shrymp));
-                var card = (Label)row.FindChild("DecisionCardName", true, false)!;
-                Check(row.GetIndex() < events.GetIndex() && Values(row).Contains("18") &&
-                    card.Text == SaveUtil.CardOrDeprecated(new("CARD", "FLAME_BARRIER")).Title,
-                    "Orobas shows the selected Flame Barrier beside Electric Shrymp");
-                var cardBack = card.GetParent().GetNode<Control>("DecisionCardIcon");
-                var badge = cardBack.GetChildren().OfType<TextureRect>().Single();
-                var selected = Choices(row).Single(c => c.IsAncestorOf(card)).GetGlobalRect();
-                bool ClearBadge() => selected.Grow(-2).Encloses(badge.GetGlobalRect()) &&
-                    badge.GetGlobalRect().End.X + 2 <= card.GetGlobalRect().Position.X;
-                Check(ClearBadge(), "the enchantment badge clears the card name and selection border");
-                Move(card.GetGlobalRect().GetCenter());
-                await Delay(.3);
-                if (!filtered) await Screenshot("decisions-enchanted-hover");
-                Check(cardBack.Scale.X > 1 && ClearBadge() && Descendants(Tips().Single()).OfType<NCard>().Single().Model is
-                { Id.Entry: "FLAME_BARRIER", Enchantment.Id.Entry: "IMBUED" },
-                    "the zoomed badge stays inside the selection while previewing Imbued Flame Barrier");
-                Move(new(20, 20));
-            }
-            list.ScrollVertical = Mathf.Max(0, Mathf.CeilToInt(lane.GetChild<Control>(-1).GetRect().End.Y - list.Size.Y));
-            await Screenshot(filtered ? "decisions-relics-filtered" : "decisions-relics");
-        }
-        await CheckRewardSections(false);
+        await CheckRewardSections(screen, scenario, filtered: false);
         list.ScrollVertical = 90;
         await Delay(.2);
         var roomsOffset = list.ScrollVertical;
@@ -4693,7 +4708,7 @@ public static partial class Probe
             "filtering keeps each tab's column positions and widths even when the scrollbar disappears");
         Check(VerbWidths().All(w => w == verbWidth), "filtering keeps potion icons aligned after the action labels");
         CheckDecisionLayout(Rows());
-        await CheckRewardSections(true);
+        await CheckRewardSections(screen, scenario, filtered: true);
         await SwitchTo("Cards");
         if (!longPair)
         {
