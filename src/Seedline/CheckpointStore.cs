@@ -14,6 +14,13 @@ namespace Seedline;
 
 internal static class CheckpointStore
 {
+    // Pass the selected backup through RitsuLib's load hook, which reads only the primary.
+    internal sealed class InactiveBackup(ReadSaveResult<SerializableRun> result, JsonObject ritsu)
+        : ReadSaveResult<SerializableRun>(result.SaveData!, result.Status, result.ErrorMessage)
+    {
+        internal JsonObject Ritsu => ritsu;
+    }
+
     internal sealed class Entry(ISaveStore store, string path, byte[] frozen, int act, MapCoord destination,
         int floor, CrystalSphereObservations observations)
     {
@@ -115,7 +122,7 @@ internal static class CheckpointStore
             primaryFailure = $"primary={primary.Status} {primary.ErrorMessage}; {context}";
             selectedPath = path + ".backup";
             context = "run=unknown";
-            var backup = ReadOne(store, selectedPath, gameSchema, ref context, vanilla);
+            var backup = ReadOne(store, selectedPath, gameSchema, ref context, vanilla, backup: true);
             if (backup.Success)
             {
                 Log.Warn($"Seedline: recovered complete checkpoint from {selectedPath}; {primaryFailure}; {RunCheckpoints.Describe(backup.SaveData!)}.");
@@ -133,7 +140,7 @@ internal static class CheckpointStore
     }
 
     private static ReadSaveResult<SerializableRun> ReadOne(ISaveStore store, string path, int gameSchema, ref string context,
-        MigrationManager? vanilla)
+        MigrationManager? vanilla, bool backup = false)
     {
         if (!store.FileExists(path))
             return new ReadSaveResult<SerializableRun>(ReadSaveStatus.FileNotFound);
@@ -146,15 +153,24 @@ internal static class CheckpointStore
             var root = document.RootElement;
             if (root.ValueKind == JsonValueKind.Object)
             {
-                if (vanilla != null && Bypasses(root))
-                    return vanilla.LoadSave<SerializableRun>(path);
                 root.TryGetProperty("seedline", out var state);
                 var floor = root.TryGetProperty("map_point_history", out var history) && history.ValueKind == JsonValueKind.Array
                     ? history.EnumerateArray().Where(act => act.ValueKind == JsonValueKind.Array).Sum(act => act.GetArrayLength()).ToString()
                     : "unknown";
                 context = $"run={Field(state, "run_id")}; seed={Field(state, "seed")}; act_index={Field(root, "current_act_index")}; floor={floor}";
             }
-            return new ReadSaveResult<SerializableRun>(RunCheckpoints.Decode(root, gameSchema));
+            var result = vanilla != null && Bypasses(root)
+                ? vanilla.LoadSave<SerializableRun>(path)
+                : new ReadSaveResult<SerializableRun>(RunCheckpoints.Decode(root, gameSchema, allowUnmarked: true));
+            if (backup && result.SaveData is { } save && SeededRunOptOut.IsMarked(save) && root.TryGetProperty("_ritsulib", out var ritsu))
+            {
+                RitsuBridge.CheckConfiguration(true);
+                var payload = RitsuBridge.Read(ritsu)!;
+                // Reject an incompatible payload here, before the load postfix can run.
+                RitsuBridge.Attach(save, payload);
+                return new InactiveBackup(result, payload);
+            }
+            return result;
         }
         catch (JsonException error)
         {

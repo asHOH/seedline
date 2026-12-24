@@ -164,6 +164,22 @@ public static partial class Checks
         Assert(JsonNode.DeepEquals(JsonNode.Parse(store.ReadFile(path)!)!["_ritsulib"], olderPayload),
             "writes use the frozen payload even if RitsuLib's attached document changes");
 
+        var ordinary = JsonNode.Parse(olderJson)!.AsObject();
+        ordinary.Remove("seedline");
+        foreach (var card in ordinary["players"]![0]!["deck"]!.AsArray())
+            InventoryProjection.Clean(card!.AsObject());
+        store.DeleteFile(path);
+        store.WriteFile(path + ".backup", ordinary.ToJsonString());
+        var inactive = saves.LoadRunSave().SaveData!;
+        Assert(SeededRunOptOut.IsMarked(inactive) && JsonNode.DeepEquals(RitsuDocument(inactive), olderPayload),
+            "unmarked backup retains RitsuLib run and player data without a primary");
+        await manager.SetUpSavedSingleplayer(RunState.FromSerializable(inactive), inactive);
+        var continued = SaveManager.Instance.LoadRunSave().SaveData!;
+        Assert(SeededRunOptOut.IsMarked(continued) && continued.NumReloads == older.NumReloads + 1 &&
+            JsonNode.DeepEquals(RitsuDocument(continued), olderPayload),
+            "inactive reload rewrite retains RitsuLib run and player data");
+        manager.CleanUp();
+
         foreach (var primary in new string?[] { newerJson, null, "", "{torn" })
         {
             if (primary == null)

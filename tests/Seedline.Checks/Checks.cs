@@ -241,11 +241,11 @@ public static partial class Checks
             var path = RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName);
             var legacyPath = RunSaveManager.GetRunSavePath(1, "seedline_run.save", true);
             store.WriteFile(legacyPath, "development sentinel");
-            var ordinary = WithoutCheckpoint(snapshot);
-            store.WriteFile(path, ordinary);
+            var stripped = WithoutCheckpoint(snapshot);
+            store.WriteFile(path, stripped);
             store.WriteFile(path + ".backup", "ordinary backup sentinel");
-            Assert(manager.LoadRunSave().Status == ReadSaveStatus.ValidationFailed && store.ReadFile(path) == ordinary &&
-                store.ReadFile(path + ".backup") == "ordinary backup sentinel", "ordinary modded save rejected with both files preserved");
+            Assert(manager.LoadRunSave().Status == ReadSaveStatus.ValidationFailed && store.ReadFile(path) == stripped &&
+                store.ReadFile(path + ".backup") == "ordinary backup sentinel", "stripped Seedline save rejected with both files preserved");
             var savedEvents = 0;
             manager.Saved += () => savedEvents++;
             await manager.SaveRun(snapshot, false);

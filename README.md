@@ -46,7 +46,7 @@ For vanilla runs, try [SeedReview](https://github.com/938936/Sts2-SeedReview).
 
 ## Saves & issues
 
-- Keep your [game and mod setup](docs/compatibility.md#saves) unchanged mid-run.
+- Check [save compatibility](docs/compatibility.md#saves) before changing mods mid-run.
 - Post steps to reproduce bugs in [Workshop discussions](https://steamcommunity.com/sharedfiles/filedetails/discussions/3843171761/) or QQ group **609823795**. **Send the ZIP privately to the maintainer via QQ.** Comparison and mid-run reports include a screenshot.
   - **Two-run comparisons** — Select a floor or pin rooms, then choose **Export diagnostics** (top right).
   - **Other issues** — In **Settings → General**, choose **Export diagnostics** beside **Seedline**.

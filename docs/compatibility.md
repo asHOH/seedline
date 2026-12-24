@@ -41,6 +41,6 @@ Most UI, quality-of-life and library mods work alongside Seedline. These mods we
 
 ## Saves
 
-- **Mid-run setup** — Keep the game, Seedline, RitsuLib and Auto-Anthonyology unchanged mid-run. Disabling Seedline can cause lost progress or a black screen on **Save and Quit**.
+- **Mid-run setup** — Seedline stays inactive for runs started without it. Disabling it during a Seedline run risks lost progress or a black screen on **Save and Quit**. Keep the game, RitsuLib and Auto-Anthonyology unchanged.
 - **Backups** — Before updating, copy `modded/profileN/saves/current_run.save` and its `.backup` file outside the save folder. If Spirebird Stats unifies save profiles, omit `modded/`. Steam Cloud can overwrite local saves.
 - **Game updates** — Saves can carry over between compatible patch updates. Start a new run after a major or minor game update, or when switching between beta and main branches.

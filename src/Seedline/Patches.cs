@@ -37,7 +37,9 @@ internal static class LoadPatch
     [HarmonyPriority(Priority.Last), HarmonyAfter(RitsuBridge.PatchId)]
     private static void Postfix(ReadSaveResult<SerializableRun> __result)
     {
-        if (__result.SaveData is { } save && !RunScope.Bypasses(save))
+        if (__result is CheckpointStore.InactiveBackup backup)
+            RitsuBridge.Attach(backup.SaveData!, backup.Ritsu);
+        else if (__result.SaveData is { } save && !RunScope.Bypasses(save))
             RitsuBridge.Attach(save, RunCheckpoints.Require(save).Ritsu);
     }
 }

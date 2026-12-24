@@ -246,7 +246,7 @@ internal static class CardOccurrences
         }
     }
 
-    internal static void Validate(SerializableRun save)
+    internal static void Validate(SerializableRun save, bool expectOccurrences = true)
     {
         var addresses = new HashSet<string>(StringComparer.Ordinal);
         foreach (var player in save.Players)
@@ -259,6 +259,12 @@ internal static class CardOccurrences
                 if (card?.Id == null)
                     throw new InvalidDataException("Missing permanent card or card ID.");
                 var properties = card.Props?.strings?.Where(p => p.name == SavedName).ToArray();
+                if (!expectOccurrences)
+                {
+                    if (properties is { Length: > 0 })
+                        throw new InvalidDataException("Seedline card occurrence without a checkpoint. Save preserved.");
+                    continue;
+                }
                 if (properties == null || properties.Length != 1 || !addresses.Add(Read(properties[0].value).Address))
                     throw new InvalidDataException("Missing or duplicate permanent card occurrence. Save preserved.");
             }

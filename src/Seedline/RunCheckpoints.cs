@@ -198,10 +198,10 @@ internal static class RunCheckpoints
     internal static SerializableRun Decode(string json, int gameSchema)
     {
         using var document = JsonDocument.Parse(json);
-        return Decode(document.RootElement, gameSchema);
+        return Decode(document.RootElement, gameSchema, allowUnmarked: false);
     }
 
-    internal static SerializableRun Decode(JsonElement root, int gameSchema)
+    internal static SerializableRun Decode(JsonElement root, int gameSchema, bool allowUnmarked)
     {
         if (root.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Checkpoint root must be an object.");
@@ -222,7 +222,21 @@ internal static class RunCheckpoints
         if (save.SchemaVersion != gameSchema)
             throw new InvalidDataException($"Vanilla checkpoint schema mismatch: expected={gameSchema}, actual={save.SchemaVersion}.");
         if (Find(save) == null)
-            throw new InvalidDataException("Missing checkpoint field seedline.");
+        {
+            // Only disk loads can adopt an ordinary save. Never downgrade a broken checkpoint or marker.
+            if (!allowUnmarked || root.TryGetProperty("seedline", out _) || root.TryGetProperty(SeededRunOptOut.SavedName, out _))
+                throw new InvalidDataException("Missing checkpoint field seedline.");
+            Validate(save, null);
+            // These fields otherwise deserialize to plausible defaults even when progress is missing.
+            RequiredField(root, "current_act_index");
+            RequiredField(root, "modifiers");
+            var player = RequiredField(root, "players")[0];
+            RequiredField(player, "current_hp");
+            RequiredField(player, "max_hp");
+            RequiredField(player, "max_energy");
+            RequiredField(player, "net_id");
+            SeededRunOptOut.SetMarker(save, true);
+        }
         return save;
     }
 
@@ -283,11 +297,14 @@ internal static class RunCheckpoints
     private static JsonElement RequiredField(JsonElement parent, string name) => parent.TryGetProperty(name, out var value)
         ? value : throw new InvalidDataException($"Missing checkpoint field {name}.");
 
-    private static void Validate(SerializableRun save, CheckpointState state)
+    private static void Validate(SerializableRun save, CheckpointState? state)
     {
-        RitsuBridge.CheckConfiguration(state.Ritsu != null);
-        if (string.IsNullOrEmpty(state.Seed) || save.SerializableRng?.Seed != state.Seed)
-            throw new InvalidDataException($"Checkpoint seed mismatch: seedline={state.Seed}, vanilla={save.SerializableRng?.Seed ?? "missing"}.");
+        if (state != null)
+        {
+            RitsuBridge.CheckConfiguration(state.Ritsu != null);
+            if (save.SerializableRng?.Seed != state.Seed)
+                throw new InvalidDataException($"Checkpoint seed mismatch: seedline={state.Seed}, vanilla={save.SerializableRng?.Seed ?? "missing"}.");
+        }
         if (save.Players == null || save.Players.Any(player => player == null))
             throw new InvalidDataException("Checkpoint players is missing or contains null entries.");
         if (save.Modifiers == null || save.Modifiers.Any(modifier => modifier?.Id == null))
@@ -310,7 +327,7 @@ internal static class RunCheckpoints
         if (save.VisitedMapCoords == null || save.EventsSeen == null || save.MapPointHistory == null ||
             save.MapPointHistory.Any(act => act == null || act.Any(point => point == null)))
             throw new InvalidDataException("Incomplete checkpoint route.");
-        if (save.SerializableRng.Rngs == null || save.SerializableRng.Rngs.ContainsValue(null!))
+        if (string.IsNullOrEmpty(save.SerializableRng?.Seed) || save.SerializableRng.Rngs == null || save.SerializableRng.Rngs.ContainsValue(null!))
             throw new InvalidDataException("Incomplete checkpoint RNG state.");
         var player = save.Players[0];
         if (player.CharacterId == null || player.Rng?.Rngs == null || player.Rng.Rngs.ContainsValue(null!) ||
@@ -326,7 +343,7 @@ internal static class RunCheckpoints
         if (player.Deck == null || player.Relics == null || player.Relics.Any(r => r?.Id == null) ||
             player.Potions == null || player.Potions.Any(p => p?.Id == null))
             throw new InvalidDataException("Incomplete checkpoint inventory.");
-        CardOccurrences.Validate(save);
+        CardOccurrences.Validate(save, expectOccurrences: state != null);
     }
 
     private static void CheckLiveScope(RunState run)

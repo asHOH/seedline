@@ -78,7 +78,7 @@ Pair a log with a [compact history observation](history-recording.md#choosing-pe
 See [mod integration checks](development.md#mod-integration-checks) for isolated tests in both load orders.
 
 - Allow altered relic/card pool sizes.
-- Bypass multiplayer, Blitz, Daily, unsupported [custom-run modifiers](../design/DESIGN.md#custom-run-modifiers), and opted-out seeded runs (`seedline_inactive: true` on a vanilla save; an absent Seedline checkpoint alone does not opt out).
+- Bypass multiplayer, Blitz, Daily, unsupported [custom-run modifiers](../design/DESIGN.md#custom-run-modifiers) and opted-out runs. On disk load, treat valid unmarked saves in scope as opted out (`seedline_inactive: true`).
 - Preserve save-only modifier payloads until their owning mod consumes them before run setup. Require strict loading on Seedline envelopes, and reject unsupported modifiers added mid-run at capture.
 
 ### RitsuLib

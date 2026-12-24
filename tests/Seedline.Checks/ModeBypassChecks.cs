@@ -12,6 +12,7 @@ using MegaCrit.Sts2.Core.Extensions;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Cards;
@@ -155,6 +156,7 @@ public static partial class Checks
 
             foreach (var mode in new[] { GameMode.Standard, GameMode.Dread })
             {
+                await CheckUnmarkedRun(mode);
                 var run = RunState.CreateForNewRun([Player.CreateForNewRun<Ironclad>(UnlockState.all, 1)],
                     ActModel.GetDefaultList().Select(a => a.ToMutable()).ToList(), [], mode, false, 7, "ACTIVEAGAIN");
                 manager.SetUpNewSingleplayer(run, true);
@@ -166,7 +168,7 @@ public static partial class Checks
                 var saves = new RunSaveManager(1, store, new MigrationManager(store));
                 store.WriteFile(path, WithoutCheckpoint(snapshot));
                 Assert(saves.LoadRunSave().Status == ReadSaveStatus.ValidationFailed,
-                    $"{mode}: missing Seedline envelope still fails rather than bypassing");
+                    $"{mode}: removing the checkpoint leaves Seedline card metadata and cannot opt out");
                 var changedMode = JsonNode.Parse(RunCheckpoints.Encode(snapshot))!;
                 var conflicting = changedMode.DeepClone();
                 conflicting[SeededRunOptOut.SavedName] = true;
@@ -195,6 +197,68 @@ public static partial class Checks
             manager.CleanUp();
             TestMode.IsOn = previous;
         }
+    }
+
+    private static async Task CheckUnmarkedRun(GameMode mode)
+    {
+        // Start on the vanilla path, then omit the opt-out marker to simulate a save made without the mod.
+        var manager = RunManager.Instance;
+        var unlocks = new UnlockState(EpochModel.AllEpochIds.Except([EpochModel.GetId<Fool6Epoch>()]), [], 0);
+        var player = Player.CreateForNewRun<Ironclad>(unlocks, 1);
+        SeededRunOptOut.SetMarker(player, true);
+        var custom = mode == GameMode.Dread;
+        var run = RunState.CreateForNewRun([player], ActModel.GetDefaultList().Select(a => a.ToMutable()).ToList(),
+            custom ? [ModelDb.Modifier<Flight>().ToMutable()] : [], mode, custom, 7, "ACTIVEAGAIN");
+        manager.SetUpNewSingleplayer(run, true);
+        run.AppendToMapPointHistory(MapPointType.RestSite, RoomType.RestSite, null);
+        var snapshot = manager.ToSave(null);
+        manager.CleanUp();
+        SeededRunOptOut.SetMarker(snapshot, false);
+        var original = JsonSerializationUtility.ToJson(snapshot);
+        var path = RunSaveManager.GetRunSavePath(1, RunSaveManager.runSaveFileName);
+        var store = new MockGodotFileIo("unmarked");
+        var saves = new RunSaveManager(1, store, new MigrationManager(store));
+        store.WriteFile(path + ".backup", original);
+        if (!custom)
+        {
+            foreach (var field in new[] { "current_act_index", "modifiers", "current_hp", "max_hp", "max_energy", "net_id", "seed" })
+            {
+                var invalid = JsonNode.Parse(original)!;
+                if (field == "seed") invalid["rng"]![field] = "";
+                else if (!invalid.AsObject().Remove(field)) invalid["players"]![0]!.AsObject().Remove(field);
+                var broken = invalid.ToJsonString();
+                store.WriteFile(path, broken);
+                Assert(saves.LoadRunSave().Status == ReadSaveStatus.ValidationFailed &&
+                    store.ReadFile(path) == broken && store.ReadFile(path + ".backup") == original,
+                    $"invalid {field} in unmarked run does not fall back or change either file");
+                store.DeleteFile(path);
+            }
+        }
+        Assert(SeededRunOptOut.IsMarked(saves.LoadRunSave().SaveData!) && !store.FileExists(path),
+            $"{mode}: a backup-only ordinary run loads inactive without a write");
+        store.WriteFile(path, original);
+        var loaded = saves.LoadRunSave().SaveData!;
+        Assert(SeededRunOptOut.IsMarked(loaded) && RunCheckpoints.Find(loaded) == null && store.ReadFile(path) == original,
+            $"{mode}: loading an unmarked run opts out only in memory");
+        run = RunState.FromSerializable(loaded);
+        await manager.SetUpSavedSingleplayer(run, loaded);
+        Assert(RunScope.IsBypassed && RunCheckpoints.Find(run) == null && run.TotalFloor == 1 &&
+            !run.UnlockState.IsEpochRevealed<Fool6Epoch>() && run.Modifiers.Count == snapshot.Modifiers.Count,
+            $"{mode}: Continue keeps progress, unlocks and modifiers without Seedline state");
+        // Test mode skips the automatic reload-count write.
+        await saves.SaveRun(loaded, false);
+        var rewritten = JsonNode.Parse(store.ReadFile(path)!)!.AsObject();
+        Assert((bool?)rewritten[SeededRunOptOut.SavedName] == true && !rewritten.ContainsKey("seedline") &&
+            loaded.NumReloads == snapshot.NumReloads + 1, $"{mode}: the reload rewrite persists inactivity");
+        LocalContext.NetId = manager.NetService.NetId;
+        await CheckBypassedGameplay(run, $"unmarked {mode}");
+        var next = manager.ToSave(null);
+        await saves.SaveRun(next, false);
+        var resumed = saves.LoadRunSave().SaveData!;
+        Assert(SeededRunOptOut.IsMarked(resumed) && resumed.Players[0].Deck.Count > snapshot.Players[0].Deck.Count,
+            $"{mode}: the next save keeps the purchased card and stays inactive");
+        CheckOptOutHistories(next, loaded);
+        manager.CleanUp();
     }
 
     private static async Task CheckBypassedGameplay(RunState run, string label)
