@@ -1325,7 +1325,7 @@ public class DecisionComparisonTests
     [Fact]
     public void ChangedOffersKeepTheVerdictWhenBothRunsPickCorrespondingCards()
     {
-        var runs = Runs("inspection").Where(r => (string?)r["seed"] == "DOCKS7").ToArray();
+        var runs = Runs("unclaimed");
         foreach (var swap in new[] { false, true })
         {
             var rows = Differences(runs[swap ? 1 : 0], runs[swap ? 0 : 1]);
@@ -1923,7 +1923,7 @@ public class DecisionComparisonTests
     [Fact]
     public void TakingACardDisagreesWithUnopenedButOtherUnclaimedRewardsOnlyDifferInResult()
     {
-        var docks = Runs("inspection").Where(r => (string?)r["seed"] == "DOCKS7").ToArray();
+        var docks = Runs("unclaimed");
         Line Floor19() => Assert.Single(Compare(docks[0], docks[1]), r => r.Section == Section.Cards && r.LeftFloor == 19);
         var row = Floor19();
         Assert.Equal(Difference.Choice, row.Difference);
@@ -2167,20 +2167,26 @@ public class DecisionComparisonTests
         .Where(r => r.Section == Section.Rewards && r.LeftFloor == 19).ToArray();
 
     [Fact]
-    public void HopperEscapeAndUnclaimedReturnRemainDistinctOppositeRecovery()
+    public void UnclaimedHopperReturnIsAResultDifferenceNotAnEscape()
     {
-        var runs = Runs("inspection");
-        var wing = Assert.Single(runs, r => (string?)r["seed"] == "SEEDLINEIRONCLADFAST3");
-        var docks = runs.Where(r => (string?)r["seed"] == "DOCKS7").ToArray();
+        var docks = Runs("unclaimed");
+        var rows = Recoveries(docks[0], docks[1]);
+        Assert.DoesNotContain(rows, row => row.Right.Contains(RunComparisonOffer.HopperEscape));
+        var unclaimed = Assert.Single(rows, row => row.Left.Contains("PILLAGE"));
+        Assert.Equal(Difference.Result, unclaimed.Difference);
+        Assert.Contains("Unclaimed", unclaimed.Right);
+    }
+
+    [Fact]
+    public void HopperEscapeIdentifiesTheLostCardOnlyWhenUnambiguous()
+    {
         var recovered = Runs("routes")[0];
+        var wing = Assert.Single(Runs("wing"));
         var escape = Assert.Single(Recoveries(recovered, wing), row => row.Left.Contains("FLASH_OF_STEEL"));
         Assert.Equal(Difference.Result, escape.Difference);
         Assert.Contains(RunComparisonOffer.HopperEscape, escape.Right);
         Assert.Contains("Lost", escape.Right);
         Assert.Equal("CARD.FLASH_OF_STEEL", (string?)Assert.Single(escape.RightDetail.Parts!, p => p.Item != null).Item!["id"]);
-        var unclaimed = Recoveries(docks[0], docks[1]);
-        Assert.DoesNotContain(unclaimed, row => row.Right.Contains(RunComparisonOffer.HopperEscape));
-        Assert.Contains("Unclaimed", Assert.Single(unclaimed, row => row.Left.Contains("PILLAGE")).Right);
 
         var stats = wing["map_point_history"]![1]![1]!["player_stats"]![0]!;
         stats["cards_removed"]!.AsArray().Add(new JsonObject { ["id"] = "CARD.GUILTY" });
