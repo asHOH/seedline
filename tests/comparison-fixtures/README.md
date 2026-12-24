@@ -81,7 +81,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 
 `-FixtureDir` replaces [directory inputs](../../scripts/comparison-fixtures.ps1) with `.run` files directly inside one folder. Preserve required filenames, counts, seeds and floors.
 
-- **Ignored** — `ancient-cards`, `boots-branch`, `build-warning`, `observations`, `solo-only`, `solo-unmatched`, `wide-hp`.
+- **Ignored** — `ancient-cards`, `boots-branch`, `build-warning`, `decisions-unclaimed`, `observations`, `solo-only`, `solo-unmatched`, `wide-hp`.
 - `boots-compass` and `back-layout` keep the alternate file.
 - `cross-profile` replaces only the two older Profile 1 runs. The launcher adds the earlier branch run to Profile 1, a different route with the same filename and start time to Profile 2, and the later branch run plus both Candy Gem histories to Profile 3. For automated checks, use the branch pair’s seed. In descending filename order, both inputs must follow the colliding runs and precede Candy Gem. Profile 1 wins ties.
 - `discovery-sparse` keeps four anchors and searches the override recursively for extra seeds.
