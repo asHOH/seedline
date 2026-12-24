@@ -2,6 +2,7 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
@@ -45,6 +46,7 @@ public static partial class Checks
             foreach (var ascension in new[] { 0, 7 })
                 await CheckGoldGeneration(ascension);
             await CheckGoldRouteOrder();
+            await CheckMixedRewardRoutes();
             await CheckGoldReload(ModelDb.Encounter<AxebotsNormal>(), null);
             await CheckGoldReload(ModelDb.Encounter<BygoneEffigyElite>(), null);
             await CheckGoldReload(ModelDb.Encounter<DenseVegetationEventEncounter>(), ModelDb.Event<DenseVegetation>());
@@ -245,6 +247,92 @@ public static partial class Checks
             amounts[0].Where(x => x.Elite).SequenceEqual(amounts[1].Where(x => x.Elite)) &&
             amounts[0].Sum(x => x.Gold) == amounts[1].Sum(x => x.Gold),
             "reordered routes, floors, acts and Dread preserve per-category payouts and Bowler Hat totals");
+    }
+
+    private enum RouteStep { Normal, Elite, Shop, Hollow, Wongos }
+
+    private sealed class RouteRewards
+    {
+        internal readonly List<int> Normal = [];
+        internal readonly List<int> Elite = [];
+        internal readonly List<(SupplyEntry Draw, int Price)> Shop = [];
+        internal readonly List<SupplyEntry> Potions = [];
+    }
+
+    private static async Task CheckMixedRewardRoutes()
+    {
+        static SupplyEntry Draw(PotionModel potion) =>
+            RewardEntries.Find(potion) ?? throw new InvalidOperationException($"Missing draw for {potion.Id}");
+
+        static async Task<RouteRewards> Route(params RouteStep[] steps)
+        {
+            var run = StartGoldRun();
+            var player = run.Players[0];
+            player.Gold = 500;
+            var result = new RouteRewards();
+            void RecordPotions(RewardsSet set) =>
+                result.Potions.AddRange(set.Rewards.OfType<PotionReward>().Select(r => Draw(r.Potion!)));
+
+            var previous = RewardsSet.testSelector;
+            try
+            {
+                RewardsSet.testSelector = offered =>
+                {
+                    RecordPotions(offered);
+                    RunManager.Instance.RewardsSetSynchronizer.SkipLocalRewardsSet();
+                    return Task.CompletedTask;
+                };
+                foreach (var step in steps)
+                {
+                    run.ActFloor++;
+                    if (step == RouteStep.Shop)
+                    {
+                        run.AppendToMapPointHistory(MapPointType.Shop, RoomType.Shop, null);
+                        var stock = MerchantInventory.CreateForNormalMerchant(player);
+                        foreach (var entry in stock.PotionEntries)
+                            result.Shop.Add((Draw(entry.Model!), entry.Cost));
+                    }
+                    else if (step is RouteStep.Hollow or RouteStep.Wongos)
+                    {
+                        EventModel source = step == RouteStep.Hollow
+                            ? ModelDb.Event<WhisperingHollow>().ToMutable() : ModelDb.Event<WelcomeToWongos>().ToMutable();
+                        run.AppendToMapPointHistory(MapPointType.Unknown, RoomType.Event, source.Id);
+                        await source.BeginEvent(player, null, false);
+                        var before = result.Potions.Count;
+                        var option = step == RouteStep.Hollow ? ".GOLD" : ".LEAVE";
+                        await source.CurrentOptions.Single(o => o.TextKey.EndsWith(option, StringComparison.Ordinal)).Chosen();
+                        if (step == RouteStep.Hollow)
+                            Assert(result.Potions.Count == before + 2, "Whispering Hollow offers two potion draws");
+                    }
+                    else
+                    {
+                        var isElite = step == RouteStep.Elite;
+                        EncounterModel encounter = isElite ? ModelDb.Encounter<BygoneEffigyElite>() : ModelDb.Encounter<AxebotsNormal>();
+                        run.AppendToMapPointHistory(isElite ? MapPointType.Elite : MapPointType.Monster, encounter.RoomType, encounter.Id);
+                        var set = await RewardsCmd.GenerateForRoomEnd(player, new CombatRoom(encounter.ToMutable(), run));
+                        (isElite ? result.Elite : result.Normal).Add(set.Rewards.OfType<GoldReward>().Single().Amount);
+                        RecordPotions(set);
+                    }
+                }
+                return result;
+            }
+            finally
+            {
+                RewardsSet.testSelector = previous;
+                RunManager.Instance.CleanUp();
+            }
+        }
+
+        var a = await Route(RouteStep.Hollow, RouteStep.Normal, RouteStep.Shop, RouteStep.Elite, RouteStep.Normal, RouteStep.Shop);
+        var b = await Route(RouteStep.Shop, RouteStep.Wongos, RouteStep.Normal, RouteStep.Normal, RouteStep.Shop,
+            RouteStep.Normal, RouteStep.Shop, RouteStep.Elite, RouteStep.Hollow);
+        Assert(a.Normal.SequenceEqual(b.Normal.Take(2)) && a.Elite.SequenceEqual(b.Elite),
+            "extra fights and interleaved shops and events preserve corresponding normal and elite gold");
+        Assert(a.Shop.Count == 6 && a.Shop.Select(p => p.Draw.Address).Distinct().Count() == 6 && a.Shop.SequenceEqual(b.Shop.Take(6)),
+            "the first two shops preserve potion identities, draw addresses and prices across routes");
+        var shared = Math.Min(a.Potions.Count, b.Potions.Count);
+        Assert(shared > 2 && a.Potions.Take(shared).SequenceEqual(b.Potions.Take(shared)),
+            "combat and Whispering Hollow share a potion sequence independent of shop visits and reward source order");
     }
 
     private sealed class ManualClock : TimeProvider
