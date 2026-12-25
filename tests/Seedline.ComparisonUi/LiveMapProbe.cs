@@ -334,6 +334,8 @@ public static partial class Probe
         await Delay(.55);
         Check(ReplayChooser().GetNode<Button>("Profile1").Disabled && ReplayChooser().HasNode("Disposable"),
             "the active Continue cannot be selected as the replay destination");
+        Check(ReplayChooser().GetNode<PanelContainer>("ReplaySource0").AccessibilityName.Contains(NoticeText.Comparison("Current")) &&
+            !ReplayChooser().HasNode("ReplayEntry"), "the current run has a static source and no unrecorded victory option");
         await Screenshot("live-replay-confirm");
         ReplayChooser().NoButton.ForceClick();
         await Delay(.55);

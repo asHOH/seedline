@@ -132,7 +132,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     internal static void ChooseReplayProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch) =>
-        ShowProfiles(profiles, once, (choice, _) => launch(choice!));
+        ShowProfiles(profiles, once, (choice, _, _) => launch(choice!));
 
     private const int SourceGap = 8;
 
@@ -157,13 +157,37 @@ internal sealed partial class RunComparisonScreen
         return true;
     }
 
-    private static void ShowProfiles(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice?, ReplayVisit?> launch,
+    private static string SourceName(ReplaySource source, string caption) => source switch
+    {
+        { Ascension: { } level } => $"{caption} · {Comparison("Ascension")} {level}",
+        { Duration: { } time } => $"{caption} · {Comparison("Duration")} {time}",
+        _ => caption
+    };
+
+    private static PanelContainer SingleSource(ReplayVisit visit)
+    {
+        var (label, detail) = SourceControls(visit.Side, visit.Accent);
+        label.Text = label.Text.Replace("\n", " · ");
+        var row = Row(SourceGap);
+        row.Alignment = BoxContainer.AlignmentMode.Center;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(label);
+        if (detail != null) row.AddChild(detail);
+        var source = new PanelContainer { Name = "ReplaySource0", AccessibilityName = SourceName(visit.Side, label.Text) };
+        source.AddThemeStyleboxOverride("panel", Panel(Ink, PickerEdge));
+        source.AddChild(row);
+        IgnoreMouse(source);
+        return source;
+    }
+
+    private static void ShowProfiles(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice?, ReplayVisit?, ReplayPoint> launch,
         ReplayVisit[]? visits = null, bool live = false, Action? cancel = null)
     {
         var popup = NGenericPopup.Create()!;
         NModalContainer.Instance!.Add(popup);
         var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
         var visit = visits?.FirstOrDefault(v => v.Problem == null) ?? visits?.FirstOrDefault();
+        var start = visit?.Default ?? ReplayPoint.Entry;
         var available = profiles.Slots.Any(s => s.CanStart);
         var sharedVisit = visits?.Length == 2;
         string Description(ReplayVisit entry)
@@ -193,24 +217,31 @@ internal sealed partial class RunComparisonScreen
         var rows = new List<(ReplayProfiles.Slot? Slot, Godot.Button Row)>();
         var navigation = new List<Control>();
         var sources = new List<Godot.Button>();
-        static Color SourceAccent(int index) => index == 0 ? Gold : Blue;
+        var checkpoints = new List<Godot.Button>();
+        var rowWidth = panel.Size.X - 136;
+        const int buttonWidth = 260;
+        void Separate()
+        {
+            panel.AddChild(new ColorRect
+            {
+                Name = "ReplayDivider" + checkpoints.Count, MouseFilter = Control.MouseFilterEnum.Ignore,
+                Color = new Color(Muted, .55f), Position = new(68, top + 11), Size = new(rowWidth, 1)
+            });
+            top += 23;
+        }
         if (sharedVisit)
         {
-            const int buttonWidth = 260, inset = 52, width = buttonWidth - inset - 10;
-            var labels = visits!.Select((v, i) => SourceControls(v.Side!, SourceAccent(i))).ToArray();
+            const int inset = 52, width = buttonWidth - inset - 10;
+            var labels = visits!.Select(v => SourceControls(v.Side, v.Accent)).ToArray();
             var compact = TryCompactReplaySources(labels, width);
             var height = compact ? 52 : 68;
             foreach (var option in visits!)
             {
                 var (label, detail) = labels[sources.Count];
-                var side = Button("", $"ReplaySource{sources.Count}", SourceAccent(sources.Count));
-                side.AccessibilityName = option.Side switch
-                {
-                    { Ascension: { } level } => $"{label.Text} · {Comparison("Ascension")} {level}",
-                    { Duration: { } time } => $"{label.Text} · {Comparison("Duration")} {time}",
-                    _ when visits[0].Side == visits[1].Side => $"{Comparison(sources.Count == 0 ? "Left run" : "Right run")} · {label.Text}",
-                    _ => label.Text
-                };
+                var side = Button("", $"ReplaySource{sources.Count}", option.Accent);
+                side.AccessibilityName = visits[0].Side == visits[1].Side
+                    ? $"{Comparison(sources.Count == 0 ? "Left run" : "Right run")} · {label.Text}"
+                    : SourceName(option.Side, label.Text);
                 side.Position = new(68 + sources.Count * (buttonWidth + 8), top);
                 side.Size = new(buttonWidth, height);
                 panel.AddChild(side);
@@ -234,14 +265,46 @@ internal sealed partial class RunComparisonScreen
                 side.Pressed += () =>
                 {
                     visit = option;
+                    if (!option.CanChoose) start = option.Default;
                     panel.SetText(option.Title, Description(option));
                     Refresh();
                 };
             }
-            top += height + 12;
+            top += height;
+        }
+        else if (visit != null)
+        {
+            var source = SingleSource(visit);
+            source.Position = new(68, top);
+            source.Size = new(rowWidth, 52);
+            panel.AddChild(source);
+            top += source.Size.Y;
+        }
+        if (visit != null) Separate();
+        if (visits?.Any(v => v.Victory && v.Problem == null) == true)
+        {
+            foreach (var point in Enum.GetValues<ReplayPoint>())
+            {
+                var name = point == ReplayPoint.Entry ? Comparison("Room entry") : Comparison("After victory");
+                var button = Button("", $"Replay{point}");
+                button.AccessibilityName = name;
+                button.Position = new(68 + checkpoints.Count * (buttonWidth + 8), top);
+                button.Size = new(buttonWidth, 52);
+                panel.AddChild(button);
+                Radio.Add(button);
+                var label = Text(name, 22, Neutral);
+                label.Position = new(52, 0);
+                label.Size = new(buttonWidth - 62, 52);
+                label.VerticalAlignment = VerticalAlignment.Center;
+                button.AddChild(label);
+                button.Pressed += () => { start = point; Refresh(); };
+                checkpoints.Add(button);
+                navigation.Add(button);
+            }
+            top += 52;
+            Separate();
         }
         const int rowStep = 68;
-        var rowWidth = panel.Size.X - 136;
         // Keep Disposable visible even when the profile list scrolls.
         if (visit != null)
         {
@@ -293,7 +356,7 @@ internal sealed partial class RunComparisonScreen
             {
                 if (visit.Problem != null) return;
                 var destination = selected == null ? null : new ReplayProfiles.Choice(profiles.Origin, selected);
-                Callable.From(() => launch(destination, visit)).CallDeferred();
+                Callable.From(() => launch(destination, visit, start)).CallDeferred();
                 return;
             }
             if (selected == null) return;
@@ -304,7 +367,7 @@ internal sealed partial class RunComparisonScreen
                 _ => ReplayProfiles.PreferenceChange.Keep
             };
             var choice = new ReplayProfiles.Choice(profiles.Origin, selected, change);
-            Callable.From(() => launch(choice, null)).CallDeferred();
+            Callable.From(() => launch(choice, null, start)).CallDeferred();
         });
         panel.YesButton.SetText(visit == null ? Comparison("Play again") : Comparison("Replay"));
         void Refresh()
@@ -313,16 +376,29 @@ internal sealed partial class RunComparisonScreen
             panel.YesButton.SetEnabled(enabled);
             panel.YesButton.Modulate = enabled ? Colors.White : new Color(.5f, .5f, .5f);
             for (int i = 0; i < sources.Count; i++)
-                Radio.Set(sources[i], visits![i] == visit, SourceAccent(i));
+                Radio.Set(sources[i], visits![i] == visit, visits[i].Accent);
+            for (int i = 0; i < checkpoints.Count; i++)
+            {
+                var button = checkpoints[i];
+                Radio.Set(button, visit!.Problem == null && i == (int)start, Neutral);
+                button.Disabled = !visit.CanChoose;
+                button.FocusMode = button.Disabled ? Control.FocusModeEnum.None : Control.FocusModeEnum.All;
+                if (button.Disabled)
+                {
+                    button.AddThemeStyleboxOverride("disabled", button.GetThemeStylebox("normal"));
+                    button.Modulate = new Color(1, 1, 1, .5f);
+                }
+            }
             foreach (var (slot, row) in rows)
                 if (!row.Disabled) Radio.Set(row, slot == selected, Neutral);
             // Re-enabling the button also re-registers its global Select shortcut.
             panel.YesButton.DisconnectHotkeys();
-            PopupNavigation.Link(panel, [.. navigation]);
-            if (sharedVisit)
+            PopupNavigation.Link(panel, [.. navigation.Where(c => c.FocusMode != Control.FocusModeEnum.None)]);
+            foreach (var pair in new[] { sources, checkpoints })
             {
-                sources[0].FocusNeighborRight = sources[1].GetPath();
-                sources[1].FocusNeighborLeft = sources[0].GetPath();
+                if (pair.Count == 0 || pair[0].Disabled) continue;
+                pair[0].FocusNeighborRight = pair[1].GetPath();
+                pair[1].FocusNeighborLeft = pair[0].GetPath();
             }
         }
 

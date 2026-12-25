@@ -130,7 +130,9 @@ internal static class ComparisonLifecycle
                 RunCheckpoints.Location(save) is not { } location) return save;
             var live = RunCheckpoints.Require(run).Comparison;
             if (room == null) snapshot.Comparison.CaptureCheckpoint(location.Floor);
-            else if (location.Kind == "victory") snapshot.Comparison.CaptureCheckpoint(location.Floor, ReplayPoint.Victory);
+            // The last boss still needs its normal Continue and timing, but there is no play left to replay.
+            else if (location.Kind == "victory" && save.WinTime == 0)
+                snapshot.Comparison.CaptureCheckpoint(location.Floor, ReplayPoint.Victory);
             var player = save.Players[0];
             var milliseconds = snapshot.Comparison.CheckpointMilliseconds;
             var slots = new string?[player.MaxPotionSlotCount];

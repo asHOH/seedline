@@ -521,6 +521,8 @@ public static partial class Checks
         var won = SaveManager.Instance.LoadRunSave().SaveData!;
         Assert(won.WinTime >= 1920 && RunCheckpoints.Require(won).Comparison.CheckpointMilliseconds == 1920876,
             "the final victory checkpoint stops at the precise win time");
+        Assert(ComparisonState.FloorEntries(RunCheckpoints.Require(won).Comparison.Records, ReplayPoint.Victory).Length == 0,
+            "the final victory keeps Continue without adding a replay start");
         manager.CleanUp();
         run = RunState.FromSerializable(won);
         await manager.SetUpSavedSingleplayer(run, won);

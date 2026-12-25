@@ -1,8 +1,10 @@
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
+using MegaCrit.Sts2.Core.Entities.Ascension;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
@@ -23,19 +25,35 @@ internal sealed partial class RunComparisonScreen
 
     internal sealed record ReplaySource(string Caption, int? Ascension = null, string? Duration = null);
 
-    private sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, ReplaySource? Side, string? Problem,
-        Func<ReplayProfiles.Choice?, Task> Start)
+    private sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, ReplaySource Side, Color Accent,
+        bool Entry, bool Victory, string? Problem, Func<ReplayProfiles.Choice?, ReplayPoint, Task> Start)
     {
         internal string Title => Comparison("Replay from floor {0}", Floor);
+        internal bool CanChoose => Problem == null && Entry && Victory;
+        internal ReplayPoint Default => !Entry && Victory ? ReplayPoint.Victory : ReplayPoint.Entry;
     }
 
-    private static ReplayVisit HistoryVisit(SavedRun run, int floor, ReplaySource? side = null)
+    private static ReplayVisit HistoryVisit(SavedRun run, int floor, ReplaySource? side = null, Color? accent = null)
     {
         var point = run.History.MapPointHistory.SelectMany(a => a).ElementAt(floor - 1);
-        var problem = FloorReference.Find(run.Records, floor) == null
+        var entry = FloorReference.Find(run.Records, floor) != null;
+        var victory = FloorReference.Find(run.Records, floor, ReplayPoint.Victory) != null &&
+            !IsFinalBoss(run.History, floor);
+        var problem = !entry && !victory
             ? Comparison("No checkpoint was recorded for this visit.")
             : !HistoryReplay.CanReplay(run.History) ? Comparison("This run is incompatible with the current game.") : null;
-        return new(floor, point, side, problem, choice => HistoryReplay.StartFloor(run, floor, choice));
+        side ??= new(FormatDate(run.History), run.History.Ascension);
+        return new(floor, point, side, accent ?? Neutral, entry, victory, problem,
+            (choice, start) => HistoryReplay.StartFloor(run, floor, choice, start));
+    }
+
+    // Older archives can include a victory after the run ended. History lacks the save's WinTime.
+    internal static bool IsFinalBoss(RunHistory history, int floor)
+    {
+        if (history.MapPointHistory.Count != history.Acts.Count || floor != Floors(history)) return false;
+        var act = history.MapPointHistory[^1];
+        return act[^1].MapPointType == MapPointType.Boss &&
+            (history.Ascension < (int)AscensionLevel.DoubleBoss || act is [.., { MapPointType: MapPointType.Boss }, _]);
     }
 
     internal static ReplaySource[] ReplaySourceLabels(SavedRun left, SavedRun right)
@@ -124,12 +142,12 @@ internal sealed partial class RunComparisonScreen
             return;
         }
         var profiles = new ReplayProfiles();
-        ShowProfiles(profiles, false, (choice, visit) => TaskHelper.RunSafely(Start(visit!, choice)),
+        ShowProfiles(profiles, false, (choice, visit, start) => TaskHelper.RunSafely(Start(visit!, choice, start)),
             visits, live, cancel);
-        async Task Start(ReplayVisit visit, ReplayProfiles.Choice? choice)
+        async Task Start(ReplayVisit visit, ReplayProfiles.Choice? choice, ReplayPoint start)
         {
             if (!GodotObject.IsInstanceValid(owner) || !owner.IsInsideTree()) return;
-            try { await visit.Start(choice); }
+            try { await visit.Start(choice, start); }
             catch (Exception error)
             {
                 MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: floor replay failed: {error}");

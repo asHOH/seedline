@@ -25,7 +25,7 @@ Store vanilla, Seedline, and required RitsuLib state in one checkpoint at the [m
 
 ### Local floor archive
 
-Give each travel entry and combat victory a fresh [checkpoint ID](history-recording.md#provenance-and-checkpoints). After the local save commits and before `Saved`, publish the updated list to the matching live attempt and queue the original bytes. Reloads and Ancient saves carry both lists without archiving again. Continue does not depend on these files.
+Give each travel entry and nonterminal combat victory a fresh [checkpoint ID](history-recording.md#provenance-and-checkpoints). The game sets `WinTime` before saving the final boss victory. Keep that save for Continue and comparison only. After the local save commits and before `Saved`, publish the updated list to the matching live attempt and queue the original bytes. Reloads and Ancient saves carry both lists without archiving again. Continue does not depend on these files.
 
 One background writer stores compressed entries in account-local `ModStorage`, outside Steam Cloud and diagnostic exports. On successful history save, [pack](../src/Seedline/FloorArchive.cs) the referenced entries that are readable and delete only those loose copies after publication. Later branches keep the first pack and any additional loose entries. Match by run and checkpoint ID, checking the pack first. Interruption can leave gaps or duplicates.
 

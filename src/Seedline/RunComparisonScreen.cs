@@ -847,8 +847,9 @@ internal sealed partial class RunComparisonScreen
                     roomClick.Stop();
                     autoPair = false;
                     ClearRoomDetails();
-                    var labels = visits.Length == 2 ? ReplaySourceLabels(a, b!) : null;
-                    ChooseFloor(hover, visits.Select(v => HistoryVisit(v.Run, Floor(v.Run, v.Point), labels?[v.Side])).ToArray());
+                    var labels = b != null ? ReplaySourceLabels(a, b) : null;
+                    ChooseFloor(hover, visits.Select(v => HistoryVisit(v.Run, Floor(v.Run, v.Point), labels?[v.Side],
+                        v.Side == 0 ? Gold : Blue)).ToArray());
                     return;
                 }
                 if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true })

@@ -139,7 +139,7 @@ internal static class FloorReplay
             !RunComparisonData.CompatibleVersions([(string)capture["seedline_version"]!, ModEntry.Version]))
             throw new InvalidDataException("The archived floor entry is incompatible with this build.");
 
-        if (state.RunId != runId || save.StartTime != startTime ||
+        if (save.WinTime > 0 || state.RunId != runId || save.StartTime != startTime ||
             ComparisonState.FloorEntries(records, checkpoint).LastOrDefault() != (floor, entryId) ||
             RunCheckpoints.Location(save) != (floor, checkpoint == ReplayPoint.Entry ? "entry" : "victory"))
             throw new InvalidDataException("The archive does not contain the selected checkpoint.");

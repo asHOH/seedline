@@ -134,7 +134,11 @@ Hover separately drawn cards for their own positions, including Lasting Candy’
 
 ## Replay from a floor
 
-Start a separate Custom Run at the entrance to a room you visited. The destination is already chosen. To leave floor 19 by another path, replay floor 19. For a shared room, choose the left or right run by its date and a distinguishing detail such as Ascension or outcome.
+Start a separate Custom Run from a room you visited. To leave floor 19 by another path, replay floor 19. For a shared room, choose the run by its date and a distinguishing detail such as Ascension or outcome. Otherwise the source is shown automatically.
+
+**Room entry** starts when you enter the room. **After victory** resumes before any rewards, without repeating the fight or counting the victory again. The boss that ends the run only offers room entry.
+
+The two choices appear when at least one run recorded a playable victory checkpoint for that room. If the selected run has only one checkpoint, it’s selected automatically and both choices are disabled.
 
 While playing, choose **Replay from room…** above the map legend. Pick a recorded visit from any act you’ve reached. This works with random seeds too, even with Compare off. Right-click still draws on the live map.
 

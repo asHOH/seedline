@@ -75,8 +75,10 @@ internal sealed partial class RunComparisonScreen
         panel.AddChild(list);
         var rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         list.AddChild(rows);
-        var recorded = ComparisonState.FloorEntries(RunCheckpoints.Require(run).Comparison.Records)
-            .Select(e => e.Floor).ToHashSet();
+        var records = RunCheckpoints.Require(run).Comparison.Records;
+        var entries = ComparisonState.FloorEntries(records).Select(e => e.Floor).ToHashSet();
+        var victories = ComparisonState.FloorEntries(records, ReplayPoint.Victory).Select(e => e.Floor).ToHashSet();
+        if (RunManager.Instance.WinTime > 0) victories.Remove(run.TotalFloor);
         var choices = new List<Control>();
         int floor = 0;
         for (int act = 0; act < run.MapPointHistory.Count; act++)
@@ -86,7 +88,7 @@ internal sealed partial class RunComparisonScreen
             {
                 var number = ++floor;
                 var label = $"{number}   {VisitName(point)}";
-                var available = recorded.Contains(number);
+                var available = entries.Contains(number) || victories.Contains(number);
                 var row = Button(available ? label : Comparison("{0} (not recorded)", label), $"Floor{number}");
                 row.AddThemeStyleboxOverride("normal", Panel(Ink, PickerEdge));
                 row.Alignment = HorizontalAlignment.Left;
@@ -108,7 +110,9 @@ internal sealed partial class RunComparisonScreen
                         ReplayNotice(title, Comparison("The current room has no matching Continue."));
                         return;
                     }
-                    var visit = new ReplayVisit(number, point, null, null, choice => HistoryReplay.StartFloor(run, number, choice));
+                    var visit = new ReplayVisit(number, point, new(Comparison("Current"), run.AscensionLevel), Neutral,
+                        entries.Contains(number), victories.Contains(number), null,
+                        (choice, start) => HistoryReplay.StartFloor(run, number, choice, start));
                     ChooseFloor(map, [visit], true, () => TaskHelper.RunSafely(ShowRooms(map, run)));
                 };
             }

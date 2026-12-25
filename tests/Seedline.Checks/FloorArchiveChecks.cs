@@ -87,6 +87,9 @@ public static partial class Checks
             catch (InvalidDataException) { Assert(true, $"victory replay rejects {reason}"); return; }
             throw new Exception($"Victory replay accepted {reason}.");
         }
+        finished.WinTime = 105;
+        RejectVictory("a save after the run ended");
+        finished.WinTime = 0;
         var combat = finished.PreFinishedRoom!;
         combat.ParentEventId = finished.Acts[0].SerializableRooms.EventIds.First();
         RejectVictory("an unrelated event");

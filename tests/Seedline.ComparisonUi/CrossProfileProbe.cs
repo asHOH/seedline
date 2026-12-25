@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
@@ -92,6 +93,10 @@ public static partial class Probe
             var panel = ReplayChooser();
             Check(panel.YesButton.IsEnabled && panel.HasNode("Disposable") && !panel.HasNode("RememberProfile"),
                 "native room opens a one-time floor choice with a disposable destination");
+            var single = panel.GetNode<PanelContainer>("ReplaySource0");
+            Check(single.MouseFilter == Control.MouseFilterEnum.Ignore && single.FocusMode == Control.FocusModeEnum.None &&
+                !single.HasNode("Mark") && panel.HasNode("ReplayDivider0") && !panel.HasNode("ReplayEntry") &&
+                !panel.HasNode("ReplayVictory"), "a single entry-only source has no toggle, hover or checkpoint choices");
             Move(panel.GetNode<Button>("Profile1").GetGlobalRect().GetCenter());
             await Screenshot("floor-replay-profile");
             panel.NoButton.ForceClick();
@@ -193,6 +198,97 @@ public static partial class Probe
         choice.NoButton.ForceClick();
         await Delay(.4);
         Check(!screen.HasNode("PinnedRooms") && NModalContainer.Instance!.OpenModal == null, "cancel leaves the route unchanged");
+
+        // Only the first run recorded victory at the shared boss. These in-memory references are for presentation only.
+        var navigate = (Delegate)HarmonyLib.AccessTools.Field(screen.GetType(), "Navigate").GetValue(screen)!;
+        var runs = (List<SavedRun>)HarmonyLib.AccessTools.Property(typeof(RunComparisonScreen), "runs").GetValue(navigate.Target)!;
+        var first = runs[left.Selected].Records!;
+        var other = runs[right.Selected].Records!;
+        first["floor_entries"]!.AsArray().Add(new JsonArray(17, Guid.NewGuid().ToString()));
+        first["floor_victories"] = new JsonArray(new JsonArray(17, Guid.NewGuid().ToString()));
+        other["history_revision"] = Guid.NewGuid().ToString();
+        other["floor_entries"] = new JsonArray(new JsonArray(17, Guid.NewGuid().ToString()));
+        var sharedBoss = ((Control)screen.FindChild("SharedMap_0_16", true, false)!).GetGlobalRect().GetCenter();
+        Click(sharedBoss, MouseButton.Right);
+        await Delay(.55);
+        var boss = ReplayChooser();
+        var entry = boss.GetNode<Button>("ReplayEntry");
+        var victory = boss.GetNode<Button>("ReplayVictory");
+        var target = boss.GetNode<Button>("Profile1");
+        Check(Selected(entry) && !victory.Disabled && boss.HasNode("ReplayDivider0") && boss.HasNode("ReplayDivider2"),
+            "entry starts selected between the source and destination groups");
+        Click(victory.GetGlobalRect().GetCenter());
+        Click(target.GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Delay(.25);
+        Check(Selected(victory) && !Selected(entry) && Selected(target), "victory and profile can be chosen independently");
+        await Screenshot("floor-replay-victory");
+        var secondSource = boss.GetNode<Button>("ReplaySource1");
+        Click(secondSource.GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Delay(.25);
+        Check(Selected(entry) && !Selected(victory) && entry.Disabled && victory.Disabled && boss.YesButton.IsEnabled &&
+            Selected(target) && secondSource.FocusNeighborBottom == boss.GetNode<Button>("Disposable").GetPath(),
+            "the entry-only run disables both options and skips them in navigation without losing the destination");
+        await Screenshot("floor-replay-disabled");
+        Click(boss.GetNode<Button>("ReplaySource0").GetGlobalRect().GetCenter());
+        await Delay(.25);
+        Check(!entry.Disabled && !victory.Disabled && entry.Modulate == Colors.White && Selected(entry),
+            "switching back restores both controls");
+        boss.NoButton.ForceClick();
+        await Delay(.4);
+        other.Remove("floor_entries");
+        Click(sharedBoss, MouseButton.Right);
+        await Delay(.55);
+        var missing = ReplayChooser();
+        Click(missing.GetNode<Button>("ReplaySource1").GetGlobalRect().GetCenter());
+        await Delay(.25);
+        Check(!missing.YesButton.IsEnabled && new[] { "ReplayEntry", "ReplayVictory" }
+            .Select(name => missing.GetNode<Button>(name)).All(b => b.Disabled && !Selected(b)),
+            "a source without either checkpoint shows no selected starting point");
+        await Screenshot("floor-replay-missing");
+        missing.NoButton.ForceClick();
+        await Delay(.4);
+        other["floor_victories"] = new JsonArray(new JsonArray(2, Guid.NewGuid().ToString()));
+        Click(((Control)screen.FindChild("MapHover1_0_1", true, false)!).GetGlobalRect().GetCenter(), MouseButton.Right);
+        await Delay(.55);
+        var branch = ReplayChooser();
+        var only = branch.GetNode<PanelContainer>("ReplaySource0");
+        Move(only.GetGlobalRect().GetCenter());
+        Check(Descendants(only).OfType<Label>().First().GetThemeColor("font_color") == RunComparisonScreen.Blue &&
+            !branch.HasNode("ReplaySource1"), "a right-only visit retains its blue source");
+        var onlyVictory = branch.GetNode<Button>("ReplayVictory");
+        var noEntry = branch.GetNode<Button>("ReplayEntry");
+        Check(branch.YesButton.IsEnabled && onlyVictory.Disabled && noEntry.Disabled && Selected(onlyVictory) && !Selected(noEntry),
+            "a victory-only fork can replay from victory without offering entry");
+        await Screenshot("floor-replay-single");
+        branch.NoButton.ForceClick();
+        await Delay(.4);
+        // A run can be abandoned immediately after the first boss, even with another boss left to fight.
+        RunHistory AfterFirstBoss(int ascension) => new()
+        {
+            Ascension = ascension, WasAbandoned = true, Acts = runs[left.Selected].History.Acts,
+            MapPointHistory = [[], [], [new() { MapPointType = MegaCrit.Sts2.Core.Map.MapPointType.Boss }]]
+        };
+        Check(RunComparisonScreen.IsFinalBoss(AfterFirstBoss(9), 1) && !RunComparisonScreen.IsFinalBoss(AfterFirstBoss(10), 1),
+            "only a single-boss run ends with the first boss of the final act");
+        // Older archives could include the last boss's victory. Only the first of these two wins leaves play.
+        foreach (var floor in new[] { 48, 49 })
+        {
+            first["floor_entries"]!.AsArray().Add(new JsonArray(floor, Guid.NewGuid().ToString()));
+            first["floor_victories"]!.AsArray().Add(new JsonArray(floor, Guid.NewGuid().ToString()));
+            var node = (Control)screen.FindChild($"SharedMap_2_{floor - 34}", true, false)!;
+            Click(node.GetGlobalRect().GetCenter(), MouseButton.Right);
+            await Delay(.55);
+            var lastAct = ReplayChooser();
+            var bossEntry = lastAct.GetNodeOrNull<Button>("ReplayEntry");
+            var bossVictory = lastAct.GetNodeOrNull<Button>("ReplayVictory");
+            Check(lastAct.YesButton.IsEnabled && (floor == 48
+                ? bossEntry is { Disabled: false } && bossVictory is { Disabled: false }
+                : bossEntry == null && bossVictory == null), $"floor {floor} keeps entry and offers only playable victories");
+            lastAct.NoButton.ForceClick();
+            await Delay(.4);
+        }
         async Task<Button[]> Open(RunPicker picker)
         {
             picker.EmitSignal(Button.SignalName.Pressed);
@@ -328,32 +424,50 @@ public static partial class Probe
         var manager = RunManager.Instance;
         var run = manager.DebugOnlyGetState()!;
         await manager.EnterMapCoord(run.Map.StartingMapPoint.Children.First().coord);
-        RunHistoryUtilities.CreateRunHistoryEntry(manager.ToSave(null), false, true, 0, default);
+        var combat = (CombatRoom)run.CurrentRoom!;
+        combat.MarkPreFinished();
+        await saves.SaveRun(combat, saveProgress: false);
+        RunHistoryUtilities.CreateRunHistoryEntry(saves.LoadRunSave().SaveData!, false, true, 0, default);
         await FloorArchive.Pending;
         saves.DeleteCurrentRun();
         await game.ReturnToMainMenu();
+        await CheckDisposableStart(false);
+        await CheckDisposableStart(true);
+    }
+
+    private static async Task CheckDisposableStart(bool victory)
+    {
+        var game = NGame.Instance!;
         var history = game.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);
         var second = Descendants(history.GetNode<NMapPointHistory>("%MapPointHistory"))
             .OfType<NMapPointHistoryEntry>().Single(r => r.FloorNum == 2);
         Click(second.GetGlobalRect().GetCenter(), MouseButton.Right);
         await Delay(.55);
-        ReplayChooser().YesButton.ForceClick();
+        var popup = ReplayChooser();
+        if (victory)
+        {
+            Click(popup.GetNode<Button>("ReplayVictory").GetGlobalRect().GetCenter());
+            await Delay(.25);
+            await Screenshot("floor-replay-after-combat");
+        }
+        popup.YesButton.ForceClick();
         for (int i = 0; i < 150 && (!DisposableReplay.Active || HistoryReplay.Launching); i++) await Delay(.1);
-        Check(DisposableReplay.Active && !saves.HasRunSave && manager.DebugOnlyGetState()?.TotalFloor == 2,
-            "a real history entry launches a disposable floor without a save");
+        Check(DisposableReplay.Active && !SaveManager.Instance.HasRunSave &&
+            RunManager.Instance.DebugOnlyGetState() is { TotalFloor: 2, CurrentRoom: CombatRoom room } && room.IsPreFinished == victory,
+            $"a disposable replay restores the chosen combat state without a save (victory={victory})");
         await Delay(2);
         var top = NRun.Instance!.GlobalUi.TopBar;
         Check(top.RightContainer.HasNode("DisposableReplay"), "the live run identifies a disposable session");
-        await Screenshot("disposable-play");
+        await Screenshot(victory ? "disposable-rewards" : "disposable-play");
         top.Pause.ForceClick();
         await Delay(.75);
         var pause = Descendants(Tree.Root).OfType<NPauseMenu>().Single();
         Check(!pause.GetNode<Control>("%ButtonContainer/GiveUp").Visible,
             "disposable pause offers one exit without an abandon action");
-        await Screenshot("disposable-pause");
+        if (!victory) await Screenshot("disposable-pause");
         pause.GetNode<NPauseMenuButton>("%ButtonContainer/SaveAndQuit").ForceClick();
         for (int i = 0; i < 150 && (game.MainMenu == null || game.Transition.InTransition); i++) await Delay(.1);
-        Check(!DisposableReplay.Active && !saves.HasRunSave && game.MainMenu != null, "Exit replay returns to the menu");
+        Check(!DisposableReplay.Active && !SaveManager.Instance.HasRunSave && game.MainMenu != null, "Exit replay returns to the menu");
     }
 }
