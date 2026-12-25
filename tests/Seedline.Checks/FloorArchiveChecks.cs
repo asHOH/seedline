@@ -79,13 +79,18 @@ public static partial class Checks
             RunCheckpoints.Require(resolved).RunId == reference.Run && FloorReplay.Resolve(source, 1).Save.FloorReached == 0,
             "both visits resolve to the original run before their respective rooms");
         var primary = File.ReadAllBytes(SwitchCheckpoint);
+        static void ExpectRejection(string reason, Action action)
+        {
+            try { action(); }
+            catch (InvalidDataException) { Assert(true, $"floor replay rejects {reason}"); return; }
+            throw new Exception($"Floor replay accepted {reason}.");
+        }
         void Reject(string reason, Action<JsonNode> edit)
         {
             var root = JsonNode.Parse(combat.Entry)!;
             edit(root);
-            try { FloorReplay.Decode(source, floor, reference, JsonSerializer.SerializeToUtf8Bytes(root)); }
-            catch (InvalidDataException) { Assert(true, $"floor replay rejects {reason}"); return; }
-            throw new Exception($"Floor replay accepted {reason}.");
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(root);
+            ExpectRejection(reason, () => FloorReplay.Decode(source, floor, reference, bytes));
         }
         Reject("another branch", root => root["seedline"]!["comparison"]!["floor_entries"]![1]![1] = Guid.NewGuid());
         Reject("a later entry", root => root["seedline"]!["comparison"]!["floor_entries"]!.AsArray().Add(new JsonArray(3, Guid.NewGuid().ToString())));
@@ -107,17 +112,34 @@ public static partial class Checks
             streams.Remove(streams.First().Key);
         }
         RunHistoryUtilities.CreateRunHistoryEntry(RunManager.Instance.ToSave(null), false, true, 0, default);
-        var replacement = RunHistoryLabels.ComparisonRecords(saves.LoadRunHistory(source.HistoryId.File.Name).SaveData!)!;
+        var name = source.HistoryId.File.Name;
+        var ending = saves.LoadRunHistory(name).SaveData!;
+        var replacement = RunHistoryLabels.ComparisonRecords(ending)!;
         Assert(ComparisonState.FloorEntries(replacement).SequenceEqual(ComparisonState.FloorEntries(source.Records!)) &&
             (string?)replacement["history_revision"] is { } next && next != reference.Revision.ToString(),
             "replacing the same run history changes its revision without recapturing the entry");
-        try { FloorReplay.Resolve(source, floor); throw new Exception("Accepted a replaced history."); }
-        catch (InvalidDataException)
+        ExpectRejection("a replaced history", () => FloorReplay.Resolve(source, floor));
+
+        // Rename the replacement, leaving the selected revision in the original .backup.
+        var path = Path.Combine(Path.GetDirectoryName(SwitchCheckpoint)!, "history", name);
+        var alias = Path.ChangeExtension(path, "renamed.run");
+        File.Move(path, alias);
+        try
         {
-            Assert(saves.CurrentProfileId == profile && primary.SequenceEqual(File.ReadAllBytes(SwitchCheckpoint)) &&
-                combat.Entry.SequenceEqual(FloorArchive.Open(reference.Run).Read(reference.Entry)!),
-                "failed resolution leaves the profile, Continue and archive intact");
+            var backup = saves.LoadRunHistory(name).SaveData!;
+            Assert(FloorReference.Find(RunHistoryLabels.ComparisonRecords(backup), floor) == reference,
+                "the vanilla history loader still finds the selected ending in the backup");
+            ExpectRejection("a backup-only history", () => FloorReplay.Resolve(source, floor));
+            var unlisted = new RunComparisonScreen.SavedRun(backup, HistoryFile.Personal(name + ".backup"));
+            ExpectRejection("an unlisted alias for the backup", () => FloorReplay.Resolve(unlisted, floor));
+            var renamed = new RunComparisonScreen.SavedRun(ending, HistoryFile.Personal(Path.GetFileName(alias)));
+            Assert(FloorReplay.Resolve(renamed, floor).Revision.ToString() == (string?)replacement["history_revision"],
+                "a listed personal alias resolves its own revision");
         }
+        finally { File.Move(alias, path); }
+        Assert(saves.CurrentProfileId == profile && primary.SequenceEqual(File.ReadAllBytes(SwitchCheckpoint)) &&
+            combat.Entry.SequenceEqual(FloorArchive.Open(reference.Run).Read(reference.Entry)!),
+            "failed resolution leaves the profile, Continue and archive intact");
         await ContinueArchivedCombat(combat);
     }
 

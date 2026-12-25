@@ -40,7 +40,12 @@ internal static class FloorReplay
 
         // The active history reader can write a repair copy. Even a failed launch must be read-only.
         var histories = new RunHistorySaveManager(saves.CurrentProfileId, store, store.Migrations);
-        if (!histories.LoadAllRunHistoryNames().Contains(file.Name, StringComparer.Ordinal) ||
+        // LoadHistory can fall back to a backup even after the primary disappears.
+        // Only aliases need an exact match against the profile's own listing.
+        var present = selected.HistoryId.Alias == null
+            ? store.FileExists(Path.Combine(RunHistorySaveManager.GetHistoryPath(saves.CurrentProfileId), file.Name))
+            : histories.LoadAllRunHistoryNames().Contains(file.Name, StringComparer.Ordinal);
+        if (!present ||
             histories.LoadHistory(file.Name) is not { Success: true, SaveData: { } history } ||
             history.StartTime != selected.HistoryId.StartTime || !RunComparisonScreen.CanCompare(history) ||
             !HistoryReplay.CanReplay(history) || FloorReference.Find(RunHistoryLabels.ComparisonRecords(history), floor) != reference)
@@ -61,7 +66,6 @@ internal static class FloorReplay
         var history = source.History;
         if (root.GetProperty("seedline").GetProperty("game_build").GetString() != ModEntry.GameBuild ||
             records["environments"]!.AsArray().LastOrDefault() is not { } capture ||
-            (string?)capture["game_build"] != ModEntry.GameBuild ||
             !RunComparisonData.CompatibleVersions([(string)capture["seedline_version"]!, ModEntry.Version]))
             throw new InvalidDataException("The archived floor entry is incompatible with this build.");
 
