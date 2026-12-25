@@ -214,6 +214,8 @@ internal sealed partial class RunComparisonScreen
         var top = body.OffsetBottom + 12;
         var selected = profiles.Default ?? (visit == null ? profiles.Origin : null);
         if (selected?.CanStart == false) selected = null;
+        var disposable = visit != null && Compatibility.RewindBridge.AllowsDisposableReplay;
+        bool CanLaunch() => visit?.Problem == null && (selected != null || disposable);
         var rows = new List<(ReplayProfiles.Slot? Slot, Godot.Button Row)>();
         var navigation = new List<Control>();
         var sources = new List<Godot.Button>();
@@ -352,9 +354,9 @@ internal sealed partial class RunComparisonScreen
         panel.NoButton.SetText(Comparison("Cancel"));
         panel.InitYesButton(NProceedButton.ProceedLoc, _ =>
         {
+            if (!CanLaunch()) return;
             if (visit != null)
             {
-                if (visit.Problem != null) return;
                 var destination = selected == null ? null : new ReplayProfiles.Choice(profiles.Origin, selected);
                 Callable.From(() => launch(destination, visit, start)).CallDeferred();
                 return;
@@ -372,7 +374,7 @@ internal sealed partial class RunComparisonScreen
         panel.YesButton.SetText(visit == null ? Comparison("Play again") : Comparison("Replay"));
         void Refresh()
         {
-            var enabled = visit != null ? visit.Problem == null : selected != null;
+            var enabled = CanLaunch();
             panel.YesButton.SetEnabled(enabled);
             panel.YesButton.Modulate = enabled ? Colors.White : new Color(.5f, .5f, .5f);
             for (int i = 0; i < sources.Count; i++)
@@ -408,7 +410,7 @@ internal sealed partial class RunComparisonScreen
                 slot == profiles.Origin ? Comparison("{0} (current)", ProfileName(slot.Number)) : ProfileName(slot.Number);
             var row = Button("", slot == null ? "Disposable" : $"Profile{slot.Number}");
             row.AccessibilityName = name;
-            row.Disabled = slot?.CanStart == false;
+            row.Disabled = !(slot?.CanStart ?? disposable);
             row.AddThemeStyleboxOverride("disabled", Panel(new("212c37"), new("424d58")));
             if (row.Disabled) row.FocusMode = Control.FocusModeEnum.None;
             row.Position = position;
@@ -429,9 +431,10 @@ internal sealed partial class RunComparisonScreen
             title.VerticalAlignment = VerticalAlignment.Center;
             row.AddChild(title);
             row.Pressed += () => { selected = slot; Refresh(); };
-            if (slot == null) return;
+            if (slot == null && disposable) return;
 
-            var status = slot.Unavailable ? Comparison("Unavailable") : slot.Busy ? Comparison("Unfinished run") :
+            var status = slot == null ? Comparison("Rewind conflict") :
+                slot.Unavailable ? Comparison("Unavailable") : slot.Busy ? Comparison("Unfinished run") :
                 slot.Id == null ? Comparison("Empty slot") : TimeFormatting.Format(slot.Playtime);
             row.AccessibilityName = $"{name} · {status}";
             var detail = Text(status, 21, row.Disabled ? Muted : Neutral);
@@ -446,8 +449,8 @@ internal sealed partial class RunComparisonScreen
         if (remember != null) navigation.Add(remember);
         Refresh();
         // Mouse users don't grab focus on open. Reveal the destination after the scroll range is laid out.
-        Control? Selection() => rows.FirstOrDefault(r => r.Slot == selected).Row;
+        Control? Selection() => rows.FirstOrDefault(r => !r.Row.Disabled && r.Slot == selected).Row;
         if (selected != null) scroll?.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, Selection()!);
-        PopupNavigation.Bind(popup, panel, () => Selection() ?? navigation.FirstOrDefault() ?? panel.NoButton);
+        PopupNavigation.Bind(popup, panel, () => Selection() ?? navigation.FirstOrDefault(c => c.FocusMode != Control.FocusModeEnum.None) ?? panel.NoButton);
     }
 }

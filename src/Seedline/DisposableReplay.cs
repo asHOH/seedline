@@ -19,6 +19,7 @@ internal static class DisposableReplay
         var copy = ProgressState.FromSerializable(JsonSerializationUtility.FromJson<SerializableProgress>(json).SaveData!, new());
         original = saves.Progress;
         saves.Progress = copy;
+        Compatibility.RewindBridge.Suspend(true);
     }
 
     internal static void End()
@@ -26,6 +27,7 @@ internal static class DisposableReplay
         if (original == null) return;
         SaveManager.Instance.Progress = original;
         original = null;
+        Compatibility.RewindBridge.Suspend(false);
     }
 
     [HarmonyPatch(typeof(RunManager), "InitializeShared")]

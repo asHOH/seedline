@@ -99,6 +99,8 @@ internal static class HistoryReplay
         var game = NGame.Instance!;
         if (Launching || (live == null ? manager.IsInProgress : manager.DebugOnlyGetState() != live))
             throw new InvalidOperationException("A run is already active or starting.");
+        if (choice == null && !Compatibility.RewindBridge.AllowsDisposableReplay)
+            throw new InvalidOperationException("Cannot protect the original run from Rewind during disposable replay.");
         Launching = true;
         RunState? run = null;
         ProgressState? originProgress = null;
@@ -120,8 +122,11 @@ internal static class HistoryReplay
                 // The menu would start its own reveal while the checkpoint is loading.
                 fadingLive = true;
                 await FadeOutForRun(game, live.Players[0].Character);
-                if (manager.DebugOnlyGetState() != live || !FloorReplay.CanLeave(live))
+                if (manager.DebugOnlyGetState() != live || !FloorReplay.CanLeave(live) ||
+                    choice == null && !Compatibility.RewindBridge.AllowsDisposableReplay)
                     throw new InvalidOperationException("The current checkpoint has changed.");
+                // A live handoff bypasses the pause menu. Mark the original run, never the disposable one.
+                if (choice == null) Compatibility.RewindBridge.LeaveLiveRun();
                 manager.CleanUp();
                 game.RootSceneContainer.SetCurrentScene(new Godot.Control());
             }
