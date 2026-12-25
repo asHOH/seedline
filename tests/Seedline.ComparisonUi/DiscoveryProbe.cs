@@ -45,15 +45,21 @@ public static partial class Probe
             worst = Math.Max(worst, now - previous);
             previous = now;
             if (now > 60000) throw new TimeoutException("Replacing the complete oversized grid");
-        } while (work.Building || !work.IsStopped());
+        } while (ComparisonPending(screen));
         Check(screen.FindChild("InventoryFloor", true, false) is Button { Text: "1" },
             $"replacing a complete oversized grid: input {input:F2} ms, complete draw {previous:F2} ms, worst frame {worst:F2} ms");
         await Finish(history);
     }
 
+    // A single click waits for a possible double-click before it schedules inventory work.
+    private static bool ComparisonPending(Control screen)
+    {
+        var work = screen.GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
+        return work.Building || !work.IsStopped() || !screen.GetNode<Godot.Timer>("RoomClick").IsStopped();
+    }
+
     private static async Task WaitForComparison(Control screen, Action? afterFrame = null)
     {
-        var work = screen.GetNode<Godot.Timer>("ComparisonWork");
         var elapsed = Stopwatch.StartNew();
         SignalAwaiter NextFrame() => ManualInspection ? Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame)
             : Tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -62,8 +68,7 @@ public static partial class Probe
             await NextFrame();
             afterFrame?.Invoke();
             if (elapsed.Elapsed.TotalSeconds > 60) throw new TimeoutException("Comparison did not settle");
-        } while (!work.IsStopped() || !screen.GetNode<Godot.Timer>("RoomClick").IsStopped() ||
-            ((Label)screen.FindChild("HistorySearch", true, false)!).Visible);
+        } while (ComparisonPending(screen) || ((Label)screen.FindChild("HistorySearch", true, false)!).Visible);
         await NextFrame();
         afterFrame?.Invoke();
     }

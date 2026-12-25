@@ -87,7 +87,7 @@ public static partial class Probe
                 action();
                 var inputTicks = Stopwatch.GetTimestamp() - start;
                 TraceBoundary("input end");
-                var work = Screen().GetNode<RunComparisonScreen.ViewWork>("ComparisonWork");
+                var screen = Screen();
                 int frames = 0;
                 do
                 {
@@ -98,7 +98,7 @@ public static partial class Probe
                     worst = Math.Max(worst, now - last);
                     last = now;
                     if (Stopwatch.GetElapsedTime(start, now).TotalSeconds > 60) throw new TimeoutException(name);
-                } while (work.Building || !work.IsStopped());
+                } while (ComparisonPending(screen));
                 measuredAction = null;
                 static double Ms(long ticks) => ticks * 1000d / Stopwatch.Frequency;
                 Check(Named("CardSlots0").GetChildCount() > 0 && Named("CardSlots1").GetChildCount() > 0,
