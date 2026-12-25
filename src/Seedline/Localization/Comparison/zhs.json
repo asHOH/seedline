@@ -1,6 +1,7 @@
 {
   "Replay from floor {0}": "从第 {0} 层复盘",
-  "Disposable": "临时复盘",
+  "Tmp": "临",
+  "Temporary replay (not saved)": "临时复盘，不会保存。",
   "Exit replay": "退出复盘",
   "Replay": "复盘",
   "Room entry": "进入房间时",

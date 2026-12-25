@@ -425,6 +425,7 @@ public static partial class Probe
         NMapScreen.Instance!.Close(false);
         var manager = RunManager.Instance;
         var run = manager.DebugOnlyGetState()!;
+        Check(!NRun.Instance!.GlobalUi.TopBar.Portrait.HasNode("DisposableReplay"), "a saved run has no temporary marker");
         await manager.EnterMapCoord(run.Map.StartingMapPoint.Children.First().coord);
         var combat = (CombatRoom)run.CurrentRoom!;
         combat.MarkPreFinished();
@@ -474,8 +475,20 @@ public static partial class Probe
             $"a disposable replay restores the chosen combat state without a save (victory={victory})");
         await Delay(2);
         var top = NRun.Instance!.GlobalUi.TopBar;
-        Check(top.RightContainer.HasNode("DisposableReplay"), "the live run identifies a disposable session");
+        var marker = top.Portrait.GetNode<Label>("DisposableReplay");
+        Check(marker.IsVisibleInTree() && marker.Text == NoticeText.Comparison("Tmp") &&
+            marker.MouseFilter == Control.MouseFilterEnum.Ignore && !top.RightContainer.HasNode("DisposableReplay"),
+            "the portrait identifies a temporary replay without taking top-bar space or blocking hover");
         await Screenshot(victory ? "disposable-rewards" : "disposable-play");
+        if (!victory)
+        {
+            Move(marker.GetGlobalRect().GetCenter());
+            await Screenshot("disposable-portrait", .7);
+            var description = Tips().Single().GetNode("textHoverTipContainer").GetChild(0).GetNode<RichTextLabel>("%Description");
+            var lines = description.GetParsedText().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Check(lines.Length > 1 && lines[0] == NoticeText.Comparison("Temporary replay (not saved)"),
+                "the replay notice appears above the portrait's native description");
+        }
         top.Pause.ForceClick();
         await Delay(.75);
         var pause = Descendants(Tree.Root).OfType<NPauseMenu>().Single();
