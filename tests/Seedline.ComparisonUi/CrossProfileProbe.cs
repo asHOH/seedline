@@ -66,9 +66,35 @@ public static partial class Probe
         Check(choice.YesButton.IsEnabled && choice.HasNode("ReplaySource0") && choice.HasNode("ReplaySource1"),
             "a shared room offers both sources in the same confirmation");
         await Screenshot("floor-replay-shared");
-        choice.GetNode<Button>("ReplaySource1").EmitSignal(Button.SignalName.Pressed);
+        var disposable = choice.GetNode<Button>("Disposable");
+        var profile = choice.GetNode<Button>("Profile1");
+        var leftSource = choice.GetNode<Button>("ReplaySource0");
+        var rightSource = choice.GetNode<Button>("ReplaySource1");
+        static TextureRect Mark(Button row) => row.GetNode<TextureRect>("Mark");
+        static Color Caption(Button row) => row.GetChildren().OfType<Label>().Single().GetThemeColor("font_color");
+        static Color Border(Button row) => ((StyleBoxFlat)row.GetThemeStylebox("normal")).BorderColor;
+        var destination = Border(disposable);
+        Check(Mark(disposable).Texture != Mark(profile).Texture && Mark(disposable).Position == Mark(profile).Position &&
+            Mark(disposable).SelfModulate == destination && destination.S < .05f &&
+            Mark(leftSource).SelfModulate == RunComparisonScreen.Gold && Border(leftSource) == Caption(leftSource),
+            "Disposable shares the profile layout and has a neutral selection independent of A");
+        Click(profile.GetGlobalRect().GetCenter());
+        Click(rightSource.GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Delay(.25);
+        Check(Border(profile) == destination && Mark(profile).SelfModulate == destination &&
+            Mark(disposable).Texture != Mark(profile).Texture && Border(disposable) != destination,
+            "switching sources preserves the numbered destination");
+        Check(Caption(leftSource) == RunComparisonScreen.Gold && Caption(rightSource) == RunComparisonScreen.Blue &&
+            Border(rightSource) == Caption(rightSource) && Mark(rightSource).SelfModulate == Caption(rightSource) &&
+            Border(leftSource) != Caption(leftSource), "A stays gold and B blue when B is selected");
         Check(!choice.YesButton.IsEnabled, "the other source cannot borrow a checkpoint from the first");
         await Screenshot("floor-replay-unavailable");
+        Click(disposable.GetGlobalRect().GetCenter());
+        Click(leftSource.GetGlobalRect().GetCenter());
+        await Delay(.25);
+        Check(Border(disposable) == destination && Border(profile) != destination && choice.YesButton.IsEnabled,
+            "reselecting Disposable deselects the profile and preserves replay eligibility");
         choice.NoButton.ForceClick();
         await Delay(.4);
         Check(!screen.HasNode("PinnedRooms") && NModalContainer.Instance!.OpenModal == null, "cancel leaves the route unchanged");

@@ -101,8 +101,30 @@ internal sealed partial class RunComparisonScreen
 
     private static class Radio
     {
-        internal static readonly Texture2D Selected = SvgIcon("<circle cx='16' cy='16' r='11'/><circle cx='16' cy='16' r='5' fill='#dfbb72'/>");
+        internal static readonly Texture2D Selected = SvgIcon("<circle cx='16' cy='16' r='11'/><circle cx='16' cy='16' r='5' fill='white'/>", Colors.White);
         internal static readonly Texture2D Unselected = SvgIcon("<circle cx='16' cy='16' r='11'/>", Muted);
+        internal static readonly Texture2D Hourglass = SvgIcon("<path d='M6 4H26M6 28H26M9 4V8C9 13 23 19 23 24V28M23 4V8C23 13 9 19 9 24V28M12 24H20'/>", Neutral, 44);
+
+        internal static void Set(Godot.Button button, bool chosen, Color accent)
+        {
+            var mark = button.GetNode<TextureRect>("Mark");
+            mark.Texture = chosen ? Selected : Unselected;
+            mark.SelfModulate = chosen ? accent : Colors.White;
+            button.AddThemeStyleboxOverride("normal", chosen ? Panel(new("344857"), accent, 2) : Panel(Ink, PickerEdge));
+            button.Modulate = chosen ? Colors.White : new Color(1, 1, 1, .78f);
+        }
+
+        internal static void Add(Godot.Button button)
+        {
+            var focus = Panel(Colors.Transparent, Colors.White, 2);
+            focus.SetExpandMarginAll(-5);
+            button.AddThemeStyleboxOverride("focus", focus);
+            var mark = Icon(Unselected, "");
+            mark.Name = "Mark";
+            mark.Position = new(14, (button.Size.Y - 28) / 2);
+            mark.Visible = !button.Disabled;
+            button.AddChild(mark);
+        }
     }
 
     internal static void ChooseReplayProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch) =>
@@ -136,19 +158,29 @@ internal sealed partial class RunComparisonScreen
         var top = body.OffsetBottom + 12;
         var selected = profiles.Default ?? (visit == null ? profiles.Origin : null);
         if (selected?.CanStart == false) selected = null;
-        var rows = new Dictionary<ReplayProfiles.Slot, Godot.Button>();
-        Godot.Button? disposable = null;
+        var rows = new List<(ReplayProfiles.Slot? Slot, Godot.Button Row)>();
         var navigation = new List<Control>();
         var sources = new List<Godot.Button>();
         if (sharedVisit)
         {
             foreach (var option in visits!)
             {
-                var side = Button(option.Side!, $"ReplaySource{sources.Count}", sources.Count == 0 ? Gold : Blue);
+                var accent = sources.Count == 0 ? Gold : Blue;
+                var side = Button("", $"ReplaySource{sources.Count}", accent);
                 side.AccessibilityName = option.Side!;
                 side.Position = new(68 + sources.Count * 268, top);
                 side.Size = new(260, 52);
                 panel.AddChild(side);
+                Radio.Add(side);
+                var label = Text(option.Side!, 22, accent);
+                label.Position = new(52, 0);
+                var width = side.Size.X - 62;
+                var size = 22;
+                while (size > 16 && label.GetThemeFont("font").GetStringSize(label.Text, fontSize: size).X > width) size--;
+                label.AddThemeFontSizeOverride("font_size", size);
+                label.Size = new(width, side.Size.Y);
+                label.VerticalAlignment = VerticalAlignment.Center;
+                side.AddChild(label);
                 sources.Add(side);
                 navigation.Add(side);
                 side.Pressed += () =>
@@ -160,21 +192,17 @@ internal sealed partial class RunComparisonScreen
             }
             top += 64;
         }
+        const int rowStep = 68;
+        var rowWidth = panel.Size.X - 136;
+        // Keep Disposable visible even when the profile list scrolls.
         if (visit != null)
         {
-            disposable = Button(Comparison("Disposable"), "Disposable", Neutral);
-            disposable.AccessibilityName = disposable.Text;
-            disposable.Position = new(68, top);
-            disposable.Size = new(528, 60);
-            panel.AddChild(disposable);
-            navigation.Add(disposable);
-            top += 68;
+            AddDestination(null, panel, new(68, top));
+            top += rowStep;
         }
-        const int rowStep = 68;
         int maxRows = visit == null ? 6 : 4;
         var bottom = top + Math.Min(profiles.Slots.Length, maxRows) * rowStep;
         var rowOrigin = new Vector2(68, top);
-        var rowWidth = panel.Size.X - 136;
         Control rowParent = panel;
         ScrollContainer? scroll = null;
         if (profiles.Slots.Length > maxRows)
@@ -231,19 +259,15 @@ internal sealed partial class RunComparisonScreen
             Callable.From(() => launch(choice, null)).CallDeferred();
         });
         panel.YesButton.SetText(visit == null ? Comparison("Play again") : Comparison("Replay"));
-        if (disposable != null) disposable.Pressed += () => { selected = null; Refresh(); };
         void Refresh()
         {
             var enabled = visit != null ? visit.Problem == null : selected != null;
             panel.YesButton.SetEnabled(enabled);
             panel.YesButton.Modulate = enabled ? Colors.White : new Color(.5f, .5f, .5f);
-            void Mark(Godot.Button button, bool chosen)
-            {
-                button.AddThemeStyleboxOverride("normal", chosen ? Panel(new("344857"), Gold, 2) : Panel(Ink, PickerEdge));
-                button.Text = (chosen ? "✓  " : "") + button.AccessibilityName;
-            }
-            if (disposable != null) Mark(disposable, selected == null);
-            for (int i = 0; i < sources.Count; i++) Mark(sources[i], visits![i] == visit);
+            for (int i = 0; i < sources.Count; i++)
+                Radio.Set(sources[i], visits![i] == visit, i == 0 ? Gold : Blue);
+            foreach (var (slot, row) in rows)
+                if (!row.Disabled) Radio.Set(row, slot == selected, Neutral);
             // Re-enabling the button also re-registers its global Select shortcut.
             panel.YesButton.DisconnectHotkeys();
             PopupNavigation.Link(panel, [.. navigation]);
@@ -252,42 +276,35 @@ internal sealed partial class RunComparisonScreen
                 sources[0].FocusNeighborRight = sources[1].GetPath();
                 sources[1].FocusNeighborLeft = sources[0].GetPath();
             }
-            foreach (var (slot, row) in rows)
-            {
-                row.AddThemeStyleboxOverride("normal", slot == selected ? Panel(new("344857"), Gold, 2) : Panel(Ink, PickerEdge));
-                row.GetNode<TextureRect>("Mark").Texture = slot == selected ? Radio.Selected : Radio.Unselected;
-            }
         }
 
-        foreach (var slot in profiles.Slots)
+        void AddDestination(ReplayProfiles.Slot? slot, Control parent, Vector2 position)
         {
-            var name = slot == profiles.Origin ? Comparison("{0} (current)", ProfileName(slot.Number)) : ProfileName(slot.Number);
-            var status = slot.Unavailable ? Comparison("Unavailable") : slot.Busy ? Comparison("Unfinished run") :
+            var name = slot == null ? Comparison("Disposable") :
+                slot == profiles.Origin ? Comparison("{0} (current)", ProfileName(slot.Number)) : ProfileName(slot.Number);
+            var status = slot == null ? Comparison("Not saved") :
+                slot.Unavailable ? Comparison("Unavailable") : slot.Busy ? Comparison("Unfinished run") :
                 slot.Id == null ? Comparison("Empty slot") : TimeFormatting.Format(slot.Playtime);
-            var row = Button("", $"Profile{slot.Number}", Blue);
+            var row = Button("", slot == null ? "Disposable" : $"Profile{slot.Number}");
             row.AccessibilityName = $"{name} · {status}";
-            row.Disabled = !slot.CanStart;
+            row.Disabled = slot?.CanStart == false;
             row.AddThemeStyleboxOverride("disabled", Panel(new("212c37"), new("424d58")));
             if (row.Disabled) row.FocusMode = Control.FocusModeEnum.None;
-            row.Position = rowOrigin + new Vector2(0, rows.Count * rowStep);
+            row.Position = position;
             row.Size = new(rowWidth, 60);
-            rowParent.AddChild(row);
-            rows.Add(slot, row);
+            parent.AddChild(row);
+            rows.Add((slot, row));
             if (!row.Disabled) navigation.Add(row);
-            var mark = Icon(Radio.Unselected, "");
-            mark.Name = "Mark";
-            mark.Position = new(14, 16);
-            mark.Visible = slot.CanStart;
-            row.AddChild(mark);
-            var icon = ProfileBadge(slot.Number, 44);
+            Radio.Add(row);
+            var icon = slot == null ? Icon(Radio.Hourglass, "", 44) : ProfileBadge(slot.Number, 44);
             icon.Position = new(56, 8);
             row.AddChild(icon);
-            var title = Text(name, 23, slot.CanStart ? Colors.White : Muted);
+            var title = Text(name, 23, row.Disabled ? Muted : Colors.White);
             title.Position = new(112, 0);
             title.Size = new(225, 60);
             title.VerticalAlignment = VerticalAlignment.Center;
             row.AddChild(title);
-            var detail = Text(status, 21, slot.CanStart ? Blue : Gold);
+            var detail = Text(status, 21, row.Disabled ? Muted : Neutral);
             detail.Position = new(0, 0);
             detail.Size = new(row.Size.X - 20, 60);
             detail.HorizontalAlignment = HorizontalAlignment.Right;
@@ -295,10 +312,13 @@ internal sealed partial class RunComparisonScreen
             row.AddChild(detail);
             row.Pressed += () => { selected = slot; Refresh(); };
         }
+        for (int i = 0; i < profiles.Slots.Length; i++)
+            AddDestination(profiles.Slots[i], rowParent, rowOrigin + new Vector2(0, i * rowStep));
         if (remember != null) navigation.Add(remember);
         Refresh();
         // Mouse users don't grab focus on open. Reveal the destination after the scroll range is laid out.
-        if (selected != null) scroll?.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, rows[selected]);
-        PopupNavigation.Bind(popup, panel, () => selected != null ? rows[selected] : disposable ?? navigation.FirstOrDefault() ?? panel.NoButton);
+        Control? Selection() => rows.FirstOrDefault(r => r.Slot == selected).Row;
+        if (selected != null) scroll?.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, Selection()!);
+        PopupNavigation.Bind(popup, panel, () => Selection() ?? navigation.FirstOrDefault() ?? panel.NoButton);
     }
 }

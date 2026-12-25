@@ -353,6 +353,7 @@ public static partial class Probe
         await Pad(JoyButton.A);
         await Delay(.55);
         Check(ReplayChooser().GetNode<Button>("Disposable").HasFocus(), "confirmation focuses the selected destination");
+        await Screenshot("live-replay-focus");
         ReplayChooser().YesButton.ForceClick();
         for (int i = 0; i < 200 && (!DisposableReplay.Active || HistoryReplay.Launching); i++) await Delay(.1);
         var replay = manager.DebugOnlyGetState()!;
