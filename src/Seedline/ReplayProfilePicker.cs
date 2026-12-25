@@ -3,6 +3,7 @@ using MegaCrit.Sts2.addons.mega_text;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.Fonts;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
@@ -306,6 +307,9 @@ internal sealed partial class RunComparisonScreen
             icon.Position = new(56, 8);
             row.AddChild(icon);
             var title = Text(name, 23, row.Disabled ? Muted : Colors.White);
+            // The game's Simplified Chinese bold font renders a stray dot inside 保.
+            if (slot == null && LocManager.Instance.Language == "zhs")
+                title.ApplyLocaleFontSubstitution(FontType.Regular, "font");
             title.Position = new(112, 0);
             title.Size = new(225, 60);
             title.VerticalAlignment = VerticalAlignment.Center;
