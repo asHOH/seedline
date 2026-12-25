@@ -37,7 +37,9 @@ The [launcher](../src/Seedline/HistoryReplay.cs) starts a separate seeded Custom
 
 [Progress credit](../src/Seedline/FloorReplayCredit.cs) uses only new visits and increases in time, Wongo points and Test Subject kills. Keep the original act positions for score but omit unplayed acts from discovery. The saved route and gameplay remain intact. The vanilla summary can still describe the whole route while the credited score covers only the replay.
 
-For completed runs, [resolve](../src/Seedline/FloorReplay.cs) the exact personal history revision and checkpoint before setup. Require matching kind, settings, destination, game build, compatible Seedline version, available models and complete random streams. Victory restores the finished combat through Continue and excludes that visit from progress and score. Never replace an occupied Continue or substitute a different checkpoint.
+For completed runs, [resolve](../src/Seedline/FloorReplay.cs) the exact personal history revision and checkpoint before setup. Require matching kind, settings, destination, game build, compatible Seedline version, available models and complete random streams. Never replace an occupied Continue or substitute a different checkpoint.
+
+After combat, restore the finished fight and exclude that visit from progress and score. When starting a replay, skip the parent event's room-entry effects because the checkpoint already includes them. Continue retains the game's behavior, even when resuming a saved replay.
 
 Use a fresh run ID and start time. Before room generation, the normal saved-run setup rewrite commits Continue and queues the fork's starting checkpoint for archiving. If setup or room loading fails, refresh the menu without deleting a committed save, even if `Saved` threw. See [source metadata](history-recording.md#provenance-and-checkpoints).
 

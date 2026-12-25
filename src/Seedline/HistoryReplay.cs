@@ -2,12 +2,14 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Audio;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
@@ -17,9 +19,23 @@ namespace Seedline;
 internal static class HistoryReplay
 {
     private static readonly ConditionalWeakTable<Player, object> seeded = new();
+    private static RunState? restoringEvent;
     internal static bool Launching { get; private set; }
     internal static void MarkSeeded(Player player) => seeded.GetOrCreateValue(player);
     internal static bool HasExplicitSeed(Player player) => seeded.TryGetValue(player, out _);
+
+    // The archived fight already includes the parent event's entry effects.
+    // Only the initial replay load skips them. Continue keeps the game's behavior.
+    [HarmonyPatch(typeof(Hook), nameof(Hook.AfterRoomEntered))]
+    private static class ReplayEventEntry
+    {
+        private static bool Prefix(IRunState runState, AbstractRoom room, ref Task __result)
+        {
+            if (runState != restoringEvent || room is not EventRoom) return true;
+            __result = Task.CompletedTask;
+            return false;
+        }
+    }
 
     // By run setup, a generated seed and a player-entered seed are both plain strings.
     [HarmonyPatch(typeof(StartRunLobby), nameof(StartRunLobby.GeneratePlayers))]
@@ -133,7 +149,9 @@ internal static class HistoryReplay
                 throw new InvalidOperationException("The floor replay did not save its starting checkpoint.");
             if (live == null) await FadeOutForRun(game, run.Players[0].Character);
             game.ReactionContainer.InitializeNetworking(new NetSingleplayerGameService());
-            await game.LoadRun(run, save.PreFinishedRoom);
+            if (save.PreFinishedRoom?.ParentEventId != null) restoringEvent = run;
+            try { await game.LoadRun(run, save.PreFinishedRoom); }
+            finally { restoringEvent = null; }
             await game.Transition.FadeIn();
             choice?.ApplyPreferenceAfterStart();
             return run;

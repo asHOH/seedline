@@ -3,7 +3,12 @@ using System.Text.Json.Nodes;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.GameActions;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Encounters;
+using MegaCrit.Sts2.Core.Models.Events;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens;
@@ -484,5 +489,43 @@ public static partial class Checks
         Assert(saves.Progress.FloorsClimbed == beforeVictory && FloorReference.Find(victoryHistory.Records, 2) == null &&
             FloorReplay.Resolve(victoryHistory, 2, ReplayPoint.Victory).Save.PreFinishedRoom != null &&
             OnlyPack(RunCheckpoints.Require(victorySave).RunId), "a victory-only fork keeps its own replayable victory and no inherited entry");
+
+        // Archive the state after a hit in an event fight, before card rewards are generated.
+        var eventRun = await HistoryReplay.StartFloor(source, 1, new(origin, origin));
+        var point = eventRun.Map.GetPointsInRow(1).First();
+        point.PointType = MapPointType.Unknown;
+        eventRun.AddVisitedMapCoord(point.coord);
+        var fight = new CombatRoom(ModelDb.Encounter<DenseVegetationEventEncounter>().ToMutable(), eventRun)
+        {
+            ParentEventId = ModelDb.Event<DenseVegetation>().Id,
+            ShouldResumeParentEventAfterCombat = false
+        };
+        fight.MarkPreFinished();
+        eventRun.AppendToMapPointHistory(point.PointType, RoomType.Event, fight.ParentEventId);
+        eventRun.CurrentMapPointHistoryEntry!.Rooms.Add(new() { RoomType = fight.RoomType, ModelId = fight.ModelId });
+        var owner = eventRun.Players[0];
+        owner.AddRelicInternal(ModelDb.Relic<Planisphere>().ToMutable());
+        owner.AddRelicInternal(ModelDb.Relic<MawBank>().ToMutable());
+        var lamp = (LavaLamp)ModelDb.Relic<LavaLamp>().ToMutable();
+        lamp.TookDamageThisCombat = true;
+        owner.AddRelicInternal(lamp);
+        owner.Creature.SetCurrentHpInternal(30);
+        var gold = owner.Gold;
+        await saves.SaveRun(fight, saveProgress: false);
+        var eventStart = saves.LoadRunSave().SaveData!.StartTime;
+        await game.ReturnToMainMenu();
+        game.MainMenu!.AbandonRun();
+        var eventHistory = new RunComparisonScreen.SavedRun(saves.LoadRunHistory($"{eventStart}.run").SaveData!);
+        var replay = await HistoryReplay.StartFloor(eventHistory, 2, new(origin, origin), ReplayPoint.Victory);
+        await WaitForFloor(() => NOverlayStack.Instance?.Peek() is NRewardsScreen, "event combat rewards");
+        var restored = replay.Players[0];
+        Assert(replay.BaseRoom is EventRoom && replay.CurrentRoom is CombatRoom { IsPreFinished: true } &&
+            restored.Creature.CurrentHp == 30 && restored.Gold == gold && restored.GetRelic<LavaLamp>()!.TookDamageThisCombat,
+            "after-combat replay restores the event without healing, paying gold or resetting Lava Lamp");
+        await game.ReturnToMainMenu();
+        await Continue();
+        var continued = manager.DebugOnlyGetState()!.Players[0];
+        Assert(continued.Creature.CurrentHp == 35 && continued.Gold == gold + 12 && !continued.GetRelic<LavaLamp>()!.TookDamageThisCombat,
+            "Continue of the same replay retains vanilla event entry effects");
     }
 }
