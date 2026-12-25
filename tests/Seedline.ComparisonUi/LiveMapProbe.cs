@@ -354,8 +354,7 @@ public static partial class Probe
         await Delay(.55);
         Check(ReplayChooser().GetNode<Button>("Disposable").HasFocus(), "confirmation focuses the selected destination");
         await Screenshot("live-replay-focus");
-        ReplayChooser().YesButton.ForceClick();
-        for (int i = 0; i < 200 && (!DisposableReplay.Active || HistoryReplay.Launching); i++) await Delay(.1);
+        await ConfirmFloorReplay(run.Players[0].Character, "live-replay-transition");
         var replay = manager.DebugOnlyGetState()!;
         Check(DisposableReplay.Active && replay.TotalFloor == 1 && replay.CurrentActIndex == 0 &&
             SaveManager.Instance.HasRunSave && LiveMapComparison.ActivePartner == null,

@@ -205,8 +205,7 @@ public static partial class Probe
         Move(new(20, 20));
         await Screenshot($"inspection-source-{side}");
         Check(chooser.YesButton.IsEnabled, $"source {side} enables replay");
-        chooser.YesButton.ForceClick();
-        for (int i = 0; i < 150 && (!DisposableReplay.Active || HistoryReplay.Launching); i++) await Delay(.1);
+        await ConfirmFloorReplay(SaveUtil.CharacterOrDeprecated(source.History.Players[0].Character), $"inspection-transition-{side}");
         Check(DisposableReplay.Active && RunManager.Instance.DebugOnlyGetState() is { TotalFloor: 8 } run &&
             RunCheckpoints.Require(run).Comparison.Records["replay_source"] is { } link && FloorReplay.MatchesParent(source, link) &&
             LiveMapComparison.ActivePartner?.HistoryId == source.HistoryId, $"restored floor 8 from source {side} with its comparison partner");

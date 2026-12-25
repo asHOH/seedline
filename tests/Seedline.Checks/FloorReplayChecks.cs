@@ -228,6 +228,26 @@ public static partial class Checks
             catch (InvalidDataException) { }
             Assert(manager.DebugOnlyGetState() == active && !HistoryReplay.Launching && FloorReplay.CanLeave(active),
                 "stale Continue, same profile and inherited visits fail before leaving the run");
+
+            await FloorArchive.Pending;
+            var interrupted = HistoryReplay.StartFloor(active, 2, null);
+            Assert(game.Transition.InTransition, "live replay starts its wipe before leaving play");
+            map.IsTraveling = true;
+            try { await ExpectFailure(() => interrupted); }
+            finally { map.IsTraveling = false; }
+            Assert(manager.DebugOnlyGetState() == active && !game.Transition.InTransition &&
+                game.Transition.MouseFilter == Godot.Control.MouseFilterEnum.Ignore && FloorReplay.CanLeave(active),
+                "travel during the wipe reveals the original run and releases input");
+
+            saves.ProfileIdChanged += InterruptSwitch;
+            try { await HistoryReplay.StartFloor(active, 2, OtherSlot()); throw new Exception("Expected interrupted activation."); }
+            catch (InvalidOperationException ex) when (ex.Message == "switch failure") { }
+            finally { saves.ProfileIdChanged -= InterruptSwitch; }
+            Assert(game.MainMenu != null && !manager.IsInProgress && saves.CurrentProfileId == origin.Number &&
+                bytes.SequenceEqual(File.ReadAllBytes(path)), "failed live replay activation restores the menu and Continue");
+            await Continue();
+            active = manager.DebugOnlyGetState()!;
+            bytes = File.ReadAllBytes(path);
             var replay = await HistoryReplay.StartFloor(active, 2, OtherSlot());
             var link = RunCheckpoints.Require(replay).Comparison.Records["replay_source"]!;
             Assert(saves.CurrentProfileId == 3 && saves.HasRunSave && replay.TotalFloor == 2 &&

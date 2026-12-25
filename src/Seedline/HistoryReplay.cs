@@ -59,6 +59,15 @@ internal static class HistoryReplay
         catch (Exception prefs) { Log.Warn($"Seedline: restoring preferences failed: {prefs}"); }
     }
 
+    private static Task FadeOutForRun(NGame game, CharacterModel character)
+    {
+        NAudioManager.Instance?.StopMusic();
+        SfxCmd.Play(character.CharacterTransitionSfx);
+        // Native FadeOut only blocks clicks once the screen is fully covered.
+        game.Transition.MouseFilter = Godot.Control.MouseFilterEnum.Stop;
+        return game.Transition.FadeOut(.8f, character.CharacterSelectTransitionPath);
+    }
+
     // No destination means a disposable session on the active profile.
     internal static Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Choice? choice) =>
         StartFloor(source, null, floor, choice);
@@ -78,6 +87,7 @@ internal static class HistoryReplay
         RunState? run = null;
         ProgressState? originProgress = null;
         var committed = false;
+        var fadingLive = false;
         try
         {
             if (live != null && saves.CurrentRunSaveTask is { } pending) await pending;
@@ -91,7 +101,13 @@ internal static class HistoryReplay
                     (choice.Origin.Number == choice.Destination.Number || !choice.Matches(new ReplayProfiles())))
                     throw new InvalidOperationException("The current checkpoint or destination has changed.");
                 save = FloorReplay.Resolve(live, floor);
-                await game.ReturnToMainMenu();
+                // The menu would start its own reveal while the checkpoint is loading.
+                fadingLive = true;
+                await FadeOutForRun(game, live.Players[0].Character);
+                if (manager.DebugOnlyGetState() != live || !FloorReplay.CanLeave(live))
+                    throw new InvalidOperationException("The current checkpoint has changed.");
+                manager.CleanUp();
+                game.RootSceneContainer.SetCurrentScene(new Godot.Control());
             }
             else (save, revision) = FloorReplay.Resolve(source!, floor);
             if (manager.IsInProgress || saves.CurrentRunSaveTask is { IsCompleted: false } ||
@@ -115,8 +131,10 @@ internal static class HistoryReplay
             committed = RunCheckpoints.HasWrittenEntry(run);
             if (choice != null && !committed)
                 throw new InvalidOperationException("The floor replay did not save its starting entry.");
+            if (live == null) await FadeOutForRun(game, run.Players[0].Character);
             game.ReactionContainer.InitializeNetworking(new NetSingleplayerGameService());
             await game.LoadRun(run, null);
+            await game.Transition.FadeIn();
             choice?.ApplyPreferenceAfterStart();
             return run;
         }
@@ -137,7 +155,12 @@ internal static class HistoryReplay
             }
             if (choice == null) DisposableReplay.End();
             else if (!committed && originProgress != null) RestoreOrigin(saves, choice.Origin.Number, originProgress);
-            if (refresh) await game.ReturnToMainMenu();
+            if (fadingLive && manager.IsInProgress)
+            {
+                game.Transition.MouseFilter = Godot.Control.MouseFilterEnum.Ignore;
+                await game.Transition.FadeIn();
+            }
+            else if (fadingLive || refresh) await game.ReturnToMainMenu();
             throw;
         }
         finally { Launching = false; }
@@ -164,9 +187,7 @@ internal static class HistoryReplay
             var player = Player.CreateForNewRun(character, saves.GenerateUnlockStateFromProgress(), 1);
             MarkSeeded(player);
             transitioning = true;
-            NAudioManager.Instance?.StopMusic();
-            SfxCmd.Play(player.Character.CharacterTransitionSfx);
-            await game.Transition.FadeOut(.8f, player.Character.CharacterSelectTransitionPath);
+            await FadeOutForRun(game, player.Character);
             var run = await game.StartNewSingleplayerRun(player, true, acts, modifiers, h.Seed, h.GameMode, isCustomGame: true, h.Ascension);
             choice?.ApplyPreferenceAfterStart();
             if (RunComparisonScreen.CanCompare(h)) LiveMapComparison.SelectReplay(run, source);
