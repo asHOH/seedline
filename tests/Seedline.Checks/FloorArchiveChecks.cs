@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -11,19 +12,21 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
-    private static async Task CheckFloorArchive(string? replayRoot = null)
+    private sealed record ArchivedCombat(RunComparisonScreen.SavedRun Source, byte[] Entry, MapCoord Destination,
+        ModelId Encounter, int Reloads);
+
+    private static async Task<ArchivedCombat> ArchiveCombat(bool reloadOpening)
     {
         var manager = RunManager.Instance;
         var game = NGame.Instance!;
         var saves = SaveManager.Instance;
-        var profile = saves.CurrentProfileId;
         var run = StartGoldRun(seed: "FLOORARCHIVE");
         manager.SavedMapsToLoad = null; // Earlier backend checks resume without consuming their saved maps.
         await game.LoadRun(run, null);
         // Give the entry a real inherited visit without requiring an Ancient choice.
         run.Map.StartingMapPoint.PointType = MapPointType.RestSite;
         await manager.EnterMapCoord(run.Map.StartingMapPoint.coord);
-        if (replayRoot != null)
+        if (reloadOpening)
         {
             // The source must have a nonzero reload count to distinguish inheritance from a reset.
             await game.ReturnToMainMenu();
@@ -51,22 +54,34 @@ public static partial class Checks
             revision == (string?)RunHistoryLabels.ComparisonRecords(manager.History!)!["history_revision"],
             "persisted history keeps the entry and its original history revision");
         await FloorArchive.Pending;
-        var storage = ModStorage.For(ModEntry.Id);
-        var folder = $"floor/{runId:N}";
-        bool OnlyPack() => storage.List(folder) is [var path] && path == $"{folder}/pack";
         var recovered = FloorArchive.Open(runId).Read(id)!;
-        Assert(OnlyPack() && original.SequenceEqual(recovered),
+        Assert(OnlyPack(runId) && original.SequenceEqual(recovered),
             "history packs the exact entry bytes without leaving loose entries or a victory archive");
-        var source = new RunComparisonScreen.SavedRun(history);
+        return new(new(history), recovered, destination, room.ModelId!, victory.NumReloads);
+    }
+
+    private static bool OnlyPack(Guid runId)
+    {
+        var folder = $"floor/{runId:N}";
+        return ModStorage.For(ModEntry.Id).List(folder) is [var path] && path == $"{folder}/pack";
+    }
+
+    private static async Task CheckFloorArchive()
+    {
+        var combat = await ArchiveCombat(reloadOpening: false);
+        var saves = SaveManager.Instance;
+        var profile = saves.CurrentProfileId;
+        var source = combat.Source;
+        const int floor = 2;
+        var reference = FloorReference.Find(source.Records, floor)!.Value;
         var resolved = FloorReplay.Resolve(source, floor).Save;
-        Assert(resolved.FloorReached == 1 && resolved.VisitedMapCoords[^1] == destination && resolved.PreFinishedRoom == null &&
-            RunCheckpoints.Require(resolved).RunId == runId && FloorReplay.Resolve(source, 1).Save.FloorReached == 0,
+        Assert(resolved.FloorReached == 1 && resolved.VisitedMapCoords[^1] == combat.Destination && resolved.PreFinishedRoom == null &&
+            RunCheckpoints.Require(resolved).RunId == reference.Run && FloorReplay.Resolve(source, 1).Save.FloorReached == 0,
             "both visits resolve to the original run before their respective rooms");
         var primary = File.ReadAllBytes(SwitchCheckpoint);
-        var reference = FloorReference.Find(records, floor)!.Value;
         void Reject(string reason, Action<JsonNode> edit)
         {
-            var root = JsonNode.Parse(original)!;
+            var root = JsonNode.Parse(combat.Entry)!;
             edit(root);
             try { FloorReplay.Decode(source, floor, reference, JsonSerializer.SerializeToUtf8Bytes(root)); }
             catch (InvalidDataException) { Assert(true, $"floor replay rejects {reason}"); return; }
@@ -91,17 +106,28 @@ public static partial class Checks
             var streams = rng["rngs"]!.AsObject();
             streams.Remove(streams.First().Key);
         }
-        RunHistoryUtilities.CreateRunHistoryEntry(manager.ToSave(null), false, true, 0, default);
-        var replacement = RunHistoryLabels.ComparisonRecords(saves.LoadRunHistory(name).SaveData!)!;
-        Assert(ComparisonState.FloorEntries(replacement).SequenceEqual(ComparisonState.FloorEntries(records)) &&
-            (string?)replacement["history_revision"] is { } next && next != revision,
+        RunHistoryUtilities.CreateRunHistoryEntry(RunManager.Instance.ToSave(null), false, true, 0, default);
+        var replacement = RunHistoryLabels.ComparisonRecords(saves.LoadRunHistory(source.HistoryId.File.Name).SaveData!)!;
+        Assert(ComparisonState.FloorEntries(replacement).SequenceEqual(ComparisonState.FloorEntries(source.Records!)) &&
+            (string?)replacement["history_revision"] is { } next && next != reference.Revision.ToString(),
             "replacing the same run history changes its revision without recapturing the entry");
         try { FloorReplay.Resolve(source, floor); throw new Exception("Accepted a replaced history."); }
         catch (InvalidDataException)
         {
             Assert(saves.CurrentProfileId == profile && primary.SequenceEqual(File.ReadAllBytes(SwitchCheckpoint)) &&
-                original.SequenceEqual(FloorArchive.Open(runId).Read(id)!), "failed resolution leaves the profile, Continue and archive intact");
+                combat.Entry.SequenceEqual(FloorArchive.Open(reference.Run).Read(reference.Entry)!),
+                "failed resolution leaves the profile, Continue and archive intact");
         }
+        await ContinueArchivedCombat(combat);
+    }
+
+    private static async Task ContinueArchivedCombat(ArchivedCombat combat, string? controlPath = null)
+    {
+        var saves = SaveManager.Instance;
+        var game = NGame.Instance!;
+        var profile = saves.CurrentProfileId;
+        var records = combat.Source.Records!;
+        var runId = Guid.Parse((string)records["run_id"]!);
         saves.DeleteCurrentRun();
         await game.ReturnToMainMenu();
 
@@ -109,25 +135,24 @@ public static partial class Checks
         try
         {
             saves.InitProfileId(profile == 1 ? 2 : 1);
-            Assert(!saves.GetAllRunHistoryNames().Contains(name), "isolated Continue profile has no matching history");
-            File.WriteAllBytes(SwitchCheckpoint, recovered);
+            Assert(!saves.GetAllRunHistoryNames().Contains(combat.Source.HistoryId.File.Name), "isolated Continue profile has no matching history");
+            File.WriteAllBytes(SwitchCheckpoint, combat.Entry);
             var resumed = await ResumeEntry();
             await game.LoadRun(resumed, null);
-            Assert(resumed.CurrentMapCoord == destination && resumed.CurrentRoom is CombatRoom fight &&
-                fight.ModelId == room.ModelId && RunCheckpoints.Require(resumed).RunId == runId,
+            Assert(resumed.CurrentMapCoord == combat.Destination && resumed.CurrentRoom is CombatRoom fight &&
+                fight.ModelId == combat.Encounter && RunCheckpoints.Require(resumed).RunId == runId,
                 "Continue regenerates the archived encounter with Seedline active");
             var rewrite = saves.LoadRunSave().SaveData!;
             await FloorArchive.Pending;
-            Assert(rewrite.NumReloads == victory.NumReloads + 1 &&
+            Assert(rewrite.NumReloads == combat.Reloads + 1 &&
                 ComparisonState.FloorEntries(RunCheckpoints.Require(rewrite).Comparison.Records)
-                    .SequenceEqual(ComparisonState.FloorEntries(records)) && OnlyPack(),
+                    .SequenceEqual(ComparisonState.FloorEntries(records)) && OnlyPack(runId),
                 "the reload rewrite preserves the original reference without recapturing it");
-            if (replayRoot != null)
-                File.WriteAllText(Path.Combine(replayRoot, "control.json"), await PlayFloor(resumed));
+            if (controlPath != null) File.WriteAllText(controlPath, await PlayFloor(resumed));
         }
         finally
         {
-            manager.CleanUp(graceful: false); // The isolated game exits immediately after this check.
+            RunManager.Instance.CleanUp(graceful: false); // The isolated game exits immediately after this check.
             saves.InitProfileId(profile);
         }
     }

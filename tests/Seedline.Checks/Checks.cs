@@ -44,7 +44,7 @@ public static partial class Checks
                 "isolated test profile mutes master audio");
             if (System.Environment.GetEnvironmentVariable("SEEDLINE_FLOOR_CHECKS") is { Length: > 0 } phase)
             {
-                if (phase == "record") await CheckFloorArchive(root);
+                if (phase == "record") await RecordFloorReplay(root);
                 else await CheckFloorReplay(root);
                 await FinishChecks(root);
                 return;

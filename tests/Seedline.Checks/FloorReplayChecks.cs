@@ -16,6 +16,12 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static async Task RecordFloorReplay(string root)
+    {
+        var combat = await ArchiveCombat(reloadOpening: true);
+        await ContinueArchivedCombat(combat, Path.Combine(root, "control.json"));
+    }
+
     private static async Task WaitForFloor(Func<bool> ready, string step)
     {
         for (var i = 0; i < 400; i++)
