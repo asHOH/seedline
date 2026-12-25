@@ -6,6 +6,8 @@ using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
+using MegaCrit.Sts2.Core.Nodes.Screens;
+using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Platform;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -149,7 +151,7 @@ public static partial class Checks
 
         Assert(manager.ActionQueueSet == null && origin.CanStart, "floor replay starts cold with no run services or Continue");
         var backup = SwitchCheckpoint + ".backup";
-        var original = FloorArchive.Open(reference.Run).Read(reference.Entry)!;
+        var original = FloorArchive.Open(reference.Run).Read(reference.Id)!;
         File.WriteAllBytes(backup, original);
         await ExpectFailure(Launch);
         Assert(!File.Exists(SwitchCheckpoint) && File.Exists(backup), "backup-only slot blocks launch");
@@ -355,7 +357,7 @@ public static partial class Checks
             (int)parent["reloads"]! == 1 && save.NumReloads == 2 &&
             (int)parent["floor"]! == 2 && parent["history"]!.Deserialize<HistoryId>() == source.HistoryId &&
             (string?)parent["run_id"] == reference.Run.ToString() && (string?)parent["history_revision"] == reference.Revision.ToString() &&
-            entry.Floor == 2 && entry.Id != reference.Entry && run.TotalFloor == 2 && records["trace_path"] == null &&
+            entry.Floor == 2 && entry.Id != reference.Id && run.TotalFloor == 2 && records["trace_path"] == null &&
             state.CrystalSphere == CrystalSphereObservations.Empty && !File.Exists(backup),
             "one real rewrite forks identity, entry, trace and immediate source while retaining the route");
         await FloorArchive.Pending;
@@ -465,5 +467,22 @@ public static partial class Checks
         Assert(FloorReplay.Parent(link, 0)?.HistoryId == fork.HistoryId, "a second fork pairs with its immediate parent");
         link["history_revision"] = Guid.NewGuid().ToString();
         Assert(FloorReplay.Parent(link, 0) == null, "a different ending of the same run cannot replace the parent");
+
+        await game.ReturnToMainMenu();
+        await WaitForFloor(() => !game.Transition.InTransition, "menu before victory replay");
+        var victoryRun = await HistoryReplay.StartFloor(source, 2, new(origin, origin), ReplayPoint.Victory);
+        await WaitForFloor(() => NOverlayStack.Instance?.Peek() is NRewardsScreen, "victory rewards");
+        var victorySave = saves.LoadRunSave().SaveData!;
+        Assert(victoryRun.TotalFloor == 2 && victoryRun.CurrentRoom is CombatRoom { IsPreFinished: true } &&
+            victorySave.PreFinishedRoom != null && !CombatManager.Instance.IsInProgress &&
+            ScoreUtility.CalculateScore(victorySave, false) == 0, "victory opens rewards without replaying or crediting combat");
+        var beforeVictory = saves.Progress.FloorsClimbed;
+        await game.ReturnToMainMenu();
+        game.MainMenu!.AbandonRun();
+        await FloorArchive.Pending;
+        var victoryHistory = new RunComparisonScreen.SavedRun(saves.LoadRunHistory($"{victorySave.StartTime}.run").SaveData!);
+        Assert(saves.Progress.FloorsClimbed == beforeVictory && FloorReference.Find(victoryHistory.Records, 2) == null &&
+            FloorReplay.Resolve(victoryHistory, 2, ReplayPoint.Victory).Save.PreFinishedRoom != null &&
+            OnlyPack(RunCheckpoints.Require(victorySave).RunId), "a victory-only fork keeps its own replayable victory and no inherited entry");
     }
 }

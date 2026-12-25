@@ -37,12 +37,14 @@ internal static class RunHistoryLabels
             marked.AddOrUpdate(history, marker);
             var records = state.Comparison.ToHistory(state.RunId, run.NumReloads);
             // A menu abandonment can end before the saved destination became a visit.
-            if (records["floor_entries"] is JsonArray rows)
+            foreach (var point in Enum.GetValues<ReplayPoint>())
             {
+                var field = ComparisonState.CheckpointField(point);
+                if (records[field] is not JsonArray rows) continue;
                 var visits = run.FloorReached;
                 while (rows.Count > 0 && rows[^1]![0]!.GetValue<int>() > visits) rows.RemoveAt(rows.Count - 1);
-                if (rows.Count == 0) records.Remove("floor_entries");
-                else records["history_revision"] = Guid.NewGuid().ToString();
+                if (rows.Count == 0) records.Remove(field);
+                else records["history_revision"] ??= Guid.NewGuid().ToString();
             }
             comparisons.AddOrUpdate(history, records);
         }
@@ -70,7 +72,7 @@ internal static class RunHistoryLabels
         {
             if (!IsSeedline(history) || ComparisonRecords(history) is not { } records ||
                 !RunComparisonData.KnownSchema(records) || !Guid.TryParse((string?)records["run_id"], out var runId)) return;
-            var ids = ComparisonState.FloorEntries(records).Select(e => e.Id).ToArray();
+            var ids = Enum.GetValues<ReplayPoint>().SelectMany(p => ComparisonState.FloorEntries(records, p)).Select(e => e.Id).ToArray();
             if (ids.Length > 0) FloorArchive.Enqueue(runId, archive => archive.Pack(ids));
         }
     }

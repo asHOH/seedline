@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace Seedline;
 
+internal enum ReplayPoint { Entry, Victory }
+
 // Owns only observations. No gameplay state, model instances or RNG live here.
 internal sealed class ComparisonState
 {
@@ -39,23 +41,32 @@ internal sealed class ComparisonState
     internal JsonObject ToJson() => (JsonObject)data.DeepClone();
     internal JsonObject Records => data;
 
-    // Only a travel save or the first write of a fork carries this marker. Copies keep just the IDs.
-    internal Guid? NewEntryId { get; private set; }
+    // Only a new checkpoint or the first write of a fork carries this marker. Copies keep just the IDs.
+    internal Guid? NewCheckpointId { get; private set; }
+    private ReplayPoint captured;
 
-    internal void CaptureEntry(int floor)
+    internal static string CheckpointField(ReplayPoint point) =>
+        point == ReplayPoint.Entry ? "floor_entries" : "floor_victories";
+
+    internal void CaptureCheckpoint(int floor, ReplayPoint point = ReplayPoint.Entry)
     {
-        NewEntryId = Guid.NewGuid();
-        var rows = (data["floor_entries"] ??= new JsonArray()).AsArray();
-        rows.Add(new JsonArray(floor, NewEntryId.Value.ToString()));
+        captured = point;
+        NewCheckpointId = Guid.NewGuid();
+        var rows = (data[CheckpointField(point)] ??= new JsonArray()).AsArray();
+        if (rows.Count > 0 && rows[^1]![0]!.GetValue<int>() == floor) rows.RemoveAt(rows.Count - 1);
+        rows.Add(new JsonArray(floor, NewCheckpointId.Value.ToString()));
     }
 
-    internal void CommitEntry(ComparisonState snapshot) =>
-        data["floor_entries"] = snapshot.data["floor_entries"]!.DeepClone();
+    internal void CommitCheckpoint(ComparisonState snapshot)
+    {
+        var field = CheckpointField(snapshot.captured);
+        data[field] = snapshot.data[field]!.DeepClone();
+    }
 
     // A broken optional archive reference must not invalidate Continue or the comparison.
-    internal static (int Floor, Guid Id)[] FloorEntries(JsonObject records)
+    internal static (int Floor, Guid Id)[] FloorEntries(JsonObject records, ReplayPoint point = ReplayPoint.Entry)
     {
-        if (records["floor_entries"] is not JsonArray rows) return [];
+        if (records[CheckpointField(point)] is not JsonArray rows) return [];
         var entries = new (int Floor, Guid Id)[rows.Count];
         var previous = 0;
         for (var i = 0; i < rows.Count; i++)
@@ -253,7 +264,8 @@ internal sealed class ComparisonState
         if (JsonNode.Parse(element.GetRawText()) is not JsonObject root)
             throw new InvalidDataException("Expected comparison records.");
         ValidateRecords(root);
-        if (FloorEntries(root).Length == 0) root.Remove("floor_entries");
+        foreach (var point in Enum.GetValues<ReplayPoint>())
+            if (FloorEntries(root, point).Length == 0) root.Remove(CheckpointField(point));
         if (root.TryGetPropertyValue("inventories", out var inventory)) CheckpointInventories.Validate(inventory);
         return new(root);
     }

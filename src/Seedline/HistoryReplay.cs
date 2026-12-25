@@ -69,14 +69,14 @@ internal static class HistoryReplay
     }
 
     // No destination means a disposable session on the active profile.
-    internal static Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Choice? choice) =>
-        StartFloor(source, null, floor, choice);
+    internal static Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Choice? choice,
+        ReplayPoint point = ReplayPoint.Entry) => StartFloor(source, null, floor, choice, point);
 
-    internal static Task<RunState> StartFloor(RunState live, int floor, ReplayProfiles.Choice? choice) =>
-        StartFloor(null, live, floor, choice);
+    internal static Task<RunState> StartFloor(RunState live, int floor, ReplayProfiles.Choice? choice,
+        ReplayPoint point = ReplayPoint.Entry) => StartFloor(null, live, floor, choice, point);
 
     private static async Task<RunState> StartFloor(RunComparisonScreen.SavedRun? source, RunState? live, int floor,
-        ReplayProfiles.Choice? choice)
+        ReplayProfiles.Choice? choice, ReplayPoint point)
     {
         var manager = RunManager.Instance;
         var saves = SaveManager.Instance;
@@ -100,7 +100,7 @@ internal static class HistoryReplay
                 if (!FloorReplay.CanLeave(live) || choice != null &&
                     (choice.Origin.Number == choice.Destination.Number || !choice.Matches(new ReplayProfiles())))
                     throw new InvalidOperationException("The current checkpoint or destination has changed.");
-                save = FloorReplay.Resolve(live, floor);
+                save = FloorReplay.Resolve(live, floor, point);
                 // The menu would start its own reveal while the checkpoint is loading.
                 fadingLive = true;
                 await FadeOutForRun(game, live.Players[0].Character);
@@ -109,7 +109,7 @@ internal static class HistoryReplay
                 manager.CleanUp();
                 game.RootSceneContainer.SetCurrentScene(new Godot.Control());
             }
-            else (save, revision) = FloorReplay.Resolve(source!, floor);
+            else (save, revision) = FloorReplay.Resolve(source!, floor, point);
             if (manager.IsInProgress || saves.CurrentRunSaveTask is { IsCompleted: false } ||
                 choice?.Matches(new ReplayProfiles()) == false || ProfileReadStore.For(saves) is not { } store)
                 throw new InvalidOperationException("The selected replay profile is no longer available.");
@@ -128,12 +128,12 @@ internal static class HistoryReplay
                 throw new InvalidDataException("The archived entry could not restore an active Seedline run.");
 
             await manager.SetUpSavedSingleplayer(run, save);
-            committed = RunCheckpoints.HasWrittenEntry(run);
+            committed = RunCheckpoints.HasWrittenCheckpoint(run);
             if (choice != null && !committed)
-                throw new InvalidOperationException("The floor replay did not save its starting entry.");
+                throw new InvalidOperationException("The floor replay did not save its starting checkpoint.");
             if (live == null) await FadeOutForRun(game, run.Players[0].Character);
             game.ReactionContainer.InitializeNetworking(new NetSingleplayerGameService());
-            await game.LoadRun(run, null);
+            await game.LoadRun(run, save.PreFinishedRoom);
             await game.Transition.FadeIn();
             choice?.ApplyPreferenceAfterStart();
             return run;
@@ -141,7 +141,7 @@ internal static class HistoryReplay
         catch
         {
             // Saved can throw after the write but before setup returns.
-            if (run != null) committed |= RunCheckpoints.HasWrittenEntry(run);
+            if (run != null) committed |= RunCheckpoints.HasWrittenCheckpoint(run);
             var refresh = choice != null && saves.CurrentProfileId != choice.Origin.Number && originProgress != null;
             if (run != null && ReferenceEquals(manager.DebugOnlyGetState(), run))
             {

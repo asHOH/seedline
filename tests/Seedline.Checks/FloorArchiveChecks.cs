@@ -61,7 +61,10 @@ public static partial class Checks
         await FloorArchive.Pending;
         Assert(FloorReplay.CanLeave(run) && RunCheckpoints.CurrentEntry(run) == null &&
             FloorReplay.Resolve(run, 1).FloorReached == 0 && FloorReplay.Resolve(run, 2).PreFinishedRoom == null,
-            "a victory Continue protects the live run while replay still starts at room entry");
+            "a victory Continue protects the live run while replay defaults to room entry");
+        var finished = FloorReplay.Resolve(run, 2, ReplayPoint.Victory);
+        Assert(finished.PreFinishedRoom?.EncounterId == room.ModelId && finished.FloorReached == 2,
+            "the live run can also resolve the finished fight");
         RunHistoryUtilities.CreateRunHistoryEntry(victory, false, true, 0, default);
         var name = $"{victory.StartTime}.run";
         var history = saves.LoadRunHistory(name).SaveData!;
@@ -74,8 +77,25 @@ public static partial class Checks
             "persisted history keeps the entry and its original history revision");
         await FloorArchive.Pending;
         var recovered = FloorArchive.Open(runId).Read(id)!;
-        Assert(OnlyPack(runId) && original.SequenceEqual(recovered),
-            "history packs the exact entry bytes without leaving loose entries or a victory archive");
+        var win = FloorReference.Find(records, floor, ReplayPoint.Victory)!.Value;
+        Assert(OnlyPack(runId) && original.SequenceEqual(recovered) && win.Id != id &&
+            File.ReadAllBytes(SwitchCheckpoint).SequenceEqual(FloorArchive.Open(runId).Read(win.Id)!),
+            "history packs the exact entry and victory bytes separately without loose copies");
+        void RejectVictory(string reason)
+        {
+            try { FloorReplay.Decode(new(history), floor, win, RunCheckpoints.Encode(finished)); }
+            catch (InvalidDataException) { Assert(true, $"victory replay rejects {reason}"); return; }
+            throw new Exception($"Victory replay accepted {reason}.");
+        }
+        var combat = finished.PreFinishedRoom!;
+        combat.ParentEventId = finished.Acts[0].SerializableRooms.EventIds.First();
+        RejectVictory("an unrelated event");
+        combat.ParentEventId = null;
+        combat.ExtraRewards[finished.Players[0].NetId] =
+            [new() { RewardType = MegaCrit.Sts2.Core.Rewards.RewardType.Relic, PredeterminedModelId = new("RELIC", "MISSING") }];
+        RejectVictory("an unavailable reward");
+        combat.ExtraRewards[finished.Players[0].NetId] = [new()];
+        RejectVictory("a reward without a type");
         return new(new(history), recovered, destination, room.ModelId!, victory.NumReloads);
     }
 
@@ -157,7 +177,7 @@ public static partial class Checks
         }
         finally { File.Move(alias, path); }
         Assert(saves.CurrentProfileId == profile && primary.SequenceEqual(File.ReadAllBytes(SwitchCheckpoint)) &&
-            combat.Entry.SequenceEqual(FloorArchive.Open(reference.Run).Read(reference.Entry)!),
+            combat.Entry.SequenceEqual(FloorArchive.Open(reference.Run).Read(reference.Id)!),
             "failed resolution leaves the profile, Continue and archive intact");
         await ContinueArchivedCombat(combat);
     }

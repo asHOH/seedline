@@ -68,31 +68,55 @@ public sealed class ComparisonTests
     {
         var live = Started();
         var first = live.Copy();
-        first.CaptureEntry(2);
+        first.CaptureCheckpoint(2);
         Assert.Empty(ComparisonState.FloorEntries(live.Records));
-        live.CommitEntry(first);
+        live.CommitCheckpoint(first);
         var backup = Read(live.ToJson());
-        Assert.Null(backup.NewEntryId);
+        Assert.Null(backup.NewCheckpointId);
 
         var next = live.Copy();
-        next.CaptureEntry(4);
-        live.CommitEntry(next);
+        next.CaptureCheckpoint(4);
+        live.CommitCheckpoint(next);
         var branch = backup.Copy();
-        branch.CaptureEntry(4);
-        Assert.NotEqual(next.NewEntryId, branch.NewEntryId);
-        var shared = (2, first.NewEntryId!.Value);
+        branch.CaptureCheckpoint(4);
+        Assert.NotEqual(next.NewCheckpointId, branch.NewCheckpointId);
+        var shared = (2, first.NewCheckpointId!.Value);
         Assert.Equal([shared], ComparisonState.FloorEntries(backup.Records));
-        Assert.Equal([shared, (4, next.NewEntryId!.Value)], ComparisonState.FloorEntries(live.Records));
-        Assert.Equal([shared, (4, branch.NewEntryId!.Value)], ComparisonState.FloorEntries(branch.Records));
+        Assert.Equal([shared, (4, next.NewCheckpointId!.Value)], ComparisonState.FloorEntries(live.Records));
+        Assert.Equal([shared, (4, branch.NewCheckpointId!.Value)], ComparisonState.FloorEntries(branch.Records));
+    }
+
+    [Fact]
+    public void VictoryArchivesAreIndependentOfEntriesAndFollowTheCommittedBranch()
+    {
+        var live = Started();
+        live.CaptureCheckpoint(2);
+        var entry = live.NewCheckpointId!.Value;
+        var victory = live.Copy();
+        victory.CaptureCheckpoint(2, ReplayPoint.Victory);
+        Assert.Empty(ComparisonState.FloorEntries(live.Records, ReplayPoint.Victory));
+        live.CommitCheckpoint(victory);
+        var saved = Read(live.ToJson());
+        Assert.Null(saved.NewCheckpointId);
+        Assert.Equal((2, entry), Assert.Single(ComparisonState.FloorEntries(saved.Records)));
+        Assert.Equal((2, victory.NewCheckpointId!.Value), Assert.Single(ComparisonState.FloorEntries(saved.Records, ReplayPoint.Victory)));
+        var branch = saved.Copy();
+        branch.CaptureCheckpoint(2, ReplayPoint.Victory);
+        Assert.NotEqual(victory.NewCheckpointId, Assert.Single(ComparisonState.FloorEntries(branch.Records, ReplayPoint.Victory)).Id);
+        var broken = saved.ToJson();
+        broken["floor_victories"]![0]![1] = "broken";
+        var restored = Read(broken);
+        Assert.Empty(ComparisonState.FloorEntries(restored.Records, ReplayPoint.Victory));
+        Assert.Equal((2, entry), Assert.Single(ComparisonState.FloorEntries(restored.Records)));
     }
 
     [Fact]
     public void FloorSelectionUsesVisitNumbersAcrossGapsAndDistinguishesEndings()
     {
         var state = Started();
-        state.CaptureEntry(1);
-        var first = state.NewEntryId!.Value;
-        state.CaptureEntry(3);
+        state.CaptureCheckpoint(1);
+        var first = state.NewCheckpointId!.Value;
+        state.CaptureCheckpoint(3);
         var run = Guid.NewGuid();
         var revision = Guid.NewGuid();
         var history = state.ToHistory(run, 0);
@@ -100,7 +124,7 @@ public sealed class ComparisonTests
         history["history_revision"] = revision.ToString();
         Assert.Equal(new FloorReference(run, revision, first), FloorReference.Find(history, 1));
         Assert.Null(FloorReference.Find(history, 2));
-        var third = new FloorReference(run, revision, state.NewEntryId!.Value);
+        var third = new FloorReference(run, revision, state.NewCheckpointId!.Value);
         Assert.Equal(third, FloorReference.Find(history, 3));
         history["history_revision"] = Guid.NewGuid().ToString();
         Assert.NotEqual(third, FloorReference.Find(history, 3));
@@ -116,7 +140,7 @@ public sealed class ComparisonTests
         var restored = Read(saved);
         Assert.True(restored.Complete);
         Assert.Empty(ComparisonState.FloorEntries(restored.Records));
-        restored.CaptureEntry(2);
+        restored.CaptureCheckpoint(2);
         Assert.Equal(2, Assert.Single(ComparisonState.FloorEntries(restored.Records)).Floor);
     }
 

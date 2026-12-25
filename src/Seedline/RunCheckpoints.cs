@@ -56,7 +56,7 @@ internal static class RunCheckpoints
     {
         if (attempt == null || RunManager.Instance.DebugOnlyGetState() is not { } run ||
             Find(run) is not { } live || !ReferenceEquals(live.Attempt, attempt)) return;
-        if (snapshot.NewEntryId != null) live.Comparison.CommitEntry(snapshot);
+        if (snapshot.NewCheckpointId != null) live.Comparison.CommitCheckpoint(snapshot);
         if (entry == null) entries.Remove(run);
         else entries.AddOrUpdate(run, entry);
     }
@@ -71,8 +71,8 @@ internal static class RunCheckpoints
         ReferenceEquals(RunManager.Instance.DebugOnlyGetState(), run) && entries.TryGetValue(run, out var entry) &&
         entry.Matches(run) ? entry : null;
 
-    // Setup writes the entry before the room is appended, too early for CurrentEntry's floor check.
-    internal static bool HasWrittenEntry(RunState run) => entries.TryGetValue(run, out var entry) && entry.IsEntry;
+    // Setup can write before the room is appended, too early for CurrentCheckpoint's floor check.
+    internal static bool HasWrittenCheckpoint(RunState run) => entries.TryGetValue(run, out _);
 
     internal static void Fork(SerializableRun save, HistoryId? source, Guid? revision, int floor, long startTime)
     {
@@ -93,10 +93,12 @@ internal static class RunCheckpoints
             link["history"] = JsonSerializer.SerializeToNode(source);
             link["history_revision"] = revision.ToString();
         }
+        var point = save.PreFinishedRoom == null ? ReplayPoint.Entry : ReplayPoint.Victory;
+        if (point == ReplayPoint.Victory) link["victory"] = true;
         records["replay_source"] = link;
         records.Remove("trace_path");
-        records.Remove("floor_entries");
-        parent.Comparison.CaptureEntry(floor);
+        foreach (var kind in Enum.GetValues<ReplayPoint>()) records.Remove(ComparisonState.CheckpointField(kind));
+        parent.Comparison.CaptureCheckpoint(floor, point);
         save.StartTime = startTime;
         save.IsCustomGame = true;
         snapshots.AddOrUpdate(save, parent with
@@ -157,7 +159,7 @@ internal static class RunCheckpoints
         {
             // Saved-run bridges admit live modifiers just before Restore. A new fork
             // must fail here, before vanilla rewrites the entry as an inactive run.
-            if (Find(save)?.Comparison.NewEntryId != null)
+            if (Find(save)?.Comparison.NewCheckpointId != null)
                 throw new InvalidDataException("The floor replay could not activate Seedline.");
             return;
         }

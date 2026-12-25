@@ -22,7 +22,7 @@ internal static class FloorReplayCredit
     private static SerializableRun ScoreView(SerializableRun run, JsonObject source)
     {
         var view = new SerializableRun { Players = run.Players, GameMode = run.GameMode, Ascension = run.Ascension };
-        var skip = (int)source["floor"]! - 1;
+        var skip = (int)source["floor"]! - ((bool?)source["victory"] == true ? 0 : 1);
         foreach (var act in run.MapPointHistory)
         {
             view.MapPointHistory.Add(act.Skip(skip).ToList());

@@ -97,7 +97,7 @@ internal static class CheckpointStore
             else
                 await store.WriteFileAsync(path, bytes);
             RunCheckpoints.Written(attempt, entry, state.Comparison);
-            if (state.Comparison.NewEntryId is { } id)
+            if (state.Comparison.NewCheckpointId is { } id)
                 FloorArchive.Enqueue(state.RunId, archive => archive.Write(id, bytes));
             DecisionTrace.Record("checkpoint-written", () => new { reloads, boundary },
                 () => new { run = state.RunId, seed = state.Seed, attempt = attempt?.ForRecord(), floor, build = ModEntry.GameBuild, version = ModEntry.TraceVersion });

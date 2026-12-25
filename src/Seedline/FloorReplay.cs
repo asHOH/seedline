@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Exceptions;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
@@ -16,17 +17,17 @@ using SavedRun = Seedline.RunComparisonScreen.SavedRun;
 namespace Seedline;
 
 // Different endings can share both a run ID and a history filename.
-internal readonly record struct FloorReference(Guid Run, Guid Revision, Guid Entry)
+internal readonly record struct FloorReference(Guid Run, Guid Revision, Guid Id, ReplayPoint Point = ReplayPoint.Entry)
 {
-    internal static FloorReference? Find(JsonObject? records, int floor)
+    internal static FloorReference? Find(JsonObject? records, int floor, ReplayPoint point = ReplayPoint.Entry)
     {
         if (!RunComparisonData.KnownSchema(records) ||
             records!["run_id"] is not JsonValue run || !run.TryGetValue<string>(out var runText) ||
             !Guid.TryParse(runText, out var runId) || runId == Guid.Empty ||
             records["history_revision"] is not JsonValue revision || !revision.TryGetValue<string>(out var revisionText) ||
             !Guid.TryParse(revisionText, out var revisionId) || revisionId == Guid.Empty) return null;
-        foreach (var entry in ComparisonState.FloorEntries(records))
-            if (entry.Floor == floor) return new(runId, revisionId, entry.Id);
+        foreach (var entry in ComparisonState.FloorEntries(records, point))
+            if (entry.Floor == floor) return new(runId, revisionId, entry.Id, point);
         return null;
     }
 }
@@ -56,13 +57,13 @@ internal static class FloorReplay
         parent.Records?["run_id"] is { } run && JsonNode.DeepEquals(run, link["run_id"]) &&
         parent.Records["history_revision"] is { } revision && JsonNode.DeepEquals(revision, link["history_revision"]);
 
-    internal static (SerializableRun Save, Guid Revision) Resolve(SavedRun selected, int floor)
+    internal static (SerializableRun Save, Guid Revision) Resolve(SavedRun selected, int floor, ReplayPoint point = ReplayPoint.Entry)
     {
         var saves = SaveManager.Instance;
         var file = selected.HistoryId.File;
         var profile = file.Profile == 0 ? saves.CurrentProfileId : file.Profile;
         if (file.Source != HistorySource.Personal || !ProfileSlots.ForHistory.Numbers.Contains(profile) ||
-            FloorReference.Find(selected.Records, floor) is not { } reference ||
+            FloorReference.Find(selected.Records, floor, point) is not { } reference ||
             ProfileReadStore.For(saves) is not { } store)
             throw new InvalidDataException("No local entry for this visit.");
 
@@ -76,10 +77,10 @@ internal static class FloorReplay
         if (!present ||
             histories.LoadHistory(file.Name) is not { Success: true, SaveData: { } history } ||
             history.StartTime != selected.HistoryId.StartTime || !RunComparisonScreen.CanCompare(history) ||
-            !HistoryReplay.CanReplay(history) || FloorReference.Find(RunHistoryLabels.ComparisonRecords(history), floor) != reference)
+            !HistoryReplay.CanReplay(history) || FloorReference.Find(RunHistoryLabels.ComparisonRecords(history), floor, point) != reference)
             throw new InvalidDataException("The selected floor history is unavailable or changed.");
 
-        var bytes = FloorArchive.Open(reference.Run).Read(reference.Entry)
+        var bytes = FloorArchive.Open(reference.Run).Read(reference.Id)
             ?? throw new InvalidDataException("The archived floor entry is unavailable.");
         return (Decode(new(history, file), floor, reference, bytes), reference.Revision);
     }
@@ -100,21 +101,21 @@ internal static class FloorReplay
         }
     }
 
-    internal static SerializableRun Resolve(RunState run, int floor)
+    internal static SerializableRun Resolve(RunState run, int floor, ReplayPoint point = ReplayPoint.Entry)
     {
         var state = RunCheckpoints.Require(run);
         var records = state.Comparison.Records;
-        var entry = ComparisonState.FloorEntries(records).FirstOrDefault(e => e.Floor == floor);
+        var entry = ComparisonState.FloorEntries(records, point).FirstOrDefault(e => e.Floor == floor);
         if (entry.Id == Guid.Empty || FloorArchive.Open(state.RunId).Read(entry.Id) is not { } bytes)
             throw new InvalidDataException("No local entry for this visit.");
-        return Decode(bytes, floor, state.RunId, entry.Id, RunCheckpoints.CurrentCheckpoint(run)!.StartTime,
+        return Decode(bytes, floor, state.RunId, entry.Id, point, RunCheckpoints.CurrentCheckpoint(run)!.StartTime,
             run.MapPointHistory, records);
     }
 
     internal static SerializableRun Decode(SavedRun source, int floor, FloorReference reference, byte[] bytes)
     {
         var history = source.History;
-        var save = Decode(bytes, floor, reference.Run, reference.Entry, history.StartTime, history.MapPointHistory, source.Records);
+        var save = Decode(bytes, floor, reference.Run, reference.Id, reference.Point, history.StartTime, history.MapPointHistory, source.Records);
         var settings = JsonSerializer.SerializeToNode(RunModifiers.Settings(save.Modifiers),
             JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray();
         if (RunCheckpoints.Require(save).Seed != history.Seed || save.Players[0].CharacterId != history.Players[0].Character ||
@@ -125,7 +126,7 @@ internal static class FloorReplay
         return save;
     }
 
-    private static SerializableRun Decode(byte[] bytes, int floor, Guid runId, Guid entryId, long startTime,
+    private static SerializableRun Decode(byte[] bytes, int floor, Guid runId, Guid entryId, ReplayPoint checkpoint, long startTime,
         IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> route, JsonObject? coordinates)
     {
         using var document = JsonDocument.Parse(bytes);
@@ -139,9 +140,9 @@ internal static class FloorReplay
             throw new InvalidDataException("The archived floor entry is incompatible with this build.");
 
         if (state.RunId != runId || save.StartTime != startTime ||
-            ComparisonState.FloorEntries(records).LastOrDefault() != (floor, entryId) ||
-            save.PreFinishedRoom != null || save.FloorReached != floor - 1)
-            throw new InvalidDataException("The archive does not contain the selected entry.");
+            ComparisonState.FloorEntries(records, checkpoint).LastOrDefault() != (floor, entryId) ||
+            RunCheckpoints.Location(save) != (floor, checkpoint == ReplayPoint.Entry ? "entry" : "victory"))
+            throw new InvalidDataException("The archive does not contain the selected checkpoint.");
 
         var act = save.CurrentActIndex;
         var visit = floor - 1 - route.Take(act).Sum(points => points.Count);
@@ -150,6 +151,12 @@ internal static class FloorReplay
             RunComparisonData.RecordedCoordinate(coordinates, act, visit) != (destination.col, destination.row) ||
             save.Acts[act].SavedMap is not { } map || new SavedActMap(map).GetPoint(destination)?.PointType != point.MapPointType)
             throw new InvalidDataException("The archived destination does not match the selected visit.");
+        if (save.PreFinishedRoom is { } combat &&
+            (combat.EncounterId == null || ModelDb.GetByIdOrNull<EncounterModel>(combat.EncounterId)?.RoomType != combat.RoomType ||
+             !point.Rooms.Any(r => r.RoomType == combat.RoomType && r.ModelId == combat.EncounterId) ||
+             combat.ParentEventId != point.Rooms.FirstOrDefault(r => r.RoomType == RoomType.Event)?.ModelId ||
+             combat.ParentEventId is { } parent && ModelDb.GetByIdOrNull<EventModel>(parent) == null))
+            throw new InvalidDataException("The archived victory does not match a playable combat.");
 
         var player = save.Players[0];
         if (!Enum.GetValues<RunRngType>().All(save.SerializableRng.Rngs.ContainsKey) ||
@@ -174,6 +181,21 @@ internal static class FloorReplay
     {
         static bool Missing(ModelId? id) => id == null || ModelDb.GetByIdOrNull<AbstractModel>(id) == null;
         var player = save.Players[0];
+        if (save.PreFinishedRoom is { } victory)
+        {
+            foreach (var (owner, rewards) in victory.ExtraRewards)
+                if (owner != player.NetId || rewards.Any(reward => reward.RewardType switch
+                {
+                    RewardType.Relic => reward.PredeterminedModelId != ModelId.none &&
+                        ModelDb.GetByIdOrNull<RelicModel>(reward.PredeterminedModelId) == null,
+                    RewardType.Card => reward.CardPoolIds.Any(id => ModelDb.GetByIdOrNull<CardPoolModel>(id) == null),
+                    RewardType.SpecialCard => reward.SpecialCard is not { } card || Missing(card.Id) ||
+                        card.Enchantment != null && Missing(card.Enchantment.Id) ||
+                        reward.CustomDescriptionEncounterSourceId != ModelId.none && Missing(reward.CustomDescriptionEncounterSourceId),
+                    RewardType.Gold or RewardType.Potion or RewardType.RemoveCard or RewardType.UpgradeCard => false,
+                    _ => true
+                })) throw new InvalidDataException("The archived victory requires unavailable rewards.");
+        }
         if (player.Deck.Any(c => Missing(c.Id) || c.Enchantment != null && Missing(c.Enchantment.Id)) ||
             player.Relics.Any(r => Missing(r.Id)) || player.Potions.Any(p => Missing(p.Id)) ||
             player.RelicGrabBag.RelicIdLists.Values.Concat(save.SerializableSharedRelicGrabBag.RelicIdLists.Values)
