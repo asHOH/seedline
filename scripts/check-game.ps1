@@ -150,6 +150,7 @@ try {
     $start.RedirectStandardError = $true
     $timer = [Diagnostics.Stopwatch]::StartNew()
     # Only the floor replay check needs a cold launch after recording its source.
+    $recordChecks = 0
     $phases = if ($FloorReplay) { 'record', 'fork' } else { '' }
     foreach ($phase in $phases) {
         $start.Environment['SEEDLINE_FLOOR_CHECKS'] = $phase
@@ -179,6 +180,9 @@ try {
         }
         if ($phase -eq 'record') {
             if ($timedOut -or $exitCode -or !(Test-Path "$runDir/result.json")) { break }
+            $record = Get-Content -LiteralPath "$runDir/result.json" -Raw | ConvertFrom-Json
+            if (!$record.success) { break }
+            $recordChecks = $record.checks.Count
             foreach ($file in 'stdout.log', 'stderr.log', 'game.log', 'result.json') {
                 Rename-Item -LiteralPath "$runDir/$file" -NewName "record-$file"
             }
@@ -207,4 +211,4 @@ try {
     }
     throw "$summary. Logs: $runDir`n$($excerpt -join "`n")"
 }
-Write-Output "$summary. $($result.checks.Count) in-engine checks passed. Evidence: $resultPath"
+Write-Output "$summary. $($recordChecks + $result.checks.Count) in-engine checks passed. Evidence: $resultPath"

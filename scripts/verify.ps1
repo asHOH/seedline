@@ -74,12 +74,14 @@ $gameJobs = @()
 $switchSave = Join-Path $repo ".cache/switch-$([guid]::NewGuid()).save"
 try {
     Invoke-FoundationTests
-    # Each mode has its own game host. The deactivation cases below share one.
+    # Replay shares the standalone host. The deactivation cases below share another.
     foreach ($prewarm in $false, $true) {
         $gameJobs += Start-ThreadJob -ArgumentList $PSScriptRoot, $env:STS2_GAME_DIR, $prewarm -ScriptBlock {
             param($scripts, $gameDir, $prewarm)
             $ErrorActionPreference = 'Stop'
-            & (Join-Path $scripts 'check-game.ps1') -GameDir $gameDir -Prewarm:$prewarm
+            $checkGame = Join-Path $scripts 'check-game.ps1'
+            & $checkGame -GameDir $gameDir -Prewarm:$prewarm
+            if (!$prewarm) { & $checkGame -GameDir $gameDir -FloorReplay }
         }
     }
     foreach ($mod in 'HextechRunes', 'CardAscension') {

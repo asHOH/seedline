@@ -60,9 +60,12 @@ if ($args[0] -eq 'format') {
 $global:LASTEXITCODE = if ($args[0] -eq $failure) { 1 } else { 0 }
 '@ | Set-Content -LiteralPath "$fixture/dotnet.ps1"
 @'
-param([string]$GameDir, [string]$RitsuLibDir, [switch]$RitsuFirst, [switch]$Prewarm, [string]$DeactivationOrder, [string]$DeactivationMod)
+param([string]$GameDir, [string]$RitsuLibDir, [switch]$RitsuFirst, [switch]$Prewarm, [switch]$FloorReplay, [string]$DeactivationOrder, [string]$DeactivationMod)
 $deadline = [DateTime]::UtcNow.AddSeconds(10)
-if (-not $DeactivationOrder) {
+if ($FloorReplay) {
+    $own = 'floor-replay'
+    Write-Output 'Running floor replay.'
+} elseif (-not $DeactivationOrder) {
     $own, $other = if ($Prewarm) { 'prewarm', 'standalone' } else { 'standalone', 'prewarm' }
     'started' | Set-Content -LiteralPath "$PSScriptRoot/../$own.signal"
     while (!(Test-Path -LiteralPath "$PSScriptRoot/../$other.signal")) {
@@ -115,6 +118,7 @@ $cases = [ordered]@{
     run = 'Foundation tests failed.'
     checks = 'Simulated game check failure'
     standalone = 'Simulated game check failure'
+    'floor-replay' = 'Simulated game check failure'
     prewarm = 'Simulated game check failure'
     'deploy-failure' = 'Simulated deployment failure'
     deploy = $null
@@ -161,10 +165,13 @@ foreach ($case in $cases.Keys) {
     } elseif (!$failureMessage -and @($output -eq 'Workshop checks passed.').Count -ne 1) {
         throw 'Expected one Workshop check result in the verification output.'
     }
-    if ($case -eq 'workshop') {
-        if ($output -notcontains 'Workshop failure details') { throw 'Lost child process diagnostics.' }
+    if ($case -eq 'default' -and @($output -eq 'Running floor replay.').Count -ne 1) {
+        throw 'Expected one floor replay check in full verification.'
+    }
+    if ($case -eq 'workshop' -and $output -notcontains 'Workshop failure details') { throw 'Lost child process diagnostics.' }
+    if ($case -in 'workshop','floor-replay') {
         if ((Get-Content -Raw "$fixture/artifacts/Seedline/Seedline.dll").Trim() -ne 'Stale assembly') {
-            throw 'Packaged a build after Workshop checks failed.'
+            throw "Packaged a build after $case checks failed."
         }
     }
     $deployed = Test-Path -LiteralPath "$fixture/deployed.txt"
@@ -173,9 +180,9 @@ foreach ($case in $cases.Keys) {
         throw 'Deployment received the wrong game directory.'
     }
 }
-Write-Output 'All 17 cases passed.'
+Write-Output 'All 18 cases passed.'
 '@ | Set-Content -LiteralPath "$fixture/run-cases.ps1"
 $pwsh = (Get-Process -Id $PID).Path
 $output = & $pwsh -NoProfile -File "$fixture/run-cases.ps1" -Fixture $fixture 2>&1 | Out-String
-if ($LASTEXITCODE -or $output.Trim() -ne 'All 17 cases passed.') { throw "Verify/deploy checks failed: $output" }
+if ($LASTEXITCODE -or $output.Trim() -ne 'All 18 cases passed.') { throw "Verify/deploy checks failed: $output" }
 Write-Output 'Verify/deploy checks passed (no game installation changed).'
