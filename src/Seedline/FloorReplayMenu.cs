@@ -36,14 +36,17 @@ internal sealed partial class RunComparisonScreen
         return new(floor, VisitName(point), side, problem, choice => HistoryReplay.StartFloor(run, floor, choice));
     }
 
+    private static string RoomTypeLabel(string type) =>
+        ComparisonLabel(type, type == nameof(RoomType.RestSite) ? "Rest Site" : type);
+
     private static string VisitName(MapPointHistoryEntry point) =>
-        point.Rooms.FirstOrDefault() is { } room ? RoomName(room) : Comparison(point.MapPointType.ToString());
+        point.Rooms.FirstOrDefault() is { } room ? RoomName(room) : RoomTypeLabel(point.MapPointType.ToString());
 
     private static string RoomName(MapPointRoomHistoryEntry room) => room.RoomType switch
     {
         RoomType.Event when room.ModelId != null => SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText(),
         _ when room.RoomType.IsCombatRoom() && room.ModelId != null => SaveUtil.EncounterOrDeprecated(room.ModelId).Title.GetFormattedText(),
-        _ => Comparison(room.RoomType.ToString())
+        _ => RoomTypeLabel(room.RoomType.ToString())
     };
 
     private static bool ReplayInput(InputEvent input) =>

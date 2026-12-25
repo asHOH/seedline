@@ -1828,7 +1828,7 @@ internal sealed partial class RunComparisonScreen
         var special = type is MapPointType.Ancient or MapPointType.Boss;
         if (ImageHelper.GetRoomIconPath(type, room.RoomType, special ? room.ModelId : null) is not { } path) return null;
         var title = type == MapPointType.Ancient && room.ModelId != null
-            ? SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText() : Comparison(room.RoomType.ToString());
+            ? SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText() : RoomTypeLabel(room.RoomType.ToString());
         return new(path, title);
     }
 
