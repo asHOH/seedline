@@ -240,8 +240,6 @@ internal sealed partial class RunComparisonScreen
         shared.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         heading.AddChild(shared);
         heading.AddChild(loading);
-        if (parent is NRunHistory && !RunManager.Instance.IsInProgress)
-            heading.AddChild(Text(Comparison("Right-click to replay  ·  Double-click to pin"), 17, Muted));
         heading.AddChild(export);
         export.Hide();
         export.Pressed += () =>

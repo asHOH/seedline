@@ -4,7 +4,6 @@
   "Exit replay": "退出复盘",
   "Replay": "复盘",
   "Right-click a room to replay": "右键点击房间开始复盘",
-  "Right-click to replay  ·  Double-click to pin": "右键复盘  ·  双击固定房间",
   "No checkpoint was recorded for this visit.": "此房间没有可用的存档点。",
   "This run is incompatible with the current game.": "此对局与当前游戏不兼容。",
   "The checkpoint is missing or incompatible on this device.": "本机上缺少此存档点，或存档点不兼容。",
