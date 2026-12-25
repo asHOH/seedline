@@ -48,16 +48,20 @@ internal sealed partial class LiveMapComparison : Control
     {
         private static void Postfix(NMapScreen __instance, RunState runState)
         {
-            if (!RunManager.Instance.ShouldSave || RunCheckpoints.Find(runState) is not { ExplicitSeed: true } live ||
-                LiveMapPreference.Read(live.RunId) is not { } preference) return;
+            if (!RunManager.Instance.ShouldSave || RunCheckpoints.Find(runState) is not { ExplicitSeed: true } live) return;
+            var preference = LiveMapPreference.Read(live.RunId);
+            var link = live.Comparison.Records["replay_source"];
+            if (preference == null && link == null) return;
             var view = ForMap(runState, __instance);
             var setup = view.CurrentSetup();
             SavedRun? Load(HistoryId? id) => id == null ? null : view.LoadPartner(id.File, setup, id.StartTime);
-            var source = Load(preference.ReplaySource);
+            var source = link == null ? Load(preference!.ReplaySource) :
+                FloorReplay.Parent(link, 0) is { } parent ? view.AddPartner(parent, setup) : null;
             view.replaySource = source?.HistoryId;
-            view.partner = preference.Partner == preference.ReplaySource ? source : Load(preference.Partner);
-            view.comparisonEnabled = preference.Enabled && view.partner != null;
-            view.showAhead = preference.ShowAhead;
+            view.partner = preference == null || preference.Partner == preference.ReplaySource ? source : Load(preference.Partner);
+            view.comparisonEnabled = view.partner != null ? preference?.Enabled != false :
+                link != null && preference is { Enabled: true, Partner: null };
+            view.showAhead = preference?.ShowAhead == true;
         }
     }
 
@@ -187,7 +191,8 @@ internal sealed partial class LiveMapComparison : Control
         compare.Toggled += tickbox =>
         {
             comparisonEnabled = tickbox.IsTicked;
-            if (comparisonEnabled) partner ??= partners[0].Run;
+            if (comparisonEnabled && RunCheckpoints.Require(run).Comparison.Records["replay_source"] == null)
+                partner ??= partners[0].Run;
             UpdateControls();
             Remember();
             if (map.IsOpen) Refresh();
@@ -220,7 +225,13 @@ internal sealed partial class LiveMapComparison : Control
             picker.Select(partners.FindIndex(p => p.Run == partner));
             RunComparisonScreen.ClearChildren(dateRow);
             RunComparisonScreen.ClearChildren(summary);
-            var history = partner!.History;
+            if (partner == null)
+            {
+                picker.AccessibilityName = picker.Text = Comparison("Single run");
+                return;
+            }
+            picker.Text = "";
+            var history = partner.History;
             if (RunComparisonScreen.CharacterIcon(history) is { } texture)
             {
                 var portrait = RunComparisonScreen.Icon(texture, "");

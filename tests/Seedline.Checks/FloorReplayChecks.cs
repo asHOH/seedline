@@ -177,7 +177,9 @@ public static partial class Checks
         try { await Launch(); throw new Exception("Expected a failed room load."); }
         catch (InvalidOperationException ex) when (ex.Message == "room failure") { }
         finally { manager.RoomEntered -= FailRoom; }
-        await CheckRecovery("room load");
+        var alternate = HistoryId.From(Cached()!.StartTime);
+        new LiveMapPreference(RunCheckpoints.Require(Cached()!).RunId, source.HistoryId, source.HistoryId, false, false).Write();
+        await CheckRecovery("room load", compare: false);
         var damage = saves.Progress.ArchitectDamage;
         var patch = new Harmony("seedline.checks.replay");
         var submit = AccessTools.Method(typeof(StatsManager), nameof(StatsManager.IncrementArchitectDamage));
@@ -189,18 +191,20 @@ public static partial class Checks
             "victory credits and submits only the new A7 floor");
         await game.ReturnToMainMenu();
 
-        async Task CheckRecovery(string step)
+        async Task CheckRecovery(string step, bool compare = true)
         {
             Assert(!manager.IsInProgress && !HistoryReplay.Launching && manager.SavedMapsToLoad == null &&
                 manager.MapDrawingsToLoad == null && saves.HasRunSave && Cached() is { IsCustomGame: true },
                 $"failed {step} leaves the committed fork in the menu cache");
             var recoveredId = RunCheckpoints.Require(Cached()!).RunId;
             await Continue();
+            Assert(LiveMapComparison.ActivePartner?.HistoryId == (compare ? source.HistoryId : null),
+                $"Continue honors the comparison setting after the failed {step}");
             Assert(RunCheckpoints.Require(manager.DebugOnlyGetState()!).RunId == recoveredId,
                 $"the menu can resume the fork after the failed {step}");
         }
 
-        async Task CheckCrossProfile()
+        async Task CheckCrossProfile(JsonNode localLink)
         {
             async Task ReturnToOrigin()
             {
@@ -240,12 +244,18 @@ public static partial class Checks
             }
             finally { File.Delete(otherBackup); }
             var other = await HistoryReplay.StartFloor(source, 2, choice);
-            var locator = RunCheckpoints.Require(other).Comparison.Records["replay_source"]!["history"]!.Deserialize<HistoryId>()!;
+            var crossLink = RunCheckpoints.Require(other).Comparison.Records["replay_source"]!;
+            var locator = crossLink["history"]!.Deserialize<HistoryId>()!;
+            Assert(LiveMapComparison.ActivePartner?.HistoryId == locator &&
+                FloorReplay.Parent(localLink, origin.Number)?.HistoryId == locator,
+                "a relative parent belongs to the fork owner when viewed from another profile");
             Assert(saves.CurrentProfileId == 3 && locator == source.HistoryId with { Profile = origin.Number } &&
                 await PlayFloor(other) == File.ReadAllText(Path.Combine(root, "control.json")),
                 "a busy origin can replay the same encounter into another profile with the parent pinned");
             await game.ReturnToMainMenu();
             await ReturnToOrigin();
+            Assert(FloorReplay.Parent(crossLink, 3)?.HistoryId == source.HistoryId,
+                "the viewer's profile resolves to the local history");
             Assert(originBytes.SequenceEqual(File.ReadAllBytes(originPath)) && saves.Progress.FloorsClimbed == originalFloors &&
                 saves.Progress.UniqueId == origin.Id && saves.Progress.TotalPlaytime == originalTime,
                 "cross-profile replay preserves the origin's Continue and progress");
@@ -263,6 +273,8 @@ public static partial class Checks
             inherited[key] != null && JsonNode.DeepEquals(inherited[key], records[key])),
             "the fork retains the original route, inventory, offers and clocks");
         var parent = records["replay_source"]!;
+        Assert(LiveMapComparison.ActivePartner?.HistoryId == source.HistoryId,
+            "a floor replay defaults to the immediate parent");
         var entry = ComparisonState.FloorEntries(records).Single();
         Assert(run.IsCustomGame && live.ExplicitSeed && live.RunId == state.RunId && state.RunId != reference.Run &&
             save.StartTime != source.History.StartTime && (int)archived["num_reloads"]! == 1 &&
@@ -288,8 +300,10 @@ public static partial class Checks
         manager.ActionQueueSynchronizer.RequestEnqueue(new PlayCardAction(card, target));
         await WaitForFloor(() => combat.Energy < energy && !manager.ActionExecutor.IsRunning, "divergent play");
         await game.ReturnToMainMenu();
-        await CheckCrossProfile();
+        await CheckCrossProfile(parent);
+        new LiveMapPreference(state.RunId, alternate, source.HistoryId, true).Write();
         await Continue();
+        Assert(LiveMapComparison.ActivePartner?.HistoryId == alternate, "Continue respects a manually selected partner");
         var resumed = manager.DebugOnlyGetState()!;
         Assert(RunCheckpoints.Require(resumed).RunId == state.RunId && resumed.TotalFloor == 2 &&
             saves.LoadRunSave().SaveData!.NumReloads == save.NumReloads + 1, "the diverged fork resumes independently");
@@ -304,5 +318,13 @@ public static partial class Checks
             ComparisonState.FloorEntries(ended).Single() == entry && startingBytes.SequenceEqual(archive.Read(entry.Id)!) &&
             originalHistory.SequenceEqual(File.ReadAllBytes(historyPath)) && originalPack.SequenceEqual(storage.ReadBytes(pack)!),
             "independent history keeps the fork entry and parent while source history and pack remain byte-exact");
+
+        var fork = new RunComparisonScreen.SavedRun(result);
+        var (next, revision) = FloorReplay.Resolve(fork, 2);
+        RunCheckpoints.Fork(next, fork.HistoryId, revision, 2, save.StartTime + 1);
+        var link = RunCheckpoints.Require(next).Comparison.Records["replay_source"]!;
+        Assert(FloorReplay.Parent(link, 0)?.HistoryId == fork.HistoryId, "a second fork pairs with its immediate parent");
+        link["history_revision"] = Guid.NewGuid().ToString();
+        Assert(FloorReplay.Parent(link, 0) == null, "a different ending of the same run cannot replace the parent");
     }
 }

@@ -1,7 +1,10 @@
 using Godot;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using Seedline;
@@ -133,6 +136,64 @@ public static partial class Probe
         File.WriteAllText(preferenceFile, "{");
         await ContinueSavedRun();
         Check(Overlay() == null, "an unreadable preference does not block Continue");
+
+        // Two newer forks refer to different endings under the same parent filename.
+        var original = JsonNode.Parse(File.ReadAllText(sourceFile))!;
+        var revision = Guid.NewGuid().ToString();
+        original["seedline_comparison"]!["history_revision"] = revision;
+        File.WriteAllText(sourceFile, original.ToJsonString());
+        var id = HistoryId.From(source);
+        var link = new JsonObject
+        {
+            ["history"] = JsonSerializer.SerializeToNode(id),
+            ["run_id"] = original["seedline_comparison"]!["run_id"]!.DeepClone(),
+            ["floor"] = 2
+        };
+        var fork = JsonNode.Parse(File.ReadAllText(Path.Combine(library, $"{other}.run")))!;
+        fork["seedline_comparison"]!["replay_source"] = link;
+        var stamp = source;
+        foreach (var ending in new[] { revision, Guid.NewGuid().ToString() })
+        {
+            stamp += 60; // The picker displays minutes.
+            fork["start_time"] = stamp;
+            link["history_revision"] = ending;
+            fork["seedline_comparison"]!["run_id"] = Guid.NewGuid().ToString();
+            File.WriteAllText(Path.Combine(library, $"{stamp}.run"), fork.ToJsonString());
+        }
+        var path = Directory.GetFiles(root, "current_run.save", SearchOption.AllDirectories).Single();
+        var save = JsonNode.Parse(File.ReadAllText(path))!;
+        save["seedline"]!["comparison"]!["replay_source"] = link.DeepClone();
+        File.WriteAllText(path, save.ToJsonString());
+        await game.ReturnToMainMenu();
+        new LiveMapPreference(Guid.Parse((string)save["seedline"]!["run_id"]!), id, id, false).Write();
+        await ContinueSavedRun();
+        (picker, ahead) = await OpenRouteSettings();
+        Check(!CompareToggle(picker).IsTicked && Overlay() == null, "Continue rejects a replaced remembered parent");
+        CompareToggle(picker).ForceToggleTick();
+        Check(picker.Visible && picker.Selected == -1 && Overlay() == null,
+            "enabling comparison with a missing parent waits for a manual choice");
+        await Screenshot("unpaired-floor-replay");
+        await game.ReturnToMainMenu();
+        await ContinueSavedRun();
+        (picker, ahead) = await OpenRouteSettings();
+        Check(CompareToggle(picker).IsTicked && picker.Selected == -1, "Continue keeps the unpaired picker open");
+        picker.Choose(0);
+        Check(Overlay() != null && picker.Text == "", "choosing a partner replaces the single-run label");
+        await game.ReturnToMainMenu();
+        var history = game.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
+        await Delay(2);
+        history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
+        var screen = history.GetNode<Control>("SeedlineComparison");
+        await WaitForComparison(screen);
+        var right = (RunPicker)screen.FindChild("RightRun", true, false)!;
+        Check(right.Selected == -1, "inspection does not substitute another matching history for a replaced parent");
+        var left = (RunPicker)screen.FindChild("LeftRun", true, false)!;
+        left.EmitSignal(Button.SignalName.Pressed);
+        await WaitForComparison(screen);
+        left.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed);
+        await WaitForComparison(screen);
+        Check(right.Text == RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!),
+            "inspection prefers the exact parent over a newer match");
         Complete("live-partner-resume/continue");
     }
 }

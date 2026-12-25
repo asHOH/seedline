@@ -76,6 +76,18 @@ internal sealed partial class RunComparisonScreen
 
         internal void Advance(Catalog catalog, int selected, long started)
         {
+            var fork = catalog.Runs[selected];
+            if (fork.Records?["replay_source"] is { } link)
+            {
+                // An unavailable ending must not fall through to the newest same-seed run.
+                Result = SingleRun;
+                if (FloorReplay.Parent(link, fork.HistoryId.Profile) is { } parent)
+                {
+                    var id = catalog.Remember(parent);
+                    if (FloorReplay.MatchesParent(catalog.Runs[id], link) && IsPartner(catalog, selected, id)) Result = id;
+                }
+                return;
+            }
             var count = catalog.FileCount;
             while (Result == null && cursor < count)
             {

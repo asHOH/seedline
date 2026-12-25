@@ -29,6 +29,29 @@ internal readonly record struct FloorReference(Guid Run, Guid Revision, Guid Ent
 
 internal static class FloorReplay
 {
+    // Profile zero was relative to the fork's owner when it was saved. HistoryLibrary
+    // interprets it relative to whoever is looking at the fork now.
+    internal static SavedRun? Parent(JsonNode link, int owner)
+    {
+        try
+        {
+            if (link["history"]?.Deserialize<HistoryId>() is not { Source: HistorySource.Personal } id) return null;
+            var profile = id.Profile == 0 ? owner : id.Profile;
+            var file = id.File with { Profile = profile == SaveManager.Instance.CurrentProfileId ? 0 : profile };
+            var parent = RunComparisonScreen.LoadInspectable(file, id.StartTime);
+            return parent != null && MatchesParent(parent, link) ? parent : null;
+        }
+        catch (Exception error)
+        {
+            MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: could not load replay parent: {error.Message}");
+            return null;
+        }
+    }
+
+    internal static bool MatchesParent(SavedRun parent, JsonNode link) =>
+        parent.Records?["run_id"] is { } run && JsonNode.DeepEquals(run, link["run_id"]) &&
+        parent.Records["history_revision"] is { } revision && JsonNode.DeepEquals(revision, link["history_revision"]);
+
     internal static (SerializableRun Save, Guid Revision) Resolve(SavedRun selected, int floor)
     {
         var saves = SaveManager.Instance;
