@@ -11,10 +11,16 @@ using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Settings;
 using MegaCrit.Sts2.Core.Timeline;
 using Seedline;
-using SavedRun = Seedline.RunComparisonScreen.SavedRun;
 
 public static partial class Probe
 {
+    private static IEnumerable<SavedRun> LocalHistories()
+    {
+        var library = HistoryLibrary.Current;
+        foreach (var file in library.Files(HistorySource.Personal))
+            if (library.LoadInspectable(file) is { } run) yield return run;
+    }
+
     private static async Task OpenInspection(string? scenario)
     {
         if (scenario is "content-notice" or "vanilla-seed" or "reset-prompts")
@@ -29,8 +35,8 @@ public static partial class Probe
         var saves = SaveManager.Instance;
         var runs = scenario == "discovery-sparse"
             ? System.Environment.GetEnvironmentVariable("COMPARISON_FIXTURES")!.Split(',')
-                .Select(name => RunComparisonScreen.LoadInspectable(HistoryFile.Personal(name))!).ToArray()
-            : RunComparisonScreen.LocalHistories().ToArray();
+                .Select(name => HistoryLibrary.Current.LoadInspectable(HistoryFile.Personal(name))!).ToArray()
+            : LocalHistories().ToArray();
         Check(runs.Length > 0, "the inspection profile has an inspectable run");
         if (scenario == "solo-only")
             Check(saves.GetAllRunHistoryNames().Count == 1, "solo inspection has exactly one history");

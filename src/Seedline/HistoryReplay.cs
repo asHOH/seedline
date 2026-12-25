@@ -85,13 +85,13 @@ internal static class HistoryReplay
     }
 
     // No destination means a disposable session on the active profile.
-    internal static Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Choice? choice,
+    internal static Task<RunState> StartFloor(SavedRun source, int floor, ReplayProfiles.Choice? choice,
         ReplayPoint point = ReplayPoint.Entry) => StartFloor(source, null, floor, choice, point);
 
     internal static Task<RunState> StartFloor(RunState live, int floor, ReplayProfiles.Choice? choice,
         ReplayPoint point = ReplayPoint.Entry) => StartFloor(null, live, floor, choice, point);
 
-    private static async Task<RunState> StartFloor(RunComparisonScreen.SavedRun? source, RunState? live, int floor,
+    private static async Task<RunState> StartFloor(SavedRun? source, RunState? live, int floor,
         ReplayProfiles.Choice? choice, ReplayPoint point)
     {
         var manager = RunManager.Instance;
@@ -189,7 +189,7 @@ internal static class HistoryReplay
         finally { Launching = false; }
     }
 
-    internal static async Task Start(RunComparisonScreen.SavedRun source, ReplayProfiles.Choice? choice = null)
+    internal static async Task Start(SavedRun source, ReplayProfiles.Choice? choice = null)
     {
         var saves = SaveManager.Instance;
         if (Launching || RunManager.Instance.IsInProgress || (choice == null && saves.HasRunSave)) return;
@@ -213,7 +213,7 @@ internal static class HistoryReplay
             await FadeOutForRun(game, player.Character);
             var run = await game.StartNewSingleplayerRun(player, true, acts, modifiers, h.Seed, h.GameMode, isCustomGame: true, h.Ascension);
             choice?.ApplyPreferenceAfterStart();
-            if (RunComparisonScreen.CanCompare(h)) LiveMapComparison.SelectReplay(run, source);
+            if (SavedRun.CanInspect(h)) LiveMapComparison.SelectReplay(run, source);
         }
         catch (Exception error)
         {

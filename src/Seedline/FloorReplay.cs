@@ -12,7 +12,6 @@ using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
 using MegaCrit.Sts2.Core.Saves.Runs;
-using SavedRun = Seedline.RunComparisonScreen.SavedRun;
 
 namespace Seedline;
 
@@ -42,7 +41,7 @@ internal static class FloorReplay
         {
             if (link["history"]?.Deserialize<HistoryId>() is not { Source: HistorySource.Personal } id) return null;
             var file = id.File.Rebase(owner, SaveManager.Instance.CurrentProfileId);
-            var parent = RunComparisonScreen.LoadInspectable(file, id.StartTime);
+            var parent = HistoryLibrary.Current.LoadInspectable(file, id.StartTime);
             return parent != null && MatchesParent(parent, link) ? parent : null;
         }
         catch (Exception error)
@@ -75,7 +74,7 @@ internal static class FloorReplay
             : histories.LoadAllRunHistoryNames().Contains(file.Name, StringComparer.Ordinal);
         if (!present ||
             histories.LoadHistory(file.Name) is not { Success: true, SaveData: { } history } ||
-            history.StartTime != selected.HistoryId.StartTime || !RunComparisonScreen.CanCompare(history) ||
+            history.StartTime != selected.HistoryId.StartTime || !SavedRun.CanInspect(history) ||
             !HistoryReplay.CanReplay(history) || FloorReference.Find(RunHistoryLabels.ComparisonRecords(history), floor, point) != reference)
             throw new InvalidDataException("The selected floor history is unavailable or changed.");
 

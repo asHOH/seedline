@@ -15,7 +15,7 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
-    private sealed record ArchivedCombat(RunComparisonScreen.SavedRun Source, byte[] Entry, MapCoord Destination,
+    private sealed record ArchivedCombat(SavedRun Source, byte[] Entry, MapCoord Destination,
         ModelId Encounter, int Reloads);
 
     private static async Task<ArchivedCombat> ArchiveCombat(bool reloadOpening, RunState? run = null)
@@ -172,9 +172,9 @@ public static partial class Checks
             Assert(FloorReference.Find(RunHistoryLabels.ComparisonRecords(backup), floor) == reference,
                 "the vanilla history loader still finds the selected ending in the backup");
             ExpectRejection("a backup-only history", () => FloorReplay.Resolve(source, floor));
-            var unlisted = new RunComparisonScreen.SavedRun(backup, HistoryFile.Personal(name + ".backup"));
+            var unlisted = new SavedRun(backup, HistoryFile.Personal(name + ".backup"));
             ExpectRejection("an unlisted alias for the backup", () => FloorReplay.Resolve(unlisted, floor));
-            var renamed = new RunComparisonScreen.SavedRun(ending, HistoryFile.Personal(Path.GetFileName(alias)));
+            var renamed = new SavedRun(ending, HistoryFile.Personal(Path.GetFileName(alias)));
             Assert(FloorReplay.Resolve(renamed, floor).Revision.ToString() == (string?)replacement["history_revision"],
                 "a listed personal alias resolves its own revision");
         }

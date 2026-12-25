@@ -132,6 +132,9 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
         }
     }
 
+    internal SavedRun? LoadInspectable(HistoryFile file, long? expectedStart = null) =>
+        Load(file, expectedStart) is { } history && SavedRun.CanInspect(history) ? new(history, file) : null;
+
     // A preference can outlive the source or the file. Never resolve an alias
     // supplied by a preference outside the selected reader's own listing.
     internal RunHistory? Load(HistoryFile file, long? expectedStart = null)

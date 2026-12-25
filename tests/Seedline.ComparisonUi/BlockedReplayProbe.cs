@@ -19,7 +19,7 @@ public static partial class Probe
 {
     private static async Task CheckActiveReplay(bool manual)
     {
-        var sample = RunComparisonScreen.LocalHistories().First(r => HistoryReplay.CanReplay(r.History)).History;
+        var sample = LocalHistories().First(r => HistoryReplay.CanReplay(r.History)).History;
         var game = NGame.Instance!;
         var player = Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(sample.Players[0].Character), UnlockState.all, 1);
         await game.StartNewSingleplayerRun(player, false, sample.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
@@ -132,7 +132,7 @@ public static partial class Probe
     {
         // Use a resumable run in the disposable profile, including in the manual window.
         var game = NGame.Instance!;
-        var source = RunComparisonScreen.LocalHistories().First(r => HistoryReplay.CanReplay(r.History));
+        var source = LocalHistories().First(r => HistoryReplay.CanReplay(r.History));
         await HistoryReplay.Start(source);
         await SaveManager.Instance.SaveRun(null);
         await game.ReturnToMainMenu();
@@ -223,7 +223,7 @@ public static partial class Probe
         Check(File.ReadAllText(original) == saved, "replaying elsewhere preserves the unfinished source run byte for byte");
     }
 
-    private static async Task CheckReplayRecovery(RunComparisonScreen.SavedRun source, NRunHistory history, string original, string saved)
+    private static async Task CheckReplayRecovery(SavedRun source, NRunHistory history, string original, string saved)
     {
         var game = NGame.Instance!;
         var saves = SaveManager.Instance;

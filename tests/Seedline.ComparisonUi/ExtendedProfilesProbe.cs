@@ -122,7 +122,7 @@ public static partial class Probe
                 var file = new HistoryFile(HistorySource.Personal, $"{slot}.run", slot);
                 Check(HistoryLibrary.Current.Files(HistorySource.Personal).Contains(file) &&
                     HistoryLibrary.PersonalHints()!(file)?.Marked == true &&
-                    RunComparisonScreen.LoadInspectable(file, 1797361345)?.HistoryId.File == file,
+                    HistoryLibrary.Current.LoadInspectable(file, 1797361345)?.HistoryId.File == file,
                     $"shared slot {slot} is discoverable and reloads as a live partner");
             }
             switchProfile(4);
@@ -216,7 +216,7 @@ public static partial class Probe
         {
             // An empty destination has no progress ID to reveal a switch that silently failed.
             var progress = saves.Progress;
-            var source = RunComparisonScreen.LocalHistories().First();
+            var source = LocalHistories().First();
             var choice = new ReplayProfiles.Choice(origin, new ReplayProfiles().Slots.Single(s => s.Number == 10));
             void Redirect(int id) { if (id == 10) saves.SwitchProfileId(1); }
             saves.ProfileIdChanged += Redirect;

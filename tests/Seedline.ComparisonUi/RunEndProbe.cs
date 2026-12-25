@@ -8,7 +8,6 @@ using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using Seedline;
-using SavedRun = Seedline.RunComparisonScreen.SavedRun;
 
 public static partial class Probe
 {
@@ -30,7 +29,7 @@ public static partial class Probe
         var partner = originals[0];
         if (!manual && scenario is "run-end-victory" or "run-end-defeat")
         {
-            Check(originals.All(run => RunComparisonScreen.CanCompare(run.History)) &&
+            Check(originals.All(run => SavedRun.CanInspect(run.History)) &&
                 RunComparisonData.Problems(partner.Setup, originals[1].Setup).Length == 0,
                 $"{scenario} needs a newer eligible match for the replay source");
             Check(RunEndLabel(partner) != RunEndLabel(originals[1]),

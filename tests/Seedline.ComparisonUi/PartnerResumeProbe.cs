@@ -29,7 +29,7 @@ public static partial class Probe
         var game = NGame.Instance!;
         if (manual || !File.Exists(Path.Combine(root, "before-restart.json")))
         {
-            await HistoryReplay.Start(RunComparisonScreen.LoadInspectable(HistoryFile.Personal($"{source}.run"))!);
+            await HistoryReplay.Start(HistoryLibrary.Current.LoadInspectable(HistoryFile.Personal($"{source}.run"))!);
             Check(saves.LoadRunSave().SaveData?.IsCustomGame == true, "the replay checkpoint retains the Custom Run flag");
             await game.ReturnToMainMenu();
             if (!manual)

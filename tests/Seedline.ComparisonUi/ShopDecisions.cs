@@ -168,7 +168,7 @@ public static partial class Probe
         };
         var line = new DecisionComparison.Line(DecisionComparison.Section.Shops, DecisionComparison.Difference.Offer,
             37, "", 36, "", Restocks(6), Restocks(1));
-        var runs = RunComparisonScreen.LocalHistories().Take(2).ToArray();
+        var runs = LocalHistories().Take(2).ToArray();
         var both = RunComparisonScreen.DecisionRow(line, 0, [], [], new(runs[0], runs[1], line));
         both.Size = new(split.Size.X, 0);
         screen.AddChild(both);
@@ -190,7 +190,7 @@ public static partial class Probe
         var targets = new RunComparisonScreen.DecisionTargets(runs[0], runs[1], service);
         var single = RunComparisonScreen.DecisionRow(service, 0, [], [], targets);
         Check(Items(single) is [var removal] && Prices(removal) is ["75", "50"] && Picked(removal, RightPick) &&
-            targets.Cells is [var target] && target.Model is CardModel card && card.Owner == runs[1].InventoryOwner,
+            targets.Cells is [var target] && target.Model is CardModel card && card.Owner == runs[1].Previews.Owner,
             "different fees stay in run order under one removal with the buyer's outline and card preview");
         single.Free();
 

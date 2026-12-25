@@ -260,8 +260,8 @@ public static partial class Probe
         NGame.Instance.MainMenu!.RefreshButtons();
         NGame.Instance.MainMenu.AbandonRun();
         Check(stats.CurrentWinStreak == 3 && stats.TotalLosses == losses, "abandoning the replay preserves the streak and loss count");
-        var replay = RunComparisonScreen.LoadInspectable(HistoryFile.Personal($"{replayStart}.run"));
-        var original = RunComparisonScreen.LoadInspectable(HistoryFile.Personal(name))!;
+        var replay = HistoryLibrary.Current.LoadInspectable(HistoryFile.Personal($"{replayStart}.run"));
+        var original = HistoryLibrary.Current.LoadInspectable(HistoryFile.Personal(name))!;
         Check(replay?.History.IsCustomGame == true && RunComparisonData.Problems(replay.Setup, original.Setup).Length == 0,
             "the saved custom replay compares with its non-custom source in run history");
         Check(originals.All(p => File.ReadAllText(p.Key) == p.Value), "replay leaves source histories unchanged");
@@ -366,7 +366,7 @@ public static partial class Probe
         await NGame.Instance!.ReturnToMainMenu();
     }
 
-    private static void InstallLiveMapPrefix(RunState run, RunComparisonScreen.SavedRun source, int floors = 9)
+    private static void InstallLiveMapPrefix(RunState run, SavedRun source, int floors = 9)
     {
         for (var i = 0; i < floors; i++)
         {
@@ -396,7 +396,7 @@ public static partial class Probe
     private static async Task CheckLiveShop(bool manual)
     {
         SaveManager.Instance.SetFtuesEnabled(false);
-        var partner = RunComparisonScreen.LoadInspectable(HistoryFile.Personal(CompassRoute))!;
+        var partner = HistoryLibrary.Current.LoadInspectable(HistoryFile.Personal(CompassRoute))!;
         await HistoryReplay.Start(partner);
         var manager = RunManager.Instance;
         var run = manager.DebugOnlyGetState()!;
@@ -474,7 +474,7 @@ public static partial class Probe
         HistoryReplay.MarkSeeded(player);
         var run = await NGame.Instance!.StartNewSingleplayerRun(player, false, sample.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
             [], sample.Seed, sample.GameMode, false, sample.Ascension);
-        var source = new RunComparisonScreen.SavedRun(sample);
+        var source = new SavedRun(sample);
         InstallLiveMapPrefix(run, source);
         var shifted = !manual && scenario == "live-map";
         if (shifted)

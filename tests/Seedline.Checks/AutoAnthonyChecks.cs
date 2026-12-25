@@ -113,7 +113,7 @@ public static partial class Checks
         var legacy = JsonSerializationUtility.FromJson<SerializableRun>(WithoutCheckpoint(snapshot)).SaveData!;
         RunHistoryUtilities.CreateRunHistoryEntry(snapshot, false, true, 0, default);
         var history = recordedHistory!;
-        var savedRun = new RunComparisonScreen.SavedRun(history);
+        var savedRun = new SavedRun(history);
         var setup = savedRun.Setup;
         var replay = RunModifiers.Settings(history.Modifiers);
         Assert(HistoryReplay.CanReplay(history) && history.Modifiers.Count == 2 && replay.Count == 1 &&
@@ -124,7 +124,7 @@ public static partial class Checks
         Assert(RunModifiers.Settings([.. history.Modifiers, regular]).Last() == regular &&
             !RunModifiers.SupportsHistory(new() { Id = new("MODIFIER", "UNKNOWN") }), "unrelated modifier settings and restrictions survive");
         var deck = savedRun.Inventory.Final(null).Left.Cards;
-        var generatedCard = deck.Select(savedRun.Card).First(HistoryCards.NeedsBinding);
+        var generatedCard = deck.Select(savedRun.Previews.Card).First(HistoryCards.NeedsBinding);
         Assert((bool)AccessTools.Property(generatedCard.GetType(), "IsHistoricalCard").GetValue(generatedCard)! &&
             AccessTools.Field(AccessTools.TypeByName("AutoAnthony.Patches.RunHistoryCards"), "CurrentPage").GetValue(null) == null,
             "inventory uses the saved card definition and releases the history scope");
@@ -136,7 +136,7 @@ public static partial class Checks
             var displayed = HistoryCards.Read(offer);
             Assert(displayed.Id == skipped.Id && displayed.Title == skipped.Title &&
                 (bool)AccessTools.Property(displayed.GetType(), "IsHistoricalCard").GetValue(displayed)! &&
-                savedRun.Card(new(offer)).Title == skipped.Title, "skipped cards retain their own history outside the final deck");
+                savedRun.Previews.Card(new(offer)).Title == skipped.Title, "skipped cards retain their own history outside the final deck");
             var records = new JsonObject
             {
                 ["schema_version"] = 1,

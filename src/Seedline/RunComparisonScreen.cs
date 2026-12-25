@@ -1,14 +1,11 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.Localization.Fonts;
 using static Seedline.NoticeText;
 using HarmonyLib;
-using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.ControllerInput;
-using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Map;
@@ -24,105 +21,12 @@ using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
-using MegaCrit.Sts2.Core.Saves.Runs;
-using MegaCrit.Sts2.Core.Unlocks;
 
 namespace Seedline;
 
 // A read-only prototype built from the same interactive controls as vanilla history.
 internal sealed partial class RunComparisonScreen
 {
-    internal sealed class SavedRun(RunHistory history, HistoryFile? file = null)
-    {
-        private JsonObject? json;
-        private List<SerializableModifier>? settings;
-        private RunComparisonData.Setup? setup;
-        internal RunHistory History => history;
-        internal List<SerializableModifier> Settings => settings ??= RunModifiers.Settings(history.Modifiers);
-        internal HistoryId HistoryId { get; } = HistoryId.From(history.StartTime, file);
-        internal bool Defeated => !history.Win && !history.WasAbandoned;
-        internal JsonObject Json => json ??= DisplayHistory();
-        internal JsonObject? Records { get; } = RunHistoryLabels.ComparisonRecords(history) is { } records &&
-            RunComparisonData.KnownSchema(records) ? records : null;
-        internal HistoryView View => new(Json, Records);
-        private RunComparisonInventory? inventory;
-        internal RunComparisonInventory Inventory => inventory ??= new(View, HistoryId.File.Name);
-        private Player? inventoryOwner;
-        internal Player InventoryOwner => inventoryOwner ??= CreatePreviewOwner(history.Players[0].Character);
-        private RoomRun? room;
-        internal RoomRun Room => room ??= RoomRun.FromHistory(history, Records);
-        internal RunComparisonPair.Side ComparisonSide() => RunComparisonPair.Side.History(Json, Records);
-        private SerializableCard[]? finalDeck;
-        private SerializableRelic[]? finalRelics;
-        private Dictionary<(string Relic, int Floor), int>? ancientActs;
-
-        internal int? AncientAct(string relic, int floor)
-        {
-            if (ancientActs == null)
-            {
-                var choices = new Dictionary<(string, int), int>();
-                var visited = 0;
-                for (int act = 0; act < history.MapPointHistory.Count; act++)
-                {
-                    var points = history.MapPointHistory[act];
-                    for (int i = 0; act > 0 && i < points.Count; i++)
-                        if (points[i].MapPointType == MapPointType.Ancient)
-                            foreach (var choice in points[i].GetEntry(history.Players[0].Id).AncientChoices)
-                                if (choice.WasChosen) choices.TryAdd((choice.TextKey, visited + i + 1), act);
-                    visited += points.Count;
-                }
-                ancientActs = choices;
-            }
-            return ancientActs.TryGetValue((relic, floor), out var found) ? found : null;
-        }
-
-        // Checkpoints share state nodes across floors. Cache by that state, not by the displayed floor.
-        private readonly Dictionary<JsonNode, CardModel> cardModels = new();
-        private readonly Dictionary<(JsonNode State, int Occurrence), RelicModel> relicModels = [];
-
-        internal CardModel Card(RunComparisonInventory.Copy copy)
-        {
-            if (cardModels.TryGetValue(copy.Value, out var model)) return model;
-            var saved = copy.FinalIndex is int i ? (finalDeck ??= history.Players[0].Deck.ToArray())[i]
-                : copy.Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableCard>())!;
-            var state = copy.Lost is int floor ? HistoryCards.Find(Room, floor, saved.Id) : copy.Value;
-            using (HistoryCards.Enter(history, state))
-                model = CardModel.FromSerializable(saved);
-            model.Owner = InventoryOwner;
-            return cardModels[copy.Value] = model;
-        }
-
-        internal RelicModel Relic(RunComparisonInventory.Copy copy, int occurrence)
-        {
-            var key = (copy.Value, occurrence);
-            if (relicModels.TryGetValue(key, out var model)) return model;
-            var saved = copy.FinalIndex is int i ? (finalRelics ??= history.Players[0].Relics.ToArray())[i]
-                : copy.Value.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!;
-            model = RelicModel.FromSerializable(saved);
-            model.Owner = InventoryOwner;
-            // Lost relics are reconstructed separately at each checkpoint, not shared state-table entries.
-            if (copy.Lost == null) relicModels[key] = model;
-            return model;
-        }
-        private JsonObject DisplayHistory()
-        {
-            // Routes and inventory read the migrated player's items and room history.
-            static JsonNode Project<T>(T value) => JsonSerializer.SerializeToNode(value, JsonSerializationUtility.GetTypeInfo<T>())!;
-            return new JsonObject
-            {
-                ["start_time"] = history.StartTime,
-                ["ascension"] = history.Ascension,
-                ["players"] = Project(history.Players),
-                ["map_point_history"] = Project(history.MapPointHistory),
-                ["modifiers"] = Setup.Modifiers
-            };
-        }
-        internal RunComparisonData.Setup Setup => setup ??= new(RunHistoryLabels.IsSeedline(history), history.Players.Count,
-            history.Players[0].Character.ToString(), history.Seed, SupportsMode(history.GameMode), history.Ascension, RunComparisonData.BuildFromRecords(Records),
-            JsonSerializer.SerializeToNode(Settings, JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
-
-        internal CheckpointInventory? Entry(int? floor) => floor == null ? null : Inventory.Entry(floor.Value);
-    }
     private sealed record MapNode(Visit Visit, int Floor, NMapPointHistoryEntry Node, IEnumerable<string> MatchKeys)
     {
         internal int Side => Visit.Side;
@@ -183,20 +87,6 @@ internal sealed partial class RunComparisonScreen
         this.catalog = catalog;
         root.Navigate = Navigate;
     }
-
-    private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
-    private static bool SupportsHistory(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) &&
-        RunHistoryLabels.IsSeedline(history) && history.Modifiers?.All(m => m != null) == true;
-    internal static bool CanCompare(RunHistory history) => SupportsHistory(history) && Floors(history) != 1;
-
-    internal static IEnumerable<SavedRun> LocalHistories()
-    {
-        foreach (var file in HistoryLibrary.Current.Files(HistorySource.Personal))
-            if (LoadInspectable(file) is { } run) yield return run;
-    }
-
-    internal static SavedRun? LoadInspectable(HistoryFile file, long? expectedStart = null) =>
-        HistoryLibrary.Current.Load(file, expectedStart) is { } history && CanCompare(history) ? new(history, file) : null;
 
     private void Build(int initial, int partner = SingleRun)
     {
@@ -609,7 +499,7 @@ internal sealed partial class RunComparisonScreen
         }
         // Reserve the padded floor button's height in both views, including with the Chinese font.
         progress.CustomMinimumSize = new(0, 58);
-        if (selected == null && (Floors(a.History) == 0 || b != null && Floors(b.History) == 0))
+        if (selected == null && (SavedRun.FloorCount(a.History) == 0 || b != null && SavedRun.FloorCount(b.History) == 0))
         {
             var last = Pair();
             body.AddChild(last);
@@ -693,7 +583,7 @@ internal sealed partial class RunComparisonScreen
 
     private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, bool showAscension)
     {
-        if (!run.History.Win) yield return ("top_bar_floor", Floors(run.History).ToString(), "Floor");
+        if (!run.History.Win) yield return ("top_bar_floor", SavedRun.FloorCount(run.History).ToString(), "Floor");
         yield return ("timer_icon", RunDuration(run), "Duration");
         if ((int?)run.Records?["reloads"] is { } count)
             yield return ("", ReloadLabel(count), "");
@@ -1100,14 +990,6 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    // NCard discovers cards owned by the local player, even on the run-end screen.
-    // Display models need a character for their text, but must never count as local.
-    internal static Player CreatePreviewOwner(ModelId character) =>
-        CreateOwner(character, LocalContext.NetId == 0 ? 1UL : 0UL);
-
-    private static Player CreateOwner(ModelId character, ulong playerId) =>
-        Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(character), UnlockState.all, playerId);
-
     private Action<int> RelicSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.Copy[] saved)
     {
         var column = InventoryColumn(row);
@@ -1138,7 +1020,7 @@ internal sealed partial class RunComparisonScreen
             var copy = saved[index];
             var model = SaveUtil.RelicOrDeprecated(ModelId.Deserialize((string)copy.Value["id"]!));
             if (copy.Value["props"] != null || model.Id.Entry == "YUMMY_COOKIE" || model.ShowCounter)
-                model = run.Relic(copy, occurrenceIndices[index]);
+                model = run.Previews.Relic(copy, occurrenceIndices[index]);
             var holder = new ComparisonRelicSlot();
             holder.Bind(model, copy.Lost != null);
             holder.Name = $"Relic{side}_{model.Id.Entry}";
@@ -1151,13 +1033,13 @@ internal sealed partial class RunComparisonScreen
             holder.FocusedItem = () =>
             {
                 HighlightItem(item);
-                ShowRelicTip(holder, frame.GetGlobalRect().Grow(4), run.Relic(copy, occurrenceIndices[index]));
+                ShowRelicTip(holder, frame.GetGlobalRect().Grow(4), run.Previews.Relic(copy, occurrenceIndices[index]));
             };
             holder.UnfocusedItem = ResetHighlights;
             holder.Activated = () =>
             {
                 autoPair = false;
-                models ??= saved.Select((c, i) => run.Relic(c, occurrenceIndices[i])).ToList();
+                models ??= saved.Select((c, i) => run.Previews.Relic(c, occurrenceIndices[i])).ToList();
                 NGame.Instance!.GetInspectRelicScreen().Open(models, models[index]);
             };
         };
@@ -1204,14 +1086,14 @@ internal sealed partial class RunComparisonScreen
             entry.FocusedItem = () =>
             {
                 HighlightItem(item);
-                ShowCardTip(entry, frame.GetGlobalRect().Grow(4), run.Card(group[0]));
+                ShowCardTip(entry, frame.GetGlobalRect().Grow(4), run.Previews.Card(group[0]));
             };
             entry.UnfocusedItem = ResetHighlights;
             entry.Activated = () =>
             {
                 autoPair = false;
                 models ??= slots.Select(s => side == 0 ? s.A : s.B).Where(s => s.Length != 0)
-                    .Select(s => run.Card(inventory.Cards[s[0]])).ToList();
+                    .Select(s => run.Previews.Card(inventory.Cards[s[0]])).ToList();
                 NGame.Instance!.GetInspectCardScreen().Open(models, modelIndex);
             };
         };
@@ -1306,7 +1188,6 @@ internal sealed partial class RunComparisonScreen
     }
 
     internal static string Result(RunHistory h) => Comparison(h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat");
-    private static int Floors(RunHistory h) => h.MapPointHistory.Sum(a => a.Count);
     internal static DateTime LocalStart(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).LocalDateTime;
     internal static bool NeedsYear(DateTime start, DateTime today) =>
         start.Year < today.Year && start.Date <= today.AddMonths(-11);
@@ -1752,9 +1633,9 @@ internal sealed partial class RunComparisonScreen
             var button = __instance.GetNodeOrNull<NConfirmButton>("CompareSeedlineRuns");
             if (button == null) return;
             if (index < 0 || index >= ____runNames.Count) return;
-            var selected = __exception == null && !____outOfDateVisual.Visible && ____history != null && SupportsHistory(____history)
+            var selected = __exception == null && !____outOfDateVisual.Visible && ____history != null && SavedRun.Supports(____history)
                 ? new SavedRun(____history, HistoryFile.Personal(____runNames[index])) : null;
-            button.Visible = selected != null && CanCompare(selected.History);
+            button.Visible = selected != null && SavedRun.CanInspect(selected.History);
             button.SetEnabled(button.Visible);
             var replay = __instance.GetNode<NConfirmButton>("ReplaySeedlineRun");
             replay.Visible = selected != null && HistoryReplay.CanReplay(selected.History);

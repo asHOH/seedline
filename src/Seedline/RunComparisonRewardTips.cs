@@ -8,9 +8,6 @@ namespace Seedline;
 
 internal sealed partial class RunComparisonScreen
 {
-    internal sealed record RewardFloorLinks(RunComparisonPair Pair, RoomRun Left, RoomRun Right,
-        Func<int, int, int, bool>? Visible = null);
-
     private readonly record struct RewardFloors(RewardFloorLinks? Links, int Side, int Floor)
     {
         internal string Group(JsonObject offer)

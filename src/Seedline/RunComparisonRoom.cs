@@ -136,7 +136,7 @@ internal sealed partial class RunComparisonScreen
 
     internal static Control RoomPanel(SavedRun run, int side, int act, int index, float maxHeight, string? sideTitle = null,
         RewardFloorLinks? rewardFloors = null) =>
-        RoomPanel(run.Room, run.InventoryOwner, side, act, index, maxHeight, sideTitle, rewardFloors: rewardFloors);
+        RoomPanel(run.Room, run.Previews.Owner, side, act, index, maxHeight, sideTitle, rewardFloors: rewardFloors);
 
     internal static Control RoomPanel(RoomRun run, Player player, int side, int act, int index, float maxHeight,
         string? sideTitle = null, Control? pinButton = null, bool persistent = false, RewardFloorLinks? rewardFloors = null)

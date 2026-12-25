@@ -62,7 +62,7 @@ internal sealed partial class RunComparisonScreen
                 }
                 if (seed != null && seed != partnerSeed) return -1;
             }
-            return LoadInspectable(file) is { } run ? Remember(run) : known[file] = -1;
+            return HistoryLibrary.Current.LoadInspectable(file) is { } run ? Remember(run) : known[file] = -1;
         }
     }
 

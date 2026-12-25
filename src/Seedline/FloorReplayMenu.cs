@@ -50,7 +50,7 @@ internal sealed partial class RunComparisonScreen
     // Older archives can include a victory after the run ended. History lacks the save's WinTime.
     internal static bool IsFinalBoss(RunHistory history, int floor)
     {
-        if (history.MapPointHistory.Count != history.Acts.Count || floor != Floors(history)) return false;
+        if (history.MapPointHistory.Count != history.Acts.Count || floor != SavedRun.FloorCount(history)) return false;
         var act = history.MapPointHistory[^1];
         return act[^1].MapPointType == MapPointType.Boss &&
             (history.Ascension < (int)AscensionLevel.DoubleBoss || act is [.., { MapPointType: MapPointType.Boss }, _]);
@@ -68,10 +68,10 @@ internal sealed partial class RunComparisonScreen
         if (a.Ascension != b.Ascension) return [new(first, a.Ascension), new(second, b.Ascension)];
         if (Result(a) != Result(b)) return With(Result(a), Result(b));
         if (a.GameMode != b.GameMode) return With(Comparison(a.GameMode.ToString()), Comparison(b.GameMode.ToString()));
-        if (!a.Win && Floors(a) != Floors(b))
+        if (!a.Win && SavedRun.FloorCount(a) != SavedRun.FloorCount(b))
         {
             var floor = Comparison("Final floor");
-            return With($"{floor} {Floors(a)}", $"{floor} {Floors(b)}");
+            return With($"{floor} {SavedRun.FloorCount(a)}", $"{floor} {SavedRun.FloorCount(b)}");
         }
         var leftTime = RunDuration(left);
         var rightTime = RunDuration(right);
@@ -113,7 +113,7 @@ internal sealed partial class RunComparisonScreen
     {
         private static void Postfix(NActHistoryEntry __instance, RunHistory ____runHistory)
         {
-            if (RunManager.Instance.IsInProgress || !CanCompare(____runHistory)) return;
+            if (RunManager.Instance.IsInProgress || !SavedRun.CanInspect(____runHistory)) return;
             Node? owner = __instance;
             while (owner != null && owner is not NRunHistory) owner = owner.GetParent();
             if (owner is not NRunHistory history) return;

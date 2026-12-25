@@ -148,8 +148,8 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
 
     internal static Color TitleColor(int upgrade) => upgrade > 0 ? StsColors.green : Cream;
 
-    internal static Display Describe(RunComparisonScreen.SavedRun run, RunComparisonInventory.Copy copy) =>
-        Describe(copy.Value, () => run.Card(copy));
+    internal static Display Describe(SavedRun run, RunComparisonInventory.Copy copy) =>
+        Describe(copy.Value, () => run.Previews.Card(copy));
 
     internal static Display Describe(JsonNode state, Func<CardModel> read)
     {

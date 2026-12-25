@@ -21,7 +21,7 @@ public static partial class Probe
             [], normal.Seed, normal.GameMode, false, normal.Ascension);
         await RunManager.Instance.SetActInternal(1);
         var map = NMapScreen.Instance!;
-        var records = new RunComparisonScreen.SavedRun(normal).Records;
+        var records = new SavedRun(normal).Records;
         for (var i = 0; i < 12; i++)
         {
             var (x, y) = RunComparisonData.RecordedCoordinate(records, 1, i)!.Value;
@@ -89,7 +89,7 @@ public static partial class Probe
         Move(new(30, 50));
         // A partner who stopped in Act 1 can still have seen an Act 2 reward.
         golden.MapPointHistory.RemoveRange(1, golden.MapPointHistory.Count - 1);
-        var earlier = new RunComparisonScreen.SavedRun(golden);
+        var earlier = new SavedRun(golden);
         var cards = RunComparisonOffer.AtPoint(earlier.Records, 0, 1)
             .Single(o => (string?)o["source"] == "CardReward.OnSelect").DeepClone();
         cards["at"]![0] = 1;

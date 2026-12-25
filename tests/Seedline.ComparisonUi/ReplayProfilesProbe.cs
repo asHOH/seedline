@@ -192,7 +192,7 @@ public static partial class Probe
         var before = File.ReadAllText(progress);
         var profiles = new ReplayProfiles();
         var choice = new ReplayProfiles.Choice(profiles.Origin, profiles.Default!);
-        var source = RunComparisonScreen.LocalHistories().First();
+        var source = LocalHistories().First();
         var originalProgress = saves.Progress;
         var replacement = JsonNode.Parse(before)!;
         replacement["unique_id"] = "NEWUSER";

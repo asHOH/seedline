@@ -404,7 +404,7 @@ internal sealed partial class RunComparisonScreen
             var run = Run(left);
             var floor = left ? line.LeftFloor : line.RightFloor;
             var card = HistoryCards.Read(state, run.History, new HistoryCards.Floor(run.Room, floor!.Value));
-            card.Owner = run.InventoryOwner;
+            card.Owner = run.Previews.Owner;
             return card;
         }
     }
@@ -1470,7 +1470,7 @@ internal sealed partial class RunComparisonScreen
         if (id.Category == "RELIC")
         {
             var relic = RelicModel.FromSerializable(state.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!);
-            if (targets != null) relic.Owner = targets.Run(left).InventoryOwner;
+            if (targets != null) relic.Owner = targets.Run(left).Previews.Owner;
             icon = RelicIcon(relic, DecisionItemSize);
             icon.Name = "DecisionRelicIcon";
             read = () => relic;
@@ -1478,7 +1478,7 @@ internal sealed partial class RunComparisonScreen
         else if (id.Category == "POTION")
         {
             var potion = SaveUtil.PotionOrDeprecated(id).ToMutable();
-            if (targets != null) potion.Owner = targets.Run(left).InventoryOwner;
+            if (targets != null) potion.Owner = targets.Run(left).Previews.Owner;
             icon = Icon(potion.Image, potion.Title.GetFormattedText(), DecisionItemSize);
             icon.Name = "DecisionPotionIcon";
             read = () => potion;

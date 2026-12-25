@@ -54,8 +54,8 @@ internal sealed partial class RunComparisonScreen
         var box = Column(2);
         box.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(box);
-        if (Floors(run.History) != 0) return;
-        UnvisitedCheckpoint(box, run.Records, 1, run.InventoryOwner);
+        if (SavedRun.FloorCount(run.History) != 0) return;
+        UnvisitedCheckpoint(box, run.Records, 1, run.Previews.Owner);
         if (box.GetChildCount() > 0)
             box.GetChild<Label>(0).AddThemeColorOverride("font_color", side == 0 ? Gold : Blue);
     }

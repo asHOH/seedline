@@ -15,7 +15,6 @@ using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using static Seedline.NoticeText;
-using SavedRun = Seedline.RunComparisonScreen.SavedRun;
 
 namespace Seedline;
 
@@ -26,7 +25,7 @@ internal sealed partial class LiveMapComparison : Control
     private bool showAhead;
     private bool comparisonEnabled;
     private readonly Dictionary<Control, (int Current, int Partner)> visits = [];
-    private RunComparisonScreen.RewardFloorLinks? rewardFloors;
+    private RewardFloorLinks? rewardFloors;
     private RunState run = null!;
     private NMapScreen map = null!;
     private SavedRun? partner;
@@ -303,7 +302,7 @@ internal sealed partial class LiveMapComparison : Control
     {
         try
         {
-            var saved = RunComparisonScreen.LoadInspectable(file, expectedStart);
+            var saved = HistoryLibrary.Current.LoadInspectable(file, expectedStart);
             return saved == null ? null : AddPartner(saved, setup);
         }
         catch (Exception error)
@@ -517,7 +516,7 @@ internal sealed partial class LiveMapComparison : Control
         }
     }
 
-    private Player DisplayOwner() => displayOwner ??= RunComparisonScreen.CreatePreviewOwner(run.Players[0].Character.Id);
+    private Player DisplayOwner() => displayOwner ??= HistoryPreviews.CreateOwner(run.Players[0].Character.Id);
 
     private void ShowRoom()
     {

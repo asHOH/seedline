@@ -1,6 +1,7 @@
-using static Seedline.RunComparisonScreen;
-
 namespace Seedline;
+
+internal sealed record RewardFloorLinks(RunComparisonPair Pair, RoomRun Left, RoomRun Right,
+    Func<int, int, int, bool>? Visible = null);
 
 // One saved-history view. All panels share the same recorded offers.
 internal sealed class HistorySelection

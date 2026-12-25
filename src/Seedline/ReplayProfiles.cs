@@ -102,11 +102,11 @@ internal sealed class ReplayProfiles
         internal bool Matches(ReplayProfiles latest) => Origin.SameProfile(latest.Origin) &&
             latest.Slots.Any(s => s.CanStart && s.SameProfile(Destination));
 
-        internal RunComparisonScreen.SavedRun Activate(RunComparisonScreen.SavedRun source)
+        internal SavedRun Activate(SavedRun source)
         {
             if (Destination.Number == Origin.Number) return source;
             var file = source.HistoryId.File.Rebase(Origin.Number, Destination.Number);
-            var original = new RunComparisonScreen.SavedRun(source.History, file);
+            var original = new SavedRun(source.History, file);
             Activate();
             return original;
         }

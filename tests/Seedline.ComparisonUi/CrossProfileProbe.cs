@@ -13,7 +13,6 @@ using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
 using Seedline;
-using SavedRun = Seedline.RunComparisonScreen.SavedRun;
 
 public static partial class Probe
 {

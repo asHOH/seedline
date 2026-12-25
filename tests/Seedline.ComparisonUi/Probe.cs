@@ -354,7 +354,7 @@ public static partial class Probe
             Check(files.Length == fixtureCount, "loaded the real histories for this scenario");
             if (scenario == "portrait-retry")
             {
-                await CheckPortraitRetry(RunComparisonScreen.LoadInspectable(HistoryFile.Personal(Path.GetFileName(files[0])))!);
+                await CheckPortraitRetry(HistoryLibrary.Current.LoadInspectable(HistoryFile.Personal(Path.GetFileName(files[0])))!);
                 Complete("portrait-retry");
                 return;
             }
@@ -558,7 +558,7 @@ public static partial class Probe
                     await Delay(.3);
                 }
                 // A different source interrupts the row even when every result is Maul.
-                var sample = new RunComparisonScreen.SavedRun(SaveManager.Instance.LoadRunHistory("1797358573.run").SaveData!);
+                var sample = new SavedRun(SaveManager.Instance.LoadRunHistory("1797358573.run").SaveData!);
                 var changes = RunComparisonOffer.AtPoint(sample.Records, 2, 0).Where(o => (string?)o["kind"] == "transform").ToArray();
                 changes[2]["source"] = "RELIC.ASTROLABE";
                 var mixed = RunComparisonScreen.RoomPanel(sample, 0, 2, 0, 960);
@@ -936,7 +936,7 @@ public static partial class Probe
                 var saved = files.Select(f => JsonNode.Parse(before[f])!.AsObject())
                     .Single(r => (int?)r["seedline_comparison"]?["reloads"] == 1);
                 saved["seedline_comparison"]!["reload_locations"]!.AsArray().Add(new JsonArray(19, "victory", 2));
-                var run = new RunComparisonScreen.SavedRun(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(saved.ToJsonString()).SaveData!);
+                var run = new SavedRun(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(saved.ToJsonString()).SaveData!);
                 var combined = RunComparisonScreen.RoomPanel(run, 0, 1, 1, 800);
                 screen.AddChild(combined);
                 CheckCombatReloads(combined, "SL 3");
@@ -1402,7 +1402,7 @@ public static partial class Probe
 
                 // Exercise the separate restock strip using an in-memory copy of the same shop.
                 var copy = JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(pair[0].ToJsonString()).SaveData!;
-                var restocked = new RunComparisonScreen.SavedRun(copy);
+                var restocked = new SavedRun(copy);
                 var restocks = restocked.Records!["offers"]!.AsArray();
                 AddCourierCards(restocks);
                 restocks[^1]!["actions"]!.AsArray().Add(new JsonObject
@@ -2607,7 +2607,7 @@ public static partial class Probe
             ["options"] = new JsonArray(prefix + "GREEN", prefix + "RED", prefix + "GREEN"),
             ["chosen"] = 1
         });
-        RunComparisonScreen.SavedRun Read() => new(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!);
+        SavedRun Read() => new(JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!);
         var panel = RunComparisonScreen.RoomPanel(Read(), 0, 0, 2, 800);
         screen.AddChild(panel); await Delay(.2);
         var labels = Descendants(panel).OfType<Label>().Select(l => l.Text).ToArray();
@@ -3905,7 +3905,7 @@ public static partial class Probe
             var common = new[] { Option(wind, "SECOND_WIND"), Option(thunder, "THUNDERCLAP"), Option(pact, "BURNING_PACT") };
             var reroll = NoticeText.Comparison("Reroll");
             var power = SaveUtil.CardOrDeprecated(new("CARD", "DEMON_FORM")).Title;
-            var histories = RunComparisonScreen.LocalHistories().Take(2).ToArray();
+            var histories = LocalHistories().Take(2).ToArray();
             common[0].Faces![0]["enchantment"] = new JsonObject { ["id"] = "ENCHANTMENT.NIMBLE", ["amount"] = 1 };
             var wideLine = new DecisionComparison.Line(DecisionComparison.Section.Cards, DecisionComparison.Difference.Offer,
                 19, "", 11, "", new(0, Cards: [.. common, Option(power, "DEMON_FORM"), new("alternative/REROLL", "REROLL", reroll, false)]),
@@ -3968,7 +3968,7 @@ public static partial class Probe
             var targets = new RunComparisonScreen.DecisionTargets(histories[0], histories[1], bridge);
             var offered = RunComparisonScreen.DecisionRow(bridge, 0, [], [], targets);
             Check(targets.Cells is [var unchosen] && unchosen.Model is CardModel { Id.Entry: "DEFEND_IRONCLAD" } unchosenCard &&
-                unchosenCard.Owner == histories[1].InventoryOwner &&
+                unchosenCard.Owner == histories[1].Previews.Owner &&
                 offered.FindChild("TrashMark", true, false) == null &&
                 unchosen.Owner.FindChild("DecisionCardIcon", true, false) is TextureRect offeredIcon &&
                 offeredIcon.GetChild(0) is ComparisonCardFace &&
@@ -4186,7 +4186,7 @@ public static partial class Probe
             await Delay(.5);
             // The inspector also renders cards named by the inspected card, even across profiles.
             var dance = SaveUtil.CardOrDeprecated(new("CARD", "BLADE_DANCE")).ToMutable();
-            dance.Owner = histories[0].InventoryOwner;
+            dance.Owner = histories[0].Previews.Owner;
             cardInspector.Open([dance], 0);
             await Delay(.3);
             Check(Preview().Model?.Id.Entry == "SHIV" && discovered.SetEquals(SaveManager.Instance.Progress.DiscoveredCards),
@@ -4340,7 +4340,7 @@ public static partial class Probe
                 await Screenshot("decisions-replacement-discarded");
                 // Exercise a taller Potion Lab preview at the same lower-row anchor.
                 var euphoria = SaveUtil.PotionOrDeprecated(new("POTION", "CRYSTALLINE_EUPHORIA")).ToMutable();
-                euphoria.Owner = histories[0].InventoryOwner;
+                euphoria.Owner = histories[0].Previews.Owner;
                 RunComparisonScreen.InspectDecisionPotion(icons[1].GetParent<Control>(), replacement.GetGlobalRect(), euphoria);
                 await Delay(.3);
                 var related = Tips().Single().GetNode<NHoverTipCardContainer>("cardHoverTipContainer");
@@ -4508,7 +4508,7 @@ public static partial class Probe
                 await Delay(.5);
                 var orobas = (MegaCrit.Sts2.Core.Models.Relics.TouchOfOrobas)SaveUtil.RelicOrDeprecated(new("RELIC", "TOUCH_OF_OROBAS")).ToMutable();
                 orobas.SetupForTests(new("RELIC", "BURNING_BLOOD"), new("RELIC", "BLACK_BLOOD"));
-                orobas.Owner = histories[0].InventoryOwner;
+                orobas.Owner = histories[0].Previews.Owner;
                 relicInspector.Open([orobas], orobas);
                 await Delay(.3);
                 Check(Tips().Single().GetNode("textHoverTipContainer").GetChildCount() == 2 &&
@@ -4841,7 +4841,7 @@ public static partial class Probe
     // Vary the timing and choices on copies of the recorded Driftwood offers.
     private static async Task CheckTwoDriftwoods(Control screen, Control first)
     {
-        var drift = RunComparisonScreen.LocalHistories().Single(r =>
+        var drift = LocalHistories().Single(r =>
             r.Records!["offers"]!.AsArray().Any(o => (string?)o!["state"] == "rerolled"));
         var source = drift.Records!["offers"]!.AsArray().OfType<JsonObject>()
             .Where(o => (string?)o["kind"] == "reward" && (string?)o["items"]?[0]?["type"] == "card")
@@ -5752,14 +5752,14 @@ public static partial class Probe
 
     private static void CheckSavedInventoryVisuals(string file)
     {
-        var run = new RunComparisonScreen.SavedRun(SaveManager.Instance.LoadRunHistory(file).SaveData!);
+        var run = new SavedRun(SaveManager.Instance.LoadRunHistory(file).SaveData!);
         static RunComparisonInventory.Copy Copy(string json) => new(JsonNode.Parse(json)!);
         var deprecated = ComparisonCardRow.Describe(run, Copy("""{"id":"CARD.REMOVED_TEST_CARD","current_upgrade_level":1,"enchantment":{"id":"ENCHANTMENT.SOWN","amount":1}}"""));
         Check(deprecated.Model is MegaCrit.Sts2.Core.Models.Cards.DeprecatedCard && deprecated.Upgrade == 0 && deprecated.Enchantment == null,
             "a missing saved card ignores upgrades and enchantments like the native inspector");
         var dagger = Copy("""{"id":"CARD.DINGY_DAGGER","current_upgrade_level":3}""");
         var fine = ComparisonCardRow.Describe(run, dagger);
-        Check(fine.Title == run.Card(dagger).Title && fine.Title.Contains("Fine") && fine.Upgrade == 3, "Dingy Dagger uses its saved tier's title");
+        Check(fine.Title == run.Previews.Card(dagger).Title && fine.Title.Contains("Fine") && fine.Upgrade == 3, "Dingy Dagger uses its saved tier's title");
         var science = Copy("""{"id":"CARD.MAD_SCIENCE","props":{"ints":[{"name":"TinkerTimeType","value":3}]}}""");
         Check(ComparisonCardRow.Describe(run, science).Model.Type == MegaCrit.Sts2.Core.Entities.Cards.CardType.Power,
             "Mad Science uses its saved card type for the tiny portrait");
@@ -5767,7 +5767,7 @@ public static partial class Probe
         var slot = new ComparisonRelicSlot();
         try
         {
-            slot.Bind(run.Relic(wax, 0), false);
+            slot.Bind(run.Previews.Relic(wax, 0), false);
             var icon = slot.GetChild<TextureRect>(0);
             Check(((ShaderMaterial)icon.Material).GetShaderParameter("is_wax").AsBool() && icon.SelfModulate == Colors.DarkRed,
                 "melted wax relics retain their shader and dark red tint");
@@ -5799,7 +5799,7 @@ public static partial class Probe
     {
         // Synthetic outcomes on copies of actual offers. Never rewrite the saved history.
         var history = JsonSerializationUtility.FromJson<MegaCrit.Sts2.Core.Runs.RunHistory>(record.ToJsonString()).SaveData!;
-        var run = new RunComparisonScreen.SavedRun(history);
+        var run = new SavedRun(history);
         var offers = run.Records!["offers"]!.AsArray();
         var original = offers.OfType<JsonObject>().First(o => (string?)o["kind"] == "reward" && (string?)o["items"]![0]!["type"] == "card");
         original["state"] = "rerolled";

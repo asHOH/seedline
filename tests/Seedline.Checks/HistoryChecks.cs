@@ -76,7 +76,7 @@ public static partial class Checks
 
     private static void CheckHistorySelection(string json)
     {
-        RunComparisonScreen.SavedRun Rest(int healed, string[] modifiers, JsonArray? offers = null)
+        SavedRun Rest(int healed, string[] modifiers, JsonArray? offers = null)
         {
             var root = JsonNode.Parse(json)!.AsObject();
             root["modifiers"] = new JsonArray(modifiers.Select(id => new JsonObject { ["id"] = id }).ToArray());
@@ -94,7 +94,7 @@ public static partial class Checks
             return new(JsonSerializationUtility.FromJson<RunHistory>(root.ToJsonString()).SaveData!);
         }
 
-        DecisionComparison.Line Compare(RunComparisonScreen.SavedRun a, RunComparisonScreen.SavedRun b)
+        DecisionComparison.Line Compare(SavedRun a, SavedRun b)
         {
             Assert(RunComparisonData.Problems(a.Setup, b.Setup).Length == 0, "rest histories have compatible settings");
             var selection = new HistorySelection(a, b, new(key => key));
@@ -129,7 +129,14 @@ public static partial class Checks
         var second = Rest(24, [], new JsonArray(Offer(1, 1)));
         var records = RunHistoryLabels.ComparisonRecords(first.History)!;
         var before = records.ToJsonString();
-        var reopened = new RunComparisonScreen.SavedRun(first.History);
+        const string alias = "same.run";
+        var library = new HistoryLibrary(new(() => [alias], _ => second.History), new(() => [alias], _ => first.History));
+        var file = library.Files(HistorySource.Imported).Single();
+        var reopened = library.LoadInspectable(file, first.History.StartTime)!;
+        Assert(reopened.HistoryId.File == file && ReferenceEquals(reopened.History, first.History),
+            "inspection preserves the imported source even when the personal history has the same name and start");
+        Assert(library.LoadInspectable(file, first.History.StartTime + 1) == null,
+            "inspection rejects a replaced history with the same name but a different start");
         var pillow = records["inventories"]!["states"]![0];
         foreach (var run in new[] { first, reopened })
             Assert(ReferenceEquals(run.Records, records) && !run.Json.ContainsKey(RunHistoryLabels.ComparisonName) &&
@@ -214,7 +221,7 @@ public static partial class Checks
         var future = WithComparison("""{"schema_version":2,"extra":true,"inventories":{"states":[],"rows":[[1,"entry",[0,0],[0,0]]]}}""");
         foreach (var fallback in new[] { ordinary, future })
         {
-            var run = new RunComparisonScreen.SavedRun(fallback);
+            var run = new SavedRun(fallback);
             Assert(run.Records == null && run.Entry(1) == null && !run.Json.ContainsKey(RunHistoryLabels.ComparisonName) &&
                 run.Inventory.Final(null).Left.DeckCount == fallback.Players[0].Deck.Count(),
                 "missing and unsupported records leave the native final inventory available");

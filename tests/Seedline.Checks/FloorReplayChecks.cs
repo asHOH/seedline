@@ -78,7 +78,7 @@ public static partial class Checks
         });
     }
 
-    private static void CheckFloorCredit(RunComparisonScreen.SavedRun source)
+    private static void CheckFloorCredit(SavedRun source)
     {
         var (entry, revision) = FloorReplay.Resolve(source, 2);
         entry.RunTime = 90;
@@ -140,7 +140,7 @@ public static partial class Checks
         game.MainMenu!.RefreshButtons();
         var origin = new ReplayProfiles().Origin;
         var name = saves.GetAllRunHistoryNames().Single();
-        var source = new RunComparisonScreen.SavedRun(saves.LoadRunHistory(name).SaveData!);
+        var source = new SavedRun(saves.LoadRunHistory(name).SaveData!);
         var reference = FloorReference.Find(source.Records, 2)!.Value;
         var historyPath = Path.Combine(Path.GetDirectoryName(SwitchCheckpoint)!, "history", name);
         var originalHistory = File.ReadAllBytes(historyPath);
@@ -465,7 +465,7 @@ public static partial class Checks
             originalHistory.SequenceEqual(File.ReadAllBytes(historyPath)) && originalPack.SequenceEqual(storage.ReadBytes(pack)!),
             "independent history keeps the fork entry and parent while source history and pack remain byte-exact");
 
-        var fork = new RunComparisonScreen.SavedRun(result);
+        var fork = new SavedRun(result);
         var (next, revision) = FloorReplay.Resolve(fork, 2);
         RunCheckpoints.Fork(next, fork.HistoryId, revision, 2, save.StartTime + 1);
         var link = RunCheckpoints.Require(next).Comparison.Records["replay_source"]!;
@@ -485,7 +485,7 @@ public static partial class Checks
         await game.ReturnToMainMenu();
         game.MainMenu!.AbandonRun();
         await FloorArchive.Pending;
-        var victoryHistory = new RunComparisonScreen.SavedRun(saves.LoadRunHistory($"{victorySave.StartTime}.run").SaveData!);
+        var victoryHistory = new SavedRun(saves.LoadRunHistory($"{victorySave.StartTime}.run").SaveData!);
         Assert(saves.Progress.FloorsClimbed == beforeVictory && FloorReference.Find(victoryHistory.Records, 2) == null &&
             FloorReplay.Resolve(victoryHistory, 2, ReplayPoint.Victory).Save.PreFinishedRoom != null &&
             OnlyPack(RunCheckpoints.Require(victorySave).RunId), "a victory-only fork keeps its own replayable victory and no inherited entry");
@@ -515,7 +515,7 @@ public static partial class Checks
         var eventStart = saves.LoadRunSave().SaveData!.StartTime;
         await game.ReturnToMainMenu();
         game.MainMenu!.AbandonRun();
-        var eventHistory = new RunComparisonScreen.SavedRun(saves.LoadRunHistory($"{eventStart}.run").SaveData!);
+        var eventHistory = new SavedRun(saves.LoadRunHistory($"{eventStart}.run").SaveData!);
         var replay = await HistoryReplay.StartFloor(eventHistory, 2, new(origin, origin), ReplayPoint.Victory);
         await WaitForFloor(() => NOverlayStack.Instance?.Peek() is NRewardsScreen, "event combat rewards");
         var restored = replay.Players[0];
