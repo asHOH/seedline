@@ -109,7 +109,7 @@ See [mod integration checks](development.md#mod-integration-checks) for isolated
 
 [AutoAnthonyBridge](../src/Seedline/Compatibility/AutoAnthonyBridge.cs) targets 0.3.190. [RunModifiers](../src/Seedline/Compatibility/RunModifiers.cs) distinguishes a live modifier instance from the settings used by history. Keep the normal save eligibility rules unchanged.
 
-- Admit balance adjustments on new single-player runs and restores with a Seedline checkpoint. Earlier inactive runs remain inactive.
+- Admit balance adjustments on new single-player runs and restores with a Seedline checkpoint. Earlier inactive runs remain inactive. For floor replay, check live modifiers after admission and before the first write so the saved pool survives.
 - Keep Auto-Anthonyology's adjustment planning and reward replacement rolls intact. Transfer the original occurrence and offer to successful replacements. For Pandora's Box, defer the mod's targets to the same batch as vanilla, excluding temporary Deprecated Cards with no legal replacement.
 - Ignore the pool snapshot and compare only the presence of balance adjustments. Preserve both payloads in the original save and history. Play again restores the switch without copying changes from the previous deck or modifying the user's settings.
 - Use the mod's native history reader for the final deck. Its snapshot omits skipped and removed cards, so capture individual definitions in comparison records and bind them only while reconstructing that card.

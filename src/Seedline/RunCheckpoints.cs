@@ -144,7 +144,13 @@ internal static class RunCheckpoints
     {
         if (run.Players.Count == 1) SeededRunOptOut.Carry(save, run.Players[0]);
         if (RunScope.Bypasses(run))
+        {
+            // Saved-run bridges admit live modifiers just before Restore. A new fork
+            // must fail here, before vanilla rewrites the entry as an inactive run.
+            if (Find(save)?.Comparison.NewEntryId != null)
+                throw new InvalidDataException("The floor replay could not activate Seedline.");
             return;
+        }
         ModEntry.LogLoadedMods();
         try
         {

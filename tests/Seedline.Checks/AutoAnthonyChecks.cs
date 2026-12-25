@@ -178,7 +178,22 @@ public static partial class Checks
             "Play again starts a new pool with the recorded switch, fresh counters and no profile change");
 
         await CheckAnthonyPandora(player, expectRemoved: false);
-        manager.CleanUp();
+        probe.UnpatchAll(probe.Id);
+        TestMode.IsOn = false;
+        var combat = await ArchiveCombat(reloadOpening: false, run);
+        var archived = JsonNode.Parse(combat.Entry)!["modifiers"]!;
+        SaveManager.Instance.DeleteCurrentRun();
+        await NGame.Instance!.ReturnToMainMenu();
+        var origin = new ReplayProfiles().Origin;
+        var fork = await HistoryReplay.StartFloor(combat.Source, 2, new(origin, origin));
+        // Entering combat updates SurpriseKnowledge alongside the saved pool.
+        static string Pool(SerializableRun saved) => saved.Modifiers.SelectMany(m => m.Props?.strings ?? [])
+            .Single(p => p.name == "PoolSnapshot").value;
+        var pool = Pool(SaveManager.Instance.LoadRunSave().SaveData!);
+        Assert(!RunScope.Bypasses(fork) && fork.Modifiers.Single().Id == modifier.Id &&
+            pool.Length > 0 && Pool(manager.ToSave(null)) == pool &&
+            JsonNode.DeepEquals(archived, JsonNode.Parse(File.ReadAllBytes(SwitchCheckpoint))!["modifiers"]) &&
+            !(bool)setting.GetValue(null)!, "floor replay keeps the archived balance and pool without changing the profile");
     }
 
     private static async Task CheckAnthonyPandora(Player player, bool expectRemoved)

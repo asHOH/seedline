@@ -15,12 +15,12 @@ public static partial class Checks
     private sealed record ArchivedCombat(RunComparisonScreen.SavedRun Source, byte[] Entry, MapCoord Destination,
         ModelId Encounter, int Reloads);
 
-    private static async Task<ArchivedCombat> ArchiveCombat(bool reloadOpening)
+    private static async Task<ArchivedCombat> ArchiveCombat(bool reloadOpening, RunState? run = null)
     {
         var manager = RunManager.Instance;
         var game = NGame.Instance!;
         var saves = SaveManager.Instance;
-        var run = StartGoldRun(seed: "FLOORARCHIVE");
+        run ??= StartGoldRun(seed: "FLOORARCHIVE");
         manager.SavedMapsToLoad = null; // Earlier backend checks resume without consuming their saved maps.
         await game.LoadRun(run, null);
         // Give the entry a real inherited visit without requiring an Ancient choice.

@@ -87,7 +87,7 @@ internal static class HistoryReplay
                 store.FileExists(Path.Combine(history, $"{start}.run.backup"))) start++;
             RunCheckpoints.Fork(save, source.HistoryId, revision, floor, start);
             run = RunState.FromSerializable(save);
-            if (RunScope.Bypasses(save) || RunScope.Bypasses(run) || run.AscensionLevel != save.Ascension)
+            if (RunScope.Bypasses(save) || run.AscensionLevel != save.Ascension)
                 throw new InvalidDataException("The archived entry could not restore an active Seedline run.");
 
             await manager.SetUpSavedSingleplayer(run, save);
