@@ -82,13 +82,16 @@ public static partial class Probe
         Check(!Selected(profile) && Mark(disposable).Position == Mark(profile).Position &&
             destination.S < .05f && Selected(leftSource) && Mark(leftSource).SelfModulate == RunComparisonScreen.Gold,
             "Disposable shares the profile layout and has a neutral selection independent of A");
-        foreach (var row in new[] { disposable, leftSource })
-        {
-            var focus = (StyleBoxFlat)row.GetThemeStylebox("focus");
-            var normal = (StyleBoxFlat)row.GetThemeStylebox("normal");
-            Check(focus.ExpandMarginLeft == 0 && focus.BorderWidthLeft > normal.BorderWidthLeft &&
-                focus.BorderColor != normal.BorderColor, $"{row.Name} shows focus on the same edge as selection");
-        }
+        static StyleBoxFlat Normal(Button row) => (StyleBoxFlat)row.GetThemeStylebox("normal");
+        var initial = Normal(disposable);
+        var focus = (StyleBoxFlat)disposable.GetThemeStylebox("focus");
+        Click(disposable.GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Delay(.25);
+        Check(initial.BorderWidthLeft > Normal(profile).BorderWidthLeft && initial.BorderColor == destination &&
+            Normal(disposable).BorderColor == initial.BorderColor && Normal(disposable).BorderWidthLeft == initial.BorderWidthLeft &&
+            !disposable.HasFocus() && focus.ExpandMarginLeft == 0 && focus.BgColor.A > 0,
+            "the initial selection keeps its single outline after a click and still shows directional focus");
         Click(profile.GetGlobalRect().GetCenter());
         Click(rightSource.GetGlobalRect().GetCenter());
         Move(new(20, 20));

@@ -109,12 +109,15 @@ internal sealed partial class RunComparisonScreen
             var mark = button.GetNode<TextureRect>("Mark");
             mark.Texture = chosen ? Selected : Unselected;
             mark.SelfModulate = chosen ? accent : Colors.White;
-            button.AddThemeStyleboxOverride("normal", Panel(chosen ? new("344857") : Ink, PickerEdge));
+            button.AddThemeStyleboxOverride("normal", chosen ? Panel(new("344857"), accent, 2) : Panel(Ink, PickerEdge));
             button.Modulate = chosen ? Colors.White : new Color(1, 1, 1, .78f);
         }
 
         internal static void Add(Godot.Button button)
         {
+            ComparisonButton.ReleaseFocusOnClick(button);
+            // Directional focus brightens the row without drawing a second outline.
+            ((StyleBoxFlat)button.GetThemeStylebox("focus")).BgColor = new Color(Colors.White, .14f);
             var mark = Icon(Unselected, "");
             mark.Name = "Mark";
             mark.Position = new(14, (button.Size.Y - 28) / 2);
