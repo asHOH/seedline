@@ -285,7 +285,7 @@ internal sealed partial class RunComparisonScreen
         {
             foreach (var point in Enum.GetValues<ReplayPoint>())
             {
-                var name = point == ReplayPoint.Entry ? Comparison("Room entry") : Comparison("After victory");
+                var name = point == ReplayPoint.Entry ? Comparison("Room entry") : Comparison("After combat");
                 var button = Button("", $"Replay{point}");
                 button.AccessibilityName = name;
                 button.Position = new(68 + checkpoints.Count * (buttonWidth + 8), top);
