@@ -75,6 +75,10 @@ public static partial class Probe
         var selectedMark = Mark(disposable).Texture;
         bool Selected(Button row) => Mark(row).Texture == selectedMark;
         var destination = Mark(disposable).SelfModulate;
+        var caption = disposable.GetChildren().OfType<Label>().Single();
+        Check(caption.Text == NoticeText.Comparison("Do not save") && disposable.AccessibilityName == caption.Text &&
+            disposable.GetChildren().OfType<TextureRect>().Single() == Mark(disposable),
+            "the unsaved destination shows only its radio and one accessible label");
         Check(!Selected(profile) && Mark(disposable).Position == Mark(profile).Position &&
             destination.S < .05f && Selected(leftSource) && Mark(leftSource).SelfModulate == RunComparisonScreen.Gold,
             "Disposable shares the profile layout and has a neutral selection independent of A");

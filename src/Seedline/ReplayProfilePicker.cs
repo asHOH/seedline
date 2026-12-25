@@ -103,7 +103,6 @@ internal sealed partial class RunComparisonScreen
     {
         internal static readonly Texture2D Selected = SvgIcon("<circle cx='16' cy='16' r='11'/><circle cx='16' cy='16' r='5' fill='white'/>", Colors.White);
         internal static readonly Texture2D Unselected = SvgIcon("<circle cx='16' cy='16' r='11'/>", Muted);
-        internal static readonly Texture2D Hourglass = SvgIcon("<path d='M6 4H26M6 28H26M9 4V8C9 13 23 19 23 24V28M23 4V8C23 13 9 19 9 24V28M12 24H20'/>", Neutral, 44);
 
         internal static void Set(Godot.Button button, bool chosen, Color accent)
         {
@@ -277,13 +276,10 @@ internal sealed partial class RunComparisonScreen
 
         void AddDestination(ReplayProfiles.Slot? slot, Control parent, Vector2 position)
         {
-            var name = slot == null ? Comparison("Disposable") :
+            var name = slot == null ? Comparison("Do not save") :
                 slot == profiles.Origin ? Comparison("{0} (current)", ProfileName(slot.Number)) : ProfileName(slot.Number);
-            var status = slot == null ? Comparison("Not saved") :
-                slot.Unavailable ? Comparison("Unavailable") : slot.Busy ? Comparison("Unfinished run") :
-                slot.Id == null ? Comparison("Empty slot") : TimeFormatting.Format(slot.Playtime);
             var row = Button("", slot == null ? "Disposable" : $"Profile{slot.Number}");
-            row.AccessibilityName = $"{name} · {status}";
+            row.AccessibilityName = name;
             row.Disabled = slot?.CanStart == false;
             row.AddThemeStyleboxOverride("disabled", Panel(new("212c37"), new("424d58")));
             if (row.Disabled) row.FocusMode = Control.FocusModeEnum.None;
@@ -293,21 +289,26 @@ internal sealed partial class RunComparisonScreen
             rows.Add((slot, row));
             if (!row.Disabled) navigation.Add(row);
             Radio.Add(row);
-            var icon = slot == null ? Icon(Radio.Hourglass, "", 44) : ProfileBadge(slot.Number, 44);
-            icon.Position = new(56, 8);
-            row.AddChild(icon);
             var title = Text(name, 23, row.Disabled ? Muted : Colors.White);
-            title.Position = new(112, 0);
+            title.Position = new(slot == null ? 56 : 112, 0);
             title.Size = new(225, 60);
             title.VerticalAlignment = VerticalAlignment.Center;
             row.AddChild(title);
+            row.Pressed += () => { selected = slot; Refresh(); };
+            if (slot == null) return;
+
+            var icon = ProfileBadge(slot.Number, 44);
+            icon.Position = new(56, 8);
+            row.AddChild(icon);
+            var status = slot.Unavailable ? Comparison("Unavailable") : slot.Busy ? Comparison("Unfinished run") :
+                slot.Id == null ? Comparison("Empty slot") : TimeFormatting.Format(slot.Playtime);
+            row.AccessibilityName = $"{name} · {status}";
             var detail = Text(status, 21, row.Disabled ? Muted : Neutral);
             detail.Position = new(0, 0);
             detail.Size = new(row.Size.X - 20, 60);
             detail.HorizontalAlignment = HorizontalAlignment.Right;
             detail.VerticalAlignment = VerticalAlignment.Center;
             row.AddChild(detail);
-            row.Pressed += () => { selected = slot; Refresh(); };
         }
         for (int i = 0; i < profiles.Slots.Length; i++)
             AddDestination(profiles.Slots[i], rowParent, rowOrigin + new Vector2(0, i * rowStep));

@@ -140,7 +140,7 @@ While playing, choose **Replay from room…** above the map legend. Pick a recor
 
 Your original run stays at its usual **Continue** checkpoint, just like Save & Quit. To return, switch back to its profile if needed and choose **Continue**. You can’t start another replay inside a disposable run.
 
-- **Disposable** needs no free profile. It adds no save, history or progress. Choose **Exit replay** in Pause to leave. Winning, losing or closing the game also ends the replay.
+- **Do not save** starts a disposable replay without needing a free profile. It adds no save, history or progress. Choose **Exit replay** in Pause to leave. Winning, losing or closing the game also ends the replay.
 - **A profile** keeps its own Continue and history. Only newly played visits, time and earnings count toward progress. The destination stays active. This choice does not change your Play again preference.
 
 You need a compatible checkpoint on this device. A synced history alone isn’t enough. Replayed runs show the earlier route but only record new checkpoints from their starting floor. Open the original history for earlier visits. For replays from history, the exact original run is the default comparison partner when available. For replays from a live run, you can choose a partner manually.
