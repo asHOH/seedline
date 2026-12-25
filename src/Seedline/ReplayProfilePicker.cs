@@ -175,20 +175,21 @@ internal sealed partial class RunComparisonScreen
             {
                 var accent = sources.Count == 0 ? Gold : Blue;
                 var side = Button("", $"ReplaySource{sources.Count}", accent);
-                side.AccessibilityName = option.Side!;
+                side.AccessibilityName = visits[0].Side == visits[1].Side
+                    ? $"{Comparison(sources.Count == 0 ? "Left run" : "Right run")} · {option.Side}"
+                    : option.Side!;
                 side.Position = new(68 + sources.Count * 268, top);
-                side.Size = new(260, 52);
+                side.Size = new(260, 68);
                 panel.AddChild(side);
                 Radio.Add(side);
-                var label = Text(option.Side!, 22, accent);
+                var label = Text(option.Side!, 20, accent);
                 label.Position = new(52, 0);
                 var width = side.Size.X - 62;
-                var size = 22;
-                while (size > 16 && label.GetThemeFont("font").GetStringSize(label.Text, fontSize: size).X > width) size--;
-                label.AddThemeFontSizeOverride("font_size", size);
+                side.AddChild(label);
+                for (var size = 20; size > 16 && label.GetCombinedMinimumSize().X > width; size--)
+                    label.AddThemeFontSizeOverride("font_size", size - 1);
                 label.Size = new(width, side.Size.Y);
                 label.VerticalAlignment = VerticalAlignment.Center;
-                side.AddChild(label);
                 sources.Add(side);
                 navigation.Add(side);
                 side.Pressed += () =>
@@ -198,7 +199,7 @@ internal sealed partial class RunComparisonScreen
                     Refresh();
                 };
             }
-            top += 64;
+            top += 80;
         }
         const int rowStep = 68;
         var rowWidth = panel.Size.X - 136;

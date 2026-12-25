@@ -707,8 +707,7 @@ internal sealed partial class RunComparisonScreen
         left.UpdateRetainedChoices(right.Selected);
         var first = runs[left.Selected];
         var second = runs.ElementAtOrDefault(right.Selected);
-        var today = DateTime.Today;
-        var showYear = NeedsYear(LocalStart(first.History), today) || (second != null && NeedsYear(LocalStart(second.History), today));
+        var showYear = ShowYear(first, second);
         Set(left, first);
         Set(right, second);
 
@@ -847,8 +846,8 @@ internal sealed partial class RunComparisonScreen
                     roomClick.Stop();
                     autoPair = false;
                     ClearRoomDetails();
-                    ChooseFloor(hover, visits.Select(v => HistoryVisit(v.Run, Floor(v.Run, v.Point),
-                        visits.Length == 1 ? null : $"{(v.Side == 0 ? "A" : "B")} · {FormatDate(v.Run.History)}")).ToArray());
+                    var labels = visits.Length == 2 ? ReplaySourceLabels(a, b!) : null;
+                    ChooseFloor(hover, visits.Select(v => HistoryVisit(v.Run, Floor(v.Run, v.Point), labels?[v.Side])).ToArray());
                     return;
                 }
                 if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true })
@@ -1309,6 +1308,12 @@ internal sealed partial class RunComparisonScreen
     internal static DateTime LocalStart(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).LocalDateTime;
     internal static bool NeedsYear(DateTime start, DateTime today) =>
         start.Year < today.Year && start.Date <= today.AddMonths(-11);
+
+    private static bool ShowYear(SavedRun first, SavedRun? second)
+    {
+        var today = DateTime.Today;
+        return NeedsYear(LocalStart(first.History), today) || (second != null && NeedsYear(LocalStart(second.History), today));
+    }
 
     internal static string FormatDate(RunHistory h, bool? showYear = null)
     {

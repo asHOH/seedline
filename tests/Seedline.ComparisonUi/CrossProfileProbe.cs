@@ -10,9 +10,41 @@ using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
 using Seedline;
+using SavedRun = Seedline.RunComparisonScreen.SavedRun;
 
 public static partial class Probe
 {
+    private static void CheckReplaySourceLabels()
+    {
+        var win = new SavedRun(new RunHistory { Ascension = 10, Win = true, RunTime = 90 });
+        var loss = new SavedRun(new RunHistory { Ascension = 10, MapPointHistory = [[new(), new()]] });
+        var date = RunComparisonScreen.FormatDate(win.History);
+        Check(RunComparisonScreen.ReplaySourceLabels(win, new(new() { Ascension = 9 })).SequenceEqual(
+            [$"{date}\n{NoticeText.Comparison("Ascension")} 10", $"{date}\n{NoticeText.Comparison("Ascension")} 9"]),
+            "different Ascensions take priority over outcome and time");
+        Check(RunComparisonScreen.ReplaySourceLabels(win, loss).SequenceEqual(
+            [$"{date}\n{NoticeText.Comparison("Victory")}", $"{date}\n{NoticeText.Comparison("Defeat")}"]),
+            "a shared Ascension gives way to the outcome");
+        var dread = new SavedRun(new RunHistory { Ascension = 10, GameMode = GameMode.Dread });
+        Check(RunComparisonScreen.ReplaySourceLabels(loss, dread).SequenceEqual(
+            [$"{date}\n{NoticeText.Comparison("Standard")}", $"{date}\n{NoticeText.Comparison("Dread")}"]),
+            "mode distinguishes matching outcomes before final floor");
+        var early = new SavedRun(new RunHistory { Ascension = 10, MapPointHistory = [[new()]], RunTime = 10 });
+        Check(RunComparisonScreen.ReplaySourceLabels(loss, early).SequenceEqual(
+            [$"{date}\n{NoticeText.Comparison("Final floor")} 2", $"{date}\n{NoticeText.Comparison("Final floor")} 1"]),
+            "different loss floors take priority over duration");
+        var other = new SavedRun(win.History, new HistoryFile(HistorySource.Personal, "0.run", 2));
+        Check(RunComparisonScreen.ReplaySourceLabels(win, other).SequenceEqual(
+            [$"{date}\n{RunPickerRows.ProfileName(1)}", $"{date}\n{RunPickerRows.ProfileName(2)}"]),
+            "otherwise identical runs show their source profiles");
+        static SavedRun At(long start) => new(new RunHistory { StartTime = start });
+        Check(RunComparisonScreen.ReplaySourceLabels(At(0), At(60)).SequenceEqual(
+            [date, RunComparisonScreen.FormatDate(At(60).History)]) &&
+            RunComparisonScreen.ReplaySourceLabels(At(0), At(1)).SequenceEqual([$"{date}:00", $"{date}:01"]) &&
+            RunComparisonScreen.ReplaySourceLabels(At(0), At(0)).SequenceEqual([date, date]),
+            "tied runs show seconds only when they distinguish identical minute labels");
+    }
+
     private static async Task CheckCrossProfile(bool manual)
     {
         var game = NGame.Instance!;
@@ -24,6 +56,7 @@ public static partial class Probe
         await Delay(2);
         if (!manual)
         {
+            CheckReplaySourceLabels();
             var original = (RunHistory)HarmonyLib.AccessTools.Field(typeof(NRunHistory), "_history").GetValue(history)!;
             var records = RunHistoryLabels.ComparisonRecords(original)!;
             records["history_revision"] = Guid.NewGuid().ToString();
@@ -73,6 +106,14 @@ public static partial class Probe
         var profile = choice.GetNode<Button>("Profile1");
         var leftSource = choice.GetNode<Button>("ReplaySource0");
         var rightSource = choice.GetNode<Button>("ReplaySource1");
+        foreach (var (button, selector) in new[] { (leftSource, left), (rightSource, right) })
+        {
+            var label = button.GetChildren().OfType<Label>().Single();
+            var duration = selector.FindChild("Duration", true, false)!.GetChild<Label>(1).Text;
+            Check(label.Text == $"{selector.Text}\n{NoticeText.Comparison("Duration")} {duration}" &&
+                button.AccessibilityName == label.Text && label.GetRect().End.X <= button.Size.X && label.Size.Y <= button.Size.Y,
+                $"{button.Name} fits the run date and distinguishing duration with no side marker");
+        }
         static TextureRect Mark(Button row) => row.GetNode<TextureRect>("Mark");
         static Color Caption(Button row) => row.GetChildren().OfType<Label>().Single().GetThemeColor("font_color");
         var selectedMark = Mark(disposable).Texture;
@@ -85,7 +126,7 @@ public static partial class Probe
             "the unsaved destination aligns its icon and single accessible label with the profiles");
         Check(!Selected(profile) && Mark(disposable).Position == Mark(profile).Position &&
             destination.S < .05f && Selected(leftSource) && Mark(leftSource).SelfModulate == RunComparisonScreen.Gold,
-            "Disposable shares the profile layout and has a neutral selection independent of A");
+            "Disposable shares the profile layout and has a neutral selection independent of the left source");
         static StyleBoxFlat Normal(Button row) => (StyleBoxFlat)row.GetThemeStylebox("normal");
         foreach (var row in new[] { disposable, profile, leftSource, rightSource })
         {
@@ -112,7 +153,7 @@ public static partial class Probe
             "switching sources preserves the numbered destination");
         Check(Caption(leftSource) == RunComparisonScreen.Gold && Caption(rightSource) == RunComparisonScreen.Blue &&
             Selected(rightSource) && Mark(rightSource).SelfModulate == Caption(rightSource) &&
-            !Selected(leftSource), "A stays gold and B blue when B is selected");
+            !Selected(leftSource), "the left source stays gold and the right stays blue when selected");
         Check(!choice.YesButton.IsEnabled && !description.Text.Contains("[img"),
             "the other source cannot borrow a checkpoint or room icon from the first");
         await Screenshot("floor-replay-unavailable");

@@ -36,6 +36,36 @@ internal sealed partial class RunComparisonScreen
         return new(floor, point, side, problem, choice => HistoryReplay.StartFloor(run, floor, choice));
     }
 
+    internal static string[] ReplaySourceLabels(SavedRun left, SavedRun right)
+    {
+        var a = left.History;
+        var b = right.History;
+        var showYear = ShowYear(left, right);
+        var first = FormatDate(a, showYear);
+        var second = FormatDate(b, showYear);
+        string[] With(string x, string y) => [$"{first}\n{x}", $"{second}\n{y}"];
+        string[] Metric(string name, object x, object y) => With($"{name} {x}", $"{name} {y}");
+
+        if (a.Ascension != b.Ascension) return Metric(Comparison("Ascension"), a.Ascension, b.Ascension);
+        if (Result(a) != Result(b)) return With(Result(a), Result(b));
+        if (a.GameMode != b.GameMode) return With(Comparison(a.GameMode.ToString()), Comparison(b.GameMode.ToString()));
+        if (!a.Win && Floors(a) != Floors(b)) return Metric(Comparison("Final floor"), Floors(a), Floors(b));
+        var leftTime = RunDuration(left);
+        var rightTime = RunDuration(right);
+        if (leftTime != rightTime) return Metric(Comparison("Duration"), leftTime, rightTime);
+
+        if (first != second) return [first, second];
+        if (left.HistoryId.Profile != right.HistoryId.Profile)
+        {
+            static string Profile(SavedRun run) => RunPickerRows.ProfileName(
+                run.HistoryId.Profile == 0 ? SaveManager.Instance.CurrentProfileId : run.HistoryId.Profile);
+            return With(Profile(left), Profile(right));
+        }
+        if (LocalStart(a).Second != LocalStart(b).Second)
+            return [$"{first}:{LocalStart(a):ss}", $"{second}:{LocalStart(b):ss}"];
+        return [first, second];
+    }
+
     private static string RoomTypeLabel(string type) =>
         ComparisonLabel(type, type == nameof(RoomType.RestSite) ? "Rest Site" : type);
 
