@@ -43,6 +43,20 @@ public static partial class Probe
             RunComparisonScreen.ReplaySourceLabels(At(0), At(1)).SequenceEqual([$"{date}:00", $"{date}:01"]) &&
             RunComparisonScreen.ReplaySourceLabels(At(0), At(0)).SequenceEqual([date, date]),
             "tied runs show seconds only when they distinguish identical minute labels");
+
+        var shortText = $"12-25 15:05\n{NoticeText.Comparison("Victory")}";
+        var longText = $"12-25 15:09\n{NoticeText.Comparison("Duration")} 0:02:10.1";
+        var left = RunComparisonScreen.Text(shortText, 20, RunComparisonScreen.Gold);
+        var right = RunComparisonScreen.Text(longText, 20, RunComparisonScreen.Blue);
+        Check(!RunComparisonScreen.TryCompactReplaySources([left, right], 198) &&
+            !RunComparisonScreen.TryCompactReplaySources([right, left], 198) &&
+            left.Text == shortText && right.Text == longText, "one long source keeps both captions on two lines");
+        right.Text = $"12-25 15:09\n{NoticeText.Comparison("Defeat")}";
+        Check(RunComparisonScreen.TryCompactReplaySources([left, right], 198) &&
+            left.Text == $"12-25 15:05 · {NoticeText.Comparison("Victory")}" &&
+            right.Text == $"12-25 15:09 · {NoticeText.Comparison("Defeat")}", "two short captions share the compact layout");
+        left.Free();
+        right.Free();
     }
 
     private static async Task CheckCrossProfile(bool manual)

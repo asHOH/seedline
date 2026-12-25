@@ -134,6 +134,18 @@ internal sealed partial class RunComparisonScreen
     internal static void ChooseReplayProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch) =>
         ShowProfiles(profiles, once, (choice, _) => launch(choice!));
 
+    internal static bool TryCompactReplaySources(Label[] labels, float width)
+    {
+        static string Joined(Label label) => label.Text.Replace("\n", " · ");
+        foreach (var label in labels)
+        {
+            var font = label.GetThemeFont("font");
+            if (font.GetStringSize(Joined(label), fontSize: label.GetThemeFontSize("font_size")).X > width) return false;
+        }
+        foreach (var label in labels) label.Text = Joined(label);
+        return true;
+    }
+
     private static void ShowProfiles(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice?, ReplayVisit?> launch,
         ReplayVisit[]? visits = null, bool live = false, Action? cancel = null)
     {
@@ -170,22 +182,24 @@ internal sealed partial class RunComparisonScreen
         var rows = new List<(ReplayProfiles.Slot? Slot, Godot.Button Row)>();
         var navigation = new List<Control>();
         var sources = new List<Godot.Button>();
+        static Color SourceAccent(int index) => index == 0 ? Gold : Blue;
         if (sharedVisit)
         {
+            const int buttonWidth = 260, inset = 52, width = buttonWidth - inset - 10;
+            var labels = visits!.Select((v, i) => Text(v.Side!, 20, SourceAccent(i))).ToArray();
+            var height = TryCompactReplaySources(labels, width) ? 52 : 68;
             foreach (var option in visits!)
             {
-                var accent = sources.Count == 0 ? Gold : Blue;
-                var side = Button("", $"ReplaySource{sources.Count}", accent);
+                var label = labels[sources.Count];
+                var side = Button("", $"ReplaySource{sources.Count}", SourceAccent(sources.Count));
                 side.AccessibilityName = visits[0].Side == visits[1].Side
-                    ? $"{Comparison(sources.Count == 0 ? "Left run" : "Right run")} · {option.Side}"
-                    : option.Side!;
-                side.Position = new(68 + sources.Count * 268, top);
-                side.Size = new(260, 68);
+                    ? $"{Comparison(sources.Count == 0 ? "Left run" : "Right run")} · {label.Text}"
+                    : label.Text;
+                side.Position = new(68 + sources.Count * (buttonWidth + 8), top);
+                side.Size = new(buttonWidth, height);
                 panel.AddChild(side);
                 Radio.Add(side);
-                var label = Text(option.Side!, 20, accent);
-                label.Position = new(52, 0);
-                var width = side.Size.X - 62;
+                label.Position = new(inset, 0);
                 side.AddChild(label);
                 for (var size = 20; size > 16 && label.GetCombinedMinimumSize().X > width; size--)
                     label.AddThemeFontSizeOverride("font_size", size - 1);
@@ -200,7 +214,7 @@ internal sealed partial class RunComparisonScreen
                     Refresh();
                 };
             }
-            top += 80;
+            top += height + 12;
         }
         const int rowStep = 68;
         var rowWidth = panel.Size.X - 136;
@@ -275,7 +289,7 @@ internal sealed partial class RunComparisonScreen
             panel.YesButton.SetEnabled(enabled);
             panel.YesButton.Modulate = enabled ? Colors.White : new Color(.5f, .5f, .5f);
             for (int i = 0; i < sources.Count; i++)
-                Radio.Set(sources[i], visits![i] == visit, i == 0 ? Gold : Blue);
+                Radio.Set(sources[i], visits![i] == visit, SourceAccent(i));
             foreach (var (slot, row) in rows)
                 if (!row.Disabled) Radio.Set(row, slot == selected, Neutral);
             // Re-enabling the button also re-registers its global Select shortcut.
