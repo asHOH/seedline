@@ -63,8 +63,11 @@ public static partial class Probe
         Click(shared, MouseButton.Right);
         await Delay(.55);
         var choice = ReplayChooser();
+        var description = choice.GetNode<RichTextLabel>("Description");
         Check(choice.YesButton.IsEnabled && choice.HasNode("ReplaySource0") && choice.HasNode("ReplaySource1"),
             "a shared room offers both sources in the same confirmation");
+        Check(description.Text.Contains("[img") && !description.GetParsedText().Contains("[img"),
+            "the room description renders the map icon inline");
         await Screenshot("floor-replay-shared");
         var disposable = choice.GetNode<Button>("Disposable");
         var profile = choice.GetNode<Button>("Profile1");
@@ -102,7 +105,8 @@ public static partial class Probe
         Check(Caption(leftSource) == RunComparisonScreen.Gold && Caption(rightSource) == RunComparisonScreen.Blue &&
             Selected(rightSource) && Mark(rightSource).SelfModulate == Caption(rightSource) &&
             !Selected(leftSource), "A stays gold and B blue when B is selected");
-        Check(!choice.YesButton.IsEnabled, "the other source cannot borrow a checkpoint from the first");
+        Check(!choice.YesButton.IsEnabled && !description.Text.Contains("[img"),
+            "the other source cannot borrow a checkpoint or room icon from the first");
         await Screenshot("floor-replay-unavailable");
         Click(disposable.GetGlobalRect().GetCenter());
         Click(leftSource.GetGlobalRect().GetCenter());

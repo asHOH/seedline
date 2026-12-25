@@ -85,8 +85,7 @@ internal sealed partial class RunComparisonScreen
             foreach (var point in run.MapPointHistory[act])
             {
                 var number = ++floor;
-                var room = VisitName(point);
-                var label = $"{number}   {room}";
+                var label = $"{number}   {VisitName(point)}";
                 var available = recorded.Contains(number);
                 var row = Button(available ? label : Comparison("{0} (not recorded)", label), $"Floor{number}");
                 row.AddThemeStyleboxOverride("normal", Panel(Ink, PickerEdge));
@@ -109,7 +108,7 @@ internal sealed partial class RunComparisonScreen
                         ReplayNotice(title, Comparison("The current room has no matching Continue."));
                         return;
                     }
-                    var visit = new ReplayVisit(number, room, null, null, choice => HistoryReplay.StartFloor(run, number, choice));
+                    var visit = new ReplayVisit(number, point, null, null, choice => HistoryReplay.StartFloor(run, number, choice));
                     ChooseFloor(map, [visit], true, () => TaskHelper.RunSafely(ShowRooms(map, run)));
                 };
             }

@@ -140,8 +140,13 @@ internal sealed partial class RunComparisonScreen
         var visit = visits?.FirstOrDefault(v => v.Problem == null) ?? visits?.FirstOrDefault();
         var available = profiles.Slots.Any(s => s.CanStart);
         var sharedVisit = visits?.Length == 2;
-        string Description(ReplayVisit entry) => entry.Problem ?? (live
-            ? entry.Room + "\n" + Comparison("Your original run is saved.") : entry.Room);
+        string Description(ReplayVisit entry)
+        {
+            if (entry.Problem != null) return entry.Problem;
+            var room = VisitName(entry.Point);
+            if (Source(entry.Point, 0) is { } icon) room += $"\u00a0[img width={RoomSize}]{icon.Path}[/img]";
+            return live ? room + "\n" + Comparison("Your original run is saved.") : room;
+        }
         panel.SetText(visit?.Title ?? Comparison("Replay profile"), visit != null ? Description(visit) : !available
             ? Comparison("Finish a saved run first.")
             : once ? Comparison("Choose another profile for this replay only.")

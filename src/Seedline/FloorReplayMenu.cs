@@ -21,7 +21,7 @@ internal sealed partial class RunComparisonScreen
     private Control? pendingNode;
     private Action? pendingEntry;
 
-    private sealed record ReplayVisit(int Floor, string Room, string? Side, string? Problem,
+    private sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, string? Side, string? Problem,
         Func<ReplayProfiles.Choice?, Task> Start)
     {
         internal string Title => Comparison("Replay from floor {0}", Floor);
@@ -33,7 +33,7 @@ internal sealed partial class RunComparisonScreen
         var problem = FloorReference.Find(run.Records, floor) == null
             ? Comparison("No checkpoint was recorded for this visit.")
             : !HistoryReplay.CanReplay(run.History) ? Comparison("This run is incompatible with the current game.") : null;
-        return new(floor, VisitName(point), side, problem, choice => HistoryReplay.StartFloor(run, floor, choice));
+        return new(floor, point, side, problem, choice => HistoryReplay.StartFloor(run, floor, choice));
     }
 
     private static string RoomTypeLabel(string type) =>
