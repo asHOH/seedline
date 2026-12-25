@@ -72,28 +72,34 @@ public static partial class Probe
         var rightSource = choice.GetNode<Button>("ReplaySource1");
         static TextureRect Mark(Button row) => row.GetNode<TextureRect>("Mark");
         static Color Caption(Button row) => row.GetChildren().OfType<Label>().Single().GetThemeColor("font_color");
-        static Color Border(Button row) => ((StyleBoxFlat)row.GetThemeStylebox("normal")).BorderColor;
-        var destination = Border(disposable);
-        Check(Mark(disposable).Texture != Mark(profile).Texture && Mark(disposable).Position == Mark(profile).Position &&
-            Mark(disposable).SelfModulate == destination && destination.S < .05f &&
-            Mark(leftSource).SelfModulate == RunComparisonScreen.Gold && Border(leftSource) == Caption(leftSource),
+        var selectedMark = Mark(disposable).Texture;
+        bool Selected(Button row) => Mark(row).Texture == selectedMark;
+        var destination = Mark(disposable).SelfModulate;
+        Check(!Selected(profile) && Mark(disposable).Position == Mark(profile).Position &&
+            destination.S < .05f && Selected(leftSource) && Mark(leftSource).SelfModulate == RunComparisonScreen.Gold,
             "Disposable shares the profile layout and has a neutral selection independent of A");
+        foreach (var row in new[] { disposable, leftSource })
+        {
+            var focus = (StyleBoxFlat)row.GetThemeStylebox("focus");
+            var normal = (StyleBoxFlat)row.GetThemeStylebox("normal");
+            Check(focus.ExpandMarginLeft == 0 && focus.BorderWidthLeft > normal.BorderWidthLeft &&
+                focus.BorderColor != normal.BorderColor, $"{row.Name} shows focus on the same edge as selection");
+        }
         Click(profile.GetGlobalRect().GetCenter());
         Click(rightSource.GetGlobalRect().GetCenter());
         Move(new(20, 20));
         await Delay(.25);
-        Check(Border(profile) == destination && Mark(profile).SelfModulate == destination &&
-            Mark(disposable).Texture != Mark(profile).Texture && Border(disposable) != destination,
+        Check(Selected(profile) && Mark(profile).SelfModulate == destination && !Selected(disposable),
             "switching sources preserves the numbered destination");
         Check(Caption(leftSource) == RunComparisonScreen.Gold && Caption(rightSource) == RunComparisonScreen.Blue &&
-            Border(rightSource) == Caption(rightSource) && Mark(rightSource).SelfModulate == Caption(rightSource) &&
-            Border(leftSource) != Caption(leftSource), "A stays gold and B blue when B is selected");
+            Selected(rightSource) && Mark(rightSource).SelfModulate == Caption(rightSource) &&
+            !Selected(leftSource), "A stays gold and B blue when B is selected");
         Check(!choice.YesButton.IsEnabled, "the other source cannot borrow a checkpoint from the first");
         await Screenshot("floor-replay-unavailable");
         Click(disposable.GetGlobalRect().GetCenter());
         Click(leftSource.GetGlobalRect().GetCenter());
         await Delay(.25);
-        Check(Border(disposable) == destination && Border(profile) != destination && choice.YesButton.IsEnabled,
+        Check(Selected(disposable) && !Selected(profile) && choice.YesButton.IsEnabled,
             "reselecting Disposable deselects the profile and preserves replay eligibility");
         choice.NoButton.ForceClick();
         await Delay(.4);

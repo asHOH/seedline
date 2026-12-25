@@ -70,6 +70,7 @@ public static partial class Probe
         Check(panel.GetNode<Button>("Profile1").HasFocus(), "switching to controller focuses the selected profile");
         await Pad(JoyButton.DpadDown);
         Check(panel.GetNode<Button>("Profile2").HasFocus(), "D-pad navigation reaches a different profile");
+        await Screenshot("replay-focus-unselected");
         await Pad(JoyButton.A);
         Check(ReplayChooser() == panel && panel.GetNode<Button>("Profile2").HasFocus(),
             "controller selection does not also confirm the replay");
