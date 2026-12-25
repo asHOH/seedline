@@ -3,7 +3,9 @@ using Godot;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Rooms;
@@ -429,6 +431,20 @@ public static partial class Probe
         await saves.SaveRun(combat, saveProgress: false);
         RunHistoryUtilities.CreateRunHistoryEntry(saves.LoadRunSave().SaveData!, false, true, 0, default);
         await FloorArchive.Pending;
+        var original = RunCheckpoints.CurrentCheckpoint(run)!;
+        var map = NMapScreen.Instance!;
+        map.Open(true);
+        await Delay(.6);
+        Click(map.GetNode<Button>("%MapLegend/ReplayRooms").GetGlobalRect().GetCenter());
+        await Delay(.6);
+        Click(((Button)ReplayChooser().FindChild("Floor2", true, false)!).GetGlobalRect().GetCenter());
+        await Delay(.55);
+        Click(ReplayChooser().GetNode<Button>("ReplayVictory").GetGlobalRect().GetCenter());
+        await Delay(.25);
+        await ConfirmFloorReplay(run.Players[0].Character, "live-after-combat-transition");
+        Check(DisposableReplay.Active && manager.DebugOnlyGetState() is { TotalFloor: 2, CurrentRoom: CombatRoom { IsPreFinished: true } restored } &&
+            restored.ModelId == combat.ModelId && NOverlayStack.Instance?.Peek() is NRewardsScreen && original.IsCurrent(),
+            "live After combat opens the same fight's rewards without replacing Continue");
         saves.DeleteCurrentRun();
         await game.ReturnToMainMenu();
         await CheckDisposableStart(false);
