@@ -107,7 +107,9 @@ internal sealed class ReplayProfiles
             if (Destination.Number == Origin.Number) return source;
             var saves = SaveManager.Instance;
             // Personal history names are relative to the active profile. Pin the original before switching.
-            var original = new RunComparisonScreen.SavedRun(source.History, source.HistoryId.File with { Profile = Origin.Number });
+            var file = source.HistoryId.File;
+            var owner = file.Profile == 0 ? Origin.Number : file.Profile;
+            var original = new RunComparisonScreen.SavedRun(source.History, file with { Profile = owner == Destination.Number ? 0 : owner });
             saves.SwitchProfileId(Destination.Number);
             if (saves.CurrentProfileId != Destination.Number)
                 throw new InvalidOperationException("The selected replay profile could not be activated.");

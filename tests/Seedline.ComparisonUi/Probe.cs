@@ -131,6 +131,12 @@ public static partial class Probe
     {
         PointerViewport.PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
     }
+    private static void DoubleClick(Vector2 position)
+    {
+        Click(position);
+        Click(position);
+    }
+
     private static void Click(Vector2 position, MouseButton button = MouseButton.Left)
     {
         Move(position);
@@ -1367,9 +1373,9 @@ public static partial class Probe
                 Move(VisitNode(0, 0, 1).GetGlobalRect().GetCenter()); await Delay(.3);
                 Check(!NGame.Instance!.HoverTipsContainer!.HasNode("RoomDetails") && !screen.HasNode("PinnedRooms/RoomPreview") &&
                     PinnedFloor(0) == "19" && PinnedFloor(1) == "23", "two pins stay fixed on hover");
-                Click(VisitNode(1, 1, 1).GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
+                DoubleClick(VisitNode(1, 1, 1).GetGlobalRect().GetCenter()); await Delay(.3);
                 Check(PinnedFloor(0) == "19" && PinnedFloor(1) == "19", "replacing the right pin preserves the left");
-                Click(origin.GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
+                DoubleClick(origin.GetGlobalRect().GetCenter()); await Delay(.3);
                 Check(!screen.HasNode("PinnedRooms/RoomPanel0") && PinnedFloor(1) == "19", "right click unpins one side");
                 await Hover(origin, "compare-right-pin");
                 Check(PanelFloor(Preview()) == "19" && Preview().FindChild("PinRoom0", true, false) != null,
@@ -1382,13 +1388,13 @@ public static partial class Probe
                 screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
                 Check(!screen.HasNode("PinnedRooms") && inventoryFloor.IsVisibleInTree(), "Back dismisses pins before comparison");
                 var sharedRoom = VisitNode(0, 0, 7);
-                Click(sharedRoom.GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
-                Check(PinnedFloor(0) == "8" && PinnedFloor(1) == "8", "right-clicking a shared node pins both sides");
+                DoubleClick(sharedRoom.GetGlobalRect().GetCenter()); await Delay(.3);
+                Check(PinnedFloor(0) == "8" && PinnedFloor(1) == "8", "double-clicking a shared node pins both sides");
                 await HoverRoomButtons(Pinned(0).GetParent(), "close");
                 Click(((Button)Pinned(0).FindChild("PinRoom0", true, false)).GetGlobalRect().GetCenter());
                 await Delay(.3);
                 Check(!screen.HasNode("PinnedRooms/RoomPanel0") && PinnedFloor(1) == "8", "the panel button clears only its own pin");
-                Click(VisitNode(0, 0, 1).GetGlobalRect().GetCenter(), MouseButton.Right); await Delay(.3);
+                DoubleClick(VisitNode(0, 0, 1).GetGlobalRect().GetCenter()); await Delay(.3);
                 Check(PinnedFloor(0) == "2" && PinnedFloor(1) == "8", "a different shared node fills only the open side");
                 Move(new(20, 20)); await Screenshot("shared-pins");
                 screen.GetNode<NBackButton>("CloseComparison").ForceClick(); await Delay(.3);
@@ -2780,7 +2786,7 @@ public static partial class Probe
         if (scenario == "build-warning")
         {
             // A tall room pinned from Inventory must still leave the history notice visible on every tab.
-            Click(At("SharedMap_0_0").GetGlobalRect().GetCenter(), MouseButton.Right);
+            DoubleClick(At("SharedMap_0_0").GetGlobalRect().GetCenter());
             await Delay(.3);
             foreach (var panel in At("PinnedRooms").GetChildren())
                 RoomScroll(panel).GetChild<Control>(0).CustomMinimumSize = new(0, screen.Size.Y);
@@ -3396,7 +3402,7 @@ public static partial class Probe
         await WaitForComparison(screen);
         var entry = Inventory();
         Check(!entry.SequenceEqual(final), "selected inventory differs from the final inventory");
-        Click(boss, MouseButton.Right);
+        DoubleClick(boss);
         await Delay(.4);
         var pin = screen.GetNode("PinnedRooms/RoomPanel0");
         Check(At("SharedMap_0_16").GetCursorShape() == Control.CursorShape.Help &&
@@ -3496,7 +3502,7 @@ public static partial class Probe
                 "a decision floor previews beside a single pin from the same run");
             Click(At("PinRoom0").GetGlobalRect().GetCenter());
         }
-        else Click(boss, MouseButton.Right);
+        else DoubleClick(boss);
         await Delay(.3);
         Check(!screen.HasNode("PinnedRooms") && On(), "rooms can still be unpinned while decisions are open");
         await CheckFilterTip("decisions-filter-hover");
@@ -5092,7 +5098,7 @@ public static partial class Probe
         await Delay(.3);
         Check(!Shown("HpChart2") && node.Visible && scroll.GetGlobalRect() == original,
             "clicking cannot latch the chart and leaving restores the route");
-        Click(boss.GetGlobalRect().GetCenter(), MouseButton.Right);
+        DoubleClick(boss.GetGlobalRect().GetCenter());
         await Delay(.4);
         Move(icon.GetGlobalRect().GetCenter());
         await Delay(.3);

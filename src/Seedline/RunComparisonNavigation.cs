@@ -19,6 +19,7 @@ internal sealed partial class RunComparisonScreen
 
     private void ResetNavigation()
     {
+        roomClick.Stop();
         routeRooms.Clear();
         placeFrames.Clear();
         back.Clear();
@@ -29,6 +30,7 @@ internal sealed partial class RunComparisonScreen
     // Record the whole gesture, even when it changes both pins or opens Inventory on a new floor.
     private void RecordNavigation(Action change, bool step = false)
     {
+        roomClick.Stop();
         var before = CurrentView();
         change();
         var after = CurrentView();
@@ -45,6 +47,7 @@ internal sealed partial class RunComparisonScreen
 
     private void Traverse(Stack<ViewState> from, Stack<ViewState> to)
     {
+        roomClick.Stop();
         if (!from.TryPop(out var view)) return;
         stepping = false;
         to.Push(CurrentView());

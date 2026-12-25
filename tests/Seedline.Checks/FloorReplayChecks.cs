@@ -264,6 +264,9 @@ public static partial class Checks
             var other = await HistoryReplay.StartFloor(source, 2, choice);
             var crossLink = RunCheckpoints.Require(other).Comparison.Records["replay_source"]!;
             var locator = crossLink["history"]!.Deserialize<HistoryId>()!;
+            var viewed = FloorReplay.Parent(crossLink, 3)!;
+            Assert(FloorReplay.Resolve(viewed, 2).Revision == reference.Revision,
+                "a foreign comparison visit resolves in its owning profile");
             Assert(LiveMapComparison.ActivePartner?.HistoryId == locator &&
                 FloorReplay.Parent(localLink, origin.Number)?.HistoryId == locator,
                 "a relative parent belongs to the fork owner when viewed from another profile");

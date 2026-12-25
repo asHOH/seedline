@@ -204,6 +204,14 @@ internal sealed partial class RunComparisonScreen
         parent.AddChild(root);
         root.AddToGroup(ComparisonScreens);
         root.AddChild(hoverDelay);
+        root.AddChild(roomClick);
+        roomClick.Timeout += () =>
+        {
+            if (GodotObject.IsInstanceValid(pendingNode) && pendingNode!.IsVisibleInTree() && OwnsNavigation())
+                pendingEntry?.Invoke();
+            pendingEntry = null;
+            pendingNode = null;
+        };
         hoverDelay.Timeout += () => { var show = pendingRoom; pendingRoom = null; show?.Invoke(); };
         root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         var background = new ColorRect { Color = Background, MouseFilter = Control.MouseFilterEnum.Stop };
@@ -232,6 +240,8 @@ internal sealed partial class RunComparisonScreen
         shared.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         heading.AddChild(shared);
         heading.AddChild(loading);
+        if (parent is NRunHistory && !RunManager.Instance.IsInProgress)
+            heading.AddChild(Text(Comparison("Right-click to replay  ·  Double-click to pin"), 17, Muted));
         heading.AddChild(export);
         export.Hide();
         export.Pressed += () =>
@@ -833,14 +843,32 @@ internal sealed partial class RunComparisonScreen
             }
             hover.GuiInput += input =>
             {
-                if (input is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
+                if (ReplayInput(input) && parent is NRunHistory && !RunManager.Instance.IsInProgress)
                 {
                     hover.AcceptEvent();
-                    TogglePins(visits);
+                    roomClick.Stop();
+                    autoPair = false;
+                    ClearRoomDetails();
+                    ChooseFloor(hover, visits.Select(v => HistoryVisit(v.Run, Floor(v.Run, v.Point),
+                        visits.Length == 1 ? null : $"{(v.Side == 0 ? "A" : "B")} · {FormatDate(v.Run.History)}")).ToArray());
                     return;
                 }
-                if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } ||
-                    input.IsActionPressed(MegaInput.select) || input is InputEventKey && input.IsActionPressed("ui_accept"))
+                if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true })
+                {
+                    hover.AcceptEvent();
+                    if (!roomClick.IsStopped() && pendingNode == hover)
+                    {
+                        roomClick.Stop();
+                        TogglePins(visits);
+                        return;
+                    }
+                    autoPair = false;
+                    pendingNode = hover;
+                    pendingEntry = () => RecordNavigation(SelectEntry);
+                    roomClick.Start();
+                    return;
+                }
+                if (input.IsActionPressed(MegaInput.select) || input is InputEventKey && input.IsActionPressed("ui_accept"))
                 {
                     hover.AcceptEvent();
                     RecordNavigation(SelectEntry);
@@ -1683,6 +1711,12 @@ internal sealed partial class RunComparisonScreen
             replay.AddChild(hint);
             hint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             replay.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => RequestReplay(__instance, edit: false)));
+            var replayHint = Text(Comparison("Right-click a room to replay"), 19, Muted);
+            replayHint.Name = "ReplayRoomHint";
+            replayHint.Visible = false;
+            __instance.AddChild(replayHint);
+            replayHint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom);
+            replayHint.Position -= new Vector2(0, 20);
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
@@ -1723,6 +1757,7 @@ internal sealed partial class RunComparisonScreen
             var catalog = catalogs.GetValue(__instance, _ => new());
             catalog.Selected = selected;
             var blocked = replay.Visible && RunManager.Instance.IsInProgress;
+            __instance.GetNode<Label>("ReplayRoomHint").Visible = button.Visible && replay.Visible && !blocked;
             replay.Modulate = blocked ? new Color(.6f, .6f, .6f) : Colors.White;
             replay.MouseFilter = blocked ? Control.MouseFilterEnum.Ignore : Control.MouseFilterEnum.Stop;
             replay.FocusMode = replay.Visible && !blocked ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;

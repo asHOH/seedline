@@ -105,13 +105,21 @@ internal sealed partial class RunComparisonScreen
         internal static readonly Texture2D Unselected = SvgIcon("<circle cx='16' cy='16' r='11'/>", Muted);
     }
 
-    internal static void ChooseReplayProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch)
+    internal static void ChooseReplayProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch) =>
+        ShowProfiles(profiles, once, (choice, _) => launch(choice!));
+
+    private static void ShowProfiles(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice?, ReplayVisit?> launch,
+        ReplayVisit[]? visits = null, bool live = false, Action? cancel = null)
     {
         var popup = NGenericPopup.Create()!;
         NModalContainer.Instance!.Add(popup);
         var panel = popup.GetNode<NVerticalPopup>("VerticalPopup");
+        var visit = visits?.FirstOrDefault(v => v.Problem == null) ?? visits?.FirstOrDefault();
         var available = profiles.Slots.Any(s => s.CanStart);
-        panel.SetText(Comparison("Replay profile"), !available
+        var sharedVisit = visits?.Length == 2;
+        string Description(ReplayVisit entry) => entry.Problem ?? (live
+            ? entry.Room + "\n" + Comparison("Your original run is saved.") : entry.Room);
+        panel.SetText(visit?.Title ?? Comparison("Replay profile"), visit != null ? Description(visit) : !available
             ? Comparison("Finish a saved run first.")
             : once ? Comparison("Choose another profile for this replay only.")
             : Comparison("Replay saves, history and some stats go here."));
@@ -124,9 +132,46 @@ internal sealed partial class RunComparisonScreen
         body.Call("SetFontSize", 23);
         body.AnchorBottom = 0;
         body.OffsetTop = 126;
-        body.OffsetBottom = body.OffsetTop + Math.Max(36, body.GetContentHeight());
+        body.OffsetBottom = body.OffsetTop + Math.Max(live || sharedVisit ? 72 : 36, body.GetContentHeight());
         var top = body.OffsetBottom + 12;
-        const int rowStep = 68, maxRows = 6;
+        var selected = profiles.Default ?? (visit == null ? profiles.Origin : null);
+        if (selected?.CanStart == false) selected = null;
+        var rows = new Dictionary<ReplayProfiles.Slot, Godot.Button>();
+        Godot.Button? disposable = null;
+        var navigation = new List<Control>();
+        var sources = new List<Godot.Button>();
+        if (sharedVisit)
+        {
+            foreach (var option in visits!)
+            {
+                var side = Button(option.Side!, $"ReplaySource{sources.Count}", sources.Count == 0 ? Gold : Blue);
+                side.AccessibilityName = option.Side!;
+                side.Position = new(68 + sources.Count * 268, top);
+                side.Size = new(260, 52);
+                panel.AddChild(side);
+                sources.Add(side);
+                navigation.Add(side);
+                side.Pressed += () =>
+                {
+                    visit = option;
+                    panel.SetText(option.Title, Description(option));
+                    Refresh();
+                };
+            }
+            top += 64;
+        }
+        if (visit != null)
+        {
+            disposable = Button(Comparison("Disposable"), "Disposable", Neutral);
+            disposable.AccessibilityName = disposable.Text;
+            disposable.Position = new(68, top);
+            disposable.Size = new(528, 60);
+            panel.AddChild(disposable);
+            navigation.Add(disposable);
+            top += 68;
+        }
+        const int rowStep = 68;
+        int maxRows = visit == null ? 6 : 4;
         var bottom = top + Math.Min(profiles.Slots.Length, maxRows) * rowStep;
         var rowOrigin = new Vector2(68, top);
         var rowWidth = panel.Size.X - 136;
@@ -147,7 +192,7 @@ internal sealed partial class RunComparisonScreen
             rowOrigin = Vector2.Zero;
         }
         LabeledTickbox? remember = null;
-        if (available && !once)
+        if (available && !once && visit == null)
         {
             remember = new LabeledTickbox
             {
@@ -164,12 +209,17 @@ internal sealed partial class RunComparisonScreen
         panel.Size = new(panel.Size.X, bottom + 176);
         panel.Position = center - panel.Size / 2;
 
-        var selected = profiles.Default ?? profiles.Origin;
-        if (!selected.CanStart) selected = null;
-        panel.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { });
+        panel.InitNoButton(new LocString("main_menu_ui", "GENERIC_POPUP.cancel"), _ => { if (cancel != null) Callable.From(cancel).CallDeferred(); });
         panel.NoButton.SetText(Comparison("Cancel"));
         panel.InitYesButton(NProceedButton.ProceedLoc, _ =>
         {
+            if (visit != null)
+            {
+                if (visit.Problem != null) return;
+                var destination = selected == null ? null : new ReplayProfiles.Choice(profiles.Origin, selected);
+                Callable.From(() => launch(destination, visit)).CallDeferred();
+                return;
+            }
             if (selected == null) return;
             var change = remember?.IsTicked switch
             {
@@ -178,18 +228,30 @@ internal sealed partial class RunComparisonScreen
                 _ => ReplayProfiles.PreferenceChange.Keep
             };
             var choice = new ReplayProfiles.Choice(profiles.Origin, selected, change);
-            Callable.From(() => launch(choice)).CallDeferred();
+            Callable.From(() => launch(choice, null)).CallDeferred();
         });
-        panel.YesButton.SetText(Comparison("Play again"));
-        var rows = new Dictionary<ReplayProfiles.Slot, Godot.Button>();
-        var navigation = new List<Control>();
+        panel.YesButton.SetText(visit == null ? Comparison("Play again") : Comparison("Replay"));
+        if (disposable != null) disposable.Pressed += () => { selected = null; Refresh(); };
         void Refresh()
         {
-            panel.YesButton.SetEnabled(selected != null);
-            panel.YesButton.Modulate = selected == null ? new Color(.5f, .5f, .5f) : Colors.White;
+            var enabled = visit != null ? visit.Problem == null : selected != null;
+            panel.YesButton.SetEnabled(enabled);
+            panel.YesButton.Modulate = enabled ? Colors.White : new Color(.5f, .5f, .5f);
+            void Mark(Godot.Button button, bool chosen)
+            {
+                button.AddThemeStyleboxOverride("normal", chosen ? Panel(new("344857"), Gold, 2) : Panel(Ink, PickerEdge));
+                button.Text = (chosen ? "✓  " : "") + button.AccessibilityName;
+            }
+            if (disposable != null) Mark(disposable, selected == null);
+            for (int i = 0; i < sources.Count; i++) Mark(sources[i], visits![i] == visit);
             // Re-enabling the button also re-registers its global Select shortcut.
             panel.YesButton.DisconnectHotkeys();
             PopupNavigation.Link(panel, [.. navigation]);
+            if (sharedVisit)
+            {
+                sources[0].FocusNeighborRight = sources[1].GetPath();
+                sources[1].FocusNeighborLeft = sources[0].GetPath();
+            }
             foreach (var (slot, row) in rows)
             {
                 row.AddThemeStyleboxOverride("normal", slot == selected ? Panel(new("344857"), Gold, 2) : Panel(Ink, PickerEdge));
@@ -237,6 +299,6 @@ internal sealed partial class RunComparisonScreen
         Refresh();
         // Mouse users don't grab focus on open. Reveal the destination after the scroll range is laid out.
         if (selected != null) scroll?.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, rows[selected]);
-        PopupNavigation.Bind(popup, panel, () => selected != null ? rows[selected] : navigation.FirstOrDefault() ?? panel.NoButton);
+        PopupNavigation.Bind(popup, panel, () => selected != null ? rows[selected] : disposable ?? navigation.FirstOrDefault() ?? panel.NoButton);
     }
 }

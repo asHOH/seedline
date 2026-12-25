@@ -181,12 +181,7 @@ internal sealed partial class RunComparisonScreen
             var room = point.Rooms[subroom];
             var special = point.MapPointType is MapPointType.Ancient or MapPointType.Boss;
             var path = ImageHelper.GetRoomIconPath(point.MapPointType, room.RoomType, special ? room.ModelId : null);
-            var name = room.RoomType switch
-            {
-                RoomType.Event when room.ModelId != null => SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText(),
-                _ when room.RoomType.IsCombatRoom() && room.ModelId != null => SaveUtil.EncounterOrDeprecated(room.ModelId).Title.GetFormattedText(),
-                _ => Comparison(room.RoomType.ToString())
-            };
+            var name = RoomName(room);
             if (room != point.Rooms[0])
             {
                 header = Row(7);

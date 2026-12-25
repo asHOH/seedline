@@ -56,17 +56,18 @@ internal static class FloorReplay
     {
         var saves = SaveManager.Instance;
         var file = selected.HistoryId.File;
-        if (file is not { Source: HistorySource.Personal, Profile: 0 } ||
+        var profile = file.Profile == 0 ? saves.CurrentProfileId : file.Profile;
+        if (file.Source != HistorySource.Personal || !ProfileSlots.ForHistory.Numbers.Contains(profile) ||
             FloorReference.Find(selected.Records, floor) is not { } reference ||
             ProfileReadStore.For(saves) is not { } store)
             throw new InvalidDataException("No local entry for this visit.");
 
         // The active history reader can write a repair copy. Even a failed launch must be read-only.
-        var histories = new RunHistorySaveManager(saves.CurrentProfileId, store, store.Migrations);
+        var histories = new RunHistorySaveManager(profile, store, store.Migrations);
         // LoadHistory can fall back to a backup even after the primary disappears.
         // Only aliases need an exact match against the profile's own listing.
         var present = selected.HistoryId.Alias == null
-            ? store.FileExists(Path.Combine(RunHistorySaveManager.GetHistoryPath(saves.CurrentProfileId), file.Name))
+            ? store.FileExists(Path.Combine(RunHistorySaveManager.GetHistoryPath(profile), file.Name))
             : histories.LoadAllRunHistoryNames().Contains(file.Name, StringComparer.Ordinal);
         if (!present ||
             histories.LoadHistory(file.Name) is not { Success: true, SaveData: { } history } ||

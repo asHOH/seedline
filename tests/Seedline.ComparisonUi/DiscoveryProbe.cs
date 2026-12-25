@@ -62,7 +62,8 @@ public static partial class Probe
             await NextFrame();
             afterFrame?.Invoke();
             if (elapsed.Elapsed.TotalSeconds > 60) throw new TimeoutException("Comparison did not settle");
-        } while (!work.IsStopped() || ((Label)screen.FindChild("HistorySearch", true, false)!).Visible);
+        } while (!work.IsStopped() || !screen.GetNode<Godot.Timer>("RoomClick").IsStopped() ||
+            ((Label)screen.FindChild("HistorySearch", true, false)!).Visible);
         await NextFrame();
         afterFrame?.Invoke();
     }

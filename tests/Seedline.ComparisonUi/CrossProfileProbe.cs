@@ -3,7 +3,10 @@ using Godot;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Unlocks;
 using Seedline;
@@ -19,6 +22,23 @@ public static partial class Probe
             "native history only lists the three active-profile runs");
         var history = game.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);
+        if (!manual)
+        {
+            var original = (RunHistory)HarmonyLib.AccessTools.Field(typeof(NRunHistory), "_history").GetValue(history)!;
+            var records = RunHistoryLabels.ComparisonRecords(original)!;
+            records["history_revision"] = Guid.NewGuid().ToString();
+            records["floor_entries"] = new JsonArray(new JsonArray(1, Guid.NewGuid().ToString()));
+            var room = history.GetNode<NMapPointHistory>("%MapPointHistory").DefaultFocusedControl!;
+            await Screenshot("history-room-hint");
+            Click(room.GetGlobalRect().GetCenter(), MouseButton.Right);
+            await Delay(.55);
+            var panel = ReplayChooser();
+            Check(panel.YesButton.IsEnabled && panel.HasNode("Disposable") && !panel.HasNode("RememberProfile"),
+                "native room opens a one-time floor choice with a disposable destination");
+            await Screenshot("floor-replay-profile");
+            panel.NoButton.ForceClick();
+            await Delay(.45);
+        }
         history.GetNode<NConfirmButton>("CompareSeedlineRuns").ForceClick();
         var screen = history.GetNode<Control>("SeedlineComparison");
         await WaitForComparison(screen);
@@ -39,6 +59,19 @@ public static partial class Probe
         }
         Move(new(20, 20));
         await Screenshot("profiles-pair");
+        var shared = ((Control)screen.FindChild("SharedMap_0_0", true, false)!).GetGlobalRect().GetCenter();
+        Click(shared, MouseButton.Right);
+        await Delay(.55);
+        var choice = ReplayChooser();
+        Check(choice.YesButton.IsEnabled && choice.HasNode("ReplaySource0") && choice.HasNode("ReplaySource1"),
+            "a shared room offers both sources in the same confirmation");
+        await Screenshot("floor-replay-shared");
+        choice.GetNode<Button>("ReplaySource1").EmitSignal(Button.SignalName.Pressed);
+        Check(!choice.YesButton.IsEnabled, "the other source cannot borrow a checkpoint from the first");
+        await Screenshot("floor-replay-unavailable");
+        choice.NoButton.ForceClick();
+        await Delay(.4);
+        Check(!screen.HasNode("PinnedRooms") && NModalContainer.Instance!.OpenModal == null, "cancel leaves the route unchanged");
         async Task<Button[]> Open(RunPicker picker)
         {
             picker.EmitSignal(Button.SignalName.Pressed);
@@ -65,6 +98,14 @@ public static partial class Probe
         await WaitForComparison(screen);
         Check(Profile(left) == 2 && Profile(right) == 3, "both profile badges follow Swap");
         await Screenshot("profiles-swap");
+        ((Control)screen.FindChild("SharedMap_0_0", true, false)!).GrabFocus();
+        PressKey(Key.R);
+        await Delay(.55);
+        var swapped = ReplayChooser();
+        Check(!swapped.YesButton.IsEnabled && swapped.HasNode("ReplaySource1"),
+            "focused R after Swap no longer offers the removed source");
+        swapped.NoButton.ForceClick();
+        await Delay(.4);
         screen.GetNode<NBackButton>("CloseComparison").ForceClick();
         await Delay(.3);
         game.MainMenu.SubmenuStack.Pop();
@@ -128,5 +169,44 @@ public static partial class Probe
         File.Move(path, path + ".hidden");
         Check(HistoryLibrary.Current.Load(selected.File, selected.StartTime) == null,
             "missing foreign partner never resolves to the active run with the same filename and start");
+        await CheckDisposableUi();
+    }
+
+    private static async Task CheckDisposableUi()
+    {
+        var saves = SaveManager.Instance;
+        var game = NGame.Instance!;
+        saves.SetFtuesEnabled(false);
+        NMapScreen.Instance!.Close(false);
+        var manager = RunManager.Instance;
+        var run = manager.DebugOnlyGetState()!;
+        await manager.EnterMapCoord(run.Map.StartingMapPoint.Children.First().coord);
+        RunHistoryUtilities.CreateRunHistoryEntry(manager.ToSave(null), false, true, 0, default);
+        await FloorArchive.Pending;
+        saves.DeleteCurrentRun();
+        await game.ReturnToMainMenu();
+        var history = game.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
+        await Delay(2);
+        var second = Descendants(history.GetNode<NMapPointHistory>("%MapPointHistory"))
+            .OfType<NMapPointHistoryEntry>().Single(r => r.FloorNum == 2);
+        Click(second.GetGlobalRect().GetCenter(), MouseButton.Right);
+        await Delay(.55);
+        ReplayChooser().YesButton.ForceClick();
+        for (int i = 0; i < 150 && (!DisposableReplay.Active || HistoryReplay.Launching); i++) await Delay(.1);
+        Check(DisposableReplay.Active && !saves.HasRunSave && manager.DebugOnlyGetState()?.TotalFloor == 2,
+            "a real history entry launches a disposable floor without a save");
+        await Delay(2);
+        var top = NRun.Instance!.GlobalUi.TopBar;
+        Check(top.RightContainer.HasNode("DisposableReplay"), "the live run identifies a disposable session");
+        await Screenshot("disposable-play");
+        top.Pause.ForceClick();
+        await Delay(.75);
+        var pause = Descendants(Tree.Root).OfType<NPauseMenu>().Single();
+        Check(!pause.GetNode<Control>("%ButtonContainer/GiveUp").Visible,
+            "disposable pause offers one exit without an abandon action");
+        await Screenshot("disposable-pause");
+        pause.GetNode<NPauseMenuButton>("%ButtonContainer/SaveAndQuit").ForceClick();
+        for (int i = 0; i < 150 && (game.MainMenu == null || game.Transition.InTransition); i++) await Delay(.1);
+        Check(!DisposableReplay.Active && !saves.HasRunSave && game.MainMenu != null, "Exit replay returns to the menu");
     }
 }

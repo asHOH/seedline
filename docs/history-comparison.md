@@ -2,7 +2,7 @@
 
 Open a Seedline run in **Run History**. Choose **Inspect / compare** to review the route and inventory or [compare decisions](#decisions-and-rewards) with another run. To try another route yourself, choose [Play again](#play-again) directly in Run History.
 
-Runs that ended on floor 1 can qualify for replay but can’t be inspected or selected as partners.
+**Right-click a room** in Run History or Inspect / compare to [replay from that floor](#replay-from-a-floor). With a room focused, press **R**. Runs that ended on floor 1 can qualify for Play again but can’t be inspected, replayed from a room or selected as partners.
 
 ## Partner selection
 
@@ -27,7 +27,7 @@ Hover a card or relic in Inventory to preview it and find where either run gaine
 
 ### Pin rooms
 
-Right-click a room to pin or unpin its details. A shared room fills both sides, or just the empty side if one is pinned. Pinning another room on the same side replaces the pin. Use each panel’s pin or close button to change that side alone.
+Double-click a room to pin or unpin its details. A shared room fills both sides, or just the empty side if one is pinned. Pinning another room on the same side replaces the pin. Use each panel’s pin or close button to change that side alone.
 
 Drag panels to move them. With one pinned, hover or click another room to preview it alongside. With both pinned, hovering highlights matches without replacing either panel. Pins stay open across tabs. The on-screen Back button or Escape dismisses them before closing comparison.
 
@@ -131,6 +131,15 @@ On the live map, gold is your run and blue is your partner’s. Matches include 
 Hover a card group for its source, names and group number. **No Rares** can include three Commons. **Common only** identifies a fixed-rarity group. Rerolling can advance the group or switch to **One Rare**. **(all characters)** marks a separate pool.
 
 Hover separately drawn cards for their own positions, including Lasting Candy’s Power and extra Rares. Dingy Rug replacements keep the original positions. Transformations and direct additions share a count within each pool. In card reward tips, green names mean cards that entered your deck. See [how numbers are assigned](comparison-rules.md#room-and-reward-numbers).
+
+## Replay from a floor
+
+Start a separate Custom Run at the entrance to a room you visited. The destination is already chosen. To leave floor 19 by another path, replay floor 19. For a shared room, choose the left or right run by its date.
+
+- **Disposable** needs no free profile. It adds no save, history or progress. Choose **Exit replay** in Pause to leave. Winning, losing or closing the game also ends the replay.
+- **A profile** keeps its own Continue and history. Only newly played visits, time and earnings count toward progress. The destination stays active. This choice does not change your Play again preference.
+
+You need a compatible checkpoint on this device. A synced history alone isn’t enough. Replayed runs show the earlier route but only record new checkpoints from their starting floor. Open the original history for earlier visits. When available, the exact original run is the default comparison partner.
 
 ## Play again
 

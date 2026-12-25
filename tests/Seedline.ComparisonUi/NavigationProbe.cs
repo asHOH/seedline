@@ -38,6 +38,17 @@ public static partial class Probe
         Task Mouse(MouseButton button) => Act(() => Click(new(20, 20), button));
         Task Keypress(Key key) => Act(() => PressKey(key, key is Key.Z or Key.Y));
 
+        var split = Descendants(screen).OfType<Control>().First(c => c.Name.ToString().StartsWith("MapHover"));
+        split.GrabFocus();
+        PressKey(Key.R);
+        await Delay(.55);
+        var notice = ReplayChooser();
+        Check(!notice.YesButton.Visible && notice.NoButton.IsVisibleInTree(),
+            "focused R on an unrecorded split visit offers only Close");
+        await Screenshot("floor-replay-missing");
+        notice.NoButton.ForceClick();
+        await Delay(.4);
+
         // The previous arrow sequence went out and back to the Act 3 entrance.
         await Keypress(Key.Backspace);
         Check(Inventory(null), "a round trip leaves no extra Back stop");
@@ -57,8 +68,10 @@ public static partial class Probe
         await Delay(.4);
         await StepFloor(screen, Key.Left, "35/33");
         await StepFloor(screen, Key.Left, "34/32");
+        Click(At("SharedMap_0_0").GetGlobalRect().GetCenter());
         await Choose("DecisionTabPotions");
-        Check(Potions(), "open Potions while inspecting a floor");
+        await Delay(.4);
+        Check(Potions(), "a newer tab choice cancels a pending single room click");
         await Mouse(MouseButton.Xbutton1);
         Check(Inventory("34/32"), "mouse Back restores the inspected floor");
         await Keypress(Key.Z);
@@ -67,6 +80,10 @@ public static partial class Probe
         Check(Inventory("34/32"), "Ctrl+Y restores the last arrow destination");
         await Mouse(MouseButton.Xbutton2);
         Check(Potions(), "mouse Forward reopens Potions");
+        await Act(() => DoubleClick(At("SharedMap_0_0").GetGlobalRect().GetCenter()));
+        Check(Potions() && Pin(0) == "1", "double-click pins without leaving the decision tab");
+        await Keypress(Key.Backspace);
+        Check(Potions() && Pin(0) == null, "a double-click has only one undo step");
         await Choose("SharedMap_0_0");
         Check(Inventory("1"), "clicking a room on a decision tab selects its entry");
         await Keypress(Key.Backspace);
@@ -76,8 +93,8 @@ public static partial class Probe
         await Keypress(Key.Y);
         Check(Inventory("34/32"), "a new tab choice discards forward history");
 
-        await Choose("SharedMap_0_0", MouseButton.Right);
-        await Choose("SharedMap_2_0", MouseButton.Right);
+        await Act(() => DoubleClick(At("SharedMap_0_0").GetGlobalRect().GetCenter()));
+        await Act(() => DoubleClick(At("SharedMap_2_0").GetGlobalRect().GetCenter()));
         Check(Pin(0) == "36" && Pin(1) == "34", "replace both pins");
         await Keypress(Key.Z);
         Check(Pin(0) == "1" && Pin(1) == "1", "one undo restores both replaced pins");
