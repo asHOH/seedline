@@ -35,6 +35,7 @@ public static partial class Probe
             var panel = ReplayChooser();
             Check(panel.YesButton.IsEnabled && panel.HasNode("Disposable") && !panel.HasNode("RememberProfile"),
                 "native room opens a one-time floor choice with a disposable destination");
+            Move(panel.GetNode<Button>("Profile1").GetGlobalRect().GetCenter());
             await Screenshot("floor-replay-profile");
             panel.NoButton.ForceClick();
             await Delay(.45);
@@ -68,7 +69,6 @@ public static partial class Probe
             "a shared room offers both sources in the same confirmation");
         Check(description.Text.Contains("[img") && !description.GetParsedText().Contains("[img"),
             "the room description renders the map icon inline");
-        await Screenshot("floor-replay-shared");
         var disposable = choice.GetNode<Button>("Disposable");
         var profile = choice.GetNode<Button>("Profile1");
         var leftSource = choice.GetNode<Button>("ReplaySource0");
@@ -87,6 +87,14 @@ public static partial class Probe
             destination.S < .05f && Selected(leftSource) && Mark(leftSource).SelfModulate == RunComparisonScreen.Gold,
             "Disposable shares the profile layout and has a neutral selection independent of A");
         static StyleBoxFlat Normal(Button row) => (StyleBoxFlat)row.GetThemeStylebox("normal");
+        foreach (var row in new[] { disposable, profile, leftSource, rightSource })
+        {
+            var hover = (StyleBoxFlat)row.GetThemeStylebox("hover");
+            Check(hover.BorderColor == Normal(row).BorderColor && hover.BorderWidthLeft == Normal(row).BorderWidthLeft &&
+                hover.BgColor != Normal(row).BgColor, $"{row.Name} highlights the fill without changing the selection outline");
+        }
+        Move(leftSource.GetGlobalRect().GetCenter());
+        await Screenshot("floor-replay-shared");
         var initial = Normal(disposable);
         var focus = (StyleBoxFlat)disposable.GetThemeStylebox("focus");
         Click(disposable.GetGlobalRect().GetCenter());

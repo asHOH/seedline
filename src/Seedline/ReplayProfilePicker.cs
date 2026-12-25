@@ -111,7 +111,10 @@ internal sealed partial class RunComparisonScreen
             var mark = button.GetNode<TextureRect>("Mark");
             mark.Texture = chosen ? Selected : Unselected;
             mark.SelfModulate = chosen ? accent : Colors.White;
-            button.AddThemeStyleboxOverride("normal", chosen ? Panel(new("344857"), accent, 2) : Panel(Ink, PickerEdge));
+            var edge = chosen ? accent : PickerEdge;
+            var width = chosen ? 2 : 1;
+            button.AddThemeStyleboxOverride("normal", Panel(chosen ? new("344857") : Ink, edge, width));
+            button.AddThemeStyleboxOverride("hover", Panel(chosen ? new("405565") : new("29394a"), edge, width));
             button.Modulate = chosen ? Colors.White : new Color(1, 1, 1, .78f);
         }
 
