@@ -20,7 +20,7 @@ public static partial class Probe
     {
         var win = new SavedRun(new RunHistory { Ascension = 10, Win = true, RunTime = 90 });
         var loss = new SavedRun(new RunHistory { Ascension = 10, MapPointHistory = [[new(), new()]] });
-        var date = RunComparisonScreen.FormatDate(win.History);
+        var date = RunFormat.FormatDate(win.History);
         Check(RunComparisonScreen.ReplaySourceLabels(win, new(new() { Ascension = 9 })).SequenceEqual(
             [new(date, 10), new(date, 9)]),
             "different Ascensions take priority over outcome and time");
@@ -37,19 +37,19 @@ public static partial class Probe
             "different loss floors take priority over duration");
         var other = new SavedRun(win.History, new HistoryFile(HistorySource.Personal, "0.run", 2));
         Check(RunComparisonScreen.ReplaySourceLabels(win, other).SequenceEqual(
-            [new($"{date}\n{RunPickerRows.ProfileName(1)}"), new($"{date}\n{RunPickerRows.ProfileName(2)}")]),
+            [new($"{date}\n{RunFormat.ProfileName(1)}"), new($"{date}\n{RunFormat.ProfileName(2)}")]),
             "otherwise identical runs show their source profiles");
         static SavedRun At(long start) => new(new RunHistory { StartTime = start });
         Check(RunComparisonScreen.ReplaySourceLabels(At(0), At(60)).SequenceEqual(
-            [new(date), new(RunComparisonScreen.FormatDate(At(60).History))]) &&
+            [new(date), new(RunFormat.FormatDate(At(60).History))]) &&
             RunComparisonScreen.ReplaySourceLabels(At(0), At(1)).SequenceEqual([new($"{date}:00"), new($"{date}:01")]) &&
             RunComparisonScreen.ReplaySourceLabels(At(0), At(0)).SequenceEqual([new(date), new(date)]),
             "tied runs show seconds only when they distinguish identical minute labels");
 
         var shortText = $"12-25 15:05\n{NoticeText.Comparison("Victory")}";
         var longText = $"2025-12-25 15:09\n{NoticeText.Comparison("Defeat")}";
-        var left = RunComparisonScreen.Text(shortText, 20, RunComparisonScreen.Gold);
-        var right = RunComparisonScreen.Text(longText, 20, RunComparisonScreen.Blue);
+        var left = ComparisonUi.Text(shortText, 20, ComparisonUi.Gold);
+        var right = ComparisonUi.Text(longText, 20, ComparisonUi.Blue);
         Check(!RunComparisonScreen.TryCompactReplaySources([(left, null), (right, null)], 198) &&
             !RunComparisonScreen.TryCompactReplaySources([(right, null), (left, null)], 198) &&
             left.Text == shortText && right.Text == longText, "one long source keeps both captions on two lines");
@@ -59,7 +59,7 @@ public static partial class Probe
             right.Text == $"12-25 15:09 · {NoticeText.Comparison("Defeat")}", "two short captions share the compact layout");
         left.Text = "12-25 15:05";
         right.Text = "12-25 15:09";
-        var flame = RunComparisonScreen.AscensionBadge("10");
+        var flame = RunSummary.AscensionBadge("10");
         Check(RunComparisonScreen.TryCompactReplaySources([(left, flame), (right, flame)], 198),
             "short dates and Ascension badges fit on one line");
         right.Text = "2025-12-25 15:09";
@@ -159,7 +159,7 @@ public static partial class Probe
             disposable.GetChildren().OfType<TextureRect>().Any(i => i.Position == profile.GetNode<TextureRect>("ProfileBadge").Position),
             "the unsaved destination aligns its icon and single accessible label with the profiles");
         Check(!Selected(profile) && Mark(disposable).Position == Mark(profile).Position &&
-            destination.S < .05f && Selected(leftSource) && Mark(leftSource).SelfModulate == RunComparisonScreen.Gold,
+            destination.S < .05f && Selected(leftSource) && Mark(leftSource).SelfModulate == ComparisonUi.Gold,
             "Disposable shares the profile layout and has a neutral selection independent of the left source");
         static StyleBoxFlat Normal(Button row) => (StyleBoxFlat)row.GetThemeStylebox("normal");
         foreach (var row in new[] { disposable, profile, leftSource, rightSource })
@@ -185,7 +185,7 @@ public static partial class Probe
         await Delay(.25);
         Check(Selected(profile) && Mark(profile).SelfModulate == destination && !Selected(disposable),
             "switching sources preserves the numbered destination");
-        Check(Caption(leftSource) == RunComparisonScreen.Gold && Caption(rightSource) == RunComparisonScreen.Blue &&
+        Check(Caption(leftSource) == ComparisonUi.Gold && Caption(rightSource) == ComparisonUi.Blue &&
             Selected(rightSource) && Mark(rightSource).SelfModulate == Caption(rightSource) &&
             !Selected(leftSource), "the left source stays gold and the right stays blue when selected");
         Check(!choice.YesButton.IsEnabled && !description.Text.Contains("[img"),
@@ -256,7 +256,7 @@ public static partial class Probe
         var branch = ReplayChooser();
         var only = branch.GetNode<PanelContainer>("ReplaySource0");
         Move(only.GetGlobalRect().GetCenter());
-        Check(Descendants(only).OfType<Label>().First().GetThemeColor("font_color") == RunComparisonScreen.Blue &&
+        Check(Descendants(only).OfType<Label>().First().GetThemeColor("font_color") == ComparisonUi.Blue &&
             !branch.HasNode("ReplaySource1"), "a right-only visit retains its blue source");
         var onlyVictory = branch.GetNode<Button>("ReplayVictory");
         var noEntry = branch.GetNode<Button>("ReplayEntry");
@@ -400,7 +400,7 @@ public static partial class Probe
         var badge = (Control)picker.FindChild("ProfileBadge", true, false)!;
         var arrow = picker.GetNode<Control>("SelectorDisclosure");
         Check(badge.GetGlobalRect().End.X <= arrow.GlobalPosition.X && ShowsLabel(picker, NoticeText.Comparison("Abandoned")) &&
-            ShowsLabel(picker, RunPickerRows.ModeLabel(MegaCrit.Sts2.Core.Runs.GameMode.Dread)!),
+            ShowsLabel(picker, RunFormat.ModeLabel(MegaCrit.Sts2.Core.Runs.GameMode.Dread)!),
             $"profile fits beside an abandoned Dread run ({badge.GetGlobalRect()}, {arrow.GetGlobalRect()})");
         Check(saves.CurrentProfileId == 1 && saves.GetAllRunHistoryNames().Count == 3 &&
             files.All(pair => File.ReadAllText(pair.Key) == pair.Value), "no profile switch or history changes");

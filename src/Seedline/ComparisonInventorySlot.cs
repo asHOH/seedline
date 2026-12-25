@@ -116,7 +116,7 @@ internal sealed partial class ComparisonRelicSlot : ComparisonInventorySlot
     {
         RelicId = model.Id;
         AccessibilityName = model.Title.GetFormattedText();
-        if (lost) Modulate = RunComparisonScreen.Unavailable;
+        if (lost) Modulate = ComparisonUi.Unavailable;
         var icon = Sprite(model.Icon, 60);
         Icon = icon;
         icon.Position = new(4, 4);
@@ -192,7 +192,7 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         var color = remaining == 0 ? LostText : card.Enchantment != null ? StsColors.purple : TitleColor(Upgrade);
         AccessibilityName = lost == 0 ? text : $"{text} (-{lost})";
         Icon = CardIcon(card, 32);
-        if (remaining == 0) Icon.Modulate = RunComparisonScreen.Unavailable;
+        if (remaining == 0) Icon.Modulate = ComparisonUi.Unavailable;
         AddChild(Icon);
         Title = ItemTitle(text, color);
         Title.Name = "Label";

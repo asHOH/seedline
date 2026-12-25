@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
-using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Potions;
 using MegaCrit.Sts2.Core.HoverTips;
@@ -11,6 +10,10 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.Potions;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
+using static Seedline.ComparisonUi;
+using static Seedline.NoticeText;
+using static Seedline.RunFormat;
+using static Seedline.RunSummary;
 
 namespace Seedline;
 
@@ -200,7 +203,7 @@ internal sealed partial class RunComparisonScreen
         var toggle = new ComparisonButton
         {
             Name = "HpHistoryToggle",
-            Icon = DisclosureClosedIcon,
+            Icon = Disclosure.Closed,
             IconAlignment = HorizontalAlignment.Center,
             AccessibilityName = Comparison("HP history")
         };
@@ -238,12 +241,9 @@ internal sealed partial class RunComparisonScreen
             }
             strip.CustomMinimumSize = new(Math.Min(520, details.GetCombinedMinimumSize().X), 0);
             strip.Visible = !strip.Visible;
-            toggle.Icon = strip.Visible ? DisclosureOpenIcon : DisclosureClosedIcon;
+            toggle.Icon = strip.Visible ? Disclosure.Open : Disclosure.Closed;
         };
     }
-
-    private static readonly Texture2D DisclosureClosedIcon = SvgIcon("<path fill='#939eab' stroke='none' d='M9 8L23 16L9 24Z'/>");
-    private static readonly Texture2D DisclosureOpenIcon = SvgIcon("<path fill='#939eab' stroke='none' d='M8 9L24 9L16 23Z'/>");
 
     private static void AddHpRow(VBoxContainer details, string caption, long[] values)
     {

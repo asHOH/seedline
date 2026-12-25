@@ -1,5 +1,6 @@
 using Godot;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
+using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
 
 namespace Seedline;

@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
 
 namespace Seedline;
@@ -87,7 +88,7 @@ internal sealed partial class RunComparisonScreen
             foreach (var point in run.MapPointHistory[act])
             {
                 var number = ++floor;
-                var label = $"{number}   {VisitName(point)}";
+                var label = $"{number}   {RoomSource.VisitName(point)}";
                 var available = entries.Contains(number) || victories.Contains(number);
                 var row = Button(available ? label : Comparison("{0} (not recorded)", label), $"Floor{number}");
                 row.AddThemeStyleboxOverride("normal", Panel(Ink, PickerEdge));

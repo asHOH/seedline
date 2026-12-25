@@ -14,7 +14,9 @@ using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
+using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
+using static Seedline.RunSummary;
 using Difference = Seedline.DecisionComparison.Difference;
 using Section = Seedline.DecisionComparison.Section;
 
@@ -455,7 +457,7 @@ internal sealed partial class RunComparisonScreen
     }
 
     private const int DecisionColumnGap = 32;
-    private const int VisitSlot = FloorNumberWidth + 8 + RoomSize + 8;
+    private const int VisitSlot = FloorNumberWidth + 8 + RoomSource.Size + 8;
     private const int DropBend = 52;
 
     internal sealed class PotionTables
@@ -863,7 +865,7 @@ internal sealed partial class RunComparisonScreen
                 if (left)
                     side.AddChild(new Control
                     {
-                        CustomMinimumSize = new(FloorNumberWidth + 8 + RoomSize, 0),
+                        CustomMinimumSize = new(FloorNumberWidth + 8 + RoomSource.Size, 0),
                         MouseFilter = Control.MouseFilterEnum.Ignore
                     });
             }
@@ -1144,7 +1146,7 @@ internal sealed partial class RunComparisonScreen
         var sources = Row(4);
         sources.Name = "DecisionSources";
         sources.Alignment = BoxContainer.AlignmentMode.Center;
-        sources.CustomMinimumSize = new(targets.SourceSlots == 1 ? RoomSize : 2 * RoomSize + 4, 0);
+        sources.CustomMinimumSize = new(targets.SourceSlots == 1 ? RoomSource.Size : 2 * RoomSource.Size + 4, 0);
         sources.MouseFilter = Control.MouseFilterEnum.Ignore;
         strip.AddChild(sources);
         void Add(RoomSource source, bool left, bool right)
@@ -1176,8 +1178,8 @@ internal sealed partial class RunComparisonScreen
         if (withIcon)
         {
             var point = floor is int n ? floors.ElementAtOrDefault(n - 1) : null;
-            visit.AddChild(Source(point, detail.Room)?.Icon() ??
-                new Control { CustomMinimumSize = new(RoomSize, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
+            visit.AddChild(RoomSource.From(point, detail.Room)?.Icon() ??
+                new Control { CustomMinimumSize = new(RoomSource.Size, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
         }
         row.AddChild(visit);
         if (floor is int value) targets?.Floors.Add((visit, left ? 0 : 1, value));
@@ -1801,37 +1803,6 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private const int RoomSize = 26;
-    private sealed record RoomSource(string Path, string Title)
-    {
-        internal TextureRect Icon(string name = "DecisionRoom")
-        {
-            var icon = RunComparisonScreen.Icon(GD.Load<Texture2D>(Path), Title, RoomSize);
-            icon.Name = name;
-            icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-            icon.MouseFilter = Control.MouseFilterEnum.Ignore;
-            return icon;
-        }
-    }
-
-    private static RoomSource? Source(MapPointHistoryEntry? point, int roomIndex)
-    {
-        if (point?.Rooms.ElementAtOrDefault(roomIndex) is not { } room) return null;
-        // Keep the route's ? variant for a resolved node. Later rooms are reached inside it.
-        var type = roomIndex == 0 ? point.MapPointType : room.RoomType switch
-        {
-            RoomType.Monster => MapPointType.Monster,
-            RoomType.Elite => MapPointType.Elite,
-            RoomType.Treasure => MapPointType.Treasure,
-            _ => point.MapPointType
-        };
-        var special = type is MapPointType.Ancient or MapPointType.Boss;
-        if (ImageHelper.GetRoomIconPath(type, room.RoomType, special ? room.ModelId : null) is not { } path) return null;
-        var title = type == MapPointType.Ancient && room.ModelId != null
-            ? SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText() : RoomTypeLabel(room.RoomType.ToString());
-        return new(path, title);
-    }
-
     // The heading supplies the ordinary room type. A ? shop or Fake Merchant still
     // needs its source, as does the specific Ancient or a reward from a mixed section.
     private static (RoomSource? Left, RoomSource? Right) RoomSources(DecisionComparison.Line line,
@@ -1842,6 +1813,6 @@ internal sealed partial class RunComparisonScreen
         var b = line.RightFloor is int right ? rightFloors.ElementAtOrDefault(right - 1) : null;
         static bool Ordinary(MapPointHistoryEntry? point) => point == null || point.MapPointType == MapPointType.Shop;
         if (line.Section == Section.Shops && Ordinary(a) && Ordinary(b)) return default;
-        return (Source(a, line.LeftDetail.Room), Source(b, line.RightDetail.Room));
+        return (RoomSource.From(a, line.LeftDetail.Room), RoomSource.From(b, line.RightDetail.Room));
     }
 }

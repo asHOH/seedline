@@ -10,8 +10,10 @@ using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Runs;
+using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
-using static Seedline.RunPickerRows;
+using static Seedline.RunFormat;
+using static Seedline.RunSummary;
 
 namespace Seedline;
 
@@ -28,7 +30,7 @@ internal sealed partial class RunComparisonScreen
             Size = new(88, 68);
             MouseFilter = MouseFilterEnum.Stop;
             FocusMode = FocusModeEnum.All;
-            var arrow = Icon(DisclosureOpenIcon, "");
+            var arrow = Icon(Disclosure.Open, "");
             arrow.Position = new(54, 20);
             arrow.Modulate = new(1.7f, 1.6f, 1.4f);
             arrow.MouseFilter = MouseFilterEnum.Ignore;
@@ -193,8 +195,8 @@ internal sealed partial class RunComparisonScreen
         string Description(ReplayVisit entry)
         {
             if (entry.Problem != null) return entry.Problem;
-            var room = VisitName(entry.Point);
-            if (Source(entry.Point, 0) is { } icon) room += $"\u00a0[img width={RoomSize}]{icon.Path}[/img]";
+            var room = RoomSource.VisitName(entry.Point);
+            if (RoomSource.From(entry.Point, 0) is { } icon) room += $"\u00a0[img width={RoomSource.Size}]{icon.Path}[/img]";
             return live ? room + "\n" + Comparison("Your original run is saved.") : room;
         }
         panel.SetText(visit?.Title ?? Comparison("Replay profile"), visit != null ? Description(visit) : !available

@@ -257,7 +257,7 @@ public static partial class Probe
                 "Show more appends the next 20 without moving the viewport");
             var loaded = primary.Rows.GetChildren().ToArray();
             var loadedNeedsYear = loaded.OfType<Button>().Where(row => row != more).Any(row =>
-                RunComparisonScreen.NeedsYear(DateTime.ParseExact(row.AccessibilityName[..10], "yyyy-MM-dd",
+                RunFormat.NeedsYear(DateTime.ParseExact(row.AccessibilityName[..10], "yyyy-MM-dd",
                     System.Globalization.CultureInfo.InvariantCulture), DateTime.Today));
             Check(first.GetChild(0).GetNode<Label>("RunDate/Year").Visible == loadedNeedsYear,
                 "only loaded runs determine year visibility");

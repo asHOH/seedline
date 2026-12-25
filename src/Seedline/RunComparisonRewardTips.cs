@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.HoverTips;
+using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
 using MatchKind = Seedline.RewardCorrespondence.MatchKind;
 

@@ -80,7 +80,7 @@ public static partial class Probe
     {
         await HistoryReplay.Start(new(SaveManager.Instance.LoadRunHistory("1797362837.run").SaveData!));
         var (picker, ahead) = await OpenRouteSettings();
-        var dreadLabel = RunPickerRows.ModeLabel(GameMode.Dread)!;
+        var dreadLabel = RunFormat.ModeLabel(GameMode.Dread)!;
         var compare = CompareToggle(picker);
         var box = ahead.GetNode<Control>("%TickboxVisuals");
         var caption = ahead.GetNode<Label>("Caption");
@@ -172,7 +172,7 @@ public static partial class Probe
         Check(!picker.Menu.Visible, "closing the map dismisses the partner list");
         map.Open(true);
         var date = picker.FindChild("SelectedDate", true, false) as Label ?? throw new Exception("missing selected date");
-        date.Text = RunComparisonScreen.FormatDate(SaveManager.Instance.LoadRunHistory("1797361345.run").SaveData!, showYear: true);
+        date.Text = RunFormat.FormatDate(SaveManager.Instance.LoadRunHistory("1797361345.run").SaveData!, showYear: true);
         await Delay(.5);
         var summary = picker.FindChild("AscensionBadge", true, false)!.GetParent<Control>();
         var legend = map.GetNode<Control>("%MapLegend").GetGlobalRect();
@@ -246,7 +246,7 @@ public static partial class Probe
         map.Open(true);
         Check(Descendants(map).OfType<MapRouteInk>().Any(), "partner route is active before first pause");
         var (picker, ahead) = await OpenRouteSettings();
-        Check(picker.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(history), StringComparison.Ordinal) && ahead.Visible && !ahead.IsTicked,
+        Check(picker.AccessibilityName.StartsWith(RunFormat.FormatDate(history), StringComparison.Ordinal) && ahead.Visible && !ahead.IsTicked,
             "selected history outside the recent ten remains the partner, with looking ahead still opt-in");
         picker.EmitSignal(Button.SignalName.Pressed);
         Check(picker.Rows.GetChildCount() == 1, "only the replay source is listed when no recent runs match");
@@ -689,7 +689,7 @@ public static partial class Probe
             "a pending layout of the replaced map tip does not place it again");
         Move(new(25, 75)); await Delay(.2);
         (picker, ahead) = await OpenRouteSettings();
-        Check(picker.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(boots), StringComparison.Ordinal), "map retains the chosen partner");
+        Check(picker.AccessibilityName.StartsWith(RunFormat.FormatDate(boots), StringComparison.Ordinal), "map retains the chosen partner");
         ahead.ForceToggleTick(); await Delay(.2);
         Check(Ink().Marks.Any(m => m.Index > 8), "look-ahead reveals remaining recorded route");
         Check(!Ink().Marks.Any(m => m.Index >= 8 && m.Match), "current and future discs stay blue");

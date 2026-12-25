@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Godot;
+using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
 
 namespace Seedline;

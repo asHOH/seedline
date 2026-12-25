@@ -9,11 +9,12 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
-using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
+using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
+using static Seedline.RunFormat;
 
 namespace Seedline;
 
@@ -80,7 +81,7 @@ internal sealed partial class RunComparisonScreen
         if (first != second) return [new(first), new(second)];
         if (left.HistoryId.Profile != right.HistoryId.Profile)
         {
-            static string Profile(SavedRun run) => RunPickerRows.ProfileName(
+            static string Profile(SavedRun run) => ProfileName(
                 run.HistoryId.Profile == 0 ? SaveManager.Instance.CurrentProfileId : run.HistoryId.Profile);
             return With(Profile(left), Profile(right));
         }
@@ -88,19 +89,6 @@ internal sealed partial class RunComparisonScreen
             return [new($"{first}:{LocalStart(a):ss}"), new($"{second}:{LocalStart(b):ss}")];
         return [new(first), new(second)];
     }
-
-    private static string RoomTypeLabel(string type) =>
-        ComparisonLabel(type, type == nameof(RoomType.RestSite) ? "Rest Site" : type);
-
-    private static string VisitName(MapPointHistoryEntry point) =>
-        point.Rooms.FirstOrDefault() is { } room ? RoomName(room) : RoomTypeLabel(point.MapPointType.ToString());
-
-    private static string RoomName(MapPointRoomHistoryEntry room) => room.RoomType switch
-    {
-        RoomType.Event when room.ModelId != null => SaveUtil.EventOrDeprecated(room.ModelId).Title.GetFormattedText(),
-        _ when room.RoomType.IsCombatRoom() && room.ModelId != null => SaveUtil.EncounterOrDeprecated(room.ModelId).Title.GetFormattedText(),
-        _ => RoomTypeLabel(room.RoomType.ToString())
-    };
 
     private static bool ReplayInput(InputEvent input) =>
         input is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } or

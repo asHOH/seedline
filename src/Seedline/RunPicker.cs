@@ -1,4 +1,5 @@
 using Godot;
+using static Seedline.ComparisonUi;
 
 namespace Seedline;
 
@@ -21,8 +22,28 @@ internal sealed partial class RunPicker : ComparisonButton
         {
             if (KeepRows) return;
             selectedRow = null;
-            RunComparisonScreen.ClearChildren(Rows);
+            ClearChildren(Rows);
         };
+    }
+
+    internal void ApplyStyle(Color accent)
+    {
+        StyleButton(this, accent, picker: true);
+        CustomMinimumSize = new(0, 38);
+        SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        Alignment = HorizontalAlignment.Left;
+        AddThemeConstantOverride("icon_max_width", 28);
+        Menu.AddThemeStyleboxOverride("panel", Panel(Ink, PickerEdge));
+        var arrow = ComparisonUi.Icon(Disclosure.Closed, "");
+        arrow.Name = "SelectorDisclosure";
+        arrow.MouseFilter = Control.MouseFilterEnum.Ignore;
+        Menu.VisibilityChanged += () => arrow.Texture = Menu.Visible ? Disclosure.Open : Disclosure.Closed;
+        AddChild(arrow);
+        arrow.SetAnchorsPreset(Control.LayoutPreset.CenterRight);
+        arrow.OffsetLeft = -32;
+        arrow.OffsetRight = -4;
+        arrow.OffsetTop = -14;
+        arrow.OffsetBottom = 14;
     }
 
     internal void AttachSummary(HBoxContainer summary)
@@ -73,7 +94,7 @@ internal sealed partial class RunPicker : ComparisonButton
         foreach (var (id, option) in retained)
         {
             option.Row.Disabled = id == opposite;
-            option.Row.Modulate = option.Row.Disabled ? RunComparisonScreen.Unavailable : Colors.White;
+            option.Row.Modulate = option.Row.Disabled ? Unavailable : Colors.White;
             option.Dot.Texture = id == Selected ? GetThemeIcon("radio_checked", "PopupMenu") : null;
         }
     }
@@ -96,7 +117,7 @@ internal sealed partial class RunPicker : ComparisonButton
         var highlight = new StyleBoxFlat { BgColor = new Color(accent, .16f) };
         foreach (var state in new[] { "normal", "disabled" }) option.AddThemeStyleboxOverride(state, empty);
         foreach (var state in new[] { "hover", "pressed", "focus" }) option.AddThemeStyleboxOverride(state, highlight);
-        if (disabled) option.Modulate = RunComparisonScreen.Unavailable;
+        if (disabled) option.Modulate = Unavailable;
         option.Pressed += () => { Menu.Hide(); if (Selected != index) Choose(index); };
 
         var content = new HBoxContainer();

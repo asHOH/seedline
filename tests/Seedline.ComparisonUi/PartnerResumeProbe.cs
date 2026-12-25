@@ -69,7 +69,7 @@ public static partial class Probe
         picker.EmitSignal(Button.SignalName.Pressed);
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         Check(picker.Selected >= 0 && rows[picker.Selected].AccessibilityName.StartsWith(
-            RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!, showYear: true), StringComparison.Ordinal),
+            RunFormat.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!, showYear: true), StringComparison.Ordinal),
             "picker selects the restored replay source");
         if (!manual) Check(rows.Length == 2, "recent replay source is not duplicated");
         picker.Menu.Hide();
@@ -84,7 +84,7 @@ public static partial class Probe
         }
 
         picker.Choose(1);
-        Check(picker.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(saves.LoadRunHistory(imported).SaveData!),
+        Check(picker.AccessibilityName.StartsWith(RunFormat.FormatDate(saves.LoadRunHistory(imported).SaveData!),
             StringComparison.Ordinal), "manually selected a renamed history");
         var filler = JsonNode.Parse(File.ReadAllText(Path.Combine(library, $"{source}.run")))!;
         filler["seed"] = "UNRELATED";
@@ -121,7 +121,7 @@ public static partial class Probe
         (picker, ahead) = await OpenRouteSettings();
         Check(!CompareToggle(picker).IsTicked && !picker.Visible && !ahead.Visible, "legacy Off keeps Compare collapsed");
         CompareToggle(picker).ForceToggleTick();
-        Check(picker.Visible && picker.AccessibilityName.StartsWith(RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!),
+        Check(picker.Visible && picker.AccessibilityName.StartsWith(RunFormat.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!),
             StringComparison.Ordinal), "enabling a legacy Off comparison selects the available replay source");
         await game.ReturnToMainMenu();
         var sourceFile = Path.Combine(library, $"{source}.run");
@@ -192,7 +192,7 @@ public static partial class Probe
         await WaitForComparison(screen);
         left.Rows.GetChild<Button>(1).EmitSignal(Button.SignalName.Pressed);
         await WaitForComparison(screen);
-        Check(right.Text == RunComparisonScreen.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!),
+        Check(right.Text == RunFormat.FormatDate(saves.LoadRunHistory($"{source}.run").SaveData!),
             "inspection prefers the exact parent over a newer match");
         Complete("live-partner-resume/continue");
     }

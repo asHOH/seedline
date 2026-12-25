@@ -247,7 +247,7 @@ public static partial class Probe
         await Delay(2);
         var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
         static bool Numbered(Node parent) => parent.FindChild("ProfileBadge", true, false) is TextureRect badge &&
-            badge.AccessibilityName == RunPickerRows.ProfileName(12) && badge.GetChild<Label>(0).Text == "12";
+            badge.AccessibilityName == RunFormat.ProfileName(12) && badge.GetChild<Label>(0).Text == "12";
         var shortcut = replay.GetNode<Control>("ReplayProfile");
         Check(shortcut.IsVisibleInTree() && Numbered(shortcut), "the remembered shortcut identifies slot 12");
         if (!manual)

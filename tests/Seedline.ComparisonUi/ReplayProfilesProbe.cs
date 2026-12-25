@@ -113,7 +113,7 @@ public static partial class Probe
         await ContinueSavedRun();
         var (picker, ahead) = await OpenRouteSettings();
         Check(LiveMapComparison.ActivePartner?.HistoryId == expected &&
-            picker.AccessibilityName.Contains(RunPickerRows.ProfileName(1)), "Continue recalls the selected history in Profile 1");
+            picker.AccessibilityName.Contains(RunFormat.ProfileName(1)), "Continue recalls the selected history in Profile 1");
         if (!ahead.IsTicked) ahead.ForceToggleTick();
         await Screenshot("replay-continued", 5);
         await game.ReturnToMainMenu();

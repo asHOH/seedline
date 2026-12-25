@@ -1,9 +1,6 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Text.Json.Nodes;
 using Godot;
-using MegaCrit.Sts2.Core.Localization.Fonts;
-using static Seedline.NoticeText;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -21,6 +18,10 @@ using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using static Seedline.ComparisonUi;
+using static Seedline.NoticeText;
+using static Seedline.RunFormat;
+using static Seedline.RunSummary;
 
 namespace Seedline;
 
@@ -32,19 +33,6 @@ internal sealed partial class RunComparisonScreen
         internal int Side => Visit.Side;
     }
     private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null, int[]? UpgradeFloors = null);
-    internal static readonly Color Gold = new("dfbb72");
-    internal static readonly Color Blue = new("82cbd8");
-    private static readonly Color Neutral = new("d4d7db");
-    private static readonly Color LeftOutline = new("dfb35c");
-    private static readonly Color RightOutline = new("67c7d8");
-    private static readonly Color Background = new("0b111b");
-    private static readonly Color PickerEdge = new("526170");
-    internal static readonly Color ButtonText = new("ede7d9");
-    private static readonly Color Ink = new("121b26");
-    private static readonly Color Muted = new("aeb7c4");
-    private static readonly Color SeparatorGray = new("b3b3b3");
-    private static readonly Color Unchosen = new(1, 1, 1, .6f);
-    internal static readonly Color Unavailable = new(1, 1, 1, .45f);
     private readonly ComparisonRoot root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
     private readonly Catalog catalog;
     private List<SavedRun> runs => catalog.Runs;
@@ -252,7 +240,7 @@ internal sealed partial class RunComparisonScreen
         column.SizeFlagsStretchRatio = 1;
         row.AddChild(column);
         var accent = picker == right ? Blue : Gold;
-        StylePicker(picker, accent);
+        picker.ApplyStyle(accent);
         root.AddChild(picker.Menu);
         picker.Disabled = true;
         picker.Pressed += () =>
@@ -276,31 +264,6 @@ internal sealed partial class RunComparisonScreen
         summary.Name = "RunSummary";
         picker.AttachSummary(summary);
     }
-
-    internal static void StylePicker(RunPicker picker, Color accent)
-    {
-        StyleButton(picker, accent);
-        picker.CustomMinimumSize = new(0, 38);
-        picker.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        picker.Alignment = HorizontalAlignment.Left;
-        picker.AddThemeConstantOverride("icon_max_width", 28);
-        picker.Menu.AddThemeStyleboxOverride("panel", Panel(Ink, PickerEdge));
-        var arrow = Icon(DisclosureClosedIcon, "");
-        arrow.Name = "SelectorDisclosure";
-        arrow.MouseFilter = Control.MouseFilterEnum.Ignore;
-        picker.Menu.VisibilityChanged += () => arrow.Texture = picker.Menu.Visible ? DisclosureOpenIcon : DisclosureClosedIcon;
-        picker.AddChild(arrow);
-        arrow.SetAnchorsPreset(Control.LayoutPreset.CenterRight);
-        arrow.OffsetLeft = -32;
-        arrow.OffsetRight = -4;
-        arrow.OffsetTop = -14;
-        arrow.OffsetBottom = 14;
-    }
-
-    internal static Texture2D? CharacterIcon(RunHistory run) => run.Players.Count == 1
-        ? SaveUtil.CharacterOrDeprecated(run.Players[0].Character).IconTexture : null;
-
-    internal static Label ResultLabel(RunHistory run) => Text(Result(run), 22, run.Win ? Gain : Loss);
 
     private void Refresh()
     {
@@ -338,15 +301,6 @@ internal sealed partial class RunComparisonScreen
         AttachInventoryBody();
     }
 
-    internal static void ClearChildren(Node parent)
-    {
-        foreach (var child in parent.GetChildren())
-        {
-            parent.RemoveChild(child);
-            child.QueueFree();
-        }
-    }
-
     private void RefreshView()
     {
         ResetDecisions();
@@ -381,8 +335,8 @@ internal sealed partial class RunComparisonScreen
         screenTitle.Text = Comparison(b == null ? "Run inspection" : "Run comparison");
         RefreshPickers();
         var showAscension = b != null && a.History.Ascension != b.History.Ascension;
-        Summary(a, Gold, leftSummary, showAscension: showAscension);
-        if (b != null) Summary(b, Blue, rightSummary, showAscension: showAscension);
+        AddSummary(a, Gold, leftSummary, showAscension: showAscension);
+        if (b != null) AddSummary(b, Blue, rightSummary, showAscension: showAscension);
         var setup = a.Setup;
         var partner = b?.Setup;
         var problems = partner == null ? [] : RunComparisonData.Problems(setup, partner);
@@ -569,29 +523,6 @@ internal sealed partial class RunComparisonScreen
         else if (activeRoomRelic is { } relic) HighlightRoomRelic(relic.Owner, relic.Side, relic.Floor, relic.Id);
     }
 
-    private static string ReloadLabel(int count) => count == 0 ? "NoSL" : $"SL {count}";
-
-    internal static string RunDuration(SavedRun run)
-    {
-        var record = run.Records;
-        var ms = (long?)record?["elapsed_ms"] ?? (long?)record?["run_time_ds"] * 100;
-        var duration = ms.HasValue ? TimeSpan.FromMilliseconds(ms.Value) : TimeSpan.FromSeconds(run.History.RunTime);
-        var hours = duration.Ticks / TimeSpan.TicksPerHour;
-        var remainder = duration.ToString(ms.HasValue ? @"mm\:ss\.f" : @"mm\:ss");
-        return $"{hours}:{remainder}";
-    }
-
-    private static IEnumerable<(string Icon, string Value, string Hint)> SelectorMetrics(SavedRun run, bool showAscension)
-    {
-        if (!run.History.Win) yield return ("top_bar_floor", SavedRun.FloorCount(run.History).ToString(), "Floor");
-        yield return ("timer_icon", RunDuration(run), "Duration");
-        if ((int?)run.Records?["reloads"] is { } count)
-            yield return ("", ReloadLabel(count), "");
-        if (showAscension)
-            yield return ("top_bar_ascension", run.History.Ascension.ToString(), "Ascension");
-        if (RunPickerRows.ModeLabel(run.History.GameMode) is { } mode) yield return ("", mode, "");
-    }
-
     private void RefreshPickers()
     {
         left.UpdateRetainedChoices(right.Selected);
@@ -604,36 +535,9 @@ internal sealed partial class RunComparisonScreen
         void Set(RunPicker picker, SavedRun? run)
         {
             picker.Text = run == null ? SingleRunLabel : FormatDate(run.History, showYear);
-            picker.AccessibilityName = run == null ? picker.Text : RunPickerRows.AccessibleName(picker.Text, run);
+            picker.AccessibilityName = run == null ? picker.Text : RunFormat.AccessibleName(picker.Text, run);
             picker.Icon = run == null ? null : CharacterIcon(run.History);
         }
-    }
-
-    internal static void Summary(SavedRun run, Color color, HBoxContainer metrics, bool showAscension = false, HBoxContainer? outcome = null, List<Control>[]? duration = null)
-    {
-        metrics.Visible = true;
-        outcome ??= metrics;
-        outcome.AddChild(ResultLabel(run.History));
-        foreach (var (icon, value, hint) in SelectorMetrics(run, showAscension))
-        {
-            Control cell = icon switch
-            {
-                "" => Text(value, 22, color),
-                "top_bar_ascension" => AscensionBadge(value),
-                "top_bar_floor" when run.Defeated => Metric(icon, value, hint, Loss),
-                _ => Metric(icon, value, hint, color, icon == "timer_icon" ? duration : null)
-            };
-            if (icon == "timer_icon") cell.Name = "Duration";
-            (icon == "top_bar_floor" ? outcome : metrics).AddChild(cell);
-        }
-        RunPickerRows.AddProfile(metrics, run);
-        IgnoreMouse(metrics);
-    }
-
-    private static void IgnoreMouse(Control control)
-    {
-        control.MouseFilter = Control.MouseFilterEnum.Ignore;
-        foreach (var child in control.GetChildren().OfType<Control>()) IgnoreMouse(child);
     }
 
     private void Route(HistorySelection selection, int act, string title, int slots, int peakHp)
@@ -1187,25 +1091,6 @@ internal sealed partial class RunComparisonScreen
         litItems.Clear();
     }
 
-    internal static string Result(RunHistory h) => Comparison(h.Win ? "Victory" : h.WasAbandoned ? "Abandoned" : "Defeat");
-    internal static DateTime LocalStart(RunHistory h) => DateTimeOffset.FromUnixTimeSeconds(h.StartTime).LocalDateTime;
-    internal static bool NeedsYear(DateTime start, DateTime today) =>
-        start.Year < today.Year && start.Date <= today.AddMonths(-11);
-
-    private static bool ShowYear(SavedRun first, SavedRun? second)
-    {
-        var today = DateTime.Today;
-        return NeedsYear(LocalStart(first.History), today) || (second != null && NeedsYear(LocalStart(second.History), today));
-    }
-
-    internal static string FormatDate(RunHistory h, bool? showYear = null)
-    {
-        var start = LocalStart(h);
-        return start.ToString((showYear ?? NeedsYear(start, DateTime.Today)) ? "yyyy-MM-dd HH:mm" : "MM-dd HH:mm",
-            CultureInfo.InvariantCulture);
-    }
-    private static VBoxContainer Column(int gap) { var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
-    internal static HBoxContainer Row(int gap) { var box = new HBoxContainer(); box.AddThemeConstantOverride("separation", gap); return box; }
     private static HBoxContainer Pair() => Row(0);
     private MarginContainer InventoryColumn(HBoxContainer row)
     {
@@ -1254,103 +1139,7 @@ internal sealed partial class RunComparisonScreen
         return icon;
     }
 
-    internal static TextureRect Icon(Texture2D texture, string accessibleName, float size = 28) => new()
-    {
-        Texture = texture,
-        AccessibilityName = accessibleName,
-        CustomMinimumSize = new(size, size),
-        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-        MouseFilter = Control.MouseFilterEnum.Pass
-    };
-
-    internal static TextureRect AscensionBadge(string level)
-    {
-        var flame = Icon(GD.Load<Texture2D>("res://images/atlases/ui_atlas.sprites/top_bar/top_bar_ascension.tres"), "", 34);
-        flame.Name = "AscensionBadge";
-        flame.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        flame.MouseFilter = Control.MouseFilterEnum.Ignore;
-        var number = Text(level, 16, new Color("fff6e2"));
-        number.HorizontalAlignment = HorizontalAlignment.Center;
-        number.VerticalAlignment = VerticalAlignment.Center;
-        number.MouseFilter = Control.MouseFilterEnum.Ignore;
-        // Character select uses an 18 px outline on a 36 px number.
-        number.AddThemeConstantOverride("outline_size", 8);
-        number.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, .25f));
-        number.AddThemeConstantOverride("shadow_offset_x", 2);
-        number.AddThemeConstantOverride("shadow_offset_y", 2);
-        number.AddThemeColorOverride("font_outline_color", new Color("593400"));
-        flame.AddChild(number);
-        number.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        number.OffsetTop = number.OffsetBottom = 5;
-        return flame;
-    }
-
-    internal static HBoxContainer MenuTime(string value, int size, Color color, List<Control>[] columns)
-    {
-        var time = Row(0);
-        time.Name = "Time";
-        var parts = value.Split(':');
-        for (int i = 0; i < parts.Length; i++)
-        {
-            if (i > 0) time.AddChild(Text(":", size, color));
-            var part = Text(parts[i], size, color);
-            part.Name = $"Part{i}";
-            part.HorizontalAlignment = i + 1 < parts.Length ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-            time.AddChild(part);
-            columns[i].Add(part);
-        }
-        return time;
-    }
-
-    private static HBoxContainer Metric(string icon, string value, string accessibleName, Color color, List<Control>[]? timeColumns = null)
-    {
-        var row = Row(5);
-        row.AddChild(Icon(GD.Load<Texture2D>($"res://images/atlases/ui_atlas.sprites/top_bar/{icon}.tres"), Comparison(accessibleName)));
-        row.AddChild(timeColumns != null ? MenuTime(value, 23, color, timeColumns) : Text(value, 23, color));
-        return row;
-    }
-
-    private static Texture2D SvgIcon(string paths, Color? stroke = null, int size = 32)
-    {
-        var image = new Image();
-        image.LoadSvgFromString($"<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 32 32'><g fill='none' stroke='#{(stroke ?? Gold).ToHtml(false)}' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>");
-        return ImageTexture.CreateFromImage(image);
-    }
-
     private readonly StyleBoxFlat inventoryRest = ItemStyle(), inventoryLeft = ItemStyle(LeftOutline), inventoryRight = ItemStyle(RightOutline);
-
-    private static StyleBoxFlat ItemStyle(Color? edge = null)
-    {
-        var style = new StyleBoxFlat
-        {
-            BgColor = Colors.Transparent,
-            BorderColor = edge ?? Colors.Transparent,
-            ContentMarginLeft = 2,
-            ContentMarginRight = 2,
-            ContentMarginTop = 0,
-            ContentMarginBottom = 0
-        };
-        style.SetBorderWidthAll(edge.HasValue ? 2 : 0);
-        style.SetCornerRadiusAll(6);
-        return style;
-    }
-
-    internal static void SetComparisonFont(Control control, bool localize = true)
-    {
-        control.AddThemeFontOverride("font", GD.Load<Font>("res://themes/kreon_bold_glyph_space_one.tres"));
-        if (localize) control.ApplyLocaleFontSubstitution(FontType.Bold, "font");
-    }
-
-    internal static Label Text(string value, int size, Color color, bool localizeFont = true)
-    {
-        var label = new Label { Text = value, MouseFilter = Control.MouseFilterEnum.Ignore };
-        SetComparisonFont(label, localizeFont);
-        if (!localizeFont) label.Language = "en";
-        label.AddThemeFontSizeOverride("font_size", size);
-        label.AddThemeColorOverride("font_color", color);
-        return label;
-    }
 
     private static Label ItemDot() => Text("·", 17, new Color("89929c"));
 
@@ -1366,60 +1155,6 @@ internal sealed partial class RunComparisonScreen
 
     private static Label OutcomeMark(bool taken, int size, Color color) =>
         Text(taken ? "✓" : "×", size, color, localizeFont: false);
-
-    private static StyleBoxFlat Panel(Color fill, Color edge, int width = 1)
-    {
-        var style = new StyleBoxFlat
-        {
-            BgColor = fill,
-            BorderColor = edge,
-            ContentMarginLeft = 12,
-            ContentMarginRight = 12,
-            ContentMarginTop = 5,
-            ContentMarginBottom = 5
-        };
-        style.SetBorderWidthAll(width);
-        style.SetCornerRadiusAll(8);
-        return style;
-    }
-
-    private static void StyleIconButton(Godot.Button button, int iconSize, StyleBoxFlat highlight, float opacity,
-        StyleBoxFlat? selected = null)
-    {
-        button.IconAlignment = HorizontalAlignment.Center;
-        button.AddThemeConstantOverride("icon_max_width", iconSize);
-        highlight.BgColor = new Color(Colors.White, opacity);
-        button.AddThemeStyleboxOverride("hover", highlight);
-        button.AddThemeStyleboxOverride("focus", highlight);
-        if (selected != null) selected.BgColor = highlight.BgColor;
-        button.AddThemeStyleboxOverride("pressed", selected ?? highlight);
-        button.AddThemeStyleboxOverride("hover_pressed", selected ?? highlight);
-    }
-
-    private static void StyleButton(Godot.Button button, Color accent)
-    {
-        SetComparisonFont(button);
-        button.AddThemeFontSizeOverride("font_size", 22);
-        button.AddThemeColorOverride("font_color", ButtonText);
-        button.AddThemeStyleboxOverride("normal", button is RunPicker ? Panel(Ink, PickerEdge) : ItemStyle());
-        button.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), accent, 2));
-        button.AddThemeStyleboxOverride("pressed", Panel(new Color("344c5d"), accent));
-        button.AddThemeStyleboxOverride("focus", Panel(new Color(0, 0, 0, 0), accent, 2));
-        if (button is not RunPicker)
-            foreach (var state in new[] { "normal", "hover", "pressed", "focus" })
-            {
-                var style = button.GetThemeStylebox(state);
-                style.ContentMarginLeft = style.ContentMarginRight = 4;
-                style.ContentMarginTop = style.ContentMarginBottom = 4;
-            }
-    }
-
-    internal static Godot.Button Button(string text, string name, Color? accent = null)
-    {
-        var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38) };
-        StyleButton(button, accent ?? Neutral);
-        return button;
-    }
 
     private static readonly StringName ComparisonScreens = new("SeedlineComparisonScreens");
     private static readonly StringName NoComparisonHoverTip = new("SeedlineNoComparisonHoverTip");

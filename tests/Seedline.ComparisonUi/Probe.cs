@@ -834,9 +834,9 @@ public static partial class Probe
             if (scenario == "run-years")
             {
                 var today = new DateTime(2026, 11, 30);
-                Check(!RunComparisonScreen.NeedsYear(new(2025, 12, 31), today) &&
-                    RunComparisonScreen.NeedsYear(new(2025, 12, 30), today) &&
-                    !RunComparisonScreen.NeedsYear(new(2026, 1, 1), new(2026, 12, 31)),
+                Check(!RunFormat.NeedsYear(new(2025, 12, 31), today) &&
+                    RunFormat.NeedsYear(new(2025, 12, 30), today) &&
+                    !RunFormat.NeedsYear(new(2026, 1, 1), new(2026, 12, 31)),
                     "years require both a prior year and eleven full calendar months");
                 var yearPicker = picks.Single(p => p.Name == "RightRun");
                 yearPicker.EmitSignal(Button.SignalName.Pressed); await Delay(.5);

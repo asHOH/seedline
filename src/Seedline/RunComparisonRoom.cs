@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.addons.mega_text;
-using static Seedline.NoticeText;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Helpers;
@@ -16,6 +15,10 @@ using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
+using static Seedline.ComparisonUi;
+using static Seedline.NoticeText;
+using static Seedline.RunFormat;
+using static Seedline.RunSummary;
 
 namespace Seedline;
 
@@ -82,8 +85,6 @@ internal sealed partial class RunComparisonScreen
     private const int RoomContentWidth = 614;
     private static int CardColumns(int count) => count == 4 ? 4 : Math.Clamp(count, 1, 3);
     private const int PotionChangeSize = 21;
-    private static readonly Color Gain = new("99df9e");
-    private static readonly Color Loss = new("ff8a84");
     private static readonly Color HpSeparatorGray = new("858585");
     private static readonly Color GoldRoomFill = new("574b1e");
     private static readonly Color BlueRoomFill = new("233c4d");
@@ -181,7 +182,7 @@ internal sealed partial class RunComparisonScreen
             var room = point.Rooms[subroom];
             var special = point.MapPointType is MapPointType.Ancient or MapPointType.Boss;
             var path = ImageHelper.GetRoomIconPath(point.MapPointType, room.RoomType, special ? room.ModelId : null);
-            var name = RoomName(room);
+            var name = RoomSource.RoomName(room);
             if (room != point.Rooms[0])
             {
                 header = Row(7);

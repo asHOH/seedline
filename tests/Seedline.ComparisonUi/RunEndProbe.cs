@@ -13,10 +13,10 @@ public static partial class Probe
 {
     // The visible date omits seconds. Compare the accessible label as well.
     private static string RunEndLabel(SavedRun run) =>
-        RunPickerRows.AccessibleName(RunComparisonScreen.FormatDate(run.History), run);
+        RunFormat.AccessibleName(RunFormat.FormatDate(run.History), run);
 
     private static bool ShowsRunEndPartner(RunPicker picker, SavedRun partner) =>
-        picker.Text == RunComparisonScreen.FormatDate(partner.History) &&
+        picker.Text == RunFormat.FormatDate(partner.History) &&
         picker.AccessibilityName == RunEndLabel(partner);
 
     private static async Task CheckRunEnd(string scenario, bool manual)
@@ -207,7 +207,7 @@ public static partial class Probe
         await WaitForComparison(screen);
         var right = (RunPicker)screen.FindChild("RightRun", true, false)!;
         Check(ShowsRunEndPartner(right, older), "auto-pair skips the newest floor-1 match");
-        var excluded = $"{RunComparisonScreen.FormatDate(source, showYear: true)}:{RunComparisonScreen.LocalStart(source):ss}";
+        var excluded = $"{RunFormat.FormatDate(source, showYear: true)}:{RunFormat.LocalStart(source):ss}";
         foreach (var picker in Descendants(screen).OfType<RunPicker>())
         {
             picker.EmitSignal(Button.SignalName.Pressed);

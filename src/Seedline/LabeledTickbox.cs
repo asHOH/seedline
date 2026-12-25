@@ -21,7 +21,7 @@ internal sealed partial class LabeledTickbox : NTickbox
         visuals.UniqueNameInOwner = true;
         visuals.Position = new(-14, -8);
         visuals.Scale = new(.75f, .75f);
-        var label = CaptionStyle == null ? RunComparisonScreen.Text(AccessibilityName, 22, Colors.White) :
+        var label = CaptionStyle == null ? ComparisonUi.Text(AccessibilityName, 22, Colors.White) :
             new Label { Text = AccessibilityName, MouseFilter = MouseFilterEnum.Ignore };
         if (CaptionStyle is { } style)
         {
