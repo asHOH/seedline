@@ -22,8 +22,11 @@ internal static class CheckpointStore
     }
 
     internal sealed class Entry(ISaveStore store, string path, byte[] frozen, int act, MapCoord destination,
-        int floor, CrystalSphereObservations observations)
+        int floor, bool isEntry, long startTime, CrystalSphereObservations observations)
     {
+        internal bool IsEntry => isEntry;
+        internal long StartTime => startTime;
+        internal bool IsCurrent() => store.FileExists(path) && store.ReadFile(path) == Encoding.UTF8.GetString(frozen);
         internal CrystalSphereObservations CrystalSphere { get; private set; } = observations;
         private CrystalSphereObservations? pending;
 
@@ -44,8 +47,7 @@ internal static class CheckpointStore
             try
             {
                 var manager = SaveManager.Instance;
-                if (manager.CurrentRunSaveTask is { IsCompleted: false } || !store.FileExists(path) ||
-                    store.ReadFile(path) != Encoding.UTF8.GetString(frozen))
+                if (manager.CurrentRunSaveTask is { IsCompleted: false } || !IsCurrent())
                 {
                     Log.Warn($"Seedline: skipped retry observations for busy, missing or replaced checkpoint at {path}.");
                     return;
@@ -85,8 +87,9 @@ internal static class CheckpointStore
             var floor = save.FloorReached;
             var reloads = save.NumReloads;
             var boundary = RunCheckpoints.TraceBoundary(save);
-            var entry = save.PreFinishedRoom == null && save.VisitedMapCoords.Count > 0
-                ? new Entry(store, path, bytes, save.CurrentActIndex, save.VisitedMapCoords[^1], floor + 1, state.CrystalSphere)
+            var entry = save.VisitedMapCoords.Count > 0 && RunCheckpoints.Location(save) is { } location
+                ? new Entry(store, path, bytes, save.CurrentActIndex, save.VisitedMapCoords[^1],
+                    location.Floor, save.PreFinishedRoom == null, save.StartTime, state.CrystalSphere)
                 : null;
             stage = "write";
             if (synchronous)

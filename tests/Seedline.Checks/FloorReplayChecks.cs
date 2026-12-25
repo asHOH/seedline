@@ -185,7 +185,7 @@ public static partial class Checks
         catch (InvalidOperationException ex) when (ex.Message == "callback failure") { }
         finally { disk.Saved -= FailSavedCallback; }
         await CheckRecovery("Saved callback");
-        await game.ReturnToMainMenu();
+        await CheckLiveDestination();
         var before = saves.Progress.FloorsClimbed;
         game.MainMenu!.AbandonRun();
         Assert(saves.Progress.FloorsClimbed == before, "menu abandonment credits no inherited floors");
@@ -208,6 +208,39 @@ public static partial class Checks
         Assert(submittedDamage == 17 && saves.Progress.ArchitectDamage == damage + 17,
             "victory credits and submits only the new A7 floor");
         await game.ReturnToMainMenu();
+
+        async Task CheckLiveDestination()
+        {
+            var active = manager.DebugOnlyGetState()!;
+            var path = SwitchCheckpoint;
+            var bytes = File.ReadAllBytes(path);
+            var map = MegaCrit.Sts2.Core.Nodes.Screens.Map.NMapScreen.Instance!;
+            map.IsTraveling = true;
+            await ExpectFailure(() => HistoryReplay.StartFloor(active, 2, null));
+            map.IsTraveling = false;
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert(!FloorReplay.CanLeave(active), "unreadable Continue cannot authorize leaving play");
+            File.WriteAllBytes(path, original);
+            await ExpectFailure(() => HistoryReplay.StartFloor(active, 2, null));
+            File.WriteAllBytes(path, bytes);
+            await ExpectFailure(() => HistoryReplay.StartFloor(active, 2, new(origin, origin)));
+            try { await HistoryReplay.StartFloor(active, 1, null); throw new Exception("Expected missing inherited entry."); }
+            catch (InvalidDataException) { }
+            Assert(manager.DebugOnlyGetState() == active && !HistoryReplay.Launching && FloorReplay.CanLeave(active),
+                "stale Continue, same profile and inherited visits fail before leaving the run");
+            var replay = await HistoryReplay.StartFloor(active, 2, OtherSlot());
+            var link = RunCheckpoints.Require(replay).Comparison.Records["replay_source"]!;
+            Assert(saves.CurrentProfileId == 3 && saves.HasRunSave && replay.TotalFloor == 2 &&
+                LiveMapComparison.ActivePartner == null && link["history"] == null && link["history_revision"] == null &&
+                (string?)link["run_id"] == RunCheckpoints.Require(active).RunId.ToString() &&
+                bytes.SequenceEqual(File.ReadAllBytes(path)), "a saved live replay has its own Continue and no invented history");
+            await game.ReturnToMainMenu();
+            saves.DeleteCurrentRun();
+            saves.SwitchProfileId(origin.Number);
+            saves.InitProgressData();
+            saves.InitPrefsData();
+            await game.ReturnToMainMenu();
+        }
 
         async Task CheckRecovery(string step, bool compare = true)
         {
@@ -385,6 +418,14 @@ public static partial class Checks
         var resumed = manager.DebugOnlyGetState()!;
         Assert(RunCheckpoints.Require(resumed).RunId == state.RunId && resumed.TotalFloor == 2 &&
             saves.LoadRunSave().SaveData!.NumReloads == save.NumReloads + 1, "the diverged fork resumes independently");
+        var intact = File.ReadAllBytes(SwitchCheckpoint);
+        var scratch = await HistoryReplay.StartFloor(resumed, 2, null);
+        Assert(DisposableReplay.Active && !manager.ShouldSave && scratch.TotalFloor == 2 &&
+            LiveMapComparison.ActivePartner == null && intact.SequenceEqual(File.ReadAllBytes(SwitchCheckpoint)),
+            "a live disposable replay leaves the active save intact even with all profiles occupied");
+        await game.ReturnToMainMenu();
+        await Continue();
+        Assert(RunCheckpoints.Require(manager.DebugOnlyGetState()!).RunId == state.RunId, "Continue returns to the original run");
         var climbed = saves.Progress.FloorsClimbed;
         manager.Abandon();
         await WaitForFloor(() => manager.HasRunEnded && !saves.HasRunSave, "finish floor replay");

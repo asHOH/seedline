@@ -136,10 +136,14 @@ Hover separately drawn cards for their own positions, including Lasting Candy’
 
 Start a separate Custom Run at the entrance to a room you visited. The destination is already chosen. To leave floor 19 by another path, replay floor 19. For a shared room, choose the left or right run by its date.
 
+While playing, choose **Replay from room…** above the map legend. Pick a recorded visit from any act you’ve reached. This works with random seeds too, even with Compare off. Right-click still draws on the live map.
+
+Your original run stays at its usual **Continue** checkpoint, just like Save & Quit. To return, switch back to its profile if needed and choose **Continue**. You can’t start another replay inside a disposable run.
+
 - **Disposable** needs no free profile. It adds no save, history or progress. Choose **Exit replay** in Pause to leave. Winning, losing or closing the game also ends the replay.
 - **A profile** keeps its own Continue and history. Only newly played visits, time and earnings count toward progress. The destination stays active. This choice does not change your Play again preference.
 
-You need a compatible checkpoint on this device. A synced history alone isn’t enough. Replayed runs show the earlier route but only record new checkpoints from their starting floor. Open the original history for earlier visits. When available, the exact original run is the default comparison partner.
+You need a compatible checkpoint on this device. A synced history alone isn’t enough. Replayed runs show the earlier route but only record new checkpoints from their starting floor. Open the original history for earlier visits. For replays from history, the exact original run is the default comparison partner when available. For replays from a live run, you can choose a partner manually.
 
 ## Play again
 

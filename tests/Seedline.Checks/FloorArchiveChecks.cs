@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using HarmonyLib;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
@@ -7,6 +8,8 @@ using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
+using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Test;
 
 namespace Seedline.Checks;
 
@@ -38,11 +41,27 @@ public static partial class Checks
         var original = File.ReadAllBytes(SwitchCheckpoint);
         var room = (CombatRoom)run.CurrentRoom!;
         room.MarkPreFinished();
+        if (reloadOpening)
+        {
+            var disk = AccessTools.Field(typeof(SaveManager), "_runSaveManager").GetValue(saves)!;
+            var field = AccessTools.Field(typeof(RunSaveManager), "_saveStore");
+            var store = field.GetValue(disk);
+            field.SetValue(disk, new MockGodotFileIo("failed") { ShouldFailWrites = true });
+            try { await saves.SaveRun(room, saveProgress: false); }
+            finally { field.SetValue(disk, store); }
+            await ExpectFailure(() => HistoryReplay.StartFloor(run, 2, null));
+            Assert(original.SequenceEqual(File.ReadAllBytes(SwitchCheckpoint)) && manager.DebugOnlyGetState() == run &&
+                !FloorReplay.CanLeave(run), "a failed same-floor victory save invalidates the old entry");
+        }
         await saves.SaveRun(room, saveProgress: false);
         var victory = saves.LoadRunSave().SaveData!;
         Assert(victory.PreFinishedRoom?.IsPreFinished == true && !original.SequenceEqual(File.ReadAllBytes(SwitchCheckpoint)),
             "combat victory replaces the travel checkpoint");
 
+        await FloorArchive.Pending;
+        Assert(FloorReplay.CanLeave(run) && RunCheckpoints.CurrentEntry(run) == null &&
+            FloorReplay.Resolve(run, 1).FloorReached == 0 && FloorReplay.Resolve(run, 2).PreFinishedRoom == null,
+            "a victory Continue protects the live run while replay still starts at room entry");
         RunHistoryUtilities.CreateRunHistoryEntry(victory, false, true, 0, default);
         var name = $"{victory.StartTime}.run";
         var history = saves.LoadRunHistory(name).SaveData!;

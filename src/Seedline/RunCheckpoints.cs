@@ -61,29 +61,39 @@ internal static class RunCheckpoints
         else entries.AddOrUpdate(run, entry);
     }
 
+    // A failed victory or Ancient save can leave a valid-looking entry on the same floor.
+    internal static void BeginSave(RunState run) => entries.Remove(run);
+
     internal static CheckpointStore.Entry? CurrentEntry(RunState run) =>
+        CurrentCheckpoint(run) is { IsEntry: true } entry ? entry : null;
+
+    internal static CheckpointStore.Entry? CurrentCheckpoint(RunState run) =>
         ReferenceEquals(RunManager.Instance.DebugOnlyGetState(), run) && entries.TryGetValue(run, out var entry) &&
         entry.Matches(run) ? entry : null;
 
     // Setup writes the entry before the room is appended, too early for CurrentEntry's floor check.
-    internal static bool HasWrittenEntry(RunState run) => entries.TryGetValue(run, out _);
+    internal static bool HasWrittenEntry(RunState run) => entries.TryGetValue(run, out var entry) && entry.IsEntry;
 
-    internal static void Fork(SerializableRun save, HistoryId source, Guid revision, int floor, long startTime)
+    internal static void Fork(SerializableRun save, HistoryId? source, Guid? revision, int floor, long startTime)
     {
         // Resolve returns a fresh, private snapshot. Keep its full modifier and RitsuLib bindings.
         var parent = Require(save);
         var records = parent.Comparison.Records;
-        records["replay_source"] = new JsonObject
+        var link = new JsonObject
         {
-            ["history"] = JsonSerializer.SerializeToNode(source),
             ["run_id"] = parent.RunId.ToString(),
-            ["history_revision"] = revision.ToString(),
             ["floor"] = floor,
             ["reloads"] = save.NumReloads,
             ["seconds"] = save.RunTime,
             ["wongo"] = save.Players[0].ExtraFields.WongoPoints,
             ["kills"] = save.ExtraFields.TestSubjectKills
         };
+        if (source != null)
+        {
+            link["history"] = JsonSerializer.SerializeToNode(source);
+            link["history_revision"] = revision.ToString();
+        }
+        records["replay_source"] = link;
         records.Remove("trace_path");
         records.Remove("floor_entries");
         parent.Comparison.CaptureEntry(floor);

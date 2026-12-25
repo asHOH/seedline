@@ -1,9 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.Entities.Rngs;
+using MegaCrit.Sts2.Core.Exceptions;
 using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Rooms;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
 using MegaCrit.Sts2.Core.Saves.Runs;
@@ -80,40 +84,74 @@ internal static class FloorReplay
         return (Decode(new(history, file), floor, reference, bytes), reference.Revision);
     }
 
+    internal static bool CanLeave(RunState run)
+    {
+        try
+        {
+            // Travel animates before RunManager begins changing rooms.
+            return RunManager.Instance is { ShouldSave: true, HasRunEnded: false, IsChangingRooms: false } &&
+                NMapScreen.Instance?.IsTraveling != true && SaveManager.Instance.CurrentRunSaveTask is not { IsCompleted: false } &&
+                RunCheckpoints.CurrentCheckpoint(run)?.IsCurrent() == true;
+        }
+        catch (Exception error) when (error is SaveException or IOException or UnauthorizedAccessException)
+        {
+            MegaCrit.Sts2.Core.Logging.Log.Warn($"Seedline: could not verify Continue: {error.Message}");
+            return false;
+        }
+    }
+
+    internal static SerializableRun Resolve(RunState run, int floor)
+    {
+        var state = RunCheckpoints.Require(run);
+        var records = state.Comparison.Records;
+        var entry = ComparisonState.FloorEntries(records).FirstOrDefault(e => e.Floor == floor);
+        if (entry.Id == Guid.Empty || FloorArchive.Open(state.RunId).Read(entry.Id) is not { } bytes)
+            throw new InvalidDataException("No local entry for this visit.");
+        return Decode(bytes, floor, state.RunId, entry.Id, RunCheckpoints.CurrentCheckpoint(run)!.StartTime,
+            run.MapPointHistory, records);
+    }
+
     internal static SerializableRun Decode(SavedRun source, int floor, FloorReference reference, byte[] bytes)
+    {
+        var history = source.History;
+        var save = Decode(bytes, floor, reference.Run, reference.Entry, history.StartTime, history.MapPointHistory, source.Records);
+        var settings = JsonSerializer.SerializeToNode(RunModifiers.Settings(save.Modifiers),
+            JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray();
+        if (RunCheckpoints.Require(save).Seed != history.Seed || save.Players[0].CharacterId != history.Players[0].Character ||
+            save.GameMode != history.GameMode || save.Ascension != history.Ascension ||
+            !save.Acts.Select(a => a.Id).SequenceEqual(history.Acts) ||
+            !RunComparisonData.SameModifiers(settings, source.Setup.Modifiers))
+            throw new InvalidDataException("The archived run settings do not match the selected history.");
+        return save;
+    }
+
+    private static SerializableRun Decode(byte[] bytes, int floor, Guid runId, Guid entryId, long startTime,
+        IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> route, JsonObject? coordinates)
     {
         using var document = JsonDocument.Parse(bytes);
         var root = document.RootElement;
         var save = RunCheckpoints.Decode(root, SaveManager.Instance.GetLatestSchemaVersion<SerializableRun>(), allowUnmarked: false);
         var state = RunCheckpoints.Require(save);
         var records = state.Comparison.Records;
-        var history = source.History;
         if (root.GetProperty("seedline").GetProperty("game_build").GetString() != ModEntry.GameBuild ||
             records["environments"]!.AsArray().LastOrDefault() is not { } capture ||
             !RunComparisonData.CompatibleVersions([(string)capture["seedline_version"]!, ModEntry.Version]))
             throw new InvalidDataException("The archived floor entry is incompatible with this build.");
 
-        if (state.RunId != reference.Run || save.StartTime != history.StartTime ||
-            ComparisonState.FloorEntries(records).LastOrDefault() != (floor, reference.Entry) ||
+        if (state.RunId != runId || save.StartTime != startTime ||
+            ComparisonState.FloorEntries(records).LastOrDefault() != (floor, entryId) ||
             save.PreFinishedRoom != null || save.FloorReached != floor - 1)
             throw new InvalidDataException("The archive does not contain the selected entry.");
 
         var act = save.CurrentActIndex;
-        var visit = floor - 1 - history.MapPointHistory.Take(act).Sum(points => points.Count);
-        if (history.MapPointHistory.ElementAtOrDefault(act)?.ElementAtOrDefault(visit) is not { } point ||
+        var visit = floor - 1 - route.Take(act).Sum(points => points.Count);
+        if (route.ElementAtOrDefault(act)?.ElementAtOrDefault(visit) is not { } point ||
             save.VisitedMapCoords is not [.., var destination] ||
-            RunComparisonData.RecordedCoordinate(source.Records, act, visit) != (destination.col, destination.row) ||
+            RunComparisonData.RecordedCoordinate(coordinates, act, visit) != (destination.col, destination.row) ||
             save.Acts[act].SavedMap is not { } map || new SavedActMap(map).GetPoint(destination)?.PointType != point.MapPointType)
             throw new InvalidDataException("The archived destination does not match the selected visit.");
 
         var player = save.Players[0];
-        var settings = JsonSerializer.SerializeToNode(RunModifiers.Settings(save.Modifiers),
-            JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray();
-        if (state.Seed != history.Seed || player.CharacterId != history.Players[0].Character ||
-            save.GameMode != history.GameMode || save.Ascension != history.Ascension ||
-            !save.Acts.Select(a => a.Id).SequenceEqual(history.Acts) ||
-            !RunComparisonData.SameModifiers(settings, source.Setup.Modifiers))
-            throw new InvalidDataException("The archived run settings do not match the selected history.");
         if (!Enum.GetValues<RunRngType>().All(save.SerializableRng.Rngs.ContainsKey) ||
             !Enum.GetValues<PlayerRngType>().All(player.Rng.Rngs.ContainsKey) ||
             !CompleteStreams(root) || !CompleteStreams(root.GetProperty("players")[0]))

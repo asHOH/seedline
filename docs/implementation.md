@@ -31,13 +31,13 @@ One background writer stores compressed entries in account-local `ModStorage`, o
 
 ### Floor replay prototype
 
-The [launcher](../src/Seedline/HistoryReplay.cs) starts a separate seeded Custom Run. For a saved replay resolve the source before switching to an unoccupied profile and pin the source profile. Restore the origin on failure before the first save commits. After commit keep the destination active for Continue. Use [isolated checks](development.md#build-validate-and-deploy).
+The [launcher](../src/Seedline/HistoryReplay.cs) starts a separate seeded Custom Run. From a [live map](../src/Seedline/LiveFloorReplay.cs), wait for pending writes and match the active attempt, visit and primary bytes against the last committed entry, victory or Ancient checkpoint. Invalidate the previous checkpoint before a new save attempt, even on the same floor. Resolve the archived entry before returning to the menu and recheck the destination after cleanup. For a saved replay resolve the source before switching to an unoccupied profile and pin the source profile. Restore the origin on failure before the first save commits. After commit keep the destination active for Continue. Use [isolated checks](development.md#build-validate-and-deploy).
 
 [Disposable replay](../src/Seedline/DisposableReplay.cs) uses the same restore path without switching profiles. Block the initial reload rewrite before vanilla initializes saving. Keep discoveries on a deep copy of progress and disable progress writes, recording and run credit. Skip the history-dependent summary and restore the original profile on cleanup.
 
 [Progress credit](../src/Seedline/FloorReplayCredit.cs) uses only new visits and increases in time, Wongo points and Test Subject kills. Keep the original act positions for score but omit unplayed acts from discovery. The saved route and gameplay remain intact. The vanilla summary can still describe the whole route while the credited score covers only the replay.
 
-[Resolve](../src/Seedline/FloorReplay.cs) the exact personal history revision and entry before setup. Require matching settings, destination, game build, compatible Seedline version, available models and complete random streams. These stricter checks apply only to replay. Never replace an occupied Continue or recover a missing entry from a different visit.
+For completed runs, [resolve](../src/Seedline/FloorReplay.cs) the exact personal history revision and entry before setup. Require matching settings, destination, game build, compatible Seedline version, available models and complete random streams. These stricter checks apply only to replay. Never replace an occupied Continue or recover a missing entry from a different visit.
 
 Use a fresh run ID and start time. Before room generation, the normal saved-run setup rewrite commits Continue and queues the fork's first entry for archiving. If setup or room loading fails, refresh the menu without deleting a committed save, even if `Saved` threw. See [source metadata](history-recording.md#provenance-and-checkpoints).
 

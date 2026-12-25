@@ -60,12 +60,19 @@ internal static class HistoryReplay
     }
 
     // No destination means a disposable session on the active profile.
-    internal static async Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Choice? choice)
+    internal static Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Choice? choice) =>
+        StartFloor(source, null, floor, choice);
+
+    internal static Task<RunState> StartFloor(RunState live, int floor, ReplayProfiles.Choice? choice) =>
+        StartFloor(null, live, floor, choice);
+
+    private static async Task<RunState> StartFloor(RunComparisonScreen.SavedRun? source, RunState? live, int floor,
+        ReplayProfiles.Choice? choice)
     {
         var manager = RunManager.Instance;
         var saves = SaveManager.Instance;
         var game = NGame.Instance!;
-        if (Launching || manager.IsInProgress)
+        if (Launching || (live == null ? manager.IsInProgress : manager.DebugOnlyGetState() != live))
             throw new InvalidOperationException("A run is already active or starting.");
         Launching = true;
         RunState? run = null;
@@ -73,21 +80,33 @@ internal static class HistoryReplay
         var committed = false;
         try
         {
+            if (live != null && saves.CurrentRunSaveTask is { } pending) await pending;
             // A pack can replace loose entries while the player is still on the history screen.
             await FloorArchive.Pending;
+            SerializableRun save;
+            Guid? revision = null;
+            if (live != null)
+            {
+                if (!FloorReplay.CanLeave(live) || choice != null &&
+                    (choice.Origin.Number == choice.Destination.Number || !choice.Matches(new ReplayProfiles())))
+                    throw new InvalidOperationException("The current checkpoint or destination has changed.");
+                save = FloorReplay.Resolve(live, floor);
+                await game.ReturnToMainMenu();
+            }
+            else (save, revision) = FloorReplay.Resolve(source!, floor);
             if (manager.IsInProgress || saves.CurrentRunSaveTask is { IsCompleted: false } ||
                 choice?.Matches(new ReplayProfiles()) == false || ProfileReadStore.For(saves) is not { } store)
                 throw new InvalidOperationException("The selected replay profile is no longer available.");
-            var (save, revision) = FloorReplay.Resolve(source, floor);
             originProgress = saves.Progress;
             if (choice == null) DisposableReplay.Begin(saves);
+            else if (source == null) choice.Activate();
             else source = choice.Activate(source);
             var start = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var history = RunHistorySaveManager.GetHistoryPath(saves.CurrentProfileId);
             // Vanilla deletes a Continue with a matching history on startup.
             while (start == save.StartTime || store.FileExists(Path.Combine(history, $"{start}.run")) ||
                 store.FileExists(Path.Combine(history, $"{start}.run.backup"))) start++;
-            RunCheckpoints.Fork(save, source.HistoryId, revision, floor, start);
+            RunCheckpoints.Fork(save, source?.HistoryId, revision, floor, start);
             run = RunState.FromSerializable(save);
             if (RunScope.Bypasses(save) || run.AscensionLevel != save.Ascension)
                 throw new InvalidDataException("The archived entry could not restore an active Seedline run.");

@@ -272,7 +272,8 @@ public static partial class Probe
         var h = SaveManager.Instance.LoadRunHistory("1796503236.run").SaveData!;
         var player = Player.CreateForNewRun(SaveUtil.CharacterOrDeprecated(h.Players[0].Character), UnlockState.all, 1);
         if (!unseeded) HistoryReplay.MarkSeeded(player);
-        var run = await NGame.Instance!.StartNewSingleplayerRun(player, false, h.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
+        SaveManager.Instance.SetFtuesEnabled(false);
+        var run = await NGame.Instance!.StartNewSingleplayerRun(player, unseeded, h.Acts.Select(SaveUtil.ActOrDeprecated).ToList(),
             [], h.Seed, h.GameMode, false, h.Ascension);
         var before = HistoryReads();
         for (int i = 0; i < 2; i++)
@@ -288,6 +289,79 @@ public static partial class Probe
                 ", map opening " + (i + 1));
             map.Close(false);
         }
+        if (unseeded) await CheckLiveReplay(run);
+    }
+
+    private static async Task CheckLiveReplay(RunState run)
+    {
+        var manager = RunManager.Instance;
+        if (run.TotalFloor == 0) await manager.EnterMapCoord(run.Map.StartingMapPoint.coord);
+        Check(!RunCheckpoints.Require(run).ExplicitSeed && FloorReplay.CanLeave(run),
+            "ordinary run has a verified opening checkpoint without comparison");
+        var ancient = (EventRoom)run.CurrentRoom!;
+        ancient.MarkPreFinished();
+        await SaveManager.Instance.SaveRun(ancient);
+        Check(FloorReplay.CanLeave(run) && RunCheckpoints.CurrentEntry(run) == null,
+            "a completed Ancient checkpoint also protects the original run");
+        await manager.EnterAct(1, false);
+        await manager.EnterMapCoord(run.Map.StartingMapPoint.coord);
+        var map = NMapScreen.Instance!;
+        map.Open(true);
+        await Delay(3.5);
+        var button = map.GetNode<Button>("%MapLegend/ReplayRooms");
+        Check(button.IsVisibleInTree() && !map.HasNode("MapLegend/RouteSettings"), "room replay is independent of Compare");
+        await Screenshot("live-replay-map");
+        var point = new Vector2(310, 440);
+        foreach (var down in new[] { true, false })
+        {
+            PointerViewport.PushInput(new InputEventMouseButton
+            {
+                Position = point,
+                GlobalPosition = point,
+                ButtonIndex = MouseButton.Right,
+                Pressed = down
+            }, true);
+            if (down) Check(HarmonyLib.AccessTools.Field(typeof(NMapScreen), "_drawingInput").GetValue(map) != null &&
+                NModalContainer.Instance!.OpenModal == null, "right-click on the live map still starts drawing");
+        }
+        await Delay(.3);
+        Click(button.GetGlobalRect().GetCenter());
+        await Delay(.6);
+        Button Room(int number) => (Button)ReplayChooser().FindChild($"Floor{number}", true, false)!;
+        Check(!Room(1).Disabled && !Room(2).Disabled, "opening and current visits span both acts");
+        await Screenshot("live-replay-rooms");
+        Click(Room(2).GetGlobalRect().GetCenter());
+        await Delay(.55);
+        Check(ReplayChooser().GetNode<Button>("Profile1").Disabled && ReplayChooser().HasNode("Disposable"),
+            "the active Continue cannot be selected as the replay destination");
+        await Screenshot("live-replay-confirm");
+        ReplayChooser().NoButton.ForceClick();
+        await Delay(.55);
+        Check(map.IsOpen && manager.DebugOnlyGetState() == run && Room(1).IsVisibleInTree(),
+            "Cancel returns to the active map's visit list");
+        ReplayChooser().NoButton.ForceClick();
+        await Delay(.4);
+        await Pad(JoyButton.DpadRight);
+        map.GetNode("MapLegend/LegendItems").GetChildren().OfType<NMapLegendItem>().First().GrabFocus();
+        await Pad(JoyButton.DpadUp);
+        Check(button.HasFocus(), "Up from the legend reaches Replay from room");
+        await Pad(JoyButton.A);
+        await Delay(.4);
+        Check(Room(2).HasFocus(), "the chooser focuses the latest available room");
+        await Pad(JoyButton.DpadUp);
+        Check(Room(1).HasFocus(), "controller navigation crosses act headings");
+        await Pad(JoyButton.A);
+        await Delay(.55);
+        Check(ReplayChooser().GetNode<Button>("Disposable").HasFocus(), "confirmation focuses the selected destination");
+        ReplayChooser().YesButton.ForceClick();
+        for (int i = 0; i < 200 && (!DisposableReplay.Active || HistoryReplay.Launching); i++) await Delay(.1);
+        var replay = manager.DebugOnlyGetState()!;
+        Check(DisposableReplay.Active && replay.TotalFloor == 1 && replay.CurrentActIndex == 0 &&
+            SaveManager.Instance.HasRunSave && LiveMapComparison.ActivePartner == null,
+            "a live disposable replay enters the previous act without a synthetic comparison");
+        NMapScreen.Instance!.Open(true);
+        Check(!NMapScreen.Instance.HasNode("MapLegend/ReplayRooms"), "disposable runs cannot start nested replays");
+        await NGame.Instance!.ReturnToMainMenu();
     }
 
     private static void InstallLiveMapPrefix(RunState run, RunComparisonScreen.SavedRun source, int floors = 9)
