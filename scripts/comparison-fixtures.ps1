@@ -176,9 +176,10 @@ function Initialize-ComparisonProfiles([string]$Account) {
     Copy-Item -LiteralPath "$tests/inspection-histories/branch/1797513936.run" -Destination "$Account/modded/profile1/saves/history"
     Copy-Item -LiteralPath "$tests/inspection-histories/branch/1797514382.run" -Destination $three
     Copy-Item -Path "$tests/comparison-fixtures/candy-gem/histories/*.run" -Destination $three
-    # Same name and start as the active profile's newest run, but a different route.
+    # Same name and start as the active profile's newest run, with a different route and Ascension.
     $collision = Get-Content -Raw -LiteralPath "$tests/inspection-histories/1797361345.run" | ConvertFrom-Json -AsHashtable
     $collision.start_time = 1797513936
+    $collision.ascension = 9
     $collision | ConvertTo-Json -Depth 100 -Compress | Set-Content -LiteralPath "$two/1797513936.run"
 }
 

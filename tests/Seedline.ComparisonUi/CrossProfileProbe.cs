@@ -20,41 +20,51 @@ public static partial class Probe
         var loss = new SavedRun(new RunHistory { Ascension = 10, MapPointHistory = [[new(), new()]] });
         var date = RunComparisonScreen.FormatDate(win.History);
         Check(RunComparisonScreen.ReplaySourceLabels(win, new(new() { Ascension = 9 })).SequenceEqual(
-            [$"{date}\n{NoticeText.Comparison("Ascension")} 10", $"{date}\n{NoticeText.Comparison("Ascension")} 9"]),
+            [new(date, 10), new(date, 9)]),
             "different Ascensions take priority over outcome and time");
         Check(RunComparisonScreen.ReplaySourceLabels(win, loss).SequenceEqual(
-            [$"{date}\n{NoticeText.Comparison("Victory")}", $"{date}\n{NoticeText.Comparison("Defeat")}"]),
+            [new($"{date}\n{NoticeText.Comparison("Victory")}"), new($"{date}\n{NoticeText.Comparison("Defeat")}")]),
             "a shared Ascension gives way to the outcome");
         var dread = new SavedRun(new RunHistory { Ascension = 10, GameMode = GameMode.Dread });
         Check(RunComparisonScreen.ReplaySourceLabels(loss, dread).SequenceEqual(
-            [$"{date}\n{NoticeText.Comparison("Standard")}", $"{date}\n{NoticeText.Comparison("Dread")}"]),
+            [new($"{date}\n{NoticeText.Comparison("Standard")}"), new($"{date}\n{NoticeText.Comparison("Dread")}")]),
             "mode distinguishes matching outcomes before final floor");
         var early = new SavedRun(new RunHistory { Ascension = 10, MapPointHistory = [[new()]], RunTime = 10 });
         Check(RunComparisonScreen.ReplaySourceLabels(loss, early).SequenceEqual(
-            [$"{date}\n{NoticeText.Comparison("Final floor")} 2", $"{date}\n{NoticeText.Comparison("Final floor")} 1"]),
+            [new($"{date}\n{NoticeText.Comparison("Final floor")} 2"), new($"{date}\n{NoticeText.Comparison("Final floor")} 1")]),
             "different loss floors take priority over duration");
         var other = new SavedRun(win.History, new HistoryFile(HistorySource.Personal, "0.run", 2));
         Check(RunComparisonScreen.ReplaySourceLabels(win, other).SequenceEqual(
-            [$"{date}\n{RunPickerRows.ProfileName(1)}", $"{date}\n{RunPickerRows.ProfileName(2)}"]),
+            [new($"{date}\n{RunPickerRows.ProfileName(1)}"), new($"{date}\n{RunPickerRows.ProfileName(2)}")]),
             "otherwise identical runs show their source profiles");
         static SavedRun At(long start) => new(new RunHistory { StartTime = start });
         Check(RunComparisonScreen.ReplaySourceLabels(At(0), At(60)).SequenceEqual(
-            [date, RunComparisonScreen.FormatDate(At(60).History)]) &&
-            RunComparisonScreen.ReplaySourceLabels(At(0), At(1)).SequenceEqual([$"{date}:00", $"{date}:01"]) &&
-            RunComparisonScreen.ReplaySourceLabels(At(0), At(0)).SequenceEqual([date, date]),
+            [new(date), new(RunComparisonScreen.FormatDate(At(60).History))]) &&
+            RunComparisonScreen.ReplaySourceLabels(At(0), At(1)).SequenceEqual([new($"{date}:00"), new($"{date}:01")]) &&
+            RunComparisonScreen.ReplaySourceLabels(At(0), At(0)).SequenceEqual([new(date), new(date)]),
             "tied runs show seconds only when they distinguish identical minute labels");
 
         var shortText = $"12-25 15:05\n{NoticeText.Comparison("Victory")}";
-        var longText = $"12-25 15:09\n{NoticeText.Comparison("Duration")} 0:02:10.1";
+        var longText = $"2025-12-25 15:09\n{NoticeText.Comparison("Defeat")}";
         var left = RunComparisonScreen.Text(shortText, 20, RunComparisonScreen.Gold);
         var right = RunComparisonScreen.Text(longText, 20, RunComparisonScreen.Blue);
-        Check(!RunComparisonScreen.TryCompactReplaySources([left, right], 198) &&
-            !RunComparisonScreen.TryCompactReplaySources([right, left], 198) &&
+        Check(!RunComparisonScreen.TryCompactReplaySources([(left, null), (right, null)], 198) &&
+            !RunComparisonScreen.TryCompactReplaySources([(right, null), (left, null)], 198) &&
             left.Text == shortText && right.Text == longText, "one long source keeps both captions on two lines");
         right.Text = $"12-25 15:09\n{NoticeText.Comparison("Defeat")}";
-        Check(RunComparisonScreen.TryCompactReplaySources([left, right], 198) &&
+        Check(RunComparisonScreen.TryCompactReplaySources([(left, null), (right, null)], 198) &&
             left.Text == $"12-25 15:05 · {NoticeText.Comparison("Victory")}" &&
             right.Text == $"12-25 15:09 · {NoticeText.Comparison("Defeat")}", "two short captions share the compact layout");
+        left.Text = "12-25 15:05";
+        right.Text = "12-25 15:09";
+        var flame = RunComparisonScreen.AscensionBadge("10");
+        Check(RunComparisonScreen.TryCompactReplaySources([(left, flame), (right, flame)], 198),
+            "short dates and Ascension badges fit on one line");
+        right.Text = "2025-12-25 15:09";
+        var dateWidth = right.GetThemeFont("font").GetStringSize(right.Text, fontSize: 20).X;
+        Check(!RunComparisonScreen.TryCompactReplaySources([(left, flame), (right, flame)], dateWidth + 10),
+            "the badge counts toward width even when the date alone fits");
+        flame.Free();
         left.Free();
         right.Free();
     }
@@ -123,10 +133,14 @@ public static partial class Probe
         foreach (var (button, selector) in new[] { (leftSource, left), (rightSource, right) })
         {
             var label = button.GetChildren().OfType<Label>().Single();
-            var duration = selector.FindChild("Duration", true, false)!.GetChild<Label>(1).Text;
-            Check(label.Text == $"{selector.Text}\n{NoticeText.Comparison("Duration")} {duration}" &&
-                button.AccessibilityName == label.Text && label.GetRect().End.X <= button.Size.X && label.Size.Y <= button.Size.Y,
-                $"{button.Name} fits the run date and distinguishing duration with no side marker");
+            var timer = button.GetChildren().OfType<HBoxContainer>().Single();
+            var reference = selector.FindChild("Duration", true, false)!;
+            var duration = reference.GetChild<Label>(1).Text;
+            Check(label.Text == selector.Text && timer.GetChild<TextureRect>(0).Texture == reference.GetChild<TextureRect>(0).Texture &&
+                timer.GetChild<Label>(1).Text == duration && button.AccessibilityName == $"{label.Text} · {NoticeText.Comparison("Duration")} {duration}" &&
+                button.GetGlobalRect().Encloses(timer.GetGlobalRect()) && button.GetGlobalRect().Encloses(label.GetGlobalRect()) &&
+                label.GetRect().End.Y <= timer.Position.Y && timer.Position.X == label.Position.X,
+                $"{button.Name} fits the selector clock and duration below the date");
         }
         static TextureRect Mark(Button row) => row.GetNode<TextureRect>("Mark");
         static Color Caption(Button row) => row.GetChildren().OfType<Label>().Single().GetThemeColor("font_color");
@@ -160,7 +174,7 @@ public static partial class Probe
             !disposable.HasFocus() && focus.ExpandMarginLeft == 0 && focus.BgColor.A > 0,
             "the initial selection keeps its single outline after a click and still shows directional focus");
         Click(profile.GetGlobalRect().GetCenter());
-        Click(rightSource.GetGlobalRect().GetCenter());
+        Click(rightSource.GetChildren().OfType<HBoxContainer>().Single().GetChild<TextureRect>(0).GetGlobalRect().GetCenter());
         Move(new(20, 20));
         await Delay(.25);
         Check(Selected(profile) && Mark(profile).SelfModulate == destination && !Selected(disposable),
@@ -197,6 +211,32 @@ public static partial class Probe
         matches[2].EmitSignal(Button.SignalName.Pressed);
         await WaitForComparison(screen);
         Check(left.Text == right.Text && Profile(right) == 2, "same-time runs remain separately selectable");
+        Click(((Control)screen.FindChild("SharedMap_0_0", true, false)!).GetGlobalRect().GetCenter(), MouseButton.Right);
+        await Delay(.55);
+        var flames = ReplayChooser();
+        Move(new(20, 20));
+        await Screenshot("floor-replay-ascension");
+        foreach (var (index, selector) in new[] { (0, left), (1, right) })
+        {
+            var button = flames.GetNode<Button>($"ReplaySource{index}");
+            var date = button.GetChildren().OfType<Label>().Single();
+            var flame = button.GetNode<TextureRect>("AscensionBadge");
+            var reference = (TextureRect)selector.FindChild("AscensionBadge", true, false)!;
+            var level = reference.GetChild<Label>(0).Text;
+            // Once the fixture ages into a year-bearing date the badge may need its own line.
+            var inline = date.GetCombinedMinimumSize().X + 8 + flame.Size.X <= 198;
+            Check(date.Text == selector.Text && flame.Texture == reference.Texture && flame.GetChild<Label>(0).Text == level &&
+                button.AccessibilityName == $"{date.Text} · {NoticeText.Comparison("Ascension")} {level}" &&
+                button.GetGlobalRect().Encloses(flame.GetGlobalRect()) && (inline
+                    ? date.GetRect().End.X < flame.Position.X && date.GetRect().GetCenter().Y == flame.GetRect().GetCenter().Y
+                    : date.GetRect().End.Y <= flame.Position.Y),
+                $"{button.Name} shows the selector's numbered flame alongside the date when it fits");
+        }
+        Click(flames.GetNode<Control>("ReplaySource1/AscensionBadge").GetGlobalRect().GetCenter());
+        await Delay(.25);
+        Check(Selected(flames.GetNode<Button>("ReplaySource1")), "clicking the flame selects its run");
+        flames.NoButton.ForceClick();
+        await Delay(.4);
         primary = await Open(left);
         primary[0].EmitSignal(Button.SignalName.Pressed);
         await WaitForComparison(screen);

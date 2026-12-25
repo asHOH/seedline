@@ -21,13 +21,15 @@ internal sealed partial class RunComparisonScreen
     private Control? pendingNode;
     private Action? pendingEntry;
 
-    private sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, string? Side, string? Problem,
+    internal sealed record ReplaySource(string Caption, int? Ascension = null, string? Duration = null);
+
+    private sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, ReplaySource? Side, string? Problem,
         Func<ReplayProfiles.Choice?, Task> Start)
     {
         internal string Title => Comparison("Replay from floor {0}", Floor);
     }
 
-    private static ReplayVisit HistoryVisit(SavedRun run, int floor, string? side = null)
+    private static ReplayVisit HistoryVisit(SavedRun run, int floor, ReplaySource? side = null)
     {
         var point = run.History.MapPointHistory.SelectMany(a => a).ElementAt(floor - 1);
         var problem = FloorReference.Find(run.Records, floor) == null
@@ -36,25 +38,28 @@ internal sealed partial class RunComparisonScreen
         return new(floor, point, side, problem, choice => HistoryReplay.StartFloor(run, floor, choice));
     }
 
-    internal static string[] ReplaySourceLabels(SavedRun left, SavedRun right)
+    internal static ReplaySource[] ReplaySourceLabels(SavedRun left, SavedRun right)
     {
         var a = left.History;
         var b = right.History;
         var showYear = ShowYear(left, right);
         var first = FormatDate(a, showYear);
         var second = FormatDate(b, showYear);
-        string[] With(string x, string y) => [$"{first}\n{x}", $"{second}\n{y}"];
-        string[] Metric(string name, object x, object y) => With($"{name} {x}", $"{name} {y}");
+        ReplaySource[] With(string x, string y) => [new($"{first}\n{x}"), new($"{second}\n{y}")];
 
-        if (a.Ascension != b.Ascension) return Metric(Comparison("Ascension"), a.Ascension, b.Ascension);
+        if (a.Ascension != b.Ascension) return [new(first, a.Ascension), new(second, b.Ascension)];
         if (Result(a) != Result(b)) return With(Result(a), Result(b));
         if (a.GameMode != b.GameMode) return With(Comparison(a.GameMode.ToString()), Comparison(b.GameMode.ToString()));
-        if (!a.Win && Floors(a) != Floors(b)) return Metric(Comparison("Final floor"), Floors(a), Floors(b));
+        if (!a.Win && Floors(a) != Floors(b))
+        {
+            var floor = Comparison("Final floor");
+            return With($"{floor} {Floors(a)}", $"{floor} {Floors(b)}");
+        }
         var leftTime = RunDuration(left);
         var rightTime = RunDuration(right);
-        if (leftTime != rightTime) return Metric(Comparison("Duration"), leftTime, rightTime);
+        if (leftTime != rightTime) return [new(first, Duration: leftTime), new(second, Duration: rightTime)];
 
-        if (first != second) return [first, second];
+        if (first != second) return [new(first), new(second)];
         if (left.HistoryId.Profile != right.HistoryId.Profile)
         {
             static string Profile(SavedRun run) => RunPickerRows.ProfileName(
@@ -62,8 +67,8 @@ internal sealed partial class RunComparisonScreen
             return With(Profile(left), Profile(right));
         }
         if (LocalStart(a).Second != LocalStart(b).Second)
-            return [$"{first}:{LocalStart(a):ss}", $"{second}:{LocalStart(b):ss}"];
-        return [first, second];
+            return [new($"{first}:{LocalStart(a):ss}"), new($"{second}:{LocalStart(b):ss}")];
+        return [new(first), new(second)];
     }
 
     private static string RoomTypeLabel(string type) =>

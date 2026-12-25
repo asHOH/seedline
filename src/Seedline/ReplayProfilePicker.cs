@@ -134,15 +134,26 @@ internal sealed partial class RunComparisonScreen
     internal static void ChooseReplayProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch) =>
         ShowProfiles(profiles, once, (choice, _) => launch(choice!));
 
-    internal static bool TryCompactReplaySources(Label[] labels, float width)
+    private const int SourceGap = 8;
+
+    private static (Label Caption, Control? Detail) SourceControls(ReplaySource source, Color color)
+    {
+        Control? detail = source.Ascension is { } level ? AscensionBadge(level.ToString())
+            : source.Duration is { } time ? Metric("timer_icon", time, "Duration", color) : null;
+        if (detail != null) IgnoreMouse(detail);
+        return (Text(source.Caption, 20, color), detail);
+    }
+
+    internal static bool TryCompactReplaySources((Label Caption, Control? Detail)[] sources, float width)
     {
         static string Joined(Label label) => label.Text.Replace("\n", " · ");
-        foreach (var label in labels)
+        foreach (var (label, detail) in sources)
         {
             var font = label.GetThemeFont("font");
-            if (font.GetStringSize(Joined(label), fontSize: label.GetThemeFontSize("font_size")).X > width) return false;
+            var extra = detail == null ? 0 : SourceGap + detail.GetCombinedMinimumSize().X;
+            if (font.GetStringSize(Joined(label), fontSize: label.GetThemeFontSize("font_size")).X + extra > width) return false;
         }
-        foreach (var label in labels) label.Text = Joined(label);
+        foreach (var (label, _) in sources) label.Text = Joined(label);
         return true;
     }
 
@@ -186,15 +197,20 @@ internal sealed partial class RunComparisonScreen
         if (sharedVisit)
         {
             const int buttonWidth = 260, inset = 52, width = buttonWidth - inset - 10;
-            var labels = visits!.Select((v, i) => Text(v.Side!, 20, SourceAccent(i))).ToArray();
-            var height = TryCompactReplaySources(labels, width) ? 52 : 68;
+            var labels = visits!.Select((v, i) => SourceControls(v.Side!, SourceAccent(i))).ToArray();
+            var compact = TryCompactReplaySources(labels, width);
+            var height = compact ? 52 : 68;
             foreach (var option in visits!)
             {
-                var label = labels[sources.Count];
+                var (label, detail) = labels[sources.Count];
                 var side = Button("", $"ReplaySource{sources.Count}", SourceAccent(sources.Count));
-                side.AccessibilityName = visits[0].Side == visits[1].Side
-                    ? $"{Comparison(sources.Count == 0 ? "Left run" : "Right run")} · {label.Text}"
-                    : label.Text;
+                side.AccessibilityName = option.Side switch
+                {
+                    { Ascension: { } level } => $"{label.Text} · {Comparison("Ascension")} {level}",
+                    { Duration: { } time } => $"{label.Text} · {Comparison("Duration")} {time}",
+                    _ when visits[0].Side == visits[1].Side => $"{Comparison(sources.Count == 0 ? "Left run" : "Right run")} · {label.Text}",
+                    _ => label.Text
+                };
                 side.Position = new(68 + sources.Count * (buttonWidth + 8), top);
                 side.Size = new(buttonWidth, height);
                 panel.AddChild(side);
@@ -203,8 +219,16 @@ internal sealed partial class RunComparisonScreen
                 side.AddChild(label);
                 for (var size = 20; size > 16 && label.GetCombinedMinimumSize().X > width; size--)
                     label.AddThemeFontSizeOverride("font_size", size - 1);
-                label.Size = new(width, side.Size.Y);
+                var stacked = detail != null && !compact;
+                label.Size = new(compact && detail != null ? label.GetCombinedMinimumSize().X : width, stacked ? height / 2 : height);
                 label.VerticalAlignment = VerticalAlignment.Center;
+                if (detail != null)
+                {
+                    side.AddChild(detail);
+                    detail.Size = detail.GetCombinedMinimumSize();
+                    detail.Position = new(compact ? label.GetRect().End.X + SourceGap : inset,
+                        (height - detail.Size.Y) / 2 + (stacked ? height / 4 : 0));
+                }
                 sources.Add(side);
                 navigation.Add(side);
                 side.Pressed += () =>

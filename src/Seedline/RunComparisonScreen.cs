@@ -737,12 +737,13 @@ internal sealed partial class RunComparisonScreen
             (icon == "top_bar_floor" ? outcome : metrics).AddChild(cell);
         }
         RunPickerRows.AddProfile(metrics, run);
-        void IgnoreMouse(Control control)
-        {
-            control.MouseFilter = Control.MouseFilterEnum.Ignore;
-            foreach (var child in control.GetChildren().OfType<Control>()) IgnoreMouse(child);
-        }
         IgnoreMouse(metrics);
+    }
+
+    private static void IgnoreMouse(Control control)
+    {
+        control.MouseFilter = Control.MouseFilterEnum.Ignore;
+        foreach (var child in control.GetChildren().OfType<Control>()) IgnoreMouse(child);
     }
 
     private void Route(HistorySelection selection, int act, string title, int slots, int peakHp)
