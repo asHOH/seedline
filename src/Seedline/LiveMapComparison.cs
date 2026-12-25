@@ -48,8 +48,8 @@ internal sealed partial class LiveMapComparison : Control
     {
         private static void Postfix(NMapScreen __instance, RunState runState)
         {
-            if (!RunManager.Instance.ShouldSave || RunCheckpoints.Find(runState) is not { ExplicitSeed: true } live) return;
-            var preference = LiveMapPreference.Read(live.RunId);
+            if (RunCheckpoints.Find(runState) is not { ExplicitSeed: true } live) return;
+            var preference = RunManager.Instance.ShouldSave ? LiveMapPreference.Read(live.RunId) : null;
             var link = live.Comparison.Records["replay_source"];
             if (preference == null && link == null) return;
             var view = ForMap(runState, __instance);

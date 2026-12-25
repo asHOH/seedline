@@ -18,10 +18,23 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static string ReplayProgressPath => Path.Combine(Path.GetDirectoryName(SwitchCheckpoint)!, "progress.save");
+
     private static async Task RecordFloorReplay(string root)
     {
         var combat = await ArchiveCombat(reloadOpening: true);
         await ContinueArchivedCombat(combat, Path.Combine(root, "control.json"));
+        await NGame.Instance!.ReturnToMainMenu();
+        // Leave a real Continue and exit the process mid-disposable after travel.
+        var original = FloorReplay.Resolve(combat.Source, 2).Save;
+        original.StartTime--;
+        File.WriteAllBytes(SwitchCheckpoint, RunCheckpoints.Encode(original));
+        File.Copy(SwitchCheckpoint, Path.Combine(root, "before-disposable.save"));
+        File.Copy(ReplayProgressPath, Path.Combine(root, "before-progress.save"));
+        var trial = await HistoryReplay.StartFloor(combat.Source, 1, null);
+        await RunManager.Instance.EnterMapCoord(combat.Destination);
+        Assert(trial.TotalFloor == 2 && trial.CurrentRoom is CombatRoom && DisposableReplay.Active,
+            "a disposable opening can travel without replacing Continue");
     }
 
     private static async Task WaitForFloor(Func<bool> ready, string step)
@@ -113,6 +126,11 @@ public static partial class Checks
         var manager = RunManager.Instance;
         var saves = SaveManager.Instance;
         var game = NGame.Instance!;
+        Assert(File.ReadAllBytes(SwitchCheckpoint).SequenceEqual(File.ReadAllBytes(Path.Combine(root, "before-disposable.save"))) &&
+            File.ReadAllBytes(ReplayProgressPath).SequenceEqual(File.ReadAllBytes(Path.Combine(root, "before-progress.save"))) &&
+            saves.LoadRunSave().Success, "the original Continue and progress survive a restart during disposable play");
+        saves.DeleteCurrentRun();
+        game.MainMenu!.RefreshButtons();
         var origin = new ReplayProfiles().Origin;
         var name = saves.GetAllRunHistoryNames().Single();
         var source = new RunComparisonScreen.SavedRun(saves.LoadRunHistory(name).SaveData!);
@@ -301,6 +319,63 @@ public static partial class Checks
         await WaitForFloor(() => combat.Energy < energy && !manager.ActionExecutor.IsRunning, "divergent play");
         await game.ReturnToMainMenu();
         await CheckCrossProfile(parent);
+        await CheckDisposable();
+
+        async Task CheckDisposable()
+        {
+            Assert(new ReplayProfiles().Slots.All(s => !s.CanStart), "disposable replay needs no free slot");
+            var progress = saves.Progress;
+            var character = source.History.Players[0].Character;
+            progress.GetOrCreateCharacterStats(character);
+            var snapshot = JsonSerializationUtility.ToJson(progress.ToSerializable());
+            var paths = new[] { SwitchCheckpoint, backup, ReplayProgressPath,
+                Godot.ProjectSettings.GlobalizePath(saves.GetProfileScopedPath("replays/latest.mcr")) };
+            static byte[]? Read(string path) => File.Exists(path) ? File.ReadAllBytes(path) : null;
+            var before = paths.Select(Read).ToArray();
+            var histories = saves.GetAllRunHistoryNames().Order().ToArray();
+            Task<RunState> Start() => HistoryReplay.StartFloor(source, 2, null);
+            void Unchanged(string exit)
+            {
+                Assert(!DisposableReplay.Active && saves.Progress == progress &&
+                    JsonSerializationUtility.ToJson(progress.ToSerializable()) == snapshot &&
+                    paths.Select(Read).Zip(before).All(p => p.First == null ? p.Second == null :
+                        p.Second != null && p.First.SequenceEqual(p.Second)) &&
+                    histories.SequenceEqual(saves.GetAllRunHistoryNames().Order()) && Cached()?.StartTime == save.StartTime,
+                    $"disposable {exit} preserves Continue, history, progress and combat replay");
+            }
+
+            manager.RoomEntered += FailRoom;
+            try { await Start(); throw new Exception("Expected a failed disposable room load."); }
+            catch (InvalidOperationException ex) when (ex.Message == "room failure") { }
+            finally { manager.RoomEntered -= FailRoom; }
+            Unchanged("launch failure");
+
+            foreach (var victory in new bool?[] { null, false, true })
+            {
+                var trial = await Start();
+                var trialId = RunCheckpoints.Require(trial).RunId;
+                Assert(DisposableReplay.Active && !manager.ShouldSave && !manager.CombatReplayWriter.IsEnabled &&
+                    LiveMapComparison.ActivePartner?.HistoryId == source.HistoryId && saves.Progress != progress,
+                    "disposable replay has an isolated profile and still compares with its source");
+                saves.Progress.GetOrCreateCharacterStats(character).MaxAscension++;
+                await saves.SaveRun(null);
+                if (victory == null)
+                {
+                    Assert(await PlayFloor(trial) == File.ReadAllText(Path.Combine(root, "control.json")),
+                        "disposable combat agrees with normal Continue");
+                    await game.ReturnToMainMenu();
+                }
+                else
+                {
+                    NRun.Instance!.ShowGameOverScreen(manager.OnEnded(victory.Value));
+                    await WaitForFloor(() => game.MainMenu != null && !game.Transition.InTransition, "end disposable replay");
+                }
+                await FloorArchive.Pending;
+                Assert(storage.List($"floor/{trialId:N}").Count == 0, "no disposable archive");
+                Unchanged(victory?.ToString() ?? "exit");
+            }
+        }
+
         new LiveMapPreference(state.RunId, alternate, source.HistoryId, true).Write();
         await Continue();
         Assert(LiveMapComparison.ActivePartner?.HistoryId == alternate, "Continue respects a manually selected partner");

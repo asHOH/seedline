@@ -14,6 +14,12 @@ internal static class SavePatch
     private static bool Prefix(SerializableRun save, bool isMultiplayer, ISaveStore ____saveStore,
         IProfileIdProvider ____profileIdProvider, bool ____forceSynchronous, Action? ___Saved, ref Task __result)
     {
+        // Saved setup rewrites the reload count before ShouldSave is initialized.
+        if (DisposableReplay.Active)
+        {
+            __result = Task.CompletedTask;
+            return false;
+        }
         if (isMultiplayer || RunScope.Bypasses(save))
             return true;
         var path = RunSaveManager.GetRunSavePath(____profileIdProvider.CurrentProfileId, RunSaveManager.runSaveFileName);

@@ -25,7 +25,7 @@ internal static class DecisionTrace
             snapshot.RecordTraceCutoff(attempt.Id, sequence, writer.Stopped ? null : attempt.Count);
     }
 
-    internal static void Record(string kind, Func<object> data, Func<object>? owner = null) => recorder?.Write(() => new
+    internal static void Record(string kind, Func<object> data, Func<object>? owner = null) => (DisposableReplay.Active ? null : recorder)?.Write(() => new
     {
         format = 1,
         session,

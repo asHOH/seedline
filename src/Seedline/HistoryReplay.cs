@@ -59,7 +59,8 @@ internal static class HistoryReplay
         catch (Exception prefs) { Log.Warn($"Seedline: restoring preferences failed: {prefs}"); }
     }
 
-    internal static async Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Choice choice)
+    // No destination means a disposable session on the active profile.
+    internal static async Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Choice? choice)
     {
         var manager = RunManager.Instance;
         var saves = SaveManager.Instance;
@@ -75,11 +76,12 @@ internal static class HistoryReplay
             // A pack can replace loose entries while the player is still on the history screen.
             await FloorArchive.Pending;
             if (manager.IsInProgress || saves.CurrentRunSaveTask is { IsCompleted: false } ||
-                !choice.Matches(new ReplayProfiles()) || ProfileReadStore.For(saves) is not { } store)
+                choice?.Matches(new ReplayProfiles()) == false || ProfileReadStore.For(saves) is not { } store)
                 throw new InvalidOperationException("The selected replay profile is no longer available.");
             var (save, revision) = FloorReplay.Resolve(source, floor);
             originProgress = saves.Progress;
-            source = choice.Activate(source);
+            if (choice == null) DisposableReplay.Begin(saves);
+            else source = choice.Activate(source);
             var start = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var history = RunHistorySaveManager.GetHistoryPath(saves.CurrentProfileId);
             // Vanilla deletes a Continue with a matching history on startup.
@@ -92,18 +94,18 @@ internal static class HistoryReplay
 
             await manager.SetUpSavedSingleplayer(run, save);
             committed = RunCheckpoints.HasWrittenEntry(run);
-            if (!committed)
+            if (choice != null && !committed)
                 throw new InvalidOperationException("The floor replay did not save its starting entry.");
             game.ReactionContainer.InitializeNetworking(new NetSingleplayerGameService());
             await game.LoadRun(run, null);
-            choice.ApplyPreferenceAfterStart();
+            choice?.ApplyPreferenceAfterStart();
             return run;
         }
         catch
         {
             // Saved can throw after the write but before setup returns.
             if (run != null) committed |= RunCheckpoints.HasWrittenEntry(run);
-            var refresh = saves.CurrentProfileId != choice.Origin.Number && originProgress != null;
+            var refresh = choice != null && saves.CurrentProfileId != choice.Origin.Number && originProgress != null;
             if (run != null && ReferenceEquals(manager.DebugOnlyGetState(), run))
             {
                 // Setup assigns State before initializing services. Even a cold cleanup failure
@@ -114,7 +116,8 @@ internal static class HistoryReplay
                 catch (Exception error) { Log.Warn($"Seedline: floor replay cleanup failed: {error.Message}"); }
                 refresh = true;
             }
-            if (!committed && originProgress != null) RestoreOrigin(saves, choice.Origin.Number, originProgress);
+            if (choice == null) DisposableReplay.End();
+            else if (!committed && originProgress != null) RestoreOrigin(saves, choice.Origin.Number, originProgress);
             if (refresh) await game.ReturnToMainMenu();
             throw;
         }
