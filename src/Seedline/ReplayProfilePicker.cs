@@ -1,15 +1,11 @@
 using Godot;
 using MegaCrit.Sts2.addons.mega_text;
 using MegaCrit.Sts2.Core.Helpers;
-using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.Fonts;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
-using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Multiplayer;
-using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
-using MegaCrit.Sts2.Core.Runs;
 using static Seedline.ComparisonUi;
 using static Seedline.NoticeText;
 using static Seedline.RunFormat;
@@ -17,91 +13,8 @@ using static Seedline.RunSummary;
 
 namespace Seedline;
 
-internal sealed partial class RunComparisonScreen
+internal static class ReplayProfilePicker
 {
-    private sealed partial class ReplayProfileButton : NButton
-    {
-        private int displayed;
-        private TextureRect? badge;
-
-        public override void _Ready()
-        {
-            ConnectSignals();
-            Size = new(88, 68);
-            MouseFilter = MouseFilterEnum.Stop;
-            FocusMode = FocusModeEnum.All;
-            var arrow = Icon(Disclosure.Open, "");
-            arrow.Position = new(54, 20);
-            arrow.Modulate = new(1.7f, 1.6f, 1.4f);
-            arrow.MouseFilter = MouseFilterEnum.Ignore;
-            AddChild(arrow);
-        }
-
-        internal void SetProfile(int number)
-        {
-            if (displayed == number) return;
-            displayed = number;
-            if (badge != null)
-            {
-                RemoveChild(badge);
-                badge.QueueFree();
-            }
-            badge = ProfileBadge(number, 48);
-            badge.Position = new(8, 10);
-            AddChild(badge);
-            AccessibilityName = Comparison("Replay in {0}", ProfileName(number));
-        }
-
-        protected override void OnFocus()
-        {
-            base.OnFocus();
-            NHoverTipSet.CreateAndShow(this, new HoverTip(TipTitle([AccessibilityName]),
-                Comparison("Choose a different profile for future replays.")))?.SetAlignment(GetParent<Control>(), HoverTipAlignment.Left);
-        }
-
-        protected override void OnUnfocus() => NHoverTipSet.Remove(this);
-    }
-
-    private static void UpdateReplayProfile(NConfirmButton replay, ReplayProfiles? profiles)
-    {
-        var icon = replay.GetNode<ReplayProfileButton>("ReplayProfile");
-        icon.Visible = profiles?.Default != null;
-        replay.GetNode<TextureRect>("Image/RebootArt").Visible = !icon.Visible;
-        replay.FocusNeighborRight = icon.Visible ? icon.GetPath() : new NodePath();
-        if (profiles?.Default is { } destination) icon.SetProfile(destination.Number);
-    }
-
-    private static void RequestReplay(NRunHistory history, bool edit, ReplayProfiles.Choice? confirmed = null)
-    {
-        if (HistoryReplay.Launching || RunManager.Instance.IsInProgress || !GodotObject.IsInstanceValid(history) ||
-            NModalContainer.Instance?.OpenModal != null || history.HasNode("SeedlineComparison") ||
-            !catalogs.TryGetValue(history, out var catalog) || catalog.Selected is not { } source) return;
-        var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
-        if (!replay.IsVisibleInTree() || !replay.IsEnabled) return;
-
-        // Refresh at both entry and confirmation. Never launch a different profile than the one shown.
-        var shown = catalog.Profiles;
-        var profiles = catalog.Profiles = new ReplayProfiles();
-        UpdateReplayProfile(replay, profiles);
-        if (confirmed != null && confirmed.Matches(profiles))
-        {
-            TaskHelper.RunSafely(HistoryReplay.Start(source, confirmed));
-            return;
-        }
-        if (confirmed == null && !edit && profiles.Default is { CanStart: true } target &&
-            shown?.Default is { } previous && previous.SameProfile(target) && shown.Origin.SameProfile(profiles.Origin))
-        {
-            TaskHelper.RunSafely(HistoryReplay.Start(source, new(profiles.Origin, target)));
-            return;
-        }
-
-        NHoverTipSet.Remove(replay.GetNode<ReplayProfileButton>("ReplayProfile"));
-        ChooseReplayProfile(profiles, !edit && profiles.Default is { CanStart: false }, choice =>
-        {
-            if (catalog.Selected == source) RequestReplay(history, edit, choice);
-        });
-    }
-
     private static class Radio
     {
         internal static readonly Texture2D NoSave = SvgIcon("<path d='M6 6L26 26M26 6L6 26'/>", Neutral, 44);
@@ -133,8 +46,13 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    internal static void ChooseReplayProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch) =>
+    internal static void ChooseProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch) =>
         ShowProfiles(profiles, once, (choice, _, _) => launch(choice!));
+
+    internal static void ChooseForFloor(ReplayVisit[] visits, bool live, Action? cancel,
+        Func<ReplayVisit, ReplayProfiles.Choice?, ReplayPoint, Task> launch) =>
+        ShowProfiles(new ReplayProfiles(), false, (choice, visit, start) => TaskHelper.RunSafely(launch(visit!, choice, start)),
+            visits, live, cancel);
 
     private const int SourceGap = 8;
 
@@ -146,7 +64,7 @@ internal sealed partial class RunComparisonScreen
         return (Text(source.Caption, 20, color), detail);
     }
 
-    internal static bool TryCompactReplaySources((Label Caption, Control? Detail)[] sources, float width)
+    internal static bool TryCompactSources((Label Caption, Control? Detail)[] sources, float width)
     {
         static string Joined(Label label) => label.Text.Replace("\n", " · ");
         foreach (var (label, detail) in sources)
@@ -228,8 +146,11 @@ internal sealed partial class RunComparisonScreen
         {
             panel.AddChild(new ColorRect
             {
-                Name = "ReplayDivider" + checkpoints.Count, MouseFilter = Control.MouseFilterEnum.Ignore,
-                Color = new Color(Muted, .55f), Position = new(68, top + 11), Size = new(rowWidth, 1)
+                Name = "ReplayDivider" + checkpoints.Count,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Color = new Color(Muted, .55f),
+                Position = new(68, top + 11),
+                Size = new(rowWidth, 1)
             });
             top += 23;
         }
@@ -237,7 +158,7 @@ internal sealed partial class RunComparisonScreen
         {
             const int inset = 52, width = buttonWidth - inset - 10;
             var labels = visits!.Select(v => SourceControls(v.Side, v.Accent)).ToArray();
-            var compact = TryCompactReplaySources(labels, width);
+            var compact = TryCompactSources(labels, width);
             var height = compact ? 52 : 68;
             foreach (var option in visits!)
             {

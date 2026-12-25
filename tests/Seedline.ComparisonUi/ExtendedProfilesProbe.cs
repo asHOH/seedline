@@ -82,7 +82,7 @@ public static partial class Probe
             Check(capped.Default == null && !pending.Matches(capped),
                 "a remembered destination cannot bypass the startup limit");
             ReplayProfiles.Choice? fallback = null;
-            RunComparisonScreen.ChooseReplayProfile(capped, false, choice => fallback = choice);
+            ReplayProfilePicker.ChooseProfile(capped, false, choice => fallback = choice);
             await Delay(.6);
             var panel = ReplayChooser();
             Check(!panel.HasNode("Profile5") && !panel.GetNode<LabeledTickbox>("RememberProfile").IsTicked,

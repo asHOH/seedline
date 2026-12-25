@@ -21,50 +21,50 @@ public static partial class Probe
         var win = new SavedRun(new RunHistory { Ascension = 10, Win = true, RunTime = 90 });
         var loss = new SavedRun(new RunHistory { Ascension = 10, MapPointHistory = [[new(), new()]] });
         var date = RunFormat.FormatDate(win.History);
-        Check(RunComparisonScreen.ReplaySourceLabels(win, new(new() { Ascension = 9 })).SequenceEqual(
+        Check(ReplaySource.Labels(win, new(new() { Ascension = 9 })).SequenceEqual(
             [new(date, 10), new(date, 9)]),
             "different Ascensions take priority over outcome and time");
-        Check(RunComparisonScreen.ReplaySourceLabels(win, loss).SequenceEqual(
+        Check(ReplaySource.Labels(win, loss).SequenceEqual(
             [new($"{date}\n{NoticeText.Comparison("Victory")}"), new($"{date}\n{NoticeText.Comparison("Defeat")}")]),
             "a shared Ascension gives way to the outcome");
         var dread = new SavedRun(new RunHistory { Ascension = 10, GameMode = GameMode.Dread });
-        Check(RunComparisonScreen.ReplaySourceLabels(loss, dread).SequenceEqual(
+        Check(ReplaySource.Labels(loss, dread).SequenceEqual(
             [new($"{date}\n{NoticeText.Comparison("Standard")}"), new($"{date}\n{NoticeText.Comparison("Dread")}")]),
             "mode distinguishes matching outcomes before final floor");
         var early = new SavedRun(new RunHistory { Ascension = 10, MapPointHistory = [[new()]], RunTime = 10 });
-        Check(RunComparisonScreen.ReplaySourceLabels(loss, early).SequenceEqual(
+        Check(ReplaySource.Labels(loss, early).SequenceEqual(
             [new($"{date}\n{NoticeText.Comparison("Final floor")} 2"), new($"{date}\n{NoticeText.Comparison("Final floor")} 1")]),
             "different loss floors take priority over duration");
         var other = new SavedRun(win.History, new HistoryFile(HistorySource.Personal, "0.run", 2));
-        Check(RunComparisonScreen.ReplaySourceLabels(win, other).SequenceEqual(
+        Check(ReplaySource.Labels(win, other).SequenceEqual(
             [new($"{date}\n{RunFormat.ProfileName(1)}"), new($"{date}\n{RunFormat.ProfileName(2)}")]),
             "otherwise identical runs show their source profiles");
         static SavedRun At(long start) => new(new RunHistory { StartTime = start });
-        Check(RunComparisonScreen.ReplaySourceLabels(At(0), At(60)).SequenceEqual(
+        Check(ReplaySource.Labels(At(0), At(60)).SequenceEqual(
             [new(date), new(RunFormat.FormatDate(At(60).History))]) &&
-            RunComparisonScreen.ReplaySourceLabels(At(0), At(1)).SequenceEqual([new($"{date}:00"), new($"{date}:01")]) &&
-            RunComparisonScreen.ReplaySourceLabels(At(0), At(0)).SequenceEqual([new(date), new(date)]),
+            ReplaySource.Labels(At(0), At(1)).SequenceEqual([new($"{date}:00"), new($"{date}:01")]) &&
+            ReplaySource.Labels(At(0), At(0)).SequenceEqual([new(date), new(date)]),
             "tied runs show seconds only when they distinguish identical minute labels");
 
         var shortText = $"12-25 15:05\n{NoticeText.Comparison("Victory")}";
         var longText = $"2025-12-25 15:09\n{NoticeText.Comparison("Defeat")}";
         var left = ComparisonUi.Text(shortText, 20, ComparisonUi.Gold);
         var right = ComparisonUi.Text(longText, 20, ComparisonUi.Blue);
-        Check(!RunComparisonScreen.TryCompactReplaySources([(left, null), (right, null)], 198) &&
-            !RunComparisonScreen.TryCompactReplaySources([(right, null), (left, null)], 198) &&
+        Check(!ReplayProfilePicker.TryCompactSources([(left, null), (right, null)], 198) &&
+            !ReplayProfilePicker.TryCompactSources([(right, null), (left, null)], 198) &&
             left.Text == shortText && right.Text == longText, "one long source keeps both captions on two lines");
         right.Text = $"12-25 15:09\n{NoticeText.Comparison("Defeat")}";
-        Check(RunComparisonScreen.TryCompactReplaySources([(left, null), (right, null)], 198) &&
+        Check(ReplayProfilePicker.TryCompactSources([(left, null), (right, null)], 198) &&
             left.Text == $"12-25 15:05 · {NoticeText.Comparison("Victory")}" &&
             right.Text == $"12-25 15:09 · {NoticeText.Comparison("Defeat")}", "two short captions share the compact layout");
         left.Text = "12-25 15:05";
         right.Text = "12-25 15:09";
         var flame = RunSummary.AscensionBadge("10");
-        Check(RunComparisonScreen.TryCompactReplaySources([(left, flame), (right, flame)], 198),
+        Check(ReplayProfilePicker.TryCompactSources([(left, flame), (right, flame)], 198),
             "short dates and Ascension badges fit on one line");
         right.Text = "2025-12-25 15:09";
         var dateWidth = right.GetThemeFont("font").GetStringSize(right.Text, fontSize: 20).X;
-        Check(!RunComparisonScreen.TryCompactReplaySources([(left, flame), (right, flame)], dateWidth + 10),
+        Check(!ReplayProfilePicker.TryCompactSources([(left, flame), (right, flame)], dateWidth + 10),
             "the badge counts toward width even when the date alone fits");
         flame.Free();
         left.Free();
@@ -268,10 +268,12 @@ public static partial class Probe
         // A run can be abandoned immediately after the first boss, even with another boss left to fight.
         RunHistory AfterFirstBoss(int ascension) => new()
         {
-            Ascension = ascension, WasAbandoned = true, Acts = runs[left.Selected].History.Acts,
+            Ascension = ascension,
+            WasAbandoned = true,
+            Acts = runs[left.Selected].History.Acts,
             MapPointHistory = [[], [], [new() { MapPointType = MegaCrit.Sts2.Core.Map.MapPointType.Boss }]]
         };
-        Check(RunComparisonScreen.IsFinalBoss(AfterFirstBoss(9), 1) && !RunComparisonScreen.IsFinalBoss(AfterFirstBoss(10), 1),
+        Check(ReplayVisit.IsFinalBoss(AfterFirstBoss(9), 1) && !ReplayVisit.IsFinalBoss(AfterFirstBoss(10), 1),
             "only a single-boss run ends with the first boss of the final act");
         // Older archives could include the last boss's victory. Only the first of these two wins leaves play.
         foreach (var floor in new[] { 48, 49 })

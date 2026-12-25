@@ -13,32 +13,29 @@ using static Seedline.NoticeText;
 
 namespace Seedline;
 
-internal sealed partial class RunComparisonScreen
+// The live map already uses right-click for drawing. Replay doesn't require a comparison partner.
+[OptionalPatch("RunHistoryComparison")]
+[HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Open))]
+internal static class LiveFloorReplay
 {
-    // The live map already uses right-click for drawing. Replay doesn't require a comparison partner.
-    [OptionalPatch("RunHistoryComparison")]
-    [HarmonyPatch(typeof(NMapScreen), nameof(NMapScreen.Open))]
-    private static class LiveRooms
+    private static void Postfix(NMapScreen __instance, RunState ____runState)
     {
-        private static void Postfix(NMapScreen __instance, RunState ____runState)
-        {
-            var run = ____runState;
-            if (!RunManager.Instance.ShouldSave || run.Players.Count != 1 || RunCheckpoints.Find(run) == null) return;
-            var legend = __instance.GetNode<Control>("%MapLegend");
-            if (legend.HasNode("ReplayRooms")) return;
-            var button = Button(Comparison("Replay from room…"), "ReplayRooms");
-            button.AddThemeStyleboxOverride("normal", Panel(Ink, PickerEdge));
-            button.AnchorRight = 1;
-            button.OffsetLeft = 32;
-            button.OffsetRight = -32;
-            button.OffsetTop = -58;
-            button.OffsetBottom = -8;
-            legend.AddChild(button);
-            var first = legend.GetNode("LegendItems").GetChildren().OfType<NMapLegendItem>().First();
-            first.FocusNeighborTop = button.GetPath();
-            button.FocusNeighborBottom = first.GetPath();
-            button.Pressed += () => TaskHelper.RunSafely(ShowRooms(__instance, run));
-        }
+        var run = ____runState;
+        if (!RunManager.Instance.ShouldSave || run.Players.Count != 1 || RunCheckpoints.Find(run) == null) return;
+        var legend = __instance.GetNode<Control>("%MapLegend");
+        if (legend.HasNode("ReplayRooms")) return;
+        var button = Button(Comparison("Replay from room…"), "ReplayRooms");
+        button.AddThemeStyleboxOverride("normal", Panel(Ink, PickerEdge));
+        button.AnchorRight = 1;
+        button.OffsetLeft = 32;
+        button.OffsetRight = -32;
+        button.OffsetTop = -58;
+        button.OffsetBottom = -8;
+        legend.AddChild(button);
+        var first = legend.GetNode("LegendItems").GetChildren().OfType<NMapLegendItem>().First();
+        first.FocusNeighborTop = button.GetPath();
+        button.FocusNeighborBottom = first.GetPath();
+        button.Pressed += () => TaskHelper.RunSafely(ShowRooms(__instance, run));
     }
 
     private static async Task ShowRooms(NMapScreen map, RunState run)
@@ -55,7 +52,7 @@ internal sealed partial class RunComparisonScreen
         var title = Comparison("Replay from room…");
         if (RunCheckpoints.CurrentCheckpoint(run) == null)
         {
-            ReplayNotice(title, Comparison("The current room has no matching Continue."));
+            FloorReplayMenu.Notice(title, Comparison("The current room has no matching Continue."));
             return;
         }
 
@@ -108,13 +105,13 @@ internal sealed partial class RunComparisonScreen
                     NModalContainer.Instance!.ClearIfOpen(panel);
                     if (!FloorReplay.CanLeave(run))
                     {
-                        ReplayNotice(title, Comparison("The current room has no matching Continue."));
+                        FloorReplayMenu.Notice(title, Comparison("The current room has no matching Continue."));
                         return;
                     }
                     var visit = new ReplayVisit(number, point, new(Comparison("Current"), run.AscensionLevel), Neutral,
                         entries.Contains(number), victories.Contains(number), null,
                         (choice, start) => HistoryReplay.StartFloor(run, number, choice, start));
-                    ChooseFloor(map, [visit], true, () => TaskHelper.RunSafely(ShowRooms(map, run)));
+                    FloorReplayMenu.Choose(map, [visit], live: true, cancel: () => TaskHelper.RunSafely(ShowRooms(map, run)));
                 };
             }
         }

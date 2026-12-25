@@ -4,6 +4,7 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
@@ -47,6 +48,9 @@ internal sealed partial class RunComparisonScreen
     private readonly List<ItemNode> items = [];
     private sealed record SelectedRoom(int Act, int Slot, int? FloorA, int? FloorB);
     private SelectedRoom? selectedRoom;
+    private readonly Godot.Timer roomClick = new() { Name = "RoomClick", OneShot = true, WaitTime = .32 };
+    private Control? pendingNode;
+    private Action? pendingEntry;
     private RewardFloorLinks? rewardFloors;
     private readonly RouteSelectionFrame selectionFrame = new() { Name = "RouteSelection", Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
     private VBoxContainer body = null!;
@@ -641,9 +645,9 @@ internal sealed partial class RunComparisonScreen
                     roomClick.Stop();
                     autoPair = false;
                     ClearRoomDetails();
-                    var labels = b != null ? ReplaySourceLabels(a, b) : null;
-                    ChooseFloor(hover, visits.Select(v => HistoryVisit(v.Run, Floor(v.Run, v.Point), labels?[v.Side],
-                        v.Side == 0 ? Gold : Blue)).ToArray());
+                    var labels = b != null ? ReplaySource.Labels(a, b) : null;
+                    FloorReplayMenu.Choose(hover, visits.Select(v => ReplayVisit.FromHistory(
+                        v.Run, Floor(v.Run, v.Point), labels?[v.Side], v.Side == 0 ? Gold : Blue)).ToArray());
                     return;
                 }
                 if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true })
@@ -1348,6 +1352,119 @@ internal sealed partial class RunComparisonScreen
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NRunHistory, Catalog> catalogs = new();
+
+    private sealed partial class ReplayProfileButton : NButton
+    {
+        private int displayed;
+        private TextureRect? badge;
+
+        public override void _Ready()
+        {
+            ConnectSignals();
+            Size = new(88, 68);
+            MouseFilter = MouseFilterEnum.Stop;
+            FocusMode = FocusModeEnum.All;
+            var arrow = Icon(Disclosure.Open, "");
+            arrow.Position = new(54, 20);
+            arrow.Modulate = new(1.7f, 1.6f, 1.4f);
+            arrow.MouseFilter = MouseFilterEnum.Ignore;
+            AddChild(arrow);
+        }
+
+        internal void SetProfile(int number)
+        {
+            if (displayed == number) return;
+            displayed = number;
+            if (badge != null)
+            {
+                RemoveChild(badge);
+                badge.QueueFree();
+            }
+            badge = ProfileBadge(number, 48);
+            badge.Position = new(8, 10);
+            AddChild(badge);
+            AccessibilityName = Comparison("Replay in {0}", ProfileName(number));
+        }
+
+        protected override void OnFocus()
+        {
+            base.OnFocus();
+            NHoverTipSet.CreateAndShow(this, new HoverTip(TipTitle([AccessibilityName]),
+                Comparison("Choose a different profile for future replays.")))?.SetAlignment(GetParent<Control>(), HoverTipAlignment.Left);
+        }
+
+        protected override void OnUnfocus() => NHoverTipSet.Remove(this);
+    }
+
+    private static void UpdateReplayProfile(NConfirmButton replay, ReplayProfiles? profiles)
+    {
+        var icon = replay.GetNode<ReplayProfileButton>("ReplayProfile");
+        icon.Visible = profiles?.Default != null;
+        replay.GetNode<TextureRect>("Image/RebootArt").Visible = !icon.Visible;
+        replay.FocusNeighborRight = icon.Visible ? icon.GetPath() : new NodePath();
+        if (profiles?.Default is { } destination) icon.SetProfile(destination.Number);
+    }
+
+    private static void RequestReplay(NRunHistory history, bool edit, ReplayProfiles.Choice? confirmed = null)
+    {
+        if (HistoryReplay.Launching || RunManager.Instance.IsInProgress || !GodotObject.IsInstanceValid(history) ||
+            NModalContainer.Instance?.OpenModal != null || history.HasNode("SeedlineComparison") ||
+            !catalogs.TryGetValue(history, out var catalog) || catalog.Selected is not { } source) return;
+        var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
+        if (!replay.IsVisibleInTree() || !replay.IsEnabled) return;
+
+        // Refresh at both entry and confirmation. Never launch a different profile than the one shown.
+        var shown = catalog.Profiles;
+        var profiles = catalog.Profiles = new ReplayProfiles();
+        UpdateReplayProfile(replay, profiles);
+        if (confirmed != null && confirmed.Matches(profiles))
+        {
+            TaskHelper.RunSafely(HistoryReplay.Start(source, confirmed));
+            return;
+        }
+        if (confirmed == null && !edit && profiles.Default is { CanStart: true } target &&
+            shown?.Default is { } previous && previous.SameProfile(target) && shown.Origin.SameProfile(profiles.Origin))
+        {
+            TaskHelper.RunSafely(HistoryReplay.Start(source, new(profiles.Origin, target)));
+            return;
+        }
+
+        NHoverTipSet.Remove(replay.GetNode<ReplayProfileButton>("ReplayProfile"));
+        ReplayProfilePicker.ChooseProfile(profiles, !edit && profiles.Default is { CanStart: false }, choice =>
+        {
+            if (catalog.Selected == source) RequestReplay(history, edit, choice);
+        });
+    }
+
+    private static bool ReplayInput(InputEvent input) =>
+        input is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } or
+            InputEventKey { Keycode: Key.R, Pressed: true, Echo: false } || input.IsActionPressed(MegaInput.confirm);
+
+    // Only the native route uses act entries. Comparison has separate hit areas for shared visits.
+    [OptionalPatch("RunHistoryComparison")]
+    [HarmonyPatch(typeof(NActHistoryEntry), nameof(NActHistoryEntry._Ready))]
+    private static class HistoryRooms
+    {
+        private static void Postfix(NActHistoryEntry __instance, RunHistory ____runHistory)
+        {
+            if (RunManager.Instance.IsInProgress || !SavedRun.CanInspect(____runHistory)) return;
+            Node? owner = __instance;
+            while (owner != null && owner is not NRunHistory) owner = owner.GetParent();
+            if (owner is not NRunHistory history) return;
+            foreach (var room in __instance.Entries)
+            {
+                room.GuiInput += input =>
+                {
+                    if (!ReplayInput(input) && !input.IsActionPressed(MegaInput.select) &&
+                        input is not InputEventKey { Keycode: Key.Enter, Pressed: true }) return;
+                    if (!catalogs.TryGetValue(history, out var catalog) || catalog.Selected is not { } run ||
+                        run.History != ____runHistory || history.HasNode("SeedlineComparison")) return;
+                    room.AcceptEvent();
+                    FloorReplayMenu.Choose(room, [ReplayVisit.FromHistory(run, room.FloorNum)]);
+                };
+            }
+        }
+    }
 
     private sealed partial class LockedReplayHint : NClickableControl
     {
