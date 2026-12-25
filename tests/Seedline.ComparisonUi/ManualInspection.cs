@@ -1,18 +1,21 @@
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.DevConsole.ConsoleCommands;
+using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Ftue;
 using MegaCrit.Sts2.Core.Nodes.Screens.RunHistoryScreen;
+using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Settings;
 using MegaCrit.Sts2.Core.Timeline;
 using Seedline;
+using SavedRun = Seedline.RunComparisonScreen.SavedRun;
 
 public static partial class Probe
 {
-    private static async Task OpenManualInspection(string? scenario)
+    private static async Task OpenInspection(string? scenario)
     {
         if (scenario is "content-notice" or "vanilla-seed" or "reset-prompts")
         {
@@ -73,6 +76,38 @@ public static partial class Probe
         if (scenario == "live-route-colors") { await CheckRouteColors(true); return; }
         if (scenario == "live-partner-modes") { await CheckPartnerModes(true); return; }
 
+        if (scenario == "inspection") InstallInspectionArchives(runs);
+        await OpenInspectionView(scenario, runs, 0);
+        if (!ManualInspection)
+        {
+            await NGame.Instance!.ReturnToMainMenu();
+            await OpenInspectionView(scenario, runs, 1);
+        }
+    }
+
+    private static void InstallInspectionArchives(SavedRun[] runs)
+    {
+        var packs = Directory.GetFiles(root, "*.run.pack", SearchOption.AllDirectories);
+        if (packs.Length == 0 && ManualInspection) return;
+        Check(packs.Length == runs.Length, "one room archive per inspection history");
+        var storage = ModStorage.For(ModEntry.Id);
+        foreach (var run in runs)
+        {
+            var name = run.HistoryId.File.Name;
+            var pack = packs.Single(path => Path.GetFileName(path) == name + ".pack");
+            var reference = FloorReference.Find(run.Records, 1) ?? throw new InvalidDataException($"Missing first room in {name}");
+            Check(storage.WriteBytes($"floor/{reference.Run:N}/pack", File.ReadAllBytes(pack)), $"installed archive for {name}");
+        }
+        foreach (var run in runs)
+        {
+            var floors = run.History.MapPointHistory.Sum(act => act.Count);
+            for (int floor = 1; floor <= floors; floor++) FloorReplay.Resolve(run, floor);
+            Check(floors > 0, $"resolved all {floors} rooms of {run.HistoryId.File.Name}");
+        }
+    }
+
+    private static async Task OpenInspectionView(string? scenario, SavedRun[] runs, int side)
+    {
         var history = NGame.Instance!.MainMenu!.SubmenuStack.PushSubmenuType<NRunHistory>();
         await Delay(2);
         if (scenario == "inspection")
@@ -88,7 +123,7 @@ public static partial class Probe
         string ready;
         if (scenario == "discovery-sparse")
         {
-            Check(saves.GetAllRunHistoryNames().Count == 1000 && picks.Single(p => p.Name == "RightRun").Selected >= 0,
+            Check(SaveManager.Instance.GetAllRunHistoryNames().Count == 1000 && picks.Single(p => p.Name == "RightRun").Selected >= 0,
                 "sparse inspection opened the discovered pair in the full 1,000-history library");
             ready = "Opened the sparse discovery library.";
         }
@@ -134,6 +169,11 @@ public static partial class Probe
             Check(options[selector.Selected].Row.GetIndex() == left &&
                 (right < 0 ? partner.Selected == -1 : options[partner.Selected].Row.GetIndex() == right),
                 "both selectors show the requested inspection histories");
+            if (!ManualInspection)
+            {
+                await CheckInspectionReplay(screen, side, runs[side == 0 ? left : right]);
+                return;
+            }
             ready = right < 0 ? $"Opened {runs[left].History.Seed} at floor {Floors(left)}."
                 : $"Opened {runs[left].History.Seed} at floors {Floors(left)} and {Floors(right)}.";
         }
@@ -150,6 +190,27 @@ public static partial class Probe
             Move(Descendants(screen).OfType<Control>().Single(c => c.Name == "MapHover1_1_7").GetGlobalRect().GetCenter());
         Check(screen.IsVisibleInTree() && picks.All(p => !p.Menu.Visible), "manual inspection visible with both selectors closed");
         File.WriteAllText(Path.Combine(root, "inspection.ready"), ready);
+    }
+
+    private static async Task CheckInspectionReplay(Control screen, int side, SavedRun source)
+    {
+        Move(new(20, 20));
+        if (side == 0) await Screenshot("inspection-pair");
+        var room = (Control)screen.FindChild("SharedMap_0_7", true, false)
+            ?? throw new InvalidDataException("The longest inspection pair must share floor 8.");
+        Click(room.GetGlobalRect().GetCenter(), MouseButton.Right);
+        await Delay(.55);
+        var chooser = ReplayChooser();
+        Click(chooser.GetNode<Button>($"ReplaySource{side}").GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Screenshot($"inspection-source-{side}");
+        Check(chooser.YesButton.IsEnabled, $"source {side} enables replay");
+        chooser.YesButton.ForceClick();
+        for (int i = 0; i < 150 && (!DisposableReplay.Active || HistoryReplay.Launching); i++) await Delay(.1);
+        Check(DisposableReplay.Active && RunManager.Instance.DebugOnlyGetState() is { TotalFloor: 8 } run &&
+            RunCheckpoints.Require(run).Comparison.Records["replay_source"] is { } link && FloorReplay.MatchesParent(source, link) &&
+            LiveMapComparison.ActivePartner?.HistoryId == source.HistoryId, $"restored floor 8 from source {side} with its comparison partner");
+        await Screenshot($"inspection-play-{side}", 2);
     }
 
     private static Control WideHpRoom(Control screen) => (Control)screen.FindChild("MapHover0_1_13", true, false);

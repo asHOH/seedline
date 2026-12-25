@@ -18,7 +18,7 @@ function Get-ComparisonCases([string[]]$Scenario, [string[]]$Language, [string]$
         }
         $locales = $override ?? $Language
         if (!$InspectionOnly) {
-            if ($name -eq 'inspection') { throw 'Use -InspectionOnly for the inspection library.' }
+            if ($name -eq 'inspection' -and !$FixtureDir) { throw 'Use -InspectionOnly for the inspection library or supply -FixtureDir with room archives.' }
             if ($name -in $english -and ($locales -ne 'eng')) { throw "The $name rendered checks expect English." }
             if ($name -eq 'localized' -and 'eng' -in $locales) { throw 'The localized checks expect Chinese.' }
         }
@@ -238,7 +238,7 @@ function Assert-ComparisonFixtureBuild($Fixture, [IO.FileInfo[]]$Files = $Fixtur
     $scenario = $Fixture.Scenario
     if (!$Files) { throw "No histories for $scenario. Check -FixtureDir." }
     if ($Fixture.Policy -eq 'Mixed') { return }
-    if ($Automated -and $Fixture.Policy -eq 'Host' -and $Files.Count -ne 2) {
+    if ($Automated -and $Fixture.Policy -eq 'Host' -and $scenario -ne 'inspection' -and $Files.Count -ne 2) {
         throw "$scenario requires exactly two input histories. Found $($Files.Count). Check -FixtureDir."
     }
     $build = $Fixture.Build

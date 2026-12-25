@@ -47,6 +47,14 @@ $game = '<game directory>'
 
 Keep `-Scenario inspection` with a custom `-FixtureDir` to check builds, replayability and the three-seed minimum. Select runs on the left and read the seed above the route.
 
+**Room replay** needs the local archives as well as the histories. The default library supports Play again only. For each [fresh recording](generation.md), copy its `.run` and the matching `mod_data/seedline-*/data/floor/<run ID without dashes>/pack` into the same local directory. Name the pack after the history, for example `1798182358.run.pack`. Keep both files out of Git.
+
+Use three pairs on distinct seeds. The check resolves every room, then starts a disposable replay from each side of the longest pair’s shared floor 8. It leaves a clean comparison window for review. Use `-InspectionOnly` instead of `-KeepOpen` to reopen it without the two test launches.
+
+```powershell
+./scripts/check-comparison-ui.ps1 -GameDir $game -Scenario inspection -FixtureDir .cache/floor-review -Language zhs -KeepOpen
+```
+
 ### Inspection coverage
 
 Find each pair by seed. Comparisons list the earlier recording first. Floors count from the start of the run.

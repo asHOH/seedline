@@ -148,6 +148,12 @@ Assert-FixtureRejected (Get-ComparisonFixture fight-ordinals $legacyDir) '*fight
 
 # Stage the actual multi-profile library without building or starting the game.
 $version, $commit = $gameBuild.Split('/')
+$inspection = Get-ComparisonCases inspection zhs 'tests/inspection-histories/routes'
+try {
+    $stage = & "$PSScriptRoot/new-comparison-run.ps1" -Release @{ version = $version; commit = $commit } @inspection
+    Remove-ComparisonProfileStage $stage.Directory
+    throw 'Room replay inspection accepted histories without packs.'
+} catch { if ($_.Exception.Message -notlike '*matching .run.pack*') { throw } }
 $options = @{ Release = @{ version = $version; commit = $commit }; Scenario = 'cross-profile'; Language = 'eng' }
 function Test-ProfileOverride([string]$Directory, [string]$Expected, [switch]$InspectionOnly) {
     try { $stage = & "$PSScriptRoot/new-comparison-run.ps1" @options -FixtureDir $Directory -InspectionOnly:$InspectionOnly }

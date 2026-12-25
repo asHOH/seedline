@@ -319,13 +319,14 @@ public static partial class Probe
             if (manual)
             {
                 PlaceInspectionWindow(Tree.Root);
-                await OpenManualInspection(scenario);
+                await OpenInspection(scenario);
                 return;
             }
             actualLanguage = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language;
             // The main menu fades in over two seconds of game time, not wall time.
             await Tree.ToSignal(Tree.CreateTimer(2.1), SceneTreeTimer.SignalName.Timeout);
             Check(DisplayServer.GetName() != "headless", "rendered game");
+            if (scenario == "inspection") { await OpenInspection(scenario); Complete(scenario); return; }
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
             if (scenario == "cross-profile") { await CheckCrossProfile(false); Complete("cross-profile"); return; }
             if (scenario is "timing-standard" or "timing-entry")
