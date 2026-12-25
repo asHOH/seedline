@@ -101,8 +101,7 @@ internal sealed partial class RunComparisonScreen
 
     private static class Radio
     {
-        internal static readonly Texture2D NoSave = SvgIcon(
-            "<path d='M10 4H22L28 10V22M22 28H6Q4 28 4 26V10M11 4V11H21V4M10 28V18H13M3 3L29 29'/>", Neutral, 44);
+        internal static readonly Texture2D NoSave = SvgIcon("<path d='M6 6L26 26M26 6L6 26'/>", Neutral, 44);
         internal static readonly Texture2D Selected = SvgIcon("<circle cx='16' cy='16' r='11'/><circle cx='16' cy='16' r='5' fill='white'/>", Colors.White);
         internal static readonly Texture2D Unselected = SvgIcon("<circle cx='16' cy='16' r='11'/>", Muted);
 
