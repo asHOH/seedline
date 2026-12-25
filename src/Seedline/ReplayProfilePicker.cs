@@ -101,6 +101,8 @@ internal sealed partial class RunComparisonScreen
 
     private static class Radio
     {
+        internal static readonly Texture2D NoSave = SvgIcon(
+            "<path d='M10 4H22L28 10V22M22 28H6Q4 28 4 26V10M11 4V11H21V4M10 28V18H13M3 3L29 29'/>", Neutral, 44);
         internal static readonly Texture2D Selected = SvgIcon("<circle cx='16' cy='16' r='11'/><circle cx='16' cy='16' r='5' fill='white'/>", Colors.White);
         internal static readonly Texture2D Unselected = SvgIcon("<circle cx='16' cy='16' r='11'/>", Muted);
 
@@ -292,17 +294,17 @@ internal sealed partial class RunComparisonScreen
             rows.Add((slot, row));
             if (!row.Disabled) navigation.Add(row);
             Radio.Add(row);
+            var icon = slot == null ? Icon(Radio.NoSave, "", 44) : ProfileBadge(slot.Number, 44);
+            icon.Position = new(56, 8);
+            row.AddChild(icon);
             var title = Text(name, 23, row.Disabled ? Muted : Colors.White);
-            title.Position = new(slot == null ? 56 : 112, 0);
+            title.Position = new(112, 0);
             title.Size = new(225, 60);
             title.VerticalAlignment = VerticalAlignment.Center;
             row.AddChild(title);
             row.Pressed += () => { selected = slot; Refresh(); };
             if (slot == null) return;
 
-            var icon = ProfileBadge(slot.Number, 44);
-            icon.Position = new(56, 8);
-            row.AddChild(icon);
             var status = slot.Unavailable ? Comparison("Unavailable") : slot.Busy ? Comparison("Unfinished run") :
                 slot.Id == null ? Comparison("Empty slot") : TimeFormatting.Format(slot.Playtime);
             row.AccessibilityName = $"{name} · {status}";
