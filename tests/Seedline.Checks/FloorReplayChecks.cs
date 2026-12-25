@@ -6,10 +6,12 @@ using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
+using MegaCrit.Sts2.Core.Platform;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Migrations;
 using MegaCrit.Sts2.Core.Saves.Test;
 
 namespace Seedline.Checks;
@@ -56,6 +58,56 @@ public static partial class Checks
         });
     }
 
+    private static void CheckFloorCredit(RunComparisonScreen.SavedRun source)
+    {
+        var (entry, revision) = FloorReplay.Resolve(source, 2);
+        entry.RunTime = 90;
+        entry.Players[0].ExtraFields.WongoPoints = 32;
+        entry.ExtraFields.TestSubjectKills = 3;
+        entry.MapPointHistory[0][0].PlayerStats[0].GoldGained = 99;
+        var previous = entry.Acts[0].SerializableRooms.NormalEncounterIds[0];
+        entry.MapPointHistory[0][0].Rooms = [new() { RoomType = RoomType.Monster, ModelId = previous }];
+        RunCheckpoints.Fork(entry, source.HistoryId, revision, 2, entry.StartTime + 1);
+        var save = RunCheckpoints.Decode(System.Text.Encoding.UTF8.GetString(RunCheckpoints.Encode(entry)), entry.SchemaVersion);
+        var store = new MockGodotFileIo("replay-credit");
+        var profile = new ProgressSaveManager(1, store, new MigrationManager(store));
+        var progress = profile.Progress;
+        var before = progress.FloorsClimbed;
+        profile.UpdateWithRunData(save, false);
+        Assert(progress.FloorsClimbed == before && progress.TotalPlaytime == 0 && progress.WongoPoints == 0 &&
+            progress.TestSubjectKills == 0 && !progress.DiscoveredActs.Contains(save.Acts[0].Id!) &&
+            !progress.EncounterStats.ContainsKey(previous) && ScoreUtility.CalculateScore(save, false) == 0,
+            "an unplayed fork contributes no inherited progress or combat loss");
+
+        save.MapPointHistory.Add([new() { Rooms = [new() { RoomType = RoomType.RestSite }], PlayerStats = [new() { GoldGained = 1 }] }]);
+        save.Ascension = 0;
+        save.WinTime = 105;
+        save.RunTime = 108;
+        save.ExtraFields.TestSubjectKills++;
+        var result = profile.UpdateWithRunData(save, true);
+        Assert(progress.FloorsClimbed == before + 1 && progress.TotalPlaytime == 15 && progress.WongoPoints == 0 &&
+            progress.TestSubjectKills == 1 && progress.ArchitectDamage == 20 && ScoreUtility.CalculateScore(save, true) == 20 &&
+            ScoreUtility.CalculateScore(save, false) == 20 && !progress.DiscoveredActs.Contains(save.Acts[0].Id!) &&
+            progress.DiscoveredActs.Contains(save.Acts[1].Id!) && ReferenceEquals(result.run, save) && save.FloorReached == 2,
+            "only new visits score at their original act weight without losing the inherited route");
+
+        var next = FloorReplay.Resolve(source, 2).Save;
+        RunCheckpoints.Fork(next, source.HistoryId, revision, 2, entry.StartTime + 2);
+        next.Players[0].ExtraFields.WongoPoints = 8;
+        profile.UpdateWithRunData(next, false);
+        Assert(progress.WongoPoints == 8, "the first fork earns new purchase points");
+        RunCheckpoints.Fork(next, source.HistoryId, revision, 2, entry.StartTime + 3);
+        profile.UpdateWithRunData(next, false);
+        Assert(progress.WongoPoints == 8, "a second fork does not credit the first fork's new purchase twice");
+    }
+
+    private static int? submittedDamage;
+    private static bool CaptureDamage(int score)
+    {
+        submittedDamage = score;
+        return false;
+    }
+
     private static async Task CheckFloorReplay(string root)
     {
         var manager = RunManager.Instance;
@@ -70,6 +122,7 @@ public static partial class Checks
         var storage = ModStorage.For(ModEntry.Id);
         var pack = $"floor/{reference.Run:N}/pack";
         var originalPack = storage.ReadBytes(pack)!;
+        CheckFloorCredit(source);
         Task<RunState> Launch() => HistoryReplay.StartFloor(source, 2, origin);
         SerializableRun? Cached() => (AccessTools.Field(typeof(NMainMenu), "_readRunSaveResult")
             .GetValue(game.MainMenu!) as ReadSaveResult<SerializableRun>)?.SaveData;
@@ -98,6 +151,10 @@ public static partial class Checks
         catch (InvalidOperationException ex) when (ex.Message == "callback failure") { }
         finally { disk.Saved -= FailSavedCallback; }
         await CheckRecovery("Saved callback");
+        await game.ReturnToMainMenu();
+        var before = saves.Progress.FloorsClimbed;
+        game.MainMenu!.AbandonRun();
+        Assert(saves.Progress.FloorsClimbed == before, "menu abandonment credits no inherited floors");
 
         static void FailRoom() => throw new InvalidOperationException("room failure");
         manager.RoomEntered += FailRoom;
@@ -105,6 +162,16 @@ public static partial class Checks
         catch (InvalidOperationException ex) when (ex.Message == "room failure") { }
         finally { manager.RoomEntered -= FailRoom; }
         await CheckRecovery("room load");
+        var damage = saves.Progress.ArchitectDamage;
+        var patch = new Harmony("seedline.checks.replay");
+        var submit = AccessTools.Method(typeof(StatsManager), nameof(StatsManager.IncrementArchitectDamage));
+        var intercept = AccessTools.Method(typeof(Checks), nameof(CaptureDamage));
+        patch.Patch(submit, prefix: new HarmonyMethod(intercept));
+        try { manager.OnEnded(isVictory: true); }
+        finally { patch.Unpatch(submit, intercept); }
+        Assert(submittedDamage == 17 && saves.Progress.ArchitectDamage == damage + 17,
+            "victory credits and submits only the new A7 floor");
+        await game.ReturnToMainMenu();
 
         async Task CheckRecovery(string step)
         {
@@ -115,8 +182,6 @@ public static partial class Checks
             await Continue();
             Assert(RunCheckpoints.Require(manager.DebugOnlyGetState()!).RunId == recoveredId,
                 $"the menu can resume the fork after the failed {step}");
-            await game.ReturnToMainMenu();
-            game.MainMenu!.AbandonRun();
         }
 
         var run = await Launch();
@@ -160,12 +225,13 @@ public static partial class Checks
         var resumed = manager.DebugOnlyGetState()!;
         Assert(RunCheckpoints.Require(resumed).RunId == state.RunId && resumed.TotalFloor == 2 &&
             saves.LoadRunSave().SaveData!.NumReloads == save.NumReloads + 1, "the diverged fork resumes independently");
+        var climbed = saves.Progress.FloorsClimbed;
         manager.Abandon();
         await WaitForFloor(() => manager.HasRunEnded && !saves.HasRunSave, "finish floor replay");
         await FloorArchive.Pending;
         var result = saves.LoadRunHistory($"{save.StartTime}.run").SaveData!;
         var ended = RunHistoryLabels.ComparisonRecords(result)!;
-        Assert(result.IsCustomGame && result.WasAbandoned && result.MapPointHistory.Sum(a => a.Count) == 2 &&
+        Assert(saves.Progress.FloorsClimbed == climbed + 1 && result.IsCustomGame && result.WasAbandoned && result.MapPointHistory.Sum(a => a.Count) == 2 &&
             (string?)ended["run_id"] == state.RunId.ToString() && JsonNode.DeepEquals(ended["replay_source"], parent) &&
             ComparisonState.FloorEntries(ended).Single() == entry && startingBytes.SequenceEqual(archive.Read(entry.Id)!) &&
             originalHistory.SequenceEqual(File.ReadAllBytes(historyPath)) && originalPack.SequenceEqual(storage.ReadBytes(pack)!),

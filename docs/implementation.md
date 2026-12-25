@@ -31,7 +31,9 @@ One background writer stores compressed entries in account-local `ModStorage`, o
 
 ### Floor replay prototype
 
-The [internal launcher](../src/Seedline/HistoryReplay.cs) starts a separate seeded Custom Run in the same profile. Use only [isolated checks](development.md#build-validate-and-deploy). There is no player action yet and vanilla can credit inherited progress again.
+The [internal launcher](../src/Seedline/HistoryReplay.cs) starts a separate seeded Custom Run in the same profile. Use only [isolated checks](development.md#build-validate-and-deploy). There is no player action yet.
+
+[Progress credit](../src/Seedline/FloorReplayCredit.cs) uses only new visits and increases in time, Wongo points and Test Subject kills. Keep the original act positions for score but omit unplayed acts from discovery. The saved route and gameplay remain intact. The vanilla summary can still describe the whole route while the credited score covers only the replay.
 
 [Resolve](../src/Seedline/FloorReplay.cs) the exact personal history revision and entry before setup. Require matching settings, destination, game build, compatible Seedline version, available models and complete random streams. These stricter checks apply only to replay. Never replace an occupied Continue or recover a missing entry from a different visit.
 

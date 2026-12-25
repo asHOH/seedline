@@ -79,7 +79,10 @@ internal static class RunCheckpoints
             ["run_id"] = parent.RunId.ToString(),
             ["history_revision"] = revision.ToString(),
             ["floor"] = floor,
-            ["reloads"] = save.NumReloads
+            ["reloads"] = save.NumReloads,
+            ["seconds"] = save.RunTime,
+            ["wongo"] = save.Players[0].ExtraFields.WongoPoints,
+            ["kills"] = save.ExtraFields.TestSubjectKills
         };
         records.Remove("trace_path");
         records.Remove("floor_entries");
