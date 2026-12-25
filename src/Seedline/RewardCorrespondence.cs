@@ -20,7 +20,7 @@ internal sealed class RewardCorrespondence
     internal Match<Offer>? CardOffer(JsonObject offer) => offers.GetValueOrDefault(offer);
     internal bool UniqueCardOffer(JsonObject offer) => a.Unique(offer) != null || b.Unique(offer) != null;
     internal Match<Draw>? Item(JsonObject item) => draws.GetValueOrDefault(item);
-    internal bool UniqueDraw(JsonObject item) => a.UniqueDraw(item) || b.UniqueDraw(item);
+    internal bool UniqueDraw(JsonObject item) => a.UniqueDraw(item, b) || b.UniqueDraw(item, a);
 
     internal RewardCorrespondence(JsonObject? left, JsonObject? right)
     {
@@ -172,8 +172,14 @@ internal sealed class RewardCorrespondence
 
         internal readonly Dictionary<string, Offer?> Offers = [];
         internal readonly Dictionary<(string Type, string Entry), Draw?> Draws = [];
-        internal bool UniqueDraw(JsonObject item) =>
-            ReferenceEquals(Draws.GetValueOrDefault(((string)item["type"]!, (string)item["entry"]!))?.Item, item);
+        internal readonly HashSet<string> MissingEntries = [];
+        internal bool UniqueDraw(JsonObject item, Recorded other)
+        {
+            var type = (string)item["type"]!;
+            var key = (type, (string)item["entry"]!);
+            return ReferenceEquals(Draws.GetValueOrDefault(key)?.Item, item) &&
+                (!other.MissingEntries.Contains(type) || other.Draws.ContainsKey(key));
+        }
     }
 
     private static Recorded Index(JsonObject? records)
@@ -182,26 +188,29 @@ internal sealed class RewardCorrespondence
         if (!RunComparisonData.KnownSchema(records) || records?["offers"] is not JsonArray list) return index;
         for (int i = 0; i < list.Count; i++)
         {
-            if (list[i] is not JsonObject row || RunComparisonOffer.IsReturnedCard(row) || row["items"] is not JsonArray { Count: > 0 } items ||
+            if (list[i] is not JsonObject row || RunComparisonOffer.IsReturnedCard(row) || row["items"] is not JsonArray items ||
                 row["at"] is not JsonArray { Count: 3 } at) continue;
+            if (items.Count == 0 && !ComparisonEvidence.EmptyPicker(row)) continue;
             var offer = new Offer(row, (int)at[0]!, (int)at[1]!, i);
+            // A damaged duplicate still rules out a unique position in this run.
+            var readable = ComparisonEvidence.ReadableOffer(row);
             if ((string?)row["kind"] is "reward" or "grant" && items.All(item => (string?)item?["type"] == "card" && item["value"]?["id"] != null) &&
                 (string?)row["address"] is { } key && IsCardOffer(key, row, items))
             {
                 // A second occurrence makes the whole key ambiguous in both directions.
-                if (!index.Offers.TryAdd(key, offer)) index.Offers[key] = null;
+                if (!index.Offers.TryAdd(key, readable ? offer : null)) index.Offers[key] = null;
             }
-            // A failed direct potion grant only previewed the next draw. That position is
-            // still available to a subsequent reward, unlike an unclaimed offer.
-            if ((string?)row["kind"] == "grant" && (string?)items[0]?["type"] == "potion" &&
-                !RunComparisonOffer.ForItem(row, 0).Taken) continue;
+            if (RunComparisonOffer.PotionPreview(row)) continue;
             foreach (var item in items.OfType<JsonObject>())
             {
+                // An unreadable address can explain an otherwise unmatched draw of this type.
+                if (!readable && (string?)row["kind"] is "reward" or "grant" or "transform" &&
+                    !RewardAddress.TryReadDraw(item, out _)) index.MissingEntries.Add((string)item["type"]!);
                 if ((string?)item["type"] is not ("card" or "relic" or "potion") ||
                     item["entry"] is not JsonValue entry || !entry.TryGetValue<string>(out var address) ||
                     RewardAddress.ReadPurpose(address, draw: true) == null) continue;
                 var draw = ((string)item["type"]!, address);
-                if (!index.Draws.TryAdd(draw, new(offer, item))) index.Draws[draw] = null;
+                if (!index.Draws.TryAdd(draw, readable ? new(offer, item) : null)) index.Draws[draw] = null;
             }
         }
         return index;

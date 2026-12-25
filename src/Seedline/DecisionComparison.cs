@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Seedline;
@@ -131,8 +130,13 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     }
 
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
-        JsonObject[] Offers, JsonObject[] Menus, bool Ancient, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
+        JsonObject[] Recorded, JsonObject[] Menus, bool Ancient, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
     {
+        // Keep the original positions for pairing and for inferences that depend on absence.
+        internal JsonObject[] Offers { get; } = Recorded.Where(ComparisonEvidence.ReadableContents).ToArray();
+        internal bool Readable(JsonObject offer) => Recorded.Length == Offers.Length || Offers.Contains(offer);
+        internal IEnumerable<JsonObject> Unreadable => Recorded.Length == Offers.Length ? [] : Recorded.Except(Offers);
+        internal bool DamagedStock => Unreadable.Any(o => RunComparisonOffer.IsStock(o) || (string?)o["kind"] == "shop");
         internal int HopperRoom { get; } = Rooms.ToList().FindIndex(r => (r?["monster_ids"] as JsonArray)?
             .Any(id => (string?)id == "MONSTER.THIEVING_HOPPER") == true);
     }
@@ -189,58 +193,50 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     internal Line[] Compare(JsonObject left, JsonObject right, RunComparisonPair pair,
         RunComparisonData.RouteColumn[][] columns)
     {
-        try
+        var a = History.Read(left, pair.LeftRecords);
+        var b = History.Read(right, pair.RightRecords);
+        var rows = new List<Line>();
+        if (!a.Complete || !b.Complete)
+            rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
+                null, b.Complete ? "" : name("Incomplete history")));
+        var fires = Campfires(a, b, columns);
+        var potions = new PotionRows(this, pair.Rewards, rows);
+        var totalsOnly = a.Visits.Concat(b.Visits).Where(v => v.Rooms.Count(room =>
+            (string?)room!["room_type"] is "monster" or "elite" or "boss") != v.Fights.Count(f => f["potion_uses"] != null))
+            .Select(v => v.Source).ToHashSet();
+        var x = Observations(a, pair.Rewards, fires, totalsOnly).ToLookup(o => (o.Section, o.Address));
+        var y = Observations(b, pair.Rewards, fires, totalsOnly).ToLookup(o => (o.Section, o.Address));
+        var endA = a.Visits.LastOrDefault()?.Floor;
+        var endB = b.Visits.LastOrDefault()?.Floor;
+        foreach (var key in x.Select(g => g.Key).Union(y.Select(g => g.Key)))
         {
-            var a = History.Read(left, pair.LeftRecords);
-            var b = History.Read(right, pair.RightRecords);
-            var rows = new List<Line>();
-            if (!a.Complete || !b.Complete)
-                rows.Add(new(Section.Coverage, Difference.Unknown, null, a.Complete ? "" : name("Incomplete history"),
-                    null, b.Complete ? "" : name("Incomplete history")));
-            var fires = Campfires(a, b, columns);
-            var potions = new PotionRows(this, pair.Rewards, rows);
-            var totalsOnly = a.Visits.Concat(b.Visits).Where(v => v.Rooms.Count(room =>
-                (string?)room!["room_type"] is "monster" or "elite" or "boss") != v.Fights.Count(f => f["potion_uses"] != null))
-                .Select(v => v.Source).ToHashSet();
-            var x = Observations(a, pair.Rewards, fires, totalsOnly).ToLookup(o => (o.Section, o.Address));
-            var y = Observations(b, pair.Rewards, fires, totalsOnly).ToLookup(o => (o.Section, o.Address));
-            var endA = a.Visits.LastOrDefault()?.Floor;
-            var endB = b.Visits.LastOrDefault()?.Floor;
-            foreach (var key in x.Select(g => g.Key).Union(y.Select(g => g.Key)))
+            var first = x[key].ToArray();
+            var second = y[key].ToArray();
+            if (first is [var l] && second is [var r])
             {
-                var first = x[key].ToArray();
-                var second = y[key].ToArray();
-                if (first is [var l] && second is [var r])
-                {
-                    if (key.Section == Section.PotionRewards) potions.Compare(l, r);
-                    else ComparePair(rows.Add, l, r);
-                    continue;
-                }
-                // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
-                var unknown = first.Length > 1 || second.Length > 1 || !a.Complete || !b.Complete;
-                foreach (var (observation, onLeft) in first.Select(o => (o, true)).Concat(second.Select(o => (o, false))))
-                    foreach (var side in observation.Standalone ?? [observation])
-                    {
-                        if (!side.ShowUnpaired || side.Floor > (onLeft ? endB : endA)) continue;
-                        var text = Describe(side);
-                        var row = new Line(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
-                            onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
-                            onLeft ? Details(side, text) : default, onLeft ? default : Details(side, text));
-                        if (side.Section == Section.PotionRewards) potions.AddUnpaired(side, row);
-                        else rows.Add(row);
-                    }
+                if (key.Section == Section.PotionRewards) potions.Compare(l, r);
+                else ComparePair(rows.Add, l, r);
+                continue;
             }
-            potions.Resolve(a, b, name);
-            a.Potions.Link(rows, left: true);
-            b.Potions.Link(rows, left: false);
-            var ordered = rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
-            return KeepRerollsTogether(ordered);
+            // An ambiguous match, absent coverage or interrupted choice cannot prove an extra opportunity.
+            var unknown = first.Length > 1 || second.Length > 1 || !a.Complete || !b.Complete;
+            foreach (var (observation, onLeft) in first.Select(o => (o, true)).Concat(second.Select(o => (o, false))))
+                foreach (var side in observation.Standalone ?? [observation])
+                {
+                    if (!side.ShowUnpaired || side.Floor > (onLeft ? endB : endA)) continue;
+                    var text = Describe(side);
+                    var row = new Line(side.Section, unknown || side.Unknown ? Difference.Unknown : Difference.Extra,
+                        onLeft ? side.Floor : null, onLeft ? text : "", onLeft ? null : side.Floor, onLeft ? "" : text,
+                        onLeft ? Details(side, text) : default, onLeft ? default : Details(side, text));
+                    if (side.Section == Section.PotionRewards) potions.AddUnpaired(side, row);
+                    else rows.Add(row);
+                }
         }
-        catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException or
-            ArgumentException or IndexOutOfRangeException or NullReferenceException or FormatException or OverflowException)
-        {
-            return [new(Section.Coverage, Difference.Unknown, null, name("Incomplete history"), null, name("Incomplete history"))];
-        }
+        potions.Resolve(a, b, name);
+        a.Potions.Link(rows, left: true);
+        b.Potions.Link(rows, left: false);
+        var ordered = rows.OrderBy(r => r.Section).ThenBy(r => Math.Min(r.LeftFloor ?? int.MaxValue, r.RightFloor ?? int.MaxValue)).ToArray();
+        return KeepRerollsTogether(ordered);
     }
 
     internal readonly record struct RerollLink(int From, int To, bool Left, bool Right, bool Separate);
@@ -726,13 +722,14 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
                 (string?)r["choice"] is "RELIC.DRIFTWOOD" or "RELIC.PAELS_WING")) hasCardRelic = true;
             if (visit.Type == "rest_site")
                 foreach (var row in RestActions(run, visit, campfires[visit])) yield return row;
-            if (visit.Type == "shop" || visit.Offers.Any(o => (string?)o["kind"] == "fake_merchant"))
+            if (visit.Type == "shop" || visit.Recorded.Any(o => (string?)o["kind"] == "fake_merchant"))
                 yield return Shop(visit, run.Entries.GetValueOrDefault(visit.Floor));
-            foreach (var offer in visit.Offers)
+            foreach (var offer in visit.Recorded)
             {
-                if ((string?)offer["kind"] != "reward" || offer["items"] is not JsonArray { Count: > 0 } items ||
-                    (string?)items[0]!["type"] != "card" || RunComparisonOffer.IsReturnedCard(offer)) continue;
-                yield return Cards(offer, visit, links, hasCardRelic);
+                if ((string?)offer["kind"] != "reward" || RunComparisonOffer.IsReturnedCard(offer) ||
+                    ComparisonEvidence.FirstType(offer) != "card" && !ComparisonEvidence.EmptyPicker(offer)) continue;
+                yield return visit.Readable(offer) ? Cards(offer, visit, links, hasCardRelic) :
+                    new(Section.Cards, (string)offer["address"]!, visit.Floor, [], [Label("Unknown")], Unknown: true);
             }
         }
         foreach (var row in Rewards(run, links, campfires, totalsOnly)) yield return row;
@@ -934,7 +931,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             "SACRIFICE" => "Sacrificed",
             _ => "alternative/" + id
         }));
-        foreach (var alt in offer["alternatives"] as JsonArray ?? []) menu.Add(Alternative((string)alt!));
+        var readable = ComparisonEvidence.ReadableAlternatives(offer);
+        if (readable && offer["alternatives"] is JsonArray alternatives)
+            foreach (var alt in alternatives) menu.Add(Alternative((string)alt!));
         var state = (string?)offer["state"];
         if (state == "rerolled") picked = [Alternative("REROLL")];
         else if (state == "unresolved") picked.Clear();
@@ -950,7 +949,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         Value[]? status = picked.Count == 0 ? [Label(state == "unresolved" ? "Unresolved" : "Unclaimed")] : null;
         var linked = links.CardOffer(offer);
         // Older relic pickers can be recorded as a lone grant. It cannot establish a choice.
-        var unknown = state == "unresolved" || (linked == null
+        var unknown = !readable || state == "unresolved" || (linked == null
             ? (status != null && unopenedSkip == null) || !links.UniqueCardOffer(offer)
             : (string?)linked.Other.Record["kind"] != "reward");
         return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
@@ -992,15 +991,20 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     {
         var section = visit.Ancient ? Section.Ancients : Section.Events;
         var subject = visit.Ancient ? null : name(visit.Source);
-        foreach (var offer in visit.Offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
+        foreach (var offer in visit.Recorded.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
                      (string?)o["source"] == "EVENT.WELCOME_TO_WONGOS" && (string?)o["kind"] == "shop"))
         {
+            if (!visit.Readable(offer))
+            {
+                yield return new(section, visit.Source, visit.Floor, [], Unknown: true, Subject: subject);
+                continue;
+            }
             var menu = offer["items"]!.AsArray().Select(i => Deal(i!)).ToArray();
             var picks = RunComparisonOffer.AcquiredItems(offer).Select(a => menu[a.Position]).ToArray();
             yield return new(section, visit.Source, visit.Floor, picks, menu,
                 Unknown: picks.Length == 0 || (string?)offer["state"] == "unresolved", Subject: subject);
         }
-        if (visit.Menus.Length == 0 && visit.Offers.All(o => (string?)o["kind"] is not ("ancient" or "trade" or "shop" or "fake_merchant")))
+        if (visit.Menus.Length == 0 && visit.Recorded.All(o => (string?)o["kind"] is not ("ancient" or "trade" or "shop" or "fake_merchant")))
             yield return new(section, visit.Source, visit.Floor, [Label((string)visit.Rooms[0]!["model_id"]!)], Unknown: true);
         var branch = visit.Source;
         var repeating = visit.Source is "EVENT.SLIPPERY_BRIDGE" or "EVENT.ENDLESS_CONVEYOR" or "EVENT.ABYSSAL_BATHS";
@@ -1068,7 +1072,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             var items = shelf["items"]!.AsArray();
             var shelfFactor = factor;
             if (boughtCard != null && shelf["parent"] is { } parent && parent["item"] is JsonValue slot &&
-                shelf.Parent![(int)parent["offer"]!] is JsonObject previous &&
+                shelf.Parent![(int)parent["offer"]!] is JsonObject previous && shelves.Contains(previous) &&
                 RunComparisonOffer.ForItem(previous, (int)slot).AcquisitionOrder >= boughtCard)
                 shelfFactor *= .5m;
             for (var i = 0; i < items.Count; i++)
@@ -1096,7 +1100,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         }
         // Show services after merchandise without changing when discounts took effect.
         var purchases = receipt.OrderBy(p => p.Item.Removed).ThenBy(p => p.Order).Select(p => p.Item).ToArray();
-        var incomplete = shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed");
+        var incomplete = visit.DamagedStock || shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed");
         return new(Section.Shops, visit.Source, visit.Floor, purchases, stock.ToArray(), Unknown: incomplete)
         {
             Discounts = discounts?.Select(Label).ToArray(),

@@ -50,7 +50,8 @@ internal static class HistoryCards
         var result = new Dictionary<(int, string), JsonObject>();
         void Add(int floor, JsonNode? value)
         {
-            if (value is JsonObject card && card["definition"] != null && (string?)card["id"] is { } id)
+            if (value is JsonObject card && card["definition"]?.GetValueKind() == JsonValueKind.String &&
+                card["id"] is JsonValue key && key.TryGetValue<string>(out var id))
                 result[(floor, id)] = card;
         }
         foreach (var row in CheckpointInventories.ReadHistory(run.Records))

@@ -86,9 +86,9 @@ internal sealed partial class DecisionComparison
                  group (visit, check) by (long)check[1]! into checks
                  where checks.Count() == 1
                  let row = checks.Single()
-                 let offer = RunComparisonOffer.PotionDropReward(row.visit.Offers, row.check)
+                 let offer = RunComparisonOffer.PotionDropReward(row.visit.Recorded, row.check)
                  select (checks.Key, Check: new DropCheck(row.visit.Floor, (int)row.check[0]![2]!, (bool)row.check[2]!,
-                     offer?["items"]![0]!.AsObject()))).ToDictionary(p => p.Key, p => p.Check);
+                     offer != null && row.visit.Readable(offer) ? offer["items"]![0]!.AsObject() : null))).ToDictionary(p => p.Key, p => p.Check);
 
             (string Text, Detail Detail) DescribeCheck(History run, DropCheck? check, bool early)
             {

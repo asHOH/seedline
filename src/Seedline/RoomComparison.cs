@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Seedline;
@@ -27,16 +26,9 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
 
     internal VisitAgreement Compare(int index, RoomComparison other, int otherIndex)
     {
-        // Saved comparison history is optional JSON, not a validated live checkpoint.
-        try
-        {
-            var a = Read(index);
-            if (a == null || other.Read(otherIndex) is not { } b) return VisitAgreement.InsufficientEvidence;
-            return MatchesRecordedRooms(a, b) ? VisitAgreement.Match : VisitAgreement.Different;
-        }
-        catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException or
-            ArgumentException or NullReferenceException or FormatException or OverflowException)
-        { return VisitAgreement.InsufficientEvidence; }
+        var a = Read(index);
+        if (a == null || other.Read(otherIndex) is not { } b) return VisitAgreement.InsufficientEvidence;
+        return MatchesRecordedRooms(a, b) ? VisitAgreement.Match : VisitAgreement.Different;
     }
 
     private static bool MatchesRecordedRooms(Room a, Room b)
@@ -244,8 +236,7 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
     private static JsonObject? ShopReceipt(JsonObject shop, JsonObject[] shelves)
     {
         if (shelves.Count(IsShopStock) != 1 || shelves.Any(s => (string?)s["state"] != "closed") ||
-            JsonNode.Parse((string)shop["address"]!) is not JsonArray { Count: 2 } address ||
-            (string?)address[0] != "shop" || (int?)address[1] is not >= 0) return null;
+            RewardAddress.Parse((string?)shop["address"], draw: false) is not { Purpose: "shop", Parts: var address }) return null;
         var items = new JsonArray();
         var actions = new JsonArray();
         var purchases = from shelf in shelves
@@ -255,12 +246,13 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
                         select (shelf, action);
         foreach (var (shelf, action) in purchases)
         {
-            if ((int?)action!["paid"] is not >= 0 || action["items"] is not JsonArray { Count: 1 } selected) return null;
+            if (action!["paid"] is not JsonValue payment || !payment.TryGetValue<int>(out var paid) || paid < 0 ||
+                action["items"] is not JsonArray { Count: 1 } selected) return null;
             var item = shelf["items"]![(int)selected[0]!]!.DeepClone().AsObject();
             if (item["value"] == null) return null;
             item.Remove("slot");
             item.Remove("initial_price");
-            actions.Add(new JsonObject { ["order"] = (int)action["order"]!, ["paid"] = (int)action["paid"]! });
+            actions.Add(new JsonObject { ["order"] = (int)action["order"]!, ["paid"] = paid });
             items.Add(item);
         }
         return new JsonObject { ["kind"] = "shop", ["address"] = address, ["items"] = items, ["actions"] = actions };
@@ -274,13 +266,14 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
         foreach (var offer in local)
         {
             var originalIndex = all.IndexOf(offer);
-            ComparisonState.ValidateOffer(offer, originalIndex);
             if ((string?)offer["state"] == "unresolved") return null;
             var shelves = IsShopService(offer) ? local.Where(o => JsonNode.DeepEquals(o["at"], offer["at"]) && IsShopService(o)).ToArray() : [];
             var shop = IsShopStock(offer);
             if (!shop && IsShopService(offer) && shelves.Any(IsShopStock)) continue;
-            var copy = shop ? ShopReceipt(offer, shelves) : (JsonObject)offer.DeepClone();
-            if (copy == null) return null;
+            // Compare only purchased items at shops. Other offers keep their original parent for restock lookup.
+            var evidence = shop ? ShopReceipt(offer, shelves) : offer;
+            if (evidence == null || !ComparisonEvidence.ReadableOffer(evidence)) return null;
+            var copy = shop ? evidence : (JsonObject)evidence.DeepClone();
             if (!shop) copy.Remove("address");
             copy["at"] = (int)offer["at"]![2]!;
             var items = copy["items"]!.AsArray();
@@ -293,6 +286,9 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
             foreach (var item in items.OfType<JsonObject>())
             {
                 if (RunComparisonOffer.IsCandy(offer, item)) item["lasting_candy"] = true;
+                else item.Remove("lasting_candy");
+                if (!RunComparisonOffer.CombatPotion(offer, item)) item.Remove("in_combat");
+                if ((string?)offer["kind"] is not ("transform" or "trade")) item.Remove("original");
                 item.Remove("entry");
                 item.Remove("original_entry");
             }
@@ -320,7 +316,7 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
     {
         if (node is JsonArray array) foreach (var child in array) NormalizeModels(child);
         if (node is not JsonObject obj) return;
-        if (obj["id"] is JsonValue id && ((string?)id)?.StartsWith("CARD.", StringComparison.Ordinal) == true)
+        if (obj["id"] is JsonValue id && id.TryGetValue<string>(out var name) && name.StartsWith("CARD.", StringComparison.Ordinal))
             RunComparisonInventory.RemoveCardProvenance(obj);
         else if (obj.ContainsKey("id"))
         {

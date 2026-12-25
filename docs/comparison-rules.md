@@ -39,6 +39,8 @@ One decision resolves one independent opportunity, including required targets. T
 
 Use the final resolution of each offer. A closed, untaken offer is unclaimed. An interrupted choice is unresolved. Neither proves a skip. Keep observed actions when options or causes are unknown. Ambiguity or incomplete coverage cannot establish an extra opportunity.
 
+An unreadable field leaves only the comparisons that need it unknown, even if both histories contain the same error. Keep identifiable opportunities in the pairing count.
+
 Compare choices within a changed offer for resolved card pickers, event and Ancient prompts with known required targets, and two confirmed manual pickups of gold or relics. Leave the mark empty for forced actions, automatic grants or insufficient evidence.
 
 Show each comparison once, ordered within its section by the earlier floor. Keep pairs across acts and different run lengths. Suppress unpaired opportunities beyond the other run’s end. Report incomplete recording once across the decision tabs. Distinguish an empty tab from a filter hiding every row.

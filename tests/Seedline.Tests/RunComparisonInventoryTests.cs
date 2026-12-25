@@ -309,6 +309,25 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void BrokenShopAttributionLeavesOtherSlotsIntact()
+    {
+        var a = History("card", Card("a"), Card("b"));
+        var b = History("card", Card("c"), Card("d"));
+        Offer(a, "shop-0", "shop", "card", ("a", "CARD.A", 0), ("b", "CARD.B", 1));
+        Offer(b, "shop-0", "shop", "card", ("c", "CARD.C", 0), ("d", "CARD.D", 1));
+        var item = b["seedline_comparison"]!["offers"]![0]!["items"]![0]!;
+        foreach (var field in new[] { "entry", "slot" })
+        {
+            var original = item[field]!;
+            item[field] = false;
+            var slots = MatchCardCopies(a, b);
+            Assert.Equal(3, slots.Length);
+            Assert.Contains(new RunComparisonInventory.Slot(1, 1), slots);
+            item[field] = original;
+        }
+    }
+
+    [Fact]
     public void MultiPickRewardsMatchSharedEntryBeforeOtherChoices()
     {
         var a = History("card", Card("a"), Card("b"));
