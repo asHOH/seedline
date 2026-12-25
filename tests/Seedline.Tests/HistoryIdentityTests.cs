@@ -6,6 +6,19 @@ namespace Seedline.Tests;
 public sealed class HistoryIdentityTests
 {
     [Fact]
+    public void SwitchingProfilesKeepsTheOwnerOfEachHistorySource()
+    {
+        var personal = HistoryFile.Personal("same.run");
+        var imported = new HistoryFile(HistorySource.Imported, personal.Name);
+        var pinned = personal.Rebase(1, 2);
+
+        Assert.Equal(personal with { Profile = 1 }, pinned);
+        Assert.Equal(pinned, pinned.Rebase(2, 3));
+        Assert.Equal(personal, pinned.Rebase(2, 1));
+        Assert.Equal(imported, imported.Rebase(1, 2));
+    }
+
+    [Fact]
     public void LegacyPreferencesKeepPersonalAliasesAndReplaySource()
     {
         const string legacy = """

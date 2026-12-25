@@ -41,8 +41,7 @@ internal static class FloorReplay
         try
         {
             if (link["history"]?.Deserialize<HistoryId>() is not { Source: HistorySource.Personal } id) return null;
-            var profile = id.Profile == 0 ? owner : id.Profile;
-            var file = id.File with { Profile = profile == SaveManager.Instance.CurrentProfileId ? 0 : profile };
+            var file = id.File.Rebase(owner, SaveManager.Instance.CurrentProfileId);
             var parent = RunComparisonScreen.LoadInspectable(file, id.StartTime);
             return parent != null && MatchesParent(parent, link) ? parent : null;
         }

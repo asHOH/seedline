@@ -14,6 +14,14 @@ internal enum HistorySource { Personal, Imported }
 internal readonly record struct HistoryFile(HistorySource Source, string Name, int Profile = 0)
 {
     internal static HistoryFile Personal(string name) => new(HistorySource.Personal, name);
+
+    // Only personal files use zero to mean the profile that owns the reference.
+    internal HistoryFile Rebase(int fromProfile, int toProfile)
+    {
+        if (Source != HistorySource.Personal) return this;
+        var owner = Profile == 0 ? fromProfile : Profile;
+        return this with { Profile = owner == toProfile ? 0 : owner };
+    }
 }
 
 // Keep StartTime and Alias readable from older live-map preferences. A renamed

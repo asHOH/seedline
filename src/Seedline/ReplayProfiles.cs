@@ -105,10 +105,8 @@ internal sealed class ReplayProfiles
         internal RunComparisonScreen.SavedRun Activate(RunComparisonScreen.SavedRun source)
         {
             if (Destination.Number == Origin.Number) return source;
-            // Personal history names are relative to the active profile. Pin the original before switching.
-            var file = source.HistoryId.File;
-            var owner = file.Profile == 0 ? Origin.Number : file.Profile;
-            var original = new RunComparisonScreen.SavedRun(source.History, file with { Profile = owner == Destination.Number ? 0 : owner });
+            var file = source.HistoryId.File.Rebase(Origin.Number, Destination.Number);
+            var original = new RunComparisonScreen.SavedRun(source.History, file);
             Activate();
             return original;
         }
