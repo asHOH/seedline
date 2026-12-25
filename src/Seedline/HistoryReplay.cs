@@ -42,8 +42,24 @@ internal static class HistoryReplay
         !RunComparisonData.BuildFromRecords(RunHistoryLabels.ComparisonRecords(h))
             .ConflictsWith(new(ModEntry.GameBuild, true, false));
 
-    // Prototype entry point for the active profile only. No seed replay fallback.
-    internal static async Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Slot origin)
+    private static void RestoreOrigin(SaveManager saves, int origin, ProgressState progress)
+    {
+        if (saves.CurrentProfileId == origin) return;
+        // SwitchProfileId sets the active ID before saving it or notifying listeners.
+        try { saves.SwitchProfileId(origin); }
+        catch (Exception restore) { Log.Warn($"Seedline: restoring the replay source failed: {restore}"); }
+        // A disabled origin can refuse the switch. Never assign its progress to another profile.
+        if (saves.CurrentProfileId == origin) saves.Progress = progress;
+        else if (saves.Progress == progress)
+        {
+            try { saves.InitProgressData(); }
+            catch (Exception load) { Log.Warn($"Seedline: loading the active profile failed: {load}"); }
+        }
+        try { saves.InitPrefsData(); }
+        catch (Exception prefs) { Log.Warn($"Seedline: restoring preferences failed: {prefs}"); }
+    }
+
+    internal static async Task<RunState> StartFloor(RunComparisonScreen.SavedRun source, int floor, ReplayProfiles.Choice choice)
     {
         var manager = RunManager.Instance;
         var saves = SaveManager.Instance;
@@ -52,17 +68,20 @@ internal static class HistoryReplay
             throw new InvalidOperationException("A run is already active or starting.");
         Launching = true;
         RunState? run = null;
+        ProgressState? originProgress = null;
+        var committed = false;
         try
         {
             // A pack can replace loose entries while the player is still on the history screen.
             await FloorArchive.Pending;
-            var current = new ReplayProfiles().Origin;
             if (manager.IsInProgress || saves.CurrentRunSaveTask is { IsCompleted: false } ||
-                !origin.SameProfile(current) || !current.CanStart || ProfileReadStore.For(saves) is not { } store)
+                !choice.Matches(new ReplayProfiles()) || ProfileReadStore.For(saves) is not { } store)
                 throw new InvalidOperationException("The selected replay profile is no longer available.");
             var (save, revision) = FloorReplay.Resolve(source, floor);
+            originProgress = saves.Progress;
+            source = choice.Activate(source);
             var start = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            var history = RunHistorySaveManager.GetHistoryPath(current.Number);
+            var history = RunHistorySaveManager.GetHistoryPath(saves.CurrentProfileId);
             // Vanilla deletes a Continue with a matching history on startup.
             while (start == save.StartTime || store.FileExists(Path.Combine(history, $"{start}.run")) ||
                 store.FileExists(Path.Combine(history, $"{start}.run.backup"))) start++;
@@ -72,14 +91,19 @@ internal static class HistoryReplay
                 throw new InvalidDataException("The archived entry could not restore an active Seedline run.");
 
             await manager.SetUpSavedSingleplayer(run, save);
-            if (!RunCheckpoints.HasWrittenEntry(run))
+            committed = RunCheckpoints.HasWrittenEntry(run);
+            if (!committed)
                 throw new InvalidOperationException("The floor replay did not save its starting entry.");
             game.ReactionContainer.InitializeNetworking(new NetSingleplayerGameService());
             await game.LoadRun(run, null);
+            choice.ApplyPreferenceAfterStart();
             return run;
         }
         catch
         {
+            // Saved can throw after the write but before setup returns.
+            if (run != null) committed |= RunCheckpoints.HasWrittenEntry(run);
+            var refresh = saves.CurrentProfileId != choice.Origin.Number && originProgress != null;
             if (run != null && ReferenceEquals(manager.DebugOnlyGetState(), run))
             {
                 // Setup assigns State before initializing services. Even a cold cleanup failure
@@ -88,8 +112,10 @@ internal static class HistoryReplay
                 manager.MapDrawingsToLoad = null;
                 try { manager.CleanUp(); }
                 catch (Exception error) { Log.Warn($"Seedline: floor replay cleanup failed: {error.Message}"); }
-                await game.ReturnToMainMenu();
+                refresh = true;
             }
+            if (!committed && originProgress != null) RestoreOrigin(saves, choice.Origin.Number, originProgress);
+            if (refresh) await game.ReturnToMainMenu();
             throw;
         }
         finally { Launching = false; }
@@ -131,21 +157,7 @@ internal static class HistoryReplay
                 // CleanUp can write a replay. Finish it before restoring the source profile.
                 try { RunManager.Instance.CleanUp(); }
                 catch (Exception cleanup) { Log.Warn($"Seedline: replay cleanup failed: {cleanup}"); }
-                if (saves.CurrentProfileId != origin)
-                {
-                    // SwitchProfileId sets the active ID before saving it or notifying listeners.
-                    try { saves.SwitchProfileId(origin); }
-                    catch (Exception restore) { Log.Warn($"Seedline: restoring the replay source failed: {restore}"); }
-                    // A disabled origin can refuse the switch. Never assign its progress to another profile.
-                    if (saves.CurrentProfileId == origin) saves.Progress = progress;
-                    else if (saves.Progress == progress)
-                    {
-                        try { saves.InitProgressData(); }
-                        catch (Exception load) { Log.Warn($"Seedline: loading the active profile failed: {load}"); }
-                    }
-                    try { saves.InitPrefsData(); }
-                    catch (Exception prefs) { Log.Warn($"Seedline: restoring preferences failed: {prefs}"); }
-                }
+                RestoreOrigin(saves, origin, progress);
                 // StartRun can evict menu assets before changing scenes. Restore assets, music and fade.
                 if (transitioning)
                 {

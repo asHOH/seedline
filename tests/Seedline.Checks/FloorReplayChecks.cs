@@ -123,7 +123,8 @@ public static partial class Checks
         var pack = $"floor/{reference.Run:N}/pack";
         var originalPack = storage.ReadBytes(pack)!;
         CheckFloorCredit(source);
-        Task<RunState> Launch() => HistoryReplay.StartFloor(source, 2, origin);
+        Task<RunState> Launch() => HistoryReplay.StartFloor(source, 2, new(origin, origin));
+        ReplayProfiles.Choice OtherSlot() => new(origin, new ReplayProfiles().Slots.Single(s => s.Number == 3));
         SerializableRun? Cached() => (AccessTools.Field(typeof(NMainMenu), "_readRunSaveResult")
             .GetValue(game.MainMenu!) as ReadSaveResult<SerializableRun>)?.SaveData;
         Task Continue() => (Task)AccessTools.Method(typeof(NMainMenu), "OnContinueButtonPressedAsync").Invoke(game.MainMenu, null)!;
@@ -136,14 +137,29 @@ public static partial class Checks
         Assert(!File.Exists(SwitchCheckpoint) && File.Exists(backup), "backup-only slot blocks launch");
         saves.DeleteCurrentRun();
 
+        var originalProgress = saves.Progress;
+        var destination = OtherSlot();
+        Assert(destination.Destination is { CanStart: true, Id: null }, "an empty profile can receive a floor replay");
+        void InterruptSwitch(int profile)
+        {
+            if (profile == 3) throw new InvalidOperationException("switch failure");
+        }
+        saves.ProfileIdChanged += InterruptSwitch;
+        try { await HistoryReplay.StartFloor(source, 2, destination); throw new Exception("Expected interrupted activation."); }
+        catch (InvalidOperationException ex) when (ex.Message == "switch failure") { }
+        finally { saves.ProfileIdChanged -= InterruptSwitch; }
+        Assert(saves.CurrentProfileId == origin.Number && saves.Progress == originalProgress,
+            "interrupted profile activation restores the origin before run setup");
+
         var disk = (RunSaveManager)AccessTools.Field(typeof(SaveManager), "_runSaveManager").GetValue(saves)!;
         var field = AccessTools.Field(typeof(RunSaveManager), "_saveStore");
         var store = field.GetValue(disk);
         field.SetValue(disk, new MockGodotFileIo("failed") { ShouldFailWrites = true });
-        try { await Launch(); throw new Exception("Expected a failed first write."); }
+        try { await HistoryReplay.StartFloor(source, 2, OtherSlot()); throw new Exception("Expected a failed first write."); }
         catch (InvalidOperationException ex) when (ex.Message == "Simulated write failure") { }
         finally { field.SetValue(disk, store); }
-        Assert(!manager.IsInProgress && !saves.HasRunSave && Cached() == null && !HistoryReplay.Launching,
+        Assert(saves.CurrentProfileId == origin.Number && saves.Progress == originalProgress &&
+            !manager.IsInProgress && !saves.HasRunSave && Cached() == null && !HistoryReplay.Launching,
             "cold write failure returns to the menu without a phantom Continue");
 
         disk.Saved += FailSavedCallback;
@@ -184,6 +200,57 @@ public static partial class Checks
                 $"the menu can resume the fork after the failed {step}");
         }
 
+        async Task CheckCrossProfile()
+        {
+            async Task ReturnToOrigin()
+            {
+                saves.SwitchProfileId(origin.Number);
+                saves.InitProgressData();
+                saves.InitPrefsData();
+                await game.ReturnToMainMenu();
+            }
+
+            var originPath = SwitchCheckpoint;
+            var originBytes = File.ReadAllBytes(originPath);
+            var originalFloors = saves.Progress.FloorsClimbed;
+            var originalTime = saves.Progress.TotalPlaytime;
+            var choice = OtherSlot();
+            await ExpectFailure(() => HistoryReplay.StartFloor(source, 2, choice with
+            {
+                Destination = choice.Destination with { Id = "replaced" }
+            }));
+            disk.Saved += FailSavedCallback;
+            try { await HistoryReplay.StartFloor(source, 2, choice); throw new Exception("Expected a failed Saved callback."); }
+            catch (InvalidOperationException ex) when (ex.Message == "callback failure") { }
+            finally { disk.Saved -= FailSavedCallback; }
+            Assert(saves.CurrentProfileId == 3 && Cached() is { IsCustomGame: true } && !manager.IsInProgress,
+                "a committed write keeps the destination active after a throwing callback");
+            var otherBackup = SwitchCheckpoint + ".backup";
+            game.MainMenu!.AbandonRun();
+            Assert(saves.Progress.FloorsClimbed == 0, "immediate menu abandonment credits no inherited visits");
+            await ReturnToOrigin();
+
+            choice = OtherSlot();
+            File.WriteAllBytes(otherBackup, originBytes);
+            try
+            {
+                await ExpectFailure(() => HistoryReplay.StartFloor(source, 2, choice));
+                Assert(saves.CurrentProfileId == origin.Number && originBytes.SequenceEqual(File.ReadAllBytes(otherBackup)),
+                    "a newly occupied backup-only destination blocks the confirmed choice");
+            }
+            finally { File.Delete(otherBackup); }
+            var other = await HistoryReplay.StartFloor(source, 2, choice);
+            var locator = RunCheckpoints.Require(other).Comparison.Records["replay_source"]!["history"]!.Deserialize<HistoryId>()!;
+            Assert(saves.CurrentProfileId == 3 && locator == source.HistoryId with { Profile = origin.Number } &&
+                await PlayFloor(other) == File.ReadAllText(Path.Combine(root, "control.json")),
+                "a busy origin can replay the same encounter into another profile with the parent pinned");
+            await game.ReturnToMainMenu();
+            await ReturnToOrigin();
+            Assert(originBytes.SequenceEqual(File.ReadAllBytes(originPath)) && saves.Progress.FloorsClimbed == originalFloors &&
+                saves.Progress.UniqueId == origin.Id && saves.Progress.TotalPlaytime == originalTime,
+                "cross-profile replay preserves the origin's Continue and progress");
+        }
+
         var run = await Launch();
         var live = RunCheckpoints.Require(run);
         var save = saves.LoadRunSave().SaveData!;
@@ -221,6 +288,7 @@ public static partial class Checks
         manager.ActionQueueSynchronizer.RequestEnqueue(new PlayCardAction(card, target));
         await WaitForFloor(() => combat.Energy < energy && !manager.ActionExecutor.IsRunning, "divergent play");
         await game.ReturnToMainMenu();
+        await CheckCrossProfile();
         await Continue();
         var resumed = manager.DebugOnlyGetState()!;
         Assert(RunCheckpoints.Require(resumed).RunId == state.RunId && resumed.TotalFloor == 2 &&
