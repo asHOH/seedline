@@ -1826,6 +1826,7 @@ public static partial class Probe
                     var upgraded = Descendants(Named("CardSlots1")).OfType<ComparisonCardRow>().First(c => c.Upgrade > 0);
                     await Hover(upgraded, "entry-card-hover");
                     CheckInventoryTip(upgraded);
+                    Check(CardContentsCentered(upgraded), "hover zoom keeps the card and its title centered in the highlight");
                     Move(new(20, 20)); await Delay(.2);
                     Check(!InventoryTips().Any() && seenRelics.SetEquals(SaveManager.Instance.Progress.DiscoveredRelics) &&
                         seenCards.SetEquals(SaveManager.Instance.Progress.DiscoveredCards),
@@ -5628,9 +5629,19 @@ public static partial class Probe
     private static bool HasInventoryMarks(Node body) =>
         body.FindChild("UniqueMark", true, false) != null || body.FindChild("Difference*", true, false) != null;
 
+    private static bool CardContentsCentered(ComparisonCardRow row)
+    {
+        var center = row.GetParent<PanelContainer>().GetGlobalRect().GetCenter().Y;
+        bool Centered(Control part) => Math.Abs(part.GetGlobalRect().GetCenter().Y - center) <= .5f;
+        return Centered(row.GetChild<TextureRect>(0)) && Centered(row.Title) &&
+            row.Title.GetChildren().OfType<Control>().All(Centered);
+    }
+
     private static void CheckInventorySlots(Control screen, System.Text.Json.Nodes.JsonObject[] records)
     {
         var all = Descendants(screen).OfType<Control>().ToArray();
+        Check(all.OfType<ComparisonCardRow>().All(CardContentsCentered),
+            "card icons, titles, loss counts and difference marks are vertically centered in their frames");
         foreach (var (type, prefix) in new[] { ("card", "Card"), ("relic", "Relic") })
         {
             var held = records.Select(r => r["players"]![0]![type == "card" ? "deck" : "relics"]!.AsArray()
@@ -5663,7 +5674,7 @@ public static partial class Probe
                     if (unique != (mark != null) || mark != null && (mark.GetParent() != itemIcon ||
                         mark.Modulate != color || OpacityWithin(mark, slot) != 1 || mark.MouseFilter != Control.MouseFilterEnum.Ignore ||
                         count == 0 && (!slot.AccessibilityName.StartsWith('+') || slot.FindChild("DifferenceRemoved", true, false) != null) ||
-                        itemIcon.Position + mark.Position != (type == "relic" ? Vector2.Zero : new Vector2(-6, -3)) ||
+                        (type == "relic" ? itemIcon.Position + mark.Position != Vector2.Zero : mark.Position != new Vector2(-6, -3)) ||
                         !Mathf.IsEqualApprox(mark.RotationDegrees, slot.AccessibilityName.StartsWith('×') ? 45 : 0)))
                         throw new Exception($"Incorrect unique marker on run {side} {id}");
                 }

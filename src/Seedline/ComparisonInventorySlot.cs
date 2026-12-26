@@ -21,6 +21,7 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
     protected Control Icon = null!;
     protected Tween? Hover;
     protected abstract float HoverScale { get; }
+    protected abstract Vector2 MarkOffset { get; }
     protected virtual void Animate(bool focused) =>
         Hover = AnimateIcon(Icon, Hover, focused ? HoverScale : 1);
 
@@ -68,11 +69,11 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
         "<path stroke='#0b111b' stroke-width='11' d='M16 6V26M6 16H26'/>" +
         "<path stroke-width='6' d='M16 6V26M6 16H26'/>", Colors.White);
 
-    internal void MarkUnique(Color color, Vector2 position, bool alternate)
+    internal void MarkUnique(Color color, bool alternate)
     {
         var mark = Sprite(Plus, 20);
         mark.Name = "UniqueMark";
-        mark.Position = position - Icon.Position;
+        mark.Position = MarkOffset;
         mark.TextureFilter = TextureFilterEnum.Linear;
         if (alternate) mark.RotationDegrees = 45;
         mark.Modulate = color;
@@ -119,6 +120,7 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
 internal sealed partial class ComparisonRelicSlot : ComparisonInventorySlot
 {
     protected override float HoverScale => 1.25f;
+    protected override Vector2 MarkOffset => -Icon.Position;
     internal ModelId RelicId { get; private set; } = null!;
     private static readonly ShaderMaterial RelicMaterial = GD.Load<ShaderMaterial>(NRelic.relicMatPath);
 
@@ -162,6 +164,8 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
     internal int Amount { get; private set; }
     internal Label Title { get; private set; } = null!;
     protected override float HoverScale => 1.5f;
+    protected override Vector2 MarkOffset => new(-6, -3);
+    internal const int RowHeight = 40;
     private const int TitleLeft = 42, HoverShift = 8;
 
     internal static Color TitleColor(int upgrade) => upgrade > 0 ? StsColors.green : Cream;
@@ -223,6 +227,7 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         var color = remaining == 0 ? LostText : card.Enchantment != null ? StsColors.purple : TitleColor(Upgrade);
         AccessibilityName = lost == 0 ? text : $"{text} (-{lost})";
         Icon = CardIcon(card, 32);
+        Icon.Position = new(0, (RowHeight - Icon.Size.Y) / 2);
         if (remaining == 0)
         {
             // Dim the card art without dimming the comparison mark added to the icon later.
@@ -232,7 +237,7 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         AddChild(Icon);
         Title = ItemTitle(text, color);
         Title.Name = "Label";
-        Title.Position = new(TitleLeft, -7);
+        Title.Position = new(TitleLeft, 0);
         Title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         AddChild(Title);
         // Before the row enters the tree, GetThemeFont can still return the fallback font.
@@ -249,14 +254,14 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         var suffixWidth = suffix.Length == 0 ? 0 : Mathf.Ceil(font.GetStringSize(suffix, fontSize: size).X);
         var titleWidth = available - suffixWidth;
         var end = Math.Min(titleWidth, Mathf.Ceil(font.GetStringSize(title, fontSize: size).X));
-        Title.Size = new(suffix.Length == 0 ? titleWidth : end, 48);
+        Title.Size = new(suffix.Length == 0 ? titleWidth : end, RowHeight);
         if (suffix.Length > 0)
         {
             var count = Caption(suffix, CaptionStyle.Loss, LostText);
             if (size != 24) count.AddThemeFontSizeOverride("font_size", size);
             count.Name = "LostCount";
             count.Position = new(end, 0);
-            count.Size = new(0, 48);
+            count.Size = new(0, Title.Size.Y);
             Title.AddChild(count);
         }
         var x = end + suffixWidth + gap;

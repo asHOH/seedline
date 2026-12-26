@@ -970,7 +970,7 @@ internal sealed partial class RunComparisonScreen
                 model = run.Previews.Relic(copy, occurrenceIndices[index]);
             var holder = new ComparisonRelicSlot();
             holder.Bind(model, copy.Lost != null);
-            if (data.IsUnique(copy)) holder.MarkUnique(side == 0 ? Gold : Blue, Vector2.Zero, data.IsAlternate(copy));
+            if (data.IsUnique(copy)) holder.MarkUnique(side == 0 ? Gold : Blue, data.IsAlternate(copy));
             holder.Name = $"Relic{side}_{model.Id.Entry}";
             frame.AddChild(holder);
             var acquired = (int?)copy.Value["floor_added_to_deck"] ?? 0;
@@ -1012,7 +1012,7 @@ internal sealed partial class RunComparisonScreen
             var frame = new PanelContainer
             {
                 Name = $"CardSlot{side}_{slotIndex}",
-                CustomMinimumSize = new(270, 40),
+                CustomMinimumSize = new(270, ComparisonCardRow.RowHeight),
                 SizeFlagsHorizontal = right.Selected == SingleRun ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ExpandFill
             };
             frame.AddThemeStyleboxOverride("panel", inventoryRest);
@@ -1025,7 +1025,7 @@ internal sealed partial class RunComparisonScreen
             var entry = new ComparisonCardRow();
             var color = side == 0 ? Gold : Blue;
             entry.Bind(display, remaining, group.Length - remaining, data.Differences?[slotIndex] ?? RunComparisonInventory.CardDifference.None, color);
-            if (data.IsUnique(group[0])) entry.MarkUnique(color, new(-6, -3), group.Any(data.IsAlternate));
+            if (data.IsUnique(group[0])) entry.MarkUnique(color, group.Any(data.IsAlternate));
             entry.Name = $"Card{side}_{slotIndex + 1}_{display.Model.Id.Entry}";
             frame.AddChild(entry);
             var tracedFloors = floors.Concat(group.Select(c => c.Lost).OfType<int>()).Distinct().ToArray();
