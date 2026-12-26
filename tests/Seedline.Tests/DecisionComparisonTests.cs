@@ -1175,6 +1175,86 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void SplitPotionDrawsUseEachConfirmedDispositionAndPreferAWholePhase()
+    {
+        var (grouped, separate) = SplitPotionRewards();
+        var records = grouped["seedline_comparison"]!;
+        var stats = grouped["map_point_history"]![0]![3]!["player_stats"]![0]!;
+        // A combat use is already reflected in the victory belt.
+        stats["potion_used"] = new JsonArray("POTION.C");
+        foreach (var run in new[] { grouped, separate })
+            run["seedline_comparison"]!["combat_hp_loss"] = JsonNode.Parse("""
+                [{"at":[0,3,0],"potion_uses":[]}]
+                """);
+        records["combat_hp_loss"]![0]!["potion_uses"] = stats["potion_used"]!.DeepClone();
+
+        var together = Assert.Single(Compare(grouped, grouped.DeepClone().AsObject()), r => r.Section == Section.PotionRewards);
+        Assert.True(together is { Difference: Difference.Match, LeftDetail.Potions: [{ Verb: "Gained", Parts.Length: 2 }] });
+        foreach (var swap in new[] { false, true })
+        {
+            var rows = (swap ? Compare(separate, grouped) : Compare(grouped, separate)).Where(r => r.Section == Section.PotionRewards).ToArray();
+            Assert.Equal(2, rows.Length);
+            Assert.All(rows, row => Assert.Equal(Difference.Match, row.Difference));
+            Assert.Equal([1, 2], rows.Select(row => swap ? row.LeftFloor : row.RightFloor));
+            Assert.All(rows, row => Assert.Equal(4, swap ? row.RightFloor : row.LeftFloor));
+        }
+
+        var offers = records["offers"]!.AsArray();
+        offers[0]!["actions"]![0]!["result"] = "skipped";
+        records["potion_belts"]![1]![2]![1] = null;
+        var mixed = Compare(grouped, separate).Where(r => r.Section == Section.PotionRewards).ToArray();
+        Assert.True(mixed is [{ Difference: Difference.Choice, LeftDetail.Potions: [{ Verb: "Skip" }] },
+            { Difference: Difference.Match, LeftDetail.Potions: [{ Verb: "Gained" }] }]);
+        offers[1]!["actions"]![0]!["result"] = "skipped";
+        records["potion_belts"]![1]![2]![0] = null;
+        Assert.Equal(2, Compare(grouped, separate).Count(r => r.Section == Section.PotionRewards && r.Difference == Difference.Choice));
+    }
+
+    private static (JsonObject Grouped, JsonObject Separate) SplitPotionRewards()
+    {
+        var separate = DropRun("11");
+        var records = separate["seedline_comparison"]!.AsObject();
+        records.Remove("potion_drops");
+        foreach (var offer in records["offers"]!.AsArray())
+            offer!["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"success"}]""");
+        records["potion_belts"] = JsonNode.Parse("""
+            [[1,"victory",[null,null]],[2,"entry",["POTION.A",null]],[2,"victory"],[3,"entry",["POTION.A","POTION.B"]]]
+            """);
+        var grouped = separate.DeepClone().AsObject();
+        records = grouped["seedline_comparison"]!.AsObject();
+        foreach (var offer in records["offers"]!.AsArray()) offer!["at"]![1] = 3;
+        records["potion_belts"] = JsonNode.Parse("""[[4,"victory",[null,null]],[5,"entry",["POTION.B","POTION.A"]]]""");
+        return (grouped, separate);
+    }
+
+    [Theory]
+    [InlineData("missing exit")]
+    [InlineData("unexplained copy")]
+    [InlineData("failed")]
+    [InlineData("unresolved")]
+    [InlineData("used")]
+    [InlineData("discarded")]
+    [InlineData("incomplete")]
+    public void CoupledOrIncompletePotionGroupsDoNotProveIndividualRetention(string reason)
+    {
+        var (grouped, separate) = SplitPotionRewards();
+        var records = grouped["seedline_comparison"]!;
+        var belts = records["potion_belts"]!.AsArray();
+        var stats = grouped["map_point_history"]![0]![3]!["player_stats"]![0]!;
+        switch (reason)
+        {
+            case "missing exit": belts.RemoveAt(1); break;
+            case "unexplained copy": belts[1]![2]![0] = "POTION.C"; break;
+            case "failed": records["offers"]![0]!["actions"]![0]!["result"] = "failed"; break;
+            case "unresolved": records["offers"]![0]!["state"] = "unresolved"; break;
+            case "used": stats["potion_used"] = new JsonArray("POTION.C"); break;
+            case "discarded": stats["potion_discarded"] = new JsonArray("POTION.A"); belts[1]![2]![1] = null; break;
+            case "incomplete": records["complete"] = false; break;
+        }
+        Assert.Equal(2, Compare(grouped, separate).Count(r => r.Section == Section.PotionRewards && r.Difference == Difference.Unknown));
+    }
+
+    [Fact]
     public void ShiftedPickupComparesThePotionGivenUpAsPartOfOneChoice()
     {
         var take = Fire(6, "HEAL");

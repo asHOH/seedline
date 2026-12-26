@@ -123,7 +123,9 @@ Separate the **check** for a drop, the **draw** that identifies it and the **dec
 - If an identical draw was offered on one side and granted on the other, taking it without an exchange changes the offer. Skipping it or replacing a carried potion changes the result. Leaving it behind without a confirmed action is unknown.
 - Compare uses by type, count and order across the whole visit, ignoring combat timing. Pair ordinary fights by act, type, visit number and encounter. Keep trades with their event, including payments at Ranwid and Stone of All Time.
 
-**Retention.** Compare the victory belt with the next entry, or entry to next entry outside combat when changes can be isolated. Pair each reward phase once by fight or event and equivalent offers. A lone shared reward can pair across phases. Count copies and capacity, ignoring slot placement and unchanged carried potions. Exclude direct grants and purchases from free pickups.
+**Retention.** Compare the victory belt with the next entry, or entry to next entry outside combat when changes can be isolated. Pair each reward phase once by fight or event and equivalent offers. Count copies and capacity, ignoring slot placement and unchanged carried potions. Exclude direct grants and purchases from free pickups.
+
+When whole phases cannot pair, compare a lone shared reward by draw. A grouped reward can also pair by draw when all offers were taken or explicitly declined and the only belt changes were the accepted potions. Use each draw’s own action. A potion used during combat before the victory checkpoint does not affect that check.
 
 A fatal fight has no post-victory capacity comparison. Keep its potion uses and show the other run’s capacity change as an extra if within the shared floor range. A missing checkpoint alone does not establish defeat.
 

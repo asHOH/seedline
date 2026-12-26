@@ -88,6 +88,8 @@ Read across for the same drop check. **No drop** means a recorded miss. **Early 
 
 **Left** means unclaimed without a confirmed skip. **Lost** means a potion disappeared without a confirmed discard. A dash means no corresponding action. A **?** beside a known pickup can mean the history doesn’t show what the player kept.
 
+If one run offers two potions together and the other offers them in separate fights, each potion can still match when the records show what happened to it. The same floor can appear on both rows.
+
 Hover a pickup to find where that copy was used or discarded, or follow the link backward. The tip names both floors even if the other row is offscreen or filtered out. Each side of a replacement has its own link.
 
 ### Shops
