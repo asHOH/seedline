@@ -15,7 +15,9 @@ Run History lists the active profile’s runs. Seedline looks for the newest eli
 
 ## Route and inventory
 
-Gold marks the left run, blue the right. A white outline marks a shared room. Hover an act title to see the routes on the map, side by side if the layouts differ. Hover a room to find [related visits](comparison-rules.md#routes-and-room-highlights) in the other run. A reward can turn up on a different floor or even in another act.
+Gold marks the left run, blue the right. A white outline marks a shared room. Hover the circled **?** below the heart for room controls.
+
+Hover an act title to see the routes on the map, side by side if the layouts differ. Hover a room to find [related visits](comparison-rules.md#routes-and-room-highlights) in the other run. A reward can turn up on a different floor or even in another act.
 
 **Click a room** to see your inventory on entry, before the room’s effects. Each run keeps its own item order without gaps for the other run. The heading shows both floors if they differ. **No node** means there’s no corresponding visit. **Entry not recorded** means the visit is known but its inventory is missing.
 
@@ -41,7 +43,7 @@ Changing tabs, floors or pins after going back clears the forward steps. Scrolli
 
 ### HP trends
 
-Hover the heart above the route to trace exit HP. Numbers appear at the start of each act and whenever HP changes. The higher value sits above the room icons, the lower below. A single white number means both runs had the same HP.
+Hover the heart to the right of the route to trace exit HP. Numbers appear at the start of each act and whenever HP changes. The higher value sits above the room icons, the lower below. A single white number means both runs had the same HP.
 
 Colors show absolute HP up to 20, then how close you were to full health. In **Single run**, red fades through orange to green. With two runs, follow the yellow and blue lines. Equal vertical distances mean equal HP changes within a chart.
 

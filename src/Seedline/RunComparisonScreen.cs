@@ -544,6 +544,39 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
+    private bool CanReplayRoom => parent is NRunHistory && !RunManager.Instance.IsInProgress;
+
+    private TextureButton ConfigureRoomHelp(Control canvas)
+    {
+        static Texture2D Question(Color color) => SvgIcon(
+            "<circle cx='16' cy='16' r='13'/>" +
+            "<path d='M11.5 12a4.5 4.5 0 1 1 7 3.75Q16 17.25 16 19'/>" +
+            "<path stroke-width='3' d='M16 23h0'/>", color, 36);
+        var help = new TextureButton
+        {
+            Name = "RoomHelp",
+            AccessibilityName = Comparison("Room controls"),
+            FocusMode = Control.FocusModeEnum.None,
+            MouseDefaultCursorShape = Control.CursorShape.Help,
+            Size = new(36, 36),
+            TextureNormal = Question(Muted),
+            TextureHover = Question(Colors.White)
+        };
+        canvas.AddChild(help);
+        help.MouseEntered += () =>
+        {
+            ClearRoomDetails();
+            var text = Comparison("[gold]Click[/gold] a room to see your inventory on entry. Click again to return to Final.") +
+                "\n" + Comparison("[gold]Double-click[/gold] to pin or unpin room details.");
+            if (CanReplayRoom) text += "\n" + Comparison("[gold]Right-click[/gold] to see if you can replay from this room.");
+            var tip = new HoverTip(TipTitle([help.AccessibilityName]), text);
+            NHoverTipSet.CreateAndShow(help, tip, HoverTipAlignment.Left)?.SetFollowOwner();
+        };
+        help.MouseExited += () => NHoverTipSet.Remove(help);
+        help.Hidden += () => NHoverTipSet.Remove(help);
+        return help;
+    }
+
     private void Route(HistorySelection selection, int act, string title, int slots, int peakHp)
     {
         var a = selection.Left;
@@ -571,6 +604,7 @@ internal sealed partial class RunComparisonScreen
         if (act == 0)
         {
             var heart = columns.Length > 0 ? ConfigureHpTrend(canvas) : null;
+            var help = heart != null ? ConfigureRoomHelp(canvas) : null;
             var preferredWidth = 182 + 54 + 68 * Math.Max(0, slots - 1);
             void FitRoutes()
             {
@@ -578,10 +612,11 @@ internal sealed partial class RunComparisonScreen
                 var inset = Math.Max(close.GetRect().End.X, PageSideMargin + (heart?.Size.X ?? 0)) + 12;
                 var width = Math.Min(preferredWidth, root.Size.X - 2 * inset);
                 routes.CustomMinimumSize = new(width, 0);
-                if (heart != null)
+                if (heart != null && help != null)
                 {
                     var gutter = (root.Size.X - width) / 2 - PageSideMargin;
                     heart.Position = new(canvas.Size.X + gutter - heart.Size.X, (layout.Height - heart.Size.Y) / 2);
+                    help.Position = new(heart.GetRect().GetCenter().X - help.Size.X / 2, heart.GetRect().End.Y + 4);
                 }
             }
             root.Resized += FitRoutes;
@@ -639,7 +674,7 @@ internal sealed partial class RunComparisonScreen
             }
             hover.GuiInput += input =>
             {
-                if (ReplayInput(input) && parent is NRunHistory && !RunManager.Instance.IsInProgress)
+                if (ReplayInput(input) && CanReplayRoom)
                 {
                     hover.AcceptEvent();
                     roomClick.Stop();

@@ -98,6 +98,7 @@ public static partial class Probe
                 return;
             }
             await Screenshot(scenario + "-comparison");
+            await CheckRoomHelp(screen, scenario + "-room-help", replay: false);
             if (scenario == "run-end-victory")
             {
                 var discovered = SaveManager.Instance.Progress.DiscoveredCards.ToHashSet();

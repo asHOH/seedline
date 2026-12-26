@@ -127,6 +127,10 @@ public static partial class Probe
         finally { File.WriteAllText(file, saved); }
         await select(1);
         Check(inspect.Visible && inspect.IsEnabled && hint.IsVisibleInTree(), "a valid selection restores both actions");
+        inspect.ForceClick();
+        var screen = history.GetNode<Control>("SeedlineComparison");
+        await WaitForComparison(screen);
+        await CheckRoomHelp(screen, "active-replay-room-help", replay: false);
     }
 
     private static async Task CheckBlockedReplay(bool manual)

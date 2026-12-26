@@ -4664,6 +4664,36 @@ public static partial class Probe
         Check(Math.Abs(heart.End.X - routes.End.X) <= 1 && Math.Abs(heart.GetCenter().Y - act.GetCenter().Y) < 1 &&
             heart.Position.X >= act.End.X + 11 && screen.GetGlobalRect().Encloses(heart),
             $"heart {heart} stays at the right edge of {routes}, level with and clear of Act 1 {act}");
+        var help = Bounds("RoomHelp");
+        Check(Math.Abs(help.GetCenter().X - heart.GetCenter().X) < 1 && help.Position.Y > heart.End.Y &&
+            help.Position.X > act.End.X && routes.Encloses(help),
+            $"room help {help} stays centered below the heart and clear of the route and inventory {routes}");
+    }
+
+    private static async Task CheckRoomHelp(Control screen, string shot, bool replay)
+    {
+        var help = (Control)screen.FindChild("RoomHelp", true, false)!;
+        Move(help.GetGlobalRect().GetCenter());
+        await Screenshot(shot);
+        var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
+        var lines = panel.GetNode<RichTextLabel>("%Description").GetParsedText().Split('\n');
+        string[] instructions =
+        [
+            "[gold]Click[/gold] a room to see your inventory on entry. Click again to return to Final.",
+            "[gold]Double-click[/gold] to pin or unpin room details.",
+            "[gold]Right-click[/gold] to see if you can replay from this room."
+        ];
+        var expected = instructions.Take(replay ? 3 : 2)
+            .Select(key => NoticeText.Comparison(key).Replace("[gold]", "").Replace("[/gold]", ""));
+        Check(help.AccessibilityName == NoticeText.Comparison("Room controls") &&
+            panel.GetNode<Label>("%Title").Text == help.AccessibilityName && lines.SequenceEqual(expected),
+            $"{shot} lists just the available room controls in a native tip ({string.Join(" / ", lines)})");
+        Check(screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) && !panel.GetGlobalRect().Intersects(help.GetGlobalRect()) &&
+            ((Control)screen.FindChild("Map0_0_0", true, false)!).IsVisibleInTree(),
+            "room help fits on screen, leaves its trigger clear and shows the route");
+        Move(new(20, 20));
+        await Delay(.3);
+        Check(!Tips().Any(), "leaving room help dismisses the native tip");
     }
 
     private static async Task CheckHpTrend(Control screen, RunPicker[] picks)
@@ -4792,8 +4822,7 @@ public static partial class Probe
             Check(Shown("HpChart2") && At("HpRoom0_2_14") == miniature && !node.Visible,
                 $"mouse {(down ? "press" : "release")} does not change the chart");
         }
-        Move(new(20, 20));
-        await Delay(.3);
+        await CheckRoomHelp(screen, "room-help", replay: true);
         Check(!Shown("HpChart2") && node.Visible && scroll.GetGlobalRect() == original,
             "clicking cannot latch the chart and leaving restores the route");
         DoubleClick(boss.GetGlobalRect().GetCenter());
@@ -4937,8 +4966,7 @@ public static partial class Probe
         await Delay(.4);
         Check(Shown("HpChart0") && SoloInventoryBounds(screen) == shortInventory &&
             At("HpTrend").GetGlobalRect() == shortHeart, "a single act keeps the heart and inventory in place during hover");
-        Move(new(20, 20));
-        await Delay(.3);
+        await CheckRoomHelp(screen, "room-help-single", replay: true);
         Check(!Shown("HpChart0") && At("HpTrend").GetGlobalRect() == shortHeart, "the heart stays in place after hover");
         foreach (var row in laterActs) row.Show();
 
@@ -4949,6 +4977,7 @@ public static partial class Probe
         Check(soloLastRoom.GetGlobalRect().End.X < At("HpTrend").GlobalPosition.X &&
             At("CloseComparison").GetGlobalRect().End.X < At("ActTitle1").GlobalPosition.X,
             "narrowing the window keeps the final room clear of the heart and the act title clear of Back");
+        await CheckRoomHelp(screen, "room-help-narrow", replay: true);
         captureViewport.Size2DOverride = originalSize;
         await Delay(.3);
         Check(At("HpTrend").GetGlobalRect() == soloHeart && soloLastRoom.GetGlobalRect() == originalRoom,
