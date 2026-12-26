@@ -298,10 +298,47 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         Difference Row(int copy) => right.Differences![Array.FindIndex(right.Stacks, stack => stack.Contains(copy))];
         Assert.Equal(Difference.Removed, Row(0));
         Assert.Equal(Difference.Upgrade, Row(2));
-        Assert.Equal(Difference.Removed, Row(4));
+        Assert.Equal(Difference.None, Row(4));
+        Assert.True(right.IsUnique(right.Inventory.Cards[4]));
+        Assert.False(view.Column(1, false).IsUnique(right.Inventory.Cards[4]));
         Assert.Equal(right.Differences, view.Swap().Column(0, true).Differences);
         Assert.Null(view.Column(1, false).Differences);
         Assert.Null(RunComparisonInventory.Final(a, null).Column(0, true).Differences);
+    }
+
+    [Fact]
+    public void FinalOnlyComparesLossesForCardsThatAppearedInBothDecks()
+    {
+        static JsonObject Deck(bool kept, int removed)
+        {
+            var history = kept ? History("card", Card("kept")) : History("card");
+            history["map_point_history"]![0]!.AsArray().Add(new JsonObject
+            {
+                ["player_stats"] = new JsonArray(new JsonObject
+                {
+                    ["cards_removed"] = new JsonArray(Enumerable.Range(0, removed).Select(i => Card($"lost{i}")).ToArray())
+                })
+            });
+            return history;
+        }
+
+        var bothLost = RunComparisonInventory.Final(Deck(false, 2), Deck(false, 1));
+        var more = bothLost.Column(0, true);
+        var less = bothLost.Column(1, true);
+        Assert.DoesNotContain(more.Inventory.Cards, more.IsUnique);
+        Assert.DoesNotContain(less.Inventory.Cards, less.IsUnique);
+        Assert.Equal(Difference.Removed, Assert.Single(more.Differences!));
+        Assert.Equal(Difference.None, Assert.Single(less.Differences!));
+
+        var oneKept = RunComparisonInventory.Final(Deck(true, 0), Deck(false, 1));
+        Assert.True(oneKept.Column(0, true).IsUnique(oneKept.Left.Cards[0]));
+        var removed = oneKept.Column(1, true);
+        Assert.False(removed.IsUnique(removed.Inventory.Cards[0]));
+        Assert.Equal(Difference.Removed, Assert.Single(removed.Differences!));
+
+        var exclusive = RunComparisonInventory.Final(Deck(true, 1), Deck(false, 0)).Column(0, true);
+        Assert.True(exclusive.IsUnique(exclusive.Inventory.Cards[0]));
+        Assert.Equal(Difference.None, Assert.Single(exclusive.Differences!));
     }
 
     [Fact]

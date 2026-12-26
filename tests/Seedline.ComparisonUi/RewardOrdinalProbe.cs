@@ -339,17 +339,24 @@ public static partial class Probe
             {
                 var deck = screen.FindChild($"CardSlots{side}", true, false);
                 var color = side == 0 ? ComparisonUi.Gold : ComparisonUi.Blue;
-                Check(deck.FindChild("DifferenceRemoved", true, false) is TextureRect removal &&
-                    removal.Texture == bin && removal.Modulate == color &&
-                    deck.FindChild("DifferenceUpgrade", true, false) is TextureRect { FlipV: false } upgrade &&
+                Check(deck.FindChild("DifferenceUpgrade", true, false) is TextureRect { FlipV: false } upgrade &&
                     upgrade.Texture == ComparisonUi.Marks.Upgrade && upgrade.Modulate == color,
-                    $"Final uses the shared trash can and upgrade chevrons in run {side}'s color");
+                    $"Final uses the shared upgrade chevrons in run {side}'s color");
             }
+            var doubt = Descendants(screen.FindChild("CardSlots1", true, false)).OfType<ComparisonCardRow>()
+                .Single(c => c.CardId.Entry == "DOUBT");
+            var back = doubt.GetChild<TextureRect>(0);
+            Check(doubt.FindChild("UniqueMark", true, false) is TextureRect plus && plus.Rotation == 0 &&
+                plus.Modulate == ComparisonUi.Blue && OpacityWithin(plus, doubt) == 1 &&
+                OpacityWithin(back, doubt) == RemovedIcon.A && OpacityWithin(back.GetChild<ComparisonCardFace>(0), doubt) == RemovedIcon.A &&
+                doubt.AccessibilityName.StartsWith("+ ") && doubt.Title.GetNodeOrNull<Control>("DifferenceRemoved") == null,
+                "only one run had Doubt, so its dimmed card has a bright plus and no trash can");
             var strike = Descendants(screen.FindChild("CardSlots0", true, false)).OfType<ComparisonCardRow>()
                 .Single(c => c.CardId.Entry == "STRIKE_IRONCLAD");
-            var trash = strike.Title.GetNode<TextureRect>("DifferenceRemoved").GetGlobalRect();
-            Check(strike.Title.GetNode<Label>("LostCount").GetGlobalRect().End.X < trash.Position.X &&
-                strike.GetGlobalRect().Encloses(trash), "Strike's trash can fits after its loss count and inside the row");
+            var trash = strike.Title.GetNode<TextureRect>("DifferenceRemoved");
+            Check(trash.Texture == bin && trash.Modulate == ComparisonUi.Gold &&
+                strike.Title.GetNode<Label>("LostCount").GetGlobalRect().End.X < trash.GlobalPosition.X &&
+                strike.GetGlobalRect().Encloses(trash.GetGlobalRect()), "Strike's gold trash can fits after its loss count and inside the row");
             Move(payment.GetGlobalRect().GetCenter());
             await Delay(.3);
             CheckRelicHighlight(screen, "Relic1_RED_MASK");
@@ -368,6 +375,11 @@ public static partial class Probe
             await DismissRoom("Ranwid");
             Click(((Control)screen.FindChild("SwapRuns", true, false)!).GetGlobalRect().GetCenter());
             await WaitForComparison(screen);
+            var swappedStrike = Descendants(screen.FindChild("CardSlots1", true, false)).OfType<ComparisonCardRow>()
+                .Single(c => c.CardId.Entry == "STRIKE_IRONCLAD");
+            var swappedTrash = swappedStrike.Title.GetNode<TextureRect>("DifferenceRemoved");
+            Check(swappedTrash.Texture == bin && swappedTrash.Modulate == ComparisonUi.Blue,
+                "Strike's trash can follows its run and turns blue after swapping");
             Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
             Move(new(20, 20));
             await Delay(.4);

@@ -223,7 +223,12 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         var color = remaining == 0 ? LostText : card.Enchantment != null ? StsColors.purple : TitleColor(Upgrade);
         AccessibilityName = lost == 0 ? text : $"{text} (-{lost})";
         Icon = CardIcon(card, 32);
-        if (remaining == 0) Icon.Modulate = ComparisonUi.Unavailable;
+        if (remaining == 0)
+        {
+            // Dim the card art without dimming the comparison mark added to the icon later.
+            Icon.SelfModulate *= ComparisonUi.Unavailable;
+            foreach (var layer in Icon.GetChildren().OfType<CanvasItem>()) layer.Modulate = ComparisonUi.Unavailable;
+        }
         AddChild(Icon);
         Title = ItemTitle(text, color);
         Title.Name = "Label";

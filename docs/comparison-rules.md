@@ -145,7 +145,7 @@ Fill each inventory without gaps and keep relics in pickup order. In a two-run F
 
 Use **+** or **×** on a surviving item only if the other run holds no copy of its ID. Use the run’s **×** for different picks from the same Ancient in the same act, a corresponding event choice or a paired card picker. Compare choices independently of pickup order. One surviving copy from such a choice marks the stack. Use **+** otherwise. A shared chest number, shop slot or automatic draw alone does not establish a choice.
 
-In paired Final inventories, compare held copies by card ID when both runs kept that card. Set aside matching upgrade levels and enchantments first. Flag the run with more copies once, compare remaining upgrade levels highest first, and mark excess enchantments by type and amount. Compare losses separately for every card ID, including cards with no surviving copies.
+In paired Final inventories, compare held copies by card ID when both runs kept that card. Set aside matching upgrade levels and enchantments first. Flag the run with more copies once, compare remaining upgrade levels highest first, and mark excess enchantments by type and amount. Compare losses only for card IDs present in both runs, counting lost copies even if none survived. A lost card absent from the other run gets **+** instead.
 
 In Final, hovering either pick highlights its counterpart even if only one has **×**. For a card stack, follow each paired copy in that stack. Keep same-ID and later Ancient highlights, but don’t follow their links to additional choices.
 

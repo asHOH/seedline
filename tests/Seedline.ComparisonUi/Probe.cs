@@ -1791,7 +1791,7 @@ public static partial class Probe
                                 $"run {side} keeps the surviving Strikes opaque and counts only losses before floor {floor}");
                             var hopperCard = cards.Single(c => c.CardId.Entry == (side == 0 ? "INFLAME" : "STAMPEDE"));
                             Check((hopperCard.Title.GetThemeColor("font_color") == new Color("78828d")) == (side == 1) &&
-                                hopperCard.GetChild<TextureRect>(0).Modulate == (side == 1 ? RemovedIcon : Colors.White),
+                                OpacityWithin(hopperCard.GetChild<TextureRect>(0), hopperCard) == (side == 1 ? RemovedIcon.A : 1),
                                 "only the card permanently lost to Thieving Hopper has a gray name and a 45% icon");
                         }
                     }
@@ -2784,10 +2784,10 @@ public static partial class Probe
     private static readonly Color SharedPickOutline = new("9ca6b2");
     private static readonly Color RemovedIcon = new(1, 1, 1, .45f);
 
-    private static float OpacityWithin(Control item, Control container)
+    private static float OpacityWithin(CanvasItem item, Control container)
     {
         var opacity = item.SelfModulate.A * container.Modulate.A;
-        for (var node = item; node != container; node = node.GetParent<Control>()) opacity *= node.Modulate.A;
+        for (var node = item; node != container; node = node.GetParent<CanvasItem>()) opacity *= node.Modulate.A;
         return opacity;
     }
 
@@ -5656,11 +5656,13 @@ public static partial class Probe
                         _ => throw new Exception($"Unexpected {type} slot")
                     };
                     displayed.AddRange(Enumerable.Repeat(id, count));
-                    var unique = count > 0 && !held[1 - side].Contains(id);
+                    var unique = count > 0 ? !held[1 - side].Contains(id) : type == "card" &&
+                        !Descendants(grids[1 - side]).OfType<ComparisonCardRow>().Any(c => c.CardId.ToString() == id);
                     var itemIcon = slot.GetChild<Control>(0);
                     var mark = slot.FindChild("UniqueMark", true, false) as Control;
                     if (unique != (mark != null) || mark != null && (mark.GetParent() != itemIcon ||
-                        mark.Modulate != color || mark.MouseFilter != Control.MouseFilterEnum.Ignore ||
+                        mark.Modulate != color || OpacityWithin(mark, slot) != 1 || mark.MouseFilter != Control.MouseFilterEnum.Ignore ||
+                        count == 0 && (!slot.AccessibilityName.StartsWith('+') || slot.FindChild("DifferenceRemoved", true, false) != null) ||
                         itemIcon.Position + mark.Position != (type == "relic" ? Vector2.Zero : new Vector2(-6, -3)) ||
                         !Mathf.IsEqualApprox(mark.RotationDegrees, slot.AccessibilityName.StartsWith('×') ? 45 : 0)))
                         throw new Exception($"Incorrect unique marker on run {side} {id}");

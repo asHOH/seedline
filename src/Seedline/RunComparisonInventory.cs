@@ -76,11 +76,10 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     [Flags]
     internal enum CardDifference { None = 0, Copies = 1, Upgrade = 2, Enchantment = 4, Removed = 8 }
 
-    internal sealed record InventoryColumn(Side Inventory, int[][] Stacks, HashSet<string>? OtherHeld,
+    internal sealed record InventoryColumn(Side Inventory, int[][] Stacks, HashSet<Copy>? Unique,
         IReadOnlyDictionary<Copy, int>? Alternatives = null, CardDifference[]? Differences = null)
     {
-        internal bool IsUnique(Copy copy) =>
-            OtherHeld != null && copy.Lost == null && !OtherHeld.Contains((string)copy.Value["id"]!);
+        internal bool IsUnique(Copy copy) => Unique?.Contains(copy) == true;
         internal bool IsAlternate(Copy copy) => copy.Lost == null && Alternatives?.ContainsKey(copy) == true;
 
         // A stack can contain picks from several choices. Its counterpart need not have a mark.
@@ -97,28 +96,31 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             if (!final || Right == null) return new(inventory, stacks.ToArray(), null);
 
             // Keep the first occurrence order, with each upgrade and enchantment still a separate row.
-            var adjacent = stacks.GroupBy(s => (string)inventory.Cards[s[0]].Value["id"]!).SelectMany(g => g).ToArray();
+            var adjacent = stacks.GroupBy(s => Id(inventory.Cards[s[0]])).SelectMany(g => g).ToArray();
             var other = side == 0 ? Right : Left;
-            var held = other.Relics.Concat(other.Cards).Where(c => c.Lost == null)
-                .Select(c => (string)c.Value["id"]!).ToHashSet(StringComparer.Ordinal);
-            return new(inventory, adjacent, held, Alternatives, CompareCards(inventory.Cards, adjacent, other.Cards));
+            var held = other.Relics.Concat(other.Cards).Where(c => c.Lost == null).Select(Id).ToHashSet();
+            var partners = other.Cards.ToLookup(Id);
+            var unique = inventory.Relics.Where(c => c.Lost == null).Concat(inventory.Cards)
+                .Where(c => c.Lost == null ? !held.Contains(Id(c)) : !partners.Contains(Id(c))).ToHashSet();
+            return new(inventory, adjacent, unique, Alternatives, CompareCards(inventory.Cards, adjacent, partners));
         }
 
         internal View Swap() => new(Right!, Left, RelicSlots.Select(s => new Slot(s.B, s.A)).ToArray(),
             CardSlots.Select(s => new CardSlot(s.B, s.A)).ToArray(), Alternatives);
     }
 
-    private static CardDifference[] CompareCards(Copy[] cards, int[][] stacks, Copy[] other)
+    private static string Id(Copy c) => (string)c.Value["id"]!;
+
+    private static CardDifference[] CompareCards(Copy[] cards, int[][] stacks, ILookup<string, Copy> partners)
     {
-        static string Id(Copy c) => (string)c.Value["id"]!;
         static int Level(Copy c) => (int?)c.Value["current_upgrade_level"] ?? 0;
         static (string? Id, int Amount) Enchantment(Copy c) =>
             ((string?)c.Value["enchantment"]?["id"], (int?)c.Value["enchantment"]?["amount"] ?? 0);
 
         var result = new CardDifference[stacks.Length];
-        var partners = other.ToLookup(Id);
         foreach (var rows in Enumerable.Range(0, stacks.Length).GroupBy(i => Id(cards[stacks[i][0]])))
         {
+            if (!partners.Contains(rows.Key)) continue;
             // Compare the whole card name, even when its variants occupy several rows.
             var copies = rows.SelectMany(row => stacks[row].Select(i => (Row: row, Card: cards[i]))).ToArray();
             var held = copies.Where(c => c.Card.Lost == null).ToArray();
