@@ -566,9 +566,9 @@ internal sealed partial class RunComparisonScreen
         help.MouseEntered += () =>
         {
             ClearRoomDetails();
-            var text = Comparison("[gold]Click[/gold] a room to see your inventory on entry. Click again to return to Final.") +
-                "\n" + Comparison("[gold]Double-click[/gold] to pin or unpin room details.");
-            if (CanReplayRoom) text += "\n" + Comparison("[gold]Right-click[/gold] to see if you can replay from this room.");
+            var text = Comparison("[gold]Click[/gold] a room to see inventory on entry. Repeat to return.") +
+                "\n" + Comparison("[gold]Double-click[/gold] to pin room details. Repeat to unpin.");
+            if (CanReplayRoom) text += "\n" + Comparison("[gold]Right-click[/gold] to replay from this room.");
             var tip = new HoverTip(TipTitle([help.AccessibilityName]), text);
             NHoverTipSet.CreateAndShow(help, tip, HoverTipAlignment.Left)?.SetFollowOwner();
         };
@@ -616,7 +616,7 @@ internal sealed partial class RunComparisonScreen
                 {
                     var gutter = (root.Size.X - width) / 2 - PageSideMargin;
                     heart.Position = new(canvas.Size.X + gutter - heart.Size.X, (layout.Height - heart.Size.Y) / 2);
-                    help.Position = new(heart.GetRect().GetCenter().X - help.Size.X / 2, heart.GetRect().End.Y + 4);
+                    help.Position = new(heart.GetRect().GetCenter().X - help.Size.X / 2, heart.GetRect().End.Y + 8);
                 }
             }
             root.Resized += FitRoutes;

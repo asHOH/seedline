@@ -4665,7 +4665,7 @@ public static partial class Probe
             heart.Position.X >= act.End.X + 11 && screen.GetGlobalRect().Encloses(heart),
             $"heart {heart} stays at the right edge of {routes}, level with and clear of Act 1 {act}");
         var help = Bounds("RoomHelp");
-        Check(Math.Abs(help.GetCenter().X - heart.GetCenter().X) < 1 && help.Position.Y > heart.End.Y &&
+        Check(Math.Abs(help.GetCenter().X - heart.GetCenter().X) < 1 && Math.Abs(help.Position.Y - (heart.End.Y + 8)) < 1 &&
             help.Position.X > act.End.X && routes.Encloses(help),
             $"room help {help} stays centered below the heart and clear of the route and inventory {routes}");
     }
@@ -4676,18 +4676,18 @@ public static partial class Probe
         Move(help.GetGlobalRect().GetCenter());
         await Screenshot(shot);
         var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
-        var lines = panel.GetNode<RichTextLabel>("%Description").GetParsedText().Split('\n');
+        var description = panel.GetNode<RichTextLabel>("%Description").GetParsedText();
         string[] instructions =
         [
-            "[gold]Click[/gold] a room to see your inventory on entry. Click again to return to Final.",
-            "[gold]Double-click[/gold] to pin or unpin room details.",
-            "[gold]Right-click[/gold] to see if you can replay from this room."
+            "[gold]Click[/gold] a room to see inventory on entry. Repeat to return.",
+            "[gold]Double-click[/gold] to pin room details. Repeat to unpin.",
+            "[gold]Right-click[/gold] to replay from this room."
         ];
         var expected = instructions.Take(replay ? 3 : 2)
             .Select(key => NoticeText.Comparison(key).Replace("[gold]", "").Replace("[/gold]", ""));
         Check(help.AccessibilityName == NoticeText.Comparison("Room controls") &&
-            panel.GetNode<Label>("%Title").Text == help.AccessibilityName && lines.SequenceEqual(expected),
-            $"{shot} lists just the available room controls in a native tip ({string.Join(" / ", lines)})");
+            panel.GetNode<Label>("%Title").Text == help.AccessibilityName && description == string.Join('\n', expected),
+            $"{shot} lists just the available room controls in a native tip ({description})");
         Check(screen.GetGlobalRect().Encloses(panel.GetGlobalRect()) && !panel.GetGlobalRect().Intersects(help.GetGlobalRect()) &&
             ((Control)screen.FindChild("Map0_0_0", true, false)!).IsVisibleInTree(),
             "room help fits on screen, leaves its trigger clear and shows the route");
