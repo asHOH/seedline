@@ -346,6 +346,9 @@ public static partial class Probe
             {
                 var deck = screen.FindChild($"CardSlots{side}", true, false);
                 var color = side == 0 ? ComparisonUi.Gold : ComparisonUi.Blue;
+                Check(deck.FindChild("DifferenceCopies", true, false) is TextureRect copies &&
+                    copies.Texture == ComparisonUi.Marks.Copies && copies.Modulate == color,
+                    $"Final uses the shared copies texture in run {side}'s color");
                 Check(deck.FindChild("DifferenceUpgrade", true, false) is TextureRect { FlipV: false } upgrade &&
                     upgrade.Texture == ComparisonUi.Marks.Upgrade && upgrade.Modulate == color,
                     $"Final uses the shared upgrade chevrons in run {side}'s color");

@@ -205,14 +205,12 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         return back;
     }
 
-    private static readonly Texture2D Copies = ComparisonUi.SvgIcon(
-        "<path stroke-width='3' d='M7 22H4V4H19V7'/><rect x='10' y='10' width='17' height='18' rx='2' stroke-width='3.5'/>", Colors.White);
     private static readonly Texture2D Sparkles = ComparisonUi.SvgIcon(
         "<path fill='white' stroke='none' d='M12 3Q14 15 24 17Q14 19 12 31Q10 19 0 17Q10 15 12 3M24 0Q25 6 31 7Q25 8 24 14Q23 8 17 7Q23 6 24 0'/>");
 
     private static readonly (CardDifference Kind, string Label, Texture2D Icon)[] DifferenceMarks =
     [
-        (CardDifference.Copies, "More copies kept", Copies),
+        (CardDifference.Copies, "More copies kept", ComparisonUi.Marks.Copies),
         (CardDifference.Upgrade, "More upgrades", ComparisonUi.Marks.Upgrade),
         (CardDifference.Enchantment, "Different enchantments", Sparkles),
         (CardDifference.Removed, "More copies removed", ComparisonUi.Marks.Trash)

@@ -28,7 +28,7 @@ In **Final**, gold marks the left run and blue marks the right. On items only on
 
 Relics stay in pickup order. When you compare two runs in **Final**, copies of the same card sit together. The original comes first, followed by upgraded copies, enchanted copies and copies with both changes. Extra copies, upgrades and enchantments alone don’t count as unique.
 
-Icons after a card name compare all copies of a card that appeared in both decks. Stacked cards mean this run kept more copies. Double chevrons mean more upgraded copies or a higher upgrade level. Sparkles flag extra copies with a particular enchantment and strength. Both runs can show sparkles if their enchantments differ. A trash can means more copies were removed or transformed away.
+Icons after a card name compare all copies of a card that appeared in both decks. Overlapping squares mean this run kept more copies. Double chevrons mean more upgraded copies or a higher upgrade level. Sparkles flag extra copies with a particular enchantment and strength. Both runs can show sparkles if their enchantments differ. A trash can means more copies were removed or transformed away.
 
 Totals count what you still have. Removed items appear from the next floor onward.
 

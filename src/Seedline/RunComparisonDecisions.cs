@@ -1094,7 +1094,7 @@ internal sealed partial class RunComparisonScreen
     };
 
     private static Texture2D OfferSymbol(string? mark = null, string? color = null) =>
-        SvgIcon("<path stroke-width='3' d='M3 22V3h19M9 9h20v20H9Z'/>" +
+        SvgIcon(Marks.CopiesOutline +
             (mark == null ? "" : $"<path stroke='#{color}' stroke-width='2.8' d='{mark}'/>"), new Color("c8b8ef"));
 
     private static Control DecisionMark(DecisionComparison.Line line, DecisionTargets? targets, bool pickup = false)
