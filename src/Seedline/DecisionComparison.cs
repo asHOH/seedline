@@ -114,6 +114,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal MenuOption[]? RestMenu { get; init; }
         internal string? ClaimStatus { get; init; }
         internal string? RelicSource { get; init; }
+        internal string? OptionArgument { get; init; }
         internal Value[]? RelicPayout { get; init; }
         internal string? RepeatingEvent { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
@@ -357,6 +358,32 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             pending = step;
         }
         if (pending != null) yield return pending;
+    }
+
+    private Value FormatOption(EventOption option)
+    {
+        var suffix = option.Locked ? $" ({name("Locked")})" : null;
+        if (option.Payment is { } payment)
+        {
+            var title = paymentTitle?.Invoke(option.Id, payment.Item) ?? name(option.Argument!);
+            var cost = Item(payment.Item);
+            return new(option.Id, title, option.State)
+            {
+                PaymentState = payment.KnownState ? cost.State : null,
+                Parts = [new(title), cost.Inline with { Suffix = suffix }]
+            };
+        }
+        Value[] labels = option.Argument is { } argument ? [Label(option.Id), Label(argument)] : [Label(option.Id)];
+        labels[^1] = labels[^1] with { Suffix = suffix };
+        var choice = new Value(option.Id, Join(labels), option.State)
+        {
+            Parts = InlineParts(labels),
+            ExchangeSide = option.ExchangeSide
+        };
+        if (option.ExchangeSide != null && labels[0].Faces is [JsonObject potion] &&
+            paymentTitle?.Invoke(FuturePotionOption, potion) is { Length: > 0 } insert)
+            return choice with { Caption = $"{insert} · {choice.Caption}", Parts = [new(insert), labels[0].Inline, new("·"), labels[1].Inline] };
+        return choice;
     }
 
     private Detail EventDetails(Observation row, Value[]? changedOutcomes)
@@ -955,99 +982,6 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
             Room: (int)offer["at"]![2]!)
         { CardOffer = offer, UnopenedSkip = unopenedSkip, HasCardRelic = hasCardRelic || menu.Any(o => IsRelicAction(o.Id)) };
-    }
-
-    private Value Deal(JsonNode item)
-    {
-        var value = item["value"]!;
-        if (value["option_id"] is JsonValue option)
-        {
-            var choice = value["relic"] is JsonObject relic ? Item(relic) : Label((string)option!);
-            return choice with
-            {
-                State = $"{option}/{choice.State}/{item["initial_price"]}",
-                ExchangeSide = item["initial_price"] is { } cost ? $"{option}/{cost}" : null,
-                Suffix = item["initial_price"] is { } price ? $" ({price})" : null
-            };
-        }
-        var selected = Item(value);
-        if (item["original"] is not { } original) return selected;
-        var outgoing = Item(original);
-        return Change(outgoing.Id, outgoing, selected, outgoing.State + selected.Key) with { ExchangeSide = selected.Id };
-    }
-
-    internal const string RanwidOptions = "RANWID_THE_ELDER.pages.INITIAL.options.";
-    internal const string FuturePotionOption = "THE_FUTURE_OF_POTIONS.pages.INITIAL.options.POTION";
-
-    internal static (JsonObject Item, bool KnownState)? RanwidPayment(string key, string id, CheckpointInventory? entry)
-    {
-        if (key is not (RanwidOptions + "POTION" or RanwidOptions + "RELIC")) return null;
-        // Menus store IDs only. A unique copy at entry also identifies a wax relic and its preview.
-        if (key == RanwidOptions + "RELIC" && entry?.UniqueActiveRelic(id) is { } relic) return (relic, true);
-        return (new JsonObject { ["id"] = id }, false);
-    }
-
-    private IEnumerable<Observation> Events(Visit visit, CheckpointInventory? entry)
-    {
-        var section = visit.Ancient ? Section.Ancients : Section.Events;
-        var subject = visit.Ancient ? null : name(visit.Source);
-        foreach (var offer in visit.Recorded.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
-                     (string?)o["source"] == "EVENT.WELCOME_TO_WONGOS" && (string?)o["kind"] == "shop"))
-        {
-            if (!visit.Readable(offer))
-            {
-                yield return new(section, visit.Source, visit.Floor, [], Unknown: true, Subject: subject);
-                continue;
-            }
-            var menu = offer["items"]!.AsArray().Select(i => Deal(i!)).ToArray();
-            var picks = RunComparisonOffer.AcquiredItems(offer).Select(a => menu[a.Position]).ToArray();
-            yield return new(section, visit.Source, visit.Floor, picks, menu,
-                Unknown: picks.Length == 0 || (string?)offer["state"] == "unresolved", Subject: subject);
-        }
-        if (visit.Menus.Length == 0 && visit.Recorded.All(o => (string?)o["kind"] is not ("ancient" or "trade" or "shop" or "fake_merchant")))
-            yield return new(section, visit.Source, visit.Floor, [Label((string)visit.Rooms[0]!["model_id"]!)], Unknown: true);
-        var branch = visit.Source;
-        var repeating = visit.Source is "EVENT.SLIPPERY_BRIDGE" or "EVENT.ENDLESS_CONVEYOR" or "EVENT.ABYSSAL_BATHS";
-        foreach (var page in visit.Menus)
-        {
-            var options = page["options"]!.AsArray();
-            if (options.Count < 2) continue;
-            var locked = (page["locked"] as JsonArray ?? []).Select(i => (int)i!).ToHashSet();
-            var menu = options.Select((option, i) =>
-            {
-                var parts = option is JsonArray pair ? pair.Select(p => (string)p!).ToArray() : [(string)option!];
-                var suffix = locked.Contains(i) ? $" ({name("Locked")})" : null;
-                var state = $"{option}/{locked.Contains(i)}";
-                if (parts is [var key, var id] && RanwidPayment(key, id, entry) is { } payment)
-                {
-                    var title = paymentTitle?.Invoke(key, payment.Item) ?? name(id);
-                    var cost = Item(payment.Item);
-                    return new Value(key, title, state)
-                    {
-                        PaymentState = payment.KnownState ? cost.State : null,
-                        Parts = [new(title), cost.Inline with { Suffix = suffix }]
-                    };
-                }
-                // Events can record an item alone or on either side of an option label.
-                var labels = parts.Select(Label).ToArray();
-                labels[^1] = labels[^1] with { Suffix = suffix };
-                // This menu stores the potion and offered card type instead of the option key.
-                var choice = new Value(parts[0], Join(labels), state) { Parts = InlineParts(labels) };
-                if (visit.Source != "EVENT.THE_FUTURE_OF_POTIONS" || labels is not [{ Faces: [JsonObject potion] } costLabel, var type])
-                    return choice;
-                choice = choice with { ExchangeSide = type.Id };
-                return paymentTitle?.Invoke(FuturePotionOption, potion) is { Length: > 0 } insert
-                    ? choice with { Caption = $"{insert} · {choice.Caption}", Parts = [new(insert), costLabel.Inline, new("·"), type.Inline] }
-                    : choice;
-            }).ToArray();
-            int? index = (int?)page["chosen"];
-            var picked = index is int n ? menu[n] : Label("Unresolved");
-            var forced = options.Count - locked.Count <= 1;
-            yield return new(section, branch, visit.Floor, [picked], menu, Unknown: index == null,
-                Subject: subject, Forced: forced)
-            { RepeatingEvent = repeating ? visit.Source : null };
-            branch += "/" + picked.Key;
-        }
     }
 
     private Observation Shop(Visit visit, CheckpointInventory? entry)
