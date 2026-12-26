@@ -189,10 +189,18 @@ internal static class HistoryReplay
         finally { Launching = false; }
     }
 
-    internal static async Task Start(SavedRun source, ReplayProfiles.Choice? choice = null)
+    internal static Task Start(SavedRun source)
+    {
+        var current = new ReplayProfiles().Origin;
+        return current.CanStart ? Start(source, new(current, current)) : Task.CompletedTask;
+    }
+
+    internal static async Task Start(SavedRun source, ReplayProfiles.Choice? choice)
     {
         var saves = SaveManager.Instance;
-        if (Launching || RunManager.Instance.IsInProgress || (choice == null && saves.HasRunSave)) return;
+        if (Launching || RunManager.Instance.IsInProgress) return;
+        if (choice == null && !Compatibility.RewindBridge.AllowsDisposableReplay)
+            throw new InvalidOperationException("Cannot protect the original run from Rewind during disposable replay.");
         var h = source.History;
         var game = NGame.Instance!;
         var menu = game.MainMenu;
@@ -206,12 +214,13 @@ internal static class HistoryReplay
             var character = ModelDb.GetById<CharacterModel>(h.Players[0].Character);
             var acts = h.Acts.Select(ModelDb.GetById<ActModel>).ToList();
             var modifiers = RunModifiers.Settings(h.Modifiers).Select(ModifierModel.FromSerializable).ToList();
-            if (choice != null) source = choice.Activate(source);
+            if (choice == null) DisposableReplay.Begin(saves);
+            else source = choice.Activate(source);
             var player = Player.CreateForNewRun(character, saves.GenerateUnlockStateFromProgress(), 1);
             MarkSeeded(player);
             transitioning = true;
             await FadeOutForRun(game, player.Character);
-            var run = await game.StartNewSingleplayerRun(player, true, acts, modifiers, h.Seed, h.GameMode, isCustomGame: true, h.Ascension);
+            var run = await game.StartNewSingleplayerRun(player, choice != null, acts, modifiers, h.Seed, h.GameMode, isCustomGame: true, h.Ascension);
             choice?.ApplyPreferenceAfterStart();
             if (SavedRun.CanInspect(h)) LiveMapComparison.SelectReplay(run, source);
         }

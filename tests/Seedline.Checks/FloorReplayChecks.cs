@@ -430,7 +430,20 @@ public static partial class Checks
             }
 
             await CheckRewindConflict(Start);
+            await CheckRewindConflict(() => HistoryReplay.Start(source, null));
             Unchanged("Rewind conflict");
+
+            await HistoryReplay.Start(source, null);
+            var fresh = manager.DebugOnlyGetState()!;
+            Assert(DisposableReplay.Active && !manager.ShouldSave && !manager.CombatReplayWriter.IsEnabled &&
+                fresh.IsCustomGame && fresh.TotalFloor == 1 && fresh.CurrentRoom?.ModelId == ModelDb.GetId<Neow>() &&
+                fresh.Rng.StringSeed == source.History.Seed && RunCheckpoints.Require(fresh).Comparison.Records["replay_source"] == null &&
+                LiveMapComparison.ActivePartner?.HistoryId == source.HistoryId && saves.Progress != progress,
+                "disposable Play again starts fresh at Neow with all slots occupied and compares with the source");
+            saves.Progress.GetOrCreateCharacterStats(character).MaxAscension++;
+            await saves.SaveRun(null);
+            await game.ReturnToMainMenu();
+            Unchanged("Play again");
 
             manager.RoomEntered += FailRoom;
             try { await Start(); throw new Exception("Expected a failed disposable room load."); }

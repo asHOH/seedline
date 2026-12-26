@@ -46,8 +46,8 @@ internal static class ReplayProfilePicker
         }
     }
 
-    internal static void ChooseProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice> launch) =>
-        ShowProfiles(profiles, once, (choice, _, _) => launch(choice!));
+    internal static void ChooseProfile(ReplayProfiles profiles, bool once, Action<ReplayProfiles.Choice?> launch) =>
+        ShowProfiles(profiles, once, (choice, _, _) => launch(choice));
 
     internal static void ChooseForFloor(ReplayVisit[] visits, bool live, Action? cancel,
         Func<ReplayVisit, ReplayProfiles.Choice?, ReplayPoint, Task> launch) =>
@@ -109,6 +109,7 @@ internal static class ReplayProfilePicker
         var visit = visits?.FirstOrDefault(v => v.Problem == null) ?? visits?.FirstOrDefault();
         var start = visit?.Default ?? ReplayPoint.Entry;
         var available = profiles.Slots.Any(s => s.CanStart);
+        var disposable = Compatibility.RewindBridge.AllowsDisposableReplay;
         var sharedVisit = visits?.Length == 2;
         string Description(ReplayVisit entry)
         {
@@ -117,10 +118,10 @@ internal static class ReplayProfilePicker
             if (RoomSource.From(entry.Point, 0) is { } icon) room += $"\u00a0[img width={RoomSource.Size}]{icon.Path}[/img]";
             return live ? room + "\n" + Comparison("Your original run is saved.") : room;
         }
-        panel.SetText(visit?.Title ?? Comparison("Replay profile"), visit != null ? Description(visit) : !available
+        panel.SetText(visit?.Title ?? Comparison("Replay profile"), visit != null ? Description(visit) : !available && !disposable
             ? Comparison("Finish a saved run first.")
-            : once ? Comparison("Choose another profile for this replay only.")
-            : Comparison("Replay saves, history and some stats go here."));
+            : once ? Comparison("Choose a destination for this replay only.")
+            : Comparison("Only saved replays add history and stats."));
         panel.Set("stretch_mode", (int)TextureRect.StretchModeEnum.Scale);
         var center = panel.GetRect().GetCenter();
         panel.Size = new(664, panel.Size.Y);
@@ -132,11 +133,13 @@ internal static class ReplayProfilePicker
         body.OffsetTop = 126;
         body.OffsetBottom = body.OffsetTop + Math.Max(live || sharedVisit ? 72 : 36, body.GetContentHeight());
         var top = body.OffsetBottom + 12;
-        var selected = profiles.Default ?? (visit == null ? profiles.Origin : null);
-        if (selected?.CanStart == false) selected = null;
-        var disposable = visit != null && Compatibility.RewindBridge.AllowsDisposableReplay;
-        bool CanLaunch() => visit?.Problem == null && (selected != null || disposable);
-        var rows = new List<(ReplayProfiles.Slot? Slot, Godot.Button Row)>();
+        var initial = profiles.Default ?? (visit == null ? profiles.Origin : null);
+        if (initial?.CanStart == false) initial = null;
+        // No selection is different from explicitly choosing the unsaved row.
+        (ReplayProfiles.Slot? Slot, Godot.Button Row)? selected = null;
+        LabeledTickbox? remember = null;
+        bool CanLaunch() => visit?.Problem == null && selected != null;
+        var rows = new List<Godot.Button>();
         var navigation = new List<Control>();
         var sources = new List<Godot.Button>();
         var checkpoints = new List<Godot.Button>();
@@ -231,12 +234,9 @@ internal static class ReplayProfilePicker
         }
         const int rowStep = 68;
         // Keep Disposable visible even when the profile list scrolls.
-        if (visit != null)
-        {
-            AddDestination(null, panel, new(68, top));
-            top += rowStep;
-        }
-        int maxRows = visit == null ? 6 : 4;
+        AddDestination(null, panel, new(68, top));
+        top += rowStep;
+        int maxRows = visit == null ? 5 : 4;
         var bottom = top + Math.Min(profiles.Slots.Length, maxRows) * rowStep;
         var rowOrigin = new Vector2(68, top);
         Control rowParent = panel;
@@ -255,7 +255,6 @@ internal static class ReplayProfilePicker
             scroll.AddChild(rowParent);
             rowOrigin = Vector2.Zero;
         }
-        LabeledTickbox? remember = null;
         if (available && !once && visit == null)
         {
             remember = new LabeledTickbox
@@ -278,21 +277,14 @@ internal static class ReplayProfilePicker
         panel.InitYesButton(NProceedButton.ProceedLoc, _ =>
         {
             if (!CanLaunch()) return;
-            if (visit != null)
-            {
-                var destination = selected == null ? null : new ReplayProfiles.Choice(profiles.Origin, selected);
-                Callable.From(() => launch(destination, visit, start)).CallDeferred();
-                return;
-            }
-            if (selected == null) return;
             var change = remember?.IsTicked switch
             {
                 true => ReplayProfiles.PreferenceChange.Remember,
                 false when !profiles.DefaultAwaitsRestart => ReplayProfiles.PreferenceChange.Forget,
                 _ => ReplayProfiles.PreferenceChange.Keep
             };
-            var choice = new ReplayProfiles.Choice(profiles.Origin, selected, change);
-            Callable.From(() => launch(choice, null, start)).CallDeferred();
+            var choice = selected?.Slot is { } slot ? new ReplayProfiles.Choice(profiles.Origin, slot, change) : null;
+            Callable.From(() => launch(choice, visit, start)).CallDeferred();
         });
         panel.YesButton.SetText(visit == null ? Comparison("Play again") : Comparison("Replay"));
         void Refresh()
@@ -314,11 +306,12 @@ internal static class ReplayProfilePicker
                     button.Modulate = new Color(1, 1, 1, .5f);
                 }
             }
-            foreach (var (slot, row) in rows)
-                if (!row.Disabled) Radio.Set(row, slot == selected, Neutral);
+            foreach (var row in rows)
+                if (!row.Disabled) Radio.Set(row, row == selected?.Row, Neutral);
+            if (remember != null) remember.Visible = selected is not { Slot: null };
             // Re-enabling the button also re-registers its global Select shortcut.
             panel.YesButton.DisconnectHotkeys();
-            PopupNavigation.Link(panel, [.. navigation.Where(c => c.FocusMode != Control.FocusModeEnum.None)]);
+            PopupNavigation.Link(panel, [.. navigation.Where(c => c.Visible && c.FocusMode != Control.FocusModeEnum.None)]);
             foreach (var pair in new[] { sources, checkpoints })
             {
                 if (pair.Count == 0 || pair[0].Disabled) continue;
@@ -339,7 +332,8 @@ internal static class ReplayProfilePicker
             row.Position = position;
             row.Size = new(rowWidth, 60);
             parent.AddChild(row);
-            rows.Add((slot, row));
+            rows.Add(row);
+            if (!row.Disabled && slot == initial && (slot != null || visit != null)) selected = (slot, row);
             if (!row.Disabled) navigation.Add(row);
             Radio.Add(row);
             var icon = slot == null ? Icon(Radio.NoSave, "", 44) : ProfileBadge(slot.Number, 44);
@@ -353,7 +347,7 @@ internal static class ReplayProfilePicker
             title.Size = new(225, 60);
             title.VerticalAlignment = VerticalAlignment.Center;
             row.AddChild(title);
-            row.Pressed += () => { selected = slot; Refresh(); };
+            row.Pressed += () => { selected = (slot, row); Refresh(); };
             if (slot == null && disposable) return;
 
             var status = slot == null ? Comparison("Rewind conflict") :
@@ -372,8 +366,7 @@ internal static class ReplayProfilePicker
         if (remember != null) navigation.Add(remember);
         Refresh();
         // Mouse users don't grab focus on open. Reveal the destination after the scroll range is laid out.
-        Control? Selection() => rows.FirstOrDefault(r => !r.Row.Disabled && r.Slot == selected).Row;
-        if (selected != null) scroll?.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, Selection()!);
-        PopupNavigation.Bind(popup, panel, () => Selection() ?? navigation.FirstOrDefault(c => c.FocusMode != Control.FocusModeEnum.None) ?? panel.NoButton);
+        if (selected is { Slot: not null } profile) scroll?.CallDeferred(ScrollContainer.MethodName.EnsureControlVisible, profile.Row);
+        PopupNavigation.Bind(popup, panel, () => selected?.Row ?? navigation.FirstOrDefault(c => c.FocusMode != Control.FocusModeEnum.None) ?? panel.NoButton);
     }
 }

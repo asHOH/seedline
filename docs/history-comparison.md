@@ -155,9 +155,11 @@ You need a compatible checkpoint on this device. A synced history alone isn’t 
 
 Start a fresh Custom Run with the original seed, character, acts, mode, Ascension and modifiers. The game build must be compatible with your installation. Enable Auto-Anthonyology for balance-adjusted runs. Seedline restores the switch with a fresh card pool. Match other mod settings yourself.
 
-Choose the current profile, another profile or an empty slot. Confirming switches to that profile and leaves it active for **Continue**. It receives the save, history and some statistics. Replays leave win streaks and Ascension progress unchanged.
+Choose **Do not save** to play without adding a save, history or progress, even if every profile has an unfinished run. Choose **Exit replay** in Pause to leave. If Play again has a remembered profile, use the profile icon to choose **Do not save** just this once.
 
-- **Remember** saves the destination for the profile you replay from. Use the profile icon to change it. To choose each time, uncheck **Remember** and start a replay. If your saved destination is [hidden until restart](compatibility.md#integrated-mods), leaving **Remember** unchecked keeps your default. **Settings → General → Seedline → Reset prompts** clears it without starting a run and restores hidden notices.
+To keep the replay, choose the current profile, another profile or an empty slot. Confirming switches to that profile and leaves it active for **Continue**. It receives the save, history and some statistics. Replays leave win streaks and Ascension progress unchanged.
+
+- **Remember** saves the destination for the profile you replay from. Use the profile icon to change it. To choose each time, uncheck **Remember** and start a replay in a profile. If your saved destination is [hidden until restart](compatibility.md#integrated-mods), leaving **Remember** unchecked keeps your default. **Settings → General → Seedline → Reset prompts** clears it without starting a run and restores hidden notices.
 - A single-player save blocks only its own profile. Choose another destination once or cancel without changing your default. If either profile was deleted or replaced, Seedline asks again. During a run you can inspect history but can’t start a replay.
 
 ## Live map comparison

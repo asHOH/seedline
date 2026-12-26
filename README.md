@@ -37,7 +37,7 @@ Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails
 - **Inspect / compare** — Open a Seedline run that ended past floor 1. Choose **Single run** or compare with the newest [matching run](docs/history-comparison.md#partner-selection) across profiles. Click either run to replace it.
 - **[Compare decisions](docs/history-comparison.md#decisions-and-rewards) (experimental)** — With two runs selected, open **Cards**, **Potions** or **Rooms & Rewards**. Turn on **Differences only** to see where the options, choices or results differed.
 - **Room details** — Left-click to see your deck and relics on entry. Double-click to pin details. Right-click a room here or in Run History to replay it from a recorded checkpoint.
-- **[Play again](docs/history-comparison.md#play-again)** — Replay here or choose another profile or empty slot to keep history and statistics separate.
+- **[Play again](docs/history-comparison.md#play-again)** — Start over without saving or choose a profile to keep the replay.
 - **Live map** — [Replay from room…](docs/history-comparison.md#replay-from-a-floor) works on random seeds too. Choose a disposable replay or save to another profile. When comparing routes, **Full route** reveals the rest of the act.
 
 **Settings → General → Seedline → Reset prompts** restores the full-content and vanilla seed notices and clears this profile’s saved replay destination.

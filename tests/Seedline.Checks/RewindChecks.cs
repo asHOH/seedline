@@ -155,6 +155,19 @@ public static partial class Checks
                 !(bool)AccessTools.Field(stats, "_settlementRecordedThisRun").GetValue(null)!,
                 "ending disposable play preserves the original run and does not settle it");
 
+            var history = new RunHistory
+            {
+                Seed = "FRESHREPLAY",
+                Players = [new() { Character = original.Players[0].Character.Id }],
+                Acts = original.Acts.Select(act => act.Id).ToList()
+            };
+            await HistoryReplay.Start(new(history), null);
+            Assert(DisposableReplay.Active && Active().Rng.StringSeed == history.Seed && Preserved(),
+                "a disposable fresh start leaves Rewind checkpoints and counters intact");
+            await game.ReturnToMainMenu();
+            Assert(!DisposableReplay.Active && Preserved() && marked.SequenceEqual(File.ReadAllBytes(token)),
+                "leaving disposable Play again preserves the original Continue token");
+
             await (Task)AccessTools.Method(typeof(NMainMenu), "OnContinueButtonPressedAsync").Invoke(game.MainMenu, null)!;
             Assert(Undos() == 0 && (bool)AccessTools.Property(stats, "ContinueReloadThisRun").GetValue(null)! &&
                 !(bool)AccessTools.Property(stats, "HardReloadThisRun").GetValue(null)! && !File.Exists(token),

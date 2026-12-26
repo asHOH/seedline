@@ -3,6 +3,7 @@ using HarmonyLib;
 using System.Text.Json.Nodes;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
@@ -169,6 +170,8 @@ public static partial class Probe
         {
             Tree.Root.GrabFocus();
             await Pad(JoyButton.DpadDown);
+            await Pad(JoyButton.DpadDown);
+            Check(panel.GetNode<Button>("Profile2").HasFocus(), "the first free profile follows Do not save");
             await Pad(JoyButton.A);
             Check(panel.YesButton.IsEnabled, "choosing an available profile enables Play again");
             var confirmed = false;
@@ -197,9 +200,30 @@ public static partial class Probe
             await Screenshot("replay-all-busy");
             Tree.Root.GrabFocus();
             await Pad(JoyButton.DpadDown);
-            await Pad(JoyButton.DpadUp);
-            await Pad(JoyButton.DpadRight);
-            Check(panel.NoButton.HasFocus(), "only Cancel receives focus when all slots are busy");
+            Check(panel.GetNode<Button>("Disposable").HasFocus(), "Do not save remains available when all profiles are busy");
+            await Pad(JoyButton.A);
+            Check(panel.YesButton.IsEnabled, "selecting Do not save enables Play again without a free profile");
+            await Pad(JoyButton.DpadDown);
+            Check(panel.YesButton.HasFocus(), "confirmation skips every occupied profile");
+            await Pad(JoyButton.DpadLeft);
+            Check(panel.NoButton.HasFocus(), "the disposable choice can still be canceled");
+            // Recheck a newly unavailable disposable destination at confirmation, just like an occupied profile.
+            var mods = (ICollection<Mod>)ModManager.Mods;
+            var rewind = new Mod { path = "Rewind", state = ModLoadState.Loaded, manifest = new() { id = "Rewind" } };
+            mods.Add(rewind);
+            try
+            {
+                panel.YesButton.ForceClick();
+                await Delay(.6);
+                panel = ReplayChooser();
+                Check(panel.GetNode<Button>("Disposable").Disabled && !panel.YesButton.IsEnabled,
+                    "Rewind conflict disables the last destination without starting a replay");
+                await Screenshot("replay-conflict");
+                await Pad(JoyButton.DpadUp);
+                await Pad(JoyButton.DpadRight);
+                Check(panel.NoButton.HasFocus(), "only Cancel receives focus when no destination is available");
+            }
+            finally { mods.Remove(rewind); }
             await Pad(JoyButton.A);
             await Delay(.5);
             Check(NModalContainer.Instance!.OpenModal == null && new ReplayProfiles().Default == null && SaveManager.Instance.CurrentProfileId == 1,
@@ -235,7 +259,7 @@ public static partial class Probe
         var modal = NModalContainer.Instance!;
         async Task DismissError()
         {
-            Check(modal.OpenModal is NErrorPopup && !HistoryReplay.Launching && !RunManager.Instance.IsInProgress &&
+            Check(modal.OpenModal is NErrorPopup && !HistoryReplay.Launching && !RunManager.Instance.IsInProgress && !DisposableReplay.Active &&
                 saves.CurrentProfileId == 1 && saves.Progress == progress && saves.PrefsSave.KeyboardMode &&
                 File.ReadAllText(original) == saved && new ReplayProfiles().Default == null,
                 "the error leaves the original profile, progress, preferences and unfinished run intact");
@@ -272,18 +296,21 @@ public static partial class Probe
         await DismissError();
 
         // Native Launch runs after loading the run assets but before replacing the menu scene.
-        var interrupted = false;
-        void Interrupt(RunState _)
+        foreach (var destination in new ReplayProfiles.Choice?[] { choice, null })
         {
-            interrupted = saves.CurrentProfileId == 2;
-            throw new InvalidOperationException("Interrupted replay launch");
+            var interrupted = false;
+            void Interrupt(RunState _)
+            {
+                interrupted = destination == null ? DisposableReplay.Active && saves.Progress != progress : saves.CurrentProfileId == 2;
+                throw new InvalidOperationException("Interrupted replay launch");
+            }
+            RunManager.Instance.RunStarted += Interrupt;
+            try { await HistoryReplay.Start(source, destination); }
+            finally { RunManager.Instance.RunStarted -= Interrupt; }
+            for (int i = 0; i < 100 && game.Transition.InTransition; i++) await Delay(.1);
+            Check(interrupted && game.MainMenu != null && !game.Transition.InTransition && !File.Exists(run),
+                "interrupted launch returns to a usable menu before retrying");
+            await DismissError();
         }
-        RunManager.Instance.RunStarted += Interrupt;
-        try { await HistoryReplay.Start(source, choice); }
-        finally { RunManager.Instance.RunStarted -= Interrupt; }
-        for (int i = 0; i < 100 && game.Transition.InTransition; i++) await Delay(.1);
-        Check(interrupted && game.MainMenu != null && !game.Transition.InTransition && !File.Exists(run),
-            "interrupted launch returns to a usable menu before retrying");
-        await DismissError();
     }
 }

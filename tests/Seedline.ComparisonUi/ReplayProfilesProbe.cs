@@ -13,15 +13,16 @@ public static partial class Probe
     private static NVerticalPopup ReplayChooser() =>
         ((Node)NModalContainer.Instance!.OpenModal!).GetNode<NVerticalPopup>("VerticalPopup");
 
-    private static async Task WaitForReplay(int profile)
+    private static async Task WaitForReplay(int profile, bool disposable = false)
     {
         var deadline = System.Diagnostics.Stopwatch.StartNew();
         while ((NMapScreen.Instance == null || RunManager.Instance.DebugOnlyGetState()?.CurrentRoom == null ||
             NGame.Instance!.Transition.InTransition || HistoryReplay.Launching) && deadline.Elapsed.TotalSeconds < 35)
             await Delay(.1);
         var saves = SaveManager.Instance;
-        Check(saves.CurrentProfileId == profile && saves.LoadRunSave().SaveData?.IsCustomGame == true &&
-            NRun.Instance != null, $"Profile {profile} is active with its own Custom Run save");
+        Check(saves.CurrentProfileId == profile && NRun.Instance != null && DisposableReplay.Active == disposable &&
+            (disposable ? !RunManager.Instance.ShouldSave : saves.LoadRunSave().SaveData?.IsCustomGame == true),
+            $"Profile {profile} is active with a {(disposable ? "disposable" : "saved")} replay");
     }
 
     private static async Task CheckReplayProfiles(bool manual)
@@ -45,9 +46,9 @@ public static partial class Probe
             "the first start offers the current profile without a saved destination");
         var (description, caption) = MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language switch
         {
-            "zhs" => ("复盘局将归入该存档下", "为存档1记住此选择"),
-            "zht" => ("復盤局將歸入該存檔下", "為存檔1記住此選擇"),
-            _ => ("Replay saves, history and some stats go here.", "Remember for Profile 1")
+            "zhs" => ("只有保存的复盘才会计入历史记录和统计。", "为存档1记住此选择"),
+            "zht" => ("只有儲存的復盤才會計入歷史紀錄和統計。", "為存檔1記住此選擇"),
+            _ => ("Only saved replays add history and stats.", "Remember for Profile 1")
         };
         Check(panel.GetNode<RichTextLabel>("Description").GetParsedText() == description,
             "the replay chooser shows the localized description");
@@ -148,6 +149,8 @@ public static partial class Probe
         Click(Remember().GetGlobalRect().GetCenter());
         Check(!Remember().IsTicked, "an existing preference can be unchecked");
         await Pad(JoyButton.DpadDown);
+        Check(panel.GetNode<Button>("Disposable").HasFocus(), "a busy default offers Do not save without selecting it");
+        await Pad(JoyButton.DpadDown);
         await Pad(JoyButton.DpadDown);
         Check(panel.GetNode<Button>("Profile3").HasFocus(), "Down skips the occupied middle slot");
         await Pad(JoyButton.DpadDown);
@@ -164,6 +167,7 @@ public static partial class Probe
         panel = ReplayChooser();
         Check(!panel.YesButton.IsEnabled && panel.GetNode<Button>("Profile2").Disabled && !panel.HasNode("RememberProfile"),
             "an unfinished default needs an explicit one-time alternative");
+        await Pad(JoyButton.DpadDown);
         await Pad(JoyButton.DpadDown);
         await Pad(JoyButton.DpadDown);
         await Pad(JoyButton.DpadDown);
@@ -235,7 +239,8 @@ public static partial class Probe
         await Pad(JoyButton.A);
         await Delay(.6);
         panel = ReplayChooser();
-        Check(panel.GetNode<Button>("Profile3").HasFocus(), "editing a busy default focuses the first available alternative");
+        await Pad(JoyButton.DpadDown);
+        Check(panel.GetNode<Button>("Profile3").HasFocus(), "editing a busy default can reach the only free profile");
         await Pad(JoyButton.A);
         await Screenshot("replay-new-default");
         await Pad(JoyButton.DpadDown);
@@ -257,6 +262,24 @@ public static partial class Probe
         Click(new(20, 20));
         Move(new(20, 20));
         await Screenshot("replay-ready");
+        Click(replay.GetNode<Control>("ReplayProfile").GetGlobalRect().GetCenter());
+        await Delay(.5);
+        panel = ReplayChooser();
+        Click(panel.GetNode<Button>("Disposable").GetGlobalRect().GetCenter());
+        Check(!Remember().Visible && panel.YesButton.IsEnabled, "a disposable replay cannot replace the remembered profile");
+        Click(panel.GetNode<Button>("Profile3").GetGlobalRect().GetCenter());
+        Check(Remember().Visible && Remember().IsTicked, "returning to a profile restores the Remember choice");
+        Click(panel.GetNode<Button>("Disposable").GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Screenshot("replay-disposable");
+        panel.YesButton.ForceClick();
+        await WaitForReplay(1, disposable: true);
+        Check(LiveMapComparison.ActivePartner?.HistoryId.File.Name == newest, "a disposable fresh start compares with the source");
+        await game.ReturnToMainMenu();
+        while (game.Transition.InTransition) await Delay(.1);
+        Check(new ReplayProfiles().Default is { Number: 3, Busy: false } && File.ReadAllText(checkpoint) == saved,
+            "playing without saving preserves the remembered destination and existing Continue");
+        replay = await History();
         Click(replay.GetNode<Label>("Caption").GetGlobalRect().GetCenter());
         await WaitForReplay(3);
         Check(NModalContainer.Instance!.OpenModal == null && new ReplayProfiles().Slots[0].Busy &&

@@ -1390,7 +1390,7 @@ internal sealed partial class RunComparisonScreen
         {
             base.OnFocus();
             NHoverTipSet.CreateAndShow(this, new HoverTip(TipTitle([AccessibilityName]),
-                Comparison("Choose a different profile for future replays.")))?.SetAlignment(GetParent<Control>(), HoverTipAlignment.Left);
+                Comparison("Choose another profile or play without saving.")))?.SetAlignment(GetParent<Control>(), HoverTipAlignment.Left);
         }
 
         protected override void OnUnfocus() => NHoverTipSet.Remove(this);
@@ -1405,21 +1405,21 @@ internal sealed partial class RunComparisonScreen
         if (profiles?.Default is { } destination) icon.SetProfile(destination.Number);
     }
 
-    private static void RequestReplay(NRunHistory history, bool edit, ReplayProfiles.Choice? confirmed = null)
+    private static void RequestReplay(NRunHistory history, bool edit, (SavedRun Source, ReplayProfiles.Choice? Choice)? confirmed = null)
     {
         if (HistoryReplay.Launching || RunManager.Instance.IsInProgress || !GodotObject.IsInstanceValid(history) ||
             NModalContainer.Instance?.OpenModal != null || history.HasNode("SeedlineComparison") ||
             !catalogs.TryGetValue(history, out var catalog) || catalog.Selected is not { } source) return;
         var replay = history.GetNode<NConfirmButton>("ReplaySeedlineRun");
-        if (!replay.IsVisibleInTree() || !replay.IsEnabled) return;
+        if (!replay.IsVisibleInTree() || !replay.IsEnabled || confirmed is { } request && request.Source != source) return;
 
         // Refresh at both entry and confirmation. Never launch a different profile than the one shown.
         var shown = catalog.Profiles;
         var profiles = catalog.Profiles = new ReplayProfiles();
         UpdateReplayProfile(replay, profiles);
-        if (confirmed != null && confirmed.Matches(profiles))
+        if (confirmed is { } selection && (selection.Choice?.Matches(profiles) ?? Compatibility.RewindBridge.AllowsDisposableReplay))
         {
-            TaskHelper.RunSafely(HistoryReplay.Start(source, confirmed));
+            TaskHelper.RunSafely(HistoryReplay.Start(source, selection.Choice));
             return;
         }
         if (confirmed == null && !edit && profiles.Default is { CanStart: true } target &&
@@ -1430,10 +1430,8 @@ internal sealed partial class RunComparisonScreen
         }
 
         NHoverTipSet.Remove(replay.GetNode<ReplayProfileButton>("ReplayProfile"));
-        ReplayProfilePicker.ChooseProfile(profiles, !edit && profiles.Default is { CanStart: false }, choice =>
-        {
-            if (catalog.Selected == source) RequestReplay(history, edit, choice);
-        });
+        ReplayProfilePicker.ChooseProfile(profiles, !edit && profiles.Default is { CanStart: false },
+            choice => RequestReplay(history, edit, (source, choice)));
     }
 
     private static bool ReplayInput(InputEvent input) =>
