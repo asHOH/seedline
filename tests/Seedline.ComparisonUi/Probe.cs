@@ -500,6 +500,11 @@ public static partial class Probe
                 await CheckSeedClick(label, seed, "comparison-seed-hover");
             }
             Move(new(20, 20));
+            if (scenario == "inventory-filter")
+            {
+                await CheckInventoryFilter(screen);
+                await Finish(history, scenario); return;
+            }
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
             if (scenario is "decisions" or "decisions-wing")
             {
@@ -3249,6 +3254,48 @@ public static partial class Probe
         Check(panel.GetNode<RichTextLabel>("%Description").GetParsedText().Length > 0, $"{kind} preview describes the item");
         Check(!panel.GetGlobalRect().Intersects(image.GetGlobalRect()),
             $"{kind} preview {panel.GetGlobalRect()} clears the item {image.GetGlobalRect()}");
+    }
+
+    private static async Task CheckInventoryFilter(Control screen)
+    {
+        Control At(string name) => (Control)screen.FindChild(name, true, false)!;
+        async Task Press(string name)
+        {
+            Click(At(name).GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await WaitForComparison(screen);
+        }
+        void CheckDecks(bool filtered, bool swapped)
+        {
+            foreach (var side in new[] { 0, 1 })
+            {
+                var earlier = side == (swapped ? 0 : 1);
+                Check(((Label)At($"DeckCount{side}")).Text == (earlier ? "29" : "34"),
+                    $"run {side} keeps its full deck total (filtered {filtered}, swapped {swapped})");
+                var deck = Descendants(At($"CardSlots{side}")).OfType<ComparisonCardRow>().ToArray();
+                foreach (var id in new[] { "STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "TAUNT", "DEMON_FORM" })
+                {
+                    var stacks = deck.Where(c => c.CardId.Entry == id).ToArray();
+                    var matching = stacks.Count(c => c.Upgrade == 1 && c.Title.GetThemeColor("font_color") == ComparisonCardRow.TitleColor(1));
+                    Check(matching == (filtered ? 0 : 1) && stacks.Length == matching + 1,
+                        $"run {side} keeps the differing {id} and shows its matching upgrade only when unfiltered (filtered {filtered})");
+                }
+                Check(deck.Any(c => c.CardId.Entry == "STRIKE_IRONCLAD" && c.Upgrade == 0 && c.Amount == (earlier ? 3 : 2)) &&
+                    deck.Any(c => c.CardId.Entry == "DEFEND_IRONCLAD" && c.Upgrade == 0 && c.Amount == (earlier ? 2 : 3)) &&
+                    deck.Any(c => c.CardId.Entry == "TWIN_STRIKE") && deck.Any(c => c.CardId.Entry == "FIGHT_ME"),
+                    $"run {side} keeps full starting stacks and both removal comparisons");
+            }
+        }
+        await Screenshot("inventory-final");
+        CheckDecks(filtered: false, swapped: false);
+        await Press("DecisionFilter");
+        await Screenshot("inventory-filtered");
+        CheckDecks(filtered: true, swapped: false);
+        await Press("SwapRuns");
+        await Screenshot("inventory-filtered-swapped");
+        CheckDecks(filtered: true, swapped: true);
+        await Press("DecisionFilter");
+        CheckDecks(filtered: false, swapped: true);
     }
 
     private static async Task CheckDecisions(Control screen, RunPicker[] picks, string scenario)

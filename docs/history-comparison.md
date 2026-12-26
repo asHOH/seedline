@@ -32,7 +32,7 @@ Relics stay in pickup order. When you compare two runs in **Final**, copies of t
 
 Icons after a card name compare all copies of a card that appeared in both decks. Overlapping squares mean this run kept more copies. Double chevrons mean more upgraded copies or a higher upgrade level. Sparkles flag extra copies with a particular enchantment and strength. Both runs can show sparkles if their enchantments differ. A trash can means more copies were removed or transformed away.
 
-The filter keeps marked items, both runs’ copies of a differing card and the other pick from a linked choice. If one entry is missing, the other stays visible in full. Totals always count everything you still have. Removed items appear from the next floor onward.
+The filter compares each version of a card separately. If both runs have one Strike+ but different numbers of Strike, you’ll see both stacks of Strike and neither Strike+. It also keeps removal differences, unique relics and the other pick from a linked choice. If one entry is missing, the other stays visible in full. Totals always count everything you still have. Removed items appear from the next floor onward.
 
 Hover a card or relic in Inventory to preview it and find where either run gained or lost it. Click to inspect it. Hover a room to highlight gains, losses and upgrades. Hover a gained or lost relic in room details to locate it in that run’s inventory.
 

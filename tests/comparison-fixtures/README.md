@@ -87,7 +87,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 
 `-FixtureDir` replaces [directory inputs](../../scripts/comparison-fixtures.ps1) with `.run` files directly inside one folder. Preserve required filenames, counts, seeds and floors.
 
-- **Ignored** — `ancient-cards`, `boots-branch`, `build-warning`, `decisions-unclaimed`, `observations`, `solo-only`, `solo-unmatched`, `wide-hp`.
+- **Ignored** — `ancient-cards`, `boots-branch`, `build-warning`, `decisions-unclaimed`, `inventory-filter`, `observations`, `solo-only`, `solo-unmatched`, `wide-hp`.
 - `boots-compass` and `back-layout` keep the alternate file.
 - For automated `run-end-victory` and `run-end-defeat`, supply two [compatible runs](../../docs/history-comparison.md#partner-selection) with distinct accessible labels on the closed picker. The probes replay the first file in ascending filename order.
 - `cross-profile` replaces two Profile 1 runs. The launcher adds the earlier branch run to Profile 1, a different route set to A9 with the same filename and start time to Profile 2, and the later branch run plus both Candy Gem histories to Profile 3.
@@ -111,7 +111,7 @@ The manual window starts minimized. It uses the final scenario’s language suff
 | History and selectors | `cross-profile` | `standard`, `localized`, `history-picker-modes`, `solo-only`, `solo-switch`, `solo-unmatched` |
 | Timing and compatibility | — | `observations`, `millisecond-replay`, `run-years`, `long-duration`, `build-warning` |
 | Room layout and HP | — | `hp-trend`, `wide-hp`, `double-boss`, `defeat-floor`, `room-spacing`, `back-layout`, `portrait-retry` |
-| Routes and inventory | `entry-inventory`, `entry-offset` | `boots-compass`, `boots-branch`, `natural-drift`, `counter-pair`, `inventory-overflow` |
+| Routes and inventory | `inventory-filter`, `entry-inventory`, `entry-offset` | `boots-compass`, `boots-branch`, `natural-drift`, `counter-pair`, `inventory-overflow` |
 | Act maps | — | `act-map-legacy` and the Layout probes `act-map`, `act-map-fur-coat`, `act-map-shared-coat`, `act-map-extra-boss`, `act-map-overlap`, `act-map-underdocks`, `act-map-modifiers` |
 | Room numbering | `fight-ordinals`, `event-ordinals`, `unknown-ordinals` | `compass-ordinals` |
 | Decisions | `decisions`, `decisions-branch`, `decisions-wing`, `decisions-shop`, `decisions-unclaimed` | `decisions-long`, `decisions-bridge` |

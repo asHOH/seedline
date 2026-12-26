@@ -102,18 +102,32 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             var right = Right == null ? null : Column(1, final, filter);
             if (!filter || right == null) return (left, right);
 
-            // Compare complete inventories first. Keep both sides of a marked ID, then follow
-            // direct choice links once, even if the other pick is part of an unmarked stack.
-            var marked = new HashSet<string>();
-            foreach (var column in new[] { left, right })
+            var columns = new[] { left, right };
+            var relics = columns.SelectMany(c => c.Inventory.Relics.Where(c.IsUnique)).Select(Id).ToHashSet();
+            var variants = DifferentCounts(Left, right.Inventory, c => c.Lost == null, ComparisonKey);
+            var losses = DifferentCounts(Left, right.Inventory, c => c.Lost != null, Id);
+            // A removal can be folded into a surviving stack of a different variant.
+            // Keep the stack that shows it and its counterpart, not every stack of this ID.
+            foreach (var column in columns)
             {
-                marked.UnionWith(column.Unique!.Select(Id));
-                for (int i = 0; i < column.Stacks.Length; i++)
-                    if (column.Differences![i] != CardDifference.None)
-                        marked.Add(Id(column.Inventory.Cards[column.Stacks[i][0]]));
+                var cards = column.Inventory.Cards;
+                foreach (var stack in column.Stacks)
+                    if (losses.Contains(Id(cards[stack[0]])) && stack.Any(i => cards[i].Lost != null))
+                        variants.Add(ComparisonKey(cards[stack[0]]));
             }
-            var pairs = Alternatives?.Where(p => marked.Contains(Id(p.Key))).Select(p => p.Value).ToHashSet();
-            bool Keep(Copy copy) => marked.Contains(Id(copy)) ||
+
+            // Follow links only from the differing stacks, never from their partners.
+            var primary = new HashSet<Copy>(ReferenceEqualityComparer.Instance);
+            foreach (var column in columns)
+            {
+                primary.UnionWith(column.Inventory.Relics.Where(c => relics.Contains(Id(c))));
+                var cards = column.Inventory.Cards;
+                foreach (var stack in column.Stacks)
+                    if (variants.Contains(ComparisonKey(cards[stack[0]])))
+                        primary.UnionWith(stack.Select(i => cards[i]));
+            }
+            var pairs = Alternatives?.Where(p => primary.Contains(p.Key)).Select(p => p.Value).ToHashSet();
+            bool Keep(Copy copy) => primary.Contains(copy) ||
                 Alternatives != null && Alternatives.TryGetValue(copy, out var pair) && pairs!.Contains(pair);
             InventoryColumn Filter(InventoryColumn column)
             {
@@ -125,6 +139,13 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
                 };
             }
             return (Filter(left), Filter(right));
+        }
+
+        private static HashSet<TKey> DifferentCounts<TKey>(Side left, Side right, Func<Copy, bool> include, Func<Copy, TKey> key)
+        {
+            var a = left.Cards.Where(include).ToLookup(key);
+            var b = right.Cards.Where(include).ToLookup(key);
+            return a.Concat(b).Select(g => g.Key).Where(k => a[k].Count() != b[k].Count()).ToHashSet();
         }
 
         internal InventoryColumn Column(int side, bool final, bool compareEntry = false)
@@ -158,6 +179,8 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     private static int Level(Copy c) => (int?)c.Value["current_upgrade_level"] ?? 0;
     private static (string? Id, int Amount) Enchantment(Copy c) =>
         ((string?)c.Value["enchantment"]?["id"], (int?)c.Value["enchantment"]?["amount"] ?? 0);
+    private static (string Id, int Level, (string? Id, int Amount) Enchantment) ComparisonKey(Copy c) =>
+        (Id(c), Level(c), Enchantment(c));
 
     private static CardDifference[] CompareCards(Copy[] cards, int[][] stacks, ILookup<string, Copy> partners)
     {
@@ -177,7 +200,8 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             var unmatched = new List<(int Row, Copy Card)>();
             foreach (var pick in held)
             {
-                var match = opposite.FindIndex(c => Level(c) == Level(pick.Card) && Enchantment(c) == Enchantment(pick.Card));
+                var key = ComparisonKey(pick.Card);
+                var match = opposite.FindIndex(c => ComparisonKey(c) == key);
                 if (match >= 0) opposite.RemoveAt(match);
                 else unmatched.Add(pick);
             }

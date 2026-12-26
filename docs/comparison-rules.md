@@ -147,7 +147,9 @@ Show comparison marks in paired Final inventories and when filtering two recorde
 
 Compare held copies by card ID when both runs kept that card. Set aside matching upgrade levels and enchantments first. Flag the run with more copies once, compare remaining upgrade levels highest first, and mark excess enchantments by type and amount. Compare losses only for card IDs present in both runs, counting lost copies even if none survived. A lost card absent from the other run gets **+** instead.
 
-Apply **Differences only** after computing marks and totals. Keep both sides of each marked ID and the direct choice partners of those copies. To trace an entry card back to its pick, require a unique card and a unique recorded gain with that ID on its acquisition floor within the same run. Preserve item order and limit inspector navigation to visible items. If either entry is missing, leave the known inventory intact.
+Apply **Differences only** after computing marks and totals. Keep both sides of a unique relic and each card variant whose held count differs. Compare variants by card ID, upgrade level, enchantment and strength. When loss totals differ for a card, keep the stacks showing those losses and their counterparts. Include direct choice partners of these items without following further links.
+
+To trace an entry card back to its pick, require a unique card and a unique recorded gain with that ID on its acquisition floor within the same run. Preserve item order and limit inspector navigation to visible items. If either entry is missing, leave the known inventory intact.
 
 Where marks are enabled, hovering either pick highlights its counterpart even if only one has **×**. For a card stack, follow each paired copy in that stack. Keep same-ID and later Ancient highlights, but don’t follow their links to additional choices.
 

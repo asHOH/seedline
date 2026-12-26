@@ -328,17 +328,17 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         Assert.False(RunComparisonInventory.Final(a, null).Column(0, true).IsUnique(view.Left.Cards[1]));
     }
 
+    private static JsonObject Variant(string entry, bool upgraded, string? enchantment = null, int amount = 1)
+    {
+        var card = Card(entry);
+        if (upgraded) card["current_upgrade_level"] = 1;
+        if (enchantment != null) card["enchantment"] = new JsonObject { ["id"] = enchantment, ["amount"] = amount };
+        return card;
+    }
+
     [Fact]
     public void PairedFinalOrdersVariantsWithoutMovingMarksToAnotherCopy()
     {
-        static JsonObject Variant(string entry, bool upgraded, string? enchantment = null)
-        {
-            var card = Card(entry);
-            if (upgraded) card["current_upgrade_level"] = 1;
-            if (enchantment != null) card["enchantment"] = new JsonObject { ["id"] = enchantment, ["amount"] = 1 };
-            return card;
-        }
-
         var a = History("card", Variant("a", true, "ENCHANTMENT.SHARP"), Card("b", "CARD.BASH"),
             Variant("c", false, "ENCHANTMENT.GLAM"), Variant("d", true), Variant("e", false, "ENCHANTMENT.SHARP"),
             Card("f"), Card("g"));
@@ -352,6 +352,52 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         Assert.Equal(column.Differences, swapped.Differences);
         var solo = RunComparisonInventory.Final(a, null).Column(0, true);
         Assert.Equal([0, 1, 2, 3, 4, 5], solo.Stacks.Select(s => s[0]));
+    }
+
+    [Fact]
+    public void FilteringHidesEqualVariantsButKeepsBothUnequalStacksInSavedOrFinalOrder()
+    {
+        JsonObject[] a = [Variant("a", true), Variant("b", true, "ENCHANTMENT.SHARP"), Card("c"), Card("d")];
+        JsonObject[] b = [Variant("e", true), Card("f"), Variant("g", true, "ENCHANTMENT.SHARP", 2)];
+        var entry = RunComparisonInventory.AtEntry(History("card"), new(3, "entry", a, []),
+            History("card"), new(3, "entry", b, []));
+        var (left, right) = entry.Columns(final: false, differencesOnly: true);
+        Assert.Equal(new[] { new[] { 1 }, new[] { 2, 3 } }, left.Stacks);
+        Assert.Equal([1, 2], right!.Stacks.Select(Assert.Single));
+        Assert.Equal([Difference.Copies | Difference.Enchantment, Difference.None], left.Differences);
+        Assert.Equal([Difference.None, Difference.Enchantment], right.Differences);
+
+        var final = RunComparisonInventory.Final(History("card", a), History("card", b));
+        var filtered = final.Columns(final: true, differencesOnly: true);
+        Assert.Equal(left.Stacks.Reverse(), filtered.Left.Stacks);
+        Assert.Equal(right.Stacks, filtered.Right!.Stacks);
+        Assert.Equal(filtered.Left.Stacks, final.Swap().Columns(true, true).Right!.Stacks);
+        Assert.Equal(3, final.Columns(true, false).Left.Stacks.Length);
+    }
+
+    [Fact]
+    public void FilteringDetectsAnEnchantmentOnADifferentUpgradeEvenWhenTotalsMatch()
+    {
+        var a = History("card", Card("a"), Variant("b", true, "ENCHANTMENT.SHARP"), Variant("c", false, "ENCHANTMENT.GLAM"));
+        var b = History("card", Variant("d", true), Variant("e", false, "ENCHANTMENT.SHARP"), Variant("f", false, "ENCHANTMENT.GLAM"));
+        var (left, right) = RunComparisonInventory.Final(a, b).Columns(true, true);
+        Assert.Equal([0, 1], left.Stacks.Select(Assert.Single));
+        Assert.Equal([0, 1], right!.Stacks.Select(Assert.Single));
+    }
+
+    [Fact]
+    public void FilteringKeepsTheStackShowingAFoldedLossAndItsCounterpart()
+    {
+        var a = History("card", Variant("a", true), Variant("b", false, "ENCHANTMENT.GLAM"));
+        var b = History("card", Variant("c", true), Variant("d", false, "ENCHANTMENT.GLAM"));
+        a["map_point_history"]![0]!.AsArray().Add(new JsonObject
+        {
+            ["player_stats"] = new JsonArray(new JsonObject { ["cards_removed"] = new JsonArray(Card("gone")) })
+        });
+        var (left, right) = RunComparisonInventory.Final(a, b).Columns(true, true);
+        Assert.Equal([0, 2], Assert.Single(left.Stacks));
+        Assert.Equal(Difference.Removed, Assert.Single(left.Differences!));
+        Assert.Equal([0], Assert.Single(right!.Stacks));
     }
 
     [Fact]
@@ -542,6 +588,19 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         var (left, right) = view.Columns(final: false, differencesOnly: true);
         Assert.Equal(linked, right!.IsAlternate(right.Inventory.Cards[0]));
         Assert.Equal(linked ? 1 : 0, left.Stacks.Length);
+    }
+
+    [Fact]
+    public void FilteringDoesNotFollowChoicesFromAMatchingVariant()
+    {
+        var a = History("card", Card("a"), Variant("b", true), Card("match", "CARD.BASH"), Card("other", "CARD.DEFEND"));
+        var b = History("card", Card("c", "CARD.BASH"), Card("d", "CARD.DEFEND"), Card("plain"));
+        PickTwoStrikesAgainstBashAndDefend(a, b);
+        var view = RunComparisonInventory.Final(a, b);
+        var (left, right) = view.Columns(true, true);
+        Assert.True(left.IsAlternate(left.Inventory.Cards[0]));
+        Assert.Equal([1], Assert.Single(left.Stacks));
+        Assert.Equal([1], Assert.Single(right!.Stacks));
     }
 
     [Fact]
