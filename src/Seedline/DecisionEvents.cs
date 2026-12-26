@@ -124,6 +124,7 @@ internal sealed partial class DecisionComparison
                 (Prompts.Length == 1 || visit.Source == "EVENT.DOLL_ROOM" ||
                     pick.Id.StartsWith("TINKER_TIME.pages.CHOOSE_RIDER.options.", StringComparison.Ordinal) ||
                     pick.Id is "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME"
+                    or "COLOSSAL_FLOWER.pages.REACH_DEEPER_2.options.POLLINOUS_CORE"
                     or "TRIAL.pages.MERCHANT.options.INNOCENT" or "TRIAL.pages.NONDESCRIPT.options.INNOCENT") &&
                 (!last.Forced || PromptCardChange(pick.Id).Chosen) ? last : null;
             effect = PromptCardChange(Option);

@@ -1593,15 +1593,28 @@ public class DecisionComparisonTests
     {
         var runs = Runs("natural-drift");
         Line[] Flower() => EventRows(Compare(runs[0], runs[1]).Where(r => r.Section == Section.Events && r.LeftFloor == 21)).ToArray();
-        var same = Assert.Single(Flower());
-        var steps = same.LeftDetail.Menus!;
+        var same = Flower();
+        Assert.Equal(2, same.Length);
+        var steps = same.SelectMany(s => s.LeftDetail.Menus!).ToArray();
         Assert.Equal(["REACH_DEEPER_1", "REACH_DEEPER_2", "POLLINOUS_CORE"],
             steps.Select(s => Assert.Single(s, o => o.Picked).Parts[0].Text.Split('.')[^1]));
         Assert.All(steps, s => Assert.Equal(2, s.Length));
+        Assert.Equal("RELIC.POLLINOUS_CORE", Assert.Single(same[1].LeftDetail.Outcomes!).Text);
+        Assert.DoesNotContain(Compare(runs[0], runs[1]), r => r.Section == Section.Relics && r.LeftFloor == 21);
         var last = runs[1]["seedline_comparison"]!["event_menus"]!.AsArray().Last(p =>
             p!["options"]![0]!.ToString() == "COLOSSAL_FLOWER.pages.REACH_DEEPER_2.options.EXTRACT_INSTEAD")!;
+        last.AsObject().Remove("chosen");
+        last.AsObject().Remove("history_key");
+        Assert.Contains(Compare(runs[0], runs[1]), r => r is
+            { Section: Section.Relics, RightFloor: 21, Right: "RELIC.POLLINOUS_CORE", RightDetail.RelicSource: "EVENT.COLOSSAL_FLOWER" });
         last["chosen"] = 0;
-        Assert.True(Flower() is [{ Difference: Difference.Match }, { Difference: Difference.Choice }]);
+        last["history_key"] = last["options"]![0] + ".title";
+        var offers = runs[1]["seedline_comparison"]!["offers"]!.AsArray();
+        offers.Remove(offers.Single(o => (string?)o!["source"] == "EVENT.COLOSSAL_FLOWER"));
+        runs[1]["map_point_history"]![1]![3]!["player_stats"]![0]!.AsObject().Remove("relic_choices");
+        Assert.True(Flower() is [{ Difference: Difference.Match },
+            { Difference: Difference.Choice, LeftDetail.Outcomes: { Length: 1 }, RightDetail.Outcomes: null }]);
+        Assert.DoesNotContain(Compare(runs[0], runs[1]), r => r.Section == Section.Relics && r.LeftFloor == 21);
     }
 
     [Fact]

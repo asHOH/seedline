@@ -3067,7 +3067,7 @@ public static partial class Probe
         {
             "decisions" => filtered ? 2 : 10,
             "decisions-branch" => filtered ? 0 : 11,
-            _ => filtered ? 1 : 16
+            _ => filtered ? 1 : 15
         };
         if (scenario == "decisions-branch" && !filtered)
             foreach (var id in new[] { "MIGHTY_WINGS", "FORGOTTEN_SOUL" })
@@ -3089,9 +3089,8 @@ public static partial class Probe
                 .Distinct().Count() == 1, "standalone relic icons align after the two floor slots regardless of source");
             if (longPair && !filtered)
             {
-                Check(items.Count(r => Is(r, "Match") && Values(r).Contains(RunComparisonScreen.DecisionName("RELIC.POLLINOUS_CORE")) &&
-                    Values(r).Contains(RunComparisonScreen.DecisionName("EVENT.COLOSSAL_FLOWER"))) == 1,
-                    "matching grants without a known option retain the event source");
+                Check(items.All(r => !Values(r).Contains(RunComparisonScreen.DecisionName("RELIC.POLLINOUS_CORE"))),
+                    "the Flower's confirmed grant is not a second relic opportunity");
                 Texture2D[] Sources(string floor) => Descendants(items.Single(r => Values(r)[0] == floor))
                     .OfType<TextureRect>().Where(RoomIcon).Select(t => t.Texture).ToArray();
                 var chest = Sources("10").First();
@@ -3145,20 +3144,24 @@ public static partial class Probe
             Check(Is(grafter, "Partial") && Values(grafter).Count(v => v == "↑") == 2 &&
                 (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language != "zhs" || grafter.Size.Y < 50),
                 "Spirit Grafter shows both selected targets inline and marks a partial match");
-            var flower = eventRows.SingleOrDefault(r => Values(r)[0] == "21");
-            if (filtered) Check(flower == null, "the shared Colossal Flower path disappears under Differences only");
+            var steps = eventRows.Where(r => Values(r)[0] == "21").ToArray();
+            if (filtered) Check(steps.Length == 0, "the shared Colossal Flower path disappears under Differences only");
             else
             {
                 rooms.ScrollVertical += Mathf.RoundToInt(grafter.GetGlobalRect().GetCenter().Y - rooms.GetGlobalRect().GetCenter().Y);
                 await Screenshot("decisions-event-steps");
                 CheckRepeatedChoices(screen, "SLIPPERY_BRIDGE", 2);
-                Check(flower != null && Is(flower, "Match") && Values(flower).Count(v => v == "/") == 2 && Choices(flower).Length == 6 &&
-                    Choices(flower).Count(f => Outlined(f, SharedPickOutline)) == 3 &&
+                var flower = steps.First();
+                Check(steps.Length == 2 && steps.All(s => Is(s, "Match")) &&
+                    Values(flower).Count(v => v == "/") == 1 && Choices(flower).Length == 4 && Choices(steps[1]).Length == 2 &&
+                    steps.SelectMany(Choices).Count(f => Outlined(f, SharedPickOutline)) == 3 &&
+                    Descendants(steps[1]).OfType<TextureRect>().Count(t => t.Name == "DecisionRelicIcon" &&
+                        t.AccessibilityName == RunComparisonScreen.DecisionName("RELIC.POLLINOUS_CORE")) == 1 &&
                     Tinted(flower, "/", new Color("aeb7c4")) &&
                     Descendants(flower).OfType<Label>().Where(l => l.Text == "/").All(l =>
                         l.GetParent().GetChildCount() > 1 && l.GetParent().GetChild(1) is PanelContainer) &&
                     flower.Size.Y < (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language == "zhs" ? 50 : 80),
-                    "Colossal Flower shows all three shared menus with muted separators");
+                    "Colossal Flower groups the first two shared menus and shows one Core with the final choice");
                 rooms.ScrollVertical = 0;
                 await Delay(.2);
             }
