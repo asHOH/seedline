@@ -216,6 +216,24 @@ public static partial class Checks
             "victory credits and submits only the new A7 floor");
         await game.ReturnToMainMenu();
 
+        async Task CheckRewindConflict(Func<Task> start)
+        {
+            // A loaded Rewind without a working bridge cannot suspend its checkpoint writes.
+            var mods = (ICollection<Mod>)ModManager.Mods;
+            var rewind = new Mod { path = "Rewind", state = ModLoadState.Loaded, manifest = new() { id = "Rewind" } };
+            var current = manager.DebugOnlyGetState();
+            mods.Add(rewind);
+            try
+            {
+                var attempt = start();
+                var fading = game.Transition.InTransition;
+                await ExpectFailure(() => attempt);
+                Assert(!fading && manager.DebugOnlyGetState() == current && !DisposableReplay.Active && !HistoryReplay.Launching,
+                    $"Rewind conflict blocks disposable replay from {(current == null ? "history" : "the live map")} before fading");
+            }
+            finally { mods.Remove(rewind); }
+        }
+
         async Task CheckLiveDestination()
         {
             var active = manager.DebugOnlyGetState()!;
@@ -237,6 +255,7 @@ public static partial class Checks
                 "stale Continue, same profile and inherited visits fail before leaving the run");
 
             await FloorArchive.Pending;
+            await CheckRewindConflict(() => HistoryReplay.StartFloor(active, 2, null));
             var interrupted = HistoryReplay.StartFloor(active, 2, null);
             Assert(game.Transition.InTransition, "live replay starts its wipe before leaving play");
             map.IsTraveling = true;
@@ -386,6 +405,7 @@ public static partial class Checks
 
         async Task CheckDisposable()
         {
+            await WaitForFloor(() => !game.Transition.InTransition, "menu before disposable replay");
             Assert(new ReplayProfiles().Slots.All(s => !s.CanStart), "disposable replay needs no free slot");
             var progress = saves.Progress;
             var character = source.History.Players[0].Character;
@@ -406,6 +426,9 @@ public static partial class Checks
                     histories.SequenceEqual(saves.GetAllRunHistoryNames().Order()) && Cached()?.StartTime == save.StartTime,
                     $"disposable {exit} preserves Continue, history, progress and combat replay");
             }
+
+            await CheckRewindConflict(Start);
+            Unchanged("Rewind conflict");
 
             manager.RoomEntered += FailRoom;
             try { await Start(); throw new Exception("Expected a failed disposable room load."); }
