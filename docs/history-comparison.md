@@ -24,9 +24,9 @@ Hover an act title to see the routes on the map, side by side if the layouts dif
 
 In Inventory, press **←** or **→** to move one route column at a time across acts. From **Final**, press **←** to inspect the last room. Press **→** there to return to Final, or click the floor number or the selected room from any floor.
 
-Only Final lines up the two inventories. Relics stay in pickup order. When both runs record an act’s Ancient pick, those picks line up even if they differ. The same relic can appear in separate slots if you gained it in different acts.
+In **Final**, a gold **+** on an icon marks an item only the left run kept. A blue **+** marks one only the right run kept. Relics stay in pickup order. Different versions of the same card sit together. Extra copies, upgrades and enchantments alone don’t count as unique.
 
-A dot opposite a relic or a dash opposite a card marks an unpaired item. Totals count what you still have. Removed items appear from the next floor onward.
+Totals count what you still have. Removed items appear from the next floor onward.
 
 Hover a card or relic in Inventory to preview it and find where either run gained or lost it. Click to inspect it. Hover a room to highlight gains, losses and upgrades. Hover a gained or lost relic in room details to locate it in that run’s inventory.
 

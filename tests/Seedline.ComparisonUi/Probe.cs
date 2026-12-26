@@ -978,8 +978,8 @@ public static partial class Probe
                     !Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").Visible, "inspection keeps the current run and hides swap");
                 if (soloEntry)
                 {
-                    Check(Descendants(screen).OfType<ComparisonCardRow>().Any() && screen.FindChild("CardSlots1", true, false) == null,
-                        "direct inspection renders one deck");
+                    Check(Descendants(screen).OfType<ComparisonCardRow>().Any() && screen.FindChild("CardSlots1", true, false) == null &&
+                        screen.FindChild("UniquePlus", true, false) == null, "direct inspection renders one deck without comparison marks");
                     if (scenario == "solo-unmatched")
                     {
                         var beforeMenu = HistoryReads();
@@ -1654,8 +1654,11 @@ public static partial class Probe
                     ClickControl(Named(name)); await WaitForComparison(screen);
                     Check(RelicTitle() == finalTitle, $"{name} keeps the Final relic title in place");
                     Check(InventoryBounds().SequenceEqual(finalBounds), $"{name} keeps both card and relic grids in place at their Final widths");
-                    Check(!Descendants(Named("InventoryBody")).Any(n => n.HasMeta("vacant")),
-                        $"{name} leaves no placeholders in either entry inventory");
+                    var body = Named("InventoryBody");
+                    Check(!Descendants(body).Any(n => n.Name == "UniquePlus") &&
+                        Descendants(body).OfType<GridContainer>().Where(g => g.Name.ToString().Contains("Slots"))
+                            .All(g => g.GetChildren().All(frame => frame.GetChildren().Any(n => n is ComparisonInventorySlot))),
+                        $"{name} leaves no placeholders or comparison marks in either entry inventory");
                 }
                 if (scenario == "entry-offset")
                 {
@@ -5618,36 +5621,40 @@ public static partial class Probe
     private static void CheckInventorySlots(Control screen, System.Text.Json.Nodes.JsonObject[] records)
     {
         var all = Descendants(screen).OfType<Control>().ToArray();
-        var inventory = RunComparisonInventory.Final(records[0], records[1]);
         foreach (var (type, prefix) in new[] { ("card", "Card"), ("relic", "Relic") })
         {
-            var expected = type == "card"
-                ? inventory.CardSlots.Select(s => (HasA: s.A.Length > 0, HasB: s.B.Length > 0)).ToArray()
-                : inventory.RelicSlots.Select(s => (HasA: s.A != null, HasB: s.B != null)).ToArray();
+            var held = records.Select(r => r["players"]![0]![type == "card" ? "deck" : "relics"]!.AsArray()
+                .Select(item => (string)item!["id"]!).ToArray()).ToArray();
             var grids = Enumerable.Range(0, 2).Select(side => (GridContainer)all.Single(c => c.Name == $"{prefix}Slots{side}")).ToArray();
-            Check(grids.All(g => g.GetChildCount() == expected.Length), $"{type} grids reserve identical slot counts");
-            var blank = false;
-            for (var i = 0; i < expected.Length; i++)
+            for (var i = 0; i < Math.Min(grids[0].GetChildCount(), grids[1].GetChildCount()); i++)
             {
                 var a = grids[0].GetChild<Control>(i); var b = grids[1].GetChild<Control>(i);
                 if (Math.Abs(a.GlobalPosition.Y - b.GlobalPosition.Y) > 1 || Math.Abs(a.Position.X - b.Position.X) > 1)
                     throw new Exception($"{type} slot {i} is not aligned: {a.Position}/{b.Position}");
-                if ((!a.HasMeta("vacant")) != expected[i].HasA || (!b.HasMeta("vacant")) != expected[i].HasB)
-                    throw new Exception($"{type} slot {i} has incorrect vacancy");
-                foreach (var empty in new[] { a, b }.Where(c => c.HasMeta("vacant")))
-                    if (!empty.HasNode(type == "card" ? "EmptyCardDash" : "EmptyRelicDot") || empty.MouseFilter != Control.MouseFilterEnum.Ignore)
-                        throw new Exception($"{type} empty slot is missing its noninteractive marker");
-                blank |= a.HasMeta("vacant") || b.HasMeta("vacant");
             }
-            Check(true, $"{type} counterparts occupy corresponding positions");
-            Check(blank, $"{type} unmatched acquisitions leave vacant slots");
-            Check(blank, type == "card" ? "card vacancies display left-aligned long dashes" : "relic vacancies display round dots");
+            for (var side = 0; side < 2; side++)
+            {
+                var displayed = new List<string>();
+                var color = side == 0 ? ComparisonUi.Gold : ComparisonUi.Blue;
+                foreach (var frame in grids[side].GetChildren())
+                {
+                    var slot = frame.GetChildren().OfType<ComparisonInventorySlot>().Single();
+                    var (id, count) = slot switch
+                    {
+                        ComparisonCardRow c => (c.CardId.ToString(), c.Title.GetThemeColor("font_color") == ComparisonInventorySlot.LostText ? 0 : c.Amount),
+                        ComparisonRelicSlot r => (r.RelicId.ToString(), r.Modulate.A == 1 ? 1 : 0),
+                        _ => throw new Exception($"Unexpected {type} slot")
+                    };
+                    displayed.AddRange(Enumerable.Repeat(id, count));
+                    var unique = count > 0 && !held[1 - side].Contains(id);
+                    var plus = slot.GetNodeOrNull<Control>("UniquePlus");
+                    if (unique != (plus != null) || plus != null && (plus.Modulate != color || plus.MouseFilter != Control.MouseFilterEnum.Ignore))
+                        throw new Exception($"Incorrect unique marker on run {side} {id}");
+                }
+                Check(type == "relic" ? displayed.SequenceEqual(held[side]) : displayed.Order().SequenceEqual(held[side].Order()),
+                    $"run {side} shows all {type} copies without gaps, preserving relic order and marking only exclusive IDs");
+            }
             Check(grids.All(g => g.GetGlobalRect().End.X <= screen.GetViewportRect().End.X), $"{type} grids fit inside viewport");
-            if (type == "relic")
-                for (var side = 0; side < 2; side++)
-                    Check(Descendants(grids[side]).OfType<ComparisonRelicSlot>().Where(c => c.Modulate.A == 1).Select(c => c.Name.ToString()).SequenceEqual(
-                        records[side]["players"]![0]!["relics"]!.AsArray().Select(r => $"Relic{side}_" + r!["id"]!.GetValue<string>().Split('.')[1])),
-                        $"run {side} relics retain saved acquisition order");
         }
         var cardsA = (GridContainer)all.Single(c => c.Name == "CardSlots0");
         var cardsB = (GridContainer)all.Single(c => c.Name == "CardSlots1");

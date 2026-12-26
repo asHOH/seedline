@@ -72,8 +72,28 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         internal int? DeckCount => Recorded ? Cards.Count(copy => copy.Lost == null) : null;
     }
 
+    internal sealed record InventoryColumn(Side Inventory, int[][] Stacks, HashSet<string>? OtherHeld)
+    {
+        internal bool IsUnique(Copy copy) =>
+            OtherHeld != null && copy.Lost == null && !OtherHeld.Contains((string)copy.Value["id"]!);
+    }
+
     internal sealed record View(Side Left, Side? Right, Slot[] RelicSlots, CardSlot[] CardSlots)
     {
+        internal InventoryColumn Column(int side, bool final)
+        {
+            var inventory = side == 0 ? Left : Right!;
+            var stacks = CardSlots.Select(s => side == 0 ? s.A : s.B).Where(s => s.Length > 0);
+            if (!final || Right == null) return new(inventory, stacks.ToArray(), null);
+
+            // Keep the first occurrence order, with each upgrade and enchantment still a separate row.
+            var adjacent = stacks.GroupBy(s => (string)inventory.Cards[s[0]].Value["id"]!).SelectMany(g => g);
+            var other = side == 0 ? Right : Left;
+            var held = other.Relics.Concat(other.Cards).Where(c => c.Lost == null)
+                .Select(c => (string)c.Value["id"]!).ToHashSet(StringComparer.Ordinal);
+            return new(inventory, adjacent.ToArray(), held);
+        }
+
         internal View Swap() => new(Right!, Left, RelicSlots.Select(s => new Slot(s.B, s.A)).ToArray(),
             CardSlots.Select(s => new CardSlot(s.B, s.A)).ToArray());
     }

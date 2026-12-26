@@ -63,6 +63,20 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
     };
 
     protected static readonly Color Cream = new("fff6e2");
+    private static readonly Texture2D Plus = ComparisonUi.SvgIcon(
+        "<path stroke='#0b111b' stroke-width='11' d='M16 6V26M6 16H26'/>" +
+        "<path stroke-width='6' d='M16 6V26M6 16H26'/>", Colors.White);
+
+    internal void MarkUnique(Color color, Vector2 position)
+    {
+        var mark = Sprite(Plus, 20);
+        mark.Name = "UniquePlus";
+        mark.Position = position;
+        mark.Modulate = color;
+        AddChild(mark);
+        AccessibilityName = "+ " + AccessibilityName;
+    }
+
     internal static readonly Color LostText = new("78828d");
     internal static Label ItemTitle(string text, Color color) => Caption(text, CaptionStyle.Title, color);
     protected enum CaptionStyle { Title, Loss, Counter }

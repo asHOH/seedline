@@ -263,6 +263,35 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void FinalColumnsKeepVariantsAdjacentAndMarkOnlyNewCardIdentities()
+    {
+        var upgraded = Card("c");
+        upgraded["current_upgrade_level"] = 1;
+        var a = History("card", Card("a"), Card("b", "CARD.BASH"), upgraded, Card("d"));
+        var b = History("card", Card("a"));
+        var view = RunComparisonInventory.Final(a, b);
+        var left = view.Column(0, true);
+        Assert.Equal(new[] { new[] { 0, 3 }, new[] { 2 }, new[] { 1 } }, left.Stacks);
+        Assert.Equal([false, true, false, false], left.Inventory.Cards.Select(left.IsUnique));
+        Assert.Equal([0], Assert.Single(view.Column(1, true).Stacks));
+        Assert.False(RunComparisonInventory.Final(a, null).Column(0, true).IsUnique(view.Left.Cards[1]));
+    }
+
+    [Fact]
+    public void OnlyRelicsStillHeldByOneRunGetMarkedInFinal()
+    {
+        var a = History("relic", Relic("RELIC.PEAR"), Relic("RELIC.ANCHOR"));
+        var b = History("relic", Relic("RELIC.PEAR", 4));
+        b["map_point_history"]![0] = JsonNode.Parse("""[{"player_stats":[{"relics_removed":["RELIC.ANCHOR","RELIC.RED_MASK"]}]}]""");
+        var view = RunComparisonInventory.Final(a, b);
+        var left = view.Column(0, true);
+        var right = view.Column(1, true);
+        Assert.Equal([false, true], left.Inventory.Relics.Select(left.IsUnique));
+        Assert.DoesNotContain(right.Inventory.Relics, right.IsUnique);
+        Assert.False(view.Column(0, false).IsUnique(view.Left.Relics[1]));
+    }
+
+    [Fact]
     public void StartingCardsStayStackedAndUpgradesStaySeparate()
     {
         var a = History("card", Card("start-0"), Card("start-1"), Card("start-2"), Card("start-3"), Card("start-4"));

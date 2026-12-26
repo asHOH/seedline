@@ -141,7 +141,7 @@ A replacement requires a confirmed discard of a carried copy. At shops group exc
 
 [Entry inventories](history-comparison.md#route-and-inventory) use saved order. A trailing abandonment checkpoint can supply items and a belt without a visit. Missing checkpoints stay unknown. Fall back to the native final inventory for an unreadable timeline.
 
-Only Final aligns stacks across runs. Preserve relic acquisition order. Pair each act’s chosen Ancient relics first, including Neow, when both picks are identifiable. Between those pairs, prioritize identical relics over matches by offer address. Address matches require known sources and, for shops, the same stock slot. Interleave unpaired relics by acquisition floor without changing matches.
+Fill each inventory without gaps and keep relics in pickup order. In a two-run Final, mark a surviving relic or card stack with its run’s **+** only if the other run holds no copy of that ID. Group stacks of the same card at their first position in the comparison order, keeping variants separate.
 
 Stack equivalent cards at first occurrence, preserving upgrades, enchantments and saved properties. Count relic-held cards only inside their relic. Keep persistent relic counters. Show losses beside survivors from the entry after removal, including transformed originals but excluding returned stolen cards.
 
