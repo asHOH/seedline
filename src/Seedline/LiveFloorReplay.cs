@@ -24,8 +24,7 @@ internal static class LiveFloorReplay
         if (!RunManager.Instance.ShouldSave || run.Players.Count != 1 || RunCheckpoints.Find(run) == null) return;
         var controls = LiveMapControls.Below(__instance.GetNode<Control>("%MapLegend"));
         if (controls.HasNode("ReplayRooms")) return;
-        var button = Button(Comparison("Replay from room…"), "ReplayRooms");
-        button.AddThemeStyleboxOverride("normal", Panel(Ink, PickerEdge));
+        var button = Button(Comparison("Replay from room…"), "ReplayRooms", framed: true);
         controls.AddChild(button);
         controls.MoveChild(button, 0);
         controls.LinkFocus();
@@ -81,8 +80,7 @@ internal static class LiveFloorReplay
                 var number = ++floor;
                 var label = $"{number}   {RoomSource.VisitName(point)}";
                 var available = entries.Contains(number) || victories.Contains(number);
-                var row = Button(available ? label : Comparison("{0} (not recorded)", label), $"Floor{number}");
-                row.AddThemeStyleboxOverride("normal", Panel(Ink, PickerEdge));
+                var row = Button(available ? label : Comparison("{0} (not recorded)", label), $"Floor{number}", framed: true);
                 row.Alignment = HorizontalAlignment.Left;
                 row.ClipText = true;
                 row.CustomMinimumSize = new(0, 50);

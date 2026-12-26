@@ -123,16 +123,16 @@ internal static class ComparisonUi
         button.AddThemeStyleboxOverride("hover_pressed", selected ?? highlight);
     }
 
-    internal static void StyleButton(Godot.Button button, Color accent, bool picker = false)
+    internal static void StyleButton(Godot.Button button, Color accent, bool framed = false)
     {
         SetComparisonFont(button);
         button.AddThemeFontSizeOverride("font_size", 22);
         button.AddThemeColorOverride("font_color", ButtonText);
-        button.AddThemeStyleboxOverride("normal", picker ? Panel(Ink, PickerEdge) : ItemStyle());
+        button.AddThemeStyleboxOverride("normal", framed ? Panel(Ink, PickerEdge) : ItemStyle());
         button.AddThemeStyleboxOverride("hover", Panel(new Color("29394a"), accent, 2));
         button.AddThemeStyleboxOverride("pressed", Panel(new Color("344c5d"), accent));
         button.AddThemeStyleboxOverride("focus", Panel(new Color(0, 0, 0, 0), accent, 2));
-        if (!picker)
+        if (!framed)
             foreach (var state in new[] { "normal", "hover", "pressed", "focus" })
             {
                 var style = button.GetThemeStylebox(state);
@@ -141,10 +141,10 @@ internal static class ComparisonUi
             }
     }
 
-    internal static Godot.Button Button(string text, string name, Color? accent = null)
+    internal static Godot.Button Button(string text, string name, Color? accent = null, bool framed = false)
     {
         var button = new ComparisonButton { Text = text, Name = name, CustomMinimumSize = new(150, 38) };
-        StyleButton(button, accent ?? Neutral);
+        StyleButton(button, accent ?? Neutral, framed);
         return button;
     }
 }

@@ -28,7 +28,7 @@ internal sealed partial class RunPicker : ComparisonButton
 
     internal void ApplyStyle(Color accent)
     {
-        StyleButton(this, accent, picker: true);
+        StyleButton(this, accent, framed: true);
         CustomMinimumSize = new(0, 38);
         SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         Alignment = HorizontalAlignment.Left;
