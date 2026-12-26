@@ -3,6 +3,7 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Events.Custom.CrystalSphereEvent;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
@@ -20,14 +21,15 @@ internal static class ForeseerBridge
         RunScope.Bypasses(combat.RunState) || CharacterCompatibility.IsModdedRun
             ? null : (new EnemyTargetPreview(combat).Pick, CombatOrbs.Preview(combat));
 
+    private static PotionRewards.Preview? CreatePotions(IRunState run) =>
+        run is RunState live && !RunScope.Bypasses(live) && RunCheckpoints.Find(live) is { } state
+            ? new PotionRewards.Preview(state) : null;
+
     private static (Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> Restock,
         Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform,
-        Func<IReadOnlyList<PotionModel>, PotionModel?> PickReward, Func<float, bool> RollDrop)? CreatePotions(IRunState run)
-    {
-        if (run is not RunState live || RunScope.Bypasses(live) || RunCheckpoints.Find(live) is not { } state) return null;
-        var preview = new PotionRewards.Preview(state);
-        return (preview.Restock, preview.PickUniform, preview.PickReward, preview.RollDrop);
-    }
+        Func<IReadOnlyList<PotionModel>, PotionModel?> PickReward, Func<float, bool> RollDrop,
+        Func<Player, IReadOnlyList<PotionModel>, bool, PotionModel?> DrawEffect) BindPotions(PotionRewards.Preview preview) =>
+        (preview.Restock, preview.PickUniform, preview.PickReward, preview.RollDrop, preview.DrawEffect);
 
     private static void InstallClairvoyance(Type api)
     {
@@ -61,10 +63,11 @@ internal static class ForeseerBridge
             var assembly = typeof(ForeseerBridge).Assembly;
             using var stream = assembly.GetManifestResourceStream("Seedline.Foreseer.dll")!;
             var adapter = AssemblyLoadContext.GetLoadContext(assembly)!.LoadFromStream(stream);
-            void Register(string type, Delegate factory) =>
-                adapter.GetType("Seedline.Foreseer." + type, throwOnError: true)!.GetMethod("Register")!.Invoke(null, [factory]);
-            Register("CombatProvider", CreateCombat);
-            Register("Potions", CreatePotions);
+            System.Reflection.MethodInfo Register(string type) =>
+                adapter.GetType("Seedline.Foreseer." + type, throwOnError: true)!.GetMethod("Register")!;
+            Register("CombatProvider").Invoke(null, [(Delegate)CreateCombat]);
+            Register("Potions").MakeGenericMethod(typeof(PotionRewards.Preview)).Invoke(null,
+                [(Delegate)CreatePotions, (PotionRewards.Preview p) => p.Copy(), (Delegate)BindPotions]);
             Log.Info("Seedline: enabled Random Foreseer combat and potion providers.");
         }
         catch (Exception error)

@@ -17,6 +17,7 @@ internal static class ForeseerProviders
     internal static bool Enabled { get; private set; }
     internal static Func<CombatState, CombatDecisionProvider?> Installed { get; private set; } = null!;
     internal static Func<IRunState, RunDecisionProvider?> InstalledRun { get; private set; } = null!;
+    internal static List<(int Attempt, ModelId Id)> Grants { get; } = [];
     internal static int DropRolls { get; private set; }
     internal static int Attempts { get; private set; }
     internal sealed record Hit(int Attempt, string Source, int Candidates, uint? Target);
@@ -110,6 +111,18 @@ internal static class ForeseerProviders
 
     private sealed class RecordingPotions(int attempt, RunDecisionProvider provider) : RunDecisionProvider
     {
+        public override RunDecisionProvider? Fork() =>
+            provider.Fork() is { } branch ? new RecordingPotions(++Attempts, branch) : null;
+
+        public override Decision<PotionModel> PickRandomPotion(RandomPotionContext context) =>
+            provider.PickRandomPotion(context);
+
+        public override void OnRandomPotionProcured(RandomPotionContext context, PotionModel potion)
+        {
+            Grants.Add((attempt, potion.Id));
+            provider.OnRandomPotionProcured(context, potion);
+        }
+
         public override Decision<bool> RollPotionReward(PotionRewardRollContext context)
         {
             var result = provider.RollPotionReward(context);

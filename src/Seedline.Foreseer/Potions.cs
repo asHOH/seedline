@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
 using RandomForeseer.Api;
@@ -6,12 +7,25 @@ namespace Seedline.Foreseer;
 
 using Preview = (Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> Restock,
     Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform,
-    Func<IReadOnlyList<PotionModel>, PotionModel?> PickReward, Func<float, bool> RollDrop);
+    Func<IReadOnlyList<PotionModel>, PotionModel?> PickReward, Func<float, bool> RollDrop,
+    Func<Player, IReadOnlyList<PotionModel>, bool, PotionModel?> DrawEffect);
 
-internal sealed class Potions(Preview preview) : RunDecisionProvider
+internal sealed class Potions(Preview preview, Func<Potions> fork) : RunDecisionProvider
 {
-    public static void Register(Func<IRunState, Preview?> create) =>
-        PredictionApi.RegisterRunProvider(run => create(run) is { } picker ? new Potions(picker) : null);
+    public static void Register<T>(Func<IRunState, T?> create, Func<T, T> copy, Func<T, Preview> bind) where T : class
+    {
+        Potions Provider(T state) => new(bind(state), () => Provider(copy(state)));
+        PredictionApi.RegisterRunProvider(run => create(run) is { } state ? Provider(state) : null);
+    }
+
+    public override RunDecisionProvider Fork() => fork();
+
+    public override Decision<PotionModel> PickRandomPotion(RandomPotionContext context) =>
+        preview.DrawEffect(context.Player, context.Candidates, false) is { } potion
+            ? Decision.Handled(potion) : Decision<PotionModel>.Unsupported;
+
+    public override void OnRandomPotionProcured(RandomPotionContext context, PotionModel potion) =>
+        preview.DrawEffect(context.Player, context.Candidates, true);
 
     public override Decision<PotionRestockResult> RestockPotion(PotionRestockContext context) =>
         preview.Restock(context.Candidates) is { } offer

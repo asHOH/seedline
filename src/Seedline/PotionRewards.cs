@@ -21,7 +21,10 @@ namespace Seedline;
 internal static class PotionRewards
 {
     private const string Courier = "Courier";
-    private readonly record struct PotionSupply(string Seed, RandomState Random, RewardState Rewards);
+    private readonly record struct PotionSupply(string Seed, RandomState Random, RewardState Rewards)
+    {
+        internal PotionSupply Copy() => new(Seed, Random.Copy(), Rewards.Copy());
+    }
     private sealed record Pending(PotionSupply Preview, string Source, string? Origin);
     private static readonly ConditionalWeakTable<PotionModel, Pending> pending = new();
     internal static string? GrantOrigin(PotionModel potion) => pending.TryGetValue(potion, out var grant) ? grant.Origin : null;
@@ -109,13 +112,29 @@ internal static class PotionRewards
     {
         private readonly PotionSupply courier;
         private readonly PotionSupply generic;
+        private readonly PotionSupply effects;
 
         internal Preview(CheckpointState state)
         {
             courier = CopySupply(state, Courier);
             generic = CopySupply(state, "generic", includeUniform: true);
+            effects = CopySupply(state, "effects");
             generic.Random.Commit(DropAddress, state.Random);
         }
+
+        private Preview(Preview other)
+        {
+            courier = other.courier.Copy();
+            generic = other.generic.Copy();
+            effects = other.effects.Copy();
+        }
+
+        internal Preview Copy() => new(this);
+
+        // Failed grants have no notification. Replay the draw on the private supply only after success.
+        internal PotionModel? DrawEffect(Player player, IReadOnlyList<PotionModel> candidates, bool acquired) =>
+            DrawFrom(acquired ? effects : effects.Copy(), "effects", candidates, PotionFactory.GetPotionOptions(player),
+                DrawMode.Forecast)?.Model;
 
         internal bool RollDrop(float chance) => generic.Random.NextUnit(DropAddress) < chance;
 
