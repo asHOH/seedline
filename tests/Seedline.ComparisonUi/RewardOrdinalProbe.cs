@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.ControllerInput;
+using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards;
@@ -142,6 +143,12 @@ public static partial class Probe
 
         if (scenario == "decisions-unclaimed")
         {
+            var anger = Descendants(screen.FindChild("CardSlots1", true, false)).OfType<ComparisonCardRow>()
+                .Where(c => c.CardId.Entry == "ANGER").ToArray();
+            Check(anger.Select(c => (c.Upgrade, c.Title.GetThemeColor("font_color") == StsColors.purple))
+                .SequenceEqual([(0, false), (1, false), (0, true), (1, true)]),
+                "Final shows Anger as original, upgraded, enchanted, then upgraded and enchanted");
+            await Screenshot("final-card-variants");
             var room = await Room(1, 1, "unclaimed-gold", 1);
             var caption = $"13 {Comparison("Gold")} · {Comparison("Unclaimed")}";
             var gold = Descendants(room).OfType<PanelContainer>().Single(p => p.AccessibilityName == caption);

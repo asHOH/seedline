@@ -92,17 +92,22 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         internal InventoryColumn Column(int side, bool final)
         {
             var inventory = side == 0 ? Left : Right!;
-            var stacks = CardSlots.Select(s => side == 0 ? s.A : s.B).Where(s => s.Length > 0);
-            if (!final || Right == null) return new(inventory, stacks.ToArray(), null);
+            var stacks = CardSlots.Select(s => side == 0 ? s.A : s.B).Where(s => s.Length > 0).ToArray();
+            if (!final || Right == null) return new(inventory, stacks, null);
 
-            // Keep the first occurrence order, with each upgrade and enchantment still a separate row.
-            var adjacent = stacks.GroupBy(s => Id(inventory.Cards[s[0]])).SelectMany(g => g).ToArray();
             var other = side == 0 ? Right : Left;
             var held = other.Relics.Concat(other.Cards).Where(c => c.Lost == null).Select(Id).ToHashSet();
             var partners = other.Cards.ToLookup(Id);
             var unique = inventory.Relics.Where(c => c.Lost == null).Concat(inventory.Cards)
                 .Where(c => c.Lost == null ? !held.Contains(Id(c)) : !partners.Contains(Id(c))).ToHashSet();
-            return new(inventory, adjacent, unique, Alternatives, CompareCards(inventory.Cards, adjacent, partners));
+            // Resolve ties in comparison order, then move each stack with its marks.
+            var differences = CompareCards(inventory.Cards, stacks, partners);
+            Copy First(int row) => inventory.Cards[stacks[row][0]];
+            var order = Enumerable.Range(0, stacks.Length).GroupBy(i => Id(First(i)))
+                .SelectMany(group => group.OrderBy(i => Enchantment(First(i)).Id != null)
+                    .ThenBy(i => Level(First(i)) > 0)).ToArray();
+            return new(inventory, order.Select(i => stacks[i]).ToArray(), unique, Alternatives,
+                order.Select(i => differences[i]).ToArray());
         }
 
         internal View Swap() => new(Right!, Left, RelicSlots.Select(s => new Slot(s.B, s.A)).ToArray(),
@@ -110,13 +115,12 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     }
 
     private static string Id(Copy c) => (string)c.Value["id"]!;
+    private static int Level(Copy c) => (int?)c.Value["current_upgrade_level"] ?? 0;
+    private static (string? Id, int Amount) Enchantment(Copy c) =>
+        ((string?)c.Value["enchantment"]?["id"], (int?)c.Value["enchantment"]?["amount"] ?? 0);
 
     private static CardDifference[] CompareCards(Copy[] cards, int[][] stacks, ILookup<string, Copy> partners)
     {
-        static int Level(Copy c) => (int?)c.Value["current_upgrade_level"] ?? 0;
-        static (string? Id, int Amount) Enchantment(Copy c) =>
-            ((string?)c.Value["enchantment"]?["id"], (int?)c.Value["enchantment"]?["amount"] ?? 0);
-
         var result = new CardDifference[stacks.Length];
         foreach (var rows in Enumerable.Range(0, stacks.Length).GroupBy(i => Id(cards[stacks[i][0]])))
         {

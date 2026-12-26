@@ -141,7 +141,7 @@ A replacement requires a confirmed discard of a carried copy. At shops group exc
 
 [Entry inventories](history-comparison.md#route-and-inventory) use saved order. A trailing abandonment checkpoint can supply items and a belt without a visit. Missing checkpoints stay unknown. Fall back to the native final inventory for an unreadable timeline.
 
-Fill each inventory without gaps and keep relics in pickup order. In a two-run Final, group stacks of the same card at their first position in the comparison order, keeping variants separate.
+Fill each inventory without gaps and keep relics in pickup order. In a two-run Final, group stacks of the same card at their first position in the comparison order. Show the original first, then upgraded, then enchanted, then upgraded and enchanted. Preserve comparison order within each category.
 
 Use **+** or **×** on a surviving item only if the other run holds no copy of its ID. Use the run’s **×** for different picks from the same Ancient in the same act, a corresponding event choice or a paired card picker. Compare choices independently of pickup order. One surviving copy from such a choice marks the stack. Use **+** otherwise. A shared chest number, shop slot or automatic draw alone does not establish a choice.
 

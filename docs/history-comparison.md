@@ -26,7 +26,7 @@ In Inventory, press **←** or **→** to move one route column at a time across
 
 In **Final**, gold marks the left run and blue marks the right. On items only one run kept, **×** means the runs chose different options at the same Ancient, event or card reward. Hover the marked item to highlight the other pick. **+** marks other items unique to that run, including a removed card that never appeared in the other run’s deck.
 
-Relics stay in pickup order. Different versions of the same card sit together. Extra copies, upgrades and enchantments alone don’t count as unique.
+Relics stay in pickup order. When you compare two runs in **Final**, copies of the same card sit together. The original comes first, followed by upgraded copies, enchanted copies and copies with both changes. Extra copies, upgrades and enchantments alone don’t count as unique.
 
 Icons after a card name compare all copies of a card that appeared in both decks. Stacked cards mean this run kept more copies. Double chevrons mean more upgraded copies or a higher upgrade level. Sparkles flag extra copies with a particular enchantment and strength. Both runs can show sparkles if their enchantments differ. A trash can means more copies were removed or transformed away.
 

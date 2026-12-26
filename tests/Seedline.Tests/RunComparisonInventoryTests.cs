@@ -279,6 +279,32 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void PairedFinalOrdersVariantsWithoutMovingMarksToAnotherCopy()
+    {
+        static JsonObject Variant(string entry, bool upgraded, string? enchantment = null)
+        {
+            var card = Card(entry);
+            if (upgraded) card["current_upgrade_level"] = 1;
+            if (enchantment != null) card["enchantment"] = new JsonObject { ["id"] = enchantment, ["amount"] = 1 };
+            return card;
+        }
+
+        var a = History("card", Variant("a", true, "ENCHANTMENT.SHARP"), Card("b", "CARD.BASH"),
+            Variant("c", false, "ENCHANTMENT.GLAM"), Variant("d", true), Variant("e", false, "ENCHANTMENT.SHARP"),
+            Card("f"), Card("g"));
+        var view = RunComparisonInventory.Final(a, History("card", Card("f")));
+        var column = view.Column(0, true);
+        Assert.Equal(new[] { new[] { 5, 6 }, new[] { 3 }, new[] { 2 }, new[] { 4 }, new[] { 0 }, new[] { 1 } }, column.Stacks);
+        Assert.Equal([Difference.None, Difference.Upgrade, Difference.Enchantment, Difference.None,
+            Difference.Copies | Difference.Upgrade | Difference.Enchantment, Difference.None], column.Differences);
+        var swapped = view.Swap().Column(1, true);
+        Assert.Equal(column.Stacks, swapped.Stacks);
+        Assert.Equal(column.Differences, swapped.Differences);
+        var solo = RunComparisonInventory.Final(a, null).Column(0, true);
+        Assert.Equal([0, 1, 2, 3, 4, 5], solo.Stacks.Select(s => s[0]));
+    }
+
+    [Fact]
     public void FinalComparesHeldTotalsAcrossVariantsAndShowsLossesSeparately()
     {
         var a = History("card", Card("a"), Card("b"), Card("c"), Card("d"));
