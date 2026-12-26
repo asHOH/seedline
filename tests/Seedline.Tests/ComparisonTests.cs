@@ -163,6 +163,20 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void ReplayCreditPreservesLegacyAndPostCombatCheckpoints()
+    {
+        var json = Started().ToJson();
+        var source = new JsonObject { ["floor"] = 2, ["reloads"] = 0 };
+        json["replay_source"] = source;
+        Assert.True(JsonNode.DeepEquals(json, Read(json).Records));
+        source["victory"] = true;
+        source["seconds"] = (long)int.MaxValue + 1;
+        source["wongo"] = 32;
+        source["kills"] = 3;
+        Assert.True(JsonNode.DeepEquals(json, Read(json).Records));
+    }
+
+    [Fact]
     public void BrokenArchiveReferencesDoNotInvalidateComparisonOrBlockNewEntries()
     {
         var saved = Started().ToJson();
@@ -452,6 +466,13 @@ public sealed class ComparisonTests
     [InlineData("winged_boots_floors", "[13,13]")]
     [InlineData("winged_boots_floors", "[13,12]")]
     [InlineData("winged_boots_floors", "[\"13\"]")]
+    [InlineData("replay_source", "{}")]
+    [InlineData("replay_source", """{"floor":0}""")]
+    [InlineData("replay_source", """{"floor":2,"victory":false}""")]
+    [InlineData("replay_source", """{"floor":2,"victory":"true"}""")]
+    [InlineData("replay_source", """{"floor":2,"seconds":"90"}""")]
+    [InlineData("replay_source", """{"floor":2,"wongo":2147483648}""")]
+    [InlineData("replay_source", """{"floor":2,"kills":null}""")]
     [InlineData("schema_version", "2")]
     [InlineData("complete", "null")]
     [InlineData("offers", "{}")]

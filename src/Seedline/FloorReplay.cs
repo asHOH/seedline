@@ -101,9 +101,7 @@ internal static class FloorReplay
 
     internal readonly record struct LiveCheckpoint(Guid Run, long StartTime, Guid Id);
 
-    private static int ForkFloor(JsonObject records) =>
-        records["replay_source"] is JsonObject link && link["floor"] is JsonValue number &&
-        number.TryGetValue<int>(out var floor) ? floor : 0;
+    private static int ForkFloor(JsonObject records) => (int?)records["replay_source"]?["floor"] ?? 0;
 
     // Older replays lack archive IDs for previous rooms.
     internal static JsonArray? LegacyPrefix(JsonObject records, int owner, JsonArray? known = null)

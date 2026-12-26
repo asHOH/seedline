@@ -293,10 +293,24 @@ internal sealed class ComparisonState
         if (JsonNode.Parse(element.GetRawText()) is not JsonObject root)
             throw new InvalidDataException("Expected comparison records.");
         ValidateRecords(root);
+        if (root.TryGetPropertyValue("replay_source", out var source)) ValidateReplayCredit(source);
         foreach (var point in Enum.GetValues<ReplayPoint>())
             if (FloorEntries(root, point).Length == 0) root.Remove(CheckpointField(point));
         if (root.TryGetPropertyValue("inventories", out var inventory)) CheckpointInventories.Validate(inventory);
         return new(root);
+    }
+
+    // Only checkpoints feed progress and scoring. Older replays lack the starting counters.
+    private static void ValidateReplayCredit(JsonNode? source)
+    {
+        static bool Optional<T>(JsonObject link, string key) =>
+            !link.TryGetPropertyValue(key, out var node) || node is JsonValue value && value.TryGetValue<T>(out _);
+
+        if (source is not JsonObject link || link["floor"] is not JsonValue number ||
+            !number.TryGetValue<int>(out var floor) || floor < 1 ||
+            link.TryGetPropertyValue("victory", out var victory) && victory?.GetValueKind() != JsonValueKind.True ||
+            !Optional<long>(link, "seconds") || !Optional<int>(link, "wongo") || !Optional<int>(link, "kills"))
+            throw new InvalidDataException("Invalid floor replay progress.");
     }
 
     internal static void ValidateRecords(JsonObject root)
