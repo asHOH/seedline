@@ -83,6 +83,9 @@ public static partial class Checks
             await new RewardsSet(player).WithCustomRewards(rewards).Offer();
         }
         finally { RewardsSet.testSelector = previous; }
+        Assert(state.Comparison.Offers.TakeLast(5).Select(o => (string?)o!["actions"]!.AsArray().Single()!["result"])
+            .SequenceEqual(["success", "skipped", "success", "skipped", "skipped"]),
+            "Cauldron records each refusal against its own reward, including identical potions");
         Assert(state.Random.Position(attack) == 4 && state.Random.Position(skill) == 0 && state.Random.Position(oil) == 0,
             "Cauldron skips consume remaining type exemptions and advance after they run out");
         var save = RunManager.Instance.ToSave(null);

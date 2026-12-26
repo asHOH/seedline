@@ -438,33 +438,22 @@ internal sealed partial class DecisionComparison
     private BeltChange Pickup(History run, Visit visit, JsonObject[] offers, Value[] purchases,
         JsonArray? before, JsonArray? after, List<string> outside, List<string> discards, RoomSequenceStep[] steps, bool unknown, bool uncertainUses)
     {
-        // An offer can record a pickup or refusal even without a later belt checkpoint.
-        string Outcome(JsonObject offer, Value item)
+        // A refusal can be confirmed even without a later belt checkpoint.
+        string Outcome(JsonObject offer)
         {
             var outcome = RunComparisonOffer.ForItem(offer, 0);
             if (outcome.Taken) return "Gained";
             var step = RoomSequenceStep.UnclaimedPotion(steps, visit.Offers, offer)?.Action;
             if (step == "blocked") return "Blocked";
-            // A closed reward alone doesn't identify a skip. Native choices also include shop stock.
-            // A full belt can leave a failed attempt on the offer before the player skips it.
-            if (step == "skip") return "Skip";
-            if (visit.Type != "shop" && !visit.Offers.Any(RunComparisonOffer.IsStock) &&
-                visit.Stats["potion_choices"] is JsonArray choices)
-            {
-                // A refusal names the potion, not its draw. Exclude confirmed pickups
-                // and only assign refusals when they cover every remaining copy.
-                var untaken = offers.Where(o => (string?)o["items"]![0]!["value"]!["id"] == item.Id &&
-                    !RunComparisonOffer.ForItem(o, 0).Taken).ToArray();
-                if (untaken.All(o => (string?)o["state"] == "closed") && untaken.Length ==
-                    choices.Count(c => (string?)c!["choice"] == item.Id && (bool?)c["was_picked"] == false)) return "Skip";
-            }
+            if (step == "skip" || RunComparisonOffer.RefusedPotion(offer, visit.Offers,
+                visit.Stats["potion_choices"] as JsonArray, visit.Type == "shop", run.Complete)) return "Skip";
             return outcome.State switch { "skipped" => "Left", "failed" => "Failed", _ => "Unknown" };
         }
         var choices = offers.Select(offer =>
         {
             var key = offer["items"]![0]!.AsObject();
             var item = Item(key["value"]!);
-            var verb = Outcome(offer, item);
+            var verb = Outcome(offer);
             run.PotionActions[key] = new(verb, item.Text, PotionParts([item]));
             return (key, item, verb);
         }).ToArray();

@@ -141,6 +141,38 @@ internal static class RunComparisonOffer
 
     internal static bool Acquired(string? result) => result is "success" or "bought" or "combat_reward";
 
+    internal static bool RefusedPotion(JsonObject offer, IEnumerable<JsonObject> visit, JsonArray? choices, bool shop, bool complete)
+    {
+        if ((string?)offer["kind"] != "reward" || (string?)offer["items"]?[0]?["type"] != "potion") return false;
+        var outcome = ForItem(offer, 0);
+        if (outcome.Taken) return false;
+        if (outcome.State == "skipped" && offer["actions"] is JsonArray { Count: > 0 }) return true;
+        if (choices == null) return false;
+
+        // Older histories combine native refusals with unsold stock. Count each
+        // remaining slot once, including restocks but not their sold predecessors.
+        var id = (string)offer["items"]![0]!["value"]!["id"]!;
+        var stock = visit.Where(IsStock).ToArray();
+        var unsold = 0;
+        if (shop)
+        {
+            var shelves = stock.Where(o => (string?)o["kind"] == "shop").ToArray();
+            if (!complete || shelves.Any(o => (string?)o["state"] != "closed") ||
+                shelves.Where(o => !IsRestock(o)).ToArray() is not [var initial] ||
+                initial["items"]!.AsArray().Count(i => (string?)i?["type"] == "potion") != 3) return false;
+            unsold = shelves.Sum(s => s["items"]!.AsArray().Where((item, i) =>
+                (string?)item!["type"] == "potion" && (string?)item["value"]!["id"] == id && !ForItem(s, i).Taken).Count());
+        }
+        else if (stock.Length != 0) return false;
+
+        // A full belt can leave a failed attempt before the refusal. Native
+        // choices identify the type, so they must cover every untaken copy.
+        var untaken = visit.Where(o => (string?)o["kind"] == "reward" && (string?)o["items"]?[0]?["type"] == "potion" &&
+            (string?)o["items"]![0]!["value"]!["id"] == id && !ForItem(o, 0).Taken).ToArray();
+        return untaken.All(o => (string?)o["state"] == "closed") && untaken.Length + unsold ==
+            choices.Count(c => (string?)c!["choice"] == id && (bool?)c["was_picked"] == false);
+    }
+
     // Older runs could end inside AfterObtained. Recover only the pickup, never
     // the subsequent effects. All views share this copy and leave the save alone.
     internal static JsonObject? WithEventPickup(JsonObject history, JsonObject? records)

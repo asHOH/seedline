@@ -126,7 +126,7 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
         var previous = index > 0 ? points[index - 1] : previousPoint;
         var decisions = RoomDecisions(stats, previous?["player_stats"]?[0], rooms[0], ascension);
         if (decisions == null) return null;
-        var observations = LocalOffers(offers, local);
+        var observations = LocalOffers(offers, local, stats["potion_choices"] as JsonArray, (string?)rooms[0]!["room_type"] == "shop");
         if (observations == null) return null;
         if (local.Any(IsShopStock))
         {
@@ -243,7 +243,7 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
         return new JsonObject { ["kind"] = "shop", ["address"] = address, ["items"] = items, ["actions"] = actions };
     }
 
-    private static JsonArray? LocalOffers(JsonArray all, IEnumerable<JsonObject> local)
+    private static JsonArray? LocalOffers(JsonArray all, IEnumerable<JsonObject> local, JsonArray? potions, bool merchant)
     {
         var result = new JsonArray();
         var byIndex = new Dictionary<int, int>();
@@ -257,6 +257,14 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
             if (!shop && IsShopService(offer) && shelves.Any(IsShopStock)) continue;
             var copy = shop ? ShopReceipt(offer, shelves) : (JsonObject)offer.DeepClone();
             if (copy == null) return null;
+            // A refusal closes a reward. Older histories have no action order
+            // for it. Preserve any earlier failed attempts in both versions.
+            if (RunComparisonOffer.RefusedPotion(offer, local, potions, merchant, complete: true))
+            {
+                copy["refused"] = true;
+                var attempts = copy["actions"]!.AsArray();
+                if ((string?)attempts.LastOrDefault()?["result"] == "skipped") attempts.RemoveAt(attempts.Count - 1);
+            }
             if (!shop) copy.Remove("address");
             copy["at"] = (int)offer["at"]![2]!;
             var items = copy["items"]!.AsArray();

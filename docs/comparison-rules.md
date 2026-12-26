@@ -117,6 +117,7 @@ Pair [shared draws](../design/DESIGN.md#generation-sharing) by original sequence
 
 Separate the **check** for a drop, the **draw** that identifies it and the **decision** to keep it.
 
+- Use the recorded refusal for each reward. For older runs, native refusals must account for every closed, untaken copy of that potion and all unsold copies on the final shop shelves, including restocks.
 - Pair rolled checks by run-wide number, including misses. Forced drops consume a draw without a check. A missing check never establishes a miss. Pair the actual draw across sources. A later match doesn’t erase a hit versus miss.
 - Keep compound belt changes together. A check may show just the drop when the action appears elsewhere. Link shifted drops only through the last confirmed draw pair. Compare choices along each band, keep the group together when filtering and give an extra draw its own row. Never repeat a pickup opposite a miss.
 - If an identical draw was offered on one side and granted on the other, taking it without an exchange changes the offer. Skipping it or replacing a carried potion changes the result. Leaving it behind without a confirmed action is unknown.

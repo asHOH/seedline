@@ -1287,6 +1287,34 @@ public class DecisionComparisonTests
         offers[1]!["state"] = "closed";
         point["rooms"]![0]!["room_type"] = "shop";
         Assert.Equal(["Left", "Left"], Outcomes());
+
+        var stock = JsonNode.Parse("""
+            {"kind":"shop","source":"MerchantInventory.Setup","address":"S","at":[0,0,0],"state":"closed","actions":[],
+             "items":[{"type":"potion","slot":10,"value":{"id":"POTION.DUPLICATOR"}},
+                      {"type":"potion","slot":11,"value":{"id":"POTION.SWIFT_POTION"}},
+                      {"type":"potion","slot":12,"value":{"id":"POTION.CLARITY"}}]}
+            """)!;
+        offers.Add(stock);
+        Assert.Equal(["Left", "Left"], Outcomes());
+        choices.Add(choices[0]!.DeepClone());
+        Assert.Equal(["Skip", "Skip"], Outcomes());
+        stock["actions"] = JsonNode.Parse("""[{"order":1,"items":[0],"result":"failed"}]""");
+        Assert.Equal(["Skip", "Skip"], Outcomes());
+        stock["actions"] = JsonNode.Parse("""[{"order":2,"items":[0],"result":"bought","paid":50}]""");
+        Assert.DoesNotContain("Skip", Outcomes());
+        choices.RemoveAt(2);
+        Assert.Equal(2, Outcomes().Count(v => v == "Skip"));
+        choices.Add(choices[0]!.DeepClone());
+        offers.Add(JsonNode.Parse("""
+            {"kind":"shop","source":"MerchantInventory.Setup","address":"T","at":[0,0,0],"state":"closed",
+             "parent":{"offer":2,"item":0},"actions":[],"items":[{"type":"potion","slot":10,"value":{"id":"POTION.DUPLICATOR"}}]}
+            """));
+        Assert.Equal(2, Outcomes().Count(v => v == "Skip"));
+        stock["state"] = "unresolved";
+        Assert.DoesNotContain("Skip", Outcomes());
+        choices.Clear();
+        offers[0]!["actions"] = JsonNode.Parse("""[{"order":3,"items":[0],"result":"failed"},{"order":4,"items":[0],"result":"skipped"}]""");
+        Assert.Single(Outcomes(), v => v == "Skip");
     }
 
     [Fact]

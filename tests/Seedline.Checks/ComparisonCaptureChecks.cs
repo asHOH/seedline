@@ -65,7 +65,7 @@ public static partial class Checks
             player.AddRelicInternal(ModelDb.Relic<Sozu>().ToMutable());
             var denied = new PotionReward(ModelDb.Potion<StrengthPotion>().ToMutable(), player);
             await new RewardsSet(player).WithCustomRewards([denied]).Offer();
-            Assert(state.Offers.Last()!["actions"]![0]!["result"]!.GetValue<string>() == "failed",
+            Assert(state.Offers.Last()!["actions"]!.AsArray().Single()!["result"]!.GetValue<string>() == "failed",
                 "comparison uses actual potion acquisition failure despite PotionReward returning success under Sozu");
             player.RemoveRelicInternal(player.Relics.OfType<Sozu>().Single());
 
@@ -140,6 +140,22 @@ public static partial class Checks
             Assert(stock["actions"]!.AsArray().Count == beforeFailedPurchase + 1 &&
                 stock["actions"]!.AsArray().Last()!["result"]!.GetValue<string>() == "failed",
                 "comparison records actual shop acquisition failure when potion slots are full");
+
+            var refused = new PotionReward(ModelDb.Potion<StrengthPotion>().ToMutable(), player);
+            var retry = new PotionReward(ModelDb.Potion<StrengthPotion>().ToMutable(), player);
+            RewardsSet.testSelector = async set =>
+            {
+                var sync = RunManager.Instance.RewardsSetSynchronizer;
+                await sync.SelectLocalReward(refused);
+                await sync.SelectLocalReward(retry);
+                await PotionCmd.Discard(player.PotionSlots[0]!);
+                await sync.SelectLocalReward(retry);
+                sync.SkipLocalRewardsSet();
+            };
+            await new RewardsSet(player).WithCustomRewards([refused, retry]).Offer();
+            var attempts = state.Offers.TakeLast(2).Select(o => o!["actions"]!.AsArray().Select(a => (string?)a!["result"]).ToArray()).ToArray();
+            Assert(attempts is [["failed", "skipped"], ["failed", "success"]],
+                "After a full belt, only the untaken copy is declined on departure");
 
             var attacks = shop.CharacterCardEntries.Where(e => e.CreationResult!.Card.Type == CardType.Attack).ToArray();
             player.AddRelicInternal(ModelDb.Relic<MoltenEgg>().ToMutable());
