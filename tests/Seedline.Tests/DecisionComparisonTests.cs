@@ -1204,7 +1204,7 @@ public class DecisionComparisonTests
         records["potion_belts"]![1]![2]![1] = null;
         var mixed = Compare(grouped, separate).Where(r => r.Section == Section.PotionRewards).ToArray();
         Assert.True(mixed is [{ Difference: Difference.Choice, LeftDetail.Potions: [{ Verb: "Skip" }] },
-            { Difference: Difference.Match, LeftDetail.Potions: [{ Verb: "Gained" }] }]);
+        { Difference: Difference.Match, LeftDetail.Potions: [{ Verb: "Gained" }] }]);
         offers[1]!["actions"]![0]!["result"] = "skipped";
         records["potion_belts"]![1]![2]![0] = null;
         Assert.Equal(2, Compare(grouped, separate).Count(r => r.Section == Section.PotionRewards && r.Difference == Difference.Choice));
@@ -1244,7 +1244,8 @@ public class DecisionComparisonTests
         skipped["actions"] = new JsonArray();
         stats["potion_choices"] = new JsonArray(new JsonObject
         {
-            ["choice"] = skipped["items"]![0]!["value"]!["id"]!.DeepClone(), ["was_picked"] = false
+            ["choice"] = skipped["items"]![0]!["value"]!["id"]!.DeepClone(),
+            ["was_picked"] = false
         });
         if (discard != null) stats["potion_discarded"] = new JsonArray(discard);
         records["potion_belts"]![0]![2] = new JsonArray(discard);
@@ -1291,8 +1292,8 @@ public class DecisionComparisonTests
         var (grouped, separate) = OneOfTwoPotions(1, false, "POTION.C");
         Line[] Rows() => Compare(grouped, separate).Where(r => r.Section == Section.PotionRewards).ToArray();
         Assert.True(Rows() is [
-            { Difference: Difference.Choice, LeftDetail.Potions: [{ Verb: "Skip", Text: "POTION.A" }] },
-            { Difference: Difference.Partial, LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.B", Replaced: [{ Text: "POTION.C" }] }] }
+        { Difference: Difference.Choice, LeftDetail.Potions: [{ Verb: "Skip", Text: "POTION.A" }] },
+        { Difference: Difference.Partial, LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.B", Replaced: [{ Text: "POTION.C" }] }] }
         ]);
         var other = separate["seedline_comparison"]!;
         other["offers"]![1]!["items"]![0]!["value"]!["id"] = "POTION.D";
@@ -1349,8 +1350,8 @@ public class DecisionComparisonTests
         other["potion_belts"]![3]![2]![0] = null;
         Line[] Rows() => Compare(grouped, separate).Where(r => r.Section == Section.PotionRewards).ToArray();
         Assert.True(Rows() is [
-            { Difference: Difference.Choice, RightFloor: 2, LeftDetail.Potions: [{ Verb: "Skip" }] },
-            { Difference: Difference.Extra, LeftDetail.Potions: [{ Verb: "Gained", Replaced: [{ Text: "POTION.C" }] }] }
+        { Difference: Difference.Choice, RightFloor: 2, LeftDetail.Potions: [{ Verb: "Skip" }] },
+        { Difference: Difference.Extra, LeftDetail.Potions: [{ Verb: "Gained", Replaced: [{ Text: "POTION.C" }] }] }
         ]);
         var points = separate["map_point_history"]![0]!.AsArray();
         while (points.Count > 3) points.RemoveAt(points.Count - 1);
@@ -1950,7 +1951,7 @@ public class DecisionComparisonTests
         upgrades[0] = "CARD.B";
         var rows = Compare(run, other);
         Assert.True(rows is [{ Section: Section.Events, Difference: Difference.Result, ResultAfterMatch: true },
-            { Section: Section.Events, Difference: Difference.Match, LeftDetail.Outcomes: null }]);
+        { Section: Section.Events, Difference: Difference.Match, LeftDetail.Outcomes: null }]);
         Assert.Equal("CARD.A", (string?)Assert.Single(rows[0].LeftDetail.Outcomes!).Item!["id"]);
 
         var prompts = other["seedline_comparison"]!["event_menus"]!.AsArray();
@@ -1962,7 +1963,7 @@ public class DecisionComparisonTests
         upgrades.Add("CARD.B");
         var repeated = Compare(other, run);
         Assert.True(repeated is [{ Difference: Difference.Match }, { Difference: Difference.Choice },
-            { Difference: Difference.Extra, LeftDetail.Outcomes: null }]);
+        { Difference: Difference.Extra, LeftDetail.Outcomes: null }]);
         Assert.Equal("CARD.B", (string?)Assert.Single(repeated[1].LeftDetail.Outcomes!).Item!["id"]);
 
         for (int step = 2; step <= 4; step++)
@@ -1994,14 +1995,14 @@ public class DecisionComparisonTests
         last.AsObject().Remove("chosen");
         last.AsObject().Remove("history_key");
         Assert.Contains(Compare(runs[0], runs[1]), r => r is
-            { Section: Section.Relics, RightFloor: 21, Right: "RELIC.POLLINOUS_CORE", RightDetail.RelicSource: "EVENT.COLOSSAL_FLOWER" });
+        { Section: Section.Relics, RightFloor: 21, Right: "RELIC.POLLINOUS_CORE", RightDetail.RelicSource: "EVENT.COLOSSAL_FLOWER" });
         last["chosen"] = 0;
         last["history_key"] = last["options"]![0] + ".title";
         var offers = runs[1]["seedline_comparison"]!["offers"]!.AsArray();
         offers.Remove(offers.Single(o => (string?)o!["source"] == "EVENT.COLOSSAL_FLOWER"));
         runs[1]["map_point_history"]![1]![3]!["player_stats"]![0]!.AsObject().Remove("relic_choices");
         Assert.True(Flower() is [{ Difference: Difference.Match },
-            { Difference: Difference.Choice, LeftDetail.Outcomes: { Length: 1 }, RightDetail.Outcomes: null }]);
+        { Difference: Difference.Choice, LeftDetail.Outcomes: { Length: 1 }, RightDetail.Outcomes: null }]);
         Assert.DoesNotContain(Compare(runs[0], runs[1]), r => r.Section == Section.Relics && r.LeftFloor == 21);
     }
 
@@ -3741,11 +3742,16 @@ public class DecisionComparisonTests
     private static JsonObject ToothGrant(string id, string entry, int point, string source = "RELIC.PAELS_TOOTH") =>
         new()
         {
-            ["kind"] = "grant", ["source"] = source, ["address"] = entry, ["at"] = new JsonArray(1, point, 0),
-            ["state"] = "closed", ["actions"] = JsonNode.Parse("""[{"order":50,"items":[0],"result":"success"}]"""),
+            ["kind"] = "grant",
+            ["source"] = source,
+            ["address"] = entry,
+            ["at"] = new JsonArray(1, point, 0),
+            ["state"] = "closed",
+            ["actions"] = JsonNode.Parse("""[{"order":50,"items":[0],"result":"success"}]"""),
             ["items"] = new JsonArray(new JsonObject
             {
-                ["type"] = "card", ["entry"] = entry,
+                ["type"] = "card",
+                ["entry"] = entry,
                 ["value"] = new JsonObject { ["id"] = id, ["current_upgrade_level"] = 1 }
             })
         };

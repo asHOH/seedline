@@ -240,7 +240,7 @@ internal sealed partial class DecisionComparison
                 var gainedDaggers = (visit.Stats["cards_gained"] as JsonArray)?.Count(c => (string?)c!["id"] == "CARD.DINGY_DAGGER") ?? 0;
                 var changes = ids.Select((card, index) => comparison.ChangedCard(run, visit, card, upgrade,
                     new(visit.Source, ids, index, gainedDaggers)) with
-                    { Id = op + card, Prefix = upgrade ? "↑" : "↓" }).ToArray();
+                { Id = op + card, Prefix = upgrade ? "↑" : "↓" }).ToArray();
                 if (upgrade && visit.Source == "EVENT.TABLET_OF_TRUTH" && visit.Rooms.Count == 1)
                 {
                     AttachDeciphers(changes, gains);

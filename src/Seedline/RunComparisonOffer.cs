@@ -205,7 +205,7 @@ internal static class RunComparisonOffer
             .Select(a => (int)a!["order"]! + 1).DefaultIfEmpty().Max();
         copy["state"] = "closed";
         copy["actions"]!.AsArray().Add(new JsonObject
-            { ["order"] = order, ["items"] = new JsonArray(items.IndexOf(acquired)), ["result"] = "success" });
+        { ["order"] = order, ["items"] = new JsonArray(items.IndexOf(acquired)), ["result"] = "success" });
         return projected;
     }
 
