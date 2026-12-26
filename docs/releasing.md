@@ -23,6 +23,8 @@ Lead with major new features, then cover noteworthy fixes. Group related changes
 
 Use one short sentence per feature or fix. [“复盘时可选择使用其他存档。”](../workshop/release-notes/0.2.16.zh-CN.txt) is enough. Describe fixes in terms players will recognize. Include a control or consequence only when it’s essential to understanding the change. Leave instructions and edge cases to the README.
 
+If the Workshop skipped a release, append its Chinese notes under their original `[b]v<version>[/b]` heading. The generator includes the corresponding English section from that version’s Markdown. Keep the new GitHub notes limited to the current release.
+
 ## 2. Publish
 
 For Workshop release uploads, install ModUploader at `.tools/sts2-mod-uploader/v0.2.0/ModUploader.exe`.
