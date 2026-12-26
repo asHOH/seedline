@@ -19,7 +19,9 @@ Do not publish `artifacts/Seedline-<version>.zip.build.json`.
 
 ### Release notes
 
-Follow [0.2.16](../workshop/release-notes/0.2.16.zh-CN.txt). Lead with new features, group related changes and summarize visual tweaks together. Use one short sentence per player-visible change since the last release. “复盘时可选择使用其他存档。” is enough. Name recognizable symptoms and consequences such as “恢复提示” clearing the replay choice. Leave instructions and edge cases to the README.
+Lead with major new features, then cover noteworthy fixes. Group related changes and omit subsidiary behaviors, safeguards and minor polish.
+
+Use one short sentence per feature or fix. [“复盘时可选择使用其他存档。”](../workshop/release-notes/0.2.16.zh-CN.txt) is enough. Describe fixes in terms players will recognize. Include a control or consequence only when it’s essential to understanding the change. Leave instructions and edge cases to the README.
 
 ## 2. Publish
 
