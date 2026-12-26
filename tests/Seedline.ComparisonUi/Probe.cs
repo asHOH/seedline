@@ -500,6 +500,11 @@ public static partial class Probe
                 await CheckSeedClick(label, seed, "comparison-seed-hover");
             }
             Move(new(20, 20));
+            if (scenario == "inventory-filter")
+            {
+                await CheckInventoryFilter(screen);
+                await Finish(history, scenario); return;
+            }
             var picks = Descendants(screen).OfType<RunPicker>().ToArray();
             if (scenario is "decisions" or "decisions-wing")
             {
@@ -978,8 +983,9 @@ public static partial class Probe
                     !Descendants(screen).OfType<Button>().Single(b => b.Name == "SwapRuns").Visible, "inspection keeps the current run and hides swap");
                 if (soloEntry)
                 {
-                    Check(Descendants(screen).OfType<ComparisonCardRow>().Any() && screen.FindChild("CardSlots1", true, false) == null,
-                        "direct inspection renders one deck");
+                    Check(Descendants(screen).OfType<ComparisonCardRow>().Any() && screen.FindChild("CardSlots1", true, false) == null &&
+                        !HasInventoryMarks(screen.FindChild("InventoryBody", true, false)),
+                        "direct inspection renders one deck without comparison marks");
                     if (scenario == "solo-unmatched")
                     {
                         var beforeMenu = HistoryReads();
@@ -1654,8 +1660,11 @@ public static partial class Probe
                     ClickControl(Named(name)); await WaitForComparison(screen);
                     Check(RelicTitle() == finalTitle, $"{name} keeps the Final relic title in place");
                     Check(InventoryBounds().SequenceEqual(finalBounds), $"{name} keeps both card and relic grids in place at their Final widths");
-                    Check(!Descendants(Named("InventoryBody")).Any(n => n.HasMeta("vacant")),
-                        $"{name} leaves no placeholders in either entry inventory");
+                    var body = Named("InventoryBody");
+                    Check(!HasInventoryMarks(body) &&
+                        Descendants(body).OfType<GridContainer>().Where(g => g.Name.ToString().Contains("Slots"))
+                            .All(g => g.GetChildren().All(frame => frame.GetChildren().Any(n => n is ComparisonInventorySlot))),
+                        $"{name} leaves no placeholders or comparison marks in either entry inventory");
                 }
                 if (scenario == "entry-offset")
                 {
@@ -1787,7 +1796,7 @@ public static partial class Probe
                                 $"run {side} keeps the surviving Strikes opaque and counts only losses before floor {floor}");
                             var hopperCard = cards.Single(c => c.CardId.Entry == (side == 0 ? "INFLAME" : "STAMPEDE"));
                             Check((hopperCard.Title.GetThemeColor("font_color") == new Color("78828d")) == (side == 1) &&
-                                hopperCard.GetChild<TextureRect>(0).Modulate == (side == 1 ? RemovedIcon : Colors.White),
+                                OpacityWithin(hopperCard.GetChild<TextureRect>(0), hopperCard) == (side == 1 ? RemovedIcon.A : 1),
                                 "only the card permanently lost to Thieving Hopper has a gray name and a 45% icon");
                         }
                     }
@@ -1822,6 +1831,7 @@ public static partial class Probe
                     var upgraded = Descendants(Named("CardSlots1")).OfType<ComparisonCardRow>().First(c => c.Upgrade > 0);
                     await Hover(upgraded, "entry-card-hover");
                     CheckInventoryTip(upgraded);
+                    Check(CardContentsCentered(upgraded), "hover zoom keeps the card and its title centered in the highlight");
                     Move(new(20, 20)); await Delay(.2);
                     Check(!InventoryTips().Any() && seenRelics.SetEquals(SaveManager.Instance.Progress.DiscoveredRelics) &&
                         seenCards.SetEquals(SaveManager.Instance.Progress.DiscoveredCards),
@@ -2128,7 +2138,8 @@ public static partial class Probe
             CheckRoundedHighlight(card);
             CheckRunOutlines(all, "Map0_1_11", "Map0_1_7", "Unrelenting on two shared nodes");
             Check(card.GetChild<TextureRect>(0).Size == new Vector2(32, 32) &&
-                all.OfType<ComparisonCardRow>().SelectMany(c => c.GetChild(0).GetChildren().OfType<TextureRect>()).All(t => t.Size == new Vector2(24, 24)),
+                all.OfType<ComparisonCardRow>().SelectMany(c => c.GetChild(0).GetChildren().OfType<TextureRect>())
+                    .Where(t => t.Name != "UniqueMark").All(t => t.Size == new Vector2(24, 24)),
                 "card and enchantment icons fit their row");
             Click(card.GetGlobalRect().GetCenter()); await Delay(.5);
             Check(NGame.Instance.GetInspectCardScreen().IsVisibleInTree() && !InventoryTips().Any(), "the card inspector replaces the preview");
@@ -2779,10 +2790,10 @@ public static partial class Probe
     private static readonly Color SharedPickOutline = new("9ca6b2");
     private static readonly Color RemovedIcon = new(1, 1, 1, .45f);
 
-    private static float OpacityWithin(Control item, Control container)
+    private static float OpacityWithin(CanvasItem item, Control container)
     {
         var opacity = item.SelfModulate.A * container.Modulate.A;
-        for (var node = item; node != container; node = node.GetParent<Control>()) opacity *= node.Modulate.A;
+        for (var node = item; node != container; node = node.GetParent<CanvasItem>()) opacity *= node.Modulate.A;
         return opacity;
     }
 
@@ -3009,6 +3020,10 @@ public static partial class Probe
     private static bool RoomIcon(TextureRect t) => t.Name == "DecisionRoom" || t.GetParent().Name == "DecisionSources";
     private static bool ItemIcon(Control c) => c.Name == "DecisionPotionIcon" || c.Name == "DecisionRelicIcon";
 
+    private static IEnumerable<TextureRect> LevelMarks(Node row, bool upgrade) => Descendants(row).OfType<TextureRect>()
+        .Where(t => t.Texture == ComparisonUi.Marks.Upgrade && t.FlipV == !upgrade &&
+            t.AccessibilityName == NoticeText.Comparison(upgrade ? "Upgraded" : "Downgraded"));
+
     private static string[] Values(Control row) => Descendants(row).OfType<Control>().Where(c => c is Label || ItemIcon(c) || c.Name == "TrashMark")
         .Select(c => c is Label label ? label.Text : c.AccessibilityName).ToArray();
 
@@ -3141,7 +3156,7 @@ public static partial class Probe
             var eventRows = lane.GetChildren().OfType<PanelContainer>().Where(r => r.GetIndex() > events.GetIndex() &&
                 r.GetIndex() < relics!.GetIndex()).ToArray();
             var grafter = eventRows.Single(r => Values(r)[0] == "20");
-            Check(Is(grafter, "Partial") && Values(grafter).Count(v => v == "↑") == 2 &&
+            Check(Is(grafter, "Partial") && LevelMarks(grafter, true).Count() == 2 &&
                 (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language != "zhs" || grafter.Size.Y < 50),
                 "Spirit Grafter shows both selected targets inline and marks a partial match");
             var steps = eventRows.Where(r => Values(r)[0] == "21").ToArray();
@@ -3241,6 +3256,48 @@ public static partial class Probe
             $"{kind} preview {panel.GetGlobalRect()} clears the item {image.GetGlobalRect()}");
     }
 
+    private static async Task CheckInventoryFilter(Control screen)
+    {
+        Control At(string name) => (Control)screen.FindChild(name, true, false)!;
+        async Task Press(string name)
+        {
+            Click(At(name).GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await WaitForComparison(screen);
+        }
+        void CheckDecks(bool filtered, bool swapped)
+        {
+            foreach (var side in new[] { 0, 1 })
+            {
+                var earlier = side == (swapped ? 0 : 1);
+                Check(((Label)At($"DeckCount{side}")).Text == (earlier ? "29" : "34"),
+                    $"run {side} keeps its full deck total (filtered {filtered}, swapped {swapped})");
+                var deck = Descendants(At($"CardSlots{side}")).OfType<ComparisonCardRow>().ToArray();
+                foreach (var id in new[] { "STRIKE_IRONCLAD", "DEFEND_IRONCLAD", "TAUNT", "DEMON_FORM" })
+                {
+                    var stacks = deck.Where(c => c.CardId.Entry == id).ToArray();
+                    var matching = stacks.Count(c => c.Upgrade == 1 && c.Title.GetThemeColor("font_color") == ComparisonCardRow.TitleColor(1));
+                    Check(matching == (filtered ? 0 : 1) && stacks.Length == matching + 1,
+                        $"run {side} keeps the differing {id} and shows its matching upgrade only when unfiltered (filtered {filtered})");
+                }
+                Check(deck.Any(c => c.CardId.Entry == "STRIKE_IRONCLAD" && c.Upgrade == 0 && c.Amount == (earlier ? 3 : 2)) &&
+                    deck.Any(c => c.CardId.Entry == "DEFEND_IRONCLAD" && c.Upgrade == 0 && c.Amount == (earlier ? 2 : 3)) &&
+                    deck.Any(c => c.CardId.Entry == "TWIN_STRIKE") && deck.Any(c => c.CardId.Entry == "FIGHT_ME"),
+                    $"run {side} keeps full starting stacks and both removal comparisons");
+            }
+        }
+        await Screenshot("inventory-final");
+        CheckDecks(filtered: false, swapped: false);
+        await Press("DecisionFilter");
+        await Screenshot("inventory-filtered");
+        CheckDecks(filtered: true, swapped: false);
+        await Press("SwapRuns");
+        await Screenshot("inventory-filtered-swapped");
+        CheckDecks(filtered: true, swapped: true);
+        await Press("DecisionFilter");
+        CheckDecks(filtered: false, swapped: true);
+    }
+
     private static async Task CheckDecisions(Control screen, RunPicker[] picks, string scenario)
     {
         var longPair = scenario == "decisions-long";
@@ -3268,8 +3325,8 @@ public static partial class Probe
             var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             var description = panel.GetNode<RichTextLabel>("%Description");
             var tip = panel.GetGlobalRect();
-            var expectedTip = NoticeText.Comparison(inventorySelected ? "Not yet supported" : "Differences only");
-            Check(filter.TooltipText == "" && filter.AccessibilityName == NoticeText.Comparison("Differences only") &&
+            var expectedTip = NoticeText.Comparison("Differences only");
+            Check(filter.TooltipText == "" && filter.AccessibilityName == expectedTip &&
                 description.GetParsedText() == expectedTip && description.GetLineCount() == 1 &&
                 description.GetContentWidth() <= description.Size.X + 1 && panel.Size.X < NHoverTipSet.hoverTipWidth,
                 "the funnel has a compact native tip and an accessible name");
@@ -3312,23 +3369,69 @@ public static partial class Probe
             heart.GetGlobalRect().End.Y < bar.Position.Y && At("FrozenRoutes").GetGlobalRect().End.Y <= bar.Position.Y,
             "five icons form one centered row below the route");
         Check(state.Icon == ((Button)At("LeftRun")).Icon && tabs.All(t => t.ButtonPressed == (t == state) && t.Size == state.Size) &&
-            filter.Disabled && filter.GetThemeColor("icon_disabled_color").A == .45f && filter.Size.X == filter.Size.Y,
-            "the shared character selects inventory and dims the disabled square funnel to 45%");
+            !filter.Disabled && !filter.ButtonPressed && filter.Size.X == filter.Size.Y,
+            "the shared character selects Inventory with an enabled square funnel");
         Check(!feedback.Visible, "Inventory has no experimental notice");
         await CheckFilterTip("inventory-filter-tip", inventorySelected: true);
-        Click(filter.GetGlobalRect().GetCenter());
-        Move(new(20, 20));
-        await Screenshot("inventory-final");
-        Check(!filter.ButtonPressed && state.ButtonPressed, "the funnel cannot filter inventory");
-        await HoverTab(state, "Inventory");
-        CheckTabArc(state, false);
         string[] Inventory() => Descendants(At("InventoryBody")).Select(node => node switch
         {
             ComparisonCardRow c => $"{c.CardId}/{c.Upgrade}/{c.Amount}",
             ComparisonRelicSlot r => r.RelicId.ToString(),
             _ => null
         }).OfType<string>().ToArray();
+        string[] Totals() => new[] { "RelicsCount0", "RelicsCount1", "DeckCount0", "DeckCount1" }
+            .Select(name => ((Label)At(name)).Text).ToArray();
         var final = Inventory();
+        var totals = Totals();
+        async Task Select(string name)
+        {
+            Click(At(name).GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await WaitForComparison(screen);
+        }
+        await Select("DecisionFilter");
+        await Screenshot("inventory-filtered");
+        var filteredFinal = Inventory();
+        Check(filter.ButtonPressed && state.ButtonPressed && filteredFinal.Length > 0 && filteredFinal.Length < final.Length &&
+            HasInventoryMarks(At("InventoryBody")) && Totals().SequenceEqual(totals), "filtering Final hides matches and preserves totals");
+        CheckTabArc(state, true);
+        if (scenario == "decisions")
+        {
+            var visible = Descendants(At("RelicSlots0")).OfType<ComparisonRelicSlot>().ToArray();
+            Click(visible[1].GetGlobalRect().GetCenter());
+            await Delay(.5);
+            var inspector = NGame.Instance!.GetInspectRelicScreen();
+            var models = Traverse.Create(inspector).Field("_relics").GetValue<IReadOnlyList<RelicModel>>();
+            Check(inspector.IsVisibleInTree() && inspector.Get("_index").AsInt32() == 1 &&
+                models.Select(r => r.Id).SequenceEqual(visible.Select(r => r.RelicId)),
+                "the relic inspector opens the clicked copy and navigates only visible relics");
+            inspector.Close();
+            await Delay(.5);
+            await Select("DecisionTabCards");
+            var cards = PageRows("Cards");
+            Check(filter.ButtonPressed && cards.Length > 0 && !cards.Any(row => Is(row, "Match")),
+                "the filter enabled in Inventory carries over to Cards");
+            CheckTabArc(Tab("Cards"), true);
+            await Select("SharedMap_0_0");
+            await Screenshot("inventory-filtered-match");
+            Check(Inventory().Length == 0 && ((Button)At("InventoryFloor")).Text == "1" &&
+                Descendants(At("InventoryBody")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("No recorded differences")),
+                "identical recorded entries show an empty result and keep the floor control");
+            await Select("SharedMap_0_16");
+            await Screenshot("inventory-filtered-entry");
+            var alternatives = Descendants(At("InventoryBody")).OfType<ComparisonCardRow>()
+                .Where(c => c.AccessibilityName.StartsWith('×')).Select(c => c.CardId.Entry);
+            Check(filter.ButtonPressed && state.ButtonPressed && alternatives.SequenceEqual(["EVIL_EYE", "HEADBUTT"]),
+                "the filtered floor 17 entry links the opposite picks from floors 7 and 5");
+            await Select("InventoryFloor");
+            Check(Inventory().SequenceEqual(filteredFinal), "returning to Final restores the filtered inventory");
+        }
+        await Select("DecisionFilter");
+        await Screenshot("inventory-final");
+        Check(!filter.ButtonPressed && state.ButtonPressed && Inventory().SequenceEqual(final),
+            "clearing the filter restores the full inventory in its original order");
+        await HoverTab(state, "Inventory");
+        CheckTabArc(state, false);
         var boss = At("SharedMap_0_16").GetGlobalRect().GetCenter();
         Click(boss);
         await WaitForComparison(screen);
@@ -3339,7 +3442,7 @@ public static partial class Probe
         var pin = screen.GetNode("PinnedRooms/RoomPanel0");
         Check(At("SharedMap_0_16").GetCursorShape() == Control.CursorShape.Help &&
             Descendants(screen).OfType<ComparisonButton>().All(b => b.GetCursorShape() == Control.CursorShape.Arrow),
-            "route nodes use inspect while tabs, disabled filter, floor, pins and other actions keep the game pointer");
+            "route nodes use inspect while tabs, filter, floor, pins and other actions keep the game pointer");
         var frame = At("RouteSelection").GetGlobalRect();
         var inventory = (ScrollContainer)At("ComparisonScroll");
         ScrollContainer Page(string id) => DecisionPage(screen, id);
@@ -3367,7 +3470,7 @@ public static partial class Probe
         Tab("Cards").GrabFocus();
         Hover("DecisionFilter");
         await Delay(.2);
-        Check(Tips().Any(), "the disabled filter tip is open before activating the focused tab");
+        Check(Tips().Any(), "the filter tip is open before activating the focused tab");
         foreach (var down in new[] { true, false })
             PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
         await Delay(.4);
@@ -4112,7 +4215,7 @@ public static partial class Probe
                 var holes = PageRows("Rooms").Single(r => Values(r) is ["22", "20", ..]);
                 Check(Is(holes, "Match") && Values(holes).Count(v => v == mantle) == 1 && Outlined(Choices(holes)[^1], SharedPickOutline),
                     "the same enchanted target matches and shares one silver outline despite different acquisition orders");
-                var reflections = extras.Single(r => Values(r)[0] == "39" && Values(r).Contains("↑"));
+                var reflections = extras.Single(r => Values(r)[0] == "39" && LevelMarks(r, true).Any());
                 var gold = " " + NoticeText.Comparison("Gold");
                 Check(!PageRows("Rooms").SelectMany(Values).Any(text => text.EndsWith(gold, StringComparison.Ordinal)),
                     "the extra fights and chest do not repeat collected gold in Other rewards");
@@ -4123,7 +4226,7 @@ public static partial class Probe
                     Values(museum).Contains(SaveUtil.CardOrDeprecated(new("CARD", "INJURY")).Title),
                     "the museum shows the selected relic once with its Injury");
                 Check(Descendants(reflections).OfType<Label>().Count(l => l.Name == "DecisionCardName") == 6 &&
-                    Values(reflections).Contains("↓") && Values(reflections).Any(v => v.StartsWith(mirrorName, StringComparison.Ordinal)),
+                    LevelMarks(reflections, false).Any() && Values(reflections).Any(v => v.StartsWith(mirrorName, StringComparison.Ordinal)),
                     "Reflections keeps its six card changes with the event choice");
                 list.ScrollVertical += Mathf.RoundToInt(reflections.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
                 await Screenshot("decisions-extra-rewards");
@@ -4368,7 +4471,7 @@ public static partial class Probe
         Move(new(20, 20));
         await Screenshot("decisions-off");
         Check(state.ButtonPressed && !Tab("Cards").ButtonPressed && !state.HasFocus() && !Tips().Any() && !list.Visible &&
-            filter.Disabled && controls.Select(b => b.GetGlobalRect()).SequenceEqual(positions) &&
+            !filter.Disabled && controls.Select(b => b.GetGlobalRect()).SequenceEqual(positions) &&
             inventory.Visible && Inventory().SequenceEqual(entry) && At("RouteSelection").Visible &&
             At("RouteSelection").Modulate.A == 1 && At("RouteSelection").GetGlobalRect() == frame,
             "toggling back restores the selected inventory and frame");
@@ -4437,10 +4540,12 @@ public static partial class Probe
         }
         ToggleCards();
         Move(new(20, 20));
-        await Screenshot("decisions-filter-suspended");
-        Check(FilterEdge() < .5f, "a suspended filter has no active outline");
-        Check(state.ButtonPressed && filter.Disabled && filter.ButtonPressed && !feedback.Visible, "Inventory hides feedback and suspends the checked filter without clearing it");
-        CheckTabArc(state, false);
+        await WaitForComparison(screen);
+        Check(FilterEdge() > hoverEdge + .4f && state.ButtonPressed && !filter.Disabled && filter.ButtonPressed && !feedback.Visible,
+            "Inventory keeps the active funnel outline and hides the decision feedback");
+        Check(inventory.ScrollVertical == 0 && Inventory().SequenceEqual(filteredFinal),
+            "filtering from Cards resets Inventory to the same filtered result");
+        CheckTabArc(state, true);
         ToggleCards();
         await Delay(.2);
         if (scenario == "decisions")
@@ -4541,11 +4646,20 @@ public static partial class Probe
         Check(On() && Tab("Potions").ButtonPressed && ((Button)At("DecisionFilter")).ButtonPressed && !Rows().Any(r => Is(r, "Match")) &&
             Values(CardRow()) is ["5", "7", ..] && Framed(CardRow(), headbutt, LeftPick) && Framed(CardRow(), eye, RightPick),
             "swapping keeps the filter and reverses the displayed picks and floors");
+        if (scenario == "decisions")
+        {
+            await Select("InventoryTab");
+            await Screenshot("inventory-filtered-swapped");
+            Check(filter.ButtonPressed && Inventory().Order().SequenceEqual(filteredFinal.Order()) &&
+                Totals().SequenceEqual([totals[1], totals[0], totals[3], totals[2]]),
+                "swapping preserves the filtered inventory and reverses totals");
+            await Select("DecisionTabPotions");
+        }
         Move(new(20, 20));
         picks.Single(p => p.Name == "RightRun").Choose(-1);
         await WaitForComparison(screen);
         Check(!At("ComparisonBar").IsVisibleInTree() && controls.All(b => !b.IsVisibleInTree()) &&
-            At("HpTrend").Visible && inventory.Visible && !list.Visible,
+            At("HpTrend").Visible && inventory.Visible && !list.Visible && !HasInventoryMarks(At("InventoryBody")) && Inventory().Length > 0,
             "solo inspection restores inventory and keeps only HP");
     }
 
@@ -5130,7 +5244,7 @@ public static partial class Probe
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_15"), "campfire");
         var camp = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
         var choice = Descendants(camp).OfType<TextureRect>().Single(t => t.Name == "CampfireChoice");
-        var upgrade = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("↑ "));
+        var upgrade = LevelMarks(camp, true).Single().GetParent().GetChildren().OfType<Label>().Single();
         Check(upgrade.Text.EndsWith('+') && choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered && Math.Abs(choice.Size.Aspect() - choice.Texture.GetSize().Aspect()) < .02f && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
             "campfire shows the uncropped native option before the upgraded card");
         var flames = nodes.OfType<TextureRect>().Where(t => t.Name == "AscensionBadge" && t.IsVisibleInTree()).ToArray();
@@ -5415,8 +5529,9 @@ public static partial class Probe
     {
         var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
         var corner = trash.GetParent<Control>().Size;
-        Check(OpacityWithin(trash, frame) == 1 && trash.Size == new Vector2(18, 18) && trash.GetRect().End.DistanceTo(corner) <= 1,
-            "the fully opaque trash icon has equal right and bottom margins inside the frame");
+        Check(trash.Texture == ComparisonUi.Marks.Trash && trash.SelfModulate == ComparisonUi.Muted &&
+            OpacityWithin(trash, frame) == 1 && trash.Size == new Vector2(18, 18) && trash.GetRect().End.DistanceTo(corner) <= 1,
+            "the shared gray trash icon is fully opaque and has equal right and bottom margins inside the frame");
     }
 
     private static readonly Lazy<int[]> HeartRowWidths = new(() =>
@@ -5615,39 +5730,62 @@ public static partial class Probe
         panel.QueueFree();
     }
 
+    private static bool HasInventoryMarks(Node body) =>
+        body.FindChild("UniqueMark", true, false) != null || body.FindChild("Difference*", true, false) != null;
+
+    private static bool CardContentsCentered(ComparisonCardRow row)
+    {
+        var center = row.GetParent<PanelContainer>().GetGlobalRect().GetCenter().Y;
+        bool Centered(Control part) => Math.Abs(part.GetGlobalRect().GetCenter().Y - center) <= .5f;
+        return Centered(row.GetChild<TextureRect>(0)) && Centered(row.Title) &&
+            row.Title.GetChildren().OfType<Control>().All(Centered);
+    }
+
     private static void CheckInventorySlots(Control screen, System.Text.Json.Nodes.JsonObject[] records)
     {
         var all = Descendants(screen).OfType<Control>().ToArray();
-        var inventory = RunComparisonInventory.Final(records[0], records[1]);
+        Check(all.OfType<ComparisonCardRow>().All(CardContentsCentered),
+            "card icons, titles, loss counts and difference marks are vertically centered in their frames");
         foreach (var (type, prefix) in new[] { ("card", "Card"), ("relic", "Relic") })
         {
-            var expected = type == "card"
-                ? inventory.CardSlots.Select(s => (HasA: s.A.Length > 0, HasB: s.B.Length > 0)).ToArray()
-                : inventory.RelicSlots.Select(s => (HasA: s.A != null, HasB: s.B != null)).ToArray();
+            var held = records.Select(r => r["players"]![0]![type == "card" ? "deck" : "relics"]!.AsArray()
+                .Select(item => (string)item!["id"]!).ToArray()).ToArray();
             var grids = Enumerable.Range(0, 2).Select(side => (GridContainer)all.Single(c => c.Name == $"{prefix}Slots{side}")).ToArray();
-            Check(grids.All(g => g.GetChildCount() == expected.Length), $"{type} grids reserve identical slot counts");
-            var blank = false;
-            for (var i = 0; i < expected.Length; i++)
+            for (var i = 0; i < Math.Min(grids[0].GetChildCount(), grids[1].GetChildCount()); i++)
             {
                 var a = grids[0].GetChild<Control>(i); var b = grids[1].GetChild<Control>(i);
                 if (Math.Abs(a.GlobalPosition.Y - b.GlobalPosition.Y) > 1 || Math.Abs(a.Position.X - b.Position.X) > 1)
                     throw new Exception($"{type} slot {i} is not aligned: {a.Position}/{b.Position}");
-                if ((!a.HasMeta("vacant")) != expected[i].HasA || (!b.HasMeta("vacant")) != expected[i].HasB)
-                    throw new Exception($"{type} slot {i} has incorrect vacancy");
-                foreach (var empty in new[] { a, b }.Where(c => c.HasMeta("vacant")))
-                    if (!empty.HasNode(type == "card" ? "EmptyCardDash" : "EmptyRelicDot") || empty.MouseFilter != Control.MouseFilterEnum.Ignore)
-                        throw new Exception($"{type} empty slot is missing its noninteractive marker");
-                blank |= a.HasMeta("vacant") || b.HasMeta("vacant");
             }
-            Check(true, $"{type} counterparts occupy corresponding positions");
-            Check(blank, $"{type} unmatched acquisitions leave vacant slots");
-            Check(blank, type == "card" ? "card vacancies display left-aligned long dashes" : "relic vacancies display round dots");
+            for (var side = 0; side < 2; side++)
+            {
+                var displayed = new List<string>();
+                var color = side == 0 ? ComparisonUi.Gold : ComparisonUi.Blue;
+                foreach (var frame in grids[side].GetChildren())
+                {
+                    var slot = frame.GetChildren().OfType<ComparisonInventorySlot>().Single();
+                    var (id, count) = slot switch
+                    {
+                        ComparisonCardRow c => (c.CardId.ToString(), c.Title.GetThemeColor("font_color") == ComparisonInventorySlot.LostText ? 0 : c.Amount),
+                        ComparisonRelicSlot r => (r.RelicId.ToString(), r.Modulate.A == 1 ? 1 : 0),
+                        _ => throw new Exception($"Unexpected {type} slot")
+                    };
+                    displayed.AddRange(Enumerable.Repeat(id, count));
+                    var unique = count > 0 ? !held[1 - side].Contains(id) : type == "card" &&
+                        !Descendants(grids[1 - side]).OfType<ComparisonCardRow>().Any(c => c.CardId.ToString() == id);
+                    var itemIcon = slot.GetChild<Control>(0);
+                    var mark = slot.FindChild("UniqueMark", true, false) as Control;
+                    if (unique != (mark != null) || mark != null && (mark.GetParent() != itemIcon ||
+                        mark.Modulate != color || OpacityWithin(mark, slot) != 1 || mark.MouseFilter != Control.MouseFilterEnum.Ignore ||
+                        count == 0 && (!slot.AccessibilityName.StartsWith('+') || slot.FindChild("DifferenceRemoved", true, false) != null) ||
+                        (type == "relic" ? itemIcon.Position + mark.Position != Vector2.Zero : mark.Position != new Vector2(-6, -3)) ||
+                        !Mathf.IsEqualApprox(mark.RotationDegrees, slot.AccessibilityName.StartsWith('×') ? 45 : 0)))
+                        throw new Exception($"Incorrect unique marker on run {side} {id}");
+                }
+                Check(type == "relic" ? displayed.SequenceEqual(held[side]) : displayed.Order().SequenceEqual(held[side].Order()),
+                    $"run {side} shows all {type} copies without gaps, preserving relic order and marking only exclusive IDs");
+            }
             Check(grids.All(g => g.GetGlobalRect().End.X <= screen.GetViewportRect().End.X), $"{type} grids fit inside viewport");
-            if (type == "relic")
-                for (var side = 0; side < 2; side++)
-                    Check(Descendants(grids[side]).OfType<ComparisonRelicSlot>().Where(c => c.Modulate.A == 1).Select(c => c.Name.ToString()).SequenceEqual(
-                        records[side]["players"]![0]!["relics"]!.AsArray().Select(r => $"Relic{side}_" + r!["id"]!.GetValue<string>().Split('.')[1])),
-                        $"run {side} relics retain saved acquisition order");
         }
         var cardsA = (GridContainer)all.Single(c => c.Name == "CardSlots0");
         var cardsB = (GridContainer)all.Single(c => c.Name == "CardSlots1");

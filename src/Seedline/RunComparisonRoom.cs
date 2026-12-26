@@ -771,7 +771,6 @@ internal sealed partial class RunComparisonScreen
             change.AddChild(item);
             (destination ?? actions).AddChild(change);
         }
-        void Removed(Control item) => AddAction(Text("−", 20, Loss), item);
 
         var uses = RoomSequenceStep.PotionActions(steps, stats.PotionUsed.Select(id => id.Entry), "use");
         for (int i = 0; i < stats.PotionUsed.Count; i++)
@@ -812,20 +811,30 @@ internal sealed partial class RunComparisonScreen
             var relic = paymentEntry?.UniqueActiveRelic(id.ToString()) is { } saved
                 ? RelicModel.FromSerializable(saved.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!)
                 : SaveUtil.RelicOrDeprecated(id);
-            var frame = Marked(RelicIcon(relic, 38), "removed", Comparison("removed"));
+            var icon = RelicIcon(relic, RewardIconSize);
+            var frame = Trashed(icon, icon.AccessibilityName);
             frame.SetMeta(RoomDetailsBox.InventoryRelic, id.ToString());
-            Removed(frame);
+            actions.AddChild(frame);
         }
         void CardAction(CardModel card, Control title, string detail) =>
             actions.AddChild(WithRoomTip(title, () => new HoverTip(card.TitleLocString, detail)));
+        void LevelChange(CardModel card, bool upgrade)
+        {
+            var color = upgrade ? Gain : Loss;
+            var mark = UpgradeMark(upgrade, color);
+            var row = Row(4);
+            row.AddChild(mark);
+            row.AddChild(Text(card.Title, 20, color));
+            CardAction(card, row, mark.AccessibilityName);
+        }
         var gainedDaggers = stats.CardsGained.Count(c => c.Id?.Entry == "DINGY_DAGGER");
         var upgrades = stats.UpgradedCards.Select(c => c.ToString());
         foreach (var card in stats.UpgradedCards.Select((id, index) =>
             cards.Changed(id, upgrade: true, downgrades: stats.DowngradedCards.Count(other => other == id),
                 step: new(point.Rooms.FirstOrDefault()?.ModelId?.ToString(), upgrades, index, gainedDaggers))))
-            CardAction(card, Text("↑ " + card.Title, 20, Gain), Comparison("Upgraded"));
+            LevelChange(card, upgrade: true);
         foreach (var card in stats.DowngradedCards.Select(id => cards.Changed(id, upgrade: false)))
-            CardAction(card, Text("↓ " + card.Title, 20, Loss), Comparison("Downgraded"));
+            LevelChange(card, upgrade: false);
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
                 actions.AddChild(RemovedCard(cards.Read(card), player));
@@ -1045,7 +1054,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Control Trashed(Control visual, string title)
     {
-        var trash = TrashIcon();
+        var trash = TrashIcon("Discard / remove");
         CornerMark(visual, trash, "TrashMark");
         // Align the icon's right and bottom edges with the item's inner corner.
         trash.OffsetLeft = -18;
@@ -1173,11 +1182,21 @@ internal sealed partial class RunComparisonScreen
         return column;
     }
 
-    private static TextureRect TrashIcon()
+    private static TextureRect UpgradeMark(bool upgrade, Color color)
     {
-        const string path = "M5 8h22M11 8V4h10v4M8 10l1 18h14l1-18M13 13v11m6-11v11";
-        return Icon(SvgIcon($"<path d='{path}' stroke='#343d47' stroke-width='6'/><path d='{path}' stroke='#aeb7c4' stroke-width='2.8'/>"),
-            Comparison("Discard / remove"), 18);
+        var mark = Icon(Marks.Upgrade, Comparison(upgrade ? "Upgraded" : "Downgraded"), 20);
+        mark.FlipV = !upgrade;
+        mark.Modulate = color;
+        mark.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        mark.MouseFilter = Control.MouseFilterEnum.Ignore;
+        return mark;
+    }
+
+    private static TextureRect TrashIcon(string action)
+    {
+        var mark = Icon(Marks.Trash, Comparison(action), 18);
+        mark.SelfModulate = Muted;
+        return mark;
     }
 
     private static (string Kind, string Source, int Room)? DirectCardSource(JsonObject offer)

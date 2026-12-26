@@ -94,7 +94,7 @@ $layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-e
 $historyScenarios = 'observations','build-warning','compass-ordinals','hp-trend','double-boss','defeat-floor','room-spacing',
     'decisions','decisions-branch','decisions-long','decisions-bridge','decisions-wing','decisions-shop','decisions-unclaimed',
     'reward-inspection','reward-ordinals','permanent-ordinals','transform-ordinals','dish-ordinals','potion-grants',
-    'potion-cards','potion-discard','entry-inventory','timing-entry','entry-offset','counter-pair','boots-branch','wide-hp','boots-compass',
+    'potion-cards','potion-discard','inventory-filter','entry-inventory','timing-entry','entry-offset','counter-pair','boots-branch','wide-hp','boots-compass',
     'history-picker-modes','ancient-cards','solo-only','solo-unmatched','solo-switch','discovery-sparse',
     'back-layout','candy-gem','localized','millisecond-replay','natural-drift'
 foreach ($scenario in $hostScenarios + $layoutScenarios + $historyScenarios + $roomProbes + $standardHistoryProbes) {

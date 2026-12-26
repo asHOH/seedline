@@ -115,17 +115,16 @@ internal sealed partial class RunComparisonScreen
         decisionFilter.Icon = unfiltered;
         decisionFilter.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         decisionFilter.CustomMinimumSize = new(40, 40);
-        decisionFilter.AddThemeStyleboxOverride("disabled", ItemStyle());
-        decisionFilter.AddThemeColorOverride("icon_disabled_color", Unavailable);
         decisionFilter.Pressed += () =>
         {
             differencesOnly = !differencesOnly;
             decisionFilter.SetPressedNoSignal(differencesOnly);
             decisionFilter.Icon = differencesOnly ? filtered : unfiltered;
-            activePage!.Tab.QueueRedraw();
+            (activePage?.Tab ?? inventoryTab).QueueRedraw();
             ClearRoomDetails();
             ClearPreview();
-            ResetHighlights();
+            scroll.ScrollVertical = 0;
+            RenderInventory();
             ClearDecisionRows();
             ShowPage(activePage);
         };
@@ -162,7 +161,7 @@ internal sealed partial class RunComparisonScreen
         tab.Draw += () =>
         {
             if (!tab.ButtonPressed) return;
-            if (page == null || !differencesOnly)
+            if (!differencesOnly)
             {
                 tab.DrawStyleBox(tabArc, new Rect2(Vector2.Zero, tab.Size));
                 return;
@@ -244,7 +243,7 @@ internal sealed partial class RunComparisonScreen
         if (page != null && page.Scroll.GetChildCount() == 0) BuildDecisionRows();
         activePage = page;
         inventoryTab.SetPressedNoSignal(page == null);
-        scroll.Visible = decisionFilter.Disabled = page == null;
+        scroll.Visible = page == null;
         NHoverTipSet.Remove(decisionFilter);
         decisionFeedback.Visible = page != null;
         decisionNotices.Visible = page != null && decisionNotices.GetChildCount() > 0;
@@ -272,8 +271,7 @@ internal sealed partial class RunComparisonScreen
         var button = decisionFilter;
         void ShowTip()
         {
-            var text = button.Disabled ? Comparison("Not yet supported") : button.AccessibilityName;
-            var tip = new HoverTip(TipTitle([text])) { ShouldOverrideTextOverflow = true };
+            var tip = new HoverTip(TipTitle([button.AccessibilityName])) { ShouldOverrideTextOverflow = true };
             if (NHoverTipSet.CreateAndShow(button, tip) is not { } set) return;
             var flow = set.GetNode<VFlowContainer>("textHoverTipContainer");
             var panel = flow.GetChild<Control>(0);
@@ -1094,7 +1092,7 @@ internal sealed partial class RunComparisonScreen
     };
 
     private static Texture2D OfferSymbol(string? mark = null, string? color = null) =>
-        SvgIcon("<path stroke-width='3' d='M3 22V3h19M9 9h20v20H9Z'/>" +
+        SvgIcon(Marks.CopiesOutline +
             (mark == null ? "" : $"<path stroke='#{color}' stroke-width='2.8' d='{mark}'/>"), new Color("c8b8ef"));
 
     private static Control DecisionMark(DecisionComparison.Line line, DecisionTargets? targets, bool pickup = false)
@@ -1426,9 +1424,8 @@ internal sealed partial class RunComparisonScreen
 
     private static TextureRect DecisionTrash(string action)
     {
-        var mark = TrashIcon();
+        var mark = TrashIcon(action);
         mark.Name = "TrashMark";
-        mark.AccessibilityName = Comparison(action);
         mark.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         mark.MouseFilter = Control.MouseFilterEnum.Ignore;
         return mark;
@@ -1441,6 +1438,7 @@ internal sealed partial class RunComparisonScreen
         var group = Row(5);
         group.MouseFilter = Control.MouseFilterEnum.Ignore;
         if (part.Removed) group.AddChild(DecisionTrash("Removed from deck"));
+        else if (part.Prefix is "↑" or "↓") group.AddChild(UpgradeMark(part.Prefix == "↑", color));
         else if (part.Prefix != null) AppendItemText(group, part.Prefix, 20, color);
         group.AddChild(item);
         if (part.Suffix != null) AppendItemText(group, part.Suffix, 20, color);

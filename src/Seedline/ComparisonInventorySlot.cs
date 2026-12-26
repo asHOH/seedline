@@ -11,6 +11,7 @@ using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Relics;
 using MegaCrit.Sts2.Core.Saves;
+using CardDifference = Seedline.RunComparisonInventory.CardDifference;
 
 namespace Seedline;
 
@@ -20,6 +21,7 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
     protected Control Icon = null!;
     protected Tween? Hover;
     protected abstract float HoverScale { get; }
+    protected abstract Vector2 MarkOffset { get; }
     protected virtual void Animate(bool focused) =>
         Hover = AnimateIcon(Icon, Hover, focused ? HoverScale : 1);
 
@@ -63,6 +65,22 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
     };
 
     protected static readonly Color Cream = new("fff6e2");
+    private static readonly Texture2D Plus = ComparisonUi.SvgIcon(
+        "<path stroke='#0b111b' stroke-width='11' d='M16 6V26M6 16H26'/>" +
+        "<path stroke-width='6' d='M16 6V26M6 16H26'/>", Colors.White);
+
+    internal void MarkUnique(Color color, bool alternate)
+    {
+        var mark = Sprite(Plus, 20);
+        mark.Name = "UniqueMark";
+        mark.Position = MarkOffset;
+        mark.TextureFilter = TextureFilterEnum.Linear;
+        if (alternate) mark.RotationDegrees = 45;
+        mark.Modulate = color;
+        Icon.AddChild(mark);
+        AccessibilityName = (alternate ? "× " : "+ ") + AccessibilityName;
+    }
+
     internal static readonly Color LostText = new("78828d");
     internal static Label ItemTitle(string text, Color color) => Caption(text, CaptionStyle.Title, color);
     protected enum CaptionStyle { Title, Loss, Counter }
@@ -102,6 +120,7 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
 internal sealed partial class ComparisonRelicSlot : ComparisonInventorySlot
 {
     protected override float HoverScale => 1.25f;
+    protected override Vector2 MarkOffset => -Icon.Position;
     internal ModelId RelicId { get; private set; } = null!;
     private static readonly ShaderMaterial RelicMaterial = GD.Load<ShaderMaterial>(NRelic.relicMatPath);
 
@@ -145,6 +164,9 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
     internal int Amount { get; private set; }
     internal Label Title { get; private set; } = null!;
     protected override float HoverScale => 1.5f;
+    protected override Vector2 MarkOffset => new(-6, -3);
+    internal const int RowHeight = 40;
+    private const int TitleLeft = 42, HoverShift = 8;
 
     internal static Color TitleColor(int upgrade) => upgrade > 0 ? StsColors.green : Cream;
 
@@ -183,7 +205,18 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         return back;
     }
 
-    internal void Bind(Display card, int remaining, int lost)
+    private static readonly Texture2D Sparkles = ComparisonUi.SvgIcon(
+        "<path fill='white' stroke='none' d='M12 3Q14 15 24 17Q14 19 12 31Q10 19 0 17Q10 15 12 3M24 0Q25 6 31 7Q25 8 24 14Q23 8 17 7Q23 6 24 0'/>");
+
+    private static readonly (CardDifference Kind, string Label, Texture2D Icon)[] DifferenceMarks =
+    [
+        (CardDifference.Copies, "More copies kept", ComparisonUi.Marks.Copies),
+        (CardDifference.Upgrade, "More upgrades", ComparisonUi.Marks.Upgrade),
+        (CardDifference.Enchantment, "Different enchantments", Sparkles),
+        (CardDifference.Removed, "More copies removed", ComparisonUi.Marks.Trash)
+    ];
+
+    internal void Bind(Display card, int remaining, int lost, CardDifference differences, Color sideColor)
     {
         CardId = card.Model.Id;
         Upgrade = card.Upgrade;
@@ -192,34 +225,61 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         var color = remaining == 0 ? LostText : card.Enchantment != null ? StsColors.purple : TitleColor(Upgrade);
         AccessibilityName = lost == 0 ? text : $"{text} (-{lost})";
         Icon = CardIcon(card, 32);
-        if (remaining == 0) Icon.Modulate = ComparisonUi.Unavailable;
+        Icon.Position = new(0, (RowHeight - Icon.Size.Y) / 2);
+        if (remaining == 0)
+        {
+            // Dim the card art without dimming the comparison mark added to the icon later.
+            Icon.SelfModulate *= ComparisonUi.Unavailable;
+            foreach (var layer in Icon.GetChildren().OfType<CanvasItem>()) layer.Modulate = ComparisonUi.Unavailable;
+        }
         AddChild(Icon);
         Title = ItemTitle(text, color);
         Title.Name = "Label";
-        Title.Position = new(42, -7);
+        Title.Position = new(TitleLeft, 0);
         Title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        Title.Size = new(222, 48);
         AddChild(Title);
-        var font = Title.GetThemeFont("font");
+        // Before the row enters the tree, GetThemeFont can still return the fallback font.
+        var font = Title.Theme.GetFont("font", "Label");
         var suffix = remaining > 0 && lost > 0 ? $"(-{lost})" : "";
-        var width = font.GetStringSize(text + (suffix == "" ? "" : " " + suffix), fontSize: 24).X;
-        var size = width > 222 ? Math.Max(20, (int)(24 * 222 / width)) : 24;
+        var icons = differences == CardDifference.None ? [] : DifferenceMarks.Where(d => differences.HasFlag(d.Kind)).ToArray();
+        const int step = 21;
+        var gap = suffix.Length == 0 ? 7 : 11;
+        var available = icons.Length == 0 ? 222 : 222 - gap - HoverShift - step * icons.Length;
+        var title = suffix.Length == 0 ? text : text + " ";
+        var width = font.GetStringSize(title + suffix, fontSize: 24).X;
+        var size = width > available ? Math.Max(20, (int)(24 * available / width)) : 24;
         if (size != 24) Title.AddThemeFontSizeOverride("font_size", size);
-        if (suffix == "") return;
-        var count = Caption(suffix, CaptionStyle.Loss, LostText);
-        if (size != 24) count.AddThemeFontSizeOverride("font_size", size);
-        count.Name = "LostCount";
-        var available = 222 - font.GetStringSize(suffix, fontSize: size).X;
-        count.Position = new(Math.Min(available, Mathf.Ceil(font.GetStringSize(text + " ", fontSize: size).X)), 0);
-        count.Size = new(0, 48);
-        Title.Size = new(count.Position.X, 48);
-        Title.AddChild(count);
+        var suffixWidth = suffix.Length == 0 ? 0 : Mathf.Ceil(font.GetStringSize(suffix, fontSize: size).X);
+        var titleWidth = available - suffixWidth;
+        var end = Math.Min(titleWidth, Mathf.Ceil(font.GetStringSize(title, fontSize: size).X));
+        Title.Size = new(suffix.Length == 0 ? titleWidth : end, RowHeight);
+        if (suffix.Length > 0)
+        {
+            var count = Caption(suffix, CaptionStyle.Loss, LostText);
+            if (size != 24) count.AddThemeFontSizeOverride("font_size", size);
+            count.Name = "LostCount";
+            count.Position = new(end, 0);
+            count.Size = new(0, Title.Size.Y);
+            Title.AddChild(count);
+        }
+        var x = end + suffixWidth + gap;
+        foreach (var (kind, label, texture) in icons)
+        {
+            var badge = Sprite(texture, 20);
+            badge.Name = $"Difference{kind}";
+            badge.Position = new(x, (Title.Size.Y - badge.Size.Y) / 2);
+            badge.Modulate = sideColor;
+            Title.AddChild(badge);
+            AccessibilityName += " · " + NoticeText.Comparison(label);
+            x += step;
+        }
     }
 
     protected override void Animate(bool focused)
     {
         base.Animate(focused);
-        Hover!.TweenProperty(Title, "position:x", focused ? (IsLayoutRtl() ? 34 : 50) : 42, focused ? .05 : .5);
+        var shift = IsLayoutRtl() ? -HoverShift : HoverShift;
+        Hover!.TweenProperty(Title, "position:x", focused ? TitleLeft + shift : TitleLeft, focused ? .05 : .5);
     }
 }
 

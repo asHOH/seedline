@@ -16,14 +16,14 @@ internal sealed partial class RunComparisonScreen
         internal readonly List<SavedRun> Runs = [];
         private readonly Dictionary<(SavedRun Left, SavedRun? Right, int? FloorA, int? FloorB), RunComparisonInventory.View> inventories = [];
 
-        internal RunComparisonInventory.View Inventory(SavedRun a, SavedRun? b, SelectedRoom? room)
+        internal RunComparisonInventory.View Inventory(SavedRun a, SavedRun? b, SelectedRoom? room, RewardCorrespondence? rewards)
         {
             var key = (a, b, room?.FloorA, room?.FloorB);
             if (inventories.TryGetValue(key, out var view)) return view;
             if (b != null && inventories.TryGetValue((b, a, room?.FloorB, room?.FloorA), out var reverse))
                 return inventories[key] = reverse.Swap();
-            return inventories[key] = room == null ? a.Inventory.Final(b?.Inventory)
-                : a.Inventory.AtEntry(a.Entry(room.FloorA), b?.Inventory, b?.Entry(room.FloorB));
+            return inventories[key] = room == null ? a.Inventory.Final(b?.Inventory, rewards)
+                : a.Inventory.AtEntry(a.Entry(room.FloorA), b?.Inventory, b?.Entry(room.FloorB), rewards);
         }
         private readonly Dictionary<HistoryFile, int> known = [];
         private readonly Dictionary<HistoryFile, string> seeds = [];

@@ -78,6 +78,17 @@ internal static class ComparisonUi
         internal static readonly Texture2D Open = SvgIcon("<path fill='#939eab' stroke='none' d='M8 9L24 9L16 23Z'/>");
     }
 
+    internal static class Marks
+    {
+        internal const string CopiesOutline = "<path stroke-width='3' d='M3 22V3h19M9 9h20v20H9Z'/>";
+        internal static readonly Texture2D Copies = SvgIcon(CopiesOutline, Colors.White);
+        internal static readonly Texture2D Upgrade = SvgIcon(
+            "<path stroke-width='4.5' d='M6 15L16 6L26 15M6 26L16 17L26 26'/>", Colors.White);
+        private const string TrashPath = "M5 8h22M11 8V4h10v4M8 10l1 18h14l1-18M13 13v11m6-11v11";
+        internal static readonly Texture2D Trash = SvgIcon(
+            $"<path d='{TrashPath}' stroke='#4c555c' stroke-width='6'/><path d='{TrashPath}' stroke-width='2.8'/>", Colors.White);
+    }
+
     internal static StyleBoxFlat ItemStyle(Color? edge = null)
     {
         var style = new StyleBoxFlat

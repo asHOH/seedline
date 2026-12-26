@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Godot;
 using MegaCrit.Sts2.Core.ControllerInput;
+using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards;
@@ -142,6 +143,12 @@ public static partial class Probe
 
         if (scenario == "decisions-unclaimed")
         {
+            var anger = Descendants(screen.FindChild("CardSlots1", true, false)).OfType<ComparisonCardRow>()
+                .Where(c => c.CardId.Entry == "ANGER").ToArray();
+            Check(anger.Select(c => (c.Upgrade, c.Title.GetThemeColor("font_color") == StsColors.purple))
+                .SequenceEqual([(0, false), (1, false), (0, true), (1, true)]),
+                "Final shows Anger as original, upgraded, enchanted, then upgraded and enchanted");
+            await Screenshot("final-card-variants");
             var room = await Room(1, 1, "unclaimed-gold", 1);
             var caption = $"13 {Comparison("Gold")} · {Comparison("Unclaimed")}";
             var gold = Descendants(room).OfType<PanelContainer>().Single(p => p.AccessibilityName == caption);
@@ -286,6 +293,14 @@ public static partial class Probe
             var pool = Comparison("{0} pool", ironclad.Title.GetFormattedText());
             if (scenario == "transform-ordinals")
             {
+                var neowPicks = Descendants(screen).OfType<ComparisonRelicSlot>()
+                    .Where(r => r.RelicId.Entry is "LEAFY_POULTICE" or "ARCANE_SCROLL").ToArray();
+                Check(neowPicks.Length == 2 && neowPicks.All(r => r.AccessibilityName.StartsWith('×')), "both Neow alternatives are marked");
+                for (int side = 0; side < 2; side++)
+                {
+                    await Hover(neowPicks[side], $"neow-alternative-{side}");
+                    CheckRoundedHighlight(neowPicks[1 - side]);
+                }
                 static Label Change(Control room, string id) => Descendants(room).OfType<Label>()
                     .Single(l => l.Text.EndsWith(" → " + ModelDb.GetById<CardModel>(new("CARD", id)).Title));
                 var first = Comparison("{0} · Card {1}", pool, 1);
@@ -323,8 +338,38 @@ public static partial class Probe
                 .SequenceEqual([titles[0], titles[1], titles[3]]), "Ranwid's room shows native titles with the offered items and gold amount");
             var wax = await Room(2, 9, "ranwid-wax", 1);
             Check(Descendants(wax).OfType<Label>().Any(l => l.Text == titles[2]), "Ranwid identifies the wax copy in the other room");
-            Check(IsWax(Descendants(wax).OfType<TextureRect>().Single(i => i.AccessibilityName == mask)),
-                "the removal in Ranwid's room shows the wax payment");
+            var payment = Descendants(wax).OfType<TextureRect>().Single(i => i.AccessibilityName == mask);
+            Check(IsWax(payment), "the removal in Ranwid's room shows the wax payment");
+            CheckTrashCorner(payment.GetParent<PanelContainer>());
+            var bin = payment.GetNode<TextureRect>("TrashMark").Texture;
+            for (var side = 0; side < 2; side++)
+            {
+                var deck = screen.FindChild($"CardSlots{side}", true, false);
+                var color = side == 0 ? ComparisonUi.Gold : ComparisonUi.Blue;
+                Check(deck.FindChild("DifferenceCopies", true, false) is TextureRect copies &&
+                    copies.Texture == ComparisonUi.Marks.Copies && copies.Modulate == color,
+                    $"Final uses the shared copies texture in run {side}'s color");
+                Check(deck.FindChild("DifferenceUpgrade", true, false) is TextureRect { FlipV: false } upgrade &&
+                    upgrade.Texture == ComparisonUi.Marks.Upgrade && upgrade.Modulate == color,
+                    $"Final uses the shared upgrade chevrons in run {side}'s color");
+            }
+            var doubt = Descendants(screen.FindChild("CardSlots1", true, false)).OfType<ComparisonCardRow>()
+                .Single(c => c.CardId.Entry == "DOUBT");
+            var back = doubt.GetChild<TextureRect>(0);
+            Check(doubt.FindChild("UniqueMark", true, false) is TextureRect plus && plus.Rotation == 0 &&
+                plus.Modulate == ComparisonUi.Blue && OpacityWithin(plus, doubt) == 1 &&
+                OpacityWithin(back, doubt) == RemovedIcon.A && OpacityWithin(back.GetChild<ComparisonCardFace>(0), doubt) == RemovedIcon.A &&
+                doubt.AccessibilityName.StartsWith("+ ") && doubt.Title.GetNodeOrNull<Control>("DifferenceRemoved") == null,
+                "only one run had Doubt, so its dimmed card has a bright plus and no trash can");
+            var strike = Descendants(screen.FindChild("CardSlots0", true, false)).OfType<ComparisonCardRow>()
+                .Single(c => c.CardId.Entry == "STRIKE_IRONCLAD");
+            var trash = strike.Title.GetNode<TextureRect>("DifferenceRemoved");
+            Check(trash.Texture == bin && trash.Modulate == ComparisonUi.Gold &&
+                strike.Title.GetNode<Label>("LostCount").GetGlobalRect().End.X < trash.GlobalPosition.X &&
+                strike.GetGlobalRect().Encloses(trash.GetGlobalRect()), "Strike's gold trash can fits after its loss count and inside the row");
+            Move(payment.GetGlobalRect().GetCenter());
+            await Delay(.3);
+            CheckRelicHighlight(screen, "Relic1_RED_MASK");
             await CheckDrop(await Room(0, 8, "drop-forced"), "drop-forced",
                 Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1), 9);
             await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",
@@ -340,6 +385,11 @@ public static partial class Probe
             await DismissRoom("Ranwid");
             Click(((Control)screen.FindChild("SwapRuns", true, false)!).GetGlobalRect().GetCenter());
             await WaitForComparison(screen);
+            var swappedStrike = Descendants(screen.FindChild("CardSlots1", true, false)).OfType<ComparisonCardRow>()
+                .Single(c => c.CardId.Entry == "STRIKE_IRONCLAD");
+            var swappedTrash = swappedStrike.Title.GetNode<TextureRect>("DifferenceRemoved");
+            Check(swappedTrash.Texture == bin && swappedTrash.Modulate == ComparisonUi.Blue,
+                "Strike's trash can follows its run and turns blue after swapping");
             Click(((Control)screen.FindChild("DecisionTabRooms", true, false)!).GetGlobalRect().GetCenter());
             Move(new(20, 20));
             await Delay(.4);

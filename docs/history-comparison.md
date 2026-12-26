@@ -24,9 +24,15 @@ Hover an act title to see the routes on the map, side by side if the layouts dif
 
 In Inventory, press **←** or **→** to move one route column at a time across acts. From **Final**, press **←** to inspect the last room. Press **→** there to return to Final, or click the floor number or the selected room from any floor.
 
-Only Final lines up the two inventories. Relics stay in pickup order. When both runs record an act’s Ancient pick, those picks line up even if they differ. The same relic can appear in separate slots if you gained it in different acts.
+With two runs selected, the funnel toggles **Differences only** across Inventory and all three decision tabs. A split gold and blue underline shows it’s on. Changing the filter returns each list to the top. Otherwise each tab remembers its scroll position. Swapping runs keeps the tab and filter.
 
-A dot opposite a relic or a dash opposite a card marks an unpaired item. Totals count what you still have. Removed items appear from the next floor onward.
+In **Final** and filtered room entries, **×** means the runs chose different options at the same Ancient, event or card reward and only this run kept the item. Hover it to highlight the other pick. **+** marks other items unique to that run, including a removed card that never appeared in the other run’s deck.
+
+Relics stay in pickup order. When you compare two runs in **Final**, copies of the same card sit together. The original comes first, followed by upgraded copies, enchanted copies and copies with both changes. Extra copies, upgrades and enchantments alone don’t count as unique.
+
+Icons after a card name compare all copies of a card that appeared in both decks. Overlapping squares mean this run kept more copies. Double chevrons mean more upgraded copies or a higher upgrade level. Sparkles flag extra copies with a particular enchantment and strength. Both runs can show sparkles if their enchantments differ. A trash can means more copies were removed or transformed away.
+
+The filter compares each version of a card separately. If both runs have one Strike+ but different numbers of Strike, you’ll see both stacks of Strike and neither Strike+. It also keeps removal differences, unique relics and the other pick from a linked choice. If one entry is missing, the other stays visible in full. Totals always count everything you still have. Removed items appear from the next floor onward.
 
 Hover a card or relic in Inventory to preview it and find where either run gained or lost it. Click to inspect it. Hover a room to highlight gains, losses and upgrades. Hover a gained or lost relic in room details to locate it in that run’s inventory.
 
@@ -64,7 +70,7 @@ With two runs selected, choose the cards, flask or chest below the route. The ch
 | + Extra | Only the run in that color had this opportunity. |
 | ? Unknown | The record is incomplete or the match is ambiguous. |
 
-The funnel turns on **Differences only** across all three tabs. It hides matching rows and returns each list to the top. Different offers stay visible even when the choices match. A match stays with a related difference in a shop or linked potion group. The split gold and blue underline shows filtering is on. Each tab remembers its scroll position. Swapping runs keeps the tab and filter. Inventory disables the funnel without clearing it.
+The [Differences only](#route-and-inventory) funnel hides matching rows. Different offers stay visible even when the choices match. A match stays with a related difference in a shop or linked potion group.
 
 - Hover a row to locate its rooms. Hover a floor or room icon to inspect that visit. A shared icon previews both. Hover a route node to highlight visible matches and other tabs with matching rows under the current filter.
 - Hover an item to preview it. Click a card or relic for details and use the arrows to browse that row. Hovering can reveal a relic’s description even if your profile hasn’t discovered it. Click a potion for its rarity and tips.

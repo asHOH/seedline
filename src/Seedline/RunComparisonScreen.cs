@@ -33,7 +33,8 @@ internal sealed partial class RunComparisonScreen
     {
         internal int Side => Visit.Side;
     }
-    private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null, int[]? UpgradeFloors = null);
+    private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int[] ChoicePairs,
+        int? AncientAct = null, int[]? UpgradeFloors = null);
     private readonly ComparisonRoot root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
     private readonly Catalog catalog;
     private List<SavedRun> runs => catalog.Runs;
@@ -153,6 +154,8 @@ internal sealed partial class RunComparisonScreen
         page.AddChild(routeCenter);
         routeCenter.AddChild(routes);
         AddDecisionPages(page);
+        // Leave room above the first row for the enlarged relic and its corner mark.
+        scroll.AddThemeStyleboxOverride("panel", new StyleBoxEmpty { ContentMarginTop = 8 });
         page.AddChild(scroll);
         scroll.GetVScrollBar().ValueChanged += _ => autoPair = false;
         var hotkeys = NHotkeyManager.Instance!;
@@ -391,7 +394,7 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private void RenderInventory(SavedRun a, SavedRun? b)
+    private void RenderInventory()
     {
         long started = Stopwatch.GetTimestamp();
         // Controller selection can rebuild the inventory while the pointer stays on a pinned relic.
@@ -400,14 +403,14 @@ internal sealed partial class RunComparisonScreen
         (activeMap, activeRoomRelic) = hovered;
         items.Clear();
         ResetInventoryBody();
-        work.Inventory = BuildInventory(a, b);
+        work.Inventory = BuildInventory(runs[left.Selected], runs.ElementAtOrDefault(right.Selected));
         ContinueRender(started);
     }
 
     private System.Collections.IEnumerator BuildInventory(SavedRun a, SavedRun? b)
     {
         var selected = selectedRoom;
-        var inventory = catalog.Inventory(a, b, selected);
+        var inventory = catalog.Inventory(a, b, selected, rewardFloors?.Pair.Rewards);
         yield return null;
         var first = inventory.Left;
         var second = inventory.Right;
@@ -495,31 +498,40 @@ internal sealed partial class RunComparisonScreen
         }
         var relics = Section("Relics", first.RelicCount, progress);
         var decks = Section("Deck", first.DeckCount);
-        var leftRelic = RelicSlots(a, 0, relics, inventory.RelicSlots, first.Relics);
+        var filter = differencesOnly && decisionLines != null;
+        var (leftColumn, rightColumn) = inventory.Columns(selected == null, filter);
+        var leftRelic = RelicSlots(a, 0, relics, leftColumn);
         if (second != null) relics.AddChild(InventoryHeading("Relics", first.RelicCount, second.RelicCount, progress));
         yield return null;
-        var leftCard = CardSlots(a, 0, decks, inventory.CardSlots, first);
+        var leftCard = CardSlots(a, 0, decks, leftColumn);
         if (second != null) decks.AddChild(InventoryHeading("Deck", first.DeckCount, second.DeckCount));
         yield return null;
         Action<int>? rightRelic = null, rightCard = null;
-        if (b != null && second != null)
+        if (b != null && rightColumn != null)
         {
-            rightRelic = RelicSlots(b, 1, relics, inventory.RelicSlots, second.Relics);
+            rightRelic = RelicSlots(b, 1, relics, rightColumn);
             yield return null;
-            rightCard = CardSlots(b, 1, decks, inventory.CardSlots, second);
+            rightCard = CardSlots(b, 1, decks, rightColumn);
             yield return null;
         }
-        for (int i = 0; i < inventory.RelicSlots.Length; i++)
+        for (int i = 0; i < Math.Max(leftColumn.Relics.Length, rightColumn?.Relics.Length ?? 0); i++)
         {
             leftRelic(i);
             rightRelic?.Invoke(i);
             yield return null;
         }
-        for (int i = 0; i < inventory.CardSlots.Length; i++)
+        for (int i = 0; i < Math.Max(leftColumn.Stacks.Length, rightColumn?.Stacks.Length ?? 0); i++)
         {
             leftCard(i);
             rightCard?.Invoke(i);
             yield return null;
+        }
+        if (filter && first.Recorded && second is { Recorded: true } && items.Count == 0)
+        {
+            var empty = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
+            empty.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = Background });
+            empty.AddChild(Text(Comparison("No recorded differences"), 24, Muted));
+            body.AddChild(empty);
         }
         // Focus may have arrived before the matching controls were attached.
         if (activeMap != null) HighlightMap(activeMap);
@@ -933,8 +945,9 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private Action<int> RelicSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.Copy[] saved)
+    private Action<int> RelicSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.InventoryColumn data)
     {
+        var saved = data.Inventory.Relics;
         var column = InventoryColumn(row);
         var flow = new GridContainer { Name = $"RelicSlots{side}", Columns = 11 };
         if (right.Selected == SingleRun) flow.CustomMinimumSize = new(flow.Columns * 72 + flow.Columns - 1, 0);
@@ -953,25 +966,25 @@ internal sealed partial class RunComparisonScreen
         var startingRelics = SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character).StartingRelics;
         return slotIndex =>
         {
-            var slot = slots[slotIndex];
-            var position = side == 0 ? slot.A : slot.B;
-            if (selectedRoom != null && position == null) return;
-            var frame = new PanelContainer { Name = $"RelicSlot{side}_{slotIndex}", CustomMinimumSize = new(72, 68) };
+            if (slotIndex >= data.Relics.Length) return;
+            var index = data.Relics[slotIndex];
+            var frame = new PanelContainer { Name = $"RelicSlot{side}_{index}", CustomMinimumSize = new(72, 68) };
             frame.AddThemeStyleboxOverride("panel", inventoryRest);
             flow.AddChild(frame);
-            if (position is not { } index) { EmptySlot(frame, false); return; }
             var copy = saved[index];
             var model = SaveUtil.RelicOrDeprecated(ModelId.Deserialize((string)copy.Value["id"]!));
             if (copy.Value["props"] != null || model.Id.Entry == "YUMMY_COOKIE" || model.ShowCounter)
                 model = run.Previews.Relic(copy, occurrenceIndices[index]);
             var holder = new ComparisonRelicSlot();
             holder.Bind(model, copy.Lost != null);
+            if (data.IsUnique(copy)) holder.MarkUnique(side == 0 ? Gold : Blue, data.IsAlternate(copy));
             holder.Name = $"Relic{side}_{model.Id.Entry}";
             frame.AddChild(holder);
             var acquired = (int?)copy.Value["floor_added_to_deck"] ?? 0;
             var ancientAct = run.Inventory.HoverAncientAct(model.Id.ToString(), acquired);
             if (acquired == 0 && startingRelics.Any(r => r.Id == model.Id)) acquired = 1;
-            var item = new ItemNode(side, model.Id.ToString(), frame, saved[index].Lost is int loss ? [acquired, loss] : [acquired], ancientAct);
+            var item = new ItemNode(side, model.Id.ToString(), frame, copy.Lost is int loss ? [acquired, loss] : [acquired],
+                data.ChoicePairs(copy), ancientAct);
             items.Add(item);
             holder.FocusedItem = () =>
             {
@@ -982,14 +995,15 @@ internal sealed partial class RunComparisonScreen
             holder.Activated = () =>
             {
                 autoPair = false;
-                models ??= saved.Select((c, i) => run.Previews.Relic(c, occurrenceIndices[i])).ToList();
-                NGame.Instance!.GetInspectRelicScreen().Open(models, models[index]);
+                models ??= data.Relics.Select(i => run.Previews.Relic(saved[i], occurrenceIndices[i])).ToList();
+                NGame.Instance!.GetInspectRelicScreen().Open(models, models[slotIndex]);
             };
         };
     }
 
-    private Action<int> CardSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.CardSlot[] slots, RunComparisonInventory.Side inventory)
+    private Action<int> CardSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.InventoryColumn data)
     {
+        var inventory = data.Inventory;
         var column = InventoryColumn(row);
         var grid = new GridContainer { Name = $"CardSlots{side}", Columns = 3 };
         var gap = right.Selected == SingleRun ? 24 : 6;
@@ -998,33 +1012,32 @@ internal sealed partial class RunComparisonScreen
         grid.AddThemeConstantOverride("v_separation", 0);
         column.AddChild(grid);
         List<CardModel>? models = null;
-        var nextModel = 0;
         return slotIndex =>
         {
-            var slot = slots[slotIndex];
-            var indices = side == 0 ? slot.A : slot.B;
-            if (selectedRoom != null && indices.Length == 0) return;
+            if (slotIndex >= data.Stacks.Length) return;
+            var indices = data.Stacks[slotIndex];
             var frame = new PanelContainer
             {
                 Name = $"CardSlot{side}_{slotIndex}",
-                CustomMinimumSize = new(270, 40),
+                CustomMinimumSize = new(270, ComparisonCardRow.RowHeight),
                 SizeFlagsHorizontal = right.Selected == SingleRun ? Control.SizeFlags.ShrinkBegin : Control.SizeFlags.ExpandFill
             };
             frame.AddThemeStyleboxOverride("panel", inventoryRest);
             grid.AddChild(frame);
-            if (indices.Length == 0) { EmptySlot(frame, true); return; }
             var group = indices.Select(i => inventory.Cards[i]).ToArray();
-            var modelIndex = nextModel++;
             var display = ComparisonCardRow.Describe(run, group[0]);
             var histories = indices.Select(i => inventory.Traces[i]).ToArray();
             var floors = histories.Select(h => h.AcquisitionFloor).OfType<int>().Distinct().ToArray();
             var remaining = group.Count(c => c.Lost == null);
             var entry = new ComparisonCardRow();
-            entry.Bind(display, remaining, group.Length - remaining);
-            entry.Name = $"Card{side}_{modelIndex + 1}_{display.Model.Id.Entry}";
+            var color = side == 0 ? Gold : Blue;
+            entry.Bind(display, remaining, group.Length - remaining, data.Differences?[slotIndex] ?? RunComparisonInventory.CardDifference.None, color);
+            if (data.IsUnique(group[0])) entry.MarkUnique(color, group.Any(data.IsAlternate));
+            entry.Name = $"Card{side}_{slotIndex + 1}_{display.Model.Id.Entry}";
             frame.AddChild(entry);
             var tracedFloors = floors.Concat(group.Select(c => c.Lost).OfType<int>()).Distinct().ToArray();
-            var item = new ItemNode(side, display.Model.Id.ToString(), frame, tracedFloors, UpgradeFloors: histories.SelectMany(h => h.UpgradeFloors).Distinct().ToArray());
+            var item = new ItemNode(side, display.Model.Id.ToString(), frame, tracedFloors, data.ChoicePairs(group),
+                UpgradeFloors: histories.SelectMany(h => h.UpgradeFloors).Distinct().ToArray());
             items.Add(item);
             entry.FocusedItem = () =>
             {
@@ -1035,9 +1048,8 @@ internal sealed partial class RunComparisonScreen
             entry.Activated = () =>
             {
                 autoPair = false;
-                models ??= slots.Select(s => side == 0 ? s.A : s.B).Where(s => s.Length != 0)
-                    .Select(s => run.Previews.Card(inventory.Cards[s[0]])).ToList();
-                NGame.Instance!.GetInspectCardScreen().Open(models, modelIndex);
+                models ??= data.Stacks.Select(s => run.Previews.Card(inventory.Cards[s[0]])).ToList();
+                NGame.Instance!.GetInspectCardScreen().Open(models, slotIndex);
             };
         };
     }
@@ -1060,27 +1072,13 @@ internal sealed partial class RunComparisonScreen
         HighlightNodes(highlighted);
     }
 
-    private static void EmptySlot(PanelContainer frame, bool card)
-    {
-        frame.MouseFilter = Control.MouseFilterEnum.Ignore;
-        frame.SetMeta("vacant", true);
-        var mark = new Control { Name = card ? "EmptyCardDash" : "EmptyRelicDot", MouseFilter = Control.MouseFilterEnum.Ignore };
-        frame.AddChild(mark);
-        mark.Draw += () =>
-        {
-            var center = mark.Size / 2;
-            var color = new Color("66717d");
-            if (card) mark.DrawLine(new(0, center.Y), new(64, center.Y), color, 2, true);
-            else mark.DrawCircle(center, 5, color, true, -1, true);
-        };
-        mark.Resized += mark.QueueRedraw;
-    }
-
     private void HighlightItem(ItemNode selected)
     {
         ResetHighlights();
         activeItem = selected;
-        var matching = items.Where(i => i.Id == selected.Id || selected.AncientAct != null && i.Side != selected.Side && i.AncientAct == selected.AncientAct).ToArray();
+        var matching = items.Where(i => i.Id == selected.Id || i.Side != selected.Side &&
+            (selected.AncientAct != null && i.AncientAct == selected.AncientAct ||
+             selected.ChoicePairs.Any(i.ChoicePairs.Contains))).ToArray();
         foreach (var item in matching) Highlight(item);
         var acquisitions = maps.Where(m => matching.Any(i => i.Side == m.Side && i.Floors.Contains(m.Floor)));
         HighlightNodes(acquisitions);

@@ -125,6 +125,6 @@ internal sealed partial class RunComparisonScreen
     {
         selectedRoom = room;
         if (room != null) placeFrames[room.Act]();
-        RenderInventory(runs[left.Selected], runs.ElementAtOrDefault(right.Selected));
+        RenderInventory();
     }
 }

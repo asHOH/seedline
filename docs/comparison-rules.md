@@ -141,7 +141,17 @@ A replacement requires a confirmed discard of a carried copy. At shops group exc
 
 [Entry inventories](history-comparison.md#route-and-inventory) use saved order. A trailing abandonment checkpoint can supply items and a belt without a visit. Missing checkpoints stay unknown. Fall back to the native final inventory for an unreadable timeline.
 
-Only Final aligns stacks across runs. Preserve relic acquisition order. Pair each act’s chosen Ancient relics first, including Neow, when both picks are identifiable. Between those pairs, prioritize identical relics over matches by offer address. Address matches require known sources and, for shops, the same stock slot. Interleave unpaired relics by acquisition floor without changing matches.
+Fill each inventory without gaps and keep relics in pickup order. In a two-run Final, group stacks of the same card at their first position in the comparison order. Show the original first, then upgraded, then enchanted, then upgraded and enchanted. Preserve comparison order within each category.
+
+Show comparison marks in paired Final inventories and when filtering two recorded entries. Use **+** or **×** on a surviving item only if the other run holds no copy of its ID. Use the run’s **×** for different picks from the same Ancient in the same act, a corresponding event choice or a paired card picker. Compare choices independently of pickup order. One surviving copy from such a choice marks the stack. Use **+** otherwise. A shared chest number, shop slot or automatic draw alone does not establish a choice.
+
+Compare held copies by card ID when both runs kept that card. Set aside matching upgrade levels and enchantments first. Flag the run with more copies once, compare remaining upgrade levels highest first, and mark excess enchantments by type and amount. Compare losses only for card IDs present in both runs, counting lost copies even if none survived. A lost card absent from the other run gets **+** instead.
+
+Apply **Differences only** after computing marks and totals. Keep both sides of a unique relic and each card variant whose held count differs. Compare variants by card ID, upgrade level, enchantment and strength. When loss totals differ for a card, keep the stacks showing those losses and their counterparts. Include direct choice partners of these items without following further links.
+
+To trace an entry card back to its pick, require a unique card and a unique recorded gain with that ID on its acquisition floor within the same run. Preserve item order and limit inspector navigation to visible items. If either entry is missing, leave the known inventory intact.
+
+Where marks are enabled, hovering either pick highlights its counterpart even if only one has **×**. For a card stack, follow each paired copy in that stack. Keep same-ID and later Ancient highlights, but don’t follow their links to additional choices.
 
 Stack equivalent cards at first occurrence, preserving upgrades, enchantments and saved properties. Count relic-held cards only inside their relic. Keep persistent relic counters. Show losses beside survivors from the entry after removal, including transformed originals but excluding returned stolen cards.
 
