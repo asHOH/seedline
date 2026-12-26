@@ -39,7 +39,7 @@ Build `tests/Seedline.Checks` in Release first. Set the variables below to the l
 
 ### Random Foreseer API pilot
 
-Set `ForeseerDir` to embed the optional [combat](../src/Seedline.Foreseer/CombatProvider.cs) and [potion](../src/Seedline.Foreseer/Potions.cs) providers in Seedline.dll. They load after both mods initialize, use private sequences per prediction attempt and leave visibility to RF.
+Set `ForeseerDir` to embed the optional [combat](../src/Seedline.Foreseer/CombatProvider.cs) and [potion](../src/Seedline.Foreseer/Potions.cs) providers in Seedline.dll. They require RF API `0.1`, load after both mods initialize, use private sequences per prediction attempt and leave visibility to RF.
 
 | Decision | Seedline coverage |
 | --- | --- |
@@ -55,7 +55,7 @@ When Random Foreseer's clairvoyance reveals the [Crystal Sphere](../tests/Seedli
 
 #### Build and check
 
-In a separate checkout of [RF `5eee062`](https://github.com/hotwords123/StS2.RandomForeseer/tree/5eee062617966fdc5f30008ac373edecb4304c79), [configure `local.props`](https://github.com/hotwords123/StS2.RandomForeseer/blob/5eee062617966fdc5f30008ac373edecb4304c79/README.en.md#build-from-source) and run `dotnet build .\RandomForeseer.csproj -c Release -o .\artifacts\build`.
+In a separate checkout of [RF `759c0f8`](https://github.com/hotwords123/StS2.RandomForeseer/tree/759c0f8d049d2e2f549d9efedad9b17750daafd9), [configure `local.props`](https://github.com/hotwords123/StS2.RandomForeseer/blob/759c0f8d049d2e2f549d9efedad9b17750daafd9/README.en.md#build-from-source) and run `dotnet build .\RandomForeseer.csproj -c Release -o .\artifacts\build`.
 
 Stage the built DLL, checkout manifest and [v0.20.1](https://github.com/hotwords123/StS2.RandomForeseer/releases/tag/v0.20.1) PCK in `$rf`. The release DLL lacks the API despite the matching version number. If exporting a fresh PCK, direct `dotnet publish -o` outside the installed game.
 
@@ -74,10 +74,10 @@ foreach ($first in $false, $true) {
 
 Each run starts a fresh Steam-disabled process.
 
-- **Startup** checks that the adapter stays unloaded without RF or `PickPotionReward`. Repeat `-ForeseerLegacyDir` with `913b6d1`.
+- **Startup** checks that the adapter stays unloaded without RF or `ApiVersion`. Repeat `-ForeseerLegacyDir` with `5eee062`.
 - **Baseline** disables both providers. The default run compares predictions with gameplay and checks state isolation, reloads and backend retries. Search `game.log` for `RF targeting per forecast` for paired timings and allocations.
 - **UI** checks Simplified Chinese hover tips and damage indicators. Screenshots appear beside `result.json`.
-- **[Workshop](https://github.com/hotwords123/StS2.RandomForeseer/blob/5eee062617966fdc5f30008ac373edecb4304c79/docs/workshop-variant-distribution.md#workshop-package-structure)** checks use `-ForeseerWorkshopDir` in both load orders. Supply a bundle with the matching dispatcher and staged DLL and PCK in `lib/0.20.1/`. Keep `ForeseerDir` set to `$rf` for compilation.
+- **[Workshop](https://github.com/hotwords123/StS2.RandomForeseer/blob/759c0f8d049d2e2f549d9efedad9b17750daafd9/docs/workshop-variant-distribution.md#workshop-package-structure)** checks use `-ForeseerWorkshopDir` in both load orders. Supply a bundle with the matching dispatcher and staged DLL and PCK in `lib/0.20.1/`. Keep `ForeseerDir` set to `$rf` for compilation.
 
 For a standalone test package, run `dotnet build src/Seedline -c Release --artifacts-path .cache/foreseer-build "-p:GameManagedDir=$game/data_sts2_windows_x86_64" "-p:ForeseerDir=$rf"`. Use only `Seedline.dll` and `Seedline.json` from `.cache/foreseer-build/bin/Seedline/release`.
 

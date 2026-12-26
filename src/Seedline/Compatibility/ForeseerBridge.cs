@@ -51,16 +51,11 @@ internal static class ForeseerBridge
     {
         try
         {
-            // The release and API prototypes all report 0.20.1.
             var api = mod.assemblies.Select(a => a.GetType("RandomForeseer.Api.PredictionApi")).FirstOrDefault(t => t != null);
             if (api == null) return;
             try { InstallClairvoyance(api); }
             catch (Exception error) { Log.Warn($"Seedline: Random Foreseer clairvoyance unavailable. {error}"); }
-            if (api.GetMethod("RegisterCombatProvider") == null || api.GetMethod("RegisterRunProvider") == null ||
-                api.Assembly.GetType("RandomForeseer.Api.RunDecisionProvider") is not { } run ||
-                run.GetMethod("PickUniformPotion") == null || run.GetMethod("PickPotionReward") == null ||
-                api.Assembly.GetType("RandomForeseer.Api.CombatDecisionProvider") is not { } combat ||
-                combat.GetMethod("PickOrb") == null || combat.GetMethod("OnRandomOrbChanneled") == null)
+            if (api.GetProperty("ApiVersion")?.GetValue(null) is not Version version || version != new Version(0, 1))
                 return;
 
             var assembly = typeof(ForeseerBridge).Assembly;
