@@ -138,7 +138,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal int HopperRoom { get; } = Rooms.ToList().FindIndex(r => (r?["monster_ids"] as JsonArray)?
             .Any(id => (string?)id == "MONSTER.THIEVING_HOPPER") == true);
     }
-    private sealed record History(Visit[] Visits, JsonObject? Records, bool NightTerrors, bool Midas)
+    private sealed record History(Visit[] Visits, JsonObject? Records, bool NightTerrors, bool Midas, string? FatalEncounter)
     {
         internal bool Complete => (bool?)Records?["complete"] == true && Records["offers"] is JsonArray;
         internal Dictionary<int, CheckpointInventory> Entries { get; } = CheckpointInventories.Entries(Records);
@@ -184,7 +184,9 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
                 act++;
             }
             bool Modifier(string id) => (history["modifiers"] as JsonArray ?? []).Any(m => (string?)m?["id"] == id);
-            return new(visits.ToArray(), records, Modifier("MODIFIER.NIGHT_TERRORS"), Modifier("MODIFIER.MIDAS"));
+            var fatal = (bool?)history["win"] == false && (bool?)history["was_abandoned"] == false
+                ? (string?)history["killed_by_encounter"] : null;
+            return new(visits.ToArray(), records, Modifier("MODIFIER.NIGHT_TERRORS"), Modifier("MODIFIER.MIDAS"), fatal);
         }
     }
 

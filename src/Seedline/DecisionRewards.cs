@@ -55,10 +55,16 @@ internal sealed partial class DecisionComparison
             }
             var before = battles.Count > 0 ? victory : entry;
             var phase = battles.FirstOrDefault() ?? source;
-            var capacityKnown = before != null && after != null && battles.Count <= 1;
-            Value[] capacity = capacityKnown && before!.Count != after!.Count ? [new($"capacity/{after.Count}", $"×{after.Count}")] : [];
-            yield return new(Section.PotionRewards, $"capacity/{phase}", floor, [], Results: capacity,
-                Unknown: !capacityKnown, Subject: "Capacity", Room: fightRoom);
+            // A fatal fight has uses but no post-victory reward phase to compare.
+            var lostFight = victory == null && battles.Count == 1 && visit == run.Visits[^1] &&
+                run.FatalEncounter != null && (string?)visit.Rooms[fightRoom]!["model_id"] == run.FatalEncounter;
+            if (!lostFight)
+            {
+                var capacityKnown = before != null && after != null && battles.Count <= 1;
+                Value[] capacity = capacityKnown && before!.Count != after!.Count ? [new($"capacity/{after.Count}", $"×{after.Count}")] : [];
+                yield return new(Section.PotionRewards, $"capacity/{phase}", floor, [], Results: capacity,
+                    Unknown: !capacityKnown, Subject: "Capacity", Room: fightRoom);
+            }
             Observation Discards(Value[] items) => new(Section.PotionRewards, $"retain/{phase}", floor,
                 items, Subject: "Discarded");
             if (potions.Length == 0 && visit.Type != "shop") yield return Discards(discards.Select(Label).ToArray());

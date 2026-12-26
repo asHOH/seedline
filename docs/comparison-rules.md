@@ -125,6 +125,8 @@ Separate the **check** for a drop, the **draw** that identifies it and the **dec
 
 **Retention.** Compare the victory belt with the next entry, or entry to next entry outside combat when changes can be isolated. Pair each reward phase once by fight or event and equivalent offers. A lone shared reward can pair across phases. Count copies and capacity, ignoring slot placement and unchanged carried potions. Exclude direct grants and purchases from free pickups.
 
+A fatal fight has no post-victory capacity comparison. Keep its potion uses and show the other run’s capacity change as an extra if within the shared floor range. A missing checkpoint alone does not establish defeat.
+
 Taking A, discarding it and keeping B can match passing A and keeping B in the same phase. Carrying A into another fight, using it, paying for it or changing a later opportunity breaks that equivalence. Account for uses before matching copies. Drinking and replacing the same type still records a pickup.
 
 A replacement requires a confirmed discard of a carried copy. At shops group exchanges only if the entry belt was full, no potion was used and purchases exactly refill the discarded slots and explain the next belt. Never guess individual pairings. Missing belts or incomplete receipts can leave retention unknown despite a confirmed purchase.

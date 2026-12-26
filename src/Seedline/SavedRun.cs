@@ -51,6 +51,9 @@ internal sealed class SavedRun(RunHistory history, HistoryFile? file = null)
         {
             ["start_time"] = history.StartTime,
             ["ascension"] = history.Ascension,
+            ["win"] = history.Win,
+            ["was_abandoned"] = history.WasAbandoned,
+            ["killed_by_encounter"] = history.KilledByEncounter?.ToString(),
             ["players"] = Project(history.Players),
             ["map_point_history"] = Project(history.MapPointHistory),
             ["modifiers"] = Setup.Modifiers

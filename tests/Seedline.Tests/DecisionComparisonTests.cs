@@ -3033,6 +3033,39 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void FatalFightHasPotionUsesButNoPostVictoryCapacityPhase()
+    {
+        var winner = Fire(0, "HEAL", boss: true);
+        winner["map_point_history"]![0]![0]!["rooms"]![0]!["model_id"] = "ENCOUNTER.WATERFALL_GIANT_BOSS";
+        winner["seedline_comparison"]!["potion_belts"] = JsonNode.Parse("""
+            [[1,"entry",[null,null]],[1,"victory"],[2,"entry",[null,null,null,null]]]
+            """);
+        var lost = winner.DeepClone().AsObject();
+        var points = lost["map_point_history"]![0]!.AsArray();
+        while (points.Count > 1) points.RemoveAt(points.Count - 1);
+        points[0]!["player_stats"]![0]!["potion_used"] = new JsonArray("POTION.WEAK_POTION");
+        lost["seedline_comparison"]!["potion_belts"] = JsonNode.Parse("""[[1,"entry",[null,"POTION.WEAK_POTION"]]]""");
+        lost["win"] = false;
+        lost["was_abandoned"] = false;
+        lost["killed_by_encounter"] = "ENCOUNTER.WATERFALL_GIANT_BOSS";
+
+        Line Capacity() => Assert.Single(Compare(winner, lost), r => r.Section == Section.PotionRewards);
+        Assert.True(Capacity() is { Difference: Difference.Extra, Left: "×4", RightFloor: null });
+        var reversed = Compare(lost, winner);
+        Assert.Contains(reversed, r => r is { Section: Section.PotionRewards, Difference: Difference.Extra, Right: "×4", LeftFloor: null });
+        Assert.Contains(reversed, r => r is { Section: Section.PotionUse, LeftDetail.Potions: [{ Verb: "Used", Text: "POTION.WEAK_POTION" }] });
+
+        lost["was_abandoned"] = true;
+        Assert.Equal(Difference.Unknown, Capacity().Difference);
+        lost["was_abandoned"] = false;
+        lost["killed_by_encounter"] = "ENCOUNTER.OTHER";
+        Assert.Equal(Difference.Unknown, Capacity().Difference);
+        lost["killed_by_encounter"] = "ENCOUNTER.WATERFALL_GIANT_BOSS";
+        lost["seedline_comparison"]!["potion_belts"]!.AsArray().Add(new JsonArray(1, "victory"));
+        Assert.Equal(Difference.Unknown, Capacity().Difference);
+    }
+
+    [Fact]
     public void AShopWithoutAnExitCheckpointDoesNotProveAnExtraCapacityChange()
     {
         var a = Fire(6, "HEAL");
