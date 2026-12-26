@@ -114,6 +114,8 @@ A card after Smith shows the upgrade. Different healing amounts can still match.
 
 On the right, inspect the recorded options and targets for each Ancient or event. Parentheses group automatic results. Slippery Bridge, Endless Conveyor and Abyssal Baths give each decision a row. Slashes separate grouped steps at other events.
 
+At Wongos, Leave shows the card that lost an upgrade. If you bought a Mystery Ticket, follow the arrow to the floor and relics it offered. Hover that floor to inspect the fight. Check **Relic rewards** to see which relics each player took.
+
 ### Relics and other rewards
 
 **Relic rewards** includes standalone gains from chests, elites and Dig. Purchases, trades and fixed rewards stay with their choices. A colored label identifies a source for one run, white for both. **Auto** marks a grant without a recorded source. **Unclaimed** identifies who left a relic behind.

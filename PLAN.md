@@ -2,7 +2,6 @@
 
 ## Next
 
-- [ ] Link the downgrade and Mystery Ticket payout to their [Wongos choices](docs/comparison-rules.md#ancients-and-events).
 - [ ] Export runs with [checkpoints](docs/history-comparison.md#replay-from-a-floor). Support comparison, replay and live routes for read-only imports outside personal history and statistics.
 
 ## Planned

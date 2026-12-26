@@ -1315,11 +1315,12 @@ internal sealed partial class RunComparisonScreen
             firstTarget = false;
         }
 
-        var sharedOutcome = DecisionComparison.SharedActivity(line);
+        var hasTicket = a.Ticket != null || b.Ticket != null;
+        var sharedOutcome = !hasTicket && DecisionComparison.SharedActivity(line);
         // Wrap two short payouts together so the second never sits under an unrelated option.
         static bool ShortRelics(DecisionComparison.Part[]? parts) => parts is { Length: 1 or 3 } &&
             parts.All(p => p.Text == "·" || ((string?)p.Item?["id"])?.StartsWith("RELIC.", StringComparison.Ordinal) == true);
-        var payouts = !sharedOutcome && ShortRelics(a.Outcomes) && ShortRelics(b.Outcomes) ? Row(10) : null;
+        var payouts = !hasTicket && !sharedOutcome && ShortRelics(a.Outcomes) && ShortRelics(b.Outcomes) ? Row(10) : null;
         void Details(DecisionComparison.Detail detail, bool onLeft, int? floor, string value)
         {
             if (floor == null) return;
@@ -1331,6 +1332,19 @@ internal sealed partial class RunComparisonScreen
             }
             if (detail.Status != null) Add(Text(detail.Status, 17, tint));
             var outcomes = detail.Menus == null ? detail.Parts : detail.Outcomes;
+            if (detail.Ticket is { } ticket)
+            {
+                var payout = Row(4);
+                payout.MouseFilter = Control.MouseFilterEnum.Ignore;
+                if (outcomes != null)
+                    AppendParts(payout, outcomes, onLeft, targets, tint, floor, null, [Text("(", 20, tint)], suffix: Text(")", 20, tint));
+                payout.AddChild(Text("→", 20, tint));
+                DecisionFloor(payout, ticket.Floor, new(ticket.Room), onLeft ? leftFloors : rightFloors, onLeft, targets);
+                payout.AddChild(Text(Comparison("Offered"), 17, tint));
+                foreach (var relic in ticket.Offers) payout.AddChild(DecisionPart(relic, onLeft, targets, tint, ticket.Floor));
+                Add(payout);
+                return;
+            }
             if (outcomes == null || sharedOutcome && !onLeft) return;
             if (sharedOutcome) tint = Colors.White;
             if (line.Section == Section.Campfires)

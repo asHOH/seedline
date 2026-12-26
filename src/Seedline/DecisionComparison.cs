@@ -30,6 +30,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     internal readonly record struct Part(string Text, JsonNode? Item = null, string? Prefix = null, string? Suffix = null,
         PotionTrace? Trace = null, string? Key = null, bool Removed = false);
     internal sealed record MenuOption(string Key, bool Picked, Part[] Parts);
+    internal sealed record TicketPayout(int Floor, int Room, Part[] Offers);
     internal sealed record ShopItem(string Type, int Slot, JsonNode? Value, int? InitialPrice,
         RunComparisonOffer.ItemOutcome Outcome, bool Restock)
     {
@@ -44,6 +45,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal bool Unopened { get; init; }
         internal ShopVisit? Shop { get; init; }
         internal string? RelicSource { get; init; }
+        internal TicketPayout? Ticket { get; init; }
         internal string? RepeatingEvent { get; init; }
         internal CardOption? RelicAction => Cards?.FirstOrDefault(o => IsRelicAction(o.Id));
         internal bool Rerolled => RelicAction is { Reroll: true, Picked: true };
@@ -118,6 +120,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         internal string? RelicSource { get; init; }
         internal string? OptionArgument { get; init; }
         internal Value[]? RelicPayout { get; init; }
+        internal TicketPayout? Ticket { get; init; }
         internal string? RepeatingEvent { get; init; }
         // Compare selected originals as choices, but display them once in the original → result mappings.
         internal Value[]? TransformTargets { get; init; }
@@ -334,7 +337,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     internal static IEnumerable<Line> EventRows(IEnumerable<Line> steps)
     {
         static bool Simple(Detail side) => side == default ||
-            side is { Menus: not null, Status: null, Outcomes: null, Parts: null };
+            side is { Menus: not null, Status: null, Outcomes: null, Parts: null, Ticket: null };
         static Detail Append(Detail first, Detail next) => next.Menus == null
             ? first : first with { Menus = [.. first.Menus!, .. next.Menus] };
 
@@ -390,7 +393,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     {
         // Keep confirmed gains with their choice. A named option below already shows its relic.
         var outcomes = (row.Results ?? []).Where(v => changedOutcomes == null ||
-            v.Grant != CardGrant.None || v.Id.StartsWith("RELIC.", StringComparison.Ordinal) ||
+            v.Grant != CardGrant.None || v.Id.StartsWith("RELIC.", StringComparison.Ordinal) || row.Picks is [{ Id: WongosLeave }] ||
             changedOutcomes.Any(c => ReferenceEquals(c, v))).ToList();
         MenuOption Option(Value value)
         {
@@ -422,7 +425,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             .Select(p => p.Inline).ToArray();
         return new(row.Room, row.Subject, Menus: [menu], Status: unresolved ? name("Unresolved") : null,
             Parts: unresolved || targets.Length == 0 ? null : targets, Outcomes: InlineParts(outcomes.ToArray()))
-        { RepeatingEvent = row.RepeatingEvent };
+        { RepeatingEvent = row.RepeatingEvent, Ticket = row.Ticket };
     }
 
     private Detail Details(Observation row, string text,

@@ -83,6 +83,20 @@ internal sealed partial class DecisionComparison
     }
 
     private const string Dish = "ENDLESS_CONVEYOR.pages.ALL.options.";
+    private const string WongosLeave = "WELCOME_TO_WONGOS.pages.INITIAL.options.LEAVE";
+
+    // The Ticket offers relics. The draw and the decision to claim each one still belong to the later combat.
+    private TicketPayout? TicketOffers(History run, int purchase)
+    {
+        var offers = (from visit in run.Visits
+                      where visit.Floor > purchase
+                      from offer in visit.Offers
+                      where (string?)offer["source"] == "RELIC.WONGOS_MYSTERY_TICKET" && (string?)offer["kind"] == "reward"
+                          && (string?)offer["items"]?[0]?["type"] == "relic"
+                      select (visit.Floor, Room: (int)offer["at"]![2]!, Item: offer["items"]![0]!["value"]!)).ToArray();
+        if (offers.Length is 0 or > 3 || offers.Any(o => o.Floor != offers[0].Floor || o.Room != offers[0].Room)) return null;
+        return new(offers[0].Floor, offers[0].Room, offers.Select(o => Item(o.Item).Inline).ToArray());
+    }
 
     // Most events resolve on their last prompt. Conveyor dishes resolve before
     // the next prompt opens. Rewards pairs draws independently in either case.
@@ -276,6 +290,8 @@ internal sealed partial class DecisionComparison
             if (choice is not { } row) return pickups;
             var originals = Outcomes.Select(v => v.TransformTarget).OfType<Value>().ToArray();
             var result = originals.Length == 0 ? row : row with { TransformTargets = originals, Forced = false };
+            if (Option == "WELCOME_TO_WONGOS.pages.INITIAL.options.MYSTERY_BOX")
+                result = row with { Ticket = comparison.TicketOffers(run, visit.Floor) };
             if (effect.Chosen && affected.Count > 0 && affected.Count <= effect.Limit)
                 result = row with { Forced = false, Picks = [.. row.Picks, .. affected.Select(v => v with { Id = $"{Option}/{v.Id}" })] };
             else if (effect.Chosen && affected.Count > effect.Limit)
@@ -319,6 +335,7 @@ internal sealed partial class DecisionComparison
     // Selected cards are part of the decision. Random and blanket effects are results.
     private static (string? Operation, int Limit, bool Chosen) PromptCardChange(string? option) => option switch
     {
+        WongosLeave => ("downgraded_cards", 1, false),
         Dish + "JELLY_LIVER" or "RELIC.CLAWS" or "RELIC.NEW_LEAF" or "RELIC.ASTROLABE" or "AROMA_OF_CHAOS.pages.INITIAL.options.LET_GO"
             or "MORPHIC_GROVE.pages.INITIAL.options.GROUP" or "SYMBIOTE.pages.INITIAL.options.KILL_WITH_FIRE"
             or "WHISPERING_HOLLOW.pages.INITIAL.options.HUG" or "WOOD_CARVINGS.pages.INITIAL.options.BIRD"

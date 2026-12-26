@@ -623,6 +623,88 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void WongosLeaveOwnsOneRandomDowngradeButNotAmbiguousChanges()
+    {
+        var run = Wongos();
+        var comparison = run.DeepClone().AsObject();
+        var changed = comparison["map_point_history"]![0]![0]!["player_stats"]![0]!["downgraded_cards"]!.AsArray();
+        Line Event() => Assert.Single(Compare(run, comparison), r => r.Section == Section.Events);
+        var same = Event();
+        Assert.True(SharedActivity(same));
+        Assert.Equal("↓", Assert.Single(same.LeftDetail.Outcomes!).Prefix);
+        changed[0] = "CARD.BASH";
+        var different = Assert.Single(Differences(run, comparison));
+        Assert.True(different is { Section: Section.Events, Difference: Difference.Result, ResultAfterMatch: true });
+        Assert.Equal("CARD.BASH", (string?)Assert.Single(different.RightDetail.Outcomes!).Item!["id"]);
+        changed.Add("CARD.DEFEND_IRONCLAD");
+        Assert.Null(Event().RightDetail.Outcomes);
+        Assert.Contains(Compare(run, comparison), r => r.Section == Section.Rewards && r.Right.Contains("CARD.BASH"));
+    }
+
+    private static JsonObject Wongos() => JsonNode.Parse("""
+        {"map_point_history":[[
+          {"rooms":[{"room_type":"event","model_id":"EVENT.WELCOME_TO_WONGOS"}],"player_stats":[{"downgraded_cards":["CARD.STRIKE_IRONCLAD"]}]},
+          {"rooms":[{"room_type":"elite","model_id":"ENCOUNTER.A"}],"player_stats":[{}]}]],
+         "seedline_comparison":{"schema_version":1,"complete":true,"offers":[
+          {"kind":"shop","source":"EVENT.WELCOME_TO_WONGOS","address":"A","at":[0,0,0],"state":"closed",
+           "items":[{"type":"option","value":{"option_id":"WELCOME_TO_WONGOS.pages.INITIAL.options.LEAVE"}},
+                    {"type":"option","value":{"option_id":"WELCOME_TO_WONGOS.pages.INITIAL.options.MYSTERY_BOX"}}],
+           "actions":[{"order":0,"items":[0],"result":"success"}]}]}}
+        """)!.AsObject();
+
+    [Fact]
+    public void MysteryTicketLinksOnlyItsOffersAndComparesClaimsOnceOnTheRewardFloor()
+    {
+        var run = Wongos();
+        run["map_point_history"]![0]![0]!["player_stats"]![0]!.AsObject().Remove("downgraded_cards");
+        var offers = run["seedline_comparison"]!["offers"]!.AsArray();
+        offers[0]!["actions"]![0]!["items"]![0] = 1;
+        offers[0]!["actions"]![0]!["result"] = "bought";
+        offers.Add(JsonNode.Parse("""
+            {"kind":"grant","source":"EVENT.WELCOME_TO_WONGOS","address":"B","at":[0,0,0],"state":"closed",
+             "parent":{"offer":0,"item":1},"items":[{"type":"relic","value":{"id":"RELIC.WONGOS_MYSTERY_TICKET"}}],
+             "actions":[{"order":1,"items":[0],"result":"success"}]}
+            """));
+        var before = run.DeepClone().AsObject();
+        for (int i = 0; i < 4; i++)
+        {
+            var offer = JsonNode.Parse("""
+                {"kind":"reward","source":"RELIC.WONGOS_MYSTERY_TICKET","at":[0,1,0],"state":"closed",
+                 "items":[{"type":"relic","value":{}}],"actions":[{"order":2,"items":[0],"result":"success"}]}
+                """)!;
+            if (i == 0) offer["source"] = "RelicReward.OnSelect";
+            var address = $"[\"relic identity\",\"generic\",\"Common\",{i}]";
+            offer["address"] = address;
+            offer["items"]![0]!["entry"] = address;
+            offer["items"]![0]!["value"]!["id"] = $"RELIC.R{i}";
+            offers.Add(offer);
+        }
+        var other = run.DeepClone().AsObject();
+        other["map_point_history"]![0]!.AsArray().Add(JsonNode.Parse("""
+            {"rooms":[{"room_type":"event","model_id":"EVENT.FIGHT"},{"room_type":"monster","model_id":"ENCOUNTER.B"}],
+             "player_stats":[{}]}
+            """));
+        foreach (var offer in other["seedline_comparison"]!["offers"]!.AsArray().Skip(3))
+            offer!["at"] = new JsonArray(0, 2, 1);
+        offers[3]!["actions"]!.AsArray().Clear();
+        var rows = Compare(run, other);
+        var choice = Assert.Single(rows, r => r.Section == Section.Events && r.LeftFloor == 1);
+        Assert.Equal(Difference.Match, choice.Difference);
+        Assert.True(choice.LeftDetail.Ticket is { Floor: 2, Offers.Length: 3 });
+        Assert.True(choice.RightDetail.Ticket is { Floor: 3, Room: 1, Offers.Length: 3 });
+        Assert.Equal("RELIC.R1", (string?)choice.LeftDetail.Ticket.Offers[0].Item!["id"]);
+        Assert.Equal(4, rows.Count(r => r.Section == Section.Relics));
+        Assert.True(Assert.Single(rows, r => r.Section == Section.Relics && r.Difference != Difference.Match) is
+        { LeftFloor: 2, RightFloor: 3, LeftDetail.Status: "Unclaimed" });
+        offers[4]!["items"]![0]!["value"]!["id"] = "RELIC.DIFFERENT";
+        Assert.Equal(Difference.Match, Assert.Single(Compare(other, run), r => r.Section == Section.Events && r.LeftFloor == 1).Difference);
+        Assert.True(Assert.Single(Compare(before, run), r => r.Section == Section.Events) is
+        { Difference: Difference.Match, LeftDetail.Ticket: null, RightDetail.Ticket: not null });
+        offers[0]!["actions"]!.AsArray().Clear();
+        Assert.Null(Assert.Single(Compare(run, other), r => r.Section == Section.Events && r.LeftFloor == 1).LeftDetail.Ticket);
+    }
+
+    [Fact]
     public void WongosFeaturedRelicStaysWithItsOptionButBlindDrawsKeepTheEventSource()
     {
         var run = JsonNode.Parse("""

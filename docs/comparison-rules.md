@@ -82,7 +82,9 @@ For Endless Conveyor, match Jelly Liver targets, Fried Eel and Seapunk Salad gra
 
 Compare both sides of exchanges, including Relic Trader, The Future of Potions and Wongos. A shared side can give partial agreement. A blind purchase can agree despite different results. Separate Fake Merchant purchases from combat loot and combat rewards from the event fork.
 
-Attach confirmed targets and outcomes to their prompt without repeating the selected relic. Compare the original selected cards separately from their transformation mappings. When a replacement pairs by draw elsewhere, keep the target with the action. Leave ambiguous changes separate. Coverage of special options and delayed effects is [incomplete](../PLAN.md#next).
+Attach confirmed targets and outcomes to their prompt without repeating the selected relic. Compare the original selected cards separately from their transformation mappings. When a replacement pairs by draw elsewhere, keep the target with the action. Leave ambiguous changes separate.
+
+At Wongos, a single recorded downgrade is a result of Leave. For a Mystery Ticket purchase, show the later room and its recorded Ticket offers. Never identify them by counting combats or including other relics from the same fight. Compare the draws and claims only in Relic rewards.
 
 Keep Trial curses with the verdict, spent Lantern Keys with Repy’s choice and Fragrant Mushroom’s random upgrades with the pickup. For Tablet of Truth, assign recorded upgrades in order, one per Decipher and all remaining upgrades to the fifth.
 
