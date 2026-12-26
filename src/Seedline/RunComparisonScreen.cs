@@ -1023,8 +1023,9 @@ internal sealed partial class RunComparisonScreen
             var floors = histories.Select(h => h.AcquisitionFloor).OfType<int>().Distinct().ToArray();
             var remaining = group.Count(c => c.Lost == null);
             var entry = new ComparisonCardRow();
-            entry.Bind(display, remaining, group.Length - remaining);
-            if (data.IsUnique(group[0])) entry.MarkUnique(side == 0 ? Gold : Blue, new(-6, -3), group.Any(data.IsAlternate));
+            var color = side == 0 ? Gold : Blue;
+            entry.Bind(display, remaining, group.Length - remaining, data.Differences?[slotIndex] ?? RunComparisonInventory.CardDifference.None, color);
+            if (data.IsUnique(group[0])) entry.MarkUnique(color, new(-6, -3), group.Any(data.IsAlternate));
             entry.Name = $"Card{side}_{slotIndex + 1}_{display.Model.Id.Entry}";
             frame.AddChild(entry);
             var tracedFloors = floors.Concat(group.Select(c => c.Lost).OfType<int>()).Distinct().ToArray();

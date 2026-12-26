@@ -73,7 +73,11 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         internal int? DeckCount => Recorded ? Cards.Count(copy => copy.Lost == null) : null;
     }
 
-    internal sealed record InventoryColumn(Side Inventory, int[][] Stacks, HashSet<string>? OtherHeld, IReadOnlyDictionary<Copy, int>? Alternatives = null)
+    [Flags]
+    internal enum CardDifference { None = 0, Copies = 1, Upgrade = 2, Enchantment = 4, Removed = 8 }
+
+    internal sealed record InventoryColumn(Side Inventory, int[][] Stacks, HashSet<string>? OtherHeld,
+        IReadOnlyDictionary<Copy, int>? Alternatives = null, CardDifference[]? Differences = null)
     {
         internal bool IsUnique(Copy copy) =>
             OtherHeld != null && copy.Lost == null && !OtherHeld.Contains((string)copy.Value["id"]!);
@@ -93,15 +97,58 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             if (!final || Right == null) return new(inventory, stacks.ToArray(), null);
 
             // Keep the first occurrence order, with each upgrade and enchantment still a separate row.
-            var adjacent = stacks.GroupBy(s => (string)inventory.Cards[s[0]].Value["id"]!).SelectMany(g => g);
+            var adjacent = stacks.GroupBy(s => (string)inventory.Cards[s[0]].Value["id"]!).SelectMany(g => g).ToArray();
             var other = side == 0 ? Right : Left;
             var held = other.Relics.Concat(other.Cards).Where(c => c.Lost == null)
                 .Select(c => (string)c.Value["id"]!).ToHashSet(StringComparer.Ordinal);
-            return new(inventory, adjacent.ToArray(), held, Alternatives);
+            return new(inventory, adjacent, held, Alternatives, CompareCards(inventory.Cards, adjacent, other.Cards));
         }
 
         internal View Swap() => new(Right!, Left, RelicSlots.Select(s => new Slot(s.B, s.A)).ToArray(),
             CardSlots.Select(s => new CardSlot(s.B, s.A)).ToArray(), Alternatives);
+    }
+
+    private static CardDifference[] CompareCards(Copy[] cards, int[][] stacks, Copy[] other)
+    {
+        static string Id(Copy c) => (string)c.Value["id"]!;
+        static int Level(Copy c) => (int?)c.Value["current_upgrade_level"] ?? 0;
+        static (string? Id, int Amount) Enchantment(Copy c) =>
+            ((string?)c.Value["enchantment"]?["id"], (int?)c.Value["enchantment"]?["amount"] ?? 0);
+
+        var result = new CardDifference[stacks.Length];
+        var partners = other.ToLookup(Id);
+        foreach (var rows in Enumerable.Range(0, stacks.Length).GroupBy(i => Id(cards[stacks[i][0]])))
+        {
+            // Compare the whole card name, even when its variants occupy several rows.
+            var copies = rows.SelectMany(row => stacks[row].Select(i => (Row: row, Card: cards[i]))).ToArray();
+            var held = copies.Where(c => c.Card.Lost == null).ToArray();
+            var opposite = partners[rows.Key].Where(c => c.Lost == null).ToList();
+            if (copies.Length - held.Length > partners[rows.Key].Count(c => c.Lost != null))
+                result[copies.First(c => c.Card.Lost != null).Row] |= CardDifference.Removed;
+            if (held.Length == 0 || opposite.Count == 0) continue; // + and × already cover exclusive cards.
+
+            // Cancel equal copies first so matching stacks don't claim another variant's difference.
+            var unmatched = new List<(int Row, Copy Card)>();
+            foreach (var pick in held)
+            {
+                var match = opposite.FindIndex(c => Level(c) == Level(pick.Card) && Enchantment(c) == Enchantment(pick.Card));
+                if (match >= 0) opposite.RemoveAt(match);
+                else unmatched.Add(pick);
+            }
+            if (unmatched.Count > opposite.Count)
+                result[unmatched.GroupBy(c => c.Row).MaxBy(g => g.Count())!.Key] |= CardDifference.Copies;
+
+            var levels = opposite.Select(Level).OrderDescending().ToArray();
+            int index = 0;
+            foreach (var pick in unmatched.OrderByDescending(c => Level(c.Card)))
+                if (Level(pick.Card) > levels.ElementAtOrDefault(index++))
+                    result[pick.Row] |= CardDifference.Upgrade;
+
+            foreach (var group in unmatched.GroupBy(c => Enchantment(c.Card)))
+                if (group.Key.Id != null && group.Count() > opposite.Count(c => Enchantment(c) == group.Key))
+                    result[group.First().Row] |= CardDifference.Enchantment;
+        }
+        return result;
     }
 
     internal static View Final(JsonObject a, JsonObject? b) =>

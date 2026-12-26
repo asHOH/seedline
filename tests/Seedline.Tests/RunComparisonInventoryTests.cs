@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Xunit;
+using Difference = Seedline.RunComparisonInventory.CardDifference;
 
 namespace Seedline.Tests;
 
@@ -275,6 +276,67 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         Assert.Equal([false, true, false, false], left.Inventory.Cards.Select(left.IsUnique));
         Assert.Equal([0], Assert.Single(view.Column(1, true).Stacks));
         Assert.False(RunComparisonInventory.Final(a, null).Column(0, true).IsUnique(view.Left.Cards[1]));
+    }
+
+    [Fact]
+    public void FinalComparesHeldTotalsAcrossVariantsAndShowsLossesSeparately()
+    {
+        var a = History("card", Card("a"), Card("b"), Card("c"), Card("d"));
+        var upgraded = Card("g");
+        upgraded["current_upgrade_level"] = 1;
+        var b = History("card", Card("e"), Card("f"), upgraded);
+        b["map_point_history"]![0]!.AsArray().Add(new JsonObject
+        {
+            ["player_stats"] = new JsonArray(new JsonObject
+            {
+                ["cards_removed"] = new JsonArray(Card("h"), Card("i", "CARD.BASH"))
+            })
+        });
+        var view = RunComparisonInventory.Final(a, b);
+        Assert.Equal(Difference.Copies, Assert.Single(view.Column(0, true).Differences!));
+        var right = view.Column(1, true);
+        Difference Row(int copy) => right.Differences![Array.FindIndex(right.Stacks, stack => stack.Contains(copy))];
+        Assert.Equal(Difference.Removed, Row(0));
+        Assert.Equal(Difference.Upgrade, Row(2));
+        Assert.Equal(Difference.Removed, Row(4));
+        Assert.Equal(right.Differences, view.Swap().Column(0, true).Differences);
+        Assert.Null(view.Column(1, false).Differences);
+        Assert.Null(RunComparisonInventory.Final(a, null).Column(0, true).Differences);
+    }
+
+    [Fact]
+    public void ExtraCopiesMarkTheUnmatchedVariantEvenWhenAnotherStackIsLarger()
+    {
+        var upgraded = Card("c");
+        upgraded["current_upgrade_level"] = 1;
+        var a = History("card", Card("a"), Card("b"), upgraded);
+        var b = History("card", Card("a"), Card("b"));
+        var left = RunComparisonInventory.Final(a, b).Column(0, true);
+        Assert.Equal(Difference.None, left.Differences![Array.FindIndex(left.Stacks, row => row.Length == 2)]);
+        Assert.Equal(Difference.Copies | Difference.Upgrade, left.Differences[Array.FindIndex(left.Stacks, row => row.Length == 1)]);
+    }
+
+    [Fact]
+    public void CardDifferencesCanCoexistAndRespectEnchantmentTypeAndAmount()
+    {
+        JsonObject Pick(int level, string enchantment, int amount)
+        {
+            var card = Card("a");
+            card["current_upgrade_level"] = level;
+            card["enchantment"] = new JsonObject { ["id"] = enchantment, ["amount"] = amount };
+            return History("card", card);
+        }
+        var a = Pick(1, "ENCHANTMENT.SHARP", 3);
+        var b = Pick(0, "ENCHANTMENT.CORRUPTED", 1);
+        var view = RunComparisonInventory.Final(a, b);
+        Assert.Equal(Difference.Upgrade | Difference.Enchantment, Assert.Single(view.Column(0, true).Differences!));
+        Assert.Equal(Difference.Enchantment, Assert.Single(view.Column(1, true).Differences!));
+        var changed = RunComparisonInventory.Final(a, Pick(1, "ENCHANTMENT.SHARP", 2));
+        Assert.Equal(Difference.Enchantment, Assert.Single(changed.Column(0, true).Differences!));
+        var same = RunComparisonInventory.Final(a, a.DeepClone().AsObject());
+        Assert.Equal(Difference.None, Assert.Single(same.Column(0, true).Differences!));
+        var unique = RunComparisonInventory.Final(a, History("card", Card("b", "CARD.BASH")));
+        Assert.Equal(Difference.None, Assert.Single(unique.Column(0, true).Differences!));
     }
 
     [Fact]

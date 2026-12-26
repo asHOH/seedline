@@ -11,6 +11,7 @@ using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Relics;
 using MegaCrit.Sts2.Core.Saves;
+using CardDifference = Seedline.RunComparisonInventory.CardDifference;
 
 namespace Seedline;
 
@@ -199,7 +200,19 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         return back;
     }
 
-    internal void Bind(Display card, int remaining, int lost)
+    private static readonly (CardDifference Kind, string Label, Texture2D Icon)[] differenceIcons =
+    [
+        (CardDifference.Copies, "More copies kept", ComparisonUi.SvgIcon(
+            "<path stroke-width='3' d='M7 22H4V4H19V7'/><rect x='10' y='10' width='17' height='18' rx='2' stroke-width='3.5'/>", Colors.White)),
+        (CardDifference.Upgrade, "More upgrades", ComparisonUi.SvgIcon(
+            "<path stroke-width='4.5' d='M6 15L16 6L26 15M6 26L16 17L26 26'/>", Colors.White)),
+        (CardDifference.Enchantment, "Different enchantments", ComparisonUi.SvgIcon(
+            "<path fill='white' stroke='none' d='M12 3Q14 15 24 17Q14 19 12 31Q10 19 0 17Q10 15 12 3M24 0Q25 6 31 7Q25 8 24 14Q23 8 17 7Q23 6 24 0'/>", Colors.White)),
+        (CardDifference.Removed, "More copies removed", ComparisonUi.SvgIcon(
+            "<path stroke-width='3' d='M4 8H28M12 4H20M7 12L9 28H23L25 12M13 13V22M19 13V22'/>", Colors.White))
+    ];
+
+    internal void Bind(Display card, int remaining, int lost, CardDifference differences, Color sideColor)
     {
         CardId = card.Model.Id;
         Upgrade = card.Upgrade;
@@ -214,22 +227,40 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         Title.Name = "Label";
         Title.Position = new(42, -7);
         Title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        Title.Size = new(222, 48);
+        const int step = 21;
+        var icons = differences == CardDifference.None ? [] : differenceIcons.Where(d => (differences & d.Kind) != 0).ToArray();
+        var gap = remaining > 0 && lost > 0 ? 11 : 7;
+        var available = icons.Length == 0 ? 222 : 222 - gap - 8 - step * icons.Length;
         AddChild(Title);
         var font = Title.GetThemeFont("font");
         var suffix = remaining > 0 && lost > 0 ? $"(-{lost})" : "";
         var width = font.GetStringSize(text + (suffix == "" ? "" : " " + suffix), fontSize: 24).X;
-        var size = width > 222 ? Math.Max(20, (int)(24 * 222 / width)) : 24;
+        var size = width > available ? Math.Max(20, (int)(24 * available / width)) : 24;
         if (size != 24) Title.AddThemeFontSizeOverride("font_size", size);
-        if (suffix == "") return;
-        var count = Caption(suffix, CaptionStyle.Loss, LostText);
-        if (size != 24) count.AddThemeFontSizeOverride("font_size", size);
-        count.Name = "LostCount";
-        var available = 222 - font.GetStringSize(suffix, fontSize: size).X;
-        count.Position = new(Math.Min(available, Mathf.Ceil(font.GetStringSize(text + " ", fontSize: size).X)), 0);
-        count.Size = new(0, 48);
-        Title.Size = new(count.Position.X, 48);
-        Title.AddChild(count);
+        var suffixWidth = suffix.Length == 0 ? 0 : Mathf.Ceil(font.GetStringSize(suffix, fontSize: size).X);
+        var titleWidth = available - suffixWidth;
+        var end = Math.Min(titleWidth, Mathf.Ceil(font.GetStringSize(text + (suffix.Length == 0 ? "" : " "), fontSize: size).X));
+        Title.Size = new(suffix.Length == 0 ? titleWidth : end, 48);
+        if (suffix.Length > 0)
+        {
+            var count = Caption(suffix, CaptionStyle.Loss, LostText);
+            if (size != 24) count.AddThemeFontSizeOverride("font_size", size);
+            count.Name = "LostCount";
+            count.Position = new(end, 0);
+            count.Size = new(0, 48);
+            Title.AddChild(count);
+        }
+        var x = end + suffixWidth + gap;
+        foreach (var (kind, label, texture) in icons)
+        {
+            var badge = Sprite(texture, 20);
+            badge.Name = $"Difference{kind}";
+            badge.Position = new(x, 14);
+            badge.Modulate = sideColor;
+            Title.AddChild(badge);
+            AccessibilityName += " · " + NoticeText.Comparison(label);
+            x += step;
+        }
     }
 
     protected override void Animate(bool focused)
