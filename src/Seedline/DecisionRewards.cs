@@ -7,17 +7,7 @@ internal sealed partial class DecisionComparison
     private IEnumerable<Observation> Rewards(History run, RewardCorrespondence links, Dictionary<Visit, string> campfires,
         HashSet<string> totalsOnly)
     {
-        var belts = new Dictionary<(int Floor, string Phase), JsonArray>();
-        JsonArray? slots = null;
-        foreach (var row in (run.Records?["potion_belts"] as JsonArray ?? []).OfType<JsonArray>())
-        {
-            if (row.Count == 3) slots = row[2] as JsonArray;
-            if (slots == null) continue;
-            var floor = (int)row[0]!;
-            var phase = (string)row[1]!;
-            belts[(floor, phase)] = slots;
-            if (phase == "entry") belts.TryAdd((floor, "first"), slots);
-        }
+        var belts = RunComparisonData.BeltsByFloor(run.Records);
         foreach (var visit in run.Visits)
         {
             var floor = visit.Floor;
@@ -52,20 +42,19 @@ internal sealed partial class DecisionComparison
             // These events lock manual discards and record their payment as a discard.
             List<string> discards = visit.Source is "EVENT.RANWID_THE_ELDER" or "EVENT.STONE_OF_ALL_TIME" or "EVENT.THE_FUTURE_OF_POTIONS"
                 ? [] : (visit.Stats["potion_discarded"] as JsonArray ?? []).Select(id => (string)id!).ToList();
-            var after = belts.GetValueOrDefault((floor + 1, "first"));
+            var (_, entry, victory) = belts.GetValueOrDefault(floor);
+            var after = belts.GetValueOrDefault(floor + 1).FirstEntry;
             if (run.Complete && !missingPotion)
-                run.Potions.Observe(visit, belts.GetValueOrDefault((floor, "entry")), belts.GetValueOrDefault((floor, "victory")),
-                    after, totals, discards, visit == run.Visits[^1]);
+                run.Potions.Observe(visit, entry, victory, after, totals, discards, visit == run.Visits[^1]);
             Value[] purchases = [];
             if (visit.Type == "shop" || visit.Recorded.Any(RunComparisonOffer.IsStock))
             {
                 // A reward on the same visit has its own belt comparison.
-                var shop = ShopPotions(visit, visit.Type == "shop" && potions.Length == 0 ? discards : [], totals.Count > 0,
-                    belts.GetValueOrDefault((floor, "entry")), after);
+                var shop = ShopPotions(visit, visit.Type == "shop" && potions.Length == 0 ? discards : [], totals.Count > 0, entry, after);
                 purchases = shop.Bought;
                 yield return shop.Row;
             }
-            var before = belts.GetValueOrDefault((floor, battles.Count > 0 ? "victory" : "entry"));
+            var before = battles.Count > 0 ? victory : entry;
             var phase = battles.FirstOrDefault() ?? source;
             var capacityKnown = before != null && after != null && battles.Count <= 1;
             Value[] capacity = capacityKnown && before!.Count != after!.Count ? [new($"capacity/{after.Count}", $"×{after.Count}")] : [];
@@ -117,7 +106,7 @@ internal sealed partial class DecisionComparison
             var relicGrants = new List<(int Room, string Source, Value Relic)>();
             List<JsonObject>? toyBox = null;
             var potionGrants = new List<Value>();
-            if (visit.HopperRoom >= 0 && Recovery(run, visit, visit != run.Visits[^1] || belts.ContainsKey((floor, "victory"))) is { } recovery)
+            if (visit.HopperRoom >= 0 && Recovery(run, visit, visit != run.Visits[^1] || victory != null) is { } recovery)
                 yield return recovery;
             var missingEffect = false;
             var missingPotionGrant = false;

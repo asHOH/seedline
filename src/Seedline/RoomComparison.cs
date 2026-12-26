@@ -12,7 +12,7 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
     private ILookup<int, JsonObject>? roomOffers;
     private ILookup<int, JsonObject>? roomMenus;
     private ILookup<int, JsonObject>? roomFights;
-    private Dictionary<int, (JsonArray First, JsonArray Last)>? entryBelts;
+    private Dictionary<int, RunComparisonData.FloorBelts>? belts;
 
     internal static RoomComparison FromHistory(JsonObject run, JsonObject? data, int act)
     {
@@ -68,13 +68,14 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
     private Room? Read(int index)
     {
         if (!RunComparisonData.KnownSchema(data) || (bool?)data!["complete"] != true ||
-            data["offers"] is not JsonArray offers || data["potion_belts"] is not JsonArray belts) return null;
+            data["offers"] is not JsonArray offers) return null;
         if (index < 0 || index >= points.Count || points[index] is not JsonObject point) return null;
         if (point["player_stats"] is not JsonArray { Count: 1 } players || players[0] is not JsonObject stats ||
             point["rooms"] is not JsonArray { Count: > 0 } rooms) return null;
         var floor = firstFloor + index;
-        entryBelts ??= EntryBelts(belts);
-        if (!entryBelts.TryGetValue(floor, out var entry) || !entryBelts.TryGetValue(floor + 1, out var exit)) return null;
+        belts ??= RunComparisonData.BeltsByFloor(data);
+        if (belts.GetValueOrDefault(floor).LastEntry is not { } entry ||
+            belts.GetValueOrDefault(floor + 1).FirstEntry is not { } exit) return null;
 
         var local = (roomOffers ??= ByRoom(offers))[index];
         var menus = new JsonArray();
@@ -137,7 +138,7 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
                 }
         }
         NormalizeModels(decisions);
-        return new(encounters, decisions, BeltChange(entry.Last, exit.First), menus, observations);
+        return new(encounters, decisions, BeltChange(entry, exit), menus, observations);
     }
 
     private static bool CombatFloorChoicesRecorded(JsonObject stats, IEnumerable<JsonObject> local)
@@ -198,21 +199,6 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
                 "gold_gained" or "gold_spent" or "gold_lost" or "gold_stolen" or "stolen_loot" or "max_hp_gained" or
                 "max_hp_lost" or "is_affected_by_fur_coat")) decisions[key] = value?.DeepClone();
         return decisions;
-    }
-
-    private static Dictionary<int, (JsonArray First, JsonArray Last)> EntryBelts(JsonArray belts)
-    {
-        var entries = new Dictionary<int, (JsonArray First, JsonArray Last)>();
-        JsonArray? slots = null;
-        foreach (var row in belts.OfType<JsonArray>())
-        {
-            if (row.Count == 3) slots = row[2] as JsonArray;
-            if ((string?)row[1] != "entry" || slots == null) continue;
-            // The prior room ends at first entry. The next room starts at its latest recorded entry.
-            var floor = (int)row[0]!;
-            entries[floor] = (entries.TryGetValue(floor, out var previous) ? previous.First : slots, slots);
-        }
-        return entries;
     }
 
     private static JsonObject BeltChange(JsonArray entry, JsonArray exit)

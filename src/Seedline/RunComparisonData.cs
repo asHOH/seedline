@@ -269,6 +269,34 @@ internal static class RunComparisonData
         return (xy[0]!.GetValue<int>(), xy[1]!.GetValue<int>());
     }
 
+    // The first checkpoint stores every slot. Later checkpoints can reuse the last
+    // snapshot, including one taken at an Ancient or on a previous floor.
+    internal static IEnumerable<(int Floor, string Kind, JsonArray Slots)> PotionBelts(JsonNode? records)
+    {
+        if (records?["potion_belts"] is not JsonArray rows) yield break;
+        JsonArray? slots = null;
+        foreach (var row in rows.Cast<JsonArray>())
+        {
+            if (row.Count == 3) slots = row[2]!.AsArray();
+            yield return ((int)row[0]!, (string)row[1]!, slots!);
+        }
+    }
+
+    // The first entry ends the previous visit. The last entry starts this one.
+    internal readonly record struct FloorBelts(JsonArray? FirstEntry, JsonArray? LastEntry, JsonArray? Victory);
+
+    internal static Dictionary<int, FloorBelts> BeltsByFloor(JsonNode? records)
+    {
+        var belts = new Dictionary<int, FloorBelts>();
+        foreach (var (floor, kind, slots) in PotionBelts(records))
+        {
+            var current = belts.GetValueOrDefault(floor);
+            if (kind == "entry") belts[floor] = new(current.FirstEntry ?? slots, slots, current.Victory);
+            else if (kind == "victory") belts[floor] = current with { Victory = slots };
+        }
+        return belts;
+    }
+
     internal static Dictionary<string, string> FloorTimes(JsonObject? records, int floor, int totalFloors, bool finalBoss,
         bool isFinished, long? finalRunTimeSeconds)
     {

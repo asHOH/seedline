@@ -70,13 +70,10 @@ internal sealed partial class RunComparisonScreen
     {
         var reloads = (records?["reload_locations"] as JsonArray ?? []).OfType<JsonArray>()
             .Where(row => (int)row[0]! == floor).ToDictionary(row => (string)row[1]!, row => (int)row[2]!);
-        JsonArray? slots = null;
-        foreach (var row in (records?["potion_belts"] as JsonArray ?? []).OfType<JsonArray>())
+        foreach (var (at, kind, slots) in RunComparisonData.PotionBelts(records))
         {
-            if ((int)row[0]! > floor) break;
-            if (row.Count == 3) slots = row[2]!.AsArray();
-            if ((int)row[0]! != floor) continue;
-            var kind = (string)row[1]!;
+            if (at > floor) break;
+            if (at != floor) continue;
             reloads.Remove(kind, out var count);
             yield return (kind, slots, count);
         }
