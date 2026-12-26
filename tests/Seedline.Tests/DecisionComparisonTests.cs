@@ -1589,6 +1589,47 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void DecipherKeepsUpgradesWithTheirStepAcrossDifferentStoppingPoints()
+    {
+        var run = JsonNode.Parse("""
+            {"map_point_history":[[{"rooms":[{"room_type":"event","model_id":"EVENT.TABLET_OF_TRUTH"}],
+              "player_stats":[{"upgraded_cards":["CARD.A"]}]}]],
+             "seedline_comparison":{"complete":true,"schema_version":1,"offers":[],"event_menus":[
+               {"at":[0,0,0],"options":["TABLET_OF_TRUTH.pages.INITIAL.options.DECIPHER_1","SMASH"],"chosen":0},
+               {"at":[0,0,0],"options":["TABLET_OF_TRUTH.pages.DECIPHER_1.options.DECIPHER","TABLET_OF_TRUTH.pages.DECIPHER.options.GIVE_UP"],"chosen":1}]}}
+            """)!.AsObject();
+        var other = run.DeepClone().AsObject();
+        var upgrades = other["map_point_history"]![0]![0]!["player_stats"]![0]!["upgraded_cards"]!.AsArray();
+        upgrades[0] = "CARD.B";
+        var rows = Compare(run, other);
+        Assert.True(rows is [{ Section: Section.Events, Difference: Difference.Result, ResultAfterMatch: true },
+            { Section: Section.Events, Difference: Difference.Match, LeftDetail.Outcomes: null }]);
+        Assert.Equal("CARD.A", (string?)Assert.Single(rows[0].LeftDetail.Outcomes!).Item!["id"]);
+
+        var prompts = other["seedline_comparison"]!["event_menus"]!.AsArray();
+        prompts.Add(prompts[1]!.DeepClone());
+        prompts[1]!["chosen"] = 0;
+        prompts[2]!["options"]![0] = "TABLET_OF_TRUTH.pages.DECIPHER_2.options.DECIPHER";
+        upgrades[0] = "CARD.A";
+        Assert.Equal(Difference.Match, Compare(run, other)[0].Difference);
+        upgrades.Add("CARD.B");
+        var repeated = Compare(other, run);
+        Assert.True(repeated is [{ Difference: Difference.Match }, { Difference: Difference.Choice },
+            { Difference: Difference.Extra, LeftDetail.Outcomes: null }]);
+        Assert.Equal("CARD.B", (string?)Assert.Single(repeated[1].LeftDetail.Outcomes!).Item!["id"]);
+
+        for (int step = 2; step <= 4; step++)
+        {
+            if (step > 2) prompts.Add(prompts[1]!.DeepClone());
+            prompts[step]!["options"]![0] = $"TABLET_OF_TRUTH.pages.DECIPHER_{step}.options.DECIPHER";
+            prompts[step]!["chosen"] = 0;
+        }
+        foreach (var id in new[] { "CARD.C", "CARD.D", "CARD.E", "CARD.F" }) upgrades.Add(id);
+        var full = Compare(other, run);
+        Assert.Equal(["CARD.E", "CARD.F"], full[4].LeftDetail.Outcomes!.Where(p => p.Item != null).Select(p => (string)p.Item!["id"]!));
+    }
+
+    [Fact]
     public void ColossalFlowerSharesAHeadingWithoutHidingALaterFork()
     {
         var runs = Runs("natural-drift");

@@ -198,6 +198,24 @@ internal sealed partial class DecisionComparison
                     (string?)o["items"]![a.Position]!["value"]!["id"] == sourceId));
         }
 
+        // Deck upgrades are logged in order. Each Decipher upgrades one card until
+        // none remain, except the fifth upgrades all remaining cards.
+        private void AttachDeciphers(Value[] upgrades, List<Value> gains)
+        {
+            for (int step = 0; step < upgrades.Length; step++)
+            {
+                var option = step == 0 ? "TABLET_OF_TRUTH.pages.INITIAL.options.DECIPHER_1" :
+                    $"TABLET_OF_TRUTH.pages.DECIPHER_{step}.options.DECIPHER";
+                if (step >= Prompts.Length || Prompts[step].Picks is not [var pick] || pick.Id != option)
+                {
+                    gains.AddRange(upgrades[step..]);
+                    return;
+                }
+                Prompts[step] = Prompts[step] with { Results = step == 4 ? upgrades[step..] : [upgrades[step]] };
+                if (step == 4) return;
+            }
+        }
+
         internal Value[] AttachEffects(List<Value> gains, Value[] pickups)
         {
             // Native card changes have no source. Attribute only the operation of a known option.
@@ -210,13 +228,19 @@ internal sealed partial class DecisionComparison
             foreach (var change in visit.Stats["cards_enchanted"] as JsonArray ?? [])
                 Record((string?)change!["card"]!["enchantment"]?["id"], comparison.Item(change["card"]!));
             foreach (var op in new[] { "upgraded_cards", "downgraded_cards" })
-                foreach (var card in visit.Stats[op] as JsonArray ?? [])
+            {
+                if (visit.Stats[op] is not JsonArray { Count: > 0 } cards) continue;
+                var upgrade = op == "upgraded_cards";
+                Value Change(JsonNode? card) => comparison.ChangedCard(run, visit, (string)card!, upgrade) with
+                    { Id = op + card, Prefix = upgrade ? "↑" : "↓" };
+                if (upgrade && visit.Source == "EVENT.TABLET_OF_TRUTH" && visit.Rooms.Count == 1)
                 {
-                    var upgrade = op == "upgraded_cards";
-                    var target = comparison.ChangedCard(run, visit, (string)card!, upgrade);
-                    Record(op, target with { Id = op + card, Prefix = upgrade ? "↑" : "↓" },
-                        Option == "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR");
+                    AttachDeciphers(cards.Select(Change).ToArray(), gains);
+                    continue;
                 }
+                foreach (var card in cards)
+                    Record(op, Change(card), Option == "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR");
+            }
             foreach (var card in visit.Stats["cards_removed"] as JsonArray ?? [])
                 if (card is JsonObject value)
                 {
