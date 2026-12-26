@@ -407,7 +407,7 @@ internal sealed partial class RunComparisonScreen
     private System.Collections.IEnumerator BuildInventory(SavedRun a, SavedRun? b)
     {
         var selected = selectedRoom;
-        var inventory = catalog.Inventory(a, b, selected);
+        var inventory = catalog.Inventory(a, b, selected, rewardFloors?.Pair.Rewards);
         yield return null;
         var first = inventory.Left;
         var second = inventory.Right;
@@ -967,7 +967,7 @@ internal sealed partial class RunComparisonScreen
                 model = run.Previews.Relic(copy, occurrenceIndices[index]);
             var holder = new ComparisonRelicSlot();
             holder.Bind(model, copy.Lost != null);
-            if (data.IsUnique(copy)) holder.MarkUnique(side == 0 ? Gold : Blue, Vector2.Zero);
+            if (data.IsUnique(copy)) holder.MarkUnique(side == 0 ? Gold : Blue, Vector2.Zero, data.IsAlternate(copy));
             holder.Name = $"Relic{side}_{model.Id.Entry}";
             frame.AddChild(holder);
             var acquired = (int?)copy.Value["floor_added_to_deck"] ?? 0;
@@ -1020,7 +1020,7 @@ internal sealed partial class RunComparisonScreen
             var remaining = group.Count(c => c.Lost == null);
             var entry = new ComparisonCardRow();
             entry.Bind(display, remaining, group.Length - remaining);
-            if (data.IsUnique(group[0])) entry.MarkUnique(side == 0 ? Gold : Blue, new(-6, -3));
+            if (data.IsUnique(group[0])) entry.MarkUnique(side == 0 ? Gold : Blue, new(-6, -3), group.Any(data.IsAlternate));
             entry.Name = $"Card{side}_{slotIndex + 1}_{display.Model.Id.Entry}";
             frame.AddChild(entry);
             var tracedFloors = floors.Concat(group.Select(c => c.Lost).OfType<int>()).Distinct().ToArray();

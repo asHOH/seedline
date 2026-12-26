@@ -979,7 +979,7 @@ public static partial class Probe
                 if (soloEntry)
                 {
                     Check(Descendants(screen).OfType<ComparisonCardRow>().Any() && screen.FindChild("CardSlots1", true, false) == null &&
-                        screen.FindChild("UniquePlus", true, false) == null, "direct inspection renders one deck without comparison marks");
+                        screen.FindChild("UniqueMark", true, false) == null, "direct inspection renders one deck without comparison marks");
                     if (scenario == "solo-unmatched")
                     {
                         var beforeMenu = HistoryReads();
@@ -1655,7 +1655,7 @@ public static partial class Probe
                     Check(RelicTitle() == finalTitle, $"{name} keeps the Final relic title in place");
                     Check(InventoryBounds().SequenceEqual(finalBounds), $"{name} keeps both card and relic grids in place at their Final widths");
                     var body = Named("InventoryBody");
-                    Check(!Descendants(body).Any(n => n.Name == "UniquePlus") &&
+                    Check(!Descendants(body).Any(n => n.Name == "UniqueMark") &&
                         Descendants(body).OfType<GridContainer>().Where(g => g.Name.ToString().Contains("Slots"))
                             .All(g => g.GetChildren().All(frame => frame.GetChildren().Any(n => n is ComparisonInventorySlot))),
                         $"{name} leaves no placeholders or comparison marks in either entry inventory");
@@ -5647,8 +5647,9 @@ public static partial class Probe
                     };
                     displayed.AddRange(Enumerable.Repeat(id, count));
                     var unique = count > 0 && !held[1 - side].Contains(id);
-                    var plus = slot.GetNodeOrNull<Control>("UniquePlus");
-                    if (unique != (plus != null) || plus != null && (plus.Modulate != color || plus.MouseFilter != Control.MouseFilterEnum.Ignore))
+                    var mark = slot.GetNodeOrNull<Control>("UniqueMark");
+                    if (unique != (mark != null) || mark != null && (mark.Modulate != color || mark.MouseFilter != Control.MouseFilterEnum.Ignore ||
+                        !Mathf.IsEqualApprox(mark.RotationDegrees, slot.AccessibilityName.StartsWith('×') ? 45 : 0)))
                         throw new Exception($"Incorrect unique marker on run {side} {id}");
                 }
                 Check(type == "relic" ? displayed.SequenceEqual(held[side]) : displayed.Order().SequenceEqual(held[side].Order()),

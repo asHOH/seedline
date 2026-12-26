@@ -11,10 +11,11 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     private readonly HistoryView run = view;
     internal sealed record Slot(int? A, int? B);
     internal sealed record CardSlot(int[] A, int[] B);
-    private sealed record Item(int Index, string? Id, string Source, string? Entry, int Floor, int Position, int? AncientAct = null);
-    private sealed record AncientPick(int Act, string Id, int Floor);
+    private sealed record Item(int Index, string? Id, string Source, string? Entry, int Floor, int Position,
+        JsonObject? Offer = null, AncientPick? Ancient = null);
+    private sealed record AncientPick(int Act, string Id, int Floor, string? Event);
     private AncientPick[]? ancientPicks;
-    private sealed record Acquisition(string Source, string? Entry, int Position, int Floor, int Order, bool Direct);
+    private sealed record Acquisition(string Source, string? Entry, int Position, int Floor, int Order, bool Direct, JsonObject Offer);
     private readonly Dictionary<string, string?> addresses = new(StringComparer.Ordinal);
     private Dictionary<(string Type, string Key), List<Acquisition>>? acquisitions;
     private Side? final;
@@ -72,13 +73,14 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         internal int? DeckCount => Recorded ? Cards.Count(copy => copy.Lost == null) : null;
     }
 
-    internal sealed record InventoryColumn(Side Inventory, int[][] Stacks, HashSet<string>? OtherHeld)
+    internal sealed record InventoryColumn(Side Inventory, int[][] Stacks, HashSet<string>? OtherHeld, HashSet<Copy>? Alternatives = null)
     {
         internal bool IsUnique(Copy copy) =>
             OtherHeld != null && copy.Lost == null && !OtherHeld.Contains((string)copy.Value["id"]!);
+        internal bool IsAlternate(Copy copy) => copy.Lost == null && Alternatives?.Contains(copy) == true;
     }
 
-    internal sealed record View(Side Left, Side? Right, Slot[] RelicSlots, CardSlot[] CardSlots)
+    internal sealed record View(Side Left, Side? Right, Slot[] RelicSlots, CardSlot[] CardSlots, HashSet<Copy>? Alternatives = null)
     {
         internal InventoryColumn Column(int side, bool final)
         {
@@ -91,11 +93,11 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             var other = side == 0 ? Right : Left;
             var held = other.Relics.Concat(other.Cards).Where(c => c.Lost == null)
                 .Select(c => (string)c.Value["id"]!).ToHashSet(StringComparer.Ordinal);
-            return new(inventory, adjacent.ToArray(), held);
+            return new(inventory, adjacent.ToArray(), held, Alternatives);
         }
 
         internal View Swap() => new(Right!, Left, RelicSlots.Select(s => new Slot(s.B, s.A)).ToArray(),
-            CardSlots.Select(s => new CardSlot(s.B, s.A)).ToArray());
+            CardSlots.Select(s => new CardSlot(s.B, s.A)).ToArray(), Alternatives);
     }
 
     internal static View Final(JsonObject a, JsonObject? b) =>
@@ -120,7 +122,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     internal CheckpointInventory? Entry(int floor) =>
         (entries ??= CheckpointInventories.Entries(run.Records)).GetValueOrDefault(floor);
 
-    internal View Final(RunComparisonInventory? other)
+    internal View Final(RunComparisonInventory? other, RewardCorrespondence? rewards = null)
     {
         var left = FinalSide();
         if (other == null) return InSavedOrder(left, null);
@@ -132,9 +134,20 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         if (order == 0 && run != other.run) order = string.CompareOrdinal(OrderKey(), other.OrderKey());
         bool reverse = order > 0;
         var (firstRun, secondRun, first, second) = reverse ? (other, this, right, left) : (this, other, left, right);
-        var relics = AlignRelics(firstRun.RelicItems(first.Relics, "A"), secondRun.RelicItems(second.Relics, "B"));
-        var cards = AlignCards(firstRun, secondRun, first.Cards, second.Cards);
-        var view = new View(first, second, relics, cards);
+        var alternatives = new HashSet<Copy>(ReferenceEqualityComparer.Instance);
+        var relicsA = firstRun.RelicItems(first.Relics, "A");
+        var relicsB = secondRun.RelicItems(second.Relics, "B");
+        // Decisions can correspond even when their order crosses another pair in the grid.
+        var choicesB = secondRun.RelicChoices(relicsB).ToLookup(p => p.Prompt);
+        foreach (var group in firstRun.RelicChoices(relicsA).GroupBy(p => p.Prompt))
+            if (group.ToArray() is [var pick] && choicesB[group.Key].ToArray() is [var partner] && partner.Option != pick.Option)
+            {
+                alternatives.Add(first.Relics[pick.Index]);
+                alternatives.Add(second.Relics[partner.Index]);
+            }
+        var cards = AlignCards(firstRun, secondRun, first.Cards, second.Cards,
+            rewards ?? new(run.Records, other.run.Records), alternatives);
+        var view = new View(first, second, AlignRelics(relicsA, relicsB), cards, alternatives);
         return reverse ? view.Swap() : view;
     }
 
@@ -252,9 +265,12 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     private static bool HasHopper(JsonNode? point) => (point?["rooms"] as JsonArray ?? empty).Any(room =>
         (room?["monster_ids"] as JsonArray ?? empty).Any(id => (string?)id == "MONSTER.THIEVING_HOPPER"));
 
-    private static CardSlot[] AlignCards(RunComparisonInventory a, RunComparisonInventory b, Copy[] cardsA, Copy[] cardsB)
+    private static CardSlot[] AlignCards(RunComparisonInventory a, RunComparisonInventory b, Copy[] cardsA, Copy[] cardsB,
+        RewardCorrespondence rewards, HashSet<Copy> alternatives)
     {
-        var atomic = AlignItems(a.Items(cardsA, "card", "A"), b.Items(cardsB, "card", "B"));
+        var itemsA = a.Items(cardsA, "card", "A");
+        var itemsB = b.Items(cardsB, "card", "B");
+        var atomic = AlignItems(itemsA, itemsB);
         var left = CardGroups(cardsA, out var leftVariants, out var leftGroup);
         var right = CardGroups(cardsB, out var rightVariants, out var rightGroup);
         var overlaps = left.Select(_ => new Dictionary<int, int>()).ToArray();
@@ -267,6 +283,16 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             if (x >= 0) leftPos[x] = Math.Min(leftPos[x], i);
             if (y >= 0) rightPos[y] = Math.Min(rightPos[y], i);
             if (x >= 0 && y >= 0) overlaps[x][y] = overlaps[x].GetValueOrDefault(y) + 1;
+            // Pair picks before stacking. A shared draw, grant or shop slot alone isn't a picker.
+            if (atomic[i] is { A: int l, B: int r } && itemsA[l].Id != itemsB[r].Id &&
+                itemsA[l].Offer is { } offer && itemsB[r].Offer is { } other &&
+                (string?)offer["kind"] == "reward" && (string?)other["kind"] == "reward" &&
+                (string?)offer["state"] != "unresolved" && (string?)other["state"] != "unresolved" &&
+                rewards.CardOffer(offer)?.Other.Record == other)
+            {
+                alternatives.Add(cardsA[l]);
+                alternatives.Add(cardsB[r]);
+            }
         }
         var choices = overlaps.Select((counts, x) => counts.Keys
             .OrderByDescending(y => leftVariants[x] == rightVariants[y])
@@ -430,19 +456,20 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             {
                 floor++;
                 if ((string?)points[i]?["map_point_type"] != "ancient") continue;
+                var source = (string?)points[i]!["rooms"]?.AsArray().FirstOrDefault()?["model_id"];
                 if (points[i]!["player_stats"]?[0]?["ancient_choice"] is JsonArray { Count: > 0 } native)
                 {
                     if (native.Where(c => (bool?)c?["was_chosen"] == true).ToArray() is [var choice] &&
                         (string?)choice?["TextKey"] is { } key)
-                        yield return new(act, "RELIC." + key, floor);
+                        yield return new(act, "RELIC." + key, floor, source);
                     continue;
                 }
                 // The native menu is saved only after the pickup effect finishes.
                 var picked = from offer in RunComparisonOffer.AtPoint(run.Records, act, i)
                              where (string?)offer["kind"] == "ancient"
                              from item in RunComparisonOffer.AcquiredItems(offer)
-                             select (string?)offer["items"]![item.Position]!["value"]?["relic"]?["id"];
-                if (picked.ToArray() is [string id]) yield return new(act, id, floor);
+                             select (Id: (string?)offer["items"]![item.Position]!["value"]?["relic"]?["id"], Source: (string?)offer["source"]);
+                if (picked.ToArray() is [(string id, var origin)]) yield return new(act, id, floor, source ?? origin);
             }
         }
     }
@@ -452,8 +479,57 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         var items = Items(saved, "relic", side);
         foreach (var pick in AncientPicks)
             if (items.Where(i => i.Id == pick.Id && i.Floor == pick.Floor).ToArray() is [var chosen])
-                items[chosen.Index] = chosen with { AncientAct = pick.Act };
+                items[chosen.Index] = chosen with { Ancient = pick };
         return items;
+    }
+
+    private IEnumerable<(string Prompt, string Option, int Index)> RelicChoices(Item[] relics)
+    {
+        foreach (var item in relics)
+        {
+            if (item.Ancient is { Event: { } ancient } pick)
+            {
+                yield return ($"ancient/{pick.Act}/{ancient}", pick.Id, item.Index);
+                continue;
+            }
+            if (item.Offer is not { } offer || (string?)offer["state"] == "unresolved" ||
+                (string?)offer["source"] is not { } source || !source.StartsWith("EVENT.", StringComparison.Ordinal)) continue;
+            var kind = (string?)offer["kind"];
+            if (kind == "trade" && item.Id != null)
+            {
+                yield return ((string)offer["address"]!, item.Id, item.Index);
+                continue;
+            }
+            if (source == "EVENT.WELCOME_TO_WONGOS")
+            {
+                // The relic payout is a child grant. Compare the purchase, not the blind draw.
+                var position = item.Position;
+                if (kind == "grant" && offer["parent"] is { } parent && (int?)parent["item"] is int slot)
+                {
+                    offer = offer.Parent![(int)parent["offer"]!]!.AsObject();
+                    position = slot;
+                }
+                if ((string?)offer["kind"] == "shop" && (string?)offer["state"] != "unresolved" &&
+                    (string?)offer["items"]!.AsArray().ElementAtOrDefault(position)?["value"]?["option_id"] is { } option)
+                    yield return ((string)offer["address"]!, option, item.Index);
+                continue;
+            }
+            // Only a fixed event grant with a resolved choice can establish an alternative.
+            if (kind != "grant" || item.Entry != null ||
+                run.Records?["event_menus"] is not JsonArray menus) continue;
+            var prompts = menus.OfType<JsonObject>().Where(m => JsonNode.DeepEquals(m["at"], offer["at"]) &&
+                m["options"] is JsonArray { Count: > 1 }).ToArray();
+            if (prompts is not [.., var page] || Pick(page) is not { } selected ||
+                page["options"]!.AsArray().Count - (page["locked"]?.AsArray().Count ?? 0) <= 1) continue;
+            if (prompts.Length == 1) yield return (item.Source, selected.ToJsonString(), item.Index);
+            // Doll Room records the chosen relic on a second page after the opening choice.
+            else if (source == "EVENT.DOLL_ROOM" && prompts.Length == 2 && Pick(prompts[0]) is { } branch &&
+                selected is JsonValue && (string?)selected == item.Id)
+                yield return ($"{item.Source}/{branch}", selected.ToJsonString(), item.Index);
+        }
+
+        static JsonNode? Pick(JsonObject page) => (int?)page["chosen"] is int index
+            ? page["options"]!.AsArray().ElementAtOrDefault(index) : null;
     }
 
     private static Slot[] AlignRelics(Item[] left, Item[] right)
@@ -480,7 +556,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         // order, so matching them divides the remaining alignment into independent spans.
         var identityWeight = Math.Min(left.Length, right.Length) + 1;
         int Weight(Item x, Item y) =>
-            x.AncientAct != null && x.AncientAct == y.AncientAct ? identityWeight * identityWeight :
+            x.Ancient != null && x.Ancient.Act == y.Ancient?.Act ? identityWeight * identityWeight :
             x.Id != null && x.Id == y.Id ? identityWeight : x.Source == y.Source ? 1 : 0;
         var scores = new int[left.Length + 1, right.Length + 1];
         for (var x = left.Length - 1; x >= 0; x--)
@@ -527,7 +603,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
                     source = new JsonArray(source, (int?)item["slot"] ?? i).ToJsonString();
                 var bucket = (type == "card" ? "card" : "relic", key);
                 if (!index.TryGetValue(bucket, out var list)) index[bucket] = list = [];
-                list.Add(new(source, entry, i, floor, order, type != "option"));
+                list.Add(new(source, entry, i, floor, order, type != "option", offer));
             }
         }
         return index;
@@ -556,7 +632,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
                 if (acquired != null)
                 {
                     used.Add(acquired);
-                    return new Item(index, id, acquired.Source, acquired.Entry, floor, acquired.Position);
+                    return new Item(index, id, acquired.Source, acquired.Entry, floor, acquired.Position, acquired.Offer);
                 }
             }
             var fallback = entry ?? new JsonArray("unrecorded", side, index).ToJsonString();

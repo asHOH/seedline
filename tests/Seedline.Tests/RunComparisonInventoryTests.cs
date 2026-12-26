@@ -292,6 +292,34 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void OnlyTheCopySelectedFromThePairedCardRewardIsAnAlternate()
+    {
+        const string address = """["card triple","IRONCLAD_CARD_POOL","non-Rare",0]""";
+        const string strike = """["card triple","IRONCLAD_CARD_POOL","non-Rare",0,0]""";
+        const string bash = """["card triple","IRONCLAD_CARD_POOL","non-Rare",0,1]""";
+        var a = History("card", Card("other"), Card(strike));
+        var b = History("card", Card(bash, "CARD.BASH"));
+        foreach (var history in new[] { a, b })
+        {
+            var records = history["seedline_comparison"]!;
+            records["schema_version"] = 1;
+            Offer(history, address, "reward", "card", (strike, "CARD.STRIKE", 0), (bash, "CARD.BASH", 1));
+            var offer = records["offers"]![0]!;
+            offer["state"] = "closed";
+            offer["actions"]![0]!["items"] = new JsonArray(history == a ? 0 : 1);
+        }
+        var view = RunComparisonInventory.Final(a, b);
+        var left = view.Column(0, true);
+        Assert.Equal([0, 1], Assert.Single(left.Stacks));
+        Assert.Equal([false, true], left.Inventory.Cards.Select(left.IsAlternate));
+        Assert.True(view.Swap().Column(0, true).IsAlternate(view.Right!.Cards[0]));
+
+        b["seedline_comparison"]!["offers"]![0]!["kind"] = "grant";
+        var unpaired = RunComparisonInventory.Final(a, b).Column(0, true);
+        Assert.DoesNotContain(unpaired.Inventory.Cards, unpaired.IsAlternate);
+    }
+
+    [Fact]
     public void StartingCardsStayStackedAndUpgradesStaySeparate()
     {
         var a = History("card", Card("start-0"), Card("start-1"), Card("start-2"), Card("start-3"), Card("start-4"));
@@ -382,8 +410,10 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         Offer(a, "chest-0", "reward", "relic", ("a", "RELIC.A", 0));
         Offer(b, "chest-0", "reward", "relic", ("b", "RELIC.B", 0));
         b["seedline_comparison"]!["offers"]![0]!["at"]![1] = 4;
-        var slot = Assert.Single(new RunComparisonInventory(Split(a)).Final(new(Split(b))).RelicSlots);
+        var view = new RunComparisonInventory(Split(a)).Final(new(Split(b)));
+        var slot = Assert.Single(view.RelicSlots);
         Assert.Equal(0, slot.A); Assert.Equal(0, slot.B);
+        Assert.False(view.Column(0, true).IsAlternate(view.Left.Relics[0]));
     }
 
     [Theory]
@@ -404,8 +434,9 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         actions[0]!["result"] = kind == "reward" ? "success" : "bought";
         actions.Add(new JsonObject { ["order"] = 2, ["result"] = "failed", ["items"] = new JsonArray(0) });
 
-        var slots = RunComparisonInventory.Final(a, b).RelicSlots;
-        Assert.Equal(aligned, slots.Any(slot => slot.A == 0 && slot.B == 0));
+        var view = RunComparisonInventory.Final(a, b);
+        Assert.Equal(aligned, view.RelicSlots.Any(slot => slot.A == 0 && slot.B == 0));
+        Assert.False(view.Column(0, true).IsAlternate(view.Left.Relics[0]));
     }
 
     [Fact]
@@ -426,6 +457,87 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
     private static JsonNode Ancient(string pick) => JsonNode.Parse($$"""
         {"map_point_type":"ancient","player_stats":[{"ancient_choice":[{"TextKey":"{{pick}}","was_chosen":true}]}]}
         """)!;
+
+    [Theory]
+    [InlineData("EVENT.OROBAS", "GLASS_EYE", true)]
+    [InlineData("EVENT.PAEL", "PAELS_TOOTH", false)]
+    public void DifferentAncientsDoNotEstablishAnAlternateChoice(string source, string pick, bool alternate)
+    {
+        JsonObject Run(string ancient, string relic)
+        {
+            var h = History("relic", Relic("RELIC." + relic));
+            var point = Ancient(relic);
+            point["rooms"] = new JsonArray(new JsonObject { ["room_type"] = "event", ["model_id"] = ancient });
+            h["map_point_history"] = new JsonArray(new JsonArray(new JsonObject()), new JsonArray(point));
+            return h;
+        }
+        var view = RunComparisonInventory.Final(Run("EVENT.OROBAS", "ALCHEMICAL_COFFER"), Run(source, pick));
+        Assert.Single(view.RelicSlots);
+        Assert.Equal(alternate, view.Column(0, true).IsAlternate(view.Left.Relics[0]));
+        Assert.Equal(alternate, view.Column(1, true).IsAlternate(view.Right!.Relics[0]));
+    }
+
+    [Fact]
+    public void WongosComparesThePurchaseRatherThanTheBlindPayout()
+    {
+        JsonObject Run(string id, int chosen)
+        {
+            var h = History("relic", Relic(id));
+            var offers = h["seedline_comparison"]!["offers"]!.AsArray();
+            var shop = JsonNode.Parse("""
+                {"kind":"shop","source":"EVENT.WELCOME_TO_WONGOS","address":"shop","at":[0,1,0],"state":"closed",
+                 "items":[{"type":"option","value":{"option_id":"FEATURED_ITEM","relic":{"id":"RELIC.A"}}},
+                          {"type":"option","value":{"option_id":"BARGAIN_BIN"}}],
+                 "actions":[{"order":0,"items":[0],"result":"bought"}]}
+                """)!;
+            shop["actions"]![0]!["items"]![0] = chosen;
+            offers.Add(shop);
+            Offer(h, "payout", "grant", "relic", ("draw", id, 0));
+            offers[1]!["source"] = "EVENT.WELCOME_TO_WONGOS";
+            offers[1]!["parent"] = new JsonObject { ["offer"] = 0, ["item"] = chosen };
+            return h;
+        }
+        var blind = Run("RELIC.B", 1);
+        var different = RunComparisonInventory.Final(Run("RELIC.A", 0), blind);
+        Assert.True(different.Column(0, true).IsAlternate(different.Left.Relics[0]));
+        Assert.True(different.Column(1, true).IsAlternate(different.Right!.Relics[0]));
+        var same = RunComparisonInventory.Final(Run("RELIC.C", 1), blind).Column(0, true);
+        Assert.True(same.IsUnique(same.Inventory.Relics[0]));
+        Assert.False(same.IsAlternate(same.Inventory.Relics[0]));
+    }
+
+    [Fact]
+    public void AFixedEventGrantNeedsTwoResolvedPicksToCountAsAnAlternate()
+    {
+        JsonObject Run(int chosen)
+        {
+            var id = chosen == 0 ? "RELIC.BIG_MUSHROOM" : "RELIC.FRAGRANT_MUSHROOM";
+            var h = History("relic", Relic(id));
+            h["map_point_history"]![0] = JsonNode.Parse("""
+                [{},{"map_point_type":"unknown","rooms":[{"room_type":"event","model_id":"EVENT.HUNGRY_FOR_MUSHROOMS"}],"player_stats":[{}]}]
+                """);
+            var records = h["seedline_comparison"]!;
+            records["schema_version"] = 1;
+            records["event_menus"] = JsonNode.Parse("""
+                [{"at":[0,1,0],"options":["HUNGRY_FOR_MUSHROOMS.pages.INITIAL.options.BIG_MUSHROOM","HUNGRY_FOR_MUSHROOMS.pages.INITIAL.options.FRAGRANT_MUSHROOM"]}]
+                """);
+            records["event_menus"]![0]!["chosen"] = chosen;
+            Offer(h, """["history","grant","EVENT.HUNGRY_FOR_MUSHROOMS",0]""", "grant", "relic", ("", id, 0));
+            var grant = records["offers"]![0]!;
+            grant["source"] = "EVENT.HUNGRY_FOR_MUSHROOMS";
+            grant["state"] = "closed";
+            grant["items"]![0]!.AsObject().Remove("entry");
+            return h;
+        }
+        var a = Run(0);
+        var b = Run(1);
+        var matched = RunComparisonInventory.Final(a, b).Column(0, true);
+        Assert.True(matched.IsAlternate(matched.Inventory.Relics[0]));
+        b["seedline_comparison"]!["event_menus"]![0]!.AsObject().Remove("chosen");
+        var unknown = RunComparisonInventory.Final(a, b).Column(0, true);
+        Assert.True(unknown.IsUnique(unknown.Inventory.Relics[0]));
+        Assert.False(unknown.IsAlternate(unknown.Inventory.Relics[0]));
+    }
 
     [Fact]
     public void AncientPicksStayTogetherEvenWhenSeveralIdenticalRelicsCrossActs()

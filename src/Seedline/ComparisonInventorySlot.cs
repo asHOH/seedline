@@ -67,14 +67,15 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
         "<path stroke='#0b111b' stroke-width='11' d='M16 6V26M6 16H26'/>" +
         "<path stroke-width='6' d='M16 6V26M6 16H26'/>", Colors.White);
 
-    internal void MarkUnique(Color color, Vector2 position)
+    internal void MarkUnique(Color color, Vector2 position, bool alternate)
     {
         var mark = Sprite(Plus, 20);
-        mark.Name = "UniquePlus";
+        mark.Name = "UniqueMark";
         mark.Position = position;
+        if (alternate) mark.RotationDegrees = 45;
         mark.Modulate = color;
         AddChild(mark);
-        AccessibilityName = "+ " + AccessibilityName;
+        AccessibilityName = (alternate ? "× " : "+ ") + AccessibilityName;
     }
 
     internal static readonly Color LostText = new("78828d");
