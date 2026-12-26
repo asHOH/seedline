@@ -1040,7 +1040,8 @@ internal sealed partial class RunComparisonScreen
             else targets?.DropBands.Insert(0, band);
             band.Fill.Name = $"DropBand{i}";
             row.AddChild(band.Fill);
-            block.Resized += band.Fill.QueueRedraw;
+            // Wrapping can move strip boundaries without changing the block's size.
+            block.SortChildren += band.Fill.QueueRedraw;
             band.Fill.Draw += () =>
             {
                 var last = checks.Length - 1;
@@ -1057,6 +1058,7 @@ internal sealed partial class RunComparisonScreen
         for (int i = 1; i < checks.Length; i++) Add(i);
 
         // Draw each shared edge once above the fills, independent of hover tint.
+        block.SortChildren += block.QueueRedraw;
         block.Draw += () =>
         {
             foreach (var strip in block.GetChildren().OfType<Control>())

@@ -9,6 +9,30 @@ using Seedline;
 
 public static partial class Probe
 {
+    private static async Task CheckDropBandReflow(Control shifted, VBoxContainer bands)
+    {
+        // Move a wrap to the next strip without resizing the group.
+        var first = bands.GetChild<Control>(0);
+        var second = bands.GetChild<Control>(1);
+        var minimum = first.CustomMinimumSize;
+        first.CustomMinimumSize = minimum + Vector2.Down * 20;
+        await Delay(.2);
+        var size = bands.Size;
+        second.CustomMinimumSize = first.CustomMinimumSize;
+        first.CustomMinimumSize = minimum;
+        await Delay(.2);
+        var edge = new Vector2(bands.GlobalPosition.X + 5, (first.GetGlobalRect().End.Y + second.GlobalPosition.Y) / 2);
+        var brightness = BrightnessAt(edge);
+        Move(edge + Vector2.Down * 8);
+        await Delay(.2);
+        var lit = shifted.GetNode<Control>("DropBand1").SelfModulate != Colors.White;
+        Check(bands.Size == size && brightness > .22f && lit,
+            $"separator and hover follow a moved strip boundary (size {size} to {bands.Size}, brightness {brightness}, lit {lit})");
+        Move(new(20, 20));
+        second.CustomMinimumSize = minimum;
+        await Delay(.2);
+    }
+
     private static float[] PotionOpacities(Control r) => Descendants(r).OfType<TextureRect>().Where(ItemIcon)
         .Select(icon => OpacityWithin(icon, r)).ToArray();
 

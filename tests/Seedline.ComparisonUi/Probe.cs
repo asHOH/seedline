@@ -4038,7 +4038,11 @@ public static partial class Probe
             list.ScrollVertical = 0;
             await Delay(.2);
             await Screenshot("decisions-potions");
-            if (scenario == "decisions") await CheckSharedPickups(potionRows, potionActions, eliteUse);
+            if (scenario == "decisions")
+            {
+                await CheckDropBandReflow(shifted, bands);
+                await CheckSharedPickups(potionRows, potionActions, eliteUse);
+            }
             Control LitBand() => shifted.GetChildren().OfType<Control>().Single(c => c.SelfModulate != Colors.White);
             Move(Mark(shifted)!.GetGlobalRect().GetCenter());
             await Delay(.3);
