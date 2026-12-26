@@ -125,14 +125,19 @@ internal sealed partial class DecisionComparison
                     pick.Id.StartsWith("TINKER_TIME.pages.CHOOSE_RIDER.options.", StringComparison.Ordinal) ||
                     pick.Id is "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME"
                     or "COLOSSAL_FLOWER.pages.REACH_DEEPER_2.options.POLLINOUS_CORE"
-                    or "TRIAL.pages.MERCHANT.options.INNOCENT" or "TRIAL.pages.NONDESCRIPT.options.INNOCENT") &&
+                    or "TRIAL.pages.MERCHANT.options.INNOCENT" or "TRIAL.pages.MERCHANT.options.GUILTY"
+                    or "TRIAL.pages.NOBLE.options.INNOCENT"
+                    or "TRIAL.pages.NONDESCRIPT.options.INNOCENT" or "TRIAL.pages.NONDESCRIPT.options.GUILTY") &&
                 (!last.Forced || PromptCardChange(pick.Id).Chosen) ? last : null;
             effect = PromptCardChange(Option);
         }
 
+        private int[] ChosenSteps(params string[] options) => Enumerable.Range(0, Prompts.Length)
+            .Where(i => options.Contains(Prompts[i].Picks[0].Id)).ToArray();
+
         private void PairDishes(string kind, params string[] options)
         {
-            var steps = Enumerable.Range(0, Prompts.Length).Where(i => options.Contains(Prompts[i].Picks[0].Id)).ToArray();
+            var steps = ChosenSteps(options);
             if (steps.Length == 0) return;
             var offers = visit.Offers.Where(o => (string?)o["source"] == visit.Source && (string?)o["kind"] == kind &&
                 (string?)o["items"]?[0]?["type"] == "card" && RunComparisonOffer.ForItem(o, 0).Taken).ToArray();
@@ -238,6 +243,17 @@ internal sealed partial class DecisionComparison
                     AttachDeciphers(cards.Select(Change).ToArray(), gains);
                     continue;
                 }
+                if (upgrade && dishes != null && visit.Rooms.Count == 1)
+                {
+                    // A dish can add an eligible card after an earlier Snappy found none.
+                    var steps = ChosenSteps(Dish + "SPICY_SNAPPY", "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF");
+                    if (steps.Length == cards.Count)
+                    {
+                        foreach (var (step, card) in steps.Zip(cards))
+                            Prompts[step] = Prompts[step] with { Results = [Change(card)] };
+                        continue;
+                    }
+                }
                 foreach (var card in cards)
                     Record(op, Change(card), Option == "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR");
             }
@@ -245,10 +261,11 @@ internal sealed partial class DecisionComparison
                 if (card is JsonObject value)
                 {
                     var removed = comparison.Item(value);
-                    var chosenRemoval = Option == "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" &&
-                        choice?.OptionArgument == removed.Id;
+                    var payment = Option == "SLIPPERY_BRIDGE.pages.INITIAL.options.OVERCOME" &&
+                        choice?.OptionArgument == removed.Id ||
+                        visit.Source == "EVENT.WAR_HISTORIAN_REPY" && choice != null && removed.Id == "CARD.LANTERN_KEY";
                     Record("cards_removed", new("remove/" + removed.Key, removed.Caption, Faces: removed.Faces,
-                        Removed: true, Suffix: removed.Suffix), chosenRemoval);
+                        Removed: true, Suffix: removed.Suffix), payment);
                 }
             // A floor log does not identify which of several possible targets was chosen.
             if (affected.Count > effect.Limit) gains.AddRange(affected);
@@ -311,6 +328,7 @@ internal sealed partial class DecisionComparison
             or "WHISPERING_HOLLOW.pages.INITIAL.options.HUG" or "WOOD_CARVINGS.pages.INITIAL.options.BIRD"
             or "WOOD_CARVINGS.pages.INITIAL.options.TORUS" or "TRIAL.pages.NONDESCRIPT.options.INNOCENT" => ("transform", 0, true),
         "TRIAL.pages.MERCHANT.options.INNOCENT" => ("upgraded_cards", 2, true),
+        "HUNGRY_FOR_MUSHROOMS.pages.INITIAL.options.FRAGRANT_MUSHROOM" => ("upgraded_cards", 2, false),
         "AROMA_OF_CHAOS.pages.INITIAL.options.MAINTAIN_CONTROL" or "DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT"
             or "SAPPHIRE_SEED.pages.INITIAL.options.EAT" or "SPIRIT_GRAFTER.pages.INITIAL.options.REJECTION" => ("upgraded_cards", 1, true),
         "DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.DARK" or "WELLSPRING.pages.INITIAL.options.BATHE"

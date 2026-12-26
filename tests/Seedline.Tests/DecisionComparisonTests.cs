@@ -1588,6 +1588,64 @@ public class DecisionComparisonTests
         Assert.Equal(Difference.Partial, Assert.Single(Differences(run, other)).Difference);
     }
 
+    [Theory]
+    [InlineData("MERCHANT", "GUILTY", "REGRET")]
+    [InlineData("NOBLE", "INNOCENT", "REGRET")]
+    [InlineData("NONDESCRIPT", "GUILTY", "DOUBT")]
+    public void TrialKeepsTheCurseWithTheVerdictAfterRejecting(string subject, string verdict, string curse)
+    {
+        var run = JsonNode.Parse($$$"""
+            {"map_point_history":[[{"rooms":[{"room_type":"event","model_id":"EVENT.TRIAL"}],"player_stats":[{}]}]],
+             "seedline_comparison":{"complete":true,"schema_version":1,"event_menus":[
+              {"at":[0,0,0],"options":["ACCEPT","TRIAL.pages.INITIAL.options.REJECT"],"chosen":1},
+              {"at":[0,0,0],"options":["TRIAL.pages.REJECT.options.ACCEPT","DOUBLE_DOWN"],"chosen":0},
+              {"at":[0,0,0],"options":["TRIAL.pages.{{{subject}}}.options.{{{verdict}}}","OTHER"],"chosen":0}],
+              "offers":[{"kind":"grant","source":"EVENT.TRIAL","at":[0,0,0],"state":"closed","address":"curse",
+                 "items":[{"type":"card","value":{"id":"CARD.{{{curse}}}"}}],
+                 "actions":[{"order":0,"items":[0],"result":"success"}]}]}}
+            """)!.AsObject();
+        var rows = Compare(run, run.DeepClone().AsObject());
+        Assert.Equal(3, rows.Length);
+        Assert.Null(rows[1].LeftDetail.Outcomes);
+        Assert.Equal("CARD." + curse, Assert.Single(rows[2].LeftDetail.Outcomes!).Text);
+    }
+
+    [Fact]
+    public void MushroomUpgradesAreResultsNotTargets()
+    {
+        var run = JsonNode.Parse("""
+            {"map_point_history":[[{"rooms":[{"room_type":"event","model_id":"EVENT.HUNGRY_FOR_MUSHROOMS"}],
+              "player_stats":[{"upgraded_cards":["CARD.A","CARD.B"]}]}]],
+             "seedline_comparison":{"complete":true,"schema_version":1,"offers":[],"event_menus":[
+               {"at":[0,0,0],"options":["HUNGRY_FOR_MUSHROOMS.pages.INITIAL.options.FRAGRANT_MUSHROOM","BIG"],"chosen":0}]}}
+            """)!.AsObject();
+        var other = run.DeepClone().AsObject();
+        run["map_point_history"]![0]![0]!["player_stats"]![0]!["upgraded_cards"]![1] = "CARD.C";
+        var result = Assert.Single(Compare(run, other));
+        Assert.True(result is { Section: Section.Events, Difference: Difference.Result, ResultAfterMatch: true });
+        Assert.Equal("↑ CARD.C+", Assert.Single(result.LeftDetail.Outcomes!).Text);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void RepyConsumesOnlyTheKeys(int choice)
+    {
+        var run = JsonNode.Parse("""
+            {"map_point_history":[[{"rooms":[{"room_type":"event","model_id":"EVENT.WAR_HISTORIAN_REPY"}],
+              "player_stats":[{"cards_removed":[{"id":"CARD.LANTERN_KEY"},{"id":"CARD.LANTERN_KEY"},{"id":"CARD.A"}]}]}]],
+             "seedline_comparison":{"complete":true,"schema_version":1,"offers":[],"event_menus":[
+               {"at":[0,0,0],"options":["WAR_HISTORIAN_REPY.pages.INITIAL.options.UNLOCK_CAGE",
+                                       "WAR_HISTORIAN_REPY.pages.INITIAL.options.UNLOCK_CHEST"]}]}}
+            """)!.AsObject();
+        run["seedline_comparison"]!["event_menus"]![0]!["chosen"] = choice;
+        var rows = Compare(run, Fire(1, "HEAL"));
+        var repy = Assert.Single(rows, r => r.Section == Section.Events);
+        Assert.Equal(["− CARD.LANTERN_KEY", "− CARD.LANTERN_KEY"],
+            repy.LeftDetail.Outcomes!.Where(p => p.Item != null).Select(p => p.Text));
+        Assert.Equal("− CARD.A", Assert.Single(rows, r => r.Section == Section.Rewards).Left);
+    }
+
     [Fact]
     public void DecipherKeepsUpgradesWithTheirStepAcrossDifferentStoppingPoints()
     {
@@ -1730,6 +1788,31 @@ public class DecisionComparisonTests
         Assert.Equal(Difference.Match, Dish("JELLY_LIVER").Difference);
         var draw = Assert.Single(rows, r => r.Section == Section.Rewards && r.LeftFloor == 4);
         Assert.Equal(("CARD.STOKE", "CARD.ANGER"), (draw.Left, draw.Right));
+    }
+
+    [Fact]
+    public void ConveyorAssignsUpgradesInOrderOnlyWhenEveryUpgradingStepHasOne()
+    {
+        foreach (var run in Runs("conveyor"))
+        {
+            var other = run.DeepClone().AsObject();
+            var upgrades = other["map_point_history"]![0]![3]!["player_stats"]![0]!["upgraded_cards"]!.AsArray();
+            upgrades[0] = "CARD.BASH";
+            var change = Assert.Single(Differences(run, other), r => r.LeftFloor == 4);
+            Assert.True(change is { Section: Section.Events, Difference: Difference.Result, ResultAfterMatch: true });
+            Assert.Equal("↑ CARD.BASH+", Assert.Single(change.RightDetail.Outcomes!).Text);
+            if (change.Left.EndsWith("OBSERVE_CHEF")) continue;
+            var menus = other["seedline_comparison"]!["event_menus"]!.AsArray();
+            var dish = menus.Single(m => (string?)m!["options"]![0] == "ENDLESS_CONVEYOR.pages.ALL.options.CAVIAR")!;
+            dish["options"]![0] = "ENDLESS_CONVEYOR.pages.ALL.options.SPICY_SNAPPY";
+            var rows = Compare(other, run);
+            Assert.All(rows.Where(r => r.Left.EndsWith("SPICY_SNAPPY")), r => Assert.Null(r.LeftDetail.Outcomes));
+            Assert.Contains(rows, r => r.Section == Section.Rewards && r.Left.Contains("BASH"));
+            upgrades.Add("CARD.ANGER");
+            rows = Compare(other, run);
+            Assert.Equal(["↑ CARD.BASH+", "↑ CARD.ANGER+"], rows.Where(r => r.Left.EndsWith("SPICY_SNAPPY"))
+                .Select(r => Assert.Single(r.LeftDetail.Outcomes!).Text));
+        }
     }
 
     [Fact]
