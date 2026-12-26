@@ -447,10 +447,17 @@ internal sealed partial class DecisionComparison
             if (step == "blocked") return "Blocked";
             // A closed reward alone doesn't identify a skip. Native choices also include shop stock.
             // A full belt can leave a failed attempt on the offer before the player skips it.
-            if (step == "skip" || !visit.Offers.Any(RunComparisonOffer.IsStock) &&
-                offers.Count(o => (string?)o["items"]![0]!["value"]!["id"] == item.Id) == 1 &&
-                (visit.Stats["potion_choices"] as JsonArray ?? []).Any(c =>
-                    (string?)c!["choice"] == item.Id && (bool?)c["was_picked"] == false)) return "Skip";
+            if (step == "skip") return "Skip";
+            if (visit.Type != "shop" && !visit.Offers.Any(RunComparisonOffer.IsStock) &&
+                visit.Stats["potion_choices"] is JsonArray choices)
+            {
+                // A refusal names the potion, not its draw. Exclude confirmed pickups
+                // and only assign refusals when they cover every remaining copy.
+                var untaken = offers.Where(o => (string?)o["items"]![0]!["value"]!["id"] == item.Id &&
+                    !RunComparisonOffer.ForItem(o, 0).Taken).ToArray();
+                if (untaken.All(o => (string?)o["state"] == "closed") && untaken.Length ==
+                    choices.Count(c => (string?)c!["choice"] == item.Id && (bool?)c["was_picked"] == false)) return "Skip";
+            }
             return outcome.State switch { "skipped" => "Left", "failed" => "Failed", _ => "Unknown" };
         }
         var choices = offers.Select(offer =>

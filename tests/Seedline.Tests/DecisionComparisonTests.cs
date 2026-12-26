@@ -1205,6 +1205,40 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void NativePotionSkipsMustAccountForAllUntakenCopies()
+    {
+        var a = Fire(1, "HEAL");
+        var b = a.DeepClone().AsObject();
+        var point = a["map_point_history"]![0]![0]!;
+        var choices = JsonNode.Parse("""[{"choice":"POTION.DUPLICATOR","was_picked":false}]""")!.AsArray();
+        point["player_stats"]![0]!["potion_choices"] = choices;
+        var offers = a["seedline_comparison"]!["offers"]!.AsArray();
+        for (int i = 0; i < 2; i++)
+            offers.Add(JsonNode.Parse($$"""
+                {"kind":"reward","source":"RELIC.TINY_MAILBOX","address":"{{i}}","at":[0,0,0],"state":"closed",
+                 "items":[{"type":"potion","value":{"id":"POTION.DUPLICATOR"} }],"actions":[]}
+                """));
+        string[] Outcomes() => Compare(a, b).Where(r => r.Section == Section.PotionRewards)
+            .SelectMany(r => r.LeftDetail.Potions ?? []).Select(p => p.Verb).ToArray();
+
+        Assert.Equal(["Left", "Left"], Outcomes());
+        choices.Add(JsonNode.Parse("""{"choice":"POTION.DUPLICATOR","was_picked":true}"""));
+        foreach (var offer in offers)
+        {
+            offer!["actions"] = JsonNode.Parse("""[{"order":0,"items":[0],"result":"success"}]""");
+            Assert.Equal(["Gained", "Skip"], Outcomes().Order());
+            offer["actions"] = new JsonArray();
+        }
+        choices[1]!["was_picked"] = false;
+        Assert.Equal(["Skip", "Skip"], Outcomes());
+        offers[1]!["state"] = "unresolved";
+        Assert.DoesNotContain("Skip", Outcomes());
+        offers[1]!["state"] = "closed";
+        point["rooms"]![0]!["room_type"] = "shop";
+        Assert.Equal(["Left", "Left"], Outcomes());
+    }
+
+    [Fact]
     public void ShiftedPotionDrawDistinguishesKeepingPassingAndFailedAttempts()
     {
         var keep = Fire(6, "HEAL");
