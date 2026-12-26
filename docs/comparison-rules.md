@@ -76,6 +76,8 @@ Pair the same Ancient in the same act, including Neow. Pair ordinary event promp
 
 Keep independent follow-up menus separate. Compare each repeated prompt before filtering. Only adjacent simple matches or extras with a common verdict can share a row. Keep each step of Slippery Bridge, Endless Conveyor and Abyssal Baths separate, including extra steps after one run leaves.
 
+For Endless Conveyor, match Jelly Liver targets to purchases in order. Match Fried Eel and Seapunk Salad card grants separately from transformations. Require one confirmed event record per corresponding purchase before assigning repeated effects.
+
 Compare both sides of exchanges, including Relic Trader, The Future of Potions and Wongos. A shared side can give partial agreement. A blind purchase can agree despite different results. Separate Fake Merchant purchases from combat loot and combat rewards from the event fork.
 
 Attach confirmed targets and outcomes to their prompt without repeating the selected relic. Compare the original selected cards separately from their transformation mappings. When a replacement pairs by draw elsewhere, keep the target with the action. Leave ambiguous changes separate. Coverage of special options and delayed effects is [incomplete](../PLAN.md#next).

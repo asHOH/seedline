@@ -82,8 +82,10 @@ internal sealed partial class DecisionComparison
         return Change(outgoing.Id, outgoing, selected, outgoing.State + selected.Key) with { ExchangeSide = selected.Id };
     }
 
-    // Per visit, only the last eligible prompt can own effects. Cross-run draw
-    // pairing stays in Rewards, which supplies the outcomes for this side.
+    private const string Dish = "ENDLESS_CONVEYOR.pages.ALL.options.";
+
+    // Most events resolve on their last prompt. Conveyor dishes resolve before
+    // the next prompt opens. Rewards pairs draws independently in either case.
     private sealed class EventAttribution
     {
         private readonly DecisionComparison comparison;
@@ -91,6 +93,7 @@ internal sealed partial class DecisionComparison
         private readonly Visit visit;
         private readonly Observation? choice;
         private readonly (string? Operation, int Limit, bool Chosen) effect;
+        private readonly Dictionary<JsonObject, int>? dishes;
 
         internal Observation[] Prompts { get; }
         internal List<Value> Outcomes { get; } = [];
@@ -105,6 +108,16 @@ internal sealed partial class DecisionComparison
             this.run = run;
             this.visit = visit;
             Prompts = comparison.Events(visit, run.Entries.GetValueOrDefault(visit.Floor)).ToArray();
+            if (visit.Source == "EVENT.ENDLESS_CONVEYOR")
+            {
+                dishes = [];
+                if (visit.Rooms.Count == 1)
+                {
+                    PairDishes("transform", Dish + "JELLY_LIVER");
+                    PairDishes("grant", Dish + "FRIED_EEL", Dish + "SEAPUNK_SALAD");
+                }
+                return;
+            }
             // A single prompt or a known terminal step can own a direct event grant.
             // Even a locked-out alternative can leave a real card picker.
             choice = visit.Rooms.Count == 1 && Prompts is [.., { Unknown: false, Picks: [var pick, ..] } last] &&
@@ -116,10 +129,41 @@ internal sealed partial class DecisionComparison
             effect = PromptCardChange(Option);
         }
 
-        internal Value? TransformTarget(Value original) => SelectsTransform ? original : null;
+        private void PairDishes(string kind, params string[] options)
+        {
+            var steps = Enumerable.Range(0, Prompts.Length).Where(i => options.Contains(Prompts[i].Picks[0].Id)).ToArray();
+            if (steps.Length == 0) return;
+            var offers = visit.Offers.Where(o => (string?)o["source"] == visit.Source && (string?)o["kind"] == kind &&
+                (string?)o["items"]?[0]?["type"] == "card" && RunComparisonOffer.ForItem(o, 0).Taken).ToArray();
+            // A picker can have no eligible card. Don't shift later targets onto earlier dishes.
+            if (steps.Length != offers.Length)
+            {
+                if (kind == "transform")
+                    foreach (int step in steps) Prompts[step] = Prompts[step] with { Unknown = true };
+                return;
+            }
+            for (int i = 0; i < steps.Length; i++) dishes!.Add(offers[i], steps[i]);
+        }
+
+        internal Value? TransformTarget(Value original) => SelectsTransform || dishes != null ? original : null;
+
+        internal void RecordCard(JsonObject offer, Value result)
+        {
+            if (dishes == null) Outcomes.Add(result);
+            else
+            {
+                int step = dishes[offer];
+                Prompts[step] = Prompts[step] with
+                {
+                    TransformTargets = result.TransformTarget is { } target ? [target] : null,
+                    Results = [result]
+                };
+            }
+        }
 
         internal bool Owns(JsonObject offer)
         {
+            if (dishes != null) return dishes.ContainsKey(offer);
             if (choice == null) return false;
             // Ancient pickup effects record the chosen relic as their source, not the room.
             if ((string?)offer["source"] == Source) return true;
@@ -230,7 +274,7 @@ internal sealed partial class DecisionComparison
     // Selected cards are part of the decision. Random and blanket effects are results.
     private static (string? Operation, int Limit, bool Chosen) PromptCardChange(string? option) => option switch
     {
-        "RELIC.CLAWS" or "RELIC.NEW_LEAF" or "RELIC.ASTROLABE" or "AROMA_OF_CHAOS.pages.INITIAL.options.LET_GO"
+        Dish + "JELLY_LIVER" or "RELIC.CLAWS" or "RELIC.NEW_LEAF" or "RELIC.ASTROLABE" or "AROMA_OF_CHAOS.pages.INITIAL.options.LET_GO"
             or "MORPHIC_GROVE.pages.INITIAL.options.GROUP" or "SYMBIOTE.pages.INITIAL.options.KILL_WITH_FIRE"
             or "WHISPERING_HOLLOW.pages.INITIAL.options.HUG" or "WOOD_CARVINGS.pages.INITIAL.options.BIRD"
             or "WOOD_CARVINGS.pages.INITIAL.options.TORUS" or "TRIAL.pages.NONDESCRIPT.options.INNOCENT" => ("transform", 0, true),

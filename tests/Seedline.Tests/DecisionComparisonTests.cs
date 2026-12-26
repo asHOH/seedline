@@ -1575,6 +1575,76 @@ public class DecisionComparisonTests
         Assert.Equal(rows.Select(row => Picked(row.LeftDetail).Key), same.Select(row => Picked(row.LeftDetail).Key));
     }
 
+    [Fact]
+    public void ConveyorKeepsSelectedCardsAndAutomaticGrantsWithTheirDishes()
+    {
+        var run = Runs("conveyor")[0];
+        var other = run.DeepClone().AsObject();
+        var item = other["seedline_comparison"]!["offers"]!.AsArray().Single(o =>
+            (string?)o!["kind"] == "transform" && (string?)o["source"] == "EVENT.ENDLESS_CONVEYOR")!["items"]![0]!;
+        var rows = Compare(run, other);
+        Line Dish(string name) => Assert.Single(rows, r => r.Section == Section.Events && r.Left.EndsWith(name));
+        Assert.True(Assert.Single(TargetSlots(Dish("JELLY_LIVER"))).Shared);
+        var salad = Dish("SEAPUNK_SALAD");
+        Assert.True(SharedActivity(salad));
+        Assert.Equal("CARD.FEEDING_FRENZY", Assert.Single(salad.LeftDetail.Outcomes!).Text);
+
+        item["original"]!["id"] = "CARD.DEFEND_IRONCLAD";
+        rows = Differences(run, other);
+        var jelly = Dish("JELLY_LIVER");
+        Assert.Equal(Difference.Partial, jelly.Difference);
+        Assert.Equal("Transform · CARD.STRIKE_IRONCLAD", Assert.Single(jelly.LeftDetail.Outcomes!).Text);
+        Assert.Equal("Transform · CARD.DEFEND_IRONCLAD", Assert.Single(jelly.RightDetail.Outcomes!).Text);
+        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 4);
+
+        item["original"]!["id"] = "CARD.STRIKE_IRONCLAD";
+        item["value"]!["id"] = "CARD.ANGER";
+        rows = Compare(run, other);
+        Assert.Equal(Difference.Match, Dish("JELLY_LIVER").Difference);
+        var draw = Assert.Single(rows, r => r.Section == Section.Rewards && r.LeftFloor == 4);
+        Assert.Equal(("CARD.STOKE", "CARD.ANGER"), (draw.Left, draw.Right));
+    }
+
+    [Fact]
+    public void RepeatedJellyLiverNeedsOneTransformPerPurchase()
+    {
+        var run = Runs("conveyor")[0];
+        var records = run["seedline_comparison"]!;
+        var dishes = records["event_menus"]!.AsArray().OfType<JsonObject>().Where(m => (int)m["at"]![1]! == 3).ToArray();
+        dishes[0]["options"]![0] = dishes[3]["options"]![0]!.DeepClone();
+        dishes[2]["options"]![0] = "ENDLESS_CONVEYOR.pages.ALL.options.FRIED_EEL";
+        var offers = records["offers"]!.AsArray();
+        var second = offers.Single(o => (string?)o!["kind"] == "transform")!;
+        var first = second.DeepClone();
+        first["items"]![0]!["original"]!["id"] = "CARD.DEFEND_IRONCLAD";
+        second["items"]![0]!["entry"] = """["permanent card identity","IRONCLAD_CARD_POOL",1]""";
+        offers.Insert(offers.IndexOf(second), first);
+        offers.Insert(offers.IndexOf(second), JsonNode.Parse("""
+            {"kind":"grant","source":"EVENT.ENDLESS_CONVEYOR","at":[0,3,0],"state":"closed","address":"Eel",
+             "items":[{"type":"card","entry":"[\"permanent card identity\",\"COLORLESS_CARD_POOL\",0]","value":{"id":"CARD.DISCOVERY"}}],
+             "actions":[{"order":8,"items":[0],"result":"success"}]}
+            """));
+        var other = run.DeepClone().AsObject();
+        var changes = other["seedline_comparison"]!["offers"]!.AsArray().Where(o => (string?)o!["kind"] == "transform").ToArray();
+        changes[1]!["items"]![0]!["original"]!["id"] = "CARD.BASH";
+        var rows = Compare(run, other);
+        Line[] Jelly() => rows.Where(r => r.Section == Section.Events && r.Left.EndsWith("JELLY_LIVER")).ToArray();
+        Assert.Equal([Difference.Match, Difference.Partial], Jelly().Select(r => r.Difference));
+        var eel = Assert.Single(rows, r => r.Section == Section.Events && r.Left.EndsWith("FRIED_EEL"));
+        Assert.Equal("CARD.DISCOVERY", Assert.Single(eel.LeftDetail.Outcomes!).Text);
+
+        changes[1]!["items"]![0]!["original"]!["id"] = "CARD.STRIKE_IRONCLAD";
+        offers.Remove(first);
+        rows = Compare(run, other);
+        Assert.Equal([Difference.Unknown, Difference.Unknown], Jelly().Select(r => r.Difference));
+        Assert.All(Jelly(), row =>
+        {
+            Assert.Null(row.LeftDetail.Parts);
+            Assert.Null(row.LeftDetail.Outcomes);
+        });
+        Assert.Contains(rows, r => r.Section == Section.Rewards && r.Left.Contains("STRIKE_IRONCLAD"));
+    }
+
     private static JsonObject Fire(int floor, string action, int hp = 0, string? target = null, bool boss = false)
     {
         var points = new JsonArray();

@@ -119,6 +119,11 @@ internal sealed partial class DecisionComparison
                 var address = (string)offer["address"]!;
                 var owner = events?.Owns(offer) == true ? events : null;
                 var results = owner?.Outcomes ?? gains;
+                void RecordCard(Value card)
+                {
+                    if (owner == null) gains.Add(card);
+                    else owner.RecordCard(offer, card);
+                }
                 Value Transformation(JsonNode item, string? pairedDraw = null)
                 {
                     var original = Item(item["original"]!);
@@ -153,14 +158,14 @@ internal sealed partial class DecisionComparison
                     var paired = links.Item(item.AsObject());
                     if (section == Section.Rewards && paired == null)
                     {
-                        if (kind == "transform") results.Add(Transformation(item));
-                        else results.Add(kind == "grant" ? result with { Grant = CardGrant.Direct } : result);
+                        if (kind == "transform") RecordCard(Transformation(item));
+                        else RecordCard(kind == "grant" ? result with { Grant = CardGrant.Direct } : result);
                         continue;
                     }
                     // A changed draw already shows both cards under Other rewards.
                     if (section == Section.Rewards && kind == "grant" && owner != null && paired != null &&
                         result.Matches(Item(paired.Other.Item["value"]!)))
-                        owner.Outcomes.Add(result with { Grant = CardGrant.SharedDraw });
+                        owner.RecordCard(offer, result with { Grant = CardGrant.SharedDraw });
                     // The runs can reach the same floor count with different numbers of fights.
                     // A draw without a partner still has a recorded pickup or refusal.
                     if (section == Section.PotionRewards && !ambiguous && paired == null)
@@ -184,12 +189,12 @@ internal sealed partial class DecisionComparison
                     }
                     yield return new(section, key, floor, [], Results: [result], Unknown: ambiguous, PairedOnly: !ambiguous,
                         Room: (int)offer["at"]![2]!, Subject: section == Section.PotionRewards ? kind == "grant" ? "Gained" : "Offered" : null);
-                    if (kind == "transform") results.Add(Transformation(item, draw));
+                    if (kind == "transform") RecordCard(Transformation(item, draw));
                     continue;
                 }
                 if (kind == "transform")
                 {
-                    results.Add(Transformation(items[0]!));
+                    RecordCard(Transformation(items[0]!));
                     continue;
                 }
                 if (type == "gold")
@@ -215,7 +220,7 @@ internal sealed partial class DecisionComparison
                         switch ((string?)items[i]!["type"])
                         {
                             case "potion": potionGrants.Add(value); break;
-                            case "card" when owner != null: owner.Outcomes.Add(value with { Grant = CardGrant.Direct }); break;
+                            case "card" when owner != null: owner.RecordCard(offer, value with { Grant = CardGrant.Direct }); break;
                             case "relic" when owner == null:
                                 relicGrants.Add(((int)offer["at"]![2]!, RelicSource(offer)!, value));
                                 break;
