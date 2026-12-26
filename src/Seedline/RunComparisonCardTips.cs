@@ -100,6 +100,8 @@ internal sealed partial class RunComparisonScreen
         var title = TipTitle([name.Title]);
         if (RunComparisonOffer.IsReturnedCard(offer))
             return new(title, SourceLine(Comparison("Stolen card offered back")) + "\n" + Comparison(state));
+        if (RunComparisonOffer.IsToothReturn(offer))
+            return new(title, SourceLine(source) + "\n" + Comparison(state));
         if ((string?)offer["kind"] == "transform" && item["original"] is { } original)
         {
             var detail = TransformationDetail(HistoryCards.Read(original).Title, draw);

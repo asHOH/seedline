@@ -54,6 +54,30 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
             RunComparisonInventory.Final(b, null).Left.Cards);
 
     [Fact]
+    public void ToothKeepsTheReturnedCopyAlignedWithItsOriginalReward()
+    {
+        JsonObject Upgraded(int floor)
+        {
+            var card = Card("picked", "CARD.ANGER", floor);
+            card["current_upgrade_level"] = 1;
+            return card;
+        }
+        var tooth = History("card", Card("other", "CARD.ANGER"), Upgraded(4));
+        var smith = History("card", Upgraded(2));
+        foreach (var run in new[] { tooth, smith })
+            Offer(run, "group", "reward", "card", ("picked", "CARD.ANGER", 0));
+        tooth["map_point_history"]![0] = JsonNode.Parse("""[{}, {}, {"player_stats":[{}]}, {}]""");
+        tooth["map_point_history"]![0]![2]!["player_stats"]![0]!["cards_removed"] = new JsonArray(Card("picked", "CARD.ANGER"));
+        Offer(tooth, "picked", "grant", "card", ("picked", "CARD.ANGER", 0));
+        var grant = tooth["seedline_comparison"]!["offers"]![1]!;
+        grant["source"] = "RELIC.PAELS_TOOTH";
+        grant["at"]![1] = 3;
+        grant["actions"]![0]!["order"] = 2;
+        var pair = Assert.Single(RunComparisonInventory.Final(tooth, smith).CardSlots, slot => slot.B.Length > 0);
+        Assert.Equal([1], pair.A);
+    }
+
+    [Fact]
     public void MeasureFreshFinalOnStandardPair()
     {
         var runs = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "comparison-histories"), "*.run")

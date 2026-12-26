@@ -106,6 +106,7 @@ Pair [shared draws](../design/DESIGN.md#generation-sharing) by original sequence
 - **Gold.** Count random rewards run-wide, separately for normal fights and elites. Pair chest gold by nonempty chest number. Compare base amount and collection separately from net gold. Show differences and uncertain claims. Omit collected, unpaired gold. Chest gold is automatic.
 - **Cards.** Pair random transformations and direct additions by draw when identifiable. Preserve the selected original and any unpaired mapping. Show the resulting level after upgrades and downgrades. If Dingy Dagger’s level cannot be recovered from entry and room changes, preview one upgrade or the base card for a downgrade.
 - **Dowsing Rod.** Pair Dowsing’s recorded transformation into Abundance across rooms. Compare the resulting card state as an automatic outcome on the completion floors.
+- **Pael’s Tooth.** Compare the selected cards at Pael. Pair the upgraded returns by combat number after Pael, including event fights. A return is an automatic result. Keep the original draw and inventory pairing.
 - **Thieving Hopper.** Compare the change from theft to recovery using the subsequent deck, since on-add upgrades can follow the reward record. Two unchanged returns agree, as do two equal upgrades. If only one changed, show both before and after states even when both end upgraded. Distinguish escape, unclaimed returns and ambiguous copies. Escape creates neither a recovery offer nor a combat gold draw. Report the missing drop with the escape, even if no card was stolen.
 
 ### Potions

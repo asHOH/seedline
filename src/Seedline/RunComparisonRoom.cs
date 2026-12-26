@@ -49,7 +49,15 @@ internal sealed class RoomRun
         MapPointHistory = mapPointHistory;
         PlayerId = playerId;
         Ascension = ascension;
-        Records = RunComparisonData.KnownSchema(records) ? records : null;
+        Records = RunComparisonData.KnownSchema(records) ? RunComparisonOffer.WithToothSources(records, Removed) : null;
+        IEnumerable<string?> Removed(int act, int point)
+        {
+            var visit = mapPointHistory.ElementAtOrDefault(act)?.ElementAtOrDefault(point);
+            if (visit == null) yield break;
+            foreach (var card in visit.GetEntry(playerId).CardsRemoved)
+                if (card.Props?.strings?.FirstOrDefault(p => p.name == CardOccurrences.SavedName).value is { } json)
+                    yield return RunComparisonInventory.OccurrenceAddress(json);
+        }
         IsFinished = isFinished;
         Win = win;
         Defeated = defeated;

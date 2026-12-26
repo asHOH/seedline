@@ -8,9 +8,11 @@ internal sealed partial class DecisionComparison
         HashSet<string> totalsOnly)
     {
         var belts = RunComparisonData.BeltsByFloor(run.Records);
+        var combatsSincePael = 0;
         foreach (var visit in run.Visits)
         {
             var floor = visit.Floor;
+            if (visit.Ancient && (string?)visit.Rooms[0]!["model_id"] == "EVENT.PAEL") combatsSincePael = 0;
             var source = campfires.GetValueOrDefault(visit, visit.Source);
             var potions = visit.Offers.Where(o => (string?)o["kind"] == "reward" &&
                 (string?)o["items"]?[0]?["type"] == "potion").ToArray();
@@ -111,6 +113,16 @@ internal sealed partial class DecisionComparison
                 if (kind is not ("reward" or "grant" or "transform") ||
                     offer["items"] is not JsonArray { Count: > 0 } items || RunComparisonOffer.IsReturnedCard(offer)) continue;
                 var type = (string?)items[0]!["type"];
+                if (RunComparisonOffer.IsToothReturn(offer))
+                {
+                    // Each combat returns one stored card. Count fights, not grants, so a gap cannot shift later pairs.
+                    var room = (int)offer["at"]![2]!;
+                    var ordinal = combatsSincePael + visit.Rooms.Take(room).Count(r =>
+                        (string?)r!["room_type"] is "monster" or "elite" or "boss");
+                    yield return new(Section.Rewards, $"tooth/{ordinal}", floor, [], Room: room,
+                        Results: [Item(items[0]!["value"]!)], Unknown: !RunComparisonOffer.ForItem(offer, 0).Taken);
+                    continue;
+                }
                 if (kind == "reward" && type == "relic" && (string?)offer["source"] == "RELIC.TOY_BOX")
                 {
                     (toyBox ??= []).Add(offer);
@@ -248,6 +260,7 @@ internal sealed partial class DecisionComparison
                         ? claim with { Unknown = true } : claim;
                 }
             }
+            combatsSincePael += battles.Count;
             var pickups = UnrepresentedRelics(visit);
             if (events != null)
             {

@@ -402,7 +402,8 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         foreach (var act in run.History["map_point_history"]!.AsArray()) starts.Add(starts[^1] + act!.AsArray().Count);
         foreach (var offer in offers.OfType<JsonObject>())
         {
-            if (RunComparisonOffer.IsReturnedCard(offer) || offer["items"] is not JsonArray { Count: > 0 } entries) continue;
+            if (RunComparisonOffer.IsReturnedCard(offer) || RunComparisonOffer.IsToothReturn(offer) ||
+                offer["items"] is not JsonArray { Count: > 0 } entries) continue;
             foreach (var (i, order) in RunComparisonOffer.AcquiredItems(offer))
             {
                 if (entries[i] is not JsonObject item) continue;
@@ -467,16 +468,21 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             if ((string?)prop?["name"] != "SeedlineOccurrence") continue;
             if ((string?)prop["value"] is not string json) return null;
             if (addresses.TryGetValue(json, out var address)) return address;
-            try
-            {
-                using var document = JsonDocument.Parse(json);
-                if (document.RootElement.ValueKind == JsonValueKind.Object &&
-                    document.RootElement.TryGetProperty("Address", out var value) && value.ValueKind == JsonValueKind.String)
-                    address = value.GetString();
-            }
-            catch (JsonException) { }
-            return addresses[json] = address;
+            return addresses[json] = OccurrenceAddress(json);
         }
+        return null;
+    }
+
+    internal static string? OccurrenceAddress(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("Address", out var value) && value.ValueKind == JsonValueKind.String)
+                return value.GetString();
+        }
+        catch (JsonException) { }
         return null;
     }
 }

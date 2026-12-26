@@ -29,12 +29,12 @@ internal sealed class SavedRun(RunHistory history, HistoryFile? file = null)
         JsonSerializer.SerializeToNode(Settings, JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray());
 
     internal JsonObject Json => json ??= DisplayHistory();
-    internal HistoryView View => new(Json, Records);
+    internal HistoryView View => new(Json, Room.Records);
     internal RoomRun Room => room ??= RoomRun.FromHistory(history, Records);
     internal RunComparisonInventory Inventory => inventory ??= new(View, HistoryId.File.Name);
     internal HistoryPreviews Previews => previews ??= new(this);
     internal CheckpointInventory? Entry(int? floor) => floor == null ? null : Inventory.Entry(floor.Value);
-    internal RunComparisonPair.Side ComparisonSide() => RunComparisonPair.Side.History(Json, Records);
+    internal RunComparisonPair.Side ComparisonSide() => RunComparisonPair.Side.History(Json, Room.Records);
 
     private static bool SupportsMode(GameMode mode) => mode is GameMode.Standard or GameMode.Dread;
     internal static bool Supports(RunHistory history) => history.Players.Count == 1 && SupportsMode(history.GameMode) &&

@@ -159,7 +159,14 @@ internal static class ComparisonRecorder
         if (ComparisonEvents.BindGrant(player, model) is { } eventItem) return eventItem;
         var item = Find(player, model);
         if (item is { Resolved: false } && (item.Offer.Open || item.Offer.Data["kind"]!.GetValue<string>() is not ("grant" or "transform"))) return item;
-        var source = model is PotionModel potion ? PotionRewards.GrantOrigin(potion) : null;
+        // Tooth releases the stored occurrence only after Add completes. Nested copies have their own addresses.
+        var source = model switch
+        {
+            PotionModel potion => PotionRewards.GrantOrigin(potion),
+            CardModel card when CardOccurrences.Find(card) is { Acquisition: not null } info &&
+                CardHistory.StoredByTooth(player, info.Address) => RunComparisonOffer.Tooth,
+            _ => null
+        };
         source ??= Source(model is RelicModel ? "RelicCmd.Obtain" : model is PotionModel ? "PotionCmd.TryToProcure" : "CardPileCmd.Add");
         var offer = Begin(player, "grant", source, [model], RewardEntries.Find(model)?.Address);
         return offer == null ? null : new(offer, 0);

@@ -3083,6 +3083,89 @@ public class DecisionComparisonTests
         Assert.All(duplicates, row => Assert.Equal(Difference.Unknown, row.Difference));
     }
 
+    private static JsonObject ToothGrant(string id, string entry, int point, string source = "RELIC.PAELS_TOOTH") =>
+        new()
+        {
+            ["kind"] = "grant", ["source"] = source, ["address"] = entry, ["at"] = new JsonArray(1, point, 0),
+            ["state"] = "closed", ["actions"] = JsonNode.Parse("""[{"order":50,"items":[0],"result":"success"}]"""),
+            ["items"] = new JsonArray(new JsonObject
+            {
+                ["type"] = "card", ["entry"] = entry,
+                ["value"] = new JsonObject { ["id"] = id, ["current_upgrade_level"] = 1 }
+            })
+        };
+
+    [Fact]
+    public void ToothPairsByCombatAfterPaelEvenWithAMissingEarlierGrant()
+    {
+        var runs = Runs("routes");
+        var grants = new[] { ToothGrant("CARD.ANGER", "a", 7), ToothGrant("CARD.ANGER", "b", 6) };
+        for (var i = 0; i < runs.Length; i++)
+        {
+            var offers = runs[i]["seedline_comparison"]!["offers"]!.AsArray();
+            var pael = offers.Single(o => (string?)o!["source"] == "EVENT.PAEL")!;
+            pael["items"]![0]!["value"]!["relic"]!["id"] = "RELIC.PAELS_TOOTH";
+            runs[i]["map_point_history"]![1]![0]!["player_stats"]![0]!["cards_removed"] =
+                JsonNode.Parse("""[{"id":"CARD.ANGER"},{"id":"CARD.BASH"},{"id":"CARD.SHRUG_IT_OFF"},{"id":"CARD.CLEAVE"}]""");
+            if (i == 0) offers.Add(ToothGrant("CARD.BASH", "c", 1));
+            offers.Add(grants[i]);
+        }
+        Line[] Returns(int left = 0) => Compare(runs[left], runs[1 - left]).Where(r => r.Section == Section.Rewards &&
+            (r.Left.Contains("CARD.ANGER+") || r.Right.Contains("CARD.ANGER+"))).ToArray();
+        // The fourth fight is an elite on 25 versus a normal fight on 24.
+        Assert.Empty(Returns());
+        grants[1]["items"]![0]!["value"]!["enchantment"] = JsonNode.Parse("""{"id":"ENCHANTMENT.NIMBLE","amount":1}""");
+        var changed = Assert.Single(Returns());
+        Assert.True(changed is { Difference: Difference.Result, LeftFloor: 25, RightFloor: 24, ResultAfterMatch: false });
+        Assert.Contains("ENCHANTMENT.NIMBLE", changed.Right);
+        var swapped = Assert.Single(Returns(1));
+        Assert.Equal((changed.Right, changed.Left, 24, 25), (swapped.Left, swapped.Right, swapped.LeftFloor, swapped.RightFloor));
+        // An event fight still advances Tooth, and its return belongs to the combat subroom.
+        foreach (var (run, point) in new[] { (runs[0], 5), (runs[1], 6) })
+            run["map_point_history"]![1]![point]!["rooms"]!.AsArray().Insert(0,
+                JsonNode.Parse("""{"room_type":"event","model_id":"EVENT.FAKE_MERCHANT"}"""));
+        grants[1]["at"]![2] = 1;
+        Assert.True(Assert.Single(Returns()) is { Difference: Difference.Result, RightDetail.Room: 1 });
+        grants[1]["state"] = "unresolved";
+        grants[1]["actions"] = new JsonArray();
+        Assert.Equal(Difference.Unknown, Assert.Single(Returns()).Difference);
+    }
+
+    [Fact]
+    public void LegacyToothReturnDoesNotCompeteWithTheOriginalDrawOrClaimAnotherCopy()
+    {
+        var run = Runs("routes")[0];
+        var records = run["seedline_comparison"]!.AsObject();
+        var offers = records["offers"]!.AsArray();
+        const string entry = """["permanent card identity","IRONCLAD_CARD_POOL",0]""";
+        var draw = ToothGrant("CARD.ANGER", entry, 0, "CardPileCmd.Add");
+        draw["at"] = new JsonArray(0, 2, 0);
+        draw["items"]![0]!["value"]!.AsObject().Remove("current_upgrade_level");
+        offers.Insert(0, draw);
+        var returned = ToothGrant("CARD.ANGER", entry, 1, "CardPileCmd.Add");
+        offers.Add(returned);
+        offers.Add(ToothGrant("CARD.ANGER", "other", 1, "CardPileCmd.Add"));
+        offers.Add(ToothGrant("CARD.ANGER", "copy", 1, "RELIC.BING_BONG"));
+        JsonObject Project() => RunComparisonOffer.WithToothSources(records, (act, point) =>
+        {
+            Assert.Equal((1, 0), (act, point));
+            return [entry];
+        })!;
+        Assert.Same(records, Project());
+        var pael = offers.Single(o => (string?)o!["source"] == "EVENT.PAEL")!;
+        pael["items"]![0]!["value"]!["relic"]!["id"] = "RELIC.PAELS_TOOTH";
+        var projected = Project();
+        var resolved = Assert.Single(projected["offers"]!.AsArray().OfType<JsonObject>(), RunComparisonOffer.IsToothReturn);
+        Assert.Equal(1, (int)resolved["at"]![0]!);
+        Assert.Equal("CardPileCmd.Add", (string?)returned["source"]);
+        var original = projected["offers"]![0]!.AsObject();
+        var pair = new RewardCorrespondence(projected, Project());
+        Assert.NotNull(pair.CardOffer(original));
+        Assert.NotNull(pair.Item(original["items"]![0]!.AsObject()));
+        Assert.False(pair.UniqueDraw(resolved["items"]![0]!.AsObject()));
+        Assert.Null(pair.CardOffer(resolved));
+    }
+
     [Fact]
     public void DowsingPairsItsCompletionAcrossDifferentRoomsAndKeepsTheResultingUpgrade()
     {

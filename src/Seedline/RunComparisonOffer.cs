@@ -35,6 +35,32 @@ internal static class RunComparisonOffer
             .OrderBy(ChainStart).Select(i => offers[i]!.AsObject()).ToArray();
     }
 
+    internal const string Tooth = "RELIC.PAELS_TOOTH";
+    internal static bool IsToothReturn(JsonObject offer) =>
+        (string?)offer["kind"] == "grant" && (string?)offer["source"] == Tooth;
+
+    // Older histories give the return a generic source but retain the occurrence stored at Pael.
+    // Project only confirmed returns. Never change the original history or live checkpoint.
+    internal static JsonObject? WithToothSources(JsonObject? records, Func<int, int, IEnumerable<string?>> removed)
+    {
+        if (records?["offers"] is not JsonArray offers) return records;
+        JsonObject? projected = null;
+        HashSet<string?>? stored = null;
+        for (var i = 0; i < offers.Count; i++)
+        {
+            var offer = offers[i]!.AsObject();
+            if ((string?)offer["kind"] == "ancient" && (string?)offer["source"] == "EVENT.PAEL" &&
+                offer["at"] is JsonArray at && AcquiredItems(offer).Any(a =>
+                    (string?)offer["items"]![a.Position]!["value"]?["relic"]?["id"] == Tooth))
+                stored = removed((int)at[0]!, (int)at[1]!).ToHashSet();
+            if (stored == null || (string?)offer["kind"] != "grant" || (string?)offer["source"] != "CardPileCmd.Add" ||
+                (string?)offer["items"]?[0]?["entry"] is not { } address || !stored.Remove(address)) continue;
+            projected ??= records.DeepClone().AsObject();
+            projected["offers"]![i]!["source"] = Tooth;
+        }
+        return projected ?? records;
+    }
+
     // Reconstructing a special reward at victory loses its power source. The only other
     // special card reward is Lantern Key, a Quest card Hopper cannot steal.
     internal static bool IsReturnedCard(JsonObject offer) => (string?)offer["source"] == "POWER.SWIPE_POWER" ||

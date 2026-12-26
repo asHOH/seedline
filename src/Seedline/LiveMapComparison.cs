@@ -359,12 +359,13 @@ internal sealed partial class LiveMapComparison : Control
             if (coord != run.CurrentMapCoord && coord.row >= 0 && coord.row < pointCount && nodes.TryGetValue(coord, out var node))
                 visits[node] = (coord.row, -1);
         }
-        var records = RunCheckpoints.Require(run).Comparison.Records;
+        var current = RoomRun.FromLive(run, RunCheckpoints.Require(run).Comparison.Records);
+        var records = current.Records;
         var pair = new RunComparisonPair(new(records, n => LiveRooms(run, records, n)), partner.ComparisonSide());
         // Current-act visibility follows the mapped visits, including detached partner nodes.
         bool VisibleVisit(int side, int otherAct, int point) => otherAct < act || otherAct == act &&
             visits.Values.Any(v => (side == 0 ? v.Current : v.Partner) == point);
-        rewardFloors = new(pair, RoomRun.FromLive(run, records), partner.Room, VisibleVisit);
+        rewardFloors = new(pair, current, partner.Room, VisibleVisit);
         if (partner.History.Acts.ElementAtOrDefault(act) != run.Act.Id || act >= partner.History.MapPointHistory.Count) return;
         var partnerPoints = partner.History.MapPointHistory[act];
         var golden = RunComparisonData.GoldenCompassAct(partner.Json) == act;
@@ -516,7 +517,7 @@ internal sealed partial class LiveMapComparison : Control
         NGame.Instance!.HoverTipsContainer!.AddChild(tip);
         var height = GetViewportRect().Size.Y * RunComparisonScreen.RoomHeightFraction;
         if (index.Current >= 0)
-            tip.AddPanel(RunComparisonScreen.RoomPanel(RoomRun.FromLive(run, RunCheckpoints.Require(run).Comparison.Records),
+            tip.AddPanel(RunComparisonScreen.RoomPanel(rewardFloors!.Left,
                 DisplayOwner(), 0, act, index.Current, height, sideTitle: Comparison("Current"), rewardFloors: rewardFloors));
         if (index.Partner >= 0)
             tip.AddPanel(RunComparisonScreen.RoomPanel(partner, 1, act, index.Partner, height, sideTitle: Comparison("Partner"), rewardFloors: rewardFloors));

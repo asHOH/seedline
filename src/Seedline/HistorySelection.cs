@@ -27,8 +27,8 @@ internal sealed class HistorySelection
 
         var pair = new RunComparisonPair(left.ComparisonSide(), right.ComparisonSide());
         RewardFloors = new(pair, left.Room, right.Room);
-        matches = [RunComparisonData.HoverMatches(left.Json, left.Records, pair.Rewards),
-            RunComparisonData.HoverMatches(right.Json, right.Records, pair.Rewards)];
+        matches = [RunComparisonData.HoverMatches(left.Json, pair.LeftRecords, pair.Rewards),
+            RunComparisonData.HoverMatches(right.Json, pair.RightRecords, pair.Rewards)];
         if (Columns.FirstOrDefault() is { Length: > 0 })
             Decisions = new(() => reader.Compare(left.Json, right.Json, pair, Columns));
     }

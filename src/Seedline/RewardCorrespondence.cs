@@ -182,7 +182,8 @@ internal sealed class RewardCorrespondence
         if (!RunComparisonData.KnownSchema(records) || records?["offers"] is not JsonArray list) return index;
         for (int i = 0; i < list.Count; i++)
         {
-            if (list[i] is not JsonObject row || RunComparisonOffer.IsReturnedCard(row) || row["items"] is not JsonArray { Count: > 0 } items ||
+            if (list[i] is not JsonObject row || RunComparisonOffer.IsReturnedCard(row) || RunComparisonOffer.IsToothReturn(row) ||
+                row["items"] is not JsonArray { Count: > 0 } items ||
                 row["at"] is not JsonArray { Count: 3 } at) continue;
             var offer = new Offer(row, (int)at[0]!, (int)at[1]!, i);
             if ((string?)row["kind"] is "reward" or "grant" && items.All(item => (string?)item?["type"] == "card" && item["value"]?["id"] != null) &&
