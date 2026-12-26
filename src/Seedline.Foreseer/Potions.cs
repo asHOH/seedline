@@ -8,7 +8,8 @@ namespace Seedline.Foreseer;
 using Preview = (Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> Restock,
     Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform,
     Func<IReadOnlyList<PotionModel>, PotionModel?> PickReward, Func<float, bool> RollDrop,
-    Func<Player, IReadOnlyList<PotionModel>, bool, PotionModel?> DrawEffect);
+    Func<Player, IReadOnlyList<PotionModel>, bool, PotionModel?> DrawEffect,
+    Action<IReadOnlyList<PotionModel>, int, Func<PotionModel, bool>> ProcureBatch);
 
 internal sealed class Potions(Preview preview, Func<Potions> fork) : RunDecisionProvider
 {
@@ -26,6 +27,10 @@ internal sealed class Potions(Preview preview, Func<Potions> fork) : RunDecision
 
     public override void OnRandomPotionProcured(RandomPotionContext context, PotionModel potion) =>
         preview.DrawEffect(context.Player, context.Candidates, true);
+
+    public override Decision<RandomPotionBatchHandler> ProcureRandomPotions(RandomPotionBatchContext context) =>
+        Decision<RandomPotionBatchHandler>.Handled(batch =>
+            preview.ProcureBatch(context.Candidates, context.Count, batch.TryProcure));
 
     public override Decision<PotionRestockResult> RestockPotion(PotionRestockContext context) =>
         preview.Restock(context.Candidates) is { } offer

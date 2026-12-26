@@ -123,6 +123,9 @@ internal static class ForeseerProviders
             provider.OnRandomPotionProcured(context, potion);
         }
 
+        public override Decision<RandomPotionBatchHandler> ProcureRandomPotions(RandomPotionBatchContext context) =>
+            provider.ProcureRandomPotions(context);
+
         public override Decision<bool> RollPotionReward(PotionRewardRollContext context)
         {
             var result = provider.RollPotionReward(context);

@@ -2,10 +2,12 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Potions;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
 using RandomForeseer.Api;
 using static Seedline.Checks.ForeseerProviders;
@@ -14,6 +16,66 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static async Task CheckForeseerPotionBatches()
+    {
+        await Check(ModelDb.Relic<AlchemicalCoffer>(), 4);
+        await Check(ModelDb.Relic<PhialHolster>(), 2);
+        await Check(ModelDb.Relic<PhialHolster>(), 1);
+        await Check(ModelDb.Relic<AlchemicalCoffer>(), 0);
+
+        static async Task Check(RelicModel relic, int expected)
+        {
+            var run = StartGoldRun(seed: "FORESEERPOTIONS");
+            var player = run.Players[0];
+            if (expected == 0) player.AddRelicInternal(ModelDb.Relic<Sozu>().ToMutable());
+            if (expected == 1)
+                while (player.HasOpenPotionSlots) player.AddPotionInternal(ModelDb.Potion<BlockPotion>().ToMutable());
+            var pool = PotionFactory.GetPotionOptions(player).ToArray();
+            // Start at the repeated pair from the Cauldron fixture.
+            for (var i = 0; i < 9; i++) PotionRewards.Draw(player, "generic", pool);
+            PotionRewards.Draw(player, "generic", pool, uniform: true);
+            for (var i = 0; i < 3; i++) PotionRewards.Draw(player, "generic", pool);
+
+            var original = player.Potions.ToArray();
+            var before = ForeseerState(run);
+            string?[] tips = [];
+            WithForeseerOption("FairModeEnabled", false, () =>
+            {
+                var predict = AccessTools.Method(ForeseerType("OutOfCombat.RelicPickupPrediction"), "GetHoverTips");
+                var result = (IReadOnlyList<IHoverTip>)predict.Invoke(null, [player, relic])!;
+                tips = result.OfType<HoverTip>().Select(t => t.Title).ToArray();
+            });
+            Assert(tips.Length == expected && before.SequenceEqual(ForeseerState(run)) && player.Potions.SequenceEqual(original),
+                $"{relic.Id} previews {expected} grants without changing live state");
+
+            var preview = new PotionRewards.Preview(RunCheckpoints.Require(run));
+            var unfiltered = preview.Copy();
+            Assert(unfiltered.PickReward(pool) == unfiltered.PickReward(pool), "the next two ordinary rewards repeat");
+            var attempts = new List<PotionModel>();
+            // Reject the first attempt, then accept exactly the grants that gameplay will allow.
+            preview.ProcureBatch(pool, expected + 2, potion =>
+            {
+                attempts.Add(potion);
+                return attempts.Count > 1 && attempts.Count <= expected + 1;
+            });
+            Assert(attempts.Count == expected + 2 && attempts[0] == attempts[1] &&
+                attempts.Skip(1).Take(expected).Distinct().Count() == expected,
+                "failures consume attempts, only successful grants exclude duplicates");
+
+            var pickup = relic.ToMutable();
+            player.AddRelicInternal(pickup);
+            await pickup.AfterObtained();
+            var actual = player.Potions.Except(original).ToArray();
+            Assert(actual.Select(p => p.CanonicalInstance).SequenceEqual(attempts.Skip(1).Take(expected)) &&
+                tips.SequenceEqual(actual.Select(p => p.Title.GetFormattedText())),
+                $"{relic.Id} grants the predicted potions in order");
+            Assert(preview.PickReward(pool) == PotionRewards.Draw(player, "generic", pool).Model &&
+                preview.PickUniform(pool) == PotionRewards.Draw(player, "generic", pool, uniform: true).Model,
+                "the next ordinary and uniform rewards match gameplay after the batch");
+            RunManager.Instance.CleanUp();
+        }
+    }
+
     private static async Task CheckForeseerPotionGrants()
     {
         var run = StartGoldRun(seed: "FORESEERGRANTS301");

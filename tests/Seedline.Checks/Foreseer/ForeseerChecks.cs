@@ -95,6 +95,7 @@ public static partial class Checks
             await CheckForeseerTargetSources();
             await CheckForeseerOrbs();
             await CheckForeseerPotionGrants();
+            await CheckForeseerPotionBatches();
             CheckForeseerModdedCharacter();
         }
     }

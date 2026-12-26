@@ -111,7 +111,7 @@ internal static class PotionRewards
     internal sealed class Preview
     {
         private readonly PotionSupply courier;
-        private readonly PotionSupply generic;
+        private PotionSupply generic;
         private readonly PotionSupply effects;
 
         internal Preview(CheckpointState state)
@@ -135,6 +135,19 @@ internal static class PotionRewards
         internal PotionModel? DrawEffect(Player player, IReadOnlyList<PotionModel> candidates, bool acquired) =>
             DrawFrom(acquired ? effects : effects.Copy(), "effects", candidates, PotionFactory.GetPotionOptions(player),
                 DrawMode.Forecast)?.Model;
+
+        internal void ProcureBatch(IReadOnlyList<PotionModel> pool, int count, Func<PotionModel, bool> tryProcure)
+        {
+            var eligible = pool.ToList();
+            for (var i = 0; i < count; i++)
+            {
+                var next = generic.Copy();
+                if (DrawFrom(next, "generic", eligible, pool, DrawMode.Forecast) is not { } draw) return;
+                if (!tryProcure(draw.Model)) continue;
+                generic = next;
+                eligible.RemoveAll(p => p.Id == draw.Model.Id);
+            }
+        }
 
         internal bool RollDrop(float chance) => generic.Random.NextUnit(DropAddress) < chance;
 

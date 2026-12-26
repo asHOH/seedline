@@ -28,8 +28,9 @@ internal static class ForeseerBridge
     private static (Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> Restock,
         Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform,
         Func<IReadOnlyList<PotionModel>, PotionModel?> PickReward, Func<float, bool> RollDrop,
-        Func<Player, IReadOnlyList<PotionModel>, bool, PotionModel?> DrawEffect) BindPotions(PotionRewards.Preview preview) =>
-        (preview.Restock, preview.PickUniform, preview.PickReward, preview.RollDrop, preview.DrawEffect);
+        Func<Player, IReadOnlyList<PotionModel>, bool, PotionModel?> DrawEffect,
+        Action<IReadOnlyList<PotionModel>, int, Func<PotionModel, bool>> ProcureBatch) BindPotions(PotionRewards.Preview preview) =>
+        (preview.Restock, preview.PickUniform, preview.PickReward, preview.RollDrop, preview.DrawEffect, preview.ProcureBatch);
 
     private static void InstallClairvoyance(Type api)
     {

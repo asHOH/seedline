@@ -48,6 +48,7 @@ Set `ForeseerDir` to embed the optional [combat](../src/Seedline.Foreseer/Combat
 | `RestockPotion` | [Courier potion and base price](../tests/Seedline.Checks/Foreseer/ForeseerRestocks.cs), including duplicates. RF applies discounts. A missing rolled rarity returns `Unsupported`. |
 | `PickUniformPotion` | [Six events](../tests/Seedline.Checks/Foreseer/ForeseerEvents.cs) share [generic potion identities](../design/DESIGN.md#generation) with standard rewards. Five share a separate rarity sequence. Potion Courier's Ransack draws Uncommon without a rarity roll. |
 | `PickRandomPotion`, `OnRandomPotionProcured` | [Alchemize and Entropic Brew](../tests/Seedline.Checks/Foreseer/ForeseerPotionGrants.cs) share a sequence that advances on acquisition. Brew previews extra slots on a fork. |
+| `ProcureRandomPotions` | [Alchemical Coffer and Phial Holster](../tests/Seedline.Checks/Foreseer/ForeseerPotionGrants.cs) draw from the ordinary reward sequence. Only successful grants advance it and exclude duplicates within the batch. |
 | `RollPotionReward` | [Punch Off](../tests/Seedline.Checks/Foreseer/ForeseerPotionRewards.cs) draws its extra potion after any ordinary combat potion. Forced drops skip the roll. |
 | `PickPotionReward` | [Cauldron, Lost Coffer, Tiny Mailbox, Whispering Hollow and War Historian Repy](../tests/Seedline.Checks/Foreseer/ForeseerPotionRewards.cs) draw once per offer from the standard rarity sequence. Repeats are allowed. |
 
