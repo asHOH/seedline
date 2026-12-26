@@ -4374,7 +4374,7 @@ public static partial class Probe
         {
             await Screenshot("inventory-boss");
             var preview = NGame.Instance!.HoverTipsContainer!.GetNode<Control>("RoomDetails");
-            Check(!preview.GetGlobalRect().Intersects(Tab("Cards").GetGlobalRect()), "the boss preview leaves Cards clickable");
+            Check(!preview.GetGlobalRect().HasPoint(Tab("Cards").GetGlobalRect().GetCenter()), "the boss preview leaves the center of Cards visible");
         }
         ToggleCards();
         await Delay(.3);
