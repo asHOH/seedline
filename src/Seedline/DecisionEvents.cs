@@ -32,20 +32,15 @@ internal sealed partial class DecisionComparison
     {
         var section = visit.Ancient ? Section.Ancients : Section.Events;
         var subject = visit.Ancient ? null : name(visit.Source);
-        foreach (var offer in visit.Recorded.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
+        foreach (var offer in visit.Offers.Where(o => (string?)o["kind"] is "ancient" or "trade" ||
                      (string?)o["source"] == "EVENT.WELCOME_TO_WONGOS" && (string?)o["kind"] == "shop"))
         {
-            if (!visit.Readable(offer))
-            {
-                yield return new(section, visit.Source, visit.Floor, [], Unknown: true, Subject: subject);
-                continue;
-            }
             var menu = offer["items"]!.AsArray().Select(i => Deal(i!)).ToArray();
             var picks = RunComparisonOffer.AcquiredItems(offer).Select(a => menu[a.Position]).ToArray();
             yield return new(section, visit.Source, visit.Floor, picks, menu,
                 Unknown: picks.Length == 0 || (string?)offer["state"] == "unresolved", Subject: subject);
         }
-        if (visit.Menus.Length == 0 && visit.Recorded.All(o => (string?)o["kind"] is not ("ancient" or "trade" or "shop" or "fake_merchant")))
+        if (visit.Menus.Length == 0 && visit.Offers.All(o => (string?)o["kind"] is not ("ancient" or "trade" or "shop" or "fake_merchant")))
             yield return new(section, visit.Source, visit.Floor, [Label((string)visit.Rooms[0]!["model_id"]!)], Unknown: true);
         var branch = visit.Source;
         var repeating = visit.Source is "EVENT.SLIPPERY_BRIDGE" or "EVENT.ENDLESS_CONVEYOR" or "EVENT.ABYSSAL_BATHS";
@@ -99,7 +94,6 @@ internal sealed partial class DecisionComparison
 
         internal Observation[] Prompts { get; }
         internal List<Value> Outcomes { get; } = [];
-        internal bool MissingOutcome { get; set; }
         private bool SelectsTransform => effect.Operation == "transform";
         private string? Option => choice?.Picks[0].Id;
         private string? AncientRelic => choice is { Section: Section.Ancients, Picks.Length: 1 } ? Option : null;
@@ -124,7 +118,7 @@ internal sealed partial class DecisionComparison
 
         internal Value? TransformTarget(Value original) => SelectsTransform ? original : null;
 
-        internal bool Owns(JsonObject offer, bool readable)
+        internal bool Owns(JsonObject offer)
         {
             if (choice == null) return false;
             // Ancient pickup effects record the chosen relic as their source, not the room.
@@ -133,11 +127,9 @@ internal sealed partial class DecisionComparison
             return (string?)offer["kind"] switch
             {
                 "grant" => (string?)item["type"] == "card" && GrantedByChoiceRelic(offer),
-                // An unreadable transform leaves the selected target unknown even without a matching source.
-                "transform" => SelectsTransform && (!readable || visit.Source == "EVENT.WOOD_CARVINGS" &&
-                    (string?)offer["source"] == "CardCmd.Transform" && item["entry"] is JsonValue entry &&
-                    entry.TryGetValue<string>(out var address) && RewardAddress.Parse(address, draw: false) is
-                    { Purpose: "card occurrence", Parts: [_, var origin, _, _] } && (string?)origin == "WOOD_CARVINGS"),
+                "transform" => SelectsTransform && visit.Source == "EVENT.WOOD_CARVINGS" &&
+                    (string?)offer["source"] == "CardCmd.Transform" && RewardAddress.Parse((string?)item["entry"], draw: false) is
+                    { Purpose: "card occurrence", Parts: [_, var origin, _, _] } && (string?)origin == "WOOD_CARVINGS",
                 _ => false
             };
         }
@@ -205,7 +197,6 @@ internal sealed partial class DecisionComparison
                 result = result with { RelicPayout = pickups };
                 pickups = [];
             }
-            if (MissingOutcome) result = result with { Unknown = true };
             Prompts[^1] = Outcomes.Count > 0 ? result with { Results = Outcomes.ToArray() } : result;
             return pickups;
         }
@@ -215,7 +206,7 @@ internal sealed partial class DecisionComparison
     // identify Ranwid's trade result, never the individual draw positions.
     private static bool RanwidExchange(Visit visit, Observation choice, int count)
     {
-        if (visit.Source != "EVENT.RANWID_THE_ELDER" || visit.Recorded.Length != 0) return false;
+        if (visit.Source != "EVENT.RANWID_THE_ELDER" || visit.Offers.Length != 0) return false;
         bool Paid(string field) => visit.Stats[field] is JsonArray { Count: 1 } spent &&
             choice.OptionArgument is { } id && (string?)spent[0] == id;
         return choice.Picks[0].Id switch
@@ -230,10 +221,10 @@ internal sealed partial class DecisionComparison
     // Large Capsule grants both relics before giving the two starter cards. In older
     // records those card grants can confirm the completed effect without identifying draws.
     private static bool CapsulePayout(Visit visit, string? ancientRelic, int count) =>
-        ancientRelic == "RELIC.LARGE_CAPSULE" && count == 2 && visit.Recorded.Length == 3 &&
+        ancientRelic == "RELIC.LARGE_CAPSULE" && count == 2 && visit.Offers.Length == 3 &&
         visit.Stats["relic_choices"]!.AsArray().Any(c => (bool?)c!["was_picked"] == true && (string?)c["choice"] == ancientRelic) &&
         visit.Offers.Count(o => (string?)o["kind"] == "grant" && (string?)o["source"] == ancientRelic &&
-            ComparisonEvidence.FirstType(o) == "card" && RunComparisonOffer.ForItem(o, 0).Taken) == 2;
+            (string?)o["items"]?[0]?["type"] == "card" && RunComparisonOffer.ForItem(o, 0).Taken) == 2;
 
     // Only immediate deck changes from the chosen option belong to this prompt.
     // Selected cards are part of the decision. Random and blanket effects are results.

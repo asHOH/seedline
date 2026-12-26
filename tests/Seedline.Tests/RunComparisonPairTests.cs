@@ -21,7 +21,6 @@ public sealed class RunComparisonPairTests
         {
             ["kind"] = "reward",
             ["source"] = source,
-            ["items"] = new JsonArray(new JsonObject { ["type"] = "potion" }),
             ["at"] = new JsonArray(0, 6, room)
         };
         var check = new JsonArray(new JsonArray(0, 6, 1), 2, true);
@@ -32,9 +31,6 @@ public sealed class RunComparisonPairTests
         extra["source"] = "PotionReward.OnSelect";
         Assert.Null(RunComparisonOffer.PotionDropReward([earlier, extra, combat], check));
         Assert.Null(RunComparisonOffer.PotionDropReward([combat, extra], check));
-        combat["items"]![0]!["type"] = "relic";
-        Assert.Null(RunComparisonOffer.PotionDropReward([combat], check));
-        combat["items"]![0]!["type"] = "potion";
         check[2] = false;
         Assert.Null(RunComparisonOffer.PotionDropReward([combat], check));
     }

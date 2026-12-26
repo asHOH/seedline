@@ -129,8 +129,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
                 act.Parent!.AsArray().IndexOf(act), act.IndexOf(point));
             foreach (var offer in offers.Where(o => (string?)o["kind"] == "trade"))
                 foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
-                    if (offer["items"]![i]!["original"] is JsonObject original && ComparisonEvidence.ReadableModel(original) &&
-                        (string?)original["id"] == id)
+                    if (offer["items"]![i]!["original"] is JsonObject original && (string?)original["id"] == id)
                         return original;
         }
         return Entry(floor)?.UniqueActiveRelic(id);
@@ -406,7 +405,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             if (RunComparisonOffer.IsReturnedCard(offer) || offer["items"] is not JsonArray { Count: > 0 } entries) continue;
             foreach (var (i, order) in RunComparisonOffer.AcquiredItems(offer))
             {
-                if (entries[i] is not JsonObject item || !ComparisonEvidence.OptionalName(item, "entry")) continue;
+                if (entries[i] is not JsonObject item) continue;
                 var type = (string?)item["type"];
                 var entry = (string?)item["entry"];
                 var key = type switch
@@ -420,10 +419,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
                 int floor = offer["at"] is JsonArray at ? starts[Math.Clamp((int)at[0]!, 0, starts.Count - 1)] + (int)at[1]! + 1 : 0;
                 var source = (string)offer["address"]!;
                 if ((string?)offer["kind"] is "shop" or "fake_merchant" or "trade")
-                {
-                    if (!ComparisonEvidence.OptionalIndex(item, "slot")) continue;
                     source = new JsonArray(source, (int?)item["slot"] ?? i).ToJsonString();
-                }
                 var bucket = (type == "card" ? "card" : "relic", key);
                 if (!index.TryGetValue(bucket, out var list)) index[bucket] = list = [];
                 list.Add(new(source, entry, i, floor, order, type != "option"));

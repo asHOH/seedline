@@ -13,10 +13,7 @@ internal sealed partial class DecisionComparison
             var floor = visit.Floor;
             var source = campfires.GetValueOrDefault(visit, visit.Source);
             var potions = visit.Offers.Where(o => (string?)o["kind"] == "reward" &&
-                ComparisonEvidence.FirstType(o) == "potion").ToArray();
-            var missingPotion = visit.Unreadable.Any(o => !RunComparisonOffer.PotionPreview(o) &&
-                o["items"]!.AsArray().Any(i => (string?)i!["type"] == "potion"));
-            Observation Missing(Section section, string key) => new(section, key, floor, [Label("Unknown")], Unknown: true);
+                (string?)o["items"]?[0]?["type"] == "potion").ToArray();
             // The native list orders uses across the whole visit. A combat use is recorded
             // before its effect, so a last use can be missing from the completed actions.
             var totals = (visit.Stats["potion_used"] as JsonArray ?? []).Select(id => (string)id!).ToList();
@@ -44,10 +41,10 @@ internal sealed partial class DecisionComparison
                 ? [] : (visit.Stats["potion_discarded"] as JsonArray ?? []).Select(id => (string)id!).ToList();
             var (_, entry, victory) = belts.GetValueOrDefault(floor);
             var after = belts.GetValueOrDefault(floor + 1).FirstEntry;
-            if (run.Complete && !missingPotion)
+            if (run.Complete)
                 run.Potions.Observe(visit, entry, victory, after, totals, discards, visit == run.Visits[^1]);
             Value[] purchases = [];
-            if (visit.Type == "shop" || visit.Recorded.Any(RunComparisonOffer.IsStock))
+            if (visit.Type == "shop" || visit.Offers.Any(RunComparisonOffer.IsStock))
             {
                 // A reward on the same visit has its own belt comparison.
                 var shop = ShopPotions(visit, visit.Type == "shop" && potions.Length == 0 ? discards : [], totals.Count > 0, entry, after);
@@ -69,7 +66,7 @@ internal sealed partial class DecisionComparison
                 var menu = potions.Select(p => Item(p["items"]![0]!["value"]!)).ToArray();
                 var room = (int)potions[0]["at"]![2]!;
                 if (potions.Any(p => (int)p["at"]![2]! != room)) room = 0;
-                var unknown = missingPotion || before == null || after == null || battles.Count > 1 ||
+                var unknown = before == null || after == null || battles.Count > 1 ||
                     potions.Any(p => (string?)p["state"] != "closed") || visit.Offers.Any(RunComparisonOffer.IsStock);
                 // A missing copy could have been used or discarded. Without matching phase records,
                 // compare the observed belt changes without assigning a floor use to either phase.
@@ -108,9 +105,7 @@ internal sealed partial class DecisionComparison
             var potionGrants = new List<Value>();
             if (visit.HopperRoom >= 0 && Recovery(run, visit, visit != run.Visits[^1] || victory != null) is { } recovery)
                 yield return recovery;
-            var missingEffect = false;
-            var missingPotionGrant = false;
-            foreach (var offer in visit.Recorded)
+            foreach (var offer in visit.Offers)
             {
                 var kind = (string?)offer["kind"];
                 if (kind is not ("reward" or "grant" or "transform") ||
@@ -122,34 +117,7 @@ internal sealed partial class DecisionComparison
                     continue;
                 }
                 var address = (string)offer["address"]!;
-                string ClaimKey() => $"claim/{source}/{offer["source"]}";
-                var readable = visit.Readable(offer);
-                var owner = events?.Owns(offer, readable) == true ? events : null;
-                // Reserve the same comparison key even if the value itself cannot be shown.
-                if (!readable)
-                {
-                    if (RunComparisonOffer.PotionPreview(offer)) continue;
-                    var position = Draw(offer);
-                    if (type == "potion")
-                    {
-                        if (position != null) yield return Missing(Section.PotionRewards, "draw/" + position);
-                        else if (kind == "reward") yield return Missing(Section.PotionRewards, "offers/" + source);
-                        else missingPotionGrant = true;
-                    }
-                    else if (type == "relic" && (kind == "reward" || position != null))
-                    {
-                        var key = position == null ? ClaimKey() : "draw/" + position;
-                        yield return Claim(visit, offer, key, Label((string)items[0]!["value"]!["id"]!)) with { Unknown = true };
-                    }
-                    else if (kind is "grant" or "transform")
-                    {
-                        if (owner != null) owner.MissingOutcome = true;
-                        else if (type == "relic")
-                            yield return Missing(Section.Relics, $"grants/{source}/{offer["at"]![2]}/{RelicSource(offer)}");
-                        else missingEffect = true;
-                    }
-                    continue;
-                }
+                var owner = events?.Owns(offer) == true ? events : null;
                 var results = owner?.Outcomes ?? gains;
                 Value Transformation(JsonNode item, string? pairedDraw = null)
                 {
@@ -263,7 +231,7 @@ internal sealed partial class DecisionComparison
                         owner.Outcomes.Add(reward);
                         continue;
                     }
-                    var claim = Claim(visit, offer, ClaimKey(), reward);
+                    var claim = Claim(visit, offer, $"claim/{source}/{offer["source"]}", reward);
                     // Some older records only identify the room, not the generic relic draw.
                     yield return RewardAddress.ReadPurpose(address, draw: false) == "chest" ||
                         ((string?)offer["source"])?.EndsWith("RelicReward.OnSelect", StringComparison.Ordinal) == true
@@ -277,16 +245,15 @@ internal sealed partial class DecisionComparison
                 foreach (var prompt in events.Prompts) yield return prompt;
             }
             yield return new(Section.PotionRewards, "grants/" + source, floor, [], Results: potionGrants.ToArray(),
-                Subject: "Gained", Unknown: missingPotionGrant);
-            if (toyBox != null)
-                yield return toyBox.All(visit.Readable) ? ToyBox(visit, toyBox) : Missing(Section.Relics, $"toy box/{visit.Source}");
+                Subject: "Gained");
+            if (toyBox != null) yield return ToyBox(visit, toyBox);
             foreach (var group in relicGrants.GroupBy(g => (g.Room, g.Source)))
                 yield return new(Section.Relics, $"grants/{source}/{group.Key.Room}/{group.Key.Source}", floor,
                     group.Select(g => g.Relic).ToArray(), ResultOnly: true, Room: group.Key.Room)
                 { RelicSource = name(group.Key.Source) };
             if (pickups.Length > 0)
                 yield return new(Section.Relics, "room relics/" + source, floor, pickups, Unknown: true);
-            yield return new(Section.Rewards, "effects/" + source, floor, [], Results: gains.ToArray(), Unknown: missingEffect);
+            yield return new(Section.Rewards, "effects/" + source, floor, [], Results: gains.ToArray());
 
             Observation PotionReward(JsonObject offer, string key)
             {
@@ -297,24 +264,30 @@ internal sealed partial class DecisionComparison
             }
         }
 
-        static string? Draw(JsonObject offer) => offer["items"] is JsonArray items && items is [JsonObject item] &&
-            RewardAddress.TryReadDraw(item, out var draw) ? draw : null;
+        static string? Draw(JsonObject offer)
+        {
+            if (offer["items"] is not JsonArray { Count: 1 } items ||
+                items[0]?["entry"] is not JsonValue entry || !entry.TryGetValue<string>(out var address)) return null;
+            return ((string?)items[0]!["type"], RewardAddress.ReadPurpose(address, draw: true)) switch
+            {
+                ("relic", "relic identity") or ("potion", "potion identity") or ("card", "permanent card identity") => address,
+                _ => null
+            };
+        }
     }
 
     private Observation? Recovery(History run, Visit visit, bool won)
     {
         var outstanding = (int?)visit.Stats["stolen_loot"] > 0;
-        var escaped = RunComparisonOffer.HopperEscaped(visit.Recorded, outstanding, won, run.Complete);
+        var escaped = RunComparisonOffer.HopperEscaped(visit.Offers, outstanding, won, run.Complete);
         var returns = visit.Offers.Where(RunComparisonOffer.IsReturnedCard).ToArray();
+        if (!escaped && returns.Length == 0) return null;
         Observation Outcome(Value result, bool unknown = false) =>
             new(Section.Rewards, "hopper", visit.Floor, [], Results: [result],
                 Unknown: unknown, Room: visit.HopperRoom);
-        if (visit.Unreadable.Any(RunComparisonOffer.IsReturnedCard)) return Outcome(Label("Unknown"), true);
-        if (!escaped && returns.Length == 0) return null;
         // A removal alone can be an expiring curse.
         if (escaped && !outstanding) return Outcome(Label(RunComparisonOffer.HopperEscape));
-        var id = returns.FirstOrDefault()?["items"] is JsonArray { Count: > 0 } items && items[0]?["value"] is JsonObject value
-            ? (string?)value["id"] : null;
+        var id = (string?)returns.FirstOrDefault()?["items"]?[0]?["value"]?["id"];
         var removed = (visit.Stats["cards_removed"] as JsonArray ?? []).OfType<JsonObject>()
             .Where(c => id == null || (string?)c["id"] == id).ToArray();
         var before = removed.Length == 1 ? removed[0] : null;
@@ -351,7 +324,7 @@ internal sealed partial class DecisionComparison
     {
         if (visit.Stats["relic_choices"] is not JsonArray choices) return [];
         var picked = choices.Where(c => (bool?)c!["was_picked"] == true).Select(c => (string)c!["choice"]!).ToList();
-        foreach (var offer in visit.Recorded)
+        foreach (var offer in visit.Offers)
             foreach (var (i, _) in RunComparisonOffer.AcquiredItems(offer))
             {
                 var item = offer["items"]![i]!;
@@ -415,7 +388,7 @@ internal sealed partial class DecisionComparison
             .Select(a => Label((string)a.Item["value"]!["id"]!)).ToArray();
         var discarded = discards.Select(Label).ToArray();
         var possible = !used && bought.Length > 0 && bought.Length == discarded.Length;
-        var unknown = visit.DamagedStock || shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed") ||
+        var unknown = shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed") ||
             possible && (before == null || after == null);
         // Only link the whole exchange when every purchase needed space and
         // the receipt and discards account for the next belt.
@@ -447,7 +420,7 @@ internal sealed partial class DecisionComparison
         {
             var outcome = RunComparisonOffer.ForItem(offer, 0);
             if (outcome.Taken) return "Gained";
-            var step = RoomSequenceStep.UnclaimedPotion(steps, visit.Recorded, offer)?.Action;
+            var step = RoomSequenceStep.UnclaimedPotion(steps, visit.Offers, offer)?.Action;
             if (step == "blocked") return "Blocked";
             // A closed reward alone doesn't identify a skip. Native choices also include shop stock.
             // A full belt can leave a failed attempt on the offer before the player skips it.
@@ -472,7 +445,7 @@ internal sealed partial class DecisionComparison
         // copies when comparing free rewards such as Cauldron's. Frond's copies
         // are already in the victory snapshot.
         var grants = visit.Offers.Where(o => (string?)o["kind"] == "grant" && (string?)o["source"] != "RELIC.DELICATE_FROND" &&
-            ComparisonEvidence.FirstType(o) == "potion" && o["items"]![0]!["in_combat"] == null && RunComparisonOffer.ForItem(o, 0).Taken)
+            (string?)o["items"]?[0]?["type"] == "potion" && o["items"]![0]!["in_combat"] == null && RunComparisonOffer.ForItem(o, 0).Taken)
             .Select(o => (string)o["items"]![0]!["value"]!["id"]!).ToArray();
         // Drinking and replacing the same type is still a pickup.
         var fullBelt = before.Count == after.Count && before.All(slot => slot != null) && outside.Count == 0 && grants.Length == 0;

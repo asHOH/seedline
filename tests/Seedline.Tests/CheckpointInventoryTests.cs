@@ -68,19 +68,6 @@ public sealed class CheckpointInventoryTests
     }
 
     [Fact]
-    public void MalformedModelStateOnlyDisablesHistoryInventory()
-    {
-        var state = new ComparisonState();
-        var relic = Relic(1);
-        relic["props"]!["bools"] = JsonNode.Parse("""[{"name":"IsMelted","value":1}]""");
-        state.RecordInventory(1, "entry", [Card()], [relic], state.Copy());
-        var data = state.ToJson();
-        using var doc = JsonDocument.Parse(data.ToJsonString());
-        Assert.True(JsonNode.DeepEquals(data, ComparisonState.Read(doc.RootElement).ToJson()));
-        Assert.Empty(CheckpointInventories.ReadHistory(data));
-    }
-
-    [Fact]
     public void EmptyBaselineAndSeparatedChangesUseOneEdit()
     {
         var live = new ComparisonState();

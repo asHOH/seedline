@@ -148,8 +148,7 @@ internal sealed partial class RunComparisonScreen
         var floor = run.Floor(act, index);
         var floors = new RewardFloors(rewardFloors, side, floor);
         var records = run.Records;
-        var recorded = RunComparisonOffer.AtPoint(records, act, index);
-        var offers = recorded.Where(ComparisonEvidence.ReadableContents).ToArray();
+        var offers = RunComparisonOffer.AtPoint(records, act, index);
         var shop = offers.Any(RunComparisonOffer.IsStock);
         var color = side == 0 ? Gold : Blue;
         var panel = RoomFrame(side, side == 0 ? GoldRoomFill : BlueRoomFill, persistent ? .96f : sideTitle == null ? .75f : .85f);
@@ -245,7 +244,7 @@ internal sealed partial class RunComparisonScreen
                 combatUses.AddRange(Enumerable.Repeat(id, Math.Max(0, entry.Count(v => (string?)v == id) - victory.Count(v => (string?)v == id))));
         }
         var combatGrants = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
-            RunComparisonOffer.CombatPotion(o, item!) && RunComparisonOffer.ForItem(o, i).Taken)
+            (bool?)item?["in_combat"] == true && (string?)item["type"] == "potion" && RunComparisonOffer.ForItem(o, i).Taken)
             .Select(item => item!)).ToArray();
         var potionChanges = entry != null && victory != null && (combatUses.Count > 0 || combatGrants.Length > 0)
             ? new HBoxContainer { Name = "PotionChanges", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin } : null;
@@ -282,12 +281,12 @@ internal sealed partial class RunComparisonScreen
         }
         if (shop) Shop(body, offers, player);
         if (combatRoom?.MonsterIds.Any(id => id.Entry == "THIEVING_HOPPER") == true &&
-            RunComparisonOffer.HopperEscaped(recorded, stats.StolenLoot > 0, victory != null || floor < run.TotalFloors,
+            RunComparisonOffer.HopperEscaped(offers, stats.StolenLoot > 0, victory != null || floor < run.TotalFloors,
                 (bool?)records?["complete"] == true))
             body.AddChild(Text(Comparison(RunComparisonOffer.HopperEscape), 18, Muted));
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
-        RoomRewards(rewards, offers, stats, player, potionChecks, steps, floors, recorded);
+        RoomRewards(rewards, offers, stats, player, potionChecks, steps, floors);
         for (var i = 0; i < offers.Length;)
         {
             var start = i;
@@ -687,7 +686,7 @@ internal sealed partial class RunComparisonScreen
         offer["items"]!.AsArray().All(i => (string?)i?["type"] is "relic" or "potion");
 
     private static void RoomRewards(GridContainer row, JsonObject[] offers, PlayerMapPointHistoryEntry stats, Player player,
-        List<JsonArray> potionChecks, RoomSequenceStep[] steps, RewardFloors floors, JsonObject[] recorded)
+        List<JsonArray> potionChecks, RoomSequenceStep[] steps, RewardFloors floors)
     {
         foreach (var type in new[] { "relic", "potion" })
         {
@@ -705,11 +704,11 @@ internal sealed partial class RunComparisonScreen
                         type == "relic" && (string?)item["type"] == "option" ? item["value"]?["relic"] : null;
                     if (value?["id"] == null) continue;
                     represented.Add(((string)value["id"]!, RunComparisonOffer.ForItem(offer, i).Taken));
-                    if (!IsItemReward(offer) || RunComparisonOffer.CombatPotion(offer, item)) continue;
+                    if (!IsItemReward(offer) || (bool?)item["in_combat"] == true) continue;
                     var drop = type == "potion"
-                        ? potionChecks.FirstOrDefault(c => RunComparisonOffer.PotionDropReward(recorded, c) == offer) : null;
+                        ? potionChecks.FirstOrDefault(c => RunComparisonOffer.PotionDropReward(offers, c) == offer) : null;
                     var detail = drop == null ? null : PotionCheckDetail(drop);
-                    if (type == "potion" && EffectDetail(RoomSequenceStep.UnclaimedPotion(steps, recorded, offer)) is { } effect)
+                    if (type == "potion" && EffectDetail(RoomSequenceStep.UnclaimedPotion(steps, offers, offer)) is { } effect)
                         detail = detail == null ? effect : detail + "\n" + effect;
                     row.AddChild(OfferItem(offer, i, player, out _, potionDetail: detail, floors: floors));
                 }
@@ -816,8 +815,7 @@ internal sealed partial class RunComparisonScreen
         foreach (var card in stats.DowngradedCards.Select(id => cards.Changed(id, upgrade: false)))
             CardAction(card, Text("↓ " + card.Title, 20, Loss), Comparison("Downgraded"));
         foreach (var card in stats.CardsRemoved)
-            if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 &&
-                o["items"] is JsonArray { Count: > 0 } items && (string?)items[0]!["value"]?["id"] == card.Id?.ToString()))
+            if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
                 actions.AddChild(RemovedCard(cards.Read(card), player));
         if (stats.CardsTransformed.Count > 0)
         {

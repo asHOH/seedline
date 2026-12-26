@@ -38,8 +38,8 @@ internal static class RunComparisonOffer
     // Reconstructing a special reward at victory loses its power source. The only other
     // special card reward is Lantern Key, a Quest card Hopper cannot steal.
     internal static bool IsReturnedCard(JsonObject offer) => (string?)offer["source"] == "POWER.SWIPE_POWER" ||
-        (string?)offer["source"] == "SpecialCardReward.OnSelect" && offer["items"] is JsonArray { Count: > 0 } items &&
-        items[0]?["value"] is JsonObject card && (string?)card["id"] is { } id && id != "CARD.LANTERN_KEY";
+        (string?)offer["source"] == "SpecialCardReward.OnSelect" &&
+        (string?)offer["items"]?[0]?["value"]?["id"] is { } id && id != "CARD.LANTERN_KEY";
 
     internal const string HopperEscape = "Thieving Hopper escaped — no combat gold dropped";
 
@@ -53,7 +53,7 @@ internal static class RunComparisonOffer
         // With no eligible card to steal, only a recorded reward set can establish the
         // missing combat gold. A victory reload can strip the source from Royalties,
         // but only the fixed extra gets a history address. Midas replaces both kinds.
-        static bool CouldBeCombatGold(JsonObject offer) => ComparisonEvidence.FirstType(offer) == "gold" &&
+        static bool CouldBeCombatGold(JsonObject offer) => (string?)offer["items"]?[0]?["type"] == "gold" &&
             (string?)offer["source"] switch
             {
                 "POWER.ROYALTIES_POWER" or "RELIC.AMETHYST_AUBERGINE" => false,
@@ -64,10 +64,6 @@ internal static class RunComparisonOffer
         return complete && postCombat && !rewards.Any(CouldBeCombatGold);
     }
 
-    // Failed direct grants preview the next draw without consuming it.
-    internal static bool PotionPreview(JsonObject offer) => (string?)offer["kind"] == "grant" &&
-        ComparisonEvidence.FirstType(offer) == "potion" && !ForItem(offer, 0).Taken;
-
     internal static JsonObject? PotionDropReward(JsonObject[] offers, JsonArray check)
     {
         if (!(bool)check[2]!) return null;
@@ -75,12 +71,11 @@ internal static class RunComparisonOffer
         // The order of equal-priority rewards does not identify the combat drop.
         var candidates = offers.Where(o => (string?)o["kind"] == "reward" &&
             (string?)o["source"] == "PotionReward.OnSelect" && JsonNode.DeepEquals(o["at"], check[0])).ToArray();
-        return candidates is [var reward] && ComparisonEvidence.FirstType(reward) == "potion" ? reward : null;
+        return candidates is [var reward] ? reward : null;
     }
 
     internal static bool IsCandy(JsonObject offer, JsonNode item)
     {
-        if ((string?)offer["kind"] != "reward" || (string?)item["type"] != "card") return false;
         if ((bool?)item["lasting_candy"] == true) return true;
         // Older combat rewards identify the added Power by its generation address.
         return (string?)offer["source"] == "CardReward.OnSelect" && offer["items"] is JsonArray { Count: > 1 } &&
@@ -88,9 +83,6 @@ internal static class RunComparisonOffer
             (string?)item["entry"] is { } entry && (entry.StartsWith("[\"card identity\",\"Power\",", StringComparison.Ordinal) ||
                 entry.StartsWith("[\"card identity\",\"Rug Power\",", StringComparison.Ordinal));
     }
-
-    internal static bool CombatPotion(JsonObject offer, JsonNode item) =>
-        (string?)offer["kind"] == "grant" && (string?)item["type"] == "potion" && (bool?)item["in_combat"] == true;
 
     internal readonly record struct ItemOutcome(string State, int? AcquisitionOrder, int? Paid)
     {
@@ -118,7 +110,7 @@ internal static class RunComparisonOffer
 
         var result = (string)action["result"]!;
         int? acquired = Acquired(result) ? (int)action["order"]! : null;
-        return new(result, acquired, action["paid"] is JsonValue value && value.TryGetValue<int>(out var paid) ? paid : null);
+        return new(result, acquired, (int?)action["paid"]);
     }
 
     internal static bool Acquired(string? result) => result is "success" or "bought" or "combat_reward";

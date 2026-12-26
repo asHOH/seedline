@@ -113,9 +113,6 @@ public class RoomComparisonTests
         Assert.True(Match(a, b));
         Assert.True(Match(b, a));
         extra.Remove("entry");
-        extra["lasting_candy"] = "yes";
-        var invalid = RoomComparison.FromHistory(b, Records(b), 0);
-        Assert.Equal(VisitAgreement.InsufficientEvidence, invalid.Compare(1, invalid, 1));
         extra["lasting_candy"] = true;
         // A later reward can independently offer and skip the same Power.
         foreach (var run in new[] { a, b })
@@ -179,15 +176,7 @@ public class RoomComparisonTests
         Assert.True(Match(a, b, 4));
         shop["actions"]![0]!["paid"] = 82;
         Assert.False(Match(a, b, 4));
-        var rooms = RoomComparison.FromHistory(b, Records(b), 0);
-        shop["items"]![0]!["initial_price"] = "unknown";
-        Assert.Equal(VisitAgreement.Match, rooms.Compare(4, rooms, 4));
-        shop["items"]![0]!["initial_price"] = 999;
-        shop["actions"]![0]!["paid"] = "unknown";
-        Assert.Equal(VisitAgreement.InsufficientEvidence, rooms.Compare(4, rooms, 4));
         shop["actions"]![0]!["paid"] = 83;
-        shop["address"] = "[";
-        Assert.Equal(VisitAgreement.InsufficientEvidence, rooms.Compare(4, rooms, 4));
         shop["address"] = "[\"shop\",2]";
         Assert.False(Match(a, b, 4));
         shop["address"] = "[\"shop\",0]";
@@ -222,24 +211,6 @@ public class RoomComparisonTests
         Assert.Equal(VisitAgreement.Different, left.Compare(2, right, 2));
         Assert.Equal(VisitAgreement.Match, left.Compare(1, right, 1));
         Assert.Equal(source, b.ToJsonString());
-    }
-
-    [Fact]
-    public void MalformedEvidenceCannotEstablishAgreementOrDisagreement()
-    {
-        var run = History();
-        var damaged = History();
-        var offer = Offer(damaged, 1, "CardReward.OnSelect");
-        var bad = RoomComparison.FromHistory(damaged, Records(damaged), 0);
-        var good = RoomComparison.FromHistory(run, Records(run), 0);
-        // Potion acquisition metadata is not evidence about a card picker.
-        offer["items"]![0]!["in_combat"] = 1;
-        Assert.Equal(VisitAgreement.Match, good.Compare(1, bad, 1));
-        offer["alternatives"] = new JsonArray(1);
-        ComparisonState.ValidateRecords(Records(damaged));
-        Assert.Equal(VisitAgreement.InsufficientEvidence, bad.Compare(1, bad, 1));
-        Assert.Equal(VisitAgreement.InsufficientEvidence, good.Compare(1, bad, 1));
-        Assert.Equal(VisitAgreement.Match, good.Compare(2, bad, 2));
     }
 
     [Fact]

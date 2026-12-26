@@ -1846,102 +1846,15 @@ public class DecisionComparisonTests
     }
 
     [Fact]
-    public void MalformedAlternativesOnlyAffectTheirPicker()
-    {
-        var run = Runs("branch")[0];
-        var other = run.DeepClone().AsObject();
-        var offer = other["seedline_comparison"]!["offers"]![2]!.AsObject();
-        var baseline = Compare(run, other);
-        offer["alternatives"] = new JsonArray(1);
-        ComparisonState.ValidateRecords(other["seedline_comparison"]!.AsObject());
-        var before = other.ToJsonString();
-        var rows = Compare(run, other);
-        Assert.Equal(baseline.Length, rows.Length);
-        var picker = Assert.Single(rows, r => r.Difference != Difference.Match);
-        Assert.True(picker is { Section: Section.Cards, Difference: Difference.Unknown, LeftFloor: 2, RightFloor: 2 });
-        Assert.Equal(picker.Left, picker.Right);
-        Assert.Equal(Difference.Unknown, Assert.Single(Compare(other, other.DeepClone().AsObject()),
-            r => r.Section == Section.Cards && r.LeftFloor == 2).Difference);
-        Assert.Equal(before, other.ToJsonString());
-        offer.Remove("alternatives");
-        Assert.Equal(Difference.Offer, Assert.Single(Differences(run, other)).Difference);
-    }
-
-    [Fact]
-    public void InvalidCardStateIsNotSentToPreviewsOrPairedByDraw()
-    {
-        var run = Runs("branch")[0];
-        var records = run["seedline_comparison"]!.AsObject();
-        var picker = records["offers"]![2]!.AsObject();
-        var item = picker["items"]![0]!.AsObject();
-        item["value"]!["current_upgrade_level"] = "one";
-        var copy = run.DeepClone().AsObject();
-        var other = copy["seedline_comparison"]!.AsObject();
-        var rewards = new RewardCorrespondence(records, other);
-        Assert.Null(rewards.Item(item));
-        Assert.Null(rewards.CardOffer(picker));
-        var row = Assert.Single(Differences(run, copy));
-        Assert.True(row is { Section: Section.Cards, Difference: Difference.Unknown });
-        Assert.All(CardSlots(row), slot => Assert.True(slot.Left?.Faces == null && slot.Right?.Faces == null));
-        var rooms = RoomComparison.FromHistory(run, records, 0);
-        Assert.Equal(VisitAgreement.InsufficientEvidence, rooms.Compare(1, rooms, 1));
-    }
-
-    [Theory]
-    [InlineData("original")]
-    [InlineData("entry")]
-    public void AnUnreadableTransformCannotConfirmTheEventChoice(string field)
-    {
-        var run = Runs("candy-gem")[1];
-        var other = run.DeepClone().AsObject();
-        var transform = other["seedline_comparison"]!["offers"]!.AsArray().OfType<JsonObject>()
-            .Single(o => (string?)o["kind"] == "transform" && (int)o["at"]![0]! == 0 && (int)o["at"]![1]! == 5);
-        var item = transform["items"]![0]!.AsObject();
-        if (field == "original") item.Remove(field);
-        else item[field] = 1;
-        var rows = Compare(run, other);
-        Assert.Equal(Difference.Unknown, Assert.Single(rows, r => r.Section == Section.Events && r.LeftFloor == 6).Difference);
-        Assert.DoesNotContain(rows, r => r.Section == Section.Rewards && r.LeftFloor == 6);
-        Assert.Contains(rows, r => r is { Section: Section.Cards, Difference: Difference.Match });
-    }
-
-    [Theory]
-    [InlineData("paid")]
-    [InlineData("removal")]
-    public void IncompletePurchaseOnlyAffectsTheShop(string missing)
-    {
-        var run = Runs("routes")[0];
-        var removal = run["seedline_comparison"]!["offers"]!.AsArray().Single(o =>
-            (string?)o!["kind"] == "shop_removal" && (int)o["at"]![0]! == 2 && (int)o["at"]![1]! == 2)!;
-        if (missing == "paid") removal["actions"]![0]!["paid"] = "free";
-        else removal["items"]![0]!["value"] = null;
-        var rows = Compare(run, run.DeepClone().AsObject());
-        Assert.Contains(rows, r => r is { Section: Section.Shops, LeftFloor: 36, Difference: Difference.Unknown });
-        Assert.Contains(rows, r => r is { Section: Section.Shops, Difference: Difference.Match });
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DuplicateOfferCannotEstablishAChoiceOrAnExtraPicker(bool empty)
+    public void DuplicateOfferCannotEstablishAChoiceOrAnExtraPicker()
     {
         var run = Runs("branch")[0];
         var other = run.DeepClone().AsObject();
         var offers = other["seedline_comparison"]!["offers"]!.AsArray();
-        var duplicate = offers[2]!.DeepClone();
-        if (empty)
-        {
-            duplicate["items"] = new JsonArray();
-            duplicate["actions"] = new JsonArray();
-        }
-        offers.Add(duplicate);
-        var rewards = new RewardCorrespondence(run["seedline_comparison"]!.AsObject(), other["seedline_comparison"]!.AsObject());
-        Assert.Null(rewards.CardOffer(offers[2]!.AsObject()));
+        offers.Add(offers[2]!.DeepClone());
         var rows = Differences(run, other);
         Assert.NotEmpty(rows);
         Assert.All(rows, row => Assert.Equal(Difference.Unknown, row.Difference));
-        offers.RemoveAt(4);
-        Assert.Contains(Compare(run, other), r => r is { Section: Section.Cards, LeftFloor: 3, Difference: Difference.Extra });
     }
 
     [Fact]
@@ -2370,26 +2283,6 @@ public class DecisionComparisonTests
         var missing = Assert.Single(Recoveries(runs[0], right));
         Assert.Equal(Difference.Unknown, missing.Difference);
         Assert.Contains("Unknown", missing.Right);
-    }
-
-    [Theory]
-    [InlineData("potion", 5, 7)]
-    [InlineData("relic", 7, 10)]
-    public void AnUnreadableDrawLeavesTheNextMatchIntact(string type, int floor, int next)
-    {
-        var run = Runs("branch")[0];
-        var other = run.DeepClone().AsObject();
-        var records = other["seedline_comparison"]!.AsObject();
-        var section = type == "relic" ? Section.Relics : Section.PotionRewards;
-        var offer = RunComparisonOffer.AtPoint(records, 0, floor - 1).Single(o => (string?)o["items"]![0]!["type"] == type);
-        // The supply address alone identifies no individual draw.
-        offer["items"]![0]!["entry"] = type == "relic" ? """["relic identity","generic","Common"]""" : 1;
-        var rows = Compare(run, other).Where(r => r.Section == section).ToArray();
-        Assert.Equal(Difference.Unknown, Assert.Single(rows, r => r.LeftFloor == floor).Difference);
-        Assert.Equal(Difference.Unknown, Assert.Single(rows, r => r.RightFloor == floor).Difference);
-        Assert.Contains(rows, r => r.LeftFloor == next && r.Difference == Difference.Match);
-        var rooms = RoomComparison.FromHistory(other, records, 0);
-        Assert.Equal(VisitAgreement.InsufficientEvidence, rooms.Compare(floor - 1, rooms, floor - 1));
     }
 
     [Fact]
@@ -3114,10 +3007,6 @@ public class DecisionComparisonTests
         preview["actions"]![0]!["result"] = "failed";
         offers.Insert(0, preview);
         Assert.DoesNotContain(Differences(run, other), r => IsPotion(r.Section));
-        var item = preview["items"]![0]!.AsObject();
-        item["in_combat"] = 1;
-        Assert.DoesNotContain(Differences(run, other), r => IsPotion(r.Section));
-        item.Remove("in_combat");
         preview["actions"]![0]!["result"] = "success";
         var duplicates = Differences(run, other).Where(r => IsPotion(r.Section)).ToArray();
         Assert.Equal(2, duplicates.Length);
@@ -3133,7 +3022,7 @@ public class DecisionComparisonTests
         Line Carving(Line[] rows) => Assert.Single(rows, r => r.Section == Section.Events && r.LeftFloor == 6);
         var transform = Transform(runs[1]);
         // The selected card is identified by its snapshot, not the original draw position.
-        transform["items"]![0]!["original_entry"] = null;
+        transform["items"]![0]!.AsObject().Remove("original_entry");
         var shared = Carving(Compare(runs[0], runs[1]));
         Assert.Equal(Difference.Match, shared.Difference);
         var target = Assert.Single(TargetSlots(shared));

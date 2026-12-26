@@ -232,8 +232,7 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
                         select (shelf, action);
         foreach (var (shelf, action) in purchases)
         {
-            if (action!["paid"] is not JsonValue payment || !payment.TryGetValue<int>(out var paid) || paid < 0 ||
-                action["items"] is not JsonArray { Count: 1 } selected) return null;
+            if ((int?)action!["paid"] is not int paid || action["items"] is not JsonArray { Count: 1 } selected) return null;
             var item = shelf["items"]![(int)selected[0]!]!.DeepClone().AsObject();
             if (item["value"] == null) return null;
             item.Remove("slot");
@@ -256,10 +255,8 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
             var shelves = IsShopService(offer) ? local.Where(o => JsonNode.DeepEquals(o["at"], offer["at"]) && IsShopService(o)).ToArray() : [];
             var shop = IsShopStock(offer);
             if (!shop && IsShopService(offer) && shelves.Any(IsShopStock)) continue;
-            // Compare only purchased items at shops. Other offers keep their original parent for restock lookup.
-            var evidence = shop ? ShopReceipt(offer, shelves) : offer;
-            if (evidence == null || !ComparisonEvidence.ReadableOffer(evidence)) return null;
-            var copy = shop ? evidence : (JsonObject)evidence.DeepClone();
+            var copy = shop ? ShopReceipt(offer, shelves) : (JsonObject)offer.DeepClone();
+            if (copy == null) return null;
             if (!shop) copy.Remove("address");
             copy["at"] = (int)offer["at"]![2]!;
             var items = copy["items"]!.AsArray();
@@ -272,9 +269,6 @@ internal sealed class RoomComparison(int act, int ascension, int firstFloor, Jso
             foreach (var item in items.OfType<JsonObject>())
             {
                 if (RunComparisonOffer.IsCandy(offer, item)) item["lasting_candy"] = true;
-                else item.Remove("lasting_candy");
-                if (!RunComparisonOffer.CombatPotion(offer, item)) item.Remove("in_combat");
-                if ((string?)offer["kind"] is not ("transform" or "trade")) item.Remove("original");
                 item.Remove("entry");
                 item.Remove("original_entry");
             }

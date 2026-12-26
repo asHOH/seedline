@@ -470,7 +470,7 @@ internal sealed class ComparisonState
             _ => false
         };
 
-    internal static void ValidateOffer(JsonNode? node, int index)
+    private static void ValidateOffer(JsonNode? node, int index)
     {
         if (node is not JsonObject offer || offer["items"] is not JsonArray items || offer["actions"] is not JsonArray actions ||
             offer["kind"]?.GetValue<string>() is not ("reward" or "shop" or "shop_removal" or "fake_merchant" or "ancient" or "grant" or "transform" or "trade") ||

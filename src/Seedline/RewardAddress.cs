@@ -7,44 +7,22 @@ internal sealed record RewardAddress(string Purpose, JsonArray Parts)
 {
     // Indexing and diagnostics only need the purpose. Retain parts only for readers that use them.
     internal static string? ReadPurpose(string key, bool draw) =>
-        Read(key, draw, static (purpose, _) => purpose, out _);
+        Read(key, draw, static (purpose, _) => purpose);
 
     internal static RewardAddress? Parse(string? key, bool draw) =>
-        Read(key, draw, static (purpose, parts) => new RewardAddress(purpose, JsonArray.Create(parts.Clone())!), out _);
-
-    // These draws pair independently of their source. A malformed draw must not
-    // become a fixed reward. Unrecognized legacy entries supply no draw.
-    internal static bool TryReadDraw(JsonObject item, out string? draw)
-    {
-        draw = null;
-        if (!item.TryGetPropertyValue("entry", out var node)) return true;
-        if (node is not JsonValue value || !value.TryGetValue<string>(out var key) || string.IsNullOrEmpty(key)) return false;
-        var parsed = Read(key, true, static (purpose, _) => purpose, out var purpose);
-        var expected = purpose switch
-        {
-            "relic identity" => "relic",
-            "potion identity" => "potion",
-            "permanent card identity" => "card",
-            _ => null
-        };
-        if (expected == null) return true;
-        if (parsed == null || expected != (string?)item["type"]) return false;
-        draw = key;
-        return true;
-    }
+        Read(key, draw, static (purpose, parts) => new RewardAddress(purpose, JsonArray.Create(parts.Clone())!));
 
     // History validation only requires a nonempty offer address. Treat unrecognized data as absent.
-    private static T? Read<T>(string? key, bool draw, Func<string, JsonElement, T> select, out string? purpose) where T : class
+    private static T? Read<T>(string? key, bool draw, Func<string, JsonElement, T> select) where T : class
     {
-        purpose = null;
         if (key == null) return null;
         try
         {
             using var json = JsonDocument.Parse(key);
             var parts = json.RootElement;
-            if (parts.ValueKind != JsonValueKind.Array || parts.GetArrayLength() == 0 ||
+            if (parts.ValueKind != JsonValueKind.Array || parts.GetArrayLength() < 2 ||
                 parts[0].ValueKind != JsonValueKind.String) return null;
-            purpose = parts[0].GetString();
+            var purpose = parts[0].GetString();
             int length = parts.GetArrayLength();
             bool Shape(int names, int ordinals)
             {

@@ -159,7 +159,6 @@ internal sealed class CheckpointInventories
     internal static CheckpointInventory[] ReadHistory(JsonObject? comparison)
     {
         if (comparison?["inventories"] is not { } table) return [];
-        if (table is JsonObject record && record["states"] is JsonArray models && !models.All(ComparisonEvidence.ReadableModel)) return [];
         try
         {
             return Decode(table).Select(row =>

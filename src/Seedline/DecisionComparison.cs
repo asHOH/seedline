@@ -131,13 +131,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
     }
 
     private sealed record Visit(int Act, int Point, int Floor, string Type, string Source, JsonNode Stats,
-        JsonObject[] Recorded, JsonObject[] Menus, bool Ancient, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
+        JsonObject[] Offers, JsonObject[] Menus, bool Ancient, bool PreBoss, JsonArray Rooms, JsonObject[] Fights)
     {
-        // Keep the original positions for pairing and for inferences that depend on absence.
-        internal JsonObject[] Offers { get; } = Recorded.Where(ComparisonEvidence.ReadableContents).ToArray();
-        internal bool Readable(JsonObject offer) => Recorded.Length == Offers.Length || Offers.Contains(offer);
-        internal IEnumerable<JsonObject> Unreadable => Recorded.Length == Offers.Length ? [] : Recorded.Except(Offers);
-        internal bool DamagedStock => Unreadable.Any(o => RunComparisonOffer.IsStock(o) || (string?)o["kind"] == "shop");
         internal int HopperRoom { get; } = Rooms.ToList().FindIndex(r => (r?["monster_ids"] as JsonArray)?
             .Any(id => (string?)id == "MONSTER.THIEVING_HOPPER") == true);
     }
@@ -749,14 +744,13 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
                 (string?)r["choice"] is "RELIC.DRIFTWOOD" or "RELIC.PAELS_WING")) hasCardRelic = true;
             if (visit.Type == "rest_site")
                 foreach (var row in RestActions(run, visit, campfires[visit])) yield return row;
-            if (visit.Type == "shop" || visit.Recorded.Any(o => (string?)o["kind"] == "fake_merchant"))
+            if (visit.Type == "shop" || visit.Offers.Any(o => (string?)o["kind"] == "fake_merchant"))
                 yield return Shop(visit, run.Entries.GetValueOrDefault(visit.Floor));
-            foreach (var offer in visit.Recorded)
+            foreach (var offer in visit.Offers)
             {
-                if ((string?)offer["kind"] != "reward" || RunComparisonOffer.IsReturnedCard(offer) ||
-                    ComparisonEvidence.FirstType(offer) != "card" && !ComparisonEvidence.EmptyPicker(offer)) continue;
-                yield return visit.Readable(offer) ? Cards(offer, visit, links, hasCardRelic) :
-                    new(Section.Cards, (string)offer["address"]!, visit.Floor, [], [Label("Unknown")], Unknown: true);
+                if ((string?)offer["kind"] != "reward" || offer["items"] is not JsonArray { Count: > 0 } items ||
+                    (string?)items[0]!["type"] != "card" || RunComparisonOffer.IsReturnedCard(offer)) continue;
+                yield return Cards(offer, visit, links, hasCardRelic);
             }
         }
         foreach (var row in Rewards(run, links, campfires, totalsOnly)) yield return row;
@@ -958,8 +952,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             "SACRIFICE" => "Sacrificed",
             _ => "alternative/" + id
         }));
-        var readable = ComparisonEvidence.ReadableAlternatives(offer);
-        if (readable && offer["alternatives"] is JsonArray alternatives)
+        if (offer["alternatives"] is JsonArray alternatives)
             foreach (var alt in alternatives) menu.Add(Alternative((string)alt!));
         var state = (string?)offer["state"];
         if (state == "rerolled") picked = [Alternative("REROLL")];
@@ -976,7 +969,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         Value[]? status = picked.Count == 0 ? [Label(state == "unresolved" ? "Unresolved" : "Unclaimed")] : null;
         var linked = links.CardOffer(offer);
         // Older relic pickers can be recorded as a lone grant. It cannot establish a choice.
-        var unknown = !readable || state == "unresolved" || (linked == null
+        var unknown = state == "unresolved" || (linked == null
             ? (status != null && unopenedSkip == null) || !links.UniqueCardOffer(offer)
             : (string?)linked.Other.Record["kind"] != "reward");
         return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
@@ -1006,7 +999,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             var items = shelf["items"]!.AsArray();
             var shelfFactor = factor;
             if (boughtCard != null && shelf["parent"] is { } parent && parent["item"] is JsonValue slot &&
-                shelf.Parent![(int)parent["offer"]!] is JsonObject previous && shelves.Contains(previous) &&
+                shelf.Parent![(int)parent["offer"]!] is JsonObject previous &&
                 RunComparisonOffer.ForItem(previous, (int)slot).AcquisitionOrder >= boughtCard)
                 shelfFactor *= .5m;
             for (var i = 0; i < items.Count; i++)
@@ -1034,7 +1027,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         }
         // Show services after merchandise without changing when discounts took effect.
         var purchases = receipt.OrderBy(p => p.Item.Removed).ThenBy(p => p.Order).Select(p => p.Item).ToArray();
-        var incomplete = visit.DamagedStock || shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed");
+        var incomplete = shelves.Length == 0 || shelves.Any(o => (string?)o["state"] != "closed");
         return new(Section.Shops, visit.Source, visit.Floor, purchases, stock.ToArray(), Unknown: incomplete)
         {
             Discounts = discounts?.Select(Label).ToArray(),
