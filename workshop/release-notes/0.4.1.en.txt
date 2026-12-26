@@ -1,0 +1,15 @@
+[b]v0.4.1[/b]
+
+Decision comparison now covers more event choices.
+Ancient relics now line up in the Inventory comparison.
+Fixed incorrect comparisons of some potion pickups, skips and replacements.
+Fixed missing records for some relic pickups and card choices.
+
+[b]v0.4.0[/b]
+
+In Run History or Inspect / compare, right-click a room to start a replay there.
+You can also replay from a room while a run is in progress.
+Choose “Do not save” to replay without needing a free profile.
+In Inspect / compare, double-clicking a room now pins its details.
+A new tip below the HP heart explains the room controls.
+Fixed compatibility issues when enabling or disabling Seedline mid-run.
