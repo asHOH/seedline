@@ -331,8 +331,12 @@ public static partial class Probe
                 .SequenceEqual([titles[0], titles[1], titles[3]]), "Ranwid's room shows native titles with the offered items and gold amount");
             var wax = await Room(2, 9, "ranwid-wax", 1);
             Check(Descendants(wax).OfType<Label>().Any(l => l.Text == titles[2]), "Ranwid identifies the wax copy in the other room");
-            Check(IsWax(Descendants(wax).OfType<TextureRect>().Single(i => i.AccessibilityName == mask)),
-                "the removal in Ranwid's room shows the wax payment");
+            var payment = Descendants(wax).OfType<TextureRect>().Single(i => i.AccessibilityName == mask);
+            Check(IsWax(payment), "the removal in Ranwid's room shows the wax payment");
+            CheckTrashCorner(payment.GetParent<PanelContainer>());
+            Move(payment.GetGlobalRect().GetCenter());
+            await Delay(.3);
+            CheckRelicHighlight(screen, "Relic1_RED_MASK");
             await CheckDrop(await Room(0, 8, "drop-forced"), "drop-forced",
                 Comparison("Guaranteed drop"), PotionDraw("Uncommon", 1), 9);
             await Inspect(Card(await Room(0, 0, "addition-scroll"), "FEED"), "addition-scroll",

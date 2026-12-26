@@ -771,7 +771,6 @@ internal sealed partial class RunComparisonScreen
             change.AddChild(item);
             (destination ?? actions).AddChild(change);
         }
-        void Removed(Control item) => AddAction(Text("−", 20, Loss), item);
 
         var uses = RoomSequenceStep.PotionActions(steps, stats.PotionUsed.Select(id => id.Entry), "use");
         for (int i = 0; i < stats.PotionUsed.Count; i++)
@@ -812,9 +811,10 @@ internal sealed partial class RunComparisonScreen
             var relic = paymentEntry?.UniqueActiveRelic(id.ToString()) is { } saved
                 ? RelicModel.FromSerializable(saved.Deserialize(JsonSerializationUtility.GetTypeInfo<SerializableRelic>())!)
                 : SaveUtil.RelicOrDeprecated(id);
-            var frame = Marked(RelicIcon(relic, 38), "removed", Comparison("removed"));
+            var icon = RelicIcon(relic, RewardIconSize);
+            var frame = Trashed(icon, icon.AccessibilityName);
             frame.SetMeta(RoomDetailsBox.InventoryRelic, id.ToString());
-            Removed(frame);
+            actions.AddChild(frame);
         }
         void CardAction(CardModel card, Control title, string detail) =>
             actions.AddChild(WithRoomTip(title, () => new HoverTip(card.TitleLocString, detail)));
@@ -1045,7 +1045,7 @@ internal sealed partial class RunComparisonScreen
 
     private static Control Trashed(Control visual, string title)
     {
-        var trash = TrashIcon();
+        var trash = TrashIcon("Discard / remove");
         CornerMark(visual, trash, "TrashMark");
         // Align the icon's right and bottom edges with the item's inner corner.
         trash.OffsetLeft = -18;
@@ -1173,11 +1173,11 @@ internal sealed partial class RunComparisonScreen
         return column;
     }
 
-    private static TextureRect TrashIcon()
+    private static TextureRect TrashIcon(string action)
     {
-        const string path = "M5 8h22M11 8V4h10v4M8 10l1 18h14l1-18M13 13v11m6-11v11";
-        return Icon(SvgIcon($"<path d='{path}' stroke='#343d47' stroke-width='6'/><path d='{path}' stroke='#aeb7c4' stroke-width='2.8'/>"),
-            Comparison("Discard / remove"), 18);
+        var mark = Icon(Marks.Trash, Comparison(action), 18);
+        mark.SelfModulate = Muted;
+        return mark;
     }
 
     private static (string Kind, string Source, int Room)? DirectCardSource(JsonObject offer)

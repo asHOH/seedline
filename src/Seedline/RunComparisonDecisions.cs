@@ -1426,9 +1426,8 @@ internal sealed partial class RunComparisonScreen
 
     private static TextureRect DecisionTrash(string action)
     {
-        var mark = TrashIcon();
+        var mark = TrashIcon(action);
         mark.Name = "TrashMark";
-        mark.AccessibilityName = Comparison(action);
         mark.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         mark.MouseFilter = Control.MouseFilterEnum.Ignore;
         return mark;

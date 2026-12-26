@@ -67,7 +67,8 @@ public static partial class Probe
             var items = Items(middle);
             var strike = items.Single(i => Card(i) == Title("STRIKE_IRONCLAD"));
             var fee = strike.GetNode<Control>("ShopPrice");
-            Check(items.Length == 14 && Picked(strike, other) && strike.FindChild("TrashMark", true, false) != null &&
+            Check(items.Length == 14 && Picked(strike, other) && strike.FindChild("TrashMark", true, false) is TextureRect trash &&
+                trash.Texture == ComparisonUi.Marks.Trash && trash.SelfModulate == ComparisonUi.Muted &&
                 Prices(strike) is ["50"] && fee.GetChild<Label>(0).GetThemeColor("font_color") == Colors.White,
                 "floors 20 and 21 share one removal slot with the buyer's outline and one common fee");
             var icons = Descendants(middle).OfType<PanelContainer>().Where(c => c.Name == "ShopChoice").ToArray();

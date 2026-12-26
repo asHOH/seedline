@@ -5419,8 +5419,9 @@ public static partial class Probe
     {
         var trash = Descendants(frame).OfType<TextureRect>().Single(c => c.Name == "TrashMark");
         var corner = trash.GetParent<Control>().Size;
-        Check(OpacityWithin(trash, frame) == 1 && trash.Size == new Vector2(18, 18) && trash.GetRect().End.DistanceTo(corner) <= 1,
-            "the fully opaque trash icon has equal right and bottom margins inside the frame");
+        Check(trash.Texture == ComparisonUi.Marks.Trash && trash.SelfModulate == ComparisonUi.Muted &&
+            OpacityWithin(trash, frame) == 1 && trash.Size == new Vector2(18, 18) && trash.GetRect().End.DistanceTo(corner) <= 1,
+            "the shared gray trash icon is fully opaque and has equal right and bottom margins inside the frame");
     }
 
     private static readonly Lazy<int[]> HeartRowWidths = new(() =>
