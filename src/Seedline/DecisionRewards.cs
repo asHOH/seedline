@@ -194,7 +194,12 @@ internal sealed partial class DecisionComparison
                 }
                 if (kind == "transform")
                 {
-                    RecordCard(Transformation(items[0]!));
+                    var mapping = Transformation(items[0]!);
+                    // Dowsing completes on entry to the fourth ? room, independently of its contents.
+                    if ((string?)offer["source"] == "CARD.DOWSING")
+                        yield return new(Section.Rewards, "transform/CARD.DOWSING", floor, [], Results: [mapping],
+                            Unknown: !RunComparisonOffer.ForItem(offer, 0).Taken);
+                    else RecordCard(mapping);
                     continue;
                 }
                 if (type == "gold")

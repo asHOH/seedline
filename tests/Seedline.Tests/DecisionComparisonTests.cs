@@ -3084,6 +3084,36 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void DowsingPairsItsCompletionAcrossDifferentRoomsAndKeepsTheResultingUpgrade()
+    {
+        var early = Runs("ordinals")[0];
+        var late = early.DeepClone().AsObject();
+        // The fourth ? can be Wellspring in one run and Brain Leech in the other.
+        var completion = JsonNode.Parse("""
+            {"kind":"transform","source":"CARD.DOWSING","at":[0,11,0],"state":"closed","address":"Dowsing",
+             "items":[{"type":"card","original":{"id":"CARD.DOWSING"},"value":{"id":"CARD.ABUNDANCE"}}],
+             "actions":[{"order":19,"items":[0],"result":"success"}]}
+            """)!;
+        early["seedline_comparison"]!["offers"]!.AsArray().Add(completion);
+        Line[] Results() => Compare(early, late).Where(r => r.Section == Section.Rewards).ToArray();
+        Assert.True(Assert.Single(Results()) is { Difference: Difference.Extra, LeftFloor: 12, RightFloor: null });
+
+        var later = completion.DeepClone();
+        later["at"]![1] = 13;
+        late["seedline_comparison"]!["offers"]!.AsArray().Add(later);
+        Assert.Empty(Results());
+
+        later["items"]![0]!["value"]!["current_upgrade_level"] = 1;
+        var row = Assert.Single(Results());
+        Assert.True(row is { Difference: Difference.Result, LeftFloor: 12, RightFloor: 14, ResultAfterMatch: false });
+        Assert.Equal(("CARD.DOWSING → CARD.ABUNDANCE", "CARD.DOWSING → CARD.ABUNDANCE+"), (row.Left, row.Right));
+
+        later["actions"] = new JsonArray();
+        later["state"] = "unresolved";
+        Assert.Equal(Difference.Unknown, Assert.Single(Results()).Difference);
+    }
+
+    [Fact]
     public void WoodCarvingsShowsTheOriginalAndComparesTheSelectedBasicCard()
     {
         var runs = Runs("candy-gem");
