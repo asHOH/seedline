@@ -294,7 +294,11 @@ internal sealed partial class RunComparisonScreen
             body.AddChild(Text(Comparison(RunComparisonOffer.HopperEscape), 18, Muted));
         var rewards = new GridContainer { Name = "RoomRewards", Columns = 8 };
         body.AddChild(rewards);
-        RoomRewards(rewards, offers, stats, player, potionChecks, steps, floors);
+        // Let the native pickup supply the acquired icon instead of also showing the interrupted grant.
+        var interrupted = point.Rooms is [{ RoomType: RoomType.Event } roomEvent] &&
+            stats.RelicChoices is [{ choice: var picked, wasPicked: true }] &&
+            RunComparisonOffer.InterruptedEventRelic(offers, roomEvent.ModelId?.ToString(), picked.ToString()) != null;
+        RoomRewards(rewards, interrupted ? [] : offers, stats, player, potionChecks, steps, floors);
         for (var i = 0; i < offers.Length;)
         {
             var start = i;

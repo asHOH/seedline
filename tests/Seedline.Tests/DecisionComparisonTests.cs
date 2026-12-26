@@ -537,6 +537,41 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void InterruptedEventGrantNeedsAnUnambiguousNativePickup()
+    {
+        var run = JsonNode.Parse("""
+            {"map_point_history":[[{"rooms":[{"room_type":"event","model_id":"EVENT.HUNGRY_FOR_MUSHROOMS"}],
+              "player_stats":[{"relic_choices":[{"choice":"RELIC.FRAGRANT_MUSHROOM","was_picked":true}]}]}]],
+             "seedline_comparison":{"complete":true,"schema_version":1,
+               "event_menus":[{"at":[0,0,0],"options":["BIG","FRAGRANT"],"chosen":1}],
+               "offers":[{"kind":"grant","source":"EVENT.HUNGRY_FOR_MUSHROOMS","address":"A","at":[0,0,0],
+                "state":"unresolved","items":[{"type":"relic","value":{"id":"RELIC.FRAGRANT_MUSHROOM"}}],"actions":[]}]}}
+            """)!.AsObject();
+        var offers = run["seedline_comparison"]!["offers"]!.AsArray();
+        var grant = offers[0]!;
+        var pickup = run["map_point_history"]![0]![0]!["player_stats"]![0]!["relic_choices"]![0]!;
+        Line[] Rows() => Compare(run, run.DeepClone().AsObject());
+        var row = Assert.Single(Rows());
+        Assert.True(row is { Section: Section.Events, Difference: Difference.Match });
+        Assert.Equal("RELIC.FRAGRANT_MUSHROOM", Assert.Single(row.LeftDetail.Outcomes!).Text);
+        Assert.False(RunComparisonOffer.ForItem(grant.AsObject(), 0).Taken);
+
+        pickup["was_picked"] = false;
+        Assert.Null(Assert.Single(Rows()).LeftDetail.Outcomes);
+        pickup["was_picked"] = true;
+        pickup["choice"] = "RELIC.BIG_MUSHROOM";
+        var other = Rows();
+        Assert.Null(Assert.Single(other, r => r.Section == Section.Events).LeftDetail.Outcomes);
+        Assert.Contains(other, r => r is { Section: Section.Relics, Difference: Difference.Unknown });
+        pickup["choice"] = "RELIC.FRAGRANT_MUSHROOM";
+        offers.Add(grant.DeepClone());
+        Assert.Contains(Rows(), r => r is { Section: Section.Relics, Difference: Difference.Unknown });
+        offers.RemoveAt(1);
+        grant["items"]![0]!["entry"] = """["relic identity","generic","Common",0]""";
+        Assert.Contains(Rows(), r => r is { Section: Section.Relics, Difference: Difference.Unknown });
+    }
+
+    [Fact]
     public void WongosFeaturedRelicStaysWithItsOptionButBlindDrawsKeepTheEventSource()
     {
         var run = JsonNode.Parse("""

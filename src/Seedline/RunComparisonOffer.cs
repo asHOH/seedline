@@ -141,6 +141,15 @@ internal static class RunComparisonOffer
 
     internal static bool Acquired(string? result) => result is "success" or "bought" or "combat_reward";
 
+    // Death during a relic's pickup effect can save the native pickup before the
+    // grant returns. A lone fixed grant identifies the relic, not a completed effect.
+    internal static JsonObject? InterruptedEventRelic(JsonObject[] offers, string? source, string picked) =>
+        source != null && offers is [var grant] && (string?)grant["source"] == source &&
+        (string?)grant["kind"] == "grant" && (string?)grant["state"] == "unresolved" &&
+        grant["actions"] is JsonArray { Count: 0 } && grant["items"] is JsonArray and [JsonObject item] &&
+        (string?)item["type"] == "relic" && item["entry"] == null && item["value"] is JsonObject relic &&
+        (string?)relic["id"] == picked ? relic : null;
+
     // Same latest non-failed stock action as ForItem, read in bulk for the inventory index.
     internal static IEnumerable<(int Position, int Order)> AcquiredItems(JsonObject offer)
     {
