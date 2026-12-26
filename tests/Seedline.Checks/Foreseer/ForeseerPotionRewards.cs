@@ -15,6 +15,42 @@ namespace Seedline.Checks;
 
 public static partial class Checks
 {
+    private static void CheckForeseerPunchOff()
+    {
+        var fight = AccessTools.Method(ForeseerType("OutOfCombat.Events.PunchOffPrediction"), "PredictFightRewards");
+        foreach (var (chance, forced, count) in new[] { (0.4f, false, 1), (0.6f, false, 2), (0.4f, true, 2) })
+        {
+            var run = StartGoldRun(seed: "RFREWARDS");
+            var player = run.Players[0];
+            if (forced) player.AddRelicInternal(ModelDb.Relic<WhiteBeastStatue>().ToMutable());
+            var odds = player.PlayerOdds.PotionReward;
+            odds.OverrideCurrentValue(chance);
+            var before = ForeseerState(run);
+            var rolls = DropRolls;
+            var start = RewardPotions.Count;
+            WithForeseerOption("FairModeEnabled", false, () =>
+            {
+                var tips = (IReadOnlyList<IHoverTip>)fight.Invoke(null, [player])!;
+                Assert(DropRolls == rolls + (forced ? 0 : 1) && RewardPotions.Count == start + count &&
+                    tips.Last() is HoverTip tip &&
+                    tip.Title == RewardPotions[^1].Potion.Title.GetFormattedText() &&
+                    before.SequenceEqual(ForeseerState(run)) && odds.CurrentValue == chance,
+                    $"Punch Off previews draw {count} without changing live state (forced={forced})");
+            });
+            var pool = PotionFactory.GetPotionOptions(player).ToArray();
+            var actual = odds.Roll(player, RoomType.Monster) ? 2 : 1;
+            Assert(actual == count && RewardPotions.Skip(start).Select(p => p.Potion).SequenceEqual(
+                Enumerable.Range(0, actual).Select(_ => PotionRewards.Draw(player, "generic", pool).Model)),
+                "ordinary and extra potion draws match gameplay");
+            var state = RunCheckpoints.Require(run);
+            var preview = new PotionRewards.Preview(state);
+            for (var i = 0; i < 6; i++)
+                Assert(preview.RollDrop(0.5f) == (state.Random.NextUnit(RandomAddress.For("potion drop")) < 0.5),
+                    "prediction follows the live drop sequence across hits and misses");
+            RunManager.Instance.CleanUp();
+        }
+    }
+
     private static async Task CheckForeseerPotionRewards()
     {
         var run = StartGoldRun(seed: "FORESEERPOTIONS");

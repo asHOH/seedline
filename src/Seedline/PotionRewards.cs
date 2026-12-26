@@ -103,10 +103,21 @@ internal static class PotionRewards
     private static PotionRarity? FixedRarity(IReadOnlyList<PotionModel> options) =>
         options.All(p => p.Rarity == options[0].Rarity) ? options[0].Rarity : null;
 
-    internal sealed class Preview(CheckpointState state)
+    private static readonly RandomAddress DropAddress = RandomAddress.For("potion drop");
+
+    internal sealed class Preview
     {
-        private readonly PotionSupply courier = CopySupply(state, Courier);
-        private readonly PotionSupply generic = CopySupply(state, "generic", includeUniform: true);
+        private readonly PotionSupply courier;
+        private readonly PotionSupply generic;
+
+        internal Preview(CheckpointState state)
+        {
+            courier = CopySupply(state, Courier);
+            generic = CopySupply(state, "generic", includeUniform: true);
+            generic.Random.Commit(DropAddress, state.Random);
+        }
+
+        internal bool RollDrop(float chance) => generic.Random.NextUnit(DropAddress) < chance;
 
         internal (PotionModel Potion, int Price)? Restock(IReadOnlyList<PotionModel> candidates)
         {
@@ -311,7 +322,7 @@ internal static class PotionRewards
             if (!forced)
             {
                 var random = RunCheckpoints.Require((RunState)player.RunState).Random;
-                var address = RandomAddress.For("potion drop");
+                var address = DropAddress;
                 ordinal = random.Position(address);
                 roll = random.NextUnit(address);
                 after = random.Position(address);
@@ -324,7 +335,7 @@ internal static class PotionRewards
                 state.Comparison.RecordPotionDrop(at, ordinal, result);
             DecisionTrace.Record("potion-drop", () => new
             {
-                address = RandomAddress.For("potion drop").Key,
+                address = DropAddress.Key,
                 before = ordinal,
                 after,
                 encounter = (player.RunState.CurrentRoom as CombatRoom)?.ModelId.Entry,

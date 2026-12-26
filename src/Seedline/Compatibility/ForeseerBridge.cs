@@ -22,11 +22,11 @@ internal static class ForeseerBridge
 
     private static (Func<IReadOnlyList<PotionModel>, (PotionModel Potion, int Price)?> Restock,
         Func<IReadOnlyList<PotionModel>, PotionModel?> PickUniform,
-        Func<IReadOnlyList<PotionModel>, PotionModel?> PickReward)? CreatePotions(IRunState run)
+        Func<IReadOnlyList<PotionModel>, PotionModel?> PickReward, Func<float, bool> RollDrop)? CreatePotions(IRunState run)
     {
         if (run is not RunState live || RunScope.Bypasses(live) || RunCheckpoints.Find(live) is not { } state) return null;
         var preview = new PotionRewards.Preview(state);
-        return (preview.Restock, preview.PickUniform, preview.PickReward);
+        return (preview.Restock, preview.PickUniform, preview.PickReward, preview.RollDrop);
     }
 
     private static void InstallClairvoyance(Type api)
