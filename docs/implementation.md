@@ -29,7 +29,7 @@ Give each travel entry and nonterminal combat victory a fresh [checkpoint ID](hi
 
 One background writer stores compressed entries in account-local `ModStorage`, outside Steam Cloud and diagnostic exports. On successful history save, [pack](../src/Seedline/FloorArchive.cs) the referenced entries that are readable and delete only those loose copies after publication. Later branches keep the first pack and any additional loose entries. Match by run and checkpoint ID, checking the pack first. Interruption can leave gaps or duplicates.
 
-### Floor replay prototype
+### Floor replay
 
 The [launcher](../src/Seedline/HistoryReplay.cs) starts a separate seeded Custom Run. From a [live map](../src/Seedline/LiveFloorReplay.cs), wait for pending writes and match the active attempt, visit and primary bytes against the last committed entry, victory or Ancient checkpoint. Invalidate the previous checkpoint before a new save attempt, even on the same floor. Resolve the chosen checkpoint before leaving play and recheck the destination after cleanup. For a saved replay resolve the source before switching to an unoccupied profile and pin the source profile. Restore the origin on failure before the first save commits. After commit keep the destination active for Continue. Use [isolated checks](development.md#build-validate-and-deploy).
 

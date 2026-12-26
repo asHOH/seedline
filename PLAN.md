@@ -9,7 +9,6 @@ Current behavior is documented in [Run comparison](docs/history-comparison.md) a
 
 ## Planned
 
-- [ ] Start a separate replay from any compatible floor-entry checkpoint. Restore gameplay and random state and compare against the original run.
 - [ ] Explain reward differences using recorded evidence. Extend [history recording](docs/history-recording.md) where needed. Distinguish missing evidence from unexplained differences.
 
 ## Awaiting external verification

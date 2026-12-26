@@ -3,7 +3,7 @@
   "name": "Seedline",
   "author": "asHOH",
   "description": "Aligned single-player rewards, rooms, and events.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "has_dll": true,
   "has_pck": false,
   "affects_gameplay": false,
