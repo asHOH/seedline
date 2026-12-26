@@ -3014,6 +3014,10 @@ public static partial class Probe
     private static bool RoomIcon(TextureRect t) => t.Name == "DecisionRoom" || t.GetParent().Name == "DecisionSources";
     private static bool ItemIcon(Control c) => c.Name == "DecisionPotionIcon" || c.Name == "DecisionRelicIcon";
 
+    private static IEnumerable<TextureRect> LevelMarks(Node row, bool upgrade) => Descendants(row).OfType<TextureRect>()
+        .Where(t => t.Texture == ComparisonUi.Marks.Upgrade && t.FlipV == !upgrade &&
+            t.AccessibilityName == NoticeText.Comparison(upgrade ? "Upgraded" : "Downgraded"));
+
     private static string[] Values(Control row) => Descendants(row).OfType<Control>().Where(c => c is Label || ItemIcon(c) || c.Name == "TrashMark")
         .Select(c => c is Label label ? label.Text : c.AccessibilityName).ToArray();
 
@@ -3146,7 +3150,7 @@ public static partial class Probe
             var eventRows = lane.GetChildren().OfType<PanelContainer>().Where(r => r.GetIndex() > events.GetIndex() &&
                 r.GetIndex() < relics!.GetIndex()).ToArray();
             var grafter = eventRows.Single(r => Values(r)[0] == "20");
-            Check(Is(grafter, "Partial") && Values(grafter).Count(v => v == "↑") == 2 &&
+            Check(Is(grafter, "Partial") && LevelMarks(grafter, true).Count() == 2 &&
                 (MegaCrit.Sts2.Core.Localization.LocManager.Instance.Language != "zhs" || grafter.Size.Y < 50),
                 "Spirit Grafter shows both selected targets inline and marks a partial match");
             var steps = eventRows.Where(r => Values(r)[0] == "21").ToArray();
@@ -4117,7 +4121,7 @@ public static partial class Probe
                 var holes = PageRows("Rooms").Single(r => Values(r) is ["22", "20", ..]);
                 Check(Is(holes, "Match") && Values(holes).Count(v => v == mantle) == 1 && Outlined(Choices(holes)[^1], SharedPickOutline),
                     "the same enchanted target matches and shares one silver outline despite different acquisition orders");
-                var reflections = extras.Single(r => Values(r)[0] == "39" && Values(r).Contains("↑"));
+                var reflections = extras.Single(r => Values(r)[0] == "39" && LevelMarks(r, true).Any());
                 var gold = " " + NoticeText.Comparison("Gold");
                 Check(!PageRows("Rooms").SelectMany(Values).Any(text => text.EndsWith(gold, StringComparison.Ordinal)),
                     "the extra fights and chest do not repeat collected gold in Other rewards");
@@ -4128,7 +4132,7 @@ public static partial class Probe
                     Values(museum).Contains(SaveUtil.CardOrDeprecated(new("CARD", "INJURY")).Title),
                     "the museum shows the selected relic once with its Injury");
                 Check(Descendants(reflections).OfType<Label>().Count(l => l.Name == "DecisionCardName") == 6 &&
-                    Values(reflections).Contains("↓") && Values(reflections).Any(v => v.StartsWith(mirrorName, StringComparison.Ordinal)),
+                    LevelMarks(reflections, false).Any() && Values(reflections).Any(v => v.StartsWith(mirrorName, StringComparison.Ordinal)),
                     "Reflections keeps its six card changes with the event choice");
                 list.ScrollVertical += Mathf.RoundToInt(reflections.GetGlobalRect().GetCenter().Y - list.GetGlobalRect().GetCenter().Y);
                 await Screenshot("decisions-extra-rewards");
@@ -5135,7 +5139,7 @@ public static partial class Probe
         await Hover(nodes.Single(c => c.Name == "SharedMap_0_15"), "campfire");
         var camp = Descendants(Tree.Root).OfType<PanelContainer>().First(c => c.Name == "RoomPanel1" && c.IsVisibleInTree());
         var choice = Descendants(camp).OfType<TextureRect>().Single(t => t.Name == "CampfireChoice");
-        var upgrade = Descendants(camp).OfType<Label>().Single(l => l.Text.StartsWith("↑ "));
+        var upgrade = LevelMarks(camp, true).Single().GetParent().GetChildren().OfType<Label>().Single();
         Check(upgrade.Text.EndsWith('+') && choice.Texture != null && choice.StretchMode == TextureRect.StretchModeEnum.KeepAspectCentered && Math.Abs(choice.Size.Aspect() - choice.Texture.GetSize().Aspect()) < .02f && choice.GetGlobalRect().End.Y <= upgrade.GlobalPosition.Y,
             "campfire shows the uncropped native option before the upgraded card");
         var flames = nodes.OfType<TextureRect>().Where(t => t.Name == "AscensionBadge" && t.IsVisibleInTree()).ToArray();

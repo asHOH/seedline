@@ -818,14 +818,23 @@ internal sealed partial class RunComparisonScreen
         }
         void CardAction(CardModel card, Control title, string detail) =>
             actions.AddChild(WithRoomTip(title, () => new HoverTip(card.TitleLocString, detail)));
+        void LevelChange(CardModel card, bool upgrade)
+        {
+            var color = upgrade ? Gain : Loss;
+            var mark = UpgradeMark(upgrade, color);
+            var row = Row(4);
+            row.AddChild(mark);
+            row.AddChild(Text(card.Title, 20, color));
+            CardAction(card, row, mark.AccessibilityName);
+        }
         var gainedDaggers = stats.CardsGained.Count(c => c.Id?.Entry == "DINGY_DAGGER");
         var upgrades = stats.UpgradedCards.Select(c => c.ToString());
         foreach (var card in stats.UpgradedCards.Select((id, index) =>
             cards.Changed(id, upgrade: true, downgrades: stats.DowngradedCards.Count(other => other == id),
                 step: new(point.Rooms.FirstOrDefault()?.ModelId?.ToString(), upgrades, index, gainedDaggers))))
-            CardAction(card, Text("↑ " + card.Title, 20, Gain), Comparison("Upgraded"));
+            LevelChange(card, upgrade: true);
         foreach (var card in stats.DowngradedCards.Select(id => cards.Changed(id, upgrade: false)))
-            CardAction(card, Text("↓ " + card.Title, 20, Loss), Comparison("Downgraded"));
+            LevelChange(card, upgrade: false);
         foreach (var card in stats.CardsRemoved)
             if (!offers.Any(o => (string?)o["kind"] == "shop_removal" && o["actions"]!.AsArray().Count > 0 && (string?)o["items"]![0]!["value"]?["id"] == card.Id?.ToString()))
                 actions.AddChild(RemovedCard(cards.Read(card), player));
@@ -1171,6 +1180,16 @@ internal sealed partial class RunComparisonScreen
         cost.HorizontalAlignment = HorizontalAlignment.Center;
         column.AddChild(cost);
         return column;
+    }
+
+    private static TextureRect UpgradeMark(bool upgrade, Color color)
+    {
+        var mark = Icon(Marks.Upgrade, Comparison(upgrade ? "Upgraded" : "Downgraded"), 20);
+        mark.FlipV = !upgrade;
+        mark.Modulate = color;
+        mark.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        mark.MouseFilter = Control.MouseFilterEnum.Ignore;
+        return mark;
     }
 
     private static TextureRect TrashIcon(string action)

@@ -80,6 +80,8 @@ internal static class ComparisonUi
 
     internal static class Marks
     {
+        internal static readonly Texture2D Upgrade = SvgIcon(
+            "<path stroke-width='4.5' d='M6 15L16 6L26 15M6 26L16 17L26 26'/>", Colors.White);
         private const string TrashPath = "M5 8h22M11 8V4h10v4M8 10l1 18h14l1-18M13 13v11m6-11v11";
         internal static readonly Texture2D Trash = SvgIcon(
             $"<path d='{TrashPath}' stroke='#4c555c' stroke-width='6'/><path d='{TrashPath}' stroke-width='2.8'/>", Colors.White);

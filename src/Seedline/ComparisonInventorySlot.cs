@@ -206,25 +206,13 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
     private static readonly Texture2D Sparkles = ComparisonUi.SvgIcon(
         "<path fill='white' stroke='none' d='M12 3Q14 15 24 17Q14 19 12 31Q10 19 0 17Q10 15 12 3M24 0Q25 6 31 7Q25 8 24 14Q23 8 17 7Q23 6 24 0'/>");
 
-    private static IEnumerable<(CardDifference Kind, string Label, Control Mark)> DifferenceMarks(CardDifference differences)
-    {
-        if (differences.HasFlag(CardDifference.Copies))
-            yield return (CardDifference.Copies, "More copies kept", Sprite(Copies, 20));
-        if (differences.HasFlag(CardDifference.Upgrade))
-        {
-            var arrow = ComparisonUi.Text("↑", 20, Colors.White);
-            arrow.AddThemeConstantOverride("outline_size", 1);
-            arrow.AddThemeColorOverride("font_outline_color", Colors.White);
-            arrow.HorizontalAlignment = HorizontalAlignment.Center;
-            arrow.VerticalAlignment = VerticalAlignment.Center;
-            arrow.Size = new(20, 48);
-            yield return (CardDifference.Upgrade, "More upgrades", arrow);
-        }
-        if (differences.HasFlag(CardDifference.Enchantment))
-            yield return (CardDifference.Enchantment, "Different enchantments", Sprite(Sparkles, 20));
-        if (differences.HasFlag(CardDifference.Removed))
-            yield return (CardDifference.Removed, "More copies removed", Sprite(ComparisonUi.Marks.Trash, 20));
-    }
+    private static readonly (CardDifference Kind, string Label, Texture2D Icon)[] DifferenceMarks =
+    [
+        (CardDifference.Copies, "More copies kept", Copies),
+        (CardDifference.Upgrade, "More upgrades", ComparisonUi.Marks.Upgrade),
+        (CardDifference.Enchantment, "Different enchantments", Sparkles),
+        (CardDifference.Removed, "More copies removed", ComparisonUi.Marks.Trash)
+    ];
 
     internal void Bind(Display card, int remaining, int lost, CardDifference differences, Color sideColor)
     {
@@ -245,7 +233,7 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         // Before the row enters the tree, GetThemeFont can still return the fallback font.
         var font = Title.Theme.GetFont("font", "Label");
         var suffix = remaining > 0 && lost > 0 ? $"(-{lost})" : "";
-        var icons = differences == CardDifference.None ? [] : DifferenceMarks(differences).ToArray();
+        var icons = differences == CardDifference.None ? [] : DifferenceMarks.Where(d => differences.HasFlag(d.Kind)).ToArray();
         const int step = 21;
         var gap = suffix.Length == 0 ? 7 : 11;
         var available = icons.Length == 0 ? 222 : 222 - gap - HoverShift - step * icons.Length;
@@ -267,8 +255,9 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
             Title.AddChild(count);
         }
         var x = end + suffixWidth + gap;
-        foreach (var (kind, label, badge) in icons)
+        foreach (var (kind, label, texture) in icons)
         {
+            var badge = Sprite(texture, 20);
             badge.Name = $"Difference{kind}";
             badge.Position = new(x, (Title.Size.Y - badge.Size.Y) / 2);
             badge.Modulate = sideColor;

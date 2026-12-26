@@ -1440,6 +1440,7 @@ internal sealed partial class RunComparisonScreen
         var group = Row(5);
         group.MouseFilter = Control.MouseFilterEnum.Ignore;
         if (part.Removed) group.AddChild(DecisionTrash("Removed from deck"));
+        else if (part.Prefix is "↑" or "↓") group.AddChild(UpgradeMark(part.Prefix == "↑", color));
         else if (part.Prefix != null) AppendItemText(group, part.Prefix, 20, color);
         group.AddChild(item);
         if (part.Suffix != null) AppendItemText(group, part.Suffix, 20, color);

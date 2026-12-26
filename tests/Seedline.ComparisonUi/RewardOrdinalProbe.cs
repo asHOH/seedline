@@ -341,8 +341,9 @@ public static partial class Probe
                 var color = side == 0 ? ComparisonUi.Gold : ComparisonUi.Blue;
                 Check(deck.FindChild("DifferenceRemoved", true, false) is TextureRect removal &&
                     removal.Texture == bin && removal.Modulate == color &&
-                    deck.FindChild("DifferenceUpgrade", true, false) is Label { Text: "↑" } upgrade && upgrade.Modulate == color,
-                    $"Final uses the room's trash can and upgrade arrow in run {side}'s color");
+                    deck.FindChild("DifferenceUpgrade", true, false) is TextureRect { FlipV: false } upgrade &&
+                    upgrade.Texture == ComparisonUi.Marks.Upgrade && upgrade.Modulate == color,
+                    $"Final uses the shared trash can and upgrade chevrons in run {side}'s color");
             }
             var strike = Descendants(screen.FindChild("CardSlots0", true, false)).OfType<ComparisonCardRow>()
                 .Single(c => c.CardId.Entry == "STRIKE_IRONCLAD");
