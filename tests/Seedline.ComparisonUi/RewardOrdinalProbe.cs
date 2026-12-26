@@ -334,6 +334,21 @@ public static partial class Probe
             var payment = Descendants(wax).OfType<TextureRect>().Single(i => i.AccessibilityName == mask);
             Check(IsWax(payment), "the removal in Ranwid's room shows the wax payment");
             CheckTrashCorner(payment.GetParent<PanelContainer>());
+            var bin = payment.GetNode<TextureRect>("TrashMark").Texture;
+            for (var side = 0; side < 2; side++)
+            {
+                var deck = screen.FindChild($"CardSlots{side}", true, false);
+                var color = side == 0 ? ComparisonUi.Gold : ComparisonUi.Blue;
+                Check(deck.FindChild("DifferenceRemoved", true, false) is TextureRect removal &&
+                    removal.Texture == bin && removal.Modulate == color &&
+                    deck.FindChild("DifferenceUpgrade", true, false) is Label { Text: "↑" } upgrade && upgrade.Modulate == color,
+                    $"Final uses the room's trash can and upgrade arrow in run {side}'s color");
+            }
+            var strike = Descendants(screen.FindChild("CardSlots0", true, false)).OfType<ComparisonCardRow>()
+                .Single(c => c.CardId.Entry == "STRIKE_IRONCLAD");
+            var trash = strike.Title.GetNode<TextureRect>("DifferenceRemoved").GetGlobalRect();
+            Check(strike.Title.GetNode<Label>("LostCount").GetGlobalRect().End.X < trash.Position.X &&
+                strike.GetGlobalRect().Encloses(trash), "Strike's trash can fits after its loss count and inside the row");
             Move(payment.GetGlobalRect().GetCenter());
             await Delay(.3);
             CheckRelicHighlight(screen, "Relic1_RED_MASK");

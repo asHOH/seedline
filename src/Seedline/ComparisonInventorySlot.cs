@@ -162,6 +162,7 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
     internal int Amount { get; private set; }
     internal Label Title { get; private set; } = null!;
     protected override float HoverScale => 1.5f;
+    private const int TitleLeft = 42, HoverShift = 8;
 
     internal static Color TitleColor(int upgrade) => upgrade > 0 ? StsColors.green : Cream;
 
@@ -200,17 +201,30 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         return back;
     }
 
-    private static readonly (CardDifference Kind, string Label, Texture2D Icon)[] differenceIcons =
-    [
-        (CardDifference.Copies, "More copies kept", ComparisonUi.SvgIcon(
-            "<path stroke-width='3' d='M7 22H4V4H19V7'/><rect x='10' y='10' width='17' height='18' rx='2' stroke-width='3.5'/>", Colors.White)),
-        (CardDifference.Upgrade, "More upgrades", ComparisonUi.SvgIcon(
-            "<path stroke-width='4.5' d='M6 15L16 6L26 15M6 26L16 17L26 26'/>", Colors.White)),
-        (CardDifference.Enchantment, "Different enchantments", ComparisonUi.SvgIcon(
-            "<path fill='white' stroke='none' d='M12 3Q14 15 24 17Q14 19 12 31Q10 19 0 17Q10 15 12 3M24 0Q25 6 31 7Q25 8 24 14Q23 8 17 7Q23 6 24 0'/>", Colors.White)),
-        (CardDifference.Removed, "More copies removed", ComparisonUi.SvgIcon(
-            "<path stroke-width='3' d='M4 8H28M12 4H20M7 12L9 28H23L25 12M13 13V22M19 13V22'/>", Colors.White))
-    ];
+    private static readonly Texture2D Copies = ComparisonUi.SvgIcon(
+        "<path stroke-width='3' d='M7 22H4V4H19V7'/><rect x='10' y='10' width='17' height='18' rx='2' stroke-width='3.5'/>", Colors.White);
+    private static readonly Texture2D Sparkles = ComparisonUi.SvgIcon(
+        "<path fill='white' stroke='none' d='M12 3Q14 15 24 17Q14 19 12 31Q10 19 0 17Q10 15 12 3M24 0Q25 6 31 7Q25 8 24 14Q23 8 17 7Q23 6 24 0'/>");
+
+    private static IEnumerable<(CardDifference Kind, string Label, Control Mark)> DifferenceMarks(CardDifference differences)
+    {
+        if (differences.HasFlag(CardDifference.Copies))
+            yield return (CardDifference.Copies, "More copies kept", Sprite(Copies, 20));
+        if (differences.HasFlag(CardDifference.Upgrade))
+        {
+            var arrow = ComparisonUi.Text("↑", 20, Colors.White);
+            arrow.AddThemeConstantOverride("outline_size", 1);
+            arrow.AddThemeColorOverride("font_outline_color", Colors.White);
+            arrow.HorizontalAlignment = HorizontalAlignment.Center;
+            arrow.VerticalAlignment = VerticalAlignment.Center;
+            arrow.Size = new(20, 48);
+            yield return (CardDifference.Upgrade, "More upgrades", arrow);
+        }
+        if (differences.HasFlag(CardDifference.Enchantment))
+            yield return (CardDifference.Enchantment, "Different enchantments", Sprite(Sparkles, 20));
+        if (differences.HasFlag(CardDifference.Removed))
+            yield return (CardDifference.Removed, "More copies removed", Sprite(ComparisonUi.Marks.Trash, 20));
+    }
 
     internal void Bind(Display card, int remaining, int lost, CardDifference differences, Color sideColor)
     {
@@ -225,21 +239,23 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
         AddChild(Icon);
         Title = ItemTitle(text, color);
         Title.Name = "Label";
-        Title.Position = new(42, -7);
+        Title.Position = new(TitleLeft, -7);
         Title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        const int step = 21;
-        var icons = differences == CardDifference.None ? [] : differenceIcons.Where(d => (differences & d.Kind) != 0).ToArray();
-        var gap = remaining > 0 && lost > 0 ? 11 : 7;
-        var available = icons.Length == 0 ? 222 : 222 - gap - 8 - step * icons.Length;
         AddChild(Title);
-        var font = Title.GetThemeFont("font");
+        // Before the row enters the tree, GetThemeFont can still return the fallback font.
+        var font = Title.Theme.GetFont("font", "Label");
         var suffix = remaining > 0 && lost > 0 ? $"(-{lost})" : "";
-        var width = font.GetStringSize(text + (suffix == "" ? "" : " " + suffix), fontSize: 24).X;
+        var icons = differences == CardDifference.None ? [] : DifferenceMarks(differences).ToArray();
+        const int step = 21;
+        var gap = suffix.Length == 0 ? 7 : 11;
+        var available = icons.Length == 0 ? 222 : 222 - gap - HoverShift - step * icons.Length;
+        var title = suffix.Length == 0 ? text : text + " ";
+        var width = font.GetStringSize(title + suffix, fontSize: 24).X;
         var size = width > available ? Math.Max(20, (int)(24 * available / width)) : 24;
         if (size != 24) Title.AddThemeFontSizeOverride("font_size", size);
         var suffixWidth = suffix.Length == 0 ? 0 : Mathf.Ceil(font.GetStringSize(suffix, fontSize: size).X);
         var titleWidth = available - suffixWidth;
-        var end = Math.Min(titleWidth, Mathf.Ceil(font.GetStringSize(text + (suffix.Length == 0 ? "" : " "), fontSize: size).X));
+        var end = Math.Min(titleWidth, Mathf.Ceil(font.GetStringSize(title, fontSize: size).X));
         Title.Size = new(suffix.Length == 0 ? titleWidth : end, 48);
         if (suffix.Length > 0)
         {
@@ -251,11 +267,10 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
             Title.AddChild(count);
         }
         var x = end + suffixWidth + gap;
-        foreach (var (kind, label, texture) in icons)
+        foreach (var (kind, label, badge) in icons)
         {
-            var badge = Sprite(texture, 20);
             badge.Name = $"Difference{kind}";
-            badge.Position = new(x, 14);
+            badge.Position = new(x, (Title.Size.Y - badge.Size.Y) / 2);
             badge.Modulate = sideColor;
             Title.AddChild(badge);
             AccessibilityName += " · " + NoticeText.Comparison(label);
@@ -266,7 +281,8 @@ internal sealed partial class ComparisonCardRow : ComparisonInventorySlot
     protected override void Animate(bool focused)
     {
         base.Animate(focused);
-        Hover!.TweenProperty(Title, "position:x", focused ? (IsLayoutRtl() ? 34 : 50) : 42, focused ? .05 : .5);
+        var shift = IsLayoutRtl() ? -HoverShift : HoverShift;
+        Hover!.TweenProperty(Title, "position:x", focused ? TitleLeft + shift : TitleLeft, focused ? .05 : .5);
     }
 }
 

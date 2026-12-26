@@ -979,7 +979,8 @@ public static partial class Probe
                 if (soloEntry)
                 {
                     Check(Descendants(screen).OfType<ComparisonCardRow>().Any() && screen.FindChild("CardSlots1", true, false) == null &&
-                        screen.FindChild("UniqueMark", true, false) == null, "direct inspection renders one deck without comparison marks");
+                        !HasInventoryMarks(screen.FindChild("InventoryBody", true, false)),
+                        "direct inspection renders one deck without comparison marks");
                     if (scenario == "solo-unmatched")
                     {
                         var beforeMenu = HistoryReads();
@@ -1655,7 +1656,7 @@ public static partial class Probe
                     Check(RelicTitle() == finalTitle, $"{name} keeps the Final relic title in place");
                     Check(InventoryBounds().SequenceEqual(finalBounds), $"{name} keeps both card and relic grids in place at their Final widths");
                     var body = Named("InventoryBody");
-                    Check(!Descendants(body).Any(n => n.Name == "UniqueMark") &&
+                    Check(!HasInventoryMarks(body) &&
                         Descendants(body).OfType<GridContainer>().Where(g => g.Name.ToString().Contains("Slots"))
                             .All(g => g.GetChildren().All(frame => frame.GetChildren().Any(n => n is ComparisonInventorySlot))),
                         $"{name} leaves no placeholders or comparison marks in either entry inventory");
@@ -5619,6 +5620,9 @@ public static partial class Probe
         CheckCompactHp(panel, maxOnly: false);
         panel.QueueFree();
     }
+
+    private static bool HasInventoryMarks(Node body) =>
+        body.FindChild("UniqueMark", true, false) != null || body.FindChild("Difference*", true, false) != null;
 
     private static void CheckInventorySlots(Control screen, System.Text.Json.Nodes.JsonObject[] records)
     {
