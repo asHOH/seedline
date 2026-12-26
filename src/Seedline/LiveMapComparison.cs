@@ -120,19 +120,7 @@ internal sealed partial class LiveMapComparison : Control
     private void AddSettings()
     {
         var legend = map.GetNode<Control>("%MapLegend");
-        var settings = new VBoxContainer
-        {
-            Name = "RouteSettings",
-            AnchorTop = 1,
-            AnchorBottom = 1,
-            AnchorRight = 1,
-            // Align with the parchment body rather than the transparent edges of the legend texture.
-            OffsetLeft = 32,
-            OffsetRight = -32,
-            OffsetTop = 8,
-            OffsetBottom = 8
-        };
-        legend.AddChild(settings);
+        var settings = LiveMapControls.Below(legend);
         var row = Row(4);
         row.Name = "PartnerRow";
         settings.AddChild(row);
@@ -143,10 +131,9 @@ internal sealed partial class LiveMapComparison : Control
         row.AddChild(ahead);
         ahead.IsTicked = showAhead;
         var picker = new RunPicker { Name = "PartnerPicker" };
+        picker.Scroll.FollowFocus = true;
         settings.AddChild(picker);
-        var lastItem = legend.GetNode("LegendItems").GetChildren().OfType<NMapLegendItem>().Last();
-        lastItem.FocusNeighborBottom = compare.GetPath();
-        compare.FocusNeighborTop = ahead.FocusNeighborTop = compare.FocusNeighborLeft = lastItem.GetPath();
+        settings.LinkFocus();
         ahead.FocusNeighborLeft = picker.FocusNeighborTop = compare.GetPath();
         ahead.FocusNeighborBottom = picker.GetPath();
         var accent = Blue;

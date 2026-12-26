@@ -22,19 +22,13 @@ internal static class LiveFloorReplay
     {
         var run = ____runState;
         if (!RunManager.Instance.ShouldSave || run.Players.Count != 1 || RunCheckpoints.Find(run) == null) return;
-        var legend = __instance.GetNode<Control>("%MapLegend");
-        if (legend.HasNode("ReplayRooms")) return;
+        var controls = LiveMapControls.Below(__instance.GetNode<Control>("%MapLegend"));
+        if (controls.HasNode("ReplayRooms")) return;
         var button = Button(Comparison("Replay from room…"), "ReplayRooms");
         button.AddThemeStyleboxOverride("normal", Panel(Ink, PickerEdge));
-        button.AnchorRight = 1;
-        button.OffsetLeft = 32;
-        button.OffsetRight = -32;
-        button.OffsetTop = -58;
-        button.OffsetBottom = -8;
-        legend.AddChild(button);
-        var first = legend.GetNode("LegendItems").GetChildren().OfType<NMapLegendItem>().First();
-        first.FocusNeighborTop = button.GetPath();
-        button.FocusNeighborBottom = first.GetPath();
+        controls.AddChild(button);
+        controls.MoveChild(button, 0);
+        controls.LinkFocus();
         button.Pressed += () => TaskHelper.RunSafely(ShowRooms(__instance, run));
     }
 

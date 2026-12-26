@@ -67,9 +67,9 @@ public static partial class Probe
         var map = NMapScreen.Instance!;
         if (!map.IsOpen) map.Open(true);
         var legend = map.GetNode<Control>("%MapLegend");
-        for (int i = 0; i < 90 && !legend.HasNode("RouteSettings"); i++)
+        for (int i = 0; i < 90 && !legend.HasNode("RouteSettings/PartnerPicker"); i++)
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
-        if (!legend.HasNode("RouteSettings"))
+        if (!legend.HasNode("RouteSettings/PartnerPicker"))
             throw new InvalidOperationException($"No live partner settings appeared. Check the selected histories against {ModEntry.GameBuild} and the live run setup.");
         return (legend.GetNode<RunPicker>("RouteSettings/PartnerPicker"), legend.GetNode<NTickbox>("RouteSettings/PartnerRow/ShowAhead"));
     }
@@ -86,15 +86,22 @@ public static partial class Probe
         var caption = ahead.GetNode<Label>("Caption");
         if (NMapScreen.Instance!.Get("_tween").AsGodotObject() is Tween entrance && entrance.IsRunning())
             await Tree.ToSignal(entrance, Tween.SignalName.Finished);
+        var replay = picker.GetNode<Button>("../ReplayRooms");
+        var replayRect = replay.GetGlobalRect();
         Vector2 CompareCaption() => compare.GetNode<Label>("Caption").GetGlobalRect().GetCenter();
         var togglePoint = CompareCaption();
         Click(togglePoint); await Delay(.2);
         Check(!compare.IsTicked && !picker.Visible && !ahead.Visible, "clicking Compare collapses both settings");
+        if (!manual) await Screenshot("live-compare-off", 5); // Let the act banner fade.
+        Check(replay.IsVisibleInTree() && replay.GetGlobalRect().IsEqualApprox(replayRect),
+            "turning Compare off keeps room replay in place");
         Click(togglePoint); await Delay(.2);
         Check(compare.IsTicked && picker.Visible && ahead.Visible, "clicking Compare again expands both settings");
         Click(caption.GlobalPosition + new Vector2(15, caption.Size.Y / 2));
         Check(ahead.IsTicked && box.GetNode<Control>("Ticked").Visible, "clicking the caption checks Show ahead");
         if (!manual) await Screenshot("live-show-ahead");
+        Check(picker.GetGlobalRect().End.Y <= NMapScreen.Instance.GetNode<Control>("%ShareButton").GlobalPosition.Y,
+            "the expanded controls stay above Share");
         if (manual)
         {
             picker.EmitSignal(Button.SignalName.Pressed);
@@ -129,9 +136,15 @@ public static partial class Probe
         var lastItem = NMapScreen.Instance!.GetNode("MapLegend/LegendItems").GetChildren().OfType<NMapLegendItem>().Last();
         lastItem.GrabFocus();
         await Pad(JoyButton.DpadDown);
-        Check(compare.HasFocus(), "D-pad Down reaches Compare from the legend");
+        Check(replay.HasFocus(), "D-pad Down reaches room replay first");
+        await Pad(JoyButton.DpadDown);
+        Check(compare.HasFocus(), "D-pad Down reaches Compare from room replay");
         await Pad(JoyButton.DpadRight);
         Check(ahead.HasFocus(), "D-pad Right reaches the full-route toggle");
+        await Pad(JoyButton.DpadUp);
+        Check(replay.HasFocus(), "Up from Full route returns to room replay");
+        await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadRight);
         await Pad(JoyButton.A);
         Check(ahead.HasFocus() && ahead.IsTicked, "controller confirm toggles Show full route once");
         await Pad(JoyButton.DpadDown);
@@ -142,6 +155,7 @@ public static partial class Probe
         Check(picker.Menu.Visible && picker.Rows.GetChildren().Cast<Button>().Any(row => row.HasFocus()),
             "Down from the open picker focuses a candidate instead of the full-route setting");
         await Screenshot("live-partner-modes");
+        Check(picker.GetViewportRect().Encloses(picker.Menu.GetGlobalRect()), "partner menu fits below the replay and comparison controls");
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         Check(rows.Length == 2 && !ShowsLabel(rows[0], NoticeText.Comparison("Standard")) &&
             !ShowsLabel(rows[0], dreadLabel) && ShowsLabel(rows[1], dreadLabel),
@@ -162,6 +176,7 @@ public static partial class Probe
         await Pad(JoyButton.DpadLeft);
         Check(lastItem.HasFocus(), "Left returns to the legend from collapsed Compare");
         await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadDown);
         await Pad(JoyButton.A);
         Check(compare.IsTicked && picker.Visible && ahead.Visible && ahead.IsTicked && ShowsLabel(picker, dreadLabel),
             "reenabling Compare restores the Dread partner and route setting");
@@ -178,7 +193,9 @@ public static partial class Probe
         var legend = map.GetNode<Control>("%MapLegend").GetGlobalRect();
         Check(date.GetGlobalRect().End.Y <= summary.GlobalPosition.Y &&
             date.GetGlobalRect().End.X <= picker.GetNode<Control>("SelectorDisclosure").GetGlobalRect().Position.X &&
-            picker.GetGlobalRect().Encloses(summary.GetGlobalRect()) && legend.End.Y <= compare.GlobalPosition.Y &&
+            picker.GetGlobalRect().Encloses(summary.GetGlobalRect()) && legend.End.Y <= replay.GlobalPosition.Y &&
+            replay.GetGlobalRect().End.Y <= compare.GlobalPosition.Y &&
+            Mathf.IsEqualApprox(replay.GlobalPosition.X, picker.GlobalPosition.X) && Mathf.IsEqualApprox(replay.Size.X, picker.Size.X) &&
             Mathf.IsEqualApprox(compare.GlobalPosition.X, picker.GlobalPosition.X) &&
             Mathf.IsEqualApprox(picker.GlobalPosition.X, legend.Position.X + 32) &&
             Mathf.IsEqualApprox(picker.GetGlobalRect().End.X, legend.End.X - 32) &&
@@ -282,7 +299,7 @@ public static partial class Probe
             map.Open(true);
             for (int j = 0; j < LiveMapComparison.RecentHistoryLimit + 5; j++)
                 await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
-            Check(!map.HasNode("MapLegend/RouteSettings"), "no partner panel under the map legend");
+            Check(!map.HasNode("MapLegend/RouteSettings/PartnerRow"), "no partner panel under the map legend");
             var reads = HistoryReads() - before;
             Check(unseeded ? reads == 0 : reads == 1 && HistoryReads("1796503238.run") == 1,
                 (unseeded ? "unseeded run skips discovery" : "only the tenth, legacy history loads, not the matching eleventh") +
@@ -308,8 +325,10 @@ public static partial class Probe
         var map = NMapScreen.Instance!;
         map.Open(true);
         await Delay(3.5);
-        var button = map.GetNode<Button>("%MapLegend/ReplayRooms");
-        Check(button.IsVisibleInTree() && !map.HasNode("MapLegend/RouteSettings"), "room replay is independent of Compare");
+        var legend = map.GetNode<Control>("%MapLegend");
+        var button = legend.GetNode<Button>("RouteSettings/ReplayRooms");
+        Check(button.IsVisibleInTree() && button.GlobalPosition.Y >= legend.GetGlobalRect().End.Y &&
+            !legend.HasNode("RouteSettings/PartnerRow"), "room replay appears below the legend without Compare");
         await Screenshot("live-replay-map");
         var point = new Vector2(310, 440);
         foreach (var down in new[] { true, false })
@@ -344,9 +363,9 @@ public static partial class Probe
         ReplayChooser().NoButton.ForceClick();
         await Delay(.4);
         await Pad(JoyButton.DpadRight);
-        map.GetNode("MapLegend/LegendItems").GetChildren().OfType<NMapLegendItem>().First().GrabFocus();
-        await Pad(JoyButton.DpadUp);
-        Check(button.HasFocus(), "Up from the legend reaches Replay from room");
+        legend.GetNode("LegendItems").GetChildren().OfType<NMapLegendItem>().Last().GrabFocus();
+        await Pad(JoyButton.DpadDown);
+        Check(button.HasFocus(), "Down from the legend reaches Replay from room");
         await Pad(JoyButton.A);
         await Delay(.4);
         Check(Room(2).HasFocus(), "the chooser focuses the latest available room");
@@ -362,7 +381,7 @@ public static partial class Probe
             SaveManager.Instance.HasRunSave && LiveMapComparison.ActivePartner == null,
             "a live disposable replay enters the previous act without a synthetic comparison");
         NMapScreen.Instance!.Open(true);
-        Check(!NMapScreen.Instance.HasNode("MapLegend/ReplayRooms"), "disposable runs cannot start nested replays");
+        Check(!NMapScreen.Instance.HasNode("MapLegend/RouteSettings/ReplayRooms"), "disposable runs cannot start nested replays");
         await NGame.Instance!.ReturnToMainMenu();
     }
 

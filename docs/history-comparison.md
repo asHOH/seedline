@@ -144,7 +144,7 @@ Starting a replay keeps the reload count up to that checkpoint. Only continuing 
 
 The two choices appear when at least one run recorded a playable post-combat checkpoint for that room. If the selected run has only one checkpoint, it’s selected automatically and both choices are disabled.
 
-While playing, choose **Replay from room…** above the map legend. Pick a recorded visit from any act you’ve reached. This works with random seeds too, even with Compare off. Right-click still draws on the live map.
+While playing, choose **Replay from room…** below the map legend. Pick a recorded visit from any act you’ve reached. This works with random seeds too, even with Compare off. Right-click still draws on the live map.
 
 Your original run stays at its usual **Continue** checkpoint, just like Save & Quit. To return, switch back to its profile if needed and choose **Continue**. You can’t start another replay inside a disposable run.
 

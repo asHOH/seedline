@@ -275,6 +275,14 @@ public static partial class Probe
         panel.YesButton.ForceClick();
         await WaitForReplay(1, disposable: true);
         Check(LiveMapComparison.ActivePartner?.HistoryId.File.Name == newest, "a disposable fresh start compares with the source");
+        (picker, _) = await OpenRouteSettings();
+        await Screenshot("disposable-map", 5);
+        await Pad(JoyButton.DpadRight);
+        NMapScreen.Instance!.GetNode("MapLegend/LegendItems").GetChildren().OfType<NMapLegendItem>().Last().GrabFocus();
+        await Pad(JoyButton.DpadDown);
+        Check(!picker.HasNode("../ReplayRooms") && CompareToggle(picker).HasFocus(),
+            "a disposable replay goes straight from the legend to Compare without offering another replay");
+        Click(new(20, 20)); // Return to mouse input before the one-click launch check.
         await game.ReturnToMainMenu();
         while (game.Transition.InTransition) await Delay(.1);
         Check(new ReplayProfiles().Default is { Number: 3, Busy: false } && File.ReadAllText(checkpoint) == saved,

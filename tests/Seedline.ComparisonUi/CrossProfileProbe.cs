@@ -371,7 +371,15 @@ public static partial class Probe
         var rows = picker.Rows.GetChildren().Cast<Button>().ToArray();
         Check(rows.Select(Profile).SequenceEqual([3, 0, 2, 0, 0]), "live picker merges all three profiles");
         await Screenshot("profiles-live-picker");
-        rows[2].EmitSignal(Button.SignalName.Pressed);
+        await Pad(JoyButton.DpadRight);
+        rows[0].GrabFocus();
+        await Pad(JoyButton.DpadDown);
+        await Pad(JoyButton.DpadDown);
+        Check(rows[2].HasFocus(), "Down twice reaches the third live partner");
+        Check(picker.Scroll.GetGlobalRect().Encloses(rows[2].GetGlobalRect()),
+            "the live partner list scrolls to show the focused run below the replay button");
+        await Pad(JoyButton.A);
+        Click(new(20, 20));
         var selected = LiveMapComparison.ActivePartner!.HistoryId;
         Check(selected.Profile == 2 && selected.StartTime == source.StartTime && Profile(picker) == 2,
             "live route uses the selected profile even when the active file has the same name and time");
@@ -437,7 +445,7 @@ public static partial class Probe
         var map = NMapScreen.Instance!;
         map.Open(true);
         await Delay(.6);
-        Click(map.GetNode<Button>("%MapLegend/ReplayRooms").GetGlobalRect().GetCenter());
+        Click(map.GetNode<Button>("%MapLegend/RouteSettings/ReplayRooms").GetGlobalRect().GetCenter());
         await Delay(.6);
         Click(((Button)ReplayChooser().FindChild("Floor2", true, false)!).GetGlobalRect().GetCenter());
         await Delay(.55);
