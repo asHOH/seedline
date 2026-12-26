@@ -236,11 +236,14 @@ internal sealed partial class DecisionComparison
             {
                 if (visit.Stats[op] is not JsonArray { Count: > 0 } cards) continue;
                 var upgrade = op == "upgraded_cards";
-                Value Change(JsonNode? card) => comparison.ChangedCard(run, visit, (string)card!, upgrade) with
-                    { Id = op + card, Prefix = upgrade ? "↑" : "↓" };
+                var ids = cards.Select(card => (string)card!);
+                var gainedDaggers = (visit.Stats["cards_gained"] as JsonArray)?.Count(c => (string?)c!["id"] == "CARD.DINGY_DAGGER") ?? 0;
+                var changes = ids.Select((card, index) => comparison.ChangedCard(run, visit, card, upgrade,
+                    new(visit.Source, ids, index, gainedDaggers)) with
+                    { Id = op + card, Prefix = upgrade ? "↑" : "↓" }).ToArray();
                 if (upgrade && visit.Source == "EVENT.TABLET_OF_TRUTH" && visit.Rooms.Count == 1)
                 {
-                    AttachDeciphers(cards.Select(Change).ToArray(), gains);
+                    AttachDeciphers(changes, gains);
                     continue;
                 }
                 if (upgrade && dishes != null && visit.Rooms.Count == 1)
@@ -249,13 +252,13 @@ internal sealed partial class DecisionComparison
                     var steps = ChosenSteps(Dish + "SPICY_SNAPPY", "ENDLESS_CONVEYOR.pages.INITIAL.options.OBSERVE_CHEF");
                     if (steps.Length == cards.Count)
                     {
-                        foreach (var (step, card) in steps.Zip(cards))
-                            Prompts[step] = Prompts[step] with { Results = [Change(card)] };
+                        foreach (var (step, change) in steps.Zip(changes))
+                            Prompts[step] = Prompts[step] with { Results = [change] };
                         continue;
                     }
                 }
-                foreach (var card in cards)
-                    Record(op, Change(card), Option == "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR");
+                foreach (var change in changes)
+                    Record(op, change, Option == "REFLECTIONS.pages.INITIAL.options.TOUCH_A_MIRROR");
             }
             foreach (var card in visit.Stats["cards_removed"] as JsonArray ?? [])
                 if (card is JsonObject value)

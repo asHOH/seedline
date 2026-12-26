@@ -1895,6 +1895,48 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void RepeatedDaggerUpgradesAdvanceOnlyWhenTheCopyIsKnown()
+    {
+        const string dagger = "CARD.DINGY_DAGGER";
+        var runs = Runs("conveyor");
+        var run = runs[0];
+        var records = run["seedline_comparison"]!.AsObject();
+        var menus = records["event_menus"]!.AsArray();
+        var dish = menus.Single(m => (string?)m!["options"]![0] == "ENDLESS_CONVEYOR.pages.ALL.options.CAVIAR")!;
+        dish["options"]![0] = "ENDLESS_CONVEYOR.pages.ALL.options.SPICY_SNAPPY";
+        run["map_point_history"]![0]![3]!["player_stats"]![0]!["upgraded_cards"] = new JsonArray(dagger, dagger);
+        int[] Levels(params int[] levels)
+        {
+            records.Remove("inventories");
+            new CheckpointInventories(records).Record(4, "entry", levels.Select(n =>
+                new JsonObject { ["id"] = dagger, ["current_upgrade_level"] = n }).ToArray(), [], new());
+            return Compare(run, runs[1]).Where(r => r.Left.EndsWith("SPICY_SNAPPY"))
+                .Select(r => (int)Assert.Single(r.LeftDetail.Outcomes!).Item!["current_upgrade_level"]!).ToArray();
+        }
+        Assert.Equal([3, 4], Levels(2));
+        Assert.Equal([3, 1], Levels(2, 2));
+        Assert.Equal([1, 1], Levels(1, 2));
+        Assert.Equal([1, 1], Levels());
+    }
+
+    [Fact]
+    public void OnlySeparateUpgradeSelectionsCanHitOneDaggerTwice()
+    {
+        const string dagger = "CARD.DINGY_DAGGER";
+        string[] targets = [dagger, "CARD.BASH", dagger, "CARD.ANGER", dagger, dagger];
+        Assert.Equal(1, new RunComparisonInventory.UpgradeStep("EVENT.ENDLESS_CONVEYOR", targets, 2, 0).EarlierHits(2));
+        Assert.Equal(2, new RunComparisonInventory.UpgradeStep("EVENT.TABLET_OF_TRUTH", targets, 4, 0).EarlierHits(2));
+        Assert.Equal(2, new RunComparisonInventory.UpgradeStep("EVENT.TABLET_OF_TRUTH", targets, 5, 0).EarlierHits(2));
+        var before = new CheckpointInventory(1, "entry", [new JsonObject { ["id"] = dagger, ["current_upgrade_level"] = 2 }], []);
+        // War Hammer on elite victory followed by Whetstone can hit the same Dagger twice.
+        Assert.Equal(4, RunComparisonInventory.ChangedLevel(dagger, true, before, 0, new(null, [dagger, dagger], 1, 0)));
+        var two = before with { Deck = [.. before.Deck, .. before.Deck] };
+        Assert.Equal(1, RunComparisonInventory.ChangedLevel(dagger, true, two, 0, new(null, [dagger, dagger, dagger], 2, 0)));
+        // A shop can copy the Dagger with Dolly's Mirror before Whetstone upgrades both.
+        Assert.Equal(3, RunComparisonInventory.ChangedLevel(dagger, true, before, 0, new(null, [dagger, dagger], 1, 1)));
+    }
+
+    [Fact]
     public void RepeatedJellyLiverNeedsOneTransformPerPurchase()
     {
         var run = Runs("conveyor")[0];
@@ -1983,21 +2025,23 @@ public class DecisionComparisonTests
         Assert.Equal(6, (int?)row.RightDetail.Parts![0].Item!["current_upgrade_level"]);
     }
 
-    [Fact]
-    public void ReflectionsCanUpgradeTheDaggerItJustDowngraded()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ReflectionsCanUpgradeTheDaggersItJustDowngraded(int copies)
     {
         var runs = Runs("routes");
         var stats = runs[1]["map_point_history"]!.AsArray().SelectMany(act => act!.AsArray()).ElementAt(38)!["player_stats"]![0]!;
         const string id = "CARD.DINGY_DAGGER";
-        stats["downgraded_cards"] = new JsonArray(id);
-        stats["upgraded_cards"] = new JsonArray(id);
+        stats["downgraded_cards"] = new JsonArray(Enumerable.Repeat(id, copies).Select(s => (JsonNode?)s).ToArray());
+        stats["upgraded_cards"] = stats["downgraded_cards"]!.DeepClone();
         var records = runs[1]["seedline_comparison"]!.AsObject();
         records.Remove("inventories");
-        new CheckpointInventories(records).Record(39, "entry",
-            [new JsonObject { ["id"] = id, ["current_upgrade_level"] = 3 }], [], new());
+        new CheckpointInventories(records).Record(39, "entry", Enumerable.Range(0, copies)
+            .Select(_ => new JsonObject { ["id"] = id, ["current_upgrade_level"] = 3 }).ToArray(), [], new());
         var row = Assert.Single(Compare(runs[0], runs[1]), r => r.Section == Section.Events && r.RightFloor == 39);
-        Assert.Contains(row.RightDetail.Outcomes!, p => p.Prefix == "↓" && (int?)p.Item?["current_upgrade_level"] == 2);
-        Assert.Contains(row.RightDetail.Outcomes!, p => p.Prefix == "↑" && (int?)p.Item?["current_upgrade_level"] == 3);
+        Assert.Equal(copies, row.RightDetail.Outcomes!.Count(p => p.Prefix == "↓" && (int?)p.Item?["current_upgrade_level"] == 2));
+        Assert.Equal(copies, row.RightDetail.Outcomes!.Count(p => p.Prefix == "↑" && (int?)p.Item?["current_upgrade_level"] == 3));
     }
 
     [Fact]

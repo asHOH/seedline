@@ -76,13 +76,13 @@ internal static class HistoryCards
             return CardModel.FromSerializable(saved);
         }
 
-        internal CardModel Changed(ModelId id, bool upgrade, int downgrades = 0)
+        internal CardModel Changed(ModelId id, bool upgrade, int downgrades = 0, RunComparisonInventory.UpgradeStep? step = null)
         {
             var entry = id.Entry == "DINGY_DAGGER" ? CheckpointInventories.Entries(Run.Records).GetValueOrDefault(Number) : null;
             return Read(new SerializableCard
             {
                 Id = id,
-                CurrentUpgradeLevel = RunComparisonInventory.ChangedLevel(id.ToString(), upgrade, entry, downgrades)
+                CurrentUpgradeLevel = RunComparisonInventory.ChangedLevel(id.ToString(), upgrade, entry, downgrades, step)
             });
         }
     }

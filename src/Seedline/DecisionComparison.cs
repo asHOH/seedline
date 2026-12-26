@@ -707,10 +707,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         id.StartsWith("RELIC.", StringComparison.Ordinal) || id.StartsWith("POTION.", StringComparison.Ordinal);
 
     private Value Label(string id) => new(id, name(id), Faces: Previewable(id) ? [new JsonObject { ["id"] = id }] : null);
-    private Value ChangedCard(History run, Visit visit, string id, bool upgrade)
+    private Value ChangedCard(History run, Visit visit, string id, bool upgrade, RunComparisonInventory.UpgradeStep? step = null)
     {
         var downgrades = (visit.Stats["downgraded_cards"] as JsonArray)?.Count(card => (string?)card == id) ?? 0;
-        var level = RunComparisonInventory.ChangedLevel(id, upgrade, run.Entries.GetValueOrDefault(visit.Floor), downgrades);
+        var level = RunComparisonInventory.ChangedLevel(id, upgrade, run.Entries.GetValueOrDefault(visit.Floor), downgrades, step);
         // The preview shows the result. The decision still compares the selected card ID.
         return Item(new JsonObject { ["id"] = id, ["current_upgrade_level"] = level }) with { State = "" };
     }

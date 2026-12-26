@@ -23,9 +23,29 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     internal sealed record CardHistory(int? AcquisitionFloor, int[] UpgradeFloors);
     internal sealed record Copy(JsonNode Value, int? Lost = null, int? FinalIndex = null);
 
+    internal readonly record struct UpgradeStep(string? Source, IEnumerable<string> Targets, int Index, int GainedDaggers)
+    {
+        internal int EarlierHits(int copies)
+        {
+            // Every hit must be on the sole copy, even across different effects.
+            // With several copies, one batch targets distinct cards. Only earlier
+            // selections introduce ambiguity. The fifth Decipher is one batch.
+            var available = copies + GainedDaggers;
+            var prior = Source switch
+            {
+                "EVENT.TABLET_OF_TRUTH" => Math.Min(Index, 4),
+                "EVENT.ENDLESS_CONVEYOR" => Index,
+                // More hits than copies proves there were multiple selections,
+                // even when combat and reward upgrades share a floor log.
+                _ => available == 1 || Targets.Count(id => id == "CARD.DINGY_DAGGER") > available ? Index : 0
+            };
+            return Targets.Take(prior).Count(id => id == "CARD.DINGY_DAGGER");
+        }
+    }
+
     // Native upgrade and downgrade lists record IDs, not the resulting card.
     // Only Dingy Dagger can carry an earlier upgrade into the next one.
-    internal static int ChangedLevel(string id, bool upgrade, CheckpointInventory? entry, int downgrades)
+    internal static int ChangedLevel(string id, bool upgrade, CheckpointInventory? entry, int downgrades, UpgradeStep? step)
     {
         if (id == "CARD.DINGY_DAGGER" && entry != null)
         {
@@ -34,8 +54,10 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             if (levels.Distinct().ToArray() is [var level])
             {
                 if (!upgrade) return level - 1;
+                var priorUpgrades = step?.EarlierHits(levels.Length) ?? 0;
+                if (priorUpgrades > 0 && (levels.Length != 1 || step?.GainedDaggers > 0)) return 1;
                 // Reflections downgrades before choosing its upgrade targets.
-                if (downgrades == 0) return level + 1;
+                if (downgrades == 0) return level + priorUpgrades + 1;
                 if (downgrades == levels.Length) return level;
             }
         }

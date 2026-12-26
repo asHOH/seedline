@@ -312,7 +312,7 @@ internal sealed partial class RunComparisonScreen
             else DrawOffer(body, offer, player, floors);
         }
         // The Architect has no map node. Native history attributes its potion use to the final boss floor.
-        RoomActions(body, stats, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor), steps, paymentEntry, floors);
+        RoomActions(body, point, offers, player, tradedPotions, potionChanges, combatUses, combatGrants, finalBoss, new(run, floor), steps, paymentEntry, floors);
 
         void Fit() => scroll.CustomMinimumSize = new(Math.Max(shop ? 510 : 300, Math.Min(body.GetCombinedMinimumSize().X, RoomContentWidth) + 16),
             Math.Min(body.GetCombinedMinimumSize().Y + headerGap, maxHeight - (fixedHeader != null ? firstHeader.GetCombinedMinimumSize().Y : 0)));
@@ -735,8 +735,9 @@ internal sealed partial class RunComparisonScreen
         row.Visible = row.GetChildCount() != 0;
     }
 
-    private static void RoomActions(VBoxContainer body, PlayerMapPointHistoryEntry stats, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, JsonNode[] combatGrants, bool finalBoss, HistoryCards.Floor cards, RoomSequenceStep[] steps, CheckpointInventory? paymentEntry, RewardFloors floors)
+    private static void RoomActions(VBoxContainer body, MapPointHistoryEntry point, JsonObject[] offers, Player player, List<string> tradedPotions, HBoxContainer? potionChanges, List<string> combatUses, JsonNode[] combatGrants, bool finalBoss, HistoryCards.Floor cards, RoomSequenceStep[] steps, CheckpointInventory? paymentEntry, RewardFloors floors)
     {
+        var stats = point.GetEntry(cards.Run.PlayerId);
         // Offers own the candidate list. Native history also has acquisitions and changes that were never offers.
         var taken = offers.SelectMany(o => o["items"]!.AsArray().Where((item, i) =>
             (string?)item?["type"] == "card" && RunComparisonOffer.ForItem(o, i).Taken).Select(item => (string?)item!["value"]!["id"])).ToList();
@@ -817,8 +818,11 @@ internal sealed partial class RunComparisonScreen
         }
         void CardAction(CardModel card, Control title, string detail) =>
             actions.AddChild(WithRoomTip(title, () => new HoverTip(card.TitleLocString, detail)));
-        foreach (var card in stats.UpgradedCards.Select(id =>
-            cards.Changed(id, upgrade: true, downgrades: stats.DowngradedCards.Count(other => other == id))))
+        var gainedDaggers = stats.CardsGained.Count(c => c.Id?.Entry == "DINGY_DAGGER");
+        var upgrades = stats.UpgradedCards.Select(c => c.ToString());
+        foreach (var card in stats.UpgradedCards.Select((id, index) =>
+            cards.Changed(id, upgrade: true, downgrades: stats.DowngradedCards.Count(other => other == id),
+                step: new(point.Rooms.FirstOrDefault()?.ModelId?.ToString(), upgrades, index, gainedDaggers))))
             CardAction(card, Text("↑ " + card.Title, 20, Gain), Comparison("Upgraded"));
         foreach (var card in stats.DowngradedCards.Select(id => cards.Changed(id, upgrade: false)))
             CardAction(card, Text("↓ " + card.Title, 20, Loss), Comparison("Downgraded"));
