@@ -357,7 +357,8 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
 
     private Value FormatOption(EventOption option)
     {
-        var suffix = option.Locked ? $" ({name("Locked")})" : null;
+        var locked = option.Locked ? name("Locked") : null;
+        var suffix = locked == null ? null : $" ({locked})";
         if (option.Payment is { } payment)
         {
             var title = paymentTitle?.Invoke(option.Id, payment.Item) ?? name(option.Argument!);
@@ -369,7 +370,7 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
             };
         }
         Value[] labels = option.Argument is { } argument ? [Label(option.Id), Label(argument)] : [Label(option.Id)];
-        labels[^1] = labels[^1] with { Suffix = suffix };
+        if (labels[0].Caption != locked) labels[^1] = labels[^1] with { Suffix = suffix };
         var choice = new Value(option.Id, Join(labels), option.State)
         {
             Parts = InlineParts(labels),

@@ -937,6 +937,10 @@ public class DecisionComparisonTests
         Assert.All(slots, s => Assert.True(s.Shared && !s.Right!.Picked));
         Assert.Equal("Unresolved", row.RightDetail.Status);
         Assert.Equal("B (Locked)", slots[2].Left!.Parts[0].Text);
+
+        var localized = Assert.Single(Compare(run, other, key => key is "B" or "Locked" ? "锁定" : key),
+            r => r.Section == Section.Events);
+        Assert.Equal("锁定", localized.LeftDetail.Menus![0][2].Parts[0].Text);
     }
 
     [Theory]
