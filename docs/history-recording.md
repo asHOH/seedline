@@ -100,7 +100,7 @@ Each snapshot appends its attempt's cutoff to a copy of the inherited `trace_pat
 - **Run time.** Save and resume `elapsed_ms` at each checkpoint, falling back to vanilla seconds. History uses the final snapshot or the last checkpoint on menu abandonment.
 - **Legacy timing.** `floor_times_ds` (`FloorTime[]`) and `run_time_ds` (integer) use tenths of a second. In 0.1.14, millisecond times excluded pauses.
 - **Belts & inventories.** Keep repeated checkpoints in save order. Omitted or `null` arrays and edits inherit the previous row. Store every belt slot (ID or `null`) on row 0 and on change. Live belts survive write failure. Deduplicate deck and relic snapshots in `states`, stripping only Seedline occurrence metadata. Each `Edit` replaces the slice between the common prefix and suffix, starting from empty on row 0.
-- **Reloads.** Count only `SetUpSavedSingleplayer` resumes, including those with no known checkpoint.
+- **Reloads.** Count `SetUpSavedSingleplayer` resumes, including those with no known checkpoint. Starting a floor replay keeps the checkpoint's total and locations without adding a reload. Continuing that replay counts normally.
 
 ### Combat and event pages
 

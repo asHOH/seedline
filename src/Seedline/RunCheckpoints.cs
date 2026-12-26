@@ -155,11 +155,13 @@ internal static class RunCheckpoints
     internal static void Restore(RunState run, SerializableRun save)
     {
         if (run.Players.Count == 1) SeededRunOptOut.Carry(save, run.Players[0]);
+        // Only the initial load of a fork has an unpublished checkpoint. Continue reads the IDs from disk.
+        var fork = Find(save)?.Comparison.NewCheckpointId != null;
         if (RunScope.Bypasses(run))
         {
             // Saved-run bridges admit live modifiers just before Restore. A new fork
             // must fail here, before vanilla rewrites the entry as an inactive run.
-            if (Find(save)?.Comparison.NewCheckpointId != null)
+            if (fork)
                 throw new InvalidDataException("The floor replay could not activate Seedline.");
             return;
         }
@@ -171,13 +173,12 @@ internal static class RunCheckpoints
             if (run.Rng.StringSeed != state.Seed)
                 throw new InvalidDataException($"Seedline checkpoint seed mismatch: saved={state.Seed}, live={run.Rng.StringSeed}.");
             RitsuBridge.ValidateRestored(run, state.Ritsu);
-            // SetUpSavedSingleplayer immediately increments and rewrites this snapshot.
             // Menu abandonment does not call Restore and must not add the installed build.
-            var reload = checked(save.NumReloads + 1);
+            var reload = fork ? save.NumReloads : checked(save.NumReloads + 1);
             var origin = save.VisitedMapCoords.Count > 0 ? Location(save) : null;
             state.Attempt = new(Guid.NewGuid(), reload, origin?.Floor, origin?.Kind);
             ComparisonLifecycle.EnterEnvironment(state.Comparison, reload);
-            if (origin is { } location)
+            if (!fork && origin is { } location)
                 state.Comparison.RecordReload(location.Floor, location.Kind);
             // Keep observations on the loaded snapshot for its rewrite. Live boards read the committed entry.
             runs.Add(run, state.Copy() with { CrystalSphere = CrystalSphereObservations.Empty });
@@ -190,6 +191,9 @@ internal static class RunCheckpoints
         Log.Info($"Seedline: run state restored; {Describe(run)}; reloads={Require(run).Attempt!.Reload}.");
         DecisionTrace.Record("checkpoint-restore", () => new { run = Require(run).RunId, seed = run.Rng.StringSeed, floor = run.TotalFloor, reloads = Require(run).Attempt!.Reload, boundary = TraceBoundary(save) },
             () => ModEntry.TraceContext(run));
+        // SetUpSavedSingleplayer increments before saving or initializing the run.
+        // Keep that first write for the fork's Continue without counting the launch as a reload.
+        if (fork) save.NumReloads--;
     }
 
     internal static object TraceBoundary(SerializableRun save)

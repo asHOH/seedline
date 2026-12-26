@@ -39,6 +39,8 @@ public static partial class Checks
         File.Copy(SwitchCheckpoint, Path.Combine(root, "before-disposable.save"));
         File.Copy(ReplayProgressPath, Path.Combine(root, "before-progress.save"));
         var trial = await HistoryReplay.StartFloor(combat.Source, 1, null);
+        Assert(RunCheckpoints.Require(trial).Attempt!.Reload == 0 && RunManager.Instance.ToSave(null).NumReloads == 0,
+            "a disposable replay of the first room starts with zero reloads");
         await RunManager.Instance.EnterMapCoord(combat.Destination);
         Assert(trial.TotalFloor == 2 && trial.CurrentRoom is CombatRoom && DisposableReplay.Active,
             "a disposable opening can travel without replacing Continue");
@@ -368,17 +370,17 @@ public static partial class Checks
         var records = state.Comparison.Records;
         var archived = JsonNode.Parse(original)!;
         var inherited = archived["seedline"]!["comparison"]!;
-        string[] retained = ["map_coords", "inventories", "offers", "potion_belts", "floor_times", "floor_times_ms", "elapsed_ms"];
+        string[] retained = ["map_coords", "inventories", "offers", "potion_belts", "floor_times", "floor_times_ms", "elapsed_ms", "reload_locations"];
         Assert(inherited["trace_path"] != null && retained.All(key =>
             inherited[key] != null && JsonNode.DeepEquals(inherited[key], records[key])),
-            "the fork retains the original route, inventory, offers and clocks");
+            "the fork retains the original route, inventory, offers, clocks and reload locations");
         var parent = records["replay_source"]!;
         Assert(LiveMapComparison.ActivePartner?.HistoryId == source.HistoryId,
             "a floor replay defaults to the immediate parent");
         var entry = ComparisonState.FloorEntries(records).Single();
         Assert(run.IsCustomGame && live.ExplicitSeed && live.RunId == state.RunId && state.RunId != reference.Run &&
             save.StartTime != source.History.StartTime && (int)archived["num_reloads"]! == 1 &&
-            (int)parent["reloads"]! == 1 && save.NumReloads == 2 &&
+            (int)parent["reloads"]! == 1 && save.NumReloads == 1 && live.Attempt!.Reload == 1 &&
             (int)parent["floor"]! == 2 && parent["history"]!.Deserialize<HistoryId>() == source.HistoryId &&
             (string?)parent["run_id"] == reference.Run.ToString() && (string?)parent["history_revision"] == reference.Revision.ToString() &&
             entry.Floor == 2 && entry.Id != reference.Id && run.TotalFloor == 2 && records["trace_path"] == null &&
@@ -466,8 +468,11 @@ public static partial class Checks
         await Continue();
         Assert(LiveMapComparison.ActivePartner?.HistoryId == alternate, "Continue respects a manually selected partner");
         var resumed = manager.DebugOnlyGetState()!;
-        Assert(RunCheckpoints.Require(resumed).RunId == state.RunId && resumed.TotalFloor == 2 &&
-            saves.LoadRunSave().SaveData!.NumReloads == save.NumReloads + 1, "the diverged fork resumes independently");
+        var continuedState = RunCheckpoints.Require(resumed);
+        Assert(continuedState.RunId == state.RunId && resumed.TotalFloor == 2 &&
+            saves.LoadRunSave().SaveData!.NumReloads == save.NumReloads + 1 &&
+            JsonNode.DeepEquals(continuedState.Comparison.Records["reload_locations"], JsonNode.Parse("""[[1,"entry",1],[2,"entry",1]]""")),
+            "Continue adds one reload at the fork's entry and keeps the earlier reload");
         var intact = File.ReadAllBytes(SwitchCheckpoint);
         var scratch = await HistoryReplay.StartFloor(resumed, 2, null);
         Assert(DisposableReplay.Active && !manager.ShouldSave && scratch.TotalFloor == 2 &&
@@ -501,6 +506,9 @@ public static partial class Checks
         var victoryRun = await HistoryReplay.StartFloor(source, 2, new(origin, origin), ReplayPoint.Victory);
         await WaitForFloor(() => NOverlayStack.Instance?.Peek() is NRewardsScreen, "victory rewards");
         var victorySave = saves.LoadRunSave().SaveData!;
+        Assert(victorySave.NumReloads == 1 &&
+            JsonNode.DeepEquals(RunCheckpoints.Require(victorySave).Comparison.Records["reload_locations"], inherited["reload_locations"]),
+            "starting after combat inherits reloads without adding a victory reload");
         Assert(victoryRun.TotalFloor == 2 && victoryRun.CurrentRoom is CombatRoom { IsPreFinished: true } &&
             victorySave.PreFinishedRoom != null && !CombatManager.Instance.IsInProgress &&
             ScoreUtility.CalculateScore(victorySave, false) == 0, "victory opens rewards without replaying or crediting combat");

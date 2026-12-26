@@ -138,6 +138,8 @@ Start a separate Custom Run from a room you visited. To leave floor 19 by anothe
 
 **Room entry** starts when you enter the room. **After combat** resumes before any rewards, without repeating the fight or counting it again. The boss that ends the run only offers room entry.
 
+Starting a replay keeps the reload count up to that checkpoint. Only continuing the replay adds a reload.
+
 The two choices appear when at least one run recorded a playable post-combat checkpoint for that room. If the selected run has only one checkpoint, it’s selected automatically and both choices are disabled.
 
 While playing, choose **Replay from room…** above the map legend. Pick a recorded visit from any act you’ve reached. This works with random seeds too, even with Compare off. Right-click still draws on the live map.
