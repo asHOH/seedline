@@ -63,6 +63,34 @@ internal sealed class ComparisonState
         data[field] = snapshot.data[field]!.DeepClone();
     }
 
+    // Earlier visits stay in their original archive. Only the new run's own IDs can be packed together.
+    internal static JsonObject? EarlierRooms(JsonObject records, Guid run, long startTime, int floor)
+    {
+        var source = new JsonObject();
+        foreach (var kind in Enum.GetValues<ReplayPoint>())
+        {
+            var rows = new JsonArray();
+            foreach (var entry in FloorEntries(records, kind))
+                if (entry.Floor < floor) rows.Add(new JsonArray(entry.Floor, entry.Id.ToString()));
+            if (rows.Count > 0) source[CheckpointField(kind)] = rows;
+        }
+        if (source.Count == 0) return null;
+        source["run_id"] = run.ToString();
+        source["start_time"] = startTime;
+        return source;
+    }
+
+    internal void ForkCheckpoints(Guid run, long startTime, int floor, ReplayPoint point)
+    {
+        if (EarlierRooms(data, run, startTime, floor) is { } source)
+        {
+            if (data["replay_prefix"] is not JsonArray prefix) data["replay_prefix"] = prefix = new JsonArray();
+            prefix.Add(source);
+        }
+        foreach (var kind in Enum.GetValues<ReplayPoint>()) data.Remove(CheckpointField(kind));
+        CaptureCheckpoint(floor, point);
+    }
+
     // A broken optional archive reference must not invalidate Continue or the comparison.
     internal static (int Floor, Guid Id)[] FloorEntries(JsonObject records, ReplayPoint point = ReplayPoint.Entry)
     {
@@ -84,6 +112,7 @@ internal sealed class ComparisonState
     internal JsonObject ToHistory(Guid runId, int reloads)
     {
         var result = ToJson();
+        result.Remove("replay_prefix");
         result["run_id"] = runId.ToString();
         result["reloads"] = reloads;
         return result;

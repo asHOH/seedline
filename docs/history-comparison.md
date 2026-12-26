@@ -151,7 +151,9 @@ Your original run stays at its usual **Continue** checkpoint, just like Save & Q
 - **Do not save** starts a disposable replay without needing a free profile. It adds no save, history or progress. Choose **Exit replay** in Pause to leave. Winning, losing or closing the game also ends the replay. If you see **Rewind conflict**, choose an available profile instead. See [Rewind compatibility](compatibility.md#integrated-mods).
 - **A profile** keeps its own Continue and history. Only newly played visits, time and earnings count toward progress. The destination stays active. This choice does not change your Play again preference.
 
-You need a compatible checkpoint on this device. A synced history alone isn’t enough. Replayed runs show the earlier route but only record new checkpoints from their starting floor. Open the original history for earlier visits. For replays from history, the exact original run is the default comparison partner when available. For replays from a live run, you can choose a partner manually.
+You need a compatible checkpoint on this device. A synced history alone isn’t enough. While playing a saved replay, you can also pick recorded rooms before its starting floor. Its own Run History only offers rooms from that floor onward. If an older replay shows **not recorded**, try the original Run History.
+
+For replays from history, the exact original run is the default comparison partner when available. For replays from a live run, you can choose a partner manually.
 
 ## Play again
 

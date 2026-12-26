@@ -216,6 +216,27 @@ public static partial class Probe
             RunCheckpoints.Require(run).Comparison.Records["replay_source"] is { } link && FloorReplay.MatchesParent(source, link) &&
             LiveMapComparison.ActivePartner?.HistoryId == source.HistoryId, $"restored floor 8 from source {side} with its comparison partner");
         await Screenshot($"inspection-play-{side}", 2);
+        if (side == 0) return;
+
+        await NGame.Instance!.ReturnToMainMenu();
+        var origin = new ReplayProfiles().Origin;
+        var saved = await HistoryReplay.StartFloor(source, 8, new(origin, origin));
+        var original = RunCheckpoints.CurrentCheckpoint(saved)!;
+        var (picker, _) = await OpenRouteSettings();
+        await Screenshot("inspection-replay-map", 1);
+        Click(picker.GetNode<Button>("../ReplayRooms").GetGlobalRect().GetCenter());
+        Move(new(20, 20));
+        await Screenshot("inspection-replay-rooms");
+        Button Room(int floor) => (Button)ReplayChooser().FindChild($"Floor{floor}", true, false)!;
+        Check(Enumerable.Range(1, 8).All(i => !Room(i).Disabled), "the saved replay offers all seven earlier rooms and its own entry");
+        Move(Room(8).GetGlobalRect().GetCenter());
+        await Screenshot("inspection-replay-hover");
+        Click(Room(7).GetGlobalRect().GetCenter());
+        await Delay(.55);
+        await ConfirmFloorReplay(saved.Players[0].Character, "inspection-earlier-transition");
+        Check(DisposableReplay.Active && RunManager.Instance.DebugOnlyGetState() is { TotalFloor: 7 } earlier &&
+            (string?)RunCheckpoints.Require(earlier).Comparison.Records["replay_source"]!["run_id"] == (string?)source.Records!["run_id"] &&
+            original.IsCurrent(), "replaying an earlier room uses its original archive and preserves the saved replay");
     }
 
     private static Control WideHpRoom(Control screen) => (Control)screen.FindChild("MapHover0_1_13", true, false);

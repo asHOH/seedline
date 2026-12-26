@@ -251,10 +251,24 @@ public static partial class Checks
             await ExpectFailure(() => HistoryReplay.StartFloor(active, 2, null));
             File.WriteAllBytes(path, bytes);
             await ExpectFailure(() => HistoryReplay.StartFloor(active, 2, new(origin, origin)));
+            var records = RunCheckpoints.Require(active).Comparison.Records;
+            var opening = FloorReference.Find(source.Records, 1)!.Value;
+            var earlier = FloorReplay.LiveCheckpoints(active)[(1, ReplayPoint.Entry)];
+            Assert(earlier == new FloorReplay.LiveCheckpoint(opening.Run, source.History.StartTime, opening.Id) &&
+                !FloorReplay.LiveCheckpoints(active).ContainsKey((2, ReplayPoint.Victory)),
+                "the fork offers the original opening but not the source's later victory");
+            records.Remove("replay_prefix", out var prefix);
+            Assert(FloorReplay.LiveCheckpoints(active)[(1, ReplayPoint.Entry)] == earlier,
+                "an older fork recovers earlier rooms from its exact source history");
+            var link = records["replay_source"]!;
+            var revision = (string)link["history_revision"]!;
+            link["history_revision"] = Guid.NewGuid().ToString();
             try { await HistoryReplay.StartFloor(active, 1, null); throw new Exception("Expected missing inherited entry."); }
             catch (InvalidDataException) { }
             Assert(manager.DebugOnlyGetState() == active && !HistoryReplay.Launching && FloorReplay.CanLeave(active),
-                "stale Continue, same profile and inherited visits fail before leaving the run");
+                "stale Continue, same profile and a replaced source fail before leaving the run");
+            link["history_revision"] = revision;
+            records["replay_prefix"] = prefix;
 
             await FloorArchive.Pending;
             await CheckRewindConflict(() => HistoryReplay.StartFloor(active, 2, null));
@@ -277,11 +291,14 @@ public static partial class Checks
             active = manager.DebugOnlyGetState()!;
             bytes = File.ReadAllBytes(path);
             var replay = await HistoryReplay.StartFloor(active, 2, OtherSlot());
-            var link = RunCheckpoints.Require(replay).Comparison.Records["replay_source"]!;
+            link = RunCheckpoints.Require(replay).Comparison.Records["replay_source"]!;
             Assert(saves.CurrentProfileId == 3 && saves.HasRunSave && replay.TotalFloor == 2 &&
                 LiveMapComparison.ActivePartner == null && link["history"] == null && link["history_revision"] == null &&
                 (string?)link["run_id"] == RunCheckpoints.Require(active).RunId.ToString() &&
                 bytes.SequenceEqual(File.ReadAllBytes(path)), "a saved live replay has its own Continue and no invented history");
+            Assert(FloorReplay.LiveCheckpoints(replay)[(1, ReplayPoint.Entry)] == earlier &&
+                RunCheckpoints.Require(FloorReplay.Resolve(replay, 1)).RunId == opening.Run,
+                "a second fork from the live run still resolves the original opening");
             await game.ReturnToMainMenu();
             saves.DeleteCurrentRun();
             saves.SwitchProfileId(origin.Number);
@@ -487,6 +504,8 @@ public static partial class Checks
             JsonNode.DeepEquals(continuedState.Comparison.Records["reload_locations"], JsonNode.Parse("""[[1,"entry",1],[2,"entry",1]]""")),
             "Continue adds one reload at the fork's entry and keeps the earlier reload");
         var intact = File.ReadAllBytes(SwitchCheckpoint);
+        Assert(RunCheckpoints.Require(FloorReplay.Resolve(resumed, 1)).RunId == reference.Run,
+            "Continue resolves earlier rooms independently of the manually selected partner");
         var scratch = await HistoryReplay.StartFloor(resumed, 2, null);
         Assert(DisposableReplay.Active && !manager.ShouldSave && scratch.TotalFloor == 2 &&
             LiveMapComparison.ActivePartner == null && intact.SequenceEqual(File.ReadAllBytes(SwitchCheckpoint)),
@@ -502,11 +521,22 @@ public static partial class Checks
         var ended = RunHistoryLabels.ComparisonRecords(result)!;
         Assert(saves.Progress.FloorsClimbed == climbed + 1 && result.IsCustomGame && result.WasAbandoned && result.MapPointHistory.Sum(a => a.Count) == 2 &&
             (string?)ended["run_id"] == state.RunId.ToString() && JsonNode.DeepEquals(ended["replay_source"], parent) &&
-            ComparisonState.FloorEntries(ended).Single() == entry && startingBytes.SequenceEqual(archive.Read(entry.Id)!) &&
+            ended["replay_prefix"] == null && ComparisonState.FloorEntries(ended).Single() == entry && startingBytes.SequenceEqual(archive.Read(entry.Id)!) &&
             originalHistory.SequenceEqual(File.ReadAllBytes(historyPath)) && originalPack.SequenceEqual(storage.ReadBytes(pack)!),
             "independent history keeps the fork entry and parent while source history and pack remain byte-exact");
 
         var fork = new SavedRun(result);
+        var legacy = JsonNode.Parse(startingBytes)!;
+        legacy["seedline"]!["comparison"]!.AsObject().Remove("replay_prefix");
+        var recovered = FloorReplay.Decode(fork, 2, FloorReference.Find(ended, 2)!.Value, JsonSerializer.SerializeToUtf8Bytes(legacy));
+        RunCheckpoints.Fork(recovered, null, null, 2, save.StartTime + 1);
+        var prefix = RunCheckpoints.Require(recovered).Comparison.Records["replay_prefix"]!.AsArray();
+        Assert(ComparisonState.FloorEntries(prefix.Single()!.AsObject()).Single().Id == FloorReference.Find(source.Records, 1)!.Value.Id,
+            "a new live fork preserves the opening recovered from an older archived replay");
+        var oldRecords = legacy["seedline"]!["comparison"]!.AsObject();
+        Assert(FloorReplay.LegacyPrefix(oldRecords, 3) == null &&
+            JsonNode.DeepEquals(FloorReplay.LegacyPrefix(oldRecords, 3, prefix), prefix),
+            "another profile can reuse known earlier rooms without resolving a relative history in the wrong profile");
         var (next, revision) = FloorReplay.Resolve(fork, 2);
         RunCheckpoints.Fork(next, fork.HistoryId, revision, 2, save.StartTime + 1);
         var link = RunCheckpoints.Require(next).Comparison.Records["replay_source"]!;

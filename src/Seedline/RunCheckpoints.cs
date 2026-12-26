@@ -97,8 +97,7 @@ internal static class RunCheckpoints
         if (point == ReplayPoint.Victory) link["victory"] = true;
         records["replay_source"] = link;
         records.Remove("trace_path");
-        foreach (var kind in Enum.GetValues<ReplayPoint>()) records.Remove(ComparisonState.CheckpointField(kind));
-        parent.Comparison.CaptureCheckpoint(floor, point);
+        parent.Comparison.ForkCheckpoints(parent.RunId, save.StartTime, floor, point);
         save.StartTime = startTime;
         save.IsCustomGame = true;
         snapshots.AddOrUpdate(save, parent with

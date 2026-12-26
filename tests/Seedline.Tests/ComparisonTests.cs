@@ -111,6 +111,36 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void ForksKeepEarlierEntriesAndVictoriesInTheirOwnArchives()
+    {
+        var state = Started();
+        state.CaptureCheckpoint(2);
+        var entry = state.NewCheckpointId!.Value;
+        state.CaptureCheckpoint(2, ReplayPoint.Victory);
+        var victory = state.NewCheckpointId!.Value;
+        state.CaptureCheckpoint(3);
+        state.CaptureCheckpoint(3, ReplayPoint.Victory);
+        var first = Guid.NewGuid();
+        state.ForkCheckpoints(first, 10, 3, ReplayPoint.Victory);
+        var forkVictory = state.NewCheckpointId!.Value;
+        state.CaptureCheckpoint(5);
+        var second = Guid.NewGuid();
+        state.ForkCheckpoints(second, 20, 5, ReplayPoint.Entry);
+
+        var records = Read(state.ToJson()).Records;
+        var prefix = records["replay_prefix"]!.AsArray();
+        Assert.Equal(2, prefix.Count);
+        Assert.Equal(first.ToString(), (string?)prefix[0]!["run_id"]);
+        Assert.Equal((2, entry), Assert.Single(ComparisonState.FloorEntries(prefix[0]!.AsObject())));
+        Assert.Equal((2, victory), Assert.Single(ComparisonState.FloorEntries(prefix[0]!.AsObject(), ReplayPoint.Victory)));
+        Assert.Equal(second.ToString(), (string?)prefix[1]!["run_id"]);
+        Assert.Empty(ComparisonState.FloorEntries(prefix[1]!.AsObject()));
+        Assert.Equal((3, forkVictory), Assert.Single(ComparisonState.FloorEntries(prefix[1]!.AsObject(), ReplayPoint.Victory)));
+        Assert.Equal(5, Assert.Single(ComparisonState.FloorEntries(records)).Floor);
+        Assert.Empty(ComparisonState.FloorEntries(records, ReplayPoint.Victory));
+    }
+
+    [Fact]
     public void FloorSelectionUsesVisitNumbersAcrossGapsAndDistinguishesEndings()
     {
         var state = Started();

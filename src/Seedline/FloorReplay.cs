@@ -99,21 +99,66 @@ internal static class FloorReplay
         }
     }
 
-    internal static SerializableRun Resolve(RunState run, int floor, ReplayPoint point = ReplayPoint.Entry)
+    internal readonly record struct LiveCheckpoint(Guid Run, long StartTime, Guid Id);
+
+    private static int ForkFloor(JsonObject records) =>
+        records["replay_source"] is JsonObject link && link["floor"] is JsonValue number &&
+        number.TryGetValue<int>(out var floor) ? floor : 0;
+
+    // Older replays lack archive IDs for previous rooms.
+    internal static JsonArray? LegacyPrefix(JsonObject records, int owner, JsonArray? known = null)
+    {
+        var floor = ForkFloor(records);
+        if (floor <= 1) return null;
+        var link = records["replay_source"]!;
+        // An inherited checkpoint's relative history path may belong to another profile.
+        if (known?.OfType<JsonObject>().FirstOrDefault(s => JsonNode.DeepEquals(s["run_id"], link["run_id"])) is { } prior)
+            return new JsonArray(prior.DeepClone());
+        if (Parent(link, owner) is not { Records: { } parent } original) return null;
+        var point = link["victory"] == null ? ReplayPoint.Entry : ReplayPoint.Victory;
+        if (FloorReference.Find(parent, floor, point) is not { } reference) return null;
+        var source = ComparisonState.EarlierRooms(parent, reference.Run, original.History.StartTime, floor);
+        return source == null ? null : new JsonArray(source);
+    }
+
+    internal static Dictionary<(int Floor, ReplayPoint Point), LiveCheckpoint> LiveCheckpoints(RunState run)
     {
         var state = RunCheckpoints.Require(run);
         var records = state.Comparison.Records;
-        var entry = ComparisonState.FloorEntries(records, point).FirstOrDefault(e => e.Floor == floor);
-        if (entry.Id == Guid.Empty || FloorArchive.Open(state.RunId).Read(entry.Id) is not { } bytes)
+        var entries = new Dictionary<(int, ReplayPoint), LiveCheckpoint>();
+        void Add(JsonObject source, Guid id, long startTime, int before = int.MaxValue)
+        {
+            foreach (var kind in Enum.GetValues<ReplayPoint>())
+                foreach (var entry in ComparisonState.FloorEntries(source, kind))
+                    if (entry.Floor < before) entries[(entry.Floor, kind)] = new(id, startTime, entry.Id);
+        }
+
+        if ((records["replay_prefix"] ?? LegacyPrefix(records, 0)) is JsonArray prefix)
+        {
+            foreach (var source in prefix.OfType<JsonObject>())
+                if (source["run_id"] is JsonValue value && value.TryGetValue<string>(out var text) &&
+                    Guid.TryParse(text, out var id) && id != Guid.Empty &&
+                    source["start_time"] is JsonValue start && start.TryGetValue<long>(out var time))
+                    Add(source, id, time, ForkFloor(records));
+        }
+        Add(records, state.RunId, RunCheckpoints.CurrentCheckpoint(run)!.StartTime);
+        return entries;
+    }
+
+    internal static SerializableRun Resolve(RunState run, int floor, ReplayPoint point = ReplayPoint.Entry)
+    {
+        if (!LiveCheckpoints(run).TryGetValue((floor, point), out var entry) ||
+            FloorArchive.Open(entry.Run).Read(entry.Id) is not { } bytes)
             throw new InvalidDataException("No local entry for this visit.");
-        return Decode(bytes, floor, state.RunId, entry.Id, point, RunCheckpoints.CurrentCheckpoint(run)!.StartTime,
-            run.MapPointHistory, records);
+        return Decode(bytes, floor, entry.Run, entry.Id, point, entry.StartTime,
+            run.MapPointHistory, RunCheckpoints.Require(run).Comparison.Records);
     }
 
     internal static SerializableRun Decode(SavedRun source, int floor, FloorReference reference, byte[] bytes)
     {
         var history = source.History;
-        var save = Decode(bytes, floor, reference.Run, reference.Id, reference.Point, history.StartTime, history.MapPointHistory, source.Records);
+        var save = Decode(bytes, floor, reference.Run, reference.Id, reference.Point, history.StartTime,
+            history.MapPointHistory, source.Records, source.HistoryId.Profile);
         var settings = JsonSerializer.SerializeToNode(RunModifiers.Settings(save.Modifiers),
             JsonSerializationUtility.GetTypeInfo<List<SerializableModifier>>())!.AsArray();
         if (RunCheckpoints.Require(save).Seed != history.Seed || save.Players[0].CharacterId != history.Players[0].Character ||
@@ -125,7 +170,7 @@ internal static class FloorReplay
     }
 
     private static SerializableRun Decode(byte[] bytes, int floor, Guid runId, Guid entryId, ReplayPoint checkpoint, long startTime,
-        IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> route, JsonObject? coordinates)
+        IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> route, JsonObject? coordinates, int owner = 0)
     {
         using var document = JsonDocument.Parse(bytes);
         var root = document.RootElement;
@@ -162,6 +207,9 @@ internal static class FloorReplay
             !CompleteStreams(root) || !CompleteStreams(root.GetProperty("players")[0]))
             throw new InvalidDataException("The archived entry has incomplete random streams.");
         CheckModels(save);
+        // Resolve relative history links before a profile change or a new fork replaces them.
+        if (records["replay_prefix"] == null && LegacyPrefix(records, owner, coordinates?["replay_prefix"] as JsonArray) is { } prefix)
+            records["replay_prefix"] = prefix;
         return save;
     }
 

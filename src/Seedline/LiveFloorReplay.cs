@@ -67,10 +67,8 @@ internal static class LiveFloorReplay
         panel.AddChild(list);
         var rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         list.AddChild(rows);
-        var records = RunCheckpoints.Require(run).Comparison.Records;
-        var entries = ComparisonState.FloorEntries(records).Select(e => e.Floor).ToHashSet();
-        var victories = ComparisonState.FloorEntries(records, ReplayPoint.Victory).Select(e => e.Floor).ToHashSet();
-        if (RunManager.Instance.WinTime > 0) victories.Remove(run.TotalFloor);
+        var checkpoints = FloorReplay.LiveCheckpoints(run);
+        if (RunManager.Instance.WinTime > 0) checkpoints.Remove((run.TotalFloor, ReplayPoint.Victory));
         var choices = new List<Control>();
         int floor = 0;
         for (int act = 0; act < run.MapPointHistory.Count; act++)
@@ -79,7 +77,9 @@ internal static class LiveFloorReplay
             foreach (var point in run.MapPointHistory[act])
             {
                 var number = ++floor;
-                var available = entries.Contains(number) || victories.Contains(number);
+                var entry = checkpoints.ContainsKey((number, ReplayPoint.Entry));
+                var victory = checkpoints.ContainsKey((number, ReplayPoint.Victory));
+                var available = entry || victory;
                 var row = RoomButton(number, point, available);
                 rows.AddChild(row);
                 if (!available)
@@ -98,7 +98,7 @@ internal static class LiveFloorReplay
                         return;
                     }
                     var visit = new ReplayVisit(number, point, new(Comparison("Current"), run.AscensionLevel), Neutral,
-                        entries.Contains(number), victories.Contains(number), null,
+                        entry, victory, null,
                         (choice, start) => HistoryReplay.StartFloor(run, number, choice, start));
                     FloorReplayMenu.Choose(map, [visit], live: true, cancel: () => TaskHelper.RunSafely(ShowRooms(map, run)));
                 };

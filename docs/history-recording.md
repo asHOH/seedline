@@ -12,6 +12,8 @@ Comparison = {
   floor_victories?: [floor: uint, checkpoint_id: uuid][], history_revision?: uuid,
   replay_source?: {run_id: uuid, floor: uint, victory?: true, reloads: uint, seconds: uint,
                    wongo: int, kills: int, history?: HistoryId, history_revision?: uuid},
+  replay_prefix?: {run_id: uuid, start_time: int, floor_entries?: [floor: uint, checkpoint_id: uuid][],
+                   floor_victories?: [floor: uint, checkpoint_id: uuid][]}[],
   trace_path?: [attempt: uuid, through_sequence: uint, expected_records?: uint][],
   environments: Environment[], map_coords: ([int,int]|null)[][],
   winged_boots_floors?: uint[],
@@ -96,6 +98,7 @@ Each snapshot appends its attempt's cutoff to a copy of the inherited `trace_pat
 - **Checkpoints.** At `SaveRun`, `entry` uses the upcoming one-based floor. `victory` (including event combat) and `ancient` use the visited floor. Resuming discards later observations without adding rows or time.
 - **[Local floor archive](implementation.md#local-floor-archive).** Carry separate entry and combat victory IDs in increasing floor order, allowing gaps. A new save of the same kind on the same floor replaces that reference. History includes only visited floors, so abandoning from the menu can omit the saved destination. Each new history with either kind gets a fresh `history_revision`, even when a different ending replaces the same run. Rereading preserves it.
 - **[Floor replay](implementation.md#floor-replay-prototype).** Keep the route, clocks and observations through the chosen checkpoint, except retry clues. Start a fresh trace and archive with only that checkpoint. In checkpoints and history, `replay_source` records the immediate parent's run ID, selected floor and starting counts for reloads, run seconds, earned Wongo points and Test Subject kills. A victory start also sets `victory` to true. Only replays started from a completed history include its locator and revision.
+- **Earlier rooms.** Checkpoints alone retain `replay_prefix`, grouping earlier entry and victory IDs by the run that recorded them. Each fork retains existing groups and adds the source's own IDs strictly before the selected floor. Older replays can recover earlier rooms from an exact source history revision.
 - **Floor times.** Store each floor's entry time, leaving unobserved floors `null`. Only non-event combat replaces a recorded entry with `[entry, victory]`. `floor_times` uses vanilla `run_time` seconds. `floor_times_ms` uses `elapsed_ms`, which includes pauses and freezes at final victory.
 - **Run time.** Save and resume `elapsed_ms` at each checkpoint, falling back to vanilla seconds. History uses the final snapshot or the last checkpoint on menu abandonment.
 - **Legacy timing.** `floor_times_ds` (`FloorTime[]`) and `run_time_ds` (integer) use tenths of a second. In 0.1.14, millisecond times excluded pauses.
