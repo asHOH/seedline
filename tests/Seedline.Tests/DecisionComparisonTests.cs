@@ -2263,6 +2263,40 @@ public class DecisionComparisonTests
         Assert.True(row.RightDetail is { Unopened: false, Status: "Unclaimed" });
     }
 
+    [Theory]
+    [InlineData("RELIC.HEFTY_TABLET", true)]
+    [InlineData("RELIC.LEAD_PAPERWEIGHT", true)]
+    [InlineData("RELIC.SEA_GLASS", false)]
+    public void ConfirmedEmptyPicksCompareAsChoicesWithoutInventingSkip(string source, bool skip)
+    {
+        var a = Fire(6, "HEAL");
+        var offer = Runs("branch")[0]["seedline_comparison"]!["offers"]![2]!.DeepClone().AsObject();
+        a["seedline_comparison"]!["offers"] = new JsonArray(offer);
+        offer["source"] = source;
+        offer.Remove("alternatives");
+        offer["actions"] = JsonNode.Parse("""[{"order":0,"result":"success","items":[]}]""");
+        if (skip) offer["actions"]![0]!["alternative"] = "Skip";
+        var b = a.DeepClone().AsObject();
+        b["seedline_comparison"]!["offers"]![0]!["actions"]![0] = JsonNode.Parse("""{"order":0,"result":"success","items":[0]}""");
+        var row = Assert.Single(Compare(a, b), r => r.Section == Section.Cards);
+        Assert.Equal(Difference.Choice, row.Difference);
+        var chosen = Assert.Single(row.LeftDetail.Cards!, c => c.Picked);
+        Assert.Equal(skip, chosen.Skip);
+        Assert.Equal(!skip, chosen.ConfirmedEmpty);
+        Assert.False(chosen.InCardGrid || row.LeftDetail.Unopened);
+        var confirmed = a.DeepClone().AsObject();
+        Assert.Equal(Difference.Match, Assert.Single(Compare(a, confirmed), r => r.Section == Section.Cards).Difference);
+        offer["actions"] = new JsonArray();
+        var legacy = Assert.Single(Compare(a, confirmed), r => r.Section == Section.Cards);
+        Assert.DoesNotContain(legacy.LeftDetail.Cards!, c => c.Picked);
+        Assert.Equal("Unclaimed", legacy.LeftDetail.Status);
+        Assert.Equal(Difference.Unknown, legacy.Difference);
+        offer["state"] = "unresolved";
+        var pending = Assert.Single(Compare(a, b), r => r.Section == Section.Cards);
+        Assert.DoesNotContain(pending.LeftDetail.Cards!, c => c.Picked);
+        Assert.Equal("Unresolved", pending.LeftDetail.Status);
+    }
+
     [Fact]
     public void LanternKeyIsAFixedOfferEvenAfterReload()
     {

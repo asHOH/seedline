@@ -76,6 +76,8 @@ Read one offer per row. Shared options appear once. Changed options stack with g
 
 **Unopened** marks a card reward left behind without a recorded action. It counts as **Skip** for comparison, but only an explicit skip highlights Skip. An unfinished choice selects neither.
 
+**No cards** means the player confirmed Sea Glass without selecting any cards.
+
 **Sacrifice** and **Reroll** can match a skip by someone who had neither Pael’s Wing nor Driftwood. Follow a curved arrow to the replacement offer. Each offer has its own verdict. When rerolls lead to different rows, follow each run’s colored arrows. White links a shared reroll to a shared replacement.
 
 ### Potions

@@ -22,6 +22,13 @@ internal static class ComparisonRecorder
         internal bool Open => Data["state"]!.GetValue<string>() == "unresolved";
         internal void Close(string state = "closed") => Data["state"] = state;
 
+        internal void ChooseNoItems(int order, string? alternative = null)
+        {
+            var action = new JsonObject { ["order"] = order, ["items"] = new JsonArray(), ["result"] = "success" };
+            if (alternative != null) action["alternative"] = alternative;
+            Data["actions"]!.AsArray().Add(action);
+        }
+
         internal bool LeaveRoom(AbstractRoom departed)
         {
             if (Room != departed) return false;

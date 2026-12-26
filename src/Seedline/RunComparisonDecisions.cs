@@ -1738,8 +1738,10 @@ internal sealed partial class RunComparisonScreen
             var column = ActionColumn(100);
             if (line.HasUnopened) column.AddChild(ActionFrame("Unopened", line.LeftDetail.Unopened, line.RightDetail.Unopened));
         }
-        Alternative(ActionColumn(reserveRelicAction ? 52 : 100), "Skip",
-            left?.FirstOrDefault(o => o.Skip), right?.FirstOrDefault(o => o.Skip));
+        var endLeft = left?.FirstOrDefault(o => o.Skip || o.ConfirmedEmpty);
+        var endRight = right?.FirstOrDefault(o => o.Skip || o.ConfirmedEmpty);
+        var empty = (endLeft ?? endRight)?.ConfirmedEmpty == true;
+        Alternative(ActionColumn(reserveRelicAction && !empty ? 52 : 100), empty ? "No cards" : "Skip", endLeft, endRight);
 
         HBoxContainer ActionColumn(int width)
         {

@@ -241,13 +241,7 @@ internal static class ComparisonRewards
                         }
                         var order = ComparisonRecorder.Order(offer.Run);
                         await original();
-                        offer.Data["actions"]!.AsArray().Add(new JsonObject
-                        {
-                            ["order"] = order,
-                            ["items"] = new JsonArray(),
-                            ["result"] = "success",
-                            ["alternative"] = alternative.OptionId
-                        });
+                        offer.ChooseNoItems(order, alternative.OptionId);
                     }));
             }
         }

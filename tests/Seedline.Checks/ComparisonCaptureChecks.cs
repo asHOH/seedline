@@ -375,6 +375,10 @@ public static partial class Checks
                 "Ancient choice remains unresolved while Sea Glass is selecting cards");
             selectionPending.SetResult([]);
             await chosen;
+            var confirmed = state.Offers.Last(o => (string?)o!["source"] == "RELIC.SEA_GLASS" && (string?)o["kind"] == "reward")!;
+            Assert((string?)confirmed["state"] == "closed" && confirmed["actions"]!.AsArray() is [JsonObject empty] &&
+                (string?)empty["result"] == "success" && empty["items"]!.AsArray().Count == 0 && empty["alternative"] == null,
+                "Sea Glass confirms zero cards without a Skip button");
             if (SaveManager.Instance.CurrentRunSaveTask is { } saving) await saving;
             var ancientSave = SaveManager.Instance.LoadRunSave().SaveData!;
             Assert((string?)ancientOffer["state"] == "closed" && ancientOffer["actions"]!.AsArray() is [JsonObject action] &&
