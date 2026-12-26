@@ -2127,6 +2127,32 @@ public class DecisionComparisonTests
     }
 
     [Fact]
+    public void LanternKeyIsAFixedOfferEvenAfterReload()
+    {
+        var run = Fire(6, "HEAL");
+        var other = run.DeepClone().AsObject();
+        var records = run["seedline_comparison"]!;
+        records["offers"] = JsonNode.Parse("""
+            [{"kind":"reward","source":"EVENT.THE_LANTERN_KEY","address":"[\"history\",\"reward\",\"EVENT.THE_LANTERN_KEY\",0]",
+              "at":[0,1,0],"state":"closed","items":[{"type":"card","value":{"id":"CARD.LANTERN_KEY"} }],
+              "actions":[{"order":0,"items":[0],"result":"success"}]}]
+            """);
+        Line Key() => Assert.Single(Compare(run, other), r => r.Section == Section.Cards);
+        Assert.True(Key() is { Difference: Difference.Extra, Left: "CARD.LANTERN_KEY" });
+        other["seedline_comparison"]!["complete"] = false;
+        Assert.Equal(Difference.Unknown, Key().Difference);
+        other["seedline_comparison"] = records.DeepClone();
+        var reward = other["seedline_comparison"]!["offers"]![0]!;
+        reward["source"] = "SpecialCardReward.OnSelect";
+        reward["address"] = """["history","reward","SpecialCardReward.OnSelect",1]""";
+        Assert.Equal(Difference.Match, Key().Difference);
+        reward["actions"] = new JsonArray();
+        Assert.True(Key() is { Difference: Difference.Result, Right: "Unclaimed" });
+        reward["state"] = "unresolved";
+        Assert.Equal(Difference.Unknown, Key().Difference);
+    }
+
+    [Fact]
     public void UnopenedMatchesSkipAndItselfWithoutSelectingSkip()
     {
         var a = Fire(6, "HEAL");

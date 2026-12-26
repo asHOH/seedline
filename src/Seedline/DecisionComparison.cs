@@ -972,9 +972,14 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         var unopenedSkip = state == "closed" && offer["actions"] is JsonArray { Count: 0 } && offer["parent"] == null
             ? menu.FirstOrDefault(o => o.Id == SkipId) : null;
         Value[]? status = picked.Count == 0 ? [Label(state == "unresolved" ? "Unresolved" : "Unclaimed")] : null;
+        // The Knight offers the quest card once. A reload can lose the event
+        // source, but neither record has a random draw to pair by.
+        var lanternKey = cards is [{ Id: "CARD.LANTERN_KEY" }] &&
+            (string?)offer["source"] is "EVENT.THE_LANTERN_KEY" or "SpecialCardReward.OnSelect";
+        if (lanternKey) key = "EVENT.THE_LANTERN_KEY";
         var linked = links.CardOffer(offer);
         // Older relic pickers can be recorded as a lone grant. It cannot establish a choice.
-        var unknown = state == "unresolved" || (linked == null
+        var unknown = state == "unresolved" || !lanternKey && (linked == null
             ? (status != null && unopenedSkip == null) || !links.UniqueCardOffer(offer)
             : (string?)linked.Other.Record["kind"] != "reward");
         return new(Section.Cards, key, visit.Floor, picked.ToArray(), menu.ToArray(), Results: status, Unknown: unknown,
