@@ -73,14 +73,18 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         internal int? DeckCount => Recorded ? Cards.Count(copy => copy.Lost == null) : null;
     }
 
-    internal sealed record InventoryColumn(Side Inventory, int[][] Stacks, HashSet<string>? OtherHeld, HashSet<Copy>? Alternatives = null)
+    internal sealed record InventoryColumn(Side Inventory, int[][] Stacks, HashSet<string>? OtherHeld, IReadOnlyDictionary<Copy, int>? Alternatives = null)
     {
         internal bool IsUnique(Copy copy) =>
             OtherHeld != null && copy.Lost == null && !OtherHeld.Contains((string)copy.Value["id"]!);
-        internal bool IsAlternate(Copy copy) => copy.Lost == null && Alternatives?.Contains(copy) == true;
+        internal bool IsAlternate(Copy copy) => copy.Lost == null && Alternatives?.ContainsKey(copy) == true;
+
+        // A stack can contain picks from several choices. Its counterpart need not have a mark.
+        internal int[] ChoicePairs(params Copy[] copies) => Alternatives == null ? [] :
+            copies.Where(Alternatives.ContainsKey).Select(c => Alternatives[c]).ToArray();
     }
 
-    internal sealed record View(Side Left, Side? Right, Slot[] RelicSlots, CardSlot[] CardSlots, HashSet<Copy>? Alternatives = null)
+    internal sealed record View(Side Left, Side? Right, Slot[] RelicSlots, CardSlot[] CardSlots, IReadOnlyDictionary<Copy, int>? Alternatives = null)
     {
         internal InventoryColumn Column(int side, bool final)
         {
@@ -134,19 +138,23 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         if (order == 0 && run != other.run) order = string.CompareOrdinal(OrderKey(), other.OrderKey());
         bool reverse = order > 0;
         var (firstRun, secondRun, first, second) = reverse ? (other, this, right, left) : (this, other, left, right);
-        var alternatives = new HashSet<Copy>(ReferenceEqualityComparer.Instance);
+        var alternatives = new Dictionary<Copy, int>(ReferenceEqualityComparer.Instance);
+        void PairChoices(Copy a, Copy b)
+        {
+            var pair = alternatives.Count;
+            alternatives.Add(a, pair);
+            alternatives.Add(b, pair);
+        }
+
         var relicsA = firstRun.RelicItems(first.Relics, "A");
         var relicsB = secondRun.RelicItems(second.Relics, "B");
         // Decisions can correspond even when their order crosses another pair in the grid.
         var choicesB = secondRun.RelicChoices(relicsB).ToLookup(p => p.Prompt);
         foreach (var group in firstRun.RelicChoices(relicsA).GroupBy(p => p.Prompt))
             if (group.ToArray() is [var pick] && choicesB[group.Key].ToArray() is [var partner] && partner.Option != pick.Option)
-            {
-                alternatives.Add(first.Relics[pick.Index]);
-                alternatives.Add(second.Relics[partner.Index]);
-            }
+                PairChoices(first.Relics[pick.Index], second.Relics[partner.Index]);
         var cards = AlignCards(firstRun, secondRun, first.Cards, second.Cards,
-            rewards ?? new(run.Records, other.run.Records), alternatives);
+            rewards ?? new(run.Records, other.run.Records), PairChoices);
         var view = new View(first, second, AlignRelics(relicsA, relicsB), cards, alternatives);
         return reverse ? view.Swap() : view;
     }
@@ -266,7 +274,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         (room?["monster_ids"] as JsonArray ?? empty).Any(id => (string?)id == "MONSTER.THIEVING_HOPPER"));
 
     private static CardSlot[] AlignCards(RunComparisonInventory a, RunComparisonInventory b, Copy[] cardsA, Copy[] cardsB,
-        RewardCorrespondence rewards, HashSet<Copy> alternatives)
+        RewardCorrespondence rewards, Action<Copy, Copy> pairChoices)
     {
         var itemsA = a.Items(cardsA, "card", "A");
         var itemsB = b.Items(cardsB, "card", "B");
@@ -289,10 +297,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
                 (string?)offer["kind"] == "reward" && (string?)other["kind"] == "reward" &&
                 (string?)offer["state"] != "unresolved" && (string?)other["state"] != "unresolved" &&
                 rewards.CardOffer(offer)?.Other.Record == other)
-            {
-                alternatives.Add(cardsA[l]);
-                alternatives.Add(cardsB[r]);
-            }
+                pairChoices(cardsA[l], cardsB[r]);
         }
         var choices = overlaps.Select((counts, x) => counts.Keys
             .OrderByDescending(y => leftVariants[x] == rightVariants[y])

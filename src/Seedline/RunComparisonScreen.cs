@@ -33,7 +33,8 @@ internal sealed partial class RunComparisonScreen
     {
         internal int Side => Visit.Side;
     }
-    private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int? AncientAct = null, int[]? UpgradeFloors = null);
+    private sealed record ItemNode(int Side, string Id, PanelContainer Frame, int[] Floors, int[] ChoicePairs,
+        int? AncientAct = null, int[]? UpgradeFloors = null);
     private readonly ComparisonRoot root = new() { Name = "SeedlineComparison", MouseFilter = Control.MouseFilterEnum.Stop };
     private readonly Catalog catalog;
     private List<SavedRun> runs => catalog.Runs;
@@ -975,7 +976,8 @@ internal sealed partial class RunComparisonScreen
             var acquired = (int?)copy.Value["floor_added_to_deck"] ?? 0;
             var ancientAct = run.Inventory.HoverAncientAct(model.Id.ToString(), acquired);
             if (acquired == 0 && startingRelics.Any(r => r.Id == model.Id)) acquired = 1;
-            var item = new ItemNode(side, model.Id.ToString(), frame, saved[index].Lost is int loss ? [acquired, loss] : [acquired], ancientAct);
+            var item = new ItemNode(side, model.Id.ToString(), frame, copy.Lost is int loss ? [acquired, loss] : [acquired],
+                data.ChoicePairs(copy), ancientAct);
             items.Add(item);
             holder.FocusedItem = () =>
             {
@@ -1026,7 +1028,8 @@ internal sealed partial class RunComparisonScreen
             entry.Name = $"Card{side}_{slotIndex + 1}_{display.Model.Id.Entry}";
             frame.AddChild(entry);
             var tracedFloors = floors.Concat(group.Select(c => c.Lost).OfType<int>()).Distinct().ToArray();
-            var item = new ItemNode(side, display.Model.Id.ToString(), frame, tracedFloors, UpgradeFloors: histories.SelectMany(h => h.UpgradeFloors).Distinct().ToArray());
+            var item = new ItemNode(side, display.Model.Id.ToString(), frame, tracedFloors, data.ChoicePairs(group),
+                UpgradeFloors: histories.SelectMany(h => h.UpgradeFloors).Distinct().ToArray());
             items.Add(item);
             entry.FocusedItem = () =>
             {
@@ -1065,7 +1068,9 @@ internal sealed partial class RunComparisonScreen
     {
         ResetHighlights();
         activeItem = selected;
-        var matching = items.Where(i => i.Id == selected.Id || selected.AncientAct != null && i.Side != selected.Side && i.AncientAct == selected.AncientAct).ToArray();
+        var matching = items.Where(i => i.Id == selected.Id || i.Side != selected.Side &&
+            (selected.AncientAct != null && i.AncientAct == selected.AncientAct ||
+             selected.ChoicePairs.Any(i.ChoicePairs.Contains))).ToArray();
         foreach (var item in matching) Highlight(item);
         var acquisitions = maps.Where(m => matching.Any(i => i.Side == m.Side && i.Floors.Contains(m.Floor)));
         HighlightNodes(acquisitions);

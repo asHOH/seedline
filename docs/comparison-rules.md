@@ -145,6 +145,8 @@ Fill each inventory without gaps and keep relics in pickup order. In a two-run F
 
 Mark a surviving item only if the other run holds no copy of its ID. Use the run’s **×** for different picks from the same Ancient in the same act, a corresponding event choice or a paired card picker. Compare choices independently of pickup order. One surviving copy from such a choice marks the stack. Use **+** otherwise. A shared chest number, shop slot or automatic draw alone does not establish a choice.
 
+In Final, hovering either pick highlights its counterpart even if only one has **×**. For a card stack, follow each paired copy in that stack. Keep same-ID and later Ancient highlights, but don’t follow their links to additional choices.
+
 Stack equivalent cards at first occurrence, preserving upgrades, enchantments and saved properties. Count relic-held cards only inside their relic. Keep persistent relic counters. Show losses beside survivors from the entry after removal, including transformed originals but excluding returned stolen cards.
 
 - **Choices.** Preserve native choices absent from offers. Put event and rest-site choices in menu order before rewards. Hide forced pages. Reconstruct only fixed initial choices when a menu is missing. Keep initial stock and unused removal separate from Courier restocks.

@@ -24,7 +24,7 @@ Hover an act title to see the routes on the map, side by side if the layouts dif
 
 In Inventory, press **←** or **→** to move one route column at a time across acts. From **Final**, press **←** to inspect the last room. Press **→** there to return to Final, or click the floor number or the selected room from any floor.
 
-In **Final**, gold marks items only the left run kept and blue marks items only the right run kept. **×** means the runs chose different options at the same Ancient, event or card reward. **+** marks other items unique to that run.
+In **Final**, gold marks items only the left run kept and blue marks items only the right run kept. **×** means the runs chose different options at the same Ancient, event or card reward. Hover the marked item to highlight the other pick. **+** marks other items unique to that run.
 
 Relics stay in pickup order. Different versions of the same card sit together. Extra copies, upgrades and enchantments alone don’t count as unique.
 

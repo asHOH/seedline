@@ -286,6 +286,14 @@ public static partial class Probe
             var pool = Comparison("{0} pool", ironclad.Title.GetFormattedText());
             if (scenario == "transform-ordinals")
             {
+                var neowPicks = Descendants(screen).OfType<ComparisonRelicSlot>()
+                    .Where(r => r.RelicId.Entry is "LEAFY_POULTICE" or "ARCANE_SCROLL").ToArray();
+                Check(neowPicks.Length == 2 && neowPicks.All(r => r.AccessibilityName.StartsWith('×')), "both Neow alternatives are marked");
+                for (int side = 0; side < 2; side++)
+                {
+                    await Hover(neowPicks[side], $"neow-alternative-{side}");
+                    CheckRoundedHighlight(neowPicks[1 - side]);
+                }
                 static Label Change(Control room, string id) => Descendants(room).OfType<Label>()
                     .Single(l => l.Text.EndsWith(" → " + ModelDb.GetById<CardModel>(new("CARD", id)).Title));
                 var first = Comparison("{0} · Card {1}", pool, 1);

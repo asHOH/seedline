@@ -313,10 +313,49 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         Assert.Equal([0, 1], Assert.Single(left.Stacks));
         Assert.Equal([false, true], left.Inventory.Cards.Select(left.IsAlternate));
         Assert.True(view.Swap().Column(0, true).IsAlternate(view.Right!.Cards[0]));
+        var pair = Assert.Single(left.ChoicePairs(left.Inventory.Cards));
+        Assert.Equal(pair, Assert.Single(view.Swap().Column(0, true).ChoicePairs(view.Right.Cards[0])));
+        Assert.Empty(left.ChoicePairs(left.Inventory.Cards[0]));
 
         b["seedline_comparison"]!["offers"]![0]!["kind"] = "grant";
         var unpaired = RunComparisonInventory.Final(a, b).Column(0, true);
         Assert.DoesNotContain(unpaired.Inventory.Cards, unpaired.IsAlternate);
+    }
+
+    [Fact]
+    public void AnUnmarkedStackKeepsTheDistinctChoicesOfItsCopies()
+    {
+        var a = History("card", Card("a"), Card("b"));
+        var b = History("card", Card("c", "CARD.BASH"), Card("d", "CARD.DEFEND"), Card("unrelated"));
+        foreach (var h in new[] { a, b })
+        {
+            var records = h["seedline_comparison"]!;
+            records["schema_version"] = 1;
+            Offer(h, """["card triple","IRONCLAD_CARD_POOL","non-Rare",0]""", "reward", "card",
+                ("a", "CARD.STRIKE", 0), ("c", "CARD.BASH", 1));
+            Offer(h, """["card triple","IRONCLAD_CARD_POOL","non-Rare",1]""", "reward", "card",
+                ("b", "CARD.STRIKE", 0), ("d", "CARD.DEFEND", 1));
+            foreach (var offer in records["offers"]!.AsArray())
+            {
+                offer!["state"] = "closed";
+                offer["actions"]![0]!["items"] = new JsonArray(h == a ? 0 : 1);
+            }
+        }
+        var view = RunComparisonInventory.Final(a, b);
+        var left = view.Column(0, true);
+        var right = view.Column(1, true);
+        Assert.Single(left.Stacks);
+        Assert.False(left.IsUnique(left.Inventory.Cards[0]));
+        Assert.Empty(right.ChoicePairs(right.Inventory.Cards[2]));
+        var pairs = left.ChoicePairs(left.Inventory.Cards);
+        Assert.Equal(2, pairs.Distinct().Count());
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.True(right.IsUnique(right.Inventory.Cards[i]));
+            var partner = Assert.Single(right.ChoicePairs(right.Inventory.Cards[i]));
+            Assert.Equal(partner, Assert.Single(left.ChoicePairs(left.Inventory.Cards[i])));
+            Assert.Contains(partner, pairs);
+        }
     }
 
     [Fact]
@@ -531,12 +570,17 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         }
         var a = Run(0);
         var b = Run(1);
-        var matched = RunComparisonInventory.Final(a, b).Column(0, true);
+        var view = RunComparisonInventory.Final(a, b);
+        var matched = view.Column(0, true);
         Assert.True(matched.IsAlternate(matched.Inventory.Relics[0]));
+        var pair = Assert.Single(matched.ChoicePairs(matched.Inventory.Relics[0]));
+        Assert.Equal(pair, Assert.Single(view.Column(1, true).ChoicePairs(view.Right!.Relics[0])));
+        Assert.Empty(view.Column(0, false).ChoicePairs(matched.Inventory.Relics[0]));
         b["seedline_comparison"]!["event_menus"]![0]!.AsObject().Remove("chosen");
         var unknown = RunComparisonInventory.Final(a, b).Column(0, true);
         Assert.True(unknown.IsUnique(unknown.Inventory.Relics[0]));
         Assert.False(unknown.IsAlternate(unknown.Inventory.Relics[0]));
+        Assert.Empty(unknown.ChoicePairs(unknown.Inventory.Relics[0]));
     }
 
     [Fact]
