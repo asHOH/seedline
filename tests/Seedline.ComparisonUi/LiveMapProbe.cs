@@ -349,9 +349,24 @@ public static partial class Probe
         Button Room(int number) => (Button)ReplayChooser().FindChild($"Floor{number}", true, false)!;
         Check(!Room(1).Disabled && !Room(2).Disabled, "opening and current visits span both acts");
         await Screenshot("live-replay-rooms");
-        Move(Room(2).GetGlobalRect().GetCenter());
+        var row = Room(2).GetChild<HBoxContainer>(0);
+        var floor = row.GetChild<HBoxContainer>(0);
+        var stairs = floor.GetChild<TextureRect>(0);
+        var number = floor.GetChild<Label>(1);
+        var icon = row.GetChild<TextureRect>(1);
+        var title = row.GetChild<Label>(2);
+        Check(stairs.Texture.ResourcePath.Contains("top_bar_floor") && number.Text == "2" &&
+            icon.Texture.ResourcePath == RoomSource.From(run.MapPointHistory[1][0], 0)!.Path &&
+            stairs.GetGlobalRect().End.X <= number.GlobalPosition.X && number.GetGlobalRect().End.X <= icon.GlobalPosition.X &&
+            icon.GetGlobalRect().End.X <= title.GlobalPosition.X &&
+            title.Text == RoomSource.VisitName(run.MapPointHistory[1][0]) && Room(2).AccessibilityName.Contains(title.Text) &&
+            title.Size.X >= title.GetThemeFont("font").GetStringSize(title.Text, fontSize: title.GetThemeFontSize("font_size")).X,
+            "the floor icon, number, map node and room name appear in order");
+        var positions = (floor.GlobalPosition, icon.GlobalPosition, title.GlobalPosition);
+        Move(icon.GetGlobalRect().GetCenter());
         await Screenshot("live-replay-hover");
-        Check(PointerViewport.GuiGetHoveredControl() == Room(2), "the current room is hovered");
+        Check(PointerViewport.GuiGetHoveredControl() == Room(2) &&
+            positions == (floor.GlobalPosition, icon.GlobalPosition, title.GlobalPosition), "hovering the icon keeps the row in place");
         static Vector4 Padding(StyleBox style) =>
             new(style.ContentMarginLeft, style.ContentMarginTop, style.ContentMarginRight, style.ContentMarginBottom);
         foreach (var control in new[] { button, Room(2) })
@@ -360,7 +375,7 @@ public static partial class Probe
             Check(new[] { "hover", "pressed", "focus" }.All(state => Padding(control.GetThemeStylebox(state)) == normal),
                 $"{control.Name} keeps its padding on hover, press and focus");
         }
-        Click(Room(2).GetGlobalRect().GetCenter());
+        Click(icon.GetGlobalRect().GetCenter());
         await Delay(.55);
         Check(ReplayChooser().GetNode<Button>("Profile1").Disabled && ReplayChooser().HasNode("Disposable"),
             "the active Continue cannot be selected as the replay destination");
