@@ -969,7 +969,7 @@ internal sealed partial class RunComparisonScreen
             holder.Name = $"Relic{side}_{model.Id.Entry}";
             frame.AddChild(holder);
             var acquired = (int?)copy.Value["floor_added_to_deck"] ?? 0;
-            var ancientAct = run.AncientAct(model.Id.Entry, acquired);
+            var ancientAct = run.Inventory.HoverAncientAct(model.Id.ToString(), acquired);
             if (acquired == 0 && startingRelics.Any(r => r.Id == model.Id)) acquired = 1;
             var item = new ItemNode(side, model.Id.ToString(), frame, saved[index].Lost is int loss ? [acquired, loss] : [acquired], ancientAct);
             items.Add(item);

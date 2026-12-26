@@ -392,12 +392,93 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         Assert.Equal(2, RunComparisonInventory.Final(a, b).RelicSlots.Length);
     }
 
+    private static JsonObject Relic(string id, int floor = 2) => new() { ["id"] = id, ["floor_added_to_deck"] = floor };
+
+    private static JsonNode Ancient(string pick) => JsonNode.Parse($$"""
+        {"map_point_type":"ancient","player_stats":[{"ancient_choice":[{"TextKey":"{{pick}}","was_chosen":true}]}]}
+        """)!;
+
+    [Fact]
+    public void AncientPicksStayTogetherEvenWhenSeveralIdenticalRelicsCrossActs()
+    {
+        var a = History("relic", Relic("RELIC.ALCHEMICAL_COFFER", 3), Relic("RELIC.BAG_OF_MARBLES", 4),
+            Relic("RELIC.SIGNET_RING", 6), Relic("RELIC.REGAL_PILLOW", 7), Relic("RELIC.RED_MASK", 8));
+        var b = History("relic", Relic("RELIC.BAG_OF_MARBLES", 2), Relic("RELIC.ALCHEMICAL_COFFER", 4),
+            Relic("RELIC.REGAL_PILLOW", 5), Relic("RELIC.RED_MASK", 6), Relic("RELIC.FUR_COAT", 7));
+        a["map_point_history"] = new JsonArray(new JsonArray(new JsonObject(), new JsonObject()),
+            new JsonArray(Ancient("ALCHEMICAL_COFFER"), new JsonObject(), new JsonObject()),
+            new JsonArray(Ancient("SIGNET_RING"), new JsonObject(), new JsonObject()));
+        b["map_point_history"] = new JsonArray(new JsonArray(new JsonObject(), new JsonObject(), new JsonObject()),
+            new JsonArray(Ancient("ALCHEMICAL_COFFER"), new JsonObject(), new JsonObject()), new JsonArray(Ancient("FUR_COAT")));
+
+        var slots = RunComparisonInventory.Final(a, b).RelicSlots;
+        Assert.Equal(new RunComparisonInventory.Slot[]
+        {
+            new(null, 0), new(0, 1), new(1, null), new(null, 2), new(null, 3), new(2, 4), new(3, null), new(4, null)
+        }, slots);
+        Assert.Equal(slots.Select(s => (s.A, s.B)), RunComparisonInventory.Final(b, a).RelicSlots.Select(s => (s.B, s.A)));
+    }
+
+    [Theory]
+    [InlineData("success", true)]
+    [InlineData("failed", false)]
+    public void OnlyTheConfirmedAncientOptionPairsWhenNativeChoicesAreMissing(string result, bool paired)
+    {
+        var a = History("relic", Relic("RELIC.BURNING_BLOOD", 1), Relic("RELIC.NEOWS_TORMENT", 1));
+        var b = History("relic", Relic("RELIC.BURNING_BLOOD", 1), Relic("RELIC.SCROLL_BOXES", 1), Relic("RELIC.BONUS", 1));
+        a["map_point_history"]![0] = new JsonArray(Ancient("NEOWS_TORMENT"));
+        b["map_point_history"]![0] = JsonNode.Parse("""[{"map_point_type":"ancient","player_stats":[{}]}]""");
+        var offer = JsonNode.Parse("""
+            {"kind":"ancient","address":"neow","at":[0,0,0],
+             "items":[{"type":"option","value":{"relic":{"id":"RELIC.SCROLL_BOXES"}}}],
+             "actions":[{"order":1,"items":[0]}]}
+            """)!;
+        offer["actions"]![0]!["result"] = result;
+        b["seedline_comparison"]!["offers"]!.AsArray().Add(offer);
+
+        var slots = new RunComparisonInventory(Split(a)).Final(new(Split(b))).RelicSlots;
+        Assert.Equal(new RunComparisonInventory.Slot(0, 0), slots[0]);
+        Assert.Equal(paired, slots.Any(s => s.A == 1 && s.B == 1));
+        Assert.Contains(new RunComparisonInventory.Slot(null, 2), slots);
+    }
+
+    [Fact]
+    public void AncientPicksFromDifferentActsDoNotFormAPair()
+    {
+        var a = History("relic", Relic("RELIC.ALCHEMICAL_COFFER", 2));
+        var b = History("relic", Relic("RELIC.FUR_COAT", 3));
+        a["map_point_history"] = new JsonArray(new JsonArray(new JsonObject()), new JsonArray(Ancient("ALCHEMICAL_COFFER")));
+        b["map_point_history"] = new JsonArray(new JsonArray(new JsonObject()), new JsonArray(new JsonObject()), new JsonArray(Ancient("FUR_COAT")));
+        Assert.Equal(new RunComparisonInventory.Slot[] { new(0, null), new(null, 0) }, RunComparisonInventory.Final(a, b).RelicSlots);
+    }
+
+    [Fact]
+    public void UnmatchedRelicsInterleaveByFloorWithoutSplittingTheNextMatch()
+    {
+        var a = History("relic", Relic("RELIC.A", 2), Relic("RELIC.C", 4), Relic("RELIC.MATCH", 5));
+        var b = History("relic", Relic("RELIC.B", 3), Relic("RELIC.D", 6), Relic("RELIC.MATCH", 7));
+        Assert.Equal(new RunComparisonInventory.Slot[] { new(0, null), new(null, 0), new(1, null), new(null, 1), new(2, 2) },
+            RunComparisonInventory.Final(a, b).RelicSlots);
+    }
+
+    [Fact]
+    public void FloorsDoNotBreakTiesBetweenCrossedMatches()
+    {
+        var first = Relic("RELIC.A", 2);
+        var a = History("relic", first, Relic("RELIC.B", 5));
+        var b = History("relic", Relic("RELIC.B", 3), Relic("RELIC.A", 6));
+        a["start_time"] = 1L;
+        b["start_time"] = 2L;
+        var before = RunComparisonInventory.Final(a, b).RelicSlots;
+        first["floor_added_to_deck"] = 4;
+        Assert.Equal(before, RunComparisonInventory.Final(a, b).RelicSlots);
+    }
+
     [Theory]
     [InlineData("reward")]
     [InlineData("shop")]
     public void RelicsKeepAcquisitionOrderWhenSourcesCross(string kind)
     {
-        JsonObject Relic(string id) => new() { ["id"] = id, ["floor_added_to_deck"] = 2 };
         var a = History("relic", Relic("RELIC.A"), Relic("RELIC.B"), Relic("RELIC.C"));
         var b = History("relic", Relic("RELIC.B"), Relic("RELIC.A"), Relic("RELIC.C"));
         foreach (var h in new[] { a, b })

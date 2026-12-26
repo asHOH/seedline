@@ -11,7 +11,9 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     private readonly HistoryView run = view;
     internal sealed record Slot(int? A, int? B);
     internal sealed record CardSlot(int[] A, int[] B);
-    private sealed record Item(int Index, string? Id, string Source, string? Entry, int Floor, int Position);
+    private sealed record Item(int Index, string? Id, string Source, string? Entry, int Floor, int Position, int? AncientAct = null);
+    private sealed record AncientPick(int Act, string Id, int Floor);
+    private AncientPick[]? ancientPicks;
     private sealed record Acquisition(string Source, string? Entry, int Position, int Floor, int Order, bool Direct);
     private readonly Dictionary<string, string?> addresses = new(StringComparer.Ordinal);
     private Dictionary<(string Type, string Key), List<Acquisition>>? acquisitions;
@@ -110,7 +112,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         if (order == 0 && run != other.run) order = string.CompareOrdinal(OrderKey(), other.OrderKey());
         bool reverse = order > 0;
         var (firstRun, secondRun, first, second) = reverse ? (other, this, right, left) : (this, other, left, right);
-        var relics = AlignRelics(firstRun.Items(first.Relics, "relic", "A"), secondRun.Items(second.Relics, "relic", "B"));
+        var relics = AlignRelics(firstRun.RelicItems(first.Relics, "A"), secondRun.RelicItems(second.Relics, "B"));
         var cards = AlignCards(firstRun, secondRun, first.Cards, second.Cards);
         var view = new View(first, second, relics, cards);
         return reverse ? view.Swap() : view;
@@ -392,28 +394,88 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         return slots.ToArray();
     }
 
+    private AncientPick[] AncientPicks => ancientPicks ??= ReadAncientPicks().ToArray();
+
+    internal int? HoverAncientAct(string id, int floor) =>
+        AncientPicks.FirstOrDefault(p => p.Act > 0 && p.Id == id && p.Floor == floor)?.Act;
+
+    private IEnumerable<AncientPick> ReadAncientPicks()
+    {
+        var acts = run.History["map_point_history"]!.AsArray();
+        int floor = 0;
+        for (int act = 0; act < acts.Count; act++)
+        {
+            var points = acts[act]!.AsArray();
+            for (int i = 0; i < points.Count; i++)
+            {
+                floor++;
+                if ((string?)points[i]?["map_point_type"] != "ancient") continue;
+                if (points[i]!["player_stats"]?[0]?["ancient_choice"] is JsonArray { Count: > 0 } native)
+                {
+                    if (native.Where(c => (bool?)c?["was_chosen"] == true).ToArray() is [var choice] &&
+                        (string?)choice?["TextKey"] is { } key)
+                        yield return new(act, "RELIC." + key, floor);
+                    continue;
+                }
+                // The native menu is saved only after the pickup effect finishes.
+                var picked = from offer in RunComparisonOffer.AtPoint(run.Records, act, i)
+                             where (string?)offer["kind"] == "ancient"
+                             from item in RunComparisonOffer.AcquiredItems(offer)
+                             select (string?)offer["items"]![item.Position]!["value"]?["relic"]?["id"];
+                if (picked.ToArray() is [string id]) yield return new(act, id, floor);
+            }
+        }
+    }
+
+    private Item[] RelicItems(Copy[] saved, string side)
+    {
+        var items = Items(saved, "relic", side);
+        foreach (var pick in AncientPicks)
+            if (items.Where(i => i.Id == pick.Id && i.Floor == pick.Floor).ToArray() is [var chosen])
+                items[chosen.Index] = chosen with { AncientAct = pick.Act };
+        return items;
+    }
+
     private static Slot[] AlignRelics(Item[] left, Item[] right)
     {
-        // One more identical relic outweighs any number of address-only matches.
+        var slots = new List<Slot>();
+        int i = 0, j = 0;
+        // Merge only the gaps between fixed matches. Floor order must never change which relics pair.
+        foreach (var (a, b) in RelicMatches(left, right).Append((left.Length, right.Length)))
+        {
+            while (i < a || j < b)
+            {
+                if (j == b || i < a && (right[j].Floor == 0 || left[i].Floor <= right[j].Floor))
+                    slots.Add(new(i++, null));
+                else slots.Add(new(null, j++));
+            }
+            if (a < left.Length) slots.Add(new(i++, j++));
+        }
+        return slots.ToArray();
+    }
+
+    private static IEnumerable<(int A, int B)> RelicMatches(Item[] left, Item[] right)
+    {
+        // Each tier outweighs all lower-tier matches combined. The Ancient picks occur in act
+        // order, so matching them divides the remaining alignment into independent spans.
         var identityWeight = Math.Min(left.Length, right.Length) + 1;
-        int Weight(Item x, Item y) => x.Id != null && x.Id == y.Id ? identityWeight : x.Source == y.Source ? 1 : 0;
+        int Weight(Item x, Item y) =>
+            x.AncientAct != null && x.AncientAct == y.AncientAct ? identityWeight * identityWeight :
+            x.Id != null && x.Id == y.Id ? identityWeight : x.Source == y.Source ? 1 : 0;
         var scores = new int[left.Length + 1, right.Length + 1];
         for (var x = left.Length - 1; x >= 0; x--)
             for (var y = right.Length - 1; y >= 0; y--)
                 scores[x, y] = Math.Max(Weight(left[x], right[y]) + scores[x + 1, y + 1],
                     Math.Max(scores[x + 1, y], scores[x, y + 1]));
-        var slots = new List<Slot>();
         var i = 0; var j = 0;
-        while (i < left.Length || j < right.Length)
+        while (i < left.Length && j < right.Length)
         {
-            var weight = i < left.Length && j < right.Length ? Weight(left[i], right[j]) : 0;
+            var weight = Weight(left[i], right[j]);
             if (weight > 0 && scores[i, j] == weight + scores[i + 1, j + 1])
-                slots.Add(new(i++, j++));
-            else if (i < left.Length && scores[i, j] == scores[i + 1, j])
-                slots.Add(new(i++, null));
-            else slots.Add(new(null, j++));
+                yield return (i++, j++);
+            else if (scores[i, j] == scores[i + 1, j]) i++;
+            else j++;
         }
-        return slots.ToArray();
     }
 
     private Dictionary<(string Type, string Key), List<Acquisition>> IndexAcquisitions()
@@ -461,7 +523,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             var entry = type == "card" ? CardAddress(value) : null;
             var floor = value?["floor_added_to_deck"]?.GetValue<int>() ?? 0;
             var id = value?["id"]?.GetValue<string>();
-            // Floors disambiguate acquisition records within this run, never correspondence between runs.
+            // Only the acquisition's source, not its floor, can establish an offer match.
             if ((type == "card" ? entry : id) is string key && acquisitions.TryGetValue((type, key), out var candidates))
             {
                 Acquisition? acquired = null;

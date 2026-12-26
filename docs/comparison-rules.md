@@ -141,7 +141,9 @@ A replacement requires a confirmed discard of a carried copy. At shops group exc
 
 [Entry inventories](history-comparison.md#route-and-inventory) use saved order. A trailing abandonment checkpoint can supply items and a belt without a visit. Missing checkpoints stay unknown. Fall back to the native final inventory for an unreadable timeline.
 
-Only Final aligns stacks across runs. Preserve relic acquisition order, prioritizing identical relics over matches by offer address. Address matches require known sources and, for shops, the same stock slot. Stack equivalent cards at first occurrence, preserving upgrades, enchantments and saved properties. Count relic-held cards only inside their relic. Keep persistent relic counters. Show losses beside survivors from the entry after removal, including transformed originals but excluding returned stolen cards.
+Only Final aligns stacks across runs. Preserve relic acquisition order. Pair each act’s chosen Ancient relics first, including Neow, when both picks are identifiable. Between those pairs, prioritize identical relics over matches by offer address. Address matches require known sources and, for shops, the same stock slot. Interleave unpaired relics by acquisition floor without changing matches.
+
+Stack equivalent cards at first occurrence, preserving upgrades, enchantments and saved properties. Count relic-held cards only inside their relic. Keep persistent relic counters. Show losses beside survivors from the entry after removal, including transformed originals but excluding returned stolen cards.
 
 - **Choices.** Preserve native choices absent from offers. Put event and rest-site choices in menu order before rewards. Hide forced pages. Reconstruct only fixed initial choices when a menu is missing. Keep initial stock and unused removal separate from Courier restocks.
 - **HP and gold.** Show entry, signed changes and changed exit values. Preserve hit and heal order by turn. Count starting enemies only. Keep room-only healing separate on older histories.
