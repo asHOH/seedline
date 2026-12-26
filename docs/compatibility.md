@@ -11,7 +11,7 @@ With modded characters, rewards, shops, chests, base-game rooms, events and enem
 These mods have dedicated Seedline integration:
 
 - **[Auto-Anthonyology (东尼算法)](https://steamcommunity.com/sharedfiles/filedetails/?id=3786611028)** — Works with **Replace Starting Cards** and **Biweekly (?) Balance Adjustments**. Auto-Anthonyology controls its own randomness, so its adjustments and reward replacements can differ between runs. If it updates ahead of Seedline, integration (including Balance Adjustments, Pandora's Box alignment, comparison and **Play again**) is disabled until Seedline updates.
-- **[Better Save Slots](https://steamcommunity.com/sharedfiles/filedetails/?id=3747533700)** — Run comparison and the live map can find runs in extra slots. With separate saves and Steam Cloud on, **Play again** hides slots above the startup count until you restart so their cloud saves can download. The current slot stays listed. If modded and unmodded saves share a folder, **Play again** is limited to slots 1–3 and the current slot.
+- **[Better Save Slots](https://steamcommunity.com/sharedfiles/filedetails/?id=3747533700)** — Run comparison and the live map can find runs in extra slots. **Play again** and room replays share the same destination limits. With separate saves and Steam Cloud on, slots above the startup count stay hidden until you restart so their cloud saves can download. The current slot stays listed. If modded and unmodded saves share a folder, only slots 1–3 and the current slot are listed.
 - **[Rewind (皮皮倒带)](https://steamcommunity.com/sharedfiles/filedetails/?id=3747557762)** — Supports turn rewinds and room rewinds using checkpoints created with Seedline. Rewinds pause during disposable replays to protect your original run. If Seedline can’t pause Rewind, **Do not save** is unavailable. If Rewind updates ahead of Seedline, avoid turn and room rewinds until Seedline updates. Rewinding a defeat may leave the loss in run history or profile statistics.
 - **[RitsuLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3747602295)** — Optional. Seedline preserves compatible RitsuLib run save data and warns on untested versions.
 
@@ -42,5 +42,6 @@ Most UI, quality-of-life and library mods work alongside Seedline. These mods we
 ## Saves
 
 - **Mid-run setup** — Switching Seedline on or off lets the run continue without it. Resume older saves once with the latest Seedline before disabling it. Disabling your last mod can switch save folders. Keep the game, RitsuLib and Auto-Anthonyology unchanged.
+- **Saved room replays** — Keep Seedline enabled until the [replay](history-comparison.md#replay-from-a-floor) ends. Otherwise the destination profile can also count floors and playtime from before the replay started.
 - **Backups** — Before updating, copy `modded/profileN/saves/current_run.save` and its `.backup` file outside the save folder. If Spirebird Stats unifies save profiles, omit `modded/`. Steam Cloud can overwrite local saves.
 - **Game updates** — Saves can carry over between compatible patch updates. Start a new run after a major or minor game update, or when switching between beta and main branches.

@@ -6,8 +6,9 @@ Open a Seedline run in **Run History**. Choose **Inspect / compare** to review t
 
 ## Partner selection
 
-Run History lists the active profile’s runs. Seedline looks for the newest eligible partner across all available profiles, including enabled [Better Save Slots](compatibility.md#integrated-mods). A profile icon marks other profiles, with numbers for slots above 3. Viewing a run never switches profiles or changes its history.
+Run History lists the active profile’s runs. Seedline looks for partners across all available profiles, including enabled [Better Save Slots](compatibility.md#integrated-mods). A profile icon marks other profiles, with numbers for slots above 3. Viewing a run never switches profiles or changes its history.
 
+- Seedline normally selects the newest match. For a [room replay](#replay-from-a-floor), it selects the original run instead. If you started from the live map or the original is missing or ineligible, you can choose a match manually.
 - Choose a run on either side to replace it. Changing the left run keeps the right one if it still qualifies. Otherwise Seedline searches again. Choose **Single run** on the right to inspect one run, or continue alone if no partner qualifies.
 - You can start browsing immediately. Inspecting a room or item, scrolling or opening a selector stops the automatic search. Open a selector to load more runs.
 - Both runs must be single-player Seedline runs with the same seed, character, modifier settings and Ascension group (A0, A1–6 or A7–10). Standard and Dread can pair. Daily and Blitz cannot. Auto-Anthonyology’s balance setting must match, though adjusted cards can differ.
@@ -149,11 +150,9 @@ While playing, choose **Replay from room…** below the map legend. Pick a recor
 Your original run stays at its usual **Continue** checkpoint, just like Save & Quit. To return, switch back to its profile if needed and choose **Continue**. You can’t start another replay inside a disposable run.
 
 - **Do not save** starts a disposable replay without needing a free profile. It adds no save, history or progress. Choose **Exit replay** in Pause to leave. Winning, losing or closing the game also ends the replay. If you see **Rewind conflict**, choose an available profile instead. See [Rewind compatibility](compatibility.md#integrated-mods).
-- **A profile** keeps its own Continue and history. Only newly played visits, time and earnings count toward progress. The destination stays active. This choice does not change your Play again preference.
+- **A profile** keeps its own Continue and history. With [Seedline enabled](compatibility.md#saves), only new visits, playtime and earnings count toward progress. The destination stays active. This choice does not change your Play again preference.
 
 You need a compatible checkpoint on this device. A synced history alone isn’t enough. While playing a saved replay, you can also pick recorded rooms before its starting floor. Its own Run History only offers rooms from that floor onward. If an older replay shows **not recorded**, try the original Run History.
-
-For replays from history, the exact original run is the default comparison partner when available. For replays from a live run, you can choose a partner manually.
 
 ## Play again
 
@@ -164,17 +163,17 @@ Choose **Do not save** to play without adding a save, history or progress, even 
 To keep the replay, choose the current profile, another profile or an empty slot. Confirming switches to that profile and leaves it active for **Continue**. It receives the save, history and some statistics. Replays leave win streaks and Ascension progress unchanged.
 
 - **Remember** saves the destination for the profile you replay from. Use the profile icon to change it. To choose each time, uncheck **Remember** and start a replay in a profile. If your saved destination is [hidden until restart](compatibility.md#integrated-mods), leaving **Remember** unchecked keeps your default. **Settings → General → Seedline → Reset prompts** clears it without starting a run and restores hidden notices.
-- A single-player save blocks only its own profile. Choose another destination once or cancel without changing your default. If either profile was deleted or replaced, Seedline asks again. During a run you can inspect history but can’t start a replay.
+- A single-player save blocks only its own profile. Choose another destination once or cancel without changing your default. If either profile was deleted or replaced, Seedline asks again. During a run you can inspect history but can’t start a replay from it.
 
 ## Live map comparison
 
-**Play again** normally selects the original run as **Partner**, even across profiles or outside the latest ten runs.
+On manually seeded runs and replays, **Compare** appears below the map legend when Seedline finds a partner. It checks the ten newest runs across profiles. For **Play again** and room replays from history, Seedline selects the original run if it qualifies, even outside the latest ten.
 
-When you start a floor-1 replay or manually seeded run, **Compare** appears below the map legend only if the ten newest runs across profiles include a match. Turn it on to choose one.
+Turn on **Compare** to choose a partner. For room replays, pick one yourself if you started from the live map or the original run is missing or ineligible.
 
 The map shows earlier partner visits by default. **Full route** reveals the rest of the act. Hover a visited room or visible partner room for details. Green means both completed visits agree. Blue also covers unfinished visits and missing evidence. A matching decision alone doesn’t make the room green. See [live map agreement](comparison-rules.md#live-map-agreement).
 
-Turning comparison off and on or continuing on the same device preserves the partner and route settings while the history is available. With **Compare** on, you can open comparison at victory or defeat past floor 1.
+Turning comparison off and on or continuing on the same device preserves the partner and route settings while the history is available. If a saved run ends in victory or defeat past floor 1, you can open comparison with **Compare** on and a partner selected.
 
 ## Reporting a difference
 
