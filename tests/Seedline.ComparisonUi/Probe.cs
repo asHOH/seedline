@@ -2131,7 +2131,8 @@ public static partial class Probe
             CheckRoundedHighlight(card);
             CheckRunOutlines(all, "Map0_1_11", "Map0_1_7", "Unrelenting on two shared nodes");
             Check(card.GetChild<TextureRect>(0).Size == new Vector2(32, 32) &&
-                all.OfType<ComparisonCardRow>().SelectMany(c => c.GetChild(0).GetChildren().OfType<TextureRect>()).All(t => t.Size == new Vector2(24, 24)),
+                all.OfType<ComparisonCardRow>().SelectMany(c => c.GetChild(0).GetChildren().OfType<TextureRect>())
+                    .Where(t => t.Name != "UniqueMark").All(t => t.Size == new Vector2(24, 24)),
                 "card and enchantment icons fit their row");
             Click(card.GetGlobalRect().GetCenter()); await Delay(.5);
             Check(NGame.Instance.GetInspectCardScreen().IsVisibleInTree() && !InventoryTips().Any(), "the card inspector replaces the preview");
@@ -5647,8 +5648,11 @@ public static partial class Probe
                     };
                     displayed.AddRange(Enumerable.Repeat(id, count));
                     var unique = count > 0 && !held[1 - side].Contains(id);
-                    var mark = slot.GetNodeOrNull<Control>("UniqueMark");
-                    if (unique != (mark != null) || mark != null && (mark.Modulate != color || mark.MouseFilter != Control.MouseFilterEnum.Ignore ||
+                    var itemIcon = slot.GetChild<Control>(0);
+                    var mark = slot.FindChild("UniqueMark", true, false) as Control;
+                    if (unique != (mark != null) || mark != null && (mark.GetParent() != itemIcon ||
+                        mark.Modulate != color || mark.MouseFilter != Control.MouseFilterEnum.Ignore ||
+                        itemIcon.Position + mark.Position != (type == "relic" ? Vector2.Zero : new Vector2(-6, -3)) ||
                         !Mathf.IsEqualApprox(mark.RotationDegrees, slot.AccessibilityName.StartsWith('×') ? 45 : 0)))
                         throw new Exception($"Incorrect unique marker on run {side} {id}");
                 }

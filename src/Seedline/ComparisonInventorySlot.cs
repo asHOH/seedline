@@ -71,10 +71,11 @@ internal abstract partial class ComparisonInventorySlot : NClickableControl
     {
         var mark = Sprite(Plus, 20);
         mark.Name = "UniqueMark";
-        mark.Position = position;
+        mark.Position = position - Icon.Position;
+        mark.TextureFilter = TextureFilterEnum.Linear;
         if (alternate) mark.RotationDegrees = 45;
         mark.Modulate = color;
-        AddChild(mark);
+        Icon.AddChild(mark);
         AccessibilityName = (alternate ? "× " : "+ ") + AccessibilityName;
     }
 

@@ -153,6 +153,8 @@ internal sealed partial class RunComparisonScreen
         page.AddChild(routeCenter);
         routeCenter.AddChild(routes);
         AddDecisionPages(page);
+        // Leave room above the first row for the enlarged relic and its corner mark.
+        scroll.AddThemeStyleboxOverride("panel", new StyleBoxEmpty { ContentMarginTop = 8 });
         page.AddChild(scroll);
         scroll.GetVScrollBar().ValueChanged += _ => autoPair = false;
         var hotkeys = NHotkeyManager.Instance!;
