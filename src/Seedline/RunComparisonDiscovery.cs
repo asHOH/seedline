@@ -23,7 +23,7 @@ internal sealed partial class RunComparisonScreen
             if (b != null && inventories.TryGetValue((b, a, room?.FloorB, room?.FloorA), out var reverse))
                 return inventories[key] = reverse.Swap();
             return inventories[key] = room == null ? a.Inventory.Final(b?.Inventory, rewards)
-                : a.Inventory.AtEntry(a.Entry(room.FloorA), b?.Inventory, b?.Entry(room.FloorB));
+                : a.Inventory.AtEntry(a.Entry(room.FloorA), b?.Inventory, b?.Entry(room.FloorB), rewards);
         }
         private readonly Dictionary<HistoryFile, int> known = [];
         private readonly Dictionary<HistoryFile, string> seeds = [];

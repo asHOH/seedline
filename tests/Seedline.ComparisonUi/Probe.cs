@@ -3278,8 +3278,8 @@ public static partial class Probe
             var panel = Tips().Single().GetNode("textHoverTipContainer").GetChild<Control>(0);
             var description = panel.GetNode<RichTextLabel>("%Description");
             var tip = panel.GetGlobalRect();
-            var expectedTip = NoticeText.Comparison(inventorySelected ? "Not yet supported" : "Differences only");
-            Check(filter.TooltipText == "" && filter.AccessibilityName == NoticeText.Comparison("Differences only") &&
+            var expectedTip = NoticeText.Comparison("Differences only");
+            Check(filter.TooltipText == "" && filter.AccessibilityName == expectedTip &&
                 description.GetParsedText() == expectedTip && description.GetLineCount() == 1 &&
                 description.GetContentWidth() <= description.Size.X + 1 && panel.Size.X < NHoverTipSet.hoverTipWidth,
                 "the funnel has a compact native tip and an accessible name");
@@ -3322,23 +3322,69 @@ public static partial class Probe
             heart.GetGlobalRect().End.Y < bar.Position.Y && At("FrozenRoutes").GetGlobalRect().End.Y <= bar.Position.Y,
             "five icons form one centered row below the route");
         Check(state.Icon == ((Button)At("LeftRun")).Icon && tabs.All(t => t.ButtonPressed == (t == state) && t.Size == state.Size) &&
-            filter.Disabled && filter.GetThemeColor("icon_disabled_color").A == .45f && filter.Size.X == filter.Size.Y,
-            "the shared character selects inventory and dims the disabled square funnel to 45%");
+            !filter.Disabled && !filter.ButtonPressed && filter.Size.X == filter.Size.Y,
+            "the shared character selects Inventory with an enabled square funnel");
         Check(!feedback.Visible, "Inventory has no experimental notice");
         await CheckFilterTip("inventory-filter-tip", inventorySelected: true);
-        Click(filter.GetGlobalRect().GetCenter());
-        Move(new(20, 20));
-        await Screenshot("inventory-final");
-        Check(!filter.ButtonPressed && state.ButtonPressed, "the funnel cannot filter inventory");
-        await HoverTab(state, "Inventory");
-        CheckTabArc(state, false);
         string[] Inventory() => Descendants(At("InventoryBody")).Select(node => node switch
         {
             ComparisonCardRow c => $"{c.CardId}/{c.Upgrade}/{c.Amount}",
             ComparisonRelicSlot r => r.RelicId.ToString(),
             _ => null
         }).OfType<string>().ToArray();
+        string[] Totals() => new[] { "RelicsCount0", "RelicsCount1", "DeckCount0", "DeckCount1" }
+            .Select(name => ((Label)At(name)).Text).ToArray();
         var final = Inventory();
+        var totals = Totals();
+        async Task Select(string name)
+        {
+            Click(At(name).GetGlobalRect().GetCenter());
+            Move(new(20, 20));
+            await WaitForComparison(screen);
+        }
+        await Select("DecisionFilter");
+        await Screenshot("inventory-filtered");
+        var filteredFinal = Inventory();
+        Check(filter.ButtonPressed && state.ButtonPressed && filteredFinal.Length > 0 && filteredFinal.Length < final.Length &&
+            HasInventoryMarks(At("InventoryBody")) && Totals().SequenceEqual(totals), "filtering Final hides matches and preserves totals");
+        CheckTabArc(state, true);
+        if (scenario == "decisions")
+        {
+            var visible = Descendants(At("RelicSlots0")).OfType<ComparisonRelicSlot>().ToArray();
+            Click(visible[1].GetGlobalRect().GetCenter());
+            await Delay(.5);
+            var inspector = NGame.Instance!.GetInspectRelicScreen();
+            var models = Traverse.Create(inspector).Field("_relics").GetValue<IReadOnlyList<RelicModel>>();
+            Check(inspector.IsVisibleInTree() && inspector.Get("_index").AsInt32() == 1 &&
+                models.Select(r => r.Id).SequenceEqual(visible.Select(r => r.RelicId)),
+                "the relic inspector opens the clicked copy and navigates only visible relics");
+            inspector.Close();
+            await Delay(.5);
+            await Select("DecisionTabCards");
+            var cards = PageRows("Cards");
+            Check(filter.ButtonPressed && cards.Length > 0 && !cards.Any(row => Is(row, "Match")),
+                "the filter enabled in Inventory carries over to Cards");
+            CheckTabArc(Tab("Cards"), true);
+            await Select("SharedMap_0_0");
+            await Screenshot("inventory-filtered-match");
+            Check(Inventory().Length == 0 && ((Button)At("InventoryFloor")).Text == "1" &&
+                Descendants(At("InventoryBody")).OfType<Label>().Any(l => l.Text == NoticeText.Comparison("No recorded differences")),
+                "identical recorded entries show an empty result and keep the floor control");
+            await Select("SharedMap_0_16");
+            await Screenshot("inventory-filtered-entry");
+            var alternatives = Descendants(At("InventoryBody")).OfType<ComparisonCardRow>()
+                .Where(c => c.AccessibilityName.StartsWith('×')).Select(c => c.CardId.Entry);
+            Check(filter.ButtonPressed && state.ButtonPressed && alternatives.SequenceEqual(["EVIL_EYE", "HEADBUTT"]),
+                "the filtered floor 17 entry links the opposite picks from floors 7 and 5");
+            await Select("InventoryFloor");
+            Check(Inventory().SequenceEqual(filteredFinal), "returning to Final restores the filtered inventory");
+        }
+        await Select("DecisionFilter");
+        await Screenshot("inventory-final");
+        Check(!filter.ButtonPressed && state.ButtonPressed && Inventory().SequenceEqual(final),
+            "clearing the filter restores the full inventory in its original order");
+        await HoverTab(state, "Inventory");
+        CheckTabArc(state, false);
         var boss = At("SharedMap_0_16").GetGlobalRect().GetCenter();
         Click(boss);
         await WaitForComparison(screen);
@@ -3349,7 +3395,7 @@ public static partial class Probe
         var pin = screen.GetNode("PinnedRooms/RoomPanel0");
         Check(At("SharedMap_0_16").GetCursorShape() == Control.CursorShape.Help &&
             Descendants(screen).OfType<ComparisonButton>().All(b => b.GetCursorShape() == Control.CursorShape.Arrow),
-            "route nodes use inspect while tabs, disabled filter, floor, pins and other actions keep the game pointer");
+            "route nodes use inspect while tabs, filter, floor, pins and other actions keep the game pointer");
         var frame = At("RouteSelection").GetGlobalRect();
         var inventory = (ScrollContainer)At("ComparisonScroll");
         ScrollContainer Page(string id) => DecisionPage(screen, id);
@@ -3377,7 +3423,7 @@ public static partial class Probe
         Tab("Cards").GrabFocus();
         Hover("DecisionFilter");
         await Delay(.2);
-        Check(Tips().Any(), "the disabled filter tip is open before activating the focused tab");
+        Check(Tips().Any(), "the filter tip is open before activating the focused tab");
         foreach (var down in new[] { true, false })
             PointerViewport.PushInput(new InputEventAction { Action = MegaInput.select, Pressed = down }, true);
         await Delay(.4);
@@ -4378,7 +4424,7 @@ public static partial class Probe
         Move(new(20, 20));
         await Screenshot("decisions-off");
         Check(state.ButtonPressed && !Tab("Cards").ButtonPressed && !state.HasFocus() && !Tips().Any() && !list.Visible &&
-            filter.Disabled && controls.Select(b => b.GetGlobalRect()).SequenceEqual(positions) &&
+            !filter.Disabled && controls.Select(b => b.GetGlobalRect()).SequenceEqual(positions) &&
             inventory.Visible && Inventory().SequenceEqual(entry) && At("RouteSelection").Visible &&
             At("RouteSelection").Modulate.A == 1 && At("RouteSelection").GetGlobalRect() == frame,
             "toggling back restores the selected inventory and frame");
@@ -4447,10 +4493,12 @@ public static partial class Probe
         }
         ToggleCards();
         Move(new(20, 20));
-        await Screenshot("decisions-filter-suspended");
-        Check(FilterEdge() < .5f, "a suspended filter has no active outline");
-        Check(state.ButtonPressed && filter.Disabled && filter.ButtonPressed && !feedback.Visible, "Inventory hides feedback and suspends the checked filter without clearing it");
-        CheckTabArc(state, false);
+        await WaitForComparison(screen);
+        Check(FilterEdge() > hoverEdge + .4f && state.ButtonPressed && !filter.Disabled && filter.ButtonPressed && !feedback.Visible,
+            "Inventory keeps the active funnel outline and hides the decision feedback");
+        Check(inventory.ScrollVertical == 0 && Inventory().SequenceEqual(filteredFinal),
+            "filtering from Cards resets Inventory to the same filtered result");
+        CheckTabArc(state, true);
         ToggleCards();
         await Delay(.2);
         if (scenario == "decisions")
@@ -4551,11 +4599,20 @@ public static partial class Probe
         Check(On() && Tab("Potions").ButtonPressed && ((Button)At("DecisionFilter")).ButtonPressed && !Rows().Any(r => Is(r, "Match")) &&
             Values(CardRow()) is ["5", "7", ..] && Framed(CardRow(), headbutt, LeftPick) && Framed(CardRow(), eye, RightPick),
             "swapping keeps the filter and reverses the displayed picks and floors");
+        if (scenario == "decisions")
+        {
+            await Select("InventoryTab");
+            await Screenshot("inventory-filtered-swapped");
+            Check(filter.ButtonPressed && Inventory().Order().SequenceEqual(filteredFinal.Order()) &&
+                Totals().SequenceEqual([totals[1], totals[0], totals[3], totals[2]]),
+                "swapping preserves the filtered inventory and reverses totals");
+            await Select("DecisionTabPotions");
+        }
         Move(new(20, 20));
         picks.Single(p => p.Name == "RightRun").Choose(-1);
         await WaitForComparison(screen);
         Check(!At("ComparisonBar").IsVisibleInTree() && controls.All(b => !b.IsVisibleInTree()) &&
-            At("HpTrend").Visible && inventory.Visible && !list.Visible,
+            At("HpTrend").Visible && inventory.Visible && !list.Visible && !HasInventoryMarks(At("InventoryBody")) && Inventory().Length > 0,
             "solo inspection restores inventory and keeps only HP");
     }
 

@@ -115,17 +115,16 @@ internal sealed partial class RunComparisonScreen
         decisionFilter.Icon = unfiltered;
         decisionFilter.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         decisionFilter.CustomMinimumSize = new(40, 40);
-        decisionFilter.AddThemeStyleboxOverride("disabled", ItemStyle());
-        decisionFilter.AddThemeColorOverride("icon_disabled_color", Unavailable);
         decisionFilter.Pressed += () =>
         {
             differencesOnly = !differencesOnly;
             decisionFilter.SetPressedNoSignal(differencesOnly);
             decisionFilter.Icon = differencesOnly ? filtered : unfiltered;
-            activePage!.Tab.QueueRedraw();
+            (activePage?.Tab ?? inventoryTab).QueueRedraw();
             ClearRoomDetails();
             ClearPreview();
-            ResetHighlights();
+            scroll.ScrollVertical = 0;
+            RenderInventory();
             ClearDecisionRows();
             ShowPage(activePage);
         };
@@ -162,7 +161,7 @@ internal sealed partial class RunComparisonScreen
         tab.Draw += () =>
         {
             if (!tab.ButtonPressed) return;
-            if (page == null || !differencesOnly)
+            if (!differencesOnly)
             {
                 tab.DrawStyleBox(tabArc, new Rect2(Vector2.Zero, tab.Size));
                 return;
@@ -244,7 +243,7 @@ internal sealed partial class RunComparisonScreen
         if (page != null && page.Scroll.GetChildCount() == 0) BuildDecisionRows();
         activePage = page;
         inventoryTab.SetPressedNoSignal(page == null);
-        scroll.Visible = decisionFilter.Disabled = page == null;
+        scroll.Visible = page == null;
         NHoverTipSet.Remove(decisionFilter);
         decisionFeedback.Visible = page != null;
         decisionNotices.Visible = page != null && decisionNotices.GetChildCount() > 0;
@@ -272,8 +271,7 @@ internal sealed partial class RunComparisonScreen
         var button = decisionFilter;
         void ShowTip()
         {
-            var text = button.Disabled ? Comparison("Not yet supported") : button.AccessibilityName;
-            var tip = new HoverTip(TipTitle([text])) { ShouldOverrideTextOverflow = true };
+            var tip = new HoverTip(TipTitle([button.AccessibilityName])) { ShouldOverrideTextOverflow = true };
             if (NHoverTipSet.CreateAndShow(button, tip) is not { } set) return;
             var flow = set.GetNode<VFlowContainer>("textHoverTipContainer");
             var panel = flow.GetChild<Control>(0);

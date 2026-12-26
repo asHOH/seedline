@@ -394,7 +394,7 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private void RenderInventory(SavedRun a, SavedRun? b)
+    private void RenderInventory()
     {
         long started = Stopwatch.GetTimestamp();
         // Controller selection can rebuild the inventory while the pointer stays on a pinned relic.
@@ -403,7 +403,7 @@ internal sealed partial class RunComparisonScreen
         (activeMap, activeRoomRelic) = hovered;
         items.Clear();
         ResetInventoryBody();
-        work.Inventory = BuildInventory(a, b);
+        work.Inventory = BuildInventory(runs[left.Selected], runs.ElementAtOrDefault(right.Selected));
         ContinueRender(started);
     }
 
@@ -498,9 +498,9 @@ internal sealed partial class RunComparisonScreen
         }
         var relics = Section("Relics", first.RelicCount, progress);
         var decks = Section("Deck", first.DeckCount);
-        var leftColumn = inventory.Column(0, selected == null);
-        var rightColumn = second == null ? null : inventory.Column(1, selected == null);
-        var leftRelic = RelicSlots(a, 0, relics, inventory.RelicSlots, leftColumn);
+        var filter = differencesOnly && decisionLines != null;
+        var (leftColumn, rightColumn) = inventory.Columns(selected == null, filter);
+        var leftRelic = RelicSlots(a, 0, relics, leftColumn);
         if (second != null) relics.AddChild(InventoryHeading("Relics", first.RelicCount, second.RelicCount, progress));
         yield return null;
         var leftCard = CardSlots(a, 0, decks, leftColumn);
@@ -509,12 +509,12 @@ internal sealed partial class RunComparisonScreen
         Action<int>? rightRelic = null, rightCard = null;
         if (b != null && rightColumn != null)
         {
-            rightRelic = RelicSlots(b, 1, relics, inventory.RelicSlots, rightColumn);
+            rightRelic = RelicSlots(b, 1, relics, rightColumn);
             yield return null;
             rightCard = CardSlots(b, 1, decks, rightColumn);
             yield return null;
         }
-        for (int i = 0; i < inventory.RelicSlots.Length; i++)
+        for (int i = 0; i < Math.Max(leftColumn.Relics.Length, rightColumn?.Relics.Length ?? 0); i++)
         {
             leftRelic(i);
             rightRelic?.Invoke(i);
@@ -525,6 +525,13 @@ internal sealed partial class RunComparisonScreen
             leftCard(i);
             rightCard?.Invoke(i);
             yield return null;
+        }
+        if (filter && first.Recorded && second is { Recorded: true } && items.Count == 0)
+        {
+            var empty = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
+            empty.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = Background });
+            empty.AddChild(Text(Comparison("No recorded differences"), 24, Muted));
+            body.AddChild(empty);
         }
         // Focus may have arrived before the matching controls were attached.
         if (activeMap != null) HighlightMap(activeMap);
@@ -938,7 +945,7 @@ internal sealed partial class RunComparisonScreen
         }
     }
 
-    private Action<int> RelicSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.Slot[] slots, RunComparisonInventory.InventoryColumn data)
+    private Action<int> RelicSlots(SavedRun run, int side, HBoxContainer row, RunComparisonInventory.InventoryColumn data)
     {
         var saved = data.Inventory.Relics;
         var column = InventoryColumn(row);
@@ -959,8 +966,8 @@ internal sealed partial class RunComparisonScreen
         var startingRelics = SaveUtil.CharacterOrDeprecated(run.History.Players[0].Character).StartingRelics;
         return slotIndex =>
         {
-            var slot = slots[slotIndex];
-            if ((side == 0 ? slot.A : slot.B) is not int index) return;
+            if (slotIndex >= data.Relics.Length) return;
+            var index = data.Relics[slotIndex];
             var frame = new PanelContainer { Name = $"RelicSlot{side}_{index}", CustomMinimumSize = new(72, 68) };
             frame.AddThemeStyleboxOverride("panel", inventoryRest);
             flow.AddChild(frame);
@@ -988,8 +995,8 @@ internal sealed partial class RunComparisonScreen
             holder.Activated = () =>
             {
                 autoPair = false;
-                models ??= saved.Select((c, i) => run.Previews.Relic(c, occurrenceIndices[i])).ToList();
-                NGame.Instance!.GetInspectRelicScreen().Open(models, models[index]);
+                models ??= data.Relics.Select(i => run.Previews.Relic(saved[i], occurrenceIndices[i])).ToList();
+                NGame.Instance!.GetInspectRelicScreen().Open(models, models[slotIndex]);
             };
         };
     }

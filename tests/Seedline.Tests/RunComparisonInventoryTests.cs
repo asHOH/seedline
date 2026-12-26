@@ -172,6 +172,56 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void FilteredEntriesKeepSavedOrderAndBothSidesOfAnUpgrade()
+    {
+        var upgraded = Card("upgraded");
+        upgraded["current_upgrade_level"] = 1;
+        var a = new CheckpointInventory(3, "entry", [upgraded, Card("bash", "CARD.BASH"), Card("plain")],
+            [Relic("RELIC.PEAR"), Relic("RELIC.ANCHOR"), Relic("RELIC.RED_MASK"), Relic("RELIC.LANTERN")]);
+        var b = new CheckpointInventory(3, "entry", [Card("bash", "CARD.BASH"), Card("one"), Card("two")],
+            [Relic("RELIC.PEAR"), Relic("RELIC.RED_MASK")]);
+        var view = RunComparisonInventory.AtEntry(History("card"), a, History("card"), b);
+        var (left, right) = view.Columns(final: false, differencesOnly: true);
+        Assert.Equal([1, 3], left.Relics);
+        Assert.Empty(right!.Relics);
+        Assert.Equal(4, left.Inventory.RelicCount);
+        Assert.Equal(3, left.Inventory.DeckCount);
+        Assert.Equal([0, 2], left.Stacks.Select(s => Assert.Single(s)));
+        Assert.Equal([Difference.Upgrade, Difference.None], left.Differences);
+        Assert.Equal([1, 2], Assert.Single(right.Stacks));
+        Assert.Equal(Difference.None, Assert.Single(right.Differences!));
+
+        var (full, _) = view.Columns(final: false, differencesOnly: false);
+        Assert.Equal([0, 1, 2], full.Stacks.Select(s => Assert.Single(s)));
+        Assert.Null(full.Differences);
+        Assert.False(full.IsUnique(full.Inventory.Relics[1]));
+    }
+
+    [Fact]
+    public void FilteringHidesMatchingEntriesButKeepsKnownItemsWhenTheOtherEntryIsMissing()
+    {
+        var entry = new CheckpointInventory(3, "entry", [Card("a")], [Relic("RELIC.PEAR")]);
+        var history = History("card");
+        var match = RunComparisonInventory.AtEntry(history, entry, history, entry).Columns(false, true);
+        Assert.Empty(match.Left.Stacks);
+        Assert.Empty(match.Left.Relics);
+        Assert.Empty(match.Right!.Stacks);
+        Assert.Empty(match.Right.Relics);
+
+        var missing = RunComparisonInventory.AtEntry(history, null, history, entry).Columns(false, true);
+        Assert.Null(missing.Left.Inventory.DeckCount);
+        Assert.Equal([0], Assert.Single(missing.Right!.Stacks));
+        Assert.Equal([0], missing.Right.Relics);
+        Assert.Null(missing.Right.Differences);
+        Assert.False(missing.Right.IsUnique(missing.Right.Inventory.Relics[0]));
+
+        var solo = RunComparisonInventory.Final(History("card", Card("a")), null).Columns(true, true);
+        Assert.Equal([0], Assert.Single(solo.Left.Stacks));
+        Assert.Null(solo.Left.Differences);
+        Assert.Null(solo.Right);
+    }
+
+    [Fact]
     public void EqualStartTimesUseFileIdentityAndSwapTheSameSlots()
     {
         JsonObject Run(string first, string second) => History("relic",
@@ -447,11 +497,8 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
         Assert.DoesNotContain(unpaired.Inventory.Cards, unpaired.IsAlternate);
     }
 
-    [Fact]
-    public void AnUnmarkedStackKeepsTheDistinctChoicesOfItsCopies()
+    private static void PickTwoStrikesAgainstBashAndDefend(JsonObject a, JsonObject b)
     {
-        var a = History("card", Card("a"), Card("b"));
-        var b = History("card", Card("c", "CARD.BASH"), Card("d", "CARD.DEFEND"), Card("unrelated"));
         foreach (var h in new[] { a, b })
         {
             var records = h["seedline_comparison"]!;
@@ -466,6 +513,61 @@ public class RunComparisonInventoryTests(ITestOutputHelper output)
                 offer["actions"]![0]!["items"] = new JsonArray(h == a ? 0 : 1);
             }
         }
+    }
+
+    [Theory]
+    [InlineData(1, 1, true)]
+    [InlineData(2, 1, false)]
+    [InlineData(1, 2, false)]
+    public void EntryChoicesRequireAnUnambiguousGainAndCopy(int gains, int copies, bool linked)
+    {
+        static CheckpointInventory Entry(JsonObject history, string id, string address, int gains, int copies)
+        {
+            var points = history["map_point_history"]![0]!.AsArray();
+            points.Add(new JsonObject());
+            var cards = new JsonArray(Card(address, id));
+            if (gains == 2) cards.Add(new JsonObject { ["id"] = id });
+            points.Add(new JsonObject { ["player_stats"] = new JsonArray(new JsonObject { ["cards_gained"] = cards }) });
+            return new(3, "entry", Enumerable.Range(0, copies)
+                .Select(_ => new JsonObject { ["id"] = id, ["floor_added_to_deck"] = 2 }).ToArray(), []);
+        }
+        var a = History("card");
+        var b = History("card");
+        PickTwoStrikesAgainstBashAndDefend(a, b);
+        var strikes = Entry(a, "CARD.STRIKE", "a", gains, copies);
+        var bash = Entry(b, "CARD.BASH", "c", 1, 1);
+        // The second run already had as many Strikes, so only the link to Bash can keep them on the left.
+        var matching = strikes.Deck.Select(_ => new JsonObject { ["id"] = "CARD.STRIKE", ["floor_added_to_deck"] = 1 });
+        var view = RunComparisonInventory.AtEntry(a, strikes, b, bash with { Deck = [.. bash.Deck, .. matching] });
+        var (left, right) = view.Columns(final: false, differencesOnly: true);
+        Assert.Equal(linked, right!.IsAlternate(right.Inventory.Cards[0]));
+        Assert.Equal(linked ? 1 : 0, left.Stacks.Length);
+    }
+
+    [Fact]
+    public void FilteringKeepsTheDirectAlternativeWithoutFollowingItsOtherChoices()
+    {
+        var a = History("card", Card("a"), Card("b"), Card("match", "CARD.DEFEND"));
+        var b = History("card", Card("c", "CARD.BASH"), Card("d", "CARD.DEFEND"), Card("one"), Card("two"));
+        PickTwoStrikesAgainstBashAndDefend(a, b);
+        var view = RunComparisonInventory.Final(a, b);
+        // Only Bash differs. Its counterpart is a Strike stack whose other pick is linked to a matching Defend.
+        var (left, right) = view.Columns(final: true, differencesOnly: true);
+        Assert.Equal([0, 1], Assert.Single(left.Stacks));
+        Assert.Equal(Difference.None, Assert.Single(left.Differences!));
+        Assert.Equal([0], Assert.Single(right!.Stacks));
+        Assert.True(right.IsAlternate(right.Inventory.Cards[0]));
+        var swapped = view.Swap().Columns(final: true, differencesOnly: true);
+        Assert.Equal(right.Stacks, swapped.Left.Stacks);
+        Assert.Equal(left.Stacks, swapped.Right!.Stacks);
+    }
+
+    [Fact]
+    public void AnUnmarkedStackKeepsTheDistinctChoicesOfItsCopies()
+    {
+        var a = History("card", Card("a"), Card("b"));
+        var b = History("card", Card("c", "CARD.BASH"), Card("d", "CARD.DEFEND"), Card("unrelated"));
+        PickTwoStrikesAgainstBashAndDefend(a, b);
         var view = RunComparisonInventory.Final(a, b);
         var left = view.Column(0, true);
         var right = view.Column(1, true);

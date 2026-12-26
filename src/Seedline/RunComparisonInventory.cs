@@ -24,7 +24,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     private readonly string? name = fileName;
 
     internal sealed record CardHistory(int? AcquisitionFloor, int[] UpgradeFloors);
-    internal sealed record Copy(JsonNode Value, int? Lost = null, int? FinalIndex = null);
+    internal sealed record Copy(JsonNode Value, int? Lost = null, int? FinalIndex = null, string? EntryAddress = null);
 
     internal readonly record struct UpgradeStep(string? Source, IEnumerable<string> Targets, int Index, int GainedDaggers)
     {
@@ -76,7 +76,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     [Flags]
     internal enum CardDifference { None = 0, Copies = 1, Upgrade = 2, Enchantment = 4, Removed = 8 }
 
-    internal sealed record InventoryColumn(Side Inventory, int[][] Stacks, HashSet<Copy>? Unique,
+    internal sealed record InventoryColumn(Side Inventory, int[] Relics, int[][] Stacks, HashSet<Copy>? Unique,
         IReadOnlyDictionary<Copy, int>? Alternatives = null, CardDifference[]? Differences = null)
     {
         internal bool IsUnique(Copy copy) => Unique?.Contains(copy) == true;
@@ -85,15 +85,54 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         // A stack can contain picks from several choices. Its counterpart need not have a mark.
         internal int[] ChoicePairs(params Copy[] copies) => Alternatives == null ? [] :
             copies.Where(Alternatives.ContainsKey).Select(c => Alternatives[c]).ToArray();
+
+        internal InventoryColumn SelectStacks(int[] rows) => this with
+        {
+            Stacks = rows.Select(i => Stacks[i]).ToArray(),
+            Differences = rows.Select(i => Differences![i]).ToArray()
+        };
     }
 
     internal sealed record View(Side Left, Side? Right, Slot[] RelicSlots, CardSlot[] CardSlots, IReadOnlyDictionary<Copy, int>? Alternatives = null)
     {
-        internal InventoryColumn Column(int side, bool final)
+        internal (InventoryColumn Left, InventoryColumn? Right) Columns(bool final, bool differencesOnly)
+        {
+            var filter = differencesOnly && Left.Recorded && Right is { Recorded: true };
+            var left = Column(0, final, filter);
+            var right = Right == null ? null : Column(1, final, filter);
+            if (!filter || right == null) return (left, right);
+
+            // Compare complete inventories first. Keep both sides of a marked ID, then follow
+            // direct choice links once, even if the other pick is part of an unmarked stack.
+            var marked = new HashSet<string>();
+            foreach (var column in new[] { left, right })
+            {
+                marked.UnionWith(column.Unique!.Select(Id));
+                for (int i = 0; i < column.Stacks.Length; i++)
+                    if (column.Differences![i] != CardDifference.None)
+                        marked.Add(Id(column.Inventory.Cards[column.Stacks[i][0]]));
+            }
+            var pairs = Alternatives?.Where(p => marked.Contains(Id(p.Key))).Select(p => p.Value).ToHashSet();
+            bool Keep(Copy copy) => marked.Contains(Id(copy)) ||
+                Alternatives != null && Alternatives.TryGetValue(copy, out var pair) && pairs!.Contains(pair);
+            InventoryColumn Filter(InventoryColumn column)
+            {
+                var rows = Enumerable.Range(0, column.Stacks.Length)
+                    .Where(row => column.Stacks[row].Any(i => Keep(column.Inventory.Cards[i]))).ToArray();
+                return column.SelectStacks(rows) with
+                {
+                    Relics = column.Relics.Where(i => Keep(column.Inventory.Relics[i])).ToArray()
+                };
+            }
+            return (Filter(left), Filter(right));
+        }
+
+        internal InventoryColumn Column(int side, bool final, bool compareEntry = false)
         {
             var inventory = side == 0 ? Left : Right!;
+            var relics = RelicSlots.Select(s => side == 0 ? s.A : s.B).OfType<int>().ToArray();
             var stacks = CardSlots.Select(s => side == 0 ? s.A : s.B).Where(s => s.Length > 0).ToArray();
-            if (!final || Right == null) return new(inventory, stacks, null);
+            if (Right == null || !final && !compareEntry) return new(inventory, relics, stacks, null);
 
             var other = side == 0 ? Right : Left;
             var held = other.Relics.Concat(other.Cards).Where(c => c.Lost == null).Select(Id).ToHashSet();
@@ -102,12 +141,13 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
                 .Where(c => c.Lost == null ? !held.Contains(Id(c)) : !partners.Contains(Id(c))).ToHashSet();
             // Resolve ties in comparison order, then move each stack with its marks.
             var differences = CompareCards(inventory.Cards, stacks, partners);
+            var column = new InventoryColumn(inventory, relics, stacks, unique, Alternatives, differences);
+            if (!final) return column;
             Copy First(int row) => inventory.Cards[stacks[row][0]];
             var order = Enumerable.Range(0, stacks.Length).GroupBy(i => Id(First(i)))
                 .SelectMany(group => group.OrderBy(i => Enchantment(First(i)).Id != null)
                     .ThenBy(i => Level(First(i)) > 0)).ToArray();
-            return new(inventory, order.Select(i => stacks[i]).ToArray(), unique, Alternatives,
-                order.Select(i => differences[i]).ToArray());
+            return column.SelectStacks(order);
         }
 
         internal View Swap() => new(Right!, Left, RelicSlots.Select(s => new Slot(s.B, s.A)).ToArray(),
@@ -179,11 +219,12 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     internal CheckpointInventory? Entry(int floor) =>
         (entries ??= CheckpointInventories.Entries(run.Records)).GetValueOrDefault(floor);
 
-    internal View Final(RunComparisonInventory? other, RewardCorrespondence? rewards = null)
+    internal View Final(RunComparisonInventory? other, RewardCorrespondence? rewards = null) =>
+        Compare(FinalSide(), other, other?.FinalSide(), rewards, final: true);
+
+    private View Compare(Side left, RunComparisonInventory? other, Side? right, RewardCorrespondence? rewards, bool final)
     {
-        var left = FinalSide();
-        if (other == null) return InSavedOrder(left, null);
-        var right = other.FinalSide();
+        if (other == null || !left.Recorded || right is not { Recorded: true }) return InSavedOrder(left, right);
         // Resolve ambiguous matches in a stable run order, even when the selectors swap.
         int order = Nullable.Compare((long?)run.History["start_time"], (long?)other.run.History["start_time"]);
         if (order == 0) order = string.CompareOrdinal(name, other.name);
@@ -206,8 +247,10 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         foreach (var group in firstRun.RelicChoices(relicsA).GroupBy(p => p.Prompt))
             if (group.ToArray() is [var pick] && choicesB[group.Key].ToArray() is [var partner] && partner.Option != pick.Option)
                 PairChoices(first.Relics[pick.Index], second.Relics[partner.Index]);
-        var cards = AlignCards(firstRun, secondRun, first.Cards, second.Cards,
+        var copies = PairCards(firstRun, secondRun, first.Cards, second.Cards,
             rewards ?? new(run.Records, other.run.Records), PairChoices);
+        if (!final) return InSavedOrder(left, right) with { Alternatives = alternatives };
+        var cards = AlignCards(first.Cards, second.Cards, copies);
         var view = new View(first, second, AlignRelics(relicsA, relicsB), cards, alternatives);
         return reverse ? view.Swap() : view;
     }
@@ -215,8 +258,9 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     internal static View AtEntry(JsonObject a, CheckpointInventory? entryA, JsonObject? b, CheckpointInventory? entryB)
         => new RunComparisonInventory(a).AtEntry(entryA, b == null ? null : new(b), entryB);
 
-    internal View AtEntry(CheckpointInventory? entryA, RunComparisonInventory? other, CheckpointInventory? entryB) =>
-        InSavedOrder(EntrySide(entryA), other?.EntrySide(entryB));
+    internal View AtEntry(CheckpointInventory? entryA, RunComparisonInventory? other, CheckpointInventory? entryB,
+        RewardCorrespondence? rewards = null) =>
+        Compare(EntrySide(entryA), other, other?.EntrySide(entryB), rewards, final: false);
 
     private Side EntrySide(CheckpointInventory? entry)
     {
@@ -257,6 +301,8 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     {
         var relics = heldRelics.ToList();
         var cards = deck.ToList();
+        var entryCards = beforeFloor == int.MaxValue ? null : Enumerable.Range(0, cards.Count)
+            .ToLookup(i => ((int?)cards[i].Value["floor_added_to_deck"], Id(cards[i])));
         var relicFloors = new Dictionary<string, int>();
         var initialLevels = new Dictionary<string, int>();
         var returns = new Dictionary<(string Address, int Floor), int?>();
@@ -295,6 +341,11 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             foreach (var card in gained)
             {
                 if (CardAddress(card) is not { } address) continue;
+                // Checkpoints strip occurrence tags. Recover a pick only from a one-to-one
+                // match to a native gain within this run, never by comparing floors across runs.
+                if (entryCards != null && (string?)card!["id"] is { } id &&
+                    entryCards[(floor, id)].ToArray() is [var index] && gained.Count(c => (string?)c?["id"] == id) == 1)
+                    cards[index] = cards[index] with { EntryAddress = address };
                 var stolen = hopper ? removed.FirstOrDefault(c => CardAddress(c) == address) : null;
                 if (stolen == null)
                     initialLevels[address] = (int?)card!["current_upgrade_level"] ?? 0;
@@ -326,12 +377,25 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
     private static bool HasHopper(JsonNode? point) => (point?["rooms"] as JsonArray ?? empty).Any(room =>
         (room?["monster_ids"] as JsonArray ?? empty).Any(id => (string?)id == "MONSTER.THIEVING_HOPPER"));
 
-    private static CardSlot[] AlignCards(RunComparisonInventory a, RunComparisonInventory b, Copy[] cardsA, Copy[] cardsB,
+    private static Slot[] PairCards(RunComparisonInventory a, RunComparisonInventory b, Copy[] cardsA, Copy[] cardsB,
         RewardCorrespondence rewards, Action<Copy, Copy> pairChoices)
     {
         var itemsA = a.Items(cardsA, "card", "A");
         var itemsB = b.Items(cardsB, "card", "B");
         var atomic = AlignItems(itemsA, itemsB);
+        // Pair picks before stacking. A shared draw, grant or shop slot alone isn't a picker.
+        foreach (var slot in atomic)
+            if (slot is { A: int l, B: int r } && itemsA[l].Id != itemsB[r].Id &&
+                itemsA[l].Offer is { } offer && itemsB[r].Offer is { } other &&
+                (string?)offer["kind"] == "reward" && (string?)other["kind"] == "reward" &&
+                (string?)offer["state"] != "unresolved" && (string?)other["state"] != "unresolved" &&
+                rewards.CardOffer(offer)?.Other.Record == other)
+                pairChoices(cardsA[l], cardsB[r]);
+        return atomic;
+    }
+
+    private static CardSlot[] AlignCards(Copy[] cardsA, Copy[] cardsB, Slot[] atomic)
+    {
         var left = CardGroups(cardsA, out var leftVariants, out var leftGroup);
         var right = CardGroups(cardsB, out var rightVariants, out var rightGroup);
         var overlaps = left.Select(_ => new Dictionary<int, int>()).ToArray();
@@ -344,13 +408,6 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
             if (x >= 0) leftPos[x] = Math.Min(leftPos[x], i);
             if (y >= 0) rightPos[y] = Math.Min(rightPos[y], i);
             if (x >= 0 && y >= 0) overlaps[x][y] = overlaps[x].GetValueOrDefault(y) + 1;
-            // Pair picks before stacking. A shared draw, grant or shop slot alone isn't a picker.
-            if (atomic[i] is { A: int l, B: int r } && itemsA[l].Id != itemsB[r].Id &&
-                itemsA[l].Offer is { } offer && itemsB[r].Offer is { } other &&
-                (string?)offer["kind"] == "reward" && (string?)other["kind"] == "reward" &&
-                (string?)offer["state"] != "unresolved" && (string?)other["state"] != "unresolved" &&
-                rewards.CardOffer(offer)?.Other.Record == other)
-                pairChoices(cardsA[l], cardsB[r]);
         }
         var choices = overlaps.Select((counts, x) => counts.Keys
             .OrderByDescending(y => leftVariants[x] == rightVariants[y])
@@ -674,7 +731,7 @@ internal sealed class RunComparisonInventory(HistoryView view, string? fileName 
         return saved.Select((copy, index) =>
         {
             var value = copy.Value;
-            var entry = type == "card" ? CardAddress(value) : null;
+            var entry = type == "card" ? CardAddress(value) ?? copy.EntryAddress : null;
             var floor = value?["floor_added_to_deck"]?.GetValue<int>() ?? 0;
             var id = value?["id"]?.GetValue<string>();
             // Only the acquisition's source, not its floor, can establish an offer match.
