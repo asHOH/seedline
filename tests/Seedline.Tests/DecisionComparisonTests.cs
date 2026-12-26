@@ -2073,6 +2073,25 @@ public class DecisionComparisonTests
         Assert.True(Floor19() is { Difference: Difference.Result, RightDetail: { Unopened: false, Status: "Unclaimed" } });
     }
 
+    [Theory]
+    [InlineData("RELIC.HEFTY_TABLET")]
+    [InlineData("RELIC.LEAD_PAPERWEIGHT")]
+    public void RelicPickersShowSkipWithoutInferringItWasChosen(string source)
+    {
+        var a = Fire(6, "HEAL");
+        var offer = Runs("branch")[0]["seedline_comparison"]!["offers"]![2]!.DeepClone().AsObject();
+        a["seedline_comparison"]!["offers"] = new JsonArray(offer);
+        offer["source"] = source;
+        offer.Remove("alternatives");
+        offer["actions"] = JsonNode.Parse("""[{"order":0,"result":"success","items":[0]}]""");
+        var b = a.DeepClone().AsObject();
+        b["seedline_comparison"]!["offers"]![0]!["actions"] = new JsonArray();
+        var row = Assert.Single(Compare(a, b), r => r.Section == Section.Cards);
+        Assert.False(Assert.Single(row.LeftDetail.Cards!, c => c.Skip).Picked);
+        Assert.False(Assert.Single(row.RightDetail.Cards!, c => c.Skip).Picked);
+        Assert.True(row.RightDetail is { Unopened: false, Status: "Unclaimed" });
+    }
+
     [Fact]
     public void UnopenedMatchesSkipAndItselfWithoutSelectingSkip()
     {

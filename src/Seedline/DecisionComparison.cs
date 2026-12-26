@@ -457,6 +457,10 @@ internal sealed partial class DecisionComparison(Func<string, string> name, Func
         }
         // Older menus may omit alternatives. Keep an observed action visible.
         options.AddRange(picks.Select(p => new CardOption(p.Id, p.Key, p.Text, true, p.Faces)));
+        // These dedicated relic pickers always offer Skip, but record only the cards.
+        if ((string?)row.CardOffer?["source"] is "RELIC.HEFTY_TABLET" or "RELIC.LEAD_PAPERWEIGHT" &&
+            !options.Any(o => o.Skip))
+            options.Add(new(SkipId, SkipId, name("Skipped"), false));
         var unopened = row.UnopenedSkip != null;
         return new(row.Room, Cards: options.ToArray(), Status: unopened ? null : row.Results?.Single().Text)
         { CardOffer = row.CardOffer, Unopened = unopened };

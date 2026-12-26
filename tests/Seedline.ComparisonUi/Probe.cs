@@ -2904,7 +2904,8 @@ public static partial class Probe
             var action = (Label)chosen.FindChild("DecisionSacrifice", true, false)!;
             Label Skip(Control row) => Descendants(row).OfType<Label>().Single(l => l.Text == NoticeText.Comparison("Skip"));
             var skip = Skip(chosen);
-            Check(action.GetThemeColor("font_color") == (swapped ? RightPick : LeftPick) && action.Modulate.A == 1 &&
+            Check(action.GetParent() is PanelContainer frame && Outlined(frame, swapped ? RightPick : LeftPick) &&
+                action.GetThemeColor("font_color") == (swapped ? RightPick : LeftPick) && action.Modulate.A == 1 &&
                 skip.GetThemeColor("font_color") == (swapped ? LeftPick : RightPick) && skip.Modulate.A == 1 &&
                 actions.All(l => l.Text == sacrifice && l.GlobalPosition.X == action.GlobalPosition.X && l.GetGlobalRect().End.X < skip.GlobalPosition.X),
                 $"chosen and unused {sacrifice} align before Skip with independent run colors ({action.Text})");
@@ -2912,7 +2913,8 @@ public static partial class Probe
             var matched = Floor("25");
             var unused = (Label)matched.FindChild("DecisionSacrifice", true, false)!;
             Check(Is(chosen, "Match"), "a sacrifice matches the other run's plain skip while both actions remain visible");
-            Check(unused.Modulate.A == .6f && Skip(matched).Modulate == unused.Modulate && Skip(ordinary).Modulate == unused.Modulate &&
+            Check(Outlined(unused.GetParent<PanelContainer>(), null) && unused.Modulate.A == .6f &&
+                Skip(matched).Modulate == unused.Modulate && Skip(ordinary).Modulate == unused.Modulate &&
                 Is(matched, "Match"),
                 "unused Sacrifice leaves a match and unselected Skip is equally dim with or without the relic");
             Check(CardPositions(chosen).Length == 3 && CardPositions(chosen).SequenceEqual(CardPositions(ordinary)) && chosen.Size.Y == ordinary.Size.Y &&
@@ -3576,7 +3578,9 @@ public static partial class Probe
             var replacements = offers.Where(r => r.FindChild("RerollArrow", true, false) != null).ToArray();
             Label? Floor(Control row, string name) => row.FindChild(name, true, false) as Label;
             Check(replacements.Length == 9 && labels.Length == 11 && labels.All(l =>
-                Math.Abs(l.GlobalPosition.X - labels[0].GlobalPosition.X) < 1 && l.Text == NoticeText.Comparison("Reroll")) &&
+                Math.Abs(l.GlobalPosition.X - labels[0].GlobalPosition.X) < 1 && l.Text == NoticeText.Comparison("Reroll") &&
+                l.GetParent() is PanelContainer frame && Outlined(frame, l.Modulate.A < 1 ? null : swapped ? LeftPick : RightPick)) &&
+                labels.Count(l => l.Modulate.A == 1) == replacements.Length &&
                 offers.All(r => Descendants(r).OfType<Label>().Single(l => l.Text == skip).GlobalPosition.X > labels[0].GetGlobalRect().End.X),
                 "all rerolls align before Skip and only the nine recorded replacements have arrows");
             var replacement = replacements.First();
@@ -3832,7 +3836,7 @@ public static partial class Probe
             common[0].Faces![0]["enchantment"] = new JsonObject { ["id"] = "ENCHANTMENT.NIMBLE", ["amount"] = 1 };
             var wideLine = new DecisionComparison.Line(DecisionComparison.Section.Cards, DecisionComparison.Difference.Offer,
                 19, "", 11, "", new(0, Cards: [.. common, Option(power, "DEMON_FORM"), new("alternative/REROLL", "REROLL", reroll, false)]),
-                new(0, Cards: common));
+                new(0, Cards: [.. common, new("alternative/Skip", "Skip", skip, false)]));
             var wideTargets = new RunComparisonScreen.DecisionTargets(histories[0], histories[1], wideLine) { ReserveRelicAction = true };
             var wide = RunComparisonScreen.DecisionRow(wideLine, 0, [], [], wideTargets);
             wide.Size = new(card.Size.X, 0);
@@ -3840,6 +3844,8 @@ public static partial class Probe
             await Delay(.2);
             var center = wide.GetGlobalRect().GetCenter().Y;
             float RelativeY(string text) => Descendants(wide).OfType<Label>().Single(l => l.Text == text).GetGlobalRect().GetCenter().Y - center;
+            Check(RelativeY(skip) > 0 && Tinted(wide, skip, RightInk),
+                "only the lower menu offers Skip");
             Check(common.All(o => Math.Abs(RelativeY(o.Text)) <= 1) && RelativeY(power) < 0 && RelativeY(reroll) < 0,
                 $"an extra Power and reroll stay above the centered options beside the gold floor " +
                 $"({RelativeY(wind)}, {RelativeY(thunder)}, {RelativeY(pact)}, {RelativeY(power)}, {RelativeY(reroll)})");
@@ -3856,6 +3862,7 @@ public static partial class Probe
                 [common[0].Faces![0], common[1].Faces![0]]);
             var bundled = RunComparisonScreen.DecisionRow(new(DecisionComparison.Section.Cards, DecisionComparison.Difference.Extra,
                 1, "", null, "", new(0, Cards: [bundle, common[2]])), 0, [], []);
+            Check(bundled.FindChild("DecisionSkipFrame", true, false) == null, "a mandatory bundle has no Skip");
             Check(Framed(bundled, wind, LeftPick) && Framed(bundled, thunder, LeftPick) && Framed(bundled, pact, null),
                 "each card in the selected bundle has the picking run's outline");
             bundled.Free();
@@ -4621,7 +4628,7 @@ public static partial class Probe
 
         // Mirror only the linked pair whose replacement stacks two card versions.
         var split = links.Single(link => link.Right && !link.Left && !link.Separate &&
-            Is(entries[link.To].Row, "Offer") && entries[link.To].Targets.RerollLabel is { Modulate.A: < 1 });
+            Is(entries[link.To].Row, "Offer") && entries[link.To].Line.LeftDetail.RelicAction is { Reroll: true, Picked: false });
         var mirror = Sample(first.GetGlobalRect().End.X + 12);
         var reversed = new[] { lines[split.From], lines[split.To] }.Select(line => line with
         {

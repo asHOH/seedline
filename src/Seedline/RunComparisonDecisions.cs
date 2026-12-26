@@ -395,7 +395,7 @@ internal sealed partial class RunComparisonScreen
         internal float SubjectWidth { get; init; }
         internal Control? FirstChoiceSlot { get; set; }
         internal Control? RelicActionColumn { get; set; }
-        internal Label? RerollLabel { get; set; }
+        internal PanelContainer? RerollFrame { get; set; }
         internal List<DropBand> DropBands { get; } = [];
         internal bool Contains(int side, int floor) => Floors.Any(f => f.Side == side && f.Floor == floor);
 
@@ -1569,7 +1569,7 @@ internal sealed partial class RunComparisonScreen
 
     internal static void LinkReroll(DecisionEntry original, DecisionEntry replacement, DecisionComparison.RerollLink link)
     {
-        var label = original.Targets.RerollLabel!;
+        var frame = original.Targets.RerollFrame!;
         var column = replacement.Targets.RelicActionColumn!;
         var connected = !link.Separate && link.From + 1 == link.To;
 
@@ -1626,19 +1626,19 @@ internal sealed partial class RunComparisonScreen
         arrow.Draw += () =>
         {
             var middle = column.GetGlobalRect().GetCenter().Y - arrow.GlobalPosition.Y;
-            var start = label.GetGlobalRect().End.X - arrow.GlobalPosition.X + 4;
-            var top = label.GetGlobalRect().GetCenter().Y - arrow.GlobalPosition.Y;
+            var start = frame.GetGlobalRect().End.X - arrow.GlobalPosition.X + 4;
+            var top = frame.GetGlobalRect().GetCenter().Y - arrow.GlobalPosition.Y;
             // Leave space for an outgoing arrow. An unused reroll on the other
             // run's half of a split menu must not pull this arrow toward it.
             var bottom = middle;
             if (replacement.Line.LeftDetail.Rerolled || replacement.Line.RightDetail.Rerolled)
-                bottom = Math.Min(middle, replacement.Targets.RerollLabel!.GetGlobalRect().GetCenter().Y - arrow.GlobalPosition.Y - 6);
+                bottom = Math.Min(middle, replacement.Targets.RerollFrame!.GetGlobalRect().GetCenter().Y - arrow.GlobalPosition.Y - 6);
             // Where the runs branch, mark each replacement locally in its own
             // run's color instead of drawing a shared arrow across unrelated rows.
             if (!connected)
             {
                 start = column.GlobalPosition.X - arrow.GlobalPosition.X +
-                    (replacement.Targets.RerollLabel != null ? 59 : link.Left ? 14 : 47);
+                    (replacement.Targets.RerollFrame != null ? 59 : link.Left ? 14 : 47);
                 top = middle - 9;
                 bottom = middle + 9;
             }
@@ -1691,12 +1691,6 @@ internal sealed partial class RunComparisonScreen
     {
         var left = line.LeftDetail.Cards;
         var right = line.RightDetail.Cards;
-        static Label ActionLabel(string text, Color color, bool chosen)
-        {
-            var label = Text(text, 19, color);
-            if (!chosen) label.Modulate = Unchosen;
-            return label;
-        }
         var slots = DecisionComparison.CardSlots(line);
         var actionLeft = line.LeftDetail.RelicAction;
         var actionRight = line.RightDetail.RelicAction;
@@ -1733,55 +1727,58 @@ internal sealed partial class RunComparisonScreen
         }
         if (reserveRelicAction)
         {
-            var column = Row(0);
-            column.MouseFilter = Control.MouseFilterEnum.Ignore;
-            column.CustomMinimumSize = new(84, 0);
-            cells.AddChild(column);
+            var column = ActionColumn(96);
             if (targets != null) targets.RelicActionColumn = column;
             // Driftwood and Pael's Wing come from different Act 2 Ancients.
             if ((actionLeft ?? actionRight) is { } action)
-            {
-                var chosen = actionLeft?.Picked == true || actionRight?.Picked == true;
-                var color = chosen ? PickColor(actionLeft?.Picked == true, actionRight?.Picked == true)
-                    : actionLeft == null ? Blue : actionRight == null ? Gold : PickColor(false, false);
-                var label = ActionLabel(action.Text, color, chosen);
-                label.Name = action.Reroll ? "DecisionReroll" : "DecisionSacrifice";
-                if (split && (actionLeft == null || actionRight == null))
-                {
-                    var versions = Column(2);
-                    versions.MouseFilter = Control.MouseFilterEnum.Ignore;
-                    label.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
-                    label.VerticalAlignment = VerticalAlignment.Center;
-                    var blank = new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-                    versions.AddChild(actionLeft == null ? blank : label);
-                    versions.AddChild(actionRight == null ? blank : label);
-                    column.AddChild(versions);
-                }
-                else column.AddChild(label);
-                if (targets != null && action.Reroll) targets.RerollLabel = label;
-            }
+                Alternative(column, action.Reroll ? "Reroll" : "Sacrifice", actionLeft, actionRight);
         }
-        static bool Skipped(DecisionComparison.CardOption[]? options) => options?.Any(o => o.Skip && o.Picked) == true;
         if (line.HasUnopened || targets?.ReserveUnopened == true)
         {
             var column = ActionColumn(100);
             if (line.HasUnopened) column.AddChild(ActionFrame("Unopened", line.LeftDetail.Unopened, line.RightDetail.Unopened));
         }
-        ActionColumn(reserveRelicAction ? 64 : 100).AddChild(ActionFrame("Skip", Skipped(left), Skipped(right)));
+        Alternative(ActionColumn(reserveRelicAction ? 52 : 100), "Skip",
+            left?.FirstOrDefault(o => o.Skip), right?.FirstOrDefault(o => o.Skip));
 
         HBoxContainer ActionColumn(int width)
         {
             var column = Row(0);
             column.MouseFilter = Control.MouseFilterEnum.Ignore;
-            column.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
             column.CustomMinimumSize = new(width, 0);
             cells.AddChild(column);
             return column;
         }
 
-        static PanelContainer ActionFrame(string key, bool a, bool b) =>
-            DecisionChoiceFrame(ActionLabel(Comparison(key), PickColor(a, b), a || b),
-                a || b ? PickOutline(a, b) : null, $"Decision{key}Frame");
+        static PanelContainer ActionFrame(string key, bool a, bool b, Color? available = null)
+        {
+            var label = Text(Comparison(key), 19, a || b ? PickColor(a, b) : available ?? PickColor(false, false));
+            label.Name = $"Decision{key}";
+            if (!a && !b) label.Modulate = Unchosen;
+            var frame = DecisionChoiceFrame(label, a || b ? PickOutline(a, b) : null, $"Decision{key}Frame");
+            frame.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            return frame;
+        }
+
+        void Alternative(HBoxContainer column, string key, DecisionComparison.CardOption? a, DecisionComparison.CardOption? b)
+        {
+            if ((a ?? b) is not { } action) return;
+            var frame = ActionFrame(key, a?.Picked == true, b?.Picked == true,
+                a == null && left != null ? Blue : b == null && right != null ? Gold : null);
+            if (targets != null && action.Reroll) targets.RerollFrame = frame;
+            if (!split || a != null && b != null)
+            {
+                column.AddChild(frame);
+                return;
+            }
+            var versions = Column(2);
+            versions.MouseFilter = Control.MouseFilterEnum.Ignore;
+            frame.SizeFlagsVertical |= Control.SizeFlags.Expand;
+            var blank = new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+            versions.AddChild(a == null ? blank : frame);
+            versions.AddChild(b == null ? blank : frame);
+            column.AddChild(versions);
+        }
 
         Control Option(DecisionComparison.CardOption? option, bool a, bool b, bool onLeft)
         {
