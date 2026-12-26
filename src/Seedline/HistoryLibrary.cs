@@ -62,7 +62,8 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
     {
         var active = new Reader(saves.GetAllRunHistoryNames,
             name => saves.LoadRunHistory(name) is { Success: true } result ? result.SaveData : null);
-        if (ProfileReadStore.For(saves) is not { } readOnly) return new(active);
+        var imports = new Reader(RunBundle.Names, RunBundle.Read);
+        if (ProfileReadStore.For(saves) is not { } readOnly) return new(active, imports);
         var others = new Dictionary<int, Reader>();
         foreach (var profile in slots.Numbers)
         {
@@ -73,7 +74,7 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
                 () => readOnly.DirectoryExists(directory) ? manager.LoadAllRunHistoryNames() : [],
                 name => manager.LoadHistory(name) is { Success: true } result ? result.SaveData : null));
         }
-        return new(active, otherProfiles: others);
+        return new(active, imports, others);
     }
 
     private Reader? For(HistorySource source, int profile) => source switch
@@ -83,13 +84,21 @@ internal sealed class HistoryLibrary(HistoryLibrary.Reader personal, HistoryLibr
         _ => null
     };
 
-    internal IEnumerable<HistoryFile> Files(HistorySource source)
+    private IEnumerable<HistoryFile> From(HistorySource source)
     {
         var files = (For(source, 0)?.Names() ?? []).Select(name => new HistoryFile(source, name));
         if (source == HistorySource.Personal && otherProfiles != null)
             files = files.Concat(otherProfiles.SelectMany(pair =>
                 pair.Value.Names().Select(name => new HistoryFile(source, name, pair.Key))));
-        return files.OrderByDescending(file => file.Name, StringComparer.Ordinal);
+        return files;
+    }
+
+    // Live discovery limits personal histories across profiles together. Imports never displace them.
+    internal IEnumerable<HistoryFile> Files(HistorySource? source = null, int personalLimit = int.MaxValue)
+    {
+        var files = source is { } kind ? From(kind) : From(HistorySource.Personal).Concat(From(HistorySource.Imported));
+        foreach (var file in files.OrderByDescending(file => file.Name, StringComparer.Ordinal))
+            if (file.Source == HistorySource.Imported || personalLimit-- > 0) yield return file;
     }
 
     internal readonly record struct SeedHint(bool Marked, string? Seed);

@@ -61,6 +61,15 @@ public static partial class Checks
         var library = new HistoryLibrary(local, new(() => names, _ => { importReads++; return imported; }));
         var file = library.Files(HistorySource.Imported).Single();
         var key = HistoryId.From(imported.StartTime, file);
+        Assert(library.Files().SequenceEqual([HistoryFile.Personal(name), file]),
+            "equal filenames retain both sources in the comparison catalog");
+        var copy = new SavedRun(imported, file);
+        var source = NoticeText.Comparison("Imported");
+        var date = RunFormat.FormatDate(imported);
+        var labels = ReplaySource.Labels(new(personal), copy);
+        Assert(labels[0] != labels[1] && labels[1].Caption.EndsWith(source, StringComparison.Ordinal) &&
+            RunFormat.AccessibleName(date, copy).EndsWith(source, StringComparison.Ordinal),
+            "identical histories distinguish the import in replay and picker labels");
         Assert(personal.StartTime == imported.StartTime && file != library.Files(HistorySource.Personal).Single() &&
             ReferenceEquals(library.Load(file, key.StartTime), imported) && personalReads == 0,
             "a colliding import resolves only through its own reader");
@@ -72,6 +81,13 @@ public static partial class Checks
             "deleted imports and unlisted preference aliases do not trigger reads");
         Assert(ReferenceEquals(library.Load(HistoryFile.Personal(name), key.StartTime), personal) && personalReads == 1,
             "the colliding personal history is still available");
+
+        var mixed = new HistoryLibrary(new(() => ["20.run", "40.run"], _ => personal),
+            new(() => ["10-friend.seedline", "50-friend.seedline"], _ => imported),
+            new Dictionary<int, HistoryLibrary.Reader> { [2] = new(() => ["30.run"], _ => personal) });
+        Assert(mixed.Files(personalLimit: 2).Select(f => f.Name).SequenceEqual(
+            ["50-friend.seedline", "40.run", "30.run", "10-friend.seedline"]),
+            "the live window keeps older imports and limits only personal histories across all profiles");
     }
 
     private static void CheckHistorySelection(string json)

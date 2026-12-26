@@ -38,6 +38,13 @@ internal static class RunFormat
 
     internal static string ProfileName(int profile) => Comparison("Profile {0}", profile);
 
+    internal static string? SourceLabel(SavedRun run) => run.HistoryId switch
+    {
+        { Source: HistorySource.Imported } => Comparison("Imported"),
+        { Profile: 0 } => null,
+        var id => ProfileName(id.Profile)
+    };
+
     internal static string AccessibleName(string date, SavedRun run, string? details = null)
     {
         // Keep the visible clock compact but distinguish runs started in the same minute.
@@ -45,6 +52,6 @@ internal static class RunFormat
         if (details != null) name += $" · {details}";
         name += $" · {Comparison("Duration")} {RunDuration(run)}";
         if (ModeLabel(run.History.GameMode) is { } label) name += $" · {label}";
-        return run.HistoryId.Profile == 0 ? name : $"{name} · {ProfileName(run.HistoryId.Profile)}";
+        return SourceLabel(run) is { } source ? $"{name} · {source}" : name;
     }
 }

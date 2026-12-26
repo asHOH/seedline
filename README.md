@@ -34,7 +34,8 @@ Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails
 
 ## Run history
 
-- **Inspect / compare** — Open a Seedline run that ended past floor 1. Choose **Single run** or compare with a [matching run](docs/history-comparison.md#partner-selection) from any available profile. Click either run to replace it.
+- **[Share runs](docs/history-comparison.md#share-runs)** — Export a run with its available checkpoints. Import a friend’s run to compare routes or replay it without adding it to your history or statistics.
+- **Inspect / compare** — Open a Seedline run that ended past floor 1. Choose **Single run** or compare with a [matching run](docs/history-comparison.md#partner-selection) from your profiles or imports. Click either run to replace it.
 - **[Compare decisions](docs/history-comparison.md#decisions-and-rewards) (experimental)** — With two runs selected, compare options, choices and results in **Cards**, **Potions** or **Rooms & Rewards**. These tabs share the **Differences only** filter with [Inventory](docs/history-comparison.md#route-and-inventory) (decks and relics).
 - **Room details** — Left-click to see your deck and relics on entry. Double-click to pin details. Right-click a room here or in Run History to replay it from a recorded checkpoint.
 - **[Play again](docs/history-comparison.md#play-again)** — Start over without saving or choose a profile to keep the replay.

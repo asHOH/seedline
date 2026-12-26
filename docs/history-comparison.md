@@ -1,12 +1,21 @@
 # Run comparison and replay
 
-Open a Seedline run in **Run History**. Choose **Inspect / compare** to review the route and inventory or [compare decisions](#decisions-and-rewards) with another run. To try another route yourself, choose [Play again](#play-again) directly in Run History.
+Once you unlock **Compendium**, open **Run History** and select a Seedline run. Choose **Inspect / compare** to review the route and inventory or [compare decisions](#decisions-and-rewards) with another run. To try another route yourself, choose [Play again](#play-again) directly in Run History.
 
 **Right-click a room** in Run History or Inspect / compare to [replay from that floor](#replay-from-a-floor). With a room focused, press **R**. Runs that ended on floor 1 can qualify for Play again but can’t be inspected, replayed from a room or selected as partners.
 
+## Share runs
+
+- In **My runs**, select a Seedline run and choose **Export run…**. Save it as a new `.seedline` file. Seedline reports how many checkpoints it included. Even without checkpoints, a run can still qualify for comparison and Play again.
+- In **Imported runs**, choose **Import run…** and open the file. A down arrow into a tray marks imports in comparisons and on the live map. You can also import from **Pause → Compendium → Run History** during a run.
+
+Imports are read-only copies shared by your profiles on this device. They stay out of personal history, statistics and Steam Cloud. If you save a replay, the new run belongs to the profile you choose.
+
+Share only with people you trust. The file includes the run history and available saves, which can contain data from other mods. If a game update makes an import unreadable, ask the sender to export it again on your game version.
+
 ## Partner selection
 
-Run History lists the active profile’s runs. Seedline looks for partners across all available profiles, including enabled [Better Save Slots](compatibility.md#integrated-mods). A profile icon marks other profiles, with numbers for slots above 3. Viewing a run never switches profiles or changes its history.
+**My runs** lists the active profile’s runs. Seedline looks for partners among imports and across all available profiles, including enabled [Better Save Slots](compatibility.md#integrated-mods). A profile icon marks other profiles, with numbers for slots above 3. Viewing a run never switches profiles or changes its history.
 
 - Seedline normally selects the newest match. For a [room replay](#replay-from-a-floor), it selects the original run instead. If you started from the live map or the original is missing or ineligible, you can choose a match manually.
 - Choose a run on either side to replace it. Changing the left run keeps the right one if it still qualifies. Otherwise Seedline searches again. Choose **Single run** on the right to inspect one run, or continue alone if no partner qualifies.
@@ -168,7 +177,9 @@ Your original run stays at its usual **Continue** checkpoint, just like Save & Q
 - **Do not save** starts a disposable replay without needing a free profile. It adds no save, history or progress. Choose **Exit replay** in Pause to leave. Winning, losing or closing the game also ends the replay. If you see **Rewind conflict**, choose an available profile instead. See [Rewind compatibility](compatibility.md#integrated-mods).
 - **A profile** keeps its own Continue and history. With [Seedline enabled](compatibility.md#saves), only new visits, playtime and earnings count toward progress. The destination stays active. This choice does not change your Play again preference.
 
-You need a compatible checkpoint on this device. A synced history alone isn’t enough. While playing a saved replay, you can also pick recorded rooms before its starting floor. Its own Run History only offers rooms from that floor onward. If an older replay shows **not recorded**, try the original Run History.
+You need a compatible checkpoint on this device. A synced history alone isn’t enough. An imported run uses only the checkpoints in its file.
+
+While playing a saved replay, you can also pick recorded rooms before its starting floor. Its own Run History and any export of that replay only offer rooms from that floor onward. If an older replay shows **not recorded**, try the original Run History.
 
 ## Play again
 
@@ -183,7 +194,7 @@ To keep the replay, choose the current profile, another profile or an empty slot
 
 ## Live map comparison
 
-On manually seeded runs and replays, **Compare** appears below the map legend when Seedline finds a partner. It checks the ten newest runs across profiles. For **Play again** and room replays from history, Seedline selects the original run if it qualifies, even outside the latest ten.
+On manually seeded runs and replays, **Compare** appears below the map legend when Seedline finds a partner. It checks all imports and the ten newest personal runs across profiles. For **Play again** and room replays from history, Seedline selects the original run if it qualifies, even outside the latest ten.
 
 Turn on **Compare** to choose a partner. For room replays, pick one yourself if you started from the live map or the original run is missing or ineligible.
 

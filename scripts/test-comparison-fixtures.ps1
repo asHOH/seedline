@@ -87,7 +87,7 @@ foreach ($row in $table | Select-Object -Skip 2) {
     }
 }
 $hostScenarios = 'inspection','replay-entry','replay-profiles','extended-profiles','blocked-replay','active-replay','reset-prompts',
-    'run-end-floor-one','run-end-victory','run-end-defeat','run-end-disabled','cross-profile',
+    'run-end-floor-one','run-end-victory','run-end-defeat','run-end-disabled','cross-profile','run-sharing',
     'live-partner-resume','live-route-colors','live-partner-modes','live-map','live-grant','live-landmarks','live-shop','live-map-act2'
 $layoutScenarios = 'act-map','act-map-fur-coat','act-map-shared-coat','act-map-extra-boss','act-map-overlap',
     'act-map-underdocks','act-map-modifiers'

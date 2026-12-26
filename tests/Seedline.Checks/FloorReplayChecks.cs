@@ -564,6 +564,67 @@ public static partial class Checks
             FloorReplay.Resolve(victoryHistory, 2, ReplayPoint.Victory).Save.PreFinishedRoom != null &&
             OnlyPack(RunCheckpoints.Require(victorySave).RunId), "a victory-only fork keeps its own replayable victory and no inherited entry");
 
+        await CheckImportedReplay();
+        async Task CheckImportedReplay()
+        {
+            var path = Path.Combine(root, "shared.seedline");
+            var personal = saves.GetAllRunHistoryNames().Order().ToArray();
+            var stats = JsonSerializationUtility.ToJson(saves.Progress.ToSerializable());
+            var exported = await RunBundle.Export(source, path);
+            var file = RunBundle.Import(path);
+            var imported = HistoryLibrary.Current.LoadInspectable(file, source.History.StartTime)!;
+            Assert(exported == (3, 3) && file.Source == HistorySource.Imported && imported.HistoryId.File == file &&
+                FloorReplay.Resolve(imported, 2, ReplayPoint.Victory).Save.PreFinishedRoom != null &&
+                RunComparisonData.Problems(imported.Setup, source.Setup).Length == 0 &&
+                personal.SequenceEqual(saves.GetAllRunHistoryNames().Order()) &&
+                stats == JsonSerializationUtility.ToJson(saves.Progress.ToSerializable()) && !saves.HasRunSave,
+                "sharing both entries and the victory makes a comparable copy without adding personal history, progress or Continue");
+
+            var branchPath = Path.Combine(root, "branch.seedline");
+            await RunBundle.Export(victoryHistory, branchPath);
+            var branchFile = RunBundle.Import(branchPath);
+            var branch = HistoryLibrary.Current.LoadInspectable(branchFile)!;
+            var result = FloorReplay.Resolve(branch, 2, ReplayPoint.Victory);
+            RunCheckpoints.Fork(result.Save, branch.HistoryId, result.Revision, 2, result.Save.StartTime + 1);
+            Assert(RunCheckpoints.Require(result.Save).Comparison.Records["replay_prefix"] == null,
+                "an imported victory-only fork cannot borrow the exporter's earlier room from this account");
+            storage.Delete($"imports/{branchFile.Name}");
+            File.Delete(branchPath);
+
+            await HistoryReplay.Start(imported, null);
+            Assert(DisposableReplay.Active && LiveMapComparison.ActivePartner?.HistoryId == imported.HistoryId,
+                "Play again follows the imported route rather than the identical personal run");
+            await game.ReturnToMainMenu();
+            var trial = await HistoryReplay.StartFloor(imported, 2, new(origin, origin));
+            var parent = RunCheckpoints.Require(trial).Comparison.Records["replay_source"]!;
+            Assert(FloorReplay.Parent(parent, 3)?.HistoryId == imported.HistoryId &&
+                LiveMapComparison.ActivePartner?.HistoryId == imported.HistoryId,
+                "room replay pins the imported parent independently of profile");
+            await game.ReturnToMainMenu();
+            await Continue();
+            var active = manager.DebugOnlyGetState()!;
+            await FloorArchive.Pending;
+            var nested = FloorReplay.Resolve(active, 2);
+            RunCheckpoints.Fork(nested, null, null, 2, nested.StartTime + 1);
+            var prefix = RunCheckpoints.Require(nested).Comparison.Records["replay_prefix"]!.AsArray().Single()!;
+            Assert(LiveMapComparison.ActivePartner?.HistoryId == imported.HistoryId &&
+                RunCheckpoints.Require(FloorReplay.Resolve(active, 1)).RunId == reference.Run &&
+                (string?)prefix["import"] == file.Name && (string?)prefix["history_revision"] == reference.Revision.ToString(),
+                "Continue and a nested live replay retain the imported opening and revision");
+
+            var stored = $"imports/{file.Name}";
+            Assert(File.ReadAllBytes(path).SequenceEqual(storage.ReadBytes(stored)!) && storage.Delete(stored),
+                "playing the import leaves the bundle byte-exact");
+            File.Delete(path);
+            try { await HistoryReplay.StartFloor(active, 1, null); throw new Exception("Expected a missing imported checkpoint."); }
+            catch (InvalidDataException) { }
+            Assert(manager.DebugOnlyGetState() == active && FloorReplay.Parent(parent, 0) == null &&
+                FloorReplay.Resolve(source, 1).Revision == reference.Revision && originalPack.SequenceEqual(storage.ReadBytes(pack)!),
+                "a missing import cannot borrow the identical personal checkpoint or interrupt the live run");
+            await game.ReturnToMainMenu();
+            game.MainMenu!.AbandonRun();
+        }
+
         // Archive the state after a hit in an event fight, before card rewards are generated.
         var eventRun = await HistoryReplay.StartFloor(source, 1, new(origin, origin));
         var point = eventRun.Map.GetPointsInRow(1).First();

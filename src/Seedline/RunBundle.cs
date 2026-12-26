@@ -1,0 +1,219 @@
+using System.Buffers.Binary;
+using System.IO.Hashing;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Modding;
+using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Saves;
+
+namespace Seedline;
+
+// One plain history followed by an optional floor pack. Browsing never expands the checkpoints.
+internal static class RunBundle
+{
+    private const int MaxHistory = 8 * 1024 * 1024;
+    private const int MaxFile = MaxHistory + FloorArchive.MaxExpanded + 1024 * 1024;
+    private const string Folder = "imports";
+    private const string Extension = ".seedline";
+
+    internal static async Task<(int Included, int Total)> Export(SavedRun run, string path)
+    {
+        if (run.HistoryId.Source != HistorySource.Personal || !path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Expected a personal run and a .seedline destination.");
+        Validate(run.History);
+        var json = RunHistoryLabels.SerializeHistory(run.History);
+        await FloorArchive.Pending;
+        var archive = RunId(run.Records) is { } id ? FloorArchive.Open(id) : null;
+        return await Task.Run(() =>
+        {
+            var (file, included, total) = Create(json, archive);
+            var temporary = path + $".{Guid.NewGuid():N}.tmp";
+            var output = new FileStream(temporary, FileMode.CreateNew);
+            try
+            {
+                using (output) output.Write(file);
+                File.Move(temporary, path);
+            }
+            finally { File.Delete(temporary); }
+            return (included, total);
+        });
+    }
+
+    private static Guid? RunId(JsonObject? records) =>
+        RunComparisonData.KnownSchema(records) &&
+        Guid.TryParse((string?)records!["run_id"], out var run) && run != Guid.Empty &&
+        Guid.TryParse((string?)records["history_revision"], out var revision) && revision != Guid.Empty ? run : null;
+
+    private static IEnumerable<Guid> References(JsonObject records) =>
+        Enum.GetValues<ReplayPoint>().SelectMany(p => ComparisonState.FloorEntries(records, p)).Select(e => e.Id);
+
+    private static void RemoveLocators(JsonObject records)
+    {
+        records.Remove("replay_prefix");
+        if (records["replay_source"] is JsonObject source) source.Remove("history");
+    }
+
+    internal static (byte[] File, int Included, int Total) Create(string json, FloorArchive? archive)
+    {
+        var root = JsonNode.Parse(json)!.AsObject();
+        byte[] pack = [];
+        var included = 0;
+        var total = 0;
+        if (root[RunHistoryLabels.ComparisonName] is JsonObject records)
+        {
+            RemoveLocators(records);
+            var ids = References(records).ToArray();
+            total = ids.Length;
+            Dictionary<Guid, ReadOnlyMemory<byte>> entries = [];
+            if (ids.Length != 0 && RunId(records) is { } run && archive != null)
+            {
+                entries = archive.Select(ids) ?? throw new InvalidDataException("Run checkpoints exceed the archive size limit.");
+                included = entries.Count;
+                if (included > 0)
+                {
+                    foreach (var (id, bytes) in entries)
+                    {
+                        if (bytes.Span.IndexOf("\"replay_source\""u8) < 0) continue;
+                        var save = JsonNode.Parse(bytes.Span)!;
+                        RemoveLocators(save["seedline"]!["comparison"]!.AsObject());
+                        entries[id] = JsonSerializer.SerializeToUtf8Bytes(save);
+                    }
+                    pack = FloorArchive.Encode(run, entries) ?? throw new InvalidDataException("Too many checkpoints.");
+                }
+            }
+            foreach (var kind in Enum.GetValues<ReplayPoint>())
+            {
+                var field = ComparisonState.CheckpointField(kind);
+                var kept = ComparisonState.FloorEntries(records, kind).Where(e => entries.ContainsKey(e.Id))
+                    .Select(e => new JsonArray(e.Floor, e.Id.ToString())).ToArray();
+                if (kept.Length == 0) records.Remove(field);
+                else records[field] = new JsonArray(kept);
+            }
+        }
+        var history = JsonSerializer.SerializeToUtf8Bytes(root);
+        if (history.Length > MaxHistory) throw new InvalidDataException("Run history exceeds the size limit.");
+        var file = new byte[12 + history.Length + pack.Length];
+        "SLN1"u8.CopyTo(file);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), history.Length);
+        history.CopyTo(file, 8);
+        pack.CopyTo(file, 8 + history.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(^4), Crc32.HashToUInt32(file.AsSpan(..^4)));
+        return (file, included, total);
+    }
+
+    internal static (ReadOnlyMemory<byte> History, ReadOnlyMemory<byte> Pack) Split(byte[] file)
+    {
+        if (file.Length is < 12 or > MaxFile || !file.AsSpan(0, 4).SequenceEqual("SLN1"u8) ||
+            Crc32.HashToUInt32(file.AsSpan(..^4)) != BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(^4)))
+            throw new InvalidDataException("Invalid or unsupported Seedline file.");
+        var length = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(4));
+        if (length is <= 0 or > MaxHistory || length > file.Length - 12)
+            throw new InvalidDataException("Invalid run history length.");
+        return (file.AsMemory(8, length), file.AsMemory((8 + length)..^4));
+    }
+
+    private static void Validate(RunHistory history)
+    {
+        // Native history allocates one control per slot and applies each card upgrade in a loop.
+        // Both counts are eight-bit fields in the game's serialized player/card packets.
+        if (history.SchemaVersion != SaveManager.Instance.GetLatestSchemaVersion<RunHistory>() ||
+            history.Players is not [{ Id: 1, Character.Category: "CHARACTER", MaxPotionSlotCount: >= 0 and <= byte.MaxValue } player] ||
+            player.Deck?.All(c => c is { Id.Category: "CARD", CurrentUpgradeLevel: >= 0 and <= byte.MaxValue }) != true ||
+            player.Relics?.All(r => r?.Id?.Category == "RELIC") != true || player.Potions?.All(p => p?.Id?.Category == "POTION") != true ||
+            player.Badges?.All(b => !string.IsNullOrWhiteSpace(b?.Id)) != true || !Enum.IsDefined(history.PlatformType) ||
+            !SavedRun.Supports(history) || string.IsNullOrWhiteSpace(history.Seed) || RunComparisonData.AscensionGroup(history.Ascension) < 0 ||
+            history.StartTime <= 0 || history.StartTime > DateTimeOffset.MaxValue.ToUnixTimeSeconds() ||
+            !float.IsFinite(history.RunTime) || history.RunTime < 0 || history.RunTime >= TimeSpan.MaxValue.TotalSeconds ||
+            history.KilledByEncounter == null || history.KilledByEvent == null ||
+            history.Acts is not { Count: > 0 } || history.Acts.Any(a => a?.Category != "ACT") || history.MapPointHistory == null ||
+            history.MapPointHistory.Count > history.Acts.Count || history.MapPointHistory.Any(a => a is not { Count: > 0 } ||
+                a.Any(p => p?.PlayerStats is not [{ PlayerId: 1 }] || p.Rooms is not { Count: > 0 } || p.Rooms.Contains(null!))))
+            throw new InvalidDataException("Invalid or unsupported single-player Seedline history.");
+    }
+
+    private static (RunHistory History, ReadOnlyMemory<byte> Pack) Open(byte[] file)
+    {
+        var (json, pack) = Split(file);
+        var history = JsonSerializer.Deserialize(json.Span, JsonSerializationUtility.GetTypeInfo<RunHistory>())
+            ?? throw new InvalidDataException("Missing run history.");
+        Validate(history);
+        if (RunHistoryLabels.ComparisonRecords(history) is { } records) RemoveLocators(records);
+        return (history, pack);
+    }
+
+    // The stable name belongs to the exact bytes, not to a sender's filename or account.
+    internal static string Name(long start, byte[] file) =>
+        $"{start}-{Convert.ToHexString(SHA256.HashData(file).AsSpan(0, 16))}{Extension}";
+
+    internal static bool ValidName(string name)
+    {
+        var split = name.IndexOf('-');
+        return split is > 0 and <= 12 && name.Length == split + 33 + Extension.Length &&
+            name.EndsWith(Extension, StringComparison.Ordinal) && name[..split].All(char.IsAsciiDigit) &&
+            name.Substring(split + 1, 32).All(char.IsAsciiHexDigitUpper);
+    }
+
+    internal static HistoryFile Import(string path)
+    {
+        using var stream = File.OpenRead(path);
+        if (stream.Length is <= 0 or > MaxFile) throw new InvalidDataException("Invalid Seedline file size.");
+        var file = new byte[stream.Length];
+        stream.ReadExactly(file);
+        var (history, pack) = Open(file);
+        var records = RunHistoryLabels.ComparisonRecords(history);
+        var ids = records == null ? [] : References(records).ToArray();
+        if (pack.IsEmpty ? ids.Length != 0 : RunId(records) is not { } run ||
+            FloorArchive.Decode(run, pack.Span) is not { } entries || entries.Count != ids.Length || !entries.Keys.ToHashSet().SetEquals(ids))
+            throw new InvalidDataException("The floor pack does not match the run history.");
+        var name = Name(history.StartTime, file);
+        var storage = ModStorage.For(ModEntry.Id);
+        var key = $"{Folder}/{name}";
+        if (storage.Exists(key) ? !file.AsSpan().SequenceEqual(storage.ReadBytes(key)) : !storage.WriteBytes(key, file))
+            throw new IOException("Could not store the imported run.");
+        return new(HistorySource.Imported, name);
+    }
+
+    internal static IEnumerable<string> Names()
+    {
+        try
+        {
+            return ModStorage.For(ModEntry.Id).List(Folder).Select(path => path[(Folder.Length + 1)..]).Where(ValidName).ToArray();
+        }
+        catch (Exception error)
+        {
+            Log.Warn($"Seedline: imported runs unavailable: {error.Message}");
+            return [];
+        }
+    }
+
+    private static (RunHistory History, ReadOnlyMemory<byte> Pack) Load(string name)
+    {
+        if (!ValidName(name) || ModStorage.For(ModEntry.Id).ReadBytes($"{Folder}/{name}") is not { } file)
+            throw new InvalidDataException("The imported run is unavailable.");
+        var run = Open(file);
+        if (Name(run.History.StartTime, file) != name) throw new InvalidDataException("The imported run has changed.");
+        return run;
+    }
+
+    internal static RunHistory? Read(string name)
+    {
+        try { return Load(name).History; }
+        catch (Exception error)
+        {
+            Log.Warn($"Seedline: could not read imported run: {error.Message}");
+            return null;
+        }
+    }
+
+    internal static (RunHistory History, byte[] Bytes) Checkpoint(string name, Guid id)
+    {
+        var (history, pack) = Load(name);
+        var records = RunHistoryLabels.ComparisonRecords(history);
+        if (RunId(records) is not { } run || !References(records!).Contains(id) ||
+            FloorArchive.Decode(run, pack.Span) is not { } entries || !entries.TryGetValue(id, out var bytes))
+            throw new InvalidDataException("The imported checkpoint is unavailable.");
+        return (history, bytes.ToArray());
+    }
+}

@@ -117,6 +117,25 @@ internal sealed partial class LiveMapComparison : Control
             AddSettings();
     }
 
+    // Run History is also reachable from Pause. The first map search may have
+    // already taken its snapshot, or still be reading this very file.
+    internal static async Task IncludeImport(HistoryFile file)
+    {
+        if (NMapScreen.Instance?.GetNodeOrNull<LiveMapComparison>(ControlName) is not { search: { } search } view) return;
+        await search;
+        if (!IsInstanceValid(view) || !view.IsInsideTree() || view.partners.Any(p => p.Run.HistoryId.File == file)) return;
+        if (view.LoadPartner(file, view.CurrentSetup()) == null) return;
+        if (view.partners.Count == 1) view.AddSettings();
+        else
+        {
+            var index = view.partners.FindIndex(p => string.CompareOrdinal(p.Run.HistoryId.File.Name, file.Name) < 0);
+            if (index < 0) return;
+            var added = view.partners[^1];
+            view.partners.RemoveAt(view.partners.Count - 1);
+            view.partners.Insert(index, added);
+        }
+    }
+
     private void AddSettings()
     {
         var legend = map.GetNode<Control>("%MapLegend");
@@ -156,6 +175,7 @@ internal sealed partial class LiveMapComparison : Control
         picker.Pressed += () =>
         {
             if (picker.Menu.Visible) { picker.Menu.Hide(); return; }
+            picker.Select(partners.FindIndex(p => p.Run == partner));
             var rows = new RunPickerRows();
             foreach (var ((saved, warning), index) in partners.Select((p, i) => (p, i)))
             {
@@ -227,13 +247,13 @@ internal sealed partial class LiveMapComparison : Control
                 portrait.MouseFilter = MouseFilterEnum.Ignore;
                 dateRow.AddChild(portrait);
             }
-            // Leave room for the profile and disclosure icons even with a four-digit year.
+            // Leave room for the source and disclosure icons even with a four-digit year.
             var showYear = NeedsYear(LocalStart(history), DateTime.Today);
-            var compact = showYear && partner.HistoryId.Profile != 0;
+            var compact = showYear && SourceLabel(partner) != null;
             var date = Text(FormatDate(history, showYear), compact ? 18 : 22, Colors.White);
             date.Name = "SelectedDate";
             dateRow.AddChild(date);
-            AddProfile(dateRow, partner);
+            AddSourceBadge(dateRow, partner);
             summary.AddChild(AscensionBadge(history.Ascension.ToString()));
             summary.AddChild(ResultLabel(history));
             picker.AccessibilityName = RunFormat.AccessibleName(date.Text, partner,
@@ -308,7 +328,7 @@ internal sealed partial class LiveMapComparison : Control
         var pinned = partners.Select(p => p.Run.HistoryId.File).ToHashSet();
         var readHint = HistoryLibrary.PersonalHints();
         var tree = GetTree();
-        foreach (var file in HistoryLibrary.Current.Files(HistorySource.Personal).Take(RecentHistoryLimit))
+        foreach (var file in HistoryLibrary.Current.Files(personalLimit: RecentHistoryLimit))
         {
             if (pinned.Contains(file)) continue;
             await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);

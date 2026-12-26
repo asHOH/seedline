@@ -1,9 +1,5 @@
 # Seedline roadmap
 
-## Next
-
-- [ ] Export runs with [checkpoints](docs/history-comparison.md#replay-from-a-floor). Support comparison, replay and live routes for read-only imports outside personal history and statistics.
-
 ## Planned
 
 - [ ] Explain reward differences in-game using [recorded evidence](docs/history-recording.md#choosing-persistent-evidence). Distinguish missing evidence from unexplained differences.

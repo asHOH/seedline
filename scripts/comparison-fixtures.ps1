@@ -91,7 +91,7 @@ function Get-ComparisonFixture([string]$Scenario, [string]$FixtureDir, [string]$
             }
             break
         }
-        { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile',
+        { $_ -in 'replay-entry','replay-profiles','blocked-replay','active-replay','reset-prompts','cross-profile','run-sharing',
             'run-end-victory','run-end-defeat','run-end-disabled','run-end-floor-one' } { 'Host', $replays; break }
         # These probes open specific recordings by filename, including with -FixtureDir.
         'extended-profiles' {

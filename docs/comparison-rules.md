@@ -4,12 +4,12 @@ Use these rules to implement or review [run comparison](history-comparison.md). 
 
 ## Partner selection
 
-Apply the [run requirements](history-comparison.md#partner-selection) across all available profiles. Compare modifier settings independent of listing order. For Auto-Anthonyology compare the balance switch, ignoring generated pool snapshots. Label Dread and report unequal exact Ascensions even within one group.
+Apply the [run requirements](history-comparison.md#partner-selection) across all available profiles and imports. Compare modifier settings independent of listing order. For Auto-Anthonyology compare the balance switch, ignoring generated pool snapshots. Label Dread and report unequal exact Ascensions even within one group.
 
 - **Game builds.** Compare version and commit across every played environment, including resumes. A known conflict within or between runs blocks pairing even with incomplete evidence. Warn if evidence is incomplete. Abandoning from the main menu adds no played build.
 - **Seedline versions.** Collect distinct versions across both histories. If they differ, warn without blocking when they cross a [comparison boundary](releasing.md#1-prepare) or any is unrecognized, older than 0.2.0 or newer than the installed release.
-- **Recency.** Order by filename, so renaming can change the newest partner. The live map searches only the ten newest histories across profiles combined before testing eligibility. A replay can keep its original partner outside that window. Include years for dates in a previous year at least 11 months ago, consistently across the selected pair and within each dropdown.
-- **Floor replay.** Default to the immediate parent on the live map and in history inspection. Resolve its profile relative to the fork’s owner and match both the run ID and history revision. No archive is needed. If the parent is unavailable or ineligible, wait for a manual choice. Preserve the player’s live settings across Continue.
+- **Recency.** Order by filename, so renaming a personal history can change the newest partner. The live map takes the ten newest personal histories across profiles combined before testing eligibility. Include all imports without counting them toward the ten. A replay can keep its original partner outside that window. Include years for dates in a previous year at least 11 months ago, consistently across the selected pair and within each dropdown.
+- **Floor replay.** Default to the immediate parent on the live map and in history inspection. Resolve a personal parent relative to the fork’s owner or an imported parent by its exact local copy. Match both the run ID and history revision. No archive is needed. If the parent is unavailable or ineligible, wait for a manual choice. An imported fork has no local parent. Preserve the player’s live settings across Continue.
 
 ## Routes and room highlights
 

@@ -13,7 +13,7 @@ internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<s
     Func<string, byte[], bool> write, Func<string, bool> delete)
 {
     private const int MaxManifest = 64 * 1024;
-    private const int MaxExpanded = 32 * 1024 * 1024;
+    internal const int MaxExpanded = 32 * 1024 * 1024;
     private readonly record struct Entry(Guid Id, int Length);
     private sealed record Manifest(int Version, Guid Run, Entry[] Entries);
 
@@ -50,47 +50,60 @@ internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<s
 
     internal bool Write(Guid id, byte[] bytes) =>
         id != Guid.Empty && bytes.Length is > 0 and <= MaxExpanded && !exists(Loose(id)) &&
-        Publish(Loose(id), [(id, bytes)]);
+        Encode(runId, new() { [id] = bytes }) is { } file && write(Loose(id), file);
 
-    internal byte[]? Read(Guid id) => Decode(read(PackName), id, loose: false) ?? ReadLoose(id);
+    internal byte[]? Read(Guid id) => Find(Decode(runId, read(PackName)), id)?.ToArray();
 
-    private byte[]? ReadLoose(Guid id) => Decode(read(Loose(id)), id, loose: true);
+    private ReadOnlyMemory<byte>? Find(Dictionary<Guid, ReadOnlyMemory<byte>>? pack, Guid id)
+    {
+        if (pack != null && pack.TryGetValue(id, out var packed)) return packed;
+        var loose = Decode(runId, read(Loose(id)), loose: true);
+        if (loose != null && loose.TryGetValue(id, out var copy)) return copy;
+        return null;
+    }
+
+    // A single history can reference part of an earlier pack plus new loose checkpoints.
+    // Expand the pack once and never include the other branch in a shared run.
+    internal Dictionary<Guid, ReadOnlyMemory<byte>>? Select(IEnumerable<Guid> ids)
+    {
+        var pack = Decode(runId, read(PackName));
+        var selected = new Dictionary<Guid, ReadOnlyMemory<byte>>();
+        var total = 0;
+        foreach (var id in ids.Distinct())
+        {
+            if (Find(pack, id) is not { } bytes) continue;
+            if (bytes.Length > MaxExpanded - total) return null;
+            total += bytes.Length;
+            selected.Add(id, bytes);
+        }
+        return selected;
+    }
 
     internal void Pack(IEnumerable<Guid> history)
     {
         // A later branch can share the run ID and depend on entries only the first pack contains.
-        if (exists(PackName)) return;
-        List<(Guid Id, byte[] Bytes)> entries = [];
-        var total = 0;
-        foreach (var id in history.Distinct())
-        {
-            if (ReadLoose(id) is not { } bytes) continue;
-            if (bytes.Length > MaxExpanded - total) return;
-            total += bytes.Length;
-            entries.Add((id, bytes));
-        }
-
-        if (entries.Count == 0 || !Publish(PackName, entries)) return;
-        foreach (var entry in entries) delete(Loose(entry.Id));
+        if (exists(PackName) || Select(history) is not { Count: > 0 } entries ||
+            Encode(runId, entries) is not { } file || !write(PackName, file)) return;
+        foreach (var id in entries.Keys) delete(Loose(id));
     }
 
-    private bool Publish(string name, List<(Guid Id, byte[] Bytes)> entries)
+    internal static byte[]? Encode(Guid run, Dictionary<Guid, ReadOnlyMemory<byte>> entries)
     {
-        var manifest = new Manifest(1, runId, entries.Select(e => new Entry(e.Id, e.Bytes.Length)).ToArray());
+        var manifest = new Manifest(1, run, entries.Select(e => new Entry(e.Key, e.Value.Length)).ToArray());
         var header = JsonSerializer.SerializeToUtf8Bytes(manifest);
-        if (header.Length > MaxManifest) return false;
+        if (header.Length > MaxManifest) return null;
 
         using var file = new MemoryStream();
         using var writer = new BinaryWriter(file);
         writer.Write(header.Length);
         writer.Write(header);
         using (var brotli = new BrotliStream(file, CompressionLevel.Optimal, leaveOpen: true))
-            foreach (var entry in entries) brotli.Write(entry.Bytes);
+            foreach (var bytes in entries.Values) brotli.Write(bytes.Span);
         writer.Write(Crc32.HashToUInt32(file.GetBuffer().AsSpan(0, (int)file.Length)));
-        return write(name, file.ToArray());
+        return file.ToArray();
     }
 
-    private byte[]? Decode(ReadOnlySpan<byte> file, Guid id, bool loose)
+    internal static Dictionary<Guid, ReadOnlyMemory<byte>>? Decode(Guid run, ReadOnlySpan<byte> file, bool loose = false)
     {
         if (file.Length < 8 || Crc32.HashToUInt32(file[..^4]) != BinaryPrimitives.ReadUInt32LittleEndian(file[^4..]))
             return null;
@@ -99,30 +112,28 @@ internal sealed class FloorArchive(Guid runId, Func<string, bool> exists, Func<s
         Manifest? manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(file.Slice(4, length)); }
         catch (JsonException) { return null; }
-        if (manifest is not { Version: 1, Entries: { } entries } || manifest.Run != runId ||
+        if (manifest is not { Version: 1, Entries: { Length: > 0 } entries } || manifest.Run != run ||
             loose && entries.Length != 1) return null;
 
         var total = 0;
-        var start = -1;
-        var size = 0;
         foreach (var entry in entries)
         {
             if (entry.Length <= 0 || entry.Length > MaxExpanded - total) return null;
-            if (entry.Id == id)
-            {
-                if (start >= 0) return null;
-                start = total;
-                size = entry.Length;
-            }
             total += entry.Length;
         }
-        if (start < 0) return null;
 
         var compressed = file[(4 + length)..^4];
         var raw = new byte[total];
         using var decoder = new BrotliDecoder();
         if (decoder.Decompress(compressed, raw, out var consumed, out var written) != OperationStatus.Done ||
             consumed != compressed.Length || written != total) return null;
-        return size == total ? raw : raw.AsSpan(start, size).ToArray();
+        var result = new Dictionary<Guid, ReadOnlyMemory<byte>>(entries.Length);
+        var offset = 0;
+        foreach (var entry in entries)
+        {
+            if (!result.TryAdd(entry.Id, raw.AsMemory(offset, entry.Length))) return null;
+            offset += entry.Length;
+        }
+        return result;
     }
 }

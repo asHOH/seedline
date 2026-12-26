@@ -1375,6 +1375,7 @@ internal sealed partial class RunComparisonScreen
             __instance.AddChild(replayHint);
             replayHint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom);
             replayHint.Position -= new Vector2(0, 20);
+            new HistoryBar { Name = "RunLibrary" }.Attach(__instance);
             __instance.SubmenuClosed += () => catalogs.Remove(__instance);
             button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ =>
             {
@@ -1516,8 +1517,10 @@ internal sealed partial class RunComparisonScreen
             var button = __instance.GetNodeOrNull<NConfirmButton>("CompareSeedlineRuns");
             if (button == null) return;
             if (index < 0 || index >= ____runNames.Count) return;
+            var library = __instance.GetNode<HistoryBar>("RunLibrary");
             var selected = __exception == null && !____outOfDateVisual.Visible && ____history != null && SavedRun.Supports(____history)
-                ? new SavedRun(____history, HistoryFile.Personal(____runNames[index])) : null;
+                ? new SavedRun(____history, new HistoryFile(library.Source, ____runNames[index])) : null;
+            library.Selected(selected, index);
             button.Visible = selected != null && SavedRun.CanInspect(selected.History);
             button.SetEnabled(button.Visible);
             var replay = __instance.GetNode<NConfirmButton>("ReplaySeedlineRun");

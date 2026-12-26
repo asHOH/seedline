@@ -38,7 +38,7 @@ internal sealed partial class RunComparisonScreen
             return search;
         }
         private HistoryFile[]? files;
-        internal int FileCount => (files ??= HistoryLibrary.Current.Files(HistorySource.Personal).ToArray()).Length;
+        internal int FileCount => (files ??= HistoryLibrary.Current.Files().ToArray()).Length;
 
         internal int Remember(SavedRun run)
         {
@@ -82,7 +82,8 @@ internal sealed partial class RunComparisonScreen
             {
                 // An unavailable ending must not fall through to the newest same-seed run.
                 Result = SingleRun;
-                if (FloorReplay.Parent(link, fork.HistoryId.Profile) is { } parent)
+                // The profiles named by an imported fork belong to the sender.
+                if (fork.HistoryId.Source == HistorySource.Personal && FloorReplay.Parent(link, fork.HistoryId.Profile) is { } parent)
                 {
                     var id = catalog.Remember(parent);
                     if (FloorReplay.MatchesParent(catalog.Runs[id], link) && IsPartner(catalog, selected, id)) Result = id;

@@ -329,6 +329,7 @@ public static partial class Probe
             if (scenario == "inspection") { await OpenInspection(scenario); Complete(scenario); return; }
             var files = Directory.GetFiles(root, "*.run", SearchOption.AllDirectories);
             if (scenario == "cross-profile") { await CheckCrossProfile(false); Complete("cross-profile"); return; }
+            if (scenario == "run-sharing") { await CheckRunSharing(); Complete(scenario); return; }
             if (scenario is "timing-standard" or "timing-entry")
             {
                 await CheckComparisonTiming(files, scenario == "timing-entry");

@@ -24,7 +24,9 @@ internal sealed record ReplaySource(string Caption, int? Ascension = null, strin
         var first = FormatDate(a, showYear);
         var second = FormatDate(b, showYear);
         ReplaySource[] With(string x, string y) => [new($"{first}\n{x}"), new($"{second}\n{y}")];
+        static string Source(SavedRun run) => SourceLabel(run) ?? ProfileName(SaveManager.Instance.CurrentProfileId);
 
+        if (left.HistoryId.Source != right.HistoryId.Source) return With(Source(left), Source(right));
         if (a.Ascension != b.Ascension) return [new(first, a.Ascension), new(second, b.Ascension)];
         if (Result(a) != Result(b)) return With(Result(a), Result(b));
         if (a.GameMode != b.GameMode) return With(Comparison(a.GameMode.ToString()), Comparison(b.GameMode.ToString()));
@@ -38,12 +40,7 @@ internal sealed record ReplaySource(string Caption, int? Ascension = null, strin
         if (leftTime != rightTime) return [new(first, Duration: leftTime), new(second, Duration: rightTime)];
 
         if (first != second) return [new(first), new(second)];
-        if (left.HistoryId.Profile != right.HistoryId.Profile)
-        {
-            static string Profile(SavedRun run) => ProfileName(
-                run.HistoryId.Profile == 0 ? SaveManager.Instance.CurrentProfileId : run.HistoryId.Profile);
-            return With(Profile(left), Profile(right));
-        }
+        if (left.HistoryId.Profile != right.HistoryId.Profile) return With(Source(left), Source(right));
         if (LocalStart(a).Second != LocalStart(b).Second)
             return [new($"{first}:{LocalStart(a):ss}"), new($"{second}:{LocalStart(b):ss}")];
         return [new(first), new(second)];
@@ -66,7 +63,12 @@ internal sealed record ReplayVisit(int Floor, MapPointHistoryEntry Point, Replay
         var problem = !entry && !victory
             ? Comparison("No checkpoint was recorded for this visit.")
             : !HistoryReplay.CanReplay(run.History) ? Comparison("This run is incompatible with the current game.") : null;
-        side ??= new(FormatDate(run.History), run.History.Ascension);
+        if (side == null)
+        {
+            var date = FormatDate(run.History);
+            if (run.HistoryId.Source == HistorySource.Imported) date += $" · {Comparison("Imported")}";
+            side = new(date, run.History.Ascension);
+        }
         return new(floor, point, side, accent ?? Neutral, entry, victory, problem,
             (choice, start) => HistoryReplay.StartFloor(run, floor, choice, start));
     }

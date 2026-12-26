@@ -39,12 +39,19 @@ internal static class RunSummary
         return badge;
     }
 
-    internal static void AddProfile(HBoxContainer row, SavedRun run)
+    internal static void AddSourceBadge(HBoxContainer row, SavedRun run)
     {
-        var profile = run.HistoryId.Profile;
-        if (profile == 0) return;
-        row.AddChild(ProfileBadge(profile));
+        if (run.HistoryId.Source == HistorySource.Imported)
+        {
+            var badge = Icon(ImportIcon, Comparison("Imported"));
+            badge.Name = "ImportedBadge";
+            badge.MouseFilter = Control.MouseFilterEnum.Ignore;
+            row.AddChild(badge);
+        }
+        else if (run.HistoryId.Profile != 0) row.AddChild(ProfileBadge(run.HistoryId.Profile));
     }
+
+    private static readonly Texture2D ImportIcon = SvgIcon("<path d='M16 4v15m-6-6 6 6 6-6M5 19v8h22v-8'/>", Neutral);
 
     internal static TextureRect AscensionBadge(string level)
     {
@@ -107,7 +114,7 @@ internal static class RunSummary
         if ((int?)run.Records?["reloads"] is { } count) metrics.AddChild(Text(ReloadLabel(count), 22, color));
         if (showAscension) metrics.AddChild(AscensionBadge(run.History.Ascension.ToString()));
         if (ModeLabel(run.History.GameMode) is { } mode) metrics.AddChild(Text(mode, 22, color));
-        AddProfile(metrics, run);
+        AddSourceBadge(metrics, run);
         IgnoreMouse(metrics);
     }
 }

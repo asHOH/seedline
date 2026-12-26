@@ -29,6 +29,12 @@ Give each travel entry and nonterminal combat victory a fresh [checkpoint ID](hi
 
 One background writer stores compressed entries in account-local `ModStorage`, outside Steam Cloud and diagnostic exports. On successful history save, [pack](../src/Seedline/FloorArchive.cs) the referenced entries that are readable and delete only those loose copies after publication. Later branches keep the first pack and any additional loose entries. Match by run and checkpoint ID, checking the pack first. Interruption can leave gaps or duplicates.
 
+### Shared runs
+
+[Export](../src/Seedline/RunBundle.cs) one personal Seedline history with only its referenced, readable checkpoints. Omit earlier-room groups and parent history locators from both history and saves. A `.seedline` file contains `SLN1`, a little-endian 32-bit byte length, the UTF-8 history (up to 8 MiB), an optional [floor pack](#local-floor-archive) and a little-endian CRC32 of the preceding bytes.
+
+On import, check the envelope, single-player history, pack owner and exact set of checkpoint IDs. Keep a read-only copy in account-local `ModStorage` under `imports/`, named by start time and the first 128 bits of the file’s SHA-256. Recheck identity on read. Imports require the current history schema on every read and do not migrate. Only [Run History](../src/Seedline/RunSharing.cs) and [Seedline’s readers](../src/Seedline/HistoryLibrary.cs) see imports. Never register them with the game’s save manager.
+
 ### Floor replay
 
 The [launcher](../src/Seedline/HistoryReplay.cs) starts a separate seeded Custom Run. From a [live map](../src/Seedline/LiveFloorReplay.cs), wait for pending writes and match the active attempt, visit and primary bytes against the last committed entry, victory or Ancient checkpoint. Invalidate the previous checkpoint before a new save attempt, even on the same floor. Resolve the chosen checkpoint before leaving play and recheck the destination after cleanup. For a saved replay resolve the source before switching to an unoccupied profile and pin the source profile. Restore the origin on failure before the first save commits. After commit keep the destination active for Continue. Use [isolated checks](development.md#build-validate-and-deploy).
@@ -37,7 +43,7 @@ The [launcher](../src/Seedline/HistoryReplay.cs) starts a separate seeded Custom
 
 [Progress credit](../src/Seedline/FloorReplayCredit.cs) uses only new visits and increases in time, Wongo points and Test Subject kills. Keep the original act positions for score but omit unplayed acts from discovery. The saved route and gameplay remain intact. The vanilla summary can still describe the whole route while the credited score covers only the replay.
 
-For completed runs, [resolve](../src/Seedline/FloorReplay.cs) the exact personal history revision and checkpoint before setup. Require matching kind, settings, destination, game build, compatible Seedline version, available models and complete random streams. Never replace an occupied Continue or substitute a different checkpoint.
+For completed runs, [resolve](../src/Seedline/FloorReplay.cs) the exact history revision and checkpoint before setup. Resolve imports only from their own file, including [earlier rooms](history-recording.md#provenance-and-checkpoints) in a saved replay. Require matching kind, settings, destination, game build, compatible Seedline version, available models and complete random streams. Never replace an occupied Continue or substitute a different checkpoint.
 
 After combat, restore the finished fight and exclude that visit from progress and score. When starting a replay, skip the parent event's room-entry effects because the checkpoint already includes them. Continue retains the game's behavior, even when resuming a saved replay.
 
