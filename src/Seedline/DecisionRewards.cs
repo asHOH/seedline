@@ -83,6 +83,7 @@ internal sealed partial class DecisionComparison
                 var remaining = discards.ToList();
                 var belt = Pickup(run, visit, potions, purchases, before, after, totalsOnlyHere ? [] : outside,
                     remaining, steps, unknown, uncertainUses);
+                if (belt.Independent) belt = AssignPotionDraws(run, links, potions, belt);
                 var independent = Discards(remaining.Select(Label).ToArray());
                 // A loss may stand for a discard only when this belt row is actually displayed.
                 var standalone = uncertainUses ? Discards(discards.Select(Label).ToArray()) :
@@ -296,15 +297,18 @@ internal sealed partial class DecisionComparison
 
         static string? Draw(JsonObject offer)
         {
-            if (offer["items"] is not JsonArray { Count: 1 } items ||
-                items[0]?["entry"] is not JsonValue entry || !entry.TryGetValue<string>(out var address)) return null;
-            return ((string?)items[0]!["type"], RewardAddress.ReadPurpose(address, draw: true)) switch
+            if (DrawEntry(offer) is not { } address) return null;
+            return ((string?)offer["items"]![0]!["type"], RewardAddress.ReadPurpose(address, draw: true)) switch
             {
                 ("relic", "relic identity") or ("potion", "potion identity") or ("card", "permanent card identity") => address,
                 _ => null
             };
         }
     }
+
+    private static string? DrawEntry(JsonObject offer) =>
+        offer["items"] is JsonArray { Count: 1 } items && items[0]?["entry"] is JsonValue entry &&
+        entry.TryGetValue<string>(out var address) ? address : null;
 
     private Observation? Recovery(History run, Visit visit, bool won)
     {
@@ -442,6 +446,33 @@ internal sealed partial class DecisionComparison
     private sealed record BeltChange(Value[] Delta, PotionAction[]? Actions, string? Claim, bool OnlyOffer, JsonObject[] Shown,
         Value[] StandaloneDiscards, bool Independent = false);
 
+    private static BeltChange AssignPotionDraws(History run, RewardCorrespondence links, JsonObject[] offers, BeltChange belt)
+    {
+        // Fixed, ambiguous and changed draws may show just the offer. Keep their discards separate.
+        var draws = from offer in offers
+                    let key = offer["items"]![0]!.AsObject()
+                    let draw = RewardAddress.Parse(DrawEntry(offer), draw: true)
+                    where draw?.Purpose == "potion identity" && links.UniqueDraw(key)
+                    let id = (string)key["value"]!["id"]!
+                    where links.Item(key) is not { } pair || (string?)pair.Other.Item["value"]!["id"] == id
+                    orderby (long)draw.Parts[^1]!
+                    group key by (Room: (int)offer["at"]![2]!, id);
+        foreach (var copies in draws)
+        {
+            // Identical rewards offered together are interchangeable. Compare
+            // pickups before skips without changing the recorded draw or click.
+            var actions = copies.Select(k => run.PotionActions[k]).OrderBy(a => a.Verb == "Skip").ToArray();
+            foreach (var (key, action) in copies.Zip(actions))
+            {
+                run.PotionActions[key] = action;
+                if (action.Verb != "Gained" || belt.StandaloneDiscards.Length == 0) continue;
+                run.PotionActions[key] = action with { Replaced = PotionParts(belt.StandaloneDiscards) };
+                belt = belt with { StandaloneDiscards = [] };
+            }
+        }
+        return belt;
+    }
+
     private BeltChange Pickup(History run, Visit visit, JsonObject[] offers, Value[] purchases,
         JsonArray? before, JsonArray? after, List<string> outside, List<string> discards, RoomSequenceStep[] steps, bool unknown, bool uncertainUses)
     {
@@ -478,19 +509,21 @@ internal sealed partial class DecisionComparison
         // A group still compares as one belt when the phases pair. Otherwise a
         // draw can stand alone only if the belt accounts for every accepted copy.
         var simple = choices.Length > 1 && run.Complete && !unknown && !uncertainUses &&
-            outside.Count == 0 && discards.Count == 0 && grants.Length == 0 &&
+            outside.Count == 0 && grants.Length == 0 &&
             choices.All(c => c.verb is "Gained" or "Skip");
         var carried = before.OfType<JsonValue>().Select(v => (string)v!).Concat(grants)
             .Concat(purchases.Select(v => v.Id)).Where(id => !outside.Remove(id));
         var (removed, added) = Changes(carried.Select(Label).ToArray(),
             after.OfType<JsonValue>().Select(v => Label((string)v!)).ToArray());
-        var independent = simple && removed.Length == 0 &&
-            choices.Where(c => c.verb == "Gained").Select(c => c.item.Id).Order().SequenceEqual(added.Select(v => v.Id).Order());
+        var accepted = choices.Where(c => c.verb == "Gained").Select(c => c.item.Id).ToArray();
         // A full belt forces the discard before the pickup, even when the two copies look identical.
         if (!unknown && !uncertainUses && fullBelt && removed.Length == 0 && added.Length == 0 &&
             discards is [var discardedId] && before.Any(slot => (string?)slot == discardedId) &&
-            choices.Where(c => c.verb == "Gained").ToArray() is [var taken] && taken.item.Id == discardedId)
+            accepted is [var taken] && taken == discardedId)
             removed = added = [Label(discardedId)];
+        var independent = simple && accepted.Order().SequenceEqual(added.Select(v => v.Id).Order()) &&
+            (discards.Count == 0 && removed.Length == 0 ||
+             fullBelt && accepted.Length == 1 && discards is [var spent] && removed is [var lostCopy] && lostCopy.Id == spent);
         var delta = new List<Value>();
         var actions = new List<(string Verb, Value Item)>();
         var discarded = new List<Value>();

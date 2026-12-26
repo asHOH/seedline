@@ -1227,6 +1227,136 @@ public class DecisionComparisonTests
         return (grouped, separate);
     }
 
+    private static (JsonObject Grouped, JsonObject Separate) OneOfTwoPotions(int picked, bool identical, string? discard)
+    {
+        var (grouped, separate) = SplitPotionRewards();
+        var records = grouped["seedline_comparison"]!;
+        var offers = records["offers"]!.AsArray();
+        if (identical)
+        {
+            var other = separate["seedline_comparison"]!;
+            offers[1]!["items"]![0]!["value"]!["id"] = "POTION.A";
+            other["offers"]![1]!["items"]![0]!["value"]!["id"] = "POTION.A";
+            other["potion_belts"]![3]![2]![1] = "POTION.A";
+        }
+        var stats = grouped["map_point_history"]![0]![3]!["player_stats"]![0]!;
+        var skipped = offers[1 - picked]!;
+        skipped["actions"] = new JsonArray();
+        stats["potion_choices"] = new JsonArray(new JsonObject
+        {
+            ["choice"] = skipped["items"]![0]!["value"]!["id"]!.DeepClone(), ["was_picked"] = false
+        });
+        if (discard != null) stats["potion_discarded"] = new JsonArray(discard);
+        records["potion_belts"]![0]![2] = new JsonArray(discard);
+        records["potion_belts"]![1]![2] = new JsonArray(offers[picked]!["items"]![0]!["value"]!["id"]!.DeepClone());
+        return (grouped, separate);
+    }
+
+    [Theory]
+    [InlineData(0, "POTION.C")]
+    [InlineData(1, "POTION.C")]
+    [InlineData(1, "POTION.A")]
+    [InlineData(1, null)]
+    public void IdenticalPotionRewardsCompareThePickupFirstRegardlessOfClickOrder(int picked, string? discard)
+    {
+        var (grouped, separate) = OneOfTwoPotions(picked, true, discard);
+        // Display order need not be draw order.
+        if (picked == 0)
+        {
+            var offers = grouped["seedline_comparison"]!["offers"]!.AsArray();
+            var first = offers[0]!;
+            offers.RemoveAt(0);
+            offers.Add(first);
+        }
+        var original = grouped.DeepClone();
+        foreach (var swap in new[] { false, true })
+        {
+            var rows = (swap ? Compare(separate, grouped) : Compare(grouped, separate)).Where(r => r.Section == Section.PotionRewards).ToArray();
+            Assert.Equal([1, 2], rows.Select(row => swap ? row.LeftFloor : row.RightFloor));
+            Assert.Equal(discard == null ? Difference.Match : Difference.Partial, rows[0].Difference);
+            var first = Assert.Single((swap ? rows[0].RightDetail : rows[0].LeftDetail).Potions!);
+            Assert.Equal("Gained", first.Verb);
+            Assert.Equal(discard, (string?)first.Replaced?.Single().Item!["id"]);
+            Assert.Equal(Difference.Choice, rows[1].Difference);
+            Assert.True((swap ? rows[1].RightDetail : rows[1].LeftDetail).Potions is [{ Verb: "Skip", Replaced: null }]);
+        }
+        Assert.True(JsonNode.DeepEquals(original, grouped));
+        Assert.True(Assert.Single(Compare(grouped, grouped.DeepClone().AsObject()), r => r.Section == Section.PotionRewards)
+            is { Difference: Difference.Match, LeftDetail.Potions: [{ Verb: "Gained" }, { Verb: "Skip" }] });
+    }
+
+    [Fact]
+    public void OnlyTheAcceptedTypeCarriesAForcedExchangeAndOnlyWhenShown()
+    {
+        var (grouped, separate) = OneOfTwoPotions(1, false, "POTION.C");
+        Line[] Rows() => Compare(grouped, separate).Where(r => r.Section == Section.PotionRewards).ToArray();
+        Assert.True(Rows() is [
+            { Difference: Difference.Choice, LeftDetail.Potions: [{ Verb: "Skip", Text: "POTION.A" }] },
+            { Difference: Difference.Partial, LeftDetail.Potions: [{ Verb: "Gained", Text: "POTION.B", Replaced: [{ Text: "POTION.C" }] }] }
+        ]);
+        var other = separate["seedline_comparison"]!;
+        other["offers"]![1]!["items"]![0]!["value"]!["id"] = "POTION.D";
+        other["potion_belts"]![3]![2]![1] = "POTION.D";
+        var changed = Rows();
+        Assert.Single(changed, r => r.LeftDetail.Potions is [{ Verb: "Discarded", Text: "POTION.C" }]);
+        Assert.DoesNotContain(changed, r => r.LeftDetail.Potions is [{ Replaced: not null }]);
+    }
+
+    [Fact]
+    public void AShiftedCombatDropAndAnIdenticalEventRewardShareTheSamePickupOrdering()
+    {
+        var (grouped, separate) = OneOfTwoPotions(1, true, "POTION.C");
+        var records = grouped["seedline_comparison"]!;
+        records["offers"]![1]!["source"] = "EVENT.PUNCH_OFF";
+        records["potion_drops"] = JsonNode.Parse("""[[[0,2,0],0,false],[[0,3,0],1,true]]""");
+        separate["seedline_comparison"]!["potion_drops"] = JsonNode.Parse("""[[[0,0,0],0,true],[[0,1,0],1,false]]""");
+        var rows = Compare(grouped, separate).Where(r => r.Section == Section.PotionRewards).ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Contains(rows, row => row.Shift?.Following is [
+            { Difference: Difference.Partial, LeftDetail.Potions: [{ Verb: "Gained", Replaced: [{ Text: "POTION.C" }] }] }
+        ]);
+        Assert.Contains(rows, row => row is { Difference: Difference.Choice, LeftDetail.Potions: [{ Verb: "Skip" }] });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnUnforcedDiscardOrMultipleExchangesStaySeparateFromSplitDraws(bool multiple)
+    {
+        var (grouped, separate) = SplitPotionRewards();
+        var records = grouped["seedline_comparison"]!;
+        var stats = grouped["map_point_history"]![0]![3]!["player_stats"]![0]!;
+        stats["potion_discarded"] = multiple ? new JsonArray("POTION.C", "POTION.D") : new JsonArray("POTION.C");
+        records["potion_belts"]![0]![2] = new JsonArray("POTION.C", multiple ? "POTION.D" : null);
+        if (!multiple)
+        {
+            records["offers"]![1]!["actions"]![0]!["result"] = "skipped";
+            records["potion_belts"]![1]![2]![0] = null;
+        }
+        var rows = Compare(grouped, separate).Where(r => r.Section == Section.PotionRewards).ToArray();
+        Assert.Equal(2, rows.Count(r => r.Difference == Difference.Unknown));
+        Assert.Single(rows, r => r.LeftDetail.Potions is [{ Verb: "Discarded" }]);
+        Assert.DoesNotContain(rows, r => r.LeftDetail.Potions is [{ Replaced: not null }]);
+    }
+
+    [Fact]
+    public void AFirstDrawWithoutAPartnerShowsTheExchangeOnceWithinTheSharedRange()
+    {
+        var (grouped, separate) = OneOfTwoPotions(1, true, "POTION.C");
+        var other = separate["seedline_comparison"]!;
+        other["offers"]!.AsArray().RemoveAt(0);
+        other["potion_belts"]![1]![2]![0] = null;
+        other["potion_belts"]![3]![2]![0] = null;
+        Line[] Rows() => Compare(grouped, separate).Where(r => r.Section == Section.PotionRewards).ToArray();
+        Assert.True(Rows() is [
+            { Difference: Difference.Choice, RightFloor: 2, LeftDetail.Potions: [{ Verb: "Skip" }] },
+            { Difference: Difference.Extra, LeftDetail.Potions: [{ Verb: "Gained", Replaced: [{ Text: "POTION.C" }] }] }
+        ]);
+        var points = separate["map_point_history"]![0]!.AsArray();
+        while (points.Count > 3) points.RemoveAt(points.Count - 1);
+        Assert.True(Assert.Single(Rows()) is { Difference: Difference.Choice, LeftDetail.Potions: [{ Verb: "Skip" }] });
+    }
+
     [Theory]
     [InlineData("missing exit")]
     [InlineData("unexplained copy")]

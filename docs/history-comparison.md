@@ -90,6 +90,8 @@ Read across for the same drop check. **No drop** means a recorded miss. **Early 
 
 If one run offers two potions together and the other offers them in separate fights, each potion can still match when the records show what happened to it. The same floor can appear on both rows.
 
+If you take one of two identical potions offered together, the comparison puts the pickup first and the skip second, whichever copy you clicked. A confirmed replacement shows the potion you discarded beside the one you took.
+
 Hover a pickup to find where that copy was used or discarded, or follow the link backward. The tip names both floors even if the other row is offscreen or filtered out. Each side of a replacement has its own link.
 
 ### Shops

@@ -125,7 +125,9 @@ Separate the **check** for a drop, the **draw** that identifies it and the **dec
 
 **Retention.** Compare the victory belt with the next entry, or entry to next entry outside combat when changes can be isolated. Pair each reward phase once by fight or event and equivalent offers. Count copies and capacity, ignoring slot placement and unchanged carried potions. Exclude direct grants and purchases from free pickups.
 
-When whole phases cannot pair, compare a lone shared reward by draw. A grouped reward can also pair by draw when all offers were taken or explicitly declined and the only belt changes were the accepted potions. Use each draw’s own action. A potion used during combat before the victory checkpoint does not affect that check.
+When whole phases cannot pair, compare a lone shared reward by draw. Split a group only when every offer was taken or explicitly declined and the accepted copies explain the belt. Allow one confirmed discard if a full belt forced it for the only pickup. Show that discard with the pickup when possible, otherwise separately. A potion used in combat before the victory checkpoint does not affect this check.
+
+For identical potions offered together, assign pickups before skips in draw order. Keep separate visits distinct. Leave the recorded actions and draw addresses unchanged.
 
 A fatal fight has no post-victory capacity comparison. Keep its potion uses and show the other run’s capacity change as an extra if within the shared floor range. A missing checkpoint alone does not establish defeat.
 
